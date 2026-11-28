@@ -13,7 +13,7 @@ Selectors (see tests/README.md):
     e2e     tests/e2e/*.sh         the wrappers that start Podman and run the harnesses with the real claude and the long soak: manual, never part of all
     macos   the fast files named in tests/support/macos.list (the macOS job: /bin/sh is bash 3.2, podman is a fake)
 Options:
-    -j N          files in parallel (default: fast, loop and macos the CPUs up to 16, slow 3, e2e 1)
+    -j N          files in parallel (default: fast, loop and macos the CPUs up to 8, slow 3, e2e 1; more may be given)
     --area NAME   run tests for named area(s) + guards (repeatable or comma-separated)
     --since REF   (with loop) diff changed files against git REF instead of working tree only (alias: --ref REF)
     --fail-fast   stop scheduling new jobs and terminate running jobs on the first failing file
@@ -63,11 +63,47 @@ REAP = os.path.join(HERE, "reap_run.py")
 LAYERS = ("fast", "slow", "e2e")
 SELECTORS = ("fast", "commit", "loop", "slow", "smoke", "all", "e2e", "macos")
 SELECTOR_ALIASES = {"commit": "fast", "smoke": "slow"}
+MAX_DEFAULT_JOBS = 8   # the default -j of fast, loop, macos and all: the CPUs up to this (an explicit -j may go higher)
 USE_FORK = (
     sys.platform.startswith("linux")
     and hasattr(os, "fork")
     and not os.environ.get("SWARMBOX_RUNNER_SUBPROCESS")
 )
+
+
+# The standard modules that most test files import (unittest, and what support/helpers.py and the *_support.py pull in): on Linux
+# the runner imports them once before the first fork, so every forked unit starts with them loaded instead of importing them again
+# (about 30 ms of CPU per unit). Only the standard library, and only modules whose import reads no environment: a module of this
+# repository is still imported by each file itself, with the environment and the working folder of its own run.
+PREIMPORT = (
+    "argparse", "base64", "bz2", "concurrent.futures", "contextlib", "ctypes", "datetime", "difflib", "email.message",
+    "email.utils", "fcntl", "glob", "hashlib", "hmac", "http.client", "http.server", "ipaddress", "json", "logging", "lzma",
+    "pkgutil", "pty", "random", "secrets", "select", "shlex", "shutil", "socket", "socketserver", "ssl", "stat", "string",
+    "struct", "subprocess", "tarfile", "tempfile", "termios", "textwrap", "threading", "tty", "typing", "unittest",
+    "unittest.mock", "urllib.parse", "urllib.request", "uuid", "zlib", "asyncio",
+)
+_preimported = False
+
+
+def preimport():
+    """Import PREIMPORT in this process (the parent of the forked units), then move every object it holds out of the reach of the
+    collector (gc.freeze, Python 3.7 or newer) so that a child's collections do not touch, and copy, the pages it shares with the parent."""
+    global _preimported
+    if _preimported:
+        return
+    _preimported = True
+    import importlib
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for name in PREIMPORT:
+            try:
+                importlib.import_module(name)
+            except Exception:   # a module this Python lacks: the file imports what it needs itself
+                pass
+    import gc
+    if hasattr(gc, "freeze"):
+        gc.collect()
+        gc.freeze()
 
 
 def usage(msg):
@@ -536,6 +572,21 @@ def _start_task(unit, o, timeout, open_fds):
     return {"unit": unit, "pid": p.pid, "popen": p, "r_fd": r_fd, "chunks": [], "t0": t0, "deadline": deadline, "timed_out": False}
 
 
+def _kill_unit(pid):
+    """SIGKILL a unit: its process group, and the unit itself by PID. A forked unit makes its group with setsid() as it starts; one
+    that has not been scheduled yet (a loaded machine, fail-fast right after the fork) is still in the runner's group, so the
+    killpg finds no group (ESRCH) and only the kill by PID stops it (the runner then waited for its whole run). It has no
+    children before its setsid, and a PID that is not waited for yet is never reused."""
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except OSError:
+        pass
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
 def _finish_task(task):
     if task["popen"] is not None:
         task["popen"].stdout.close()
@@ -779,7 +830,8 @@ def main(argv):
     sel = eff_sel or ("all" if o["only"] else "fast")
     fail_fast = o["fail_fast"] if o["fail_fast"] is not None else (o["sel"] == "loop")
     cpus = os.cpu_count() or 2
-    default_j = {"fast": min(cpus, 16), "macos": min(cpus, 16), "slow": min(cpus, 3), "all": min(cpus, 16), "e2e": 1}[sel]
+    default_j = {"fast": min(cpus, MAX_DEFAULT_JOBS), "macos": min(cpus, MAX_DEFAULT_JOBS), "slow": min(cpus, 3),
+                 "all": min(cpus, MAX_DEFAULT_JOBS), "e2e": 1}[sel]
     jobs = o["j"] or default_j
     o["parallel"] = jobs > 1
     if o["timeout"]:
@@ -801,10 +853,12 @@ def main(argv):
     else:
         # the longest units first (by the durations of the last runs, else by the size of the file) keep the pool busy to the end
         todo = _plan_units(work, jobs, allow_shard, load_timings(tpath))
+    wall0 = time.time()
+    if USE_FORK and any(u["file"].endswith(".py") for u in todo):
+        preimport()
     results = []
     unit_results = []
     pending_shards = {}
-    wall0 = time.time()
     active = {}
     selector = selectors.DefaultSelector()
     aborted = False
@@ -821,10 +875,7 @@ def main(argv):
                 selector.unregister(r_fd)
             except (KeyError, ValueError):
                 pass
-            try:
-                os.killpg(t["pid"], signal.SIGKILL)
-            except OSError:
-                pass
+            _kill_unit(t["pid"])
             if t["popen"] is not None:
                 try:
                     t["popen"].stdout.close()
@@ -930,10 +981,7 @@ def main(argv):
                 if t["deadline"] is not None and now >= t["deadline"]:
                     if not t["timed_out"]:
                         t["timed_out"] = True
-                        try:
-                            os.killpg(t["pid"], signal.SIGKILL)
-                        except OSError:
-                            pass
+                        _kill_unit(t["pid"])
                     elif now >= t["deadline"] + 0.2:
                         # A detached descendant kept the pipe write end open after SIGKILL; reap anyway.
                         selector.unregister(r_fd)

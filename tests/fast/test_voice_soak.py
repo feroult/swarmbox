@@ -96,13 +96,21 @@ class TwoSigterms(unittest.TestCase):
     KeyboardInterrupt in the middle of the shutdown, a traceback in web-terminal.log"""
 
     def test_the_handler_ends_the_service_once_and_ignores_the_next_sigterm(self):
-        import signal
-        from unittest import mock
+        # it never raises either: a KeyboardInterrupt raised inside the Thread.start() of a request was logged and served on (test_voice_service ServeStops)
+        import threading
         from swarmbox_voice import __main__ as vmain
-        with mock.patch.object(vmain.signal, "signal") as sig:
-            with self.assertRaises(KeyboardInterrupt):
-                vmain._on_term()
-        sig.assert_called_once_with(signal.SIGTERM, signal.SIG_IGN)
+        asked = []
+        done = threading.Event()
+
+        class Httpd:
+            def shutdown(self):
+                asked.append(threading.current_thread() is not threading.main_thread())
+                done.set()
+        on_term = vmain.term_handler(Httpd())
+        on_term()
+        on_term()
+        self.assertTrue(done.wait(5))
+        self.assertEqual(asked, [True], "one stop, asked from a thread of its own (shutdown() waits for the loop of the main thread)")
 
     def test_two_sigterms_in_a_row_leave_no_traceback(self):
         import concurrent.futures

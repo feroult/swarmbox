@@ -1,0 +1,1 @@
+- Fixed: the voice service now always stops at once when the web terminal stops or restarts; a stop that arrived while it was accepting a request used to be ignored, and the web stop then hung for 3 seconds.

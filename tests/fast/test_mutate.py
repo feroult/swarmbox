@@ -3,6 +3,8 @@ mutant and lets another survive, the resume file, and the report. Nothing here t
 Run: python3 tests/fast/test_mutate.py
 """
 import ast
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -94,11 +96,18 @@ class Toy(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run([sys.executable, MUTATE, "--root", self.tmp] + list(args), capture_output=True, text=True, timeout=120)
 
+    def run_inproc(self, *args):
+        """mutate.main in this process (a python start and the import spared); the command line itself is run_cli above"""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = mutate.main(["--root", self.tmp] + list(args))
+        return subprocess.CompletedProcess(args, rc, out.getvalue(), err.getvalue())
+
     def test_the_plan_is_the_same_every_time_and_a_run_kills_and_resumes(self):
         a = self.run_cli("plan", "--file", "toy.py", "--count", "20", "--out", self.plan)
         self.assertEqual(a.returncode, 0, a.stderr)
         first = self.read(self.plan)
-        self.run_cli("plan", "--file", "toy.py", "--count", "20", "--out", self.plan)
+        self.run_inproc("plan", "--file", "toy.py", "--count", "20", "--out", self.plan)
         self.assertEqual(self.read(self.plan), first, "the same seed and sources give the same plan")
         n = len(json.loads(first)["mutants"])
         self.assertGreater(n, 3)
@@ -109,20 +118,20 @@ class Toy(unittest.TestCase):
         self.assertEqual(status["control:toy.py"], "survived", "no mutation, no failure")
         self.assertIn("killed", status.values())
         self.assertEqual(len(rows), n + 1)
-        again = self.run_cli("run", "--plan", self.plan, "--results", self.res, "--control")
+        again = self.run_inproc("run", "--plan", self.plan, "--results", self.res, "--control")
         self.assertIn("0 to run", again.stdout)
         self.assertEqual(self.read(os.path.join(self.tmp, "toy.py")), PY, "the source is restored")
-        rep = self.run_cli("report", "--plan", self.plan, "--results", self.res, "--matrix", os.path.join(self.tmp, "m.json"))
+        rep = self.run_inproc("report", "--plan", self.plan, "--results", self.res, "--matrix", os.path.join(self.tmp, "m.json"))
         self.assertIn("kill rate", rep.stdout)
         matrix = json.loads(self.read(os.path.join(self.tmp, "m.json")))
         killed = [v for v in matrix.values() if v["status"] == "killed"]
         self.assertTrue(killed and all(v["killed_by"] == ["test_toy.py"] for v in killed))
 
     def test_a_mutant_whose_text_is_gone_is_stale_and_a_file_without_tests_has_none(self):
-        self.run_cli("plan", "--file", "toy.py", "--count", "5", "--out", self.plan)
+        self.run_inproc("plan", "--file", "toy.py", "--count", "5", "--out", self.plan)
         with open(os.path.join(self.tmp, "toy.py"), "w") as f:
             f.write("def limit(n, items):\n    return 7\n")
-        self.run_cli("run", "--plan", self.plan, "--results", self.res)
+        self.run_inproc("run", "--plan", self.plan, "--results", self.res)
         self.assertEqual({json.loads(x)["status"] for x in self.read(self.res).splitlines()}, {"stale"})
         self.assertEqual(mutate.covering_tests(self.tmp, "toy.py"), ["tests/fast/test_toy.py"])
         # no file refers to it: the fast files are the fallback
@@ -145,14 +154,16 @@ class Toy(unittest.TestCase):
         path = os.path.join(self.tmp, "toy.py")
         with open(path, "w") as f:
             f.write(twice)
-        self.run_cli("plan", "--file", "toy.py", "--count", "30", "--out", self.plan)
+        self.run_inproc("plan", "--file", "toy.py", "--count", "30", "--out", self.plan)
         planned = len(json.loads(self.read(self.plan))["mutants"])
         with open(path, "w") as f:
             f.write(twice.replace("def limit(n, items):", "def limit(n, items):    # a comment that moves every offset below it", 1))
-        self.run_cli("run", "--plan", self.plan, "--results", self.res)
+        # --layer slow selects no test file of the toy (it has only fast ones): the stale check comes before the tests, so no mutant
+        # needs its tests run to show it is not stale
+        self.run_inproc("run", "--plan", self.plan, "--results", self.res, "--layer", "slow")
         rows = [json.loads(x) for x in self.read(self.res).splitlines()]
         self.assertEqual(len(rows), planned)
-        self.assertNotIn("stale", {x["status"] for x in rows})
+        self.assertEqual({x["status"] for x in rows}, {"no-tests"})
 
 
 if __name__ == "__main__":

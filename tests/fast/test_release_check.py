@@ -7,6 +7,7 @@ Run: python3 tests/fast/test_release_check.py
 """
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -46,7 +47,7 @@ def write(repo, name, text):
 
 def make_repo(parent):
     repo = tempfile.mkdtemp(prefix="relcheck-", dir=parent)
-    git(repo, "init", "-q", "-b", "main")
+    git(repo, "init", "-q", "--template=", "-b", "main")     # no sample hooks: fewer files for every copy
     for name in REQUIRED:
         write(repo, name, "text\n")
     write(repo, "docs/design.md", DESIGN)
@@ -81,8 +82,23 @@ def tree_hash(repo):
     return h.hexdigest()
 
 
-def run(repo, **extra):
+_NO_YAML_BIN = None     # a folder whose python3 cannot import yaml (set by Base.setUpClass)
+
+
+def no_yaml_bin(parent):
+    fake = os.path.join(parent, "no-yaml-bin")
+    os.makedirs(fake, exist_ok=True)
+    write(fake, "python3", "#!/bin/sh\nexit 1\n")
+    os.chmod(os.path.join(fake, "python3"), 0o755)
+    return fake
+
+
+def run(repo, yaml=False, **extra):
+    """yaml=False runs the check with no PyYAML (the reduced workflow check), sparing a python3 start per run (~20 ms): the PyYAML
+    path is ReadOnly.test_passes_on_a_good_fixture_and_prints_one_line_per_condition and RealRepository, where python3 has yaml."""
     env = dict(os.environ, SWARMBOX_RELEASE_REPO=repo, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+    if not yaml and _NO_YAML_BIN:
+        env["PATH"] = _NO_YAML_BIN + os.pathsep + env["PATH"]
     env.update(extra)
     return subprocess.run(["sh", SCRIPT], env=env, capture_output=True, text=True)
 
@@ -94,6 +110,8 @@ class Base(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="swarmbox-test-relcheck-")
         cls.template = make_repo(cls.tmp)
+        global _NO_YAML_BIN
+        _NO_YAML_BIN = no_yaml_bin(cls.tmp)
 
     @classmethod
     def tearDownClass(cls):
@@ -119,7 +137,7 @@ class ReadOnly(Base):
 
     def test_passes_on_a_good_fixture_and_prints_one_line_per_condition(self):
         repo = self.fresh()
-        r = run(repo)
+        r = run(repo, yaml=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("RELEASE CHECK OK", r.stdout)
         for name in ("tree", "branch", "version", "changelog", "notices", "security-review", "files", "workflows", "tag", "owner-todo"):
@@ -224,25 +242,30 @@ class ReducedWorkflowCheck(Base):
 
     def test_without_pyyaml_a_workflow_that_is_empty_tabbed_or_unbalanced_fails_and_a_good_one_passes(self):
         # the reduced check (no PyYAML on the machine: a python3 that cannot import yaml comes first in PATH)
-        fake = os.path.join(self.tmp, "no-yaml-bin")
-        os.makedirs(fake, exist_ok=True)
-        write(fake, "python3", "#!/bin/sh\nexit 1\n")
-        os.chmod(os.path.join(fake, "python3"), 0o755)
-        env = {"PATH": fake + os.pathsep + os.environ["PATH"]}
-        cases = (("a good one", WORKFLOW, True), ("an empty file", "", False), ("a tab for indentation", "jobs:\n\ta: 1\n", False),
-                 ("an unclosed [", WORKFLOW + "x: [1, 2\n", False), ("an unclosed {", WORKFLOW + "x: {a: 1\n", False),
-                 ("a closed [ and an unclosed {", WORKFLOW + "x: [1]\ny: {a: 1\n", False))
-        for what, text, good in cases:
-            with self.subTest(what):
-                repo = self.fresh()
-                if not good:
-                    write(repo, ".github/workflows/ci.yml", text)
-                    self.commit(repo)
-                r = run(repo, **env)
-                if good:
-                    self.assertRegex(r.stdout, r"(?m)^OK workflows reduced", r.stdout)
-                else:
-                    self.assertFails(r, "workflows")
+        env = {"PATH": no_yaml_bin(self.tmp) + os.pathsep + os.environ["PATH"]}
+        repo = self.fresh()
+        r = run(repo, **env)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertRegex(r.stdout, r"(?m)^OK workflows reduced", r.stdout)
+        # each of the three files is checked on its own and named when it fails: three bad cases per run, one per file
+        files = (".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/dependabot.yml")
+        rounds = ((("an empty file", ""), ("a tab for indentation", "jobs:\n\ta: 1\n"), ("an unclosed [", WORKFLOW + "x: [1, 2\n")),
+                  (("an unclosed {", WORKFLOW + "x: {a: 1\n"), ("a closed [ and an unclosed {", WORKFLOW + "x: [1]\ny: {a: 1\n"), None))
+        for cases in rounds:
+            repo = self.fresh()
+            for f, case in zip(files, cases):
+                if case:
+                    write(repo, f, case[1])
+            self.commit(repo)
+            r = run(repo, **env)
+            self.assertFails(r, "workflows")
+            line = re.search(r"(?m)^FAIL workflows .*$", r.stdout).group(0)
+            for f, case in zip(files, cases):
+                with self.subTest(case[0] if case else "a good " + f):
+                    if case:
+                        self.assertIn(" " + f, line)
+                    else:
+                        self.assertNotIn(f, line)
 
 
 class RealRepository(unittest.TestCase):

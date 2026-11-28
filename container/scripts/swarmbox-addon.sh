@@ -36,6 +36,19 @@ IMAGE_SHIMS=${SWARMBOX_TEST_IMAGE_SHIMS:-/usr/local/lib/swarmbox/shims}
 IMAGE_STATE=${SWARMBOX_TEST_IMAGE_STATE:-/opt/swarmbox/addons}
 IMAGE_MODE=0
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
+# dir_of PATH: sets DIR_V to what `dirname PATH` prints, without a process
+dir_of() {
+    local p=$1
+    while [ "$p" != / ] && [ "${p%/}" != "$p" ]; do p=${p%/}; done
+    case $p in
+        */*) p=${p%/*}; while [ "${p%/}" != "$p" ]; do p=${p%/}; done; [ -n "$p" ] || p=/ ;;
+        *) p=. ;;
+    esac
+    DIR_V=$p
+}
+# the folder of this script (dirname "$0")
+dir_of "$0"
+SELF_DIR=$DIR_V
 SCHEMA_KNOWN=1
 KNOWN_KEYS=(SCHEMA NAME DESCRIPTION VERSION COMMANDS UPDATE UPDATE_CMD PORTS SHA256_amd64 SHA256_arm64)
 
@@ -45,16 +58,8 @@ user_addons_dir() {
         printf '%s' "$SWARMBOX_TEST_USER_ADDONS"
         return 0
     fi
-    local lib
-    for lib in "$SB_LIB/dirs.sh" "$(dirname "$0")/dirs.sh"; do
-        if [ -r "$lib" ]; then
-            # shellcheck disable=SC1090  # chosen at run time
-            . "$lib"
-            printf '%s' "$SB_CONFIG_DIR/addons"
-            return 0
-        fi
-    done
-    return 1
+    dirs_values || return 1
+    printf '%s' "$D_CONFIG/addons"
 }
 
 WORK=
@@ -196,7 +201,7 @@ lint_install() {
 # agents_lib: the agent registry library (swarmbox_agents.py) next to dirs.sh, or next to this script (the repository); 1 when absent.
 agents_lib() {
     local f
-    for f in "$SB_LIB/swarmbox_agents.py" "$(dirname "$0")/swarmbox_agents.py"; do
+    for f in "$SB_LIB/swarmbox_agents.py" "$SELF_DIR/swarmbox_agents.py"; do
         [ -r "$f" ] && { printf '%s' "$f"; return 0; }
     done
     return 1
@@ -310,7 +315,7 @@ validate_level() {
     for d in "$root"/*/; do
         [ -d "$d" ] || continue
         d=${d%/}
-        name=$(basename "$d")
+        name=${d##*/}
         TOTAL=$((TOTAL + 1))
         ERRS=()
         if load_manifest "$d"; then
@@ -377,6 +382,7 @@ cmd_validate() {
 # anything else in the folder is left alone, and a command name taken by a file that is not such a link is reported and skipped.
 SHIM_PATH=/usr/local/bin/swarmbox-shim
 link_level() {
+    rp_forget
     local level=$1 root=$2 shims=$3 ports_file=$4 d name c p schema dup=0 rc=0
     local -A owner=()
     local -a lines=() plines=()
@@ -384,7 +390,7 @@ link_level() {
         for d in "$root"/*/; do
             [ -d "$d" ] || continue
             d=${d%/}
-            name=$(basename "$d")
+            name=${d##*/}
             if ! load_manifest "$d"; then
                 echo "swarmbox-addon: skipping the $level manifest '$name': $LOAD_ERR" >&2
                 continue
@@ -417,10 +423,12 @@ link_level() {
     fi
     [ "$dup" -eq 0 ] || return 1
     local index tmp
-    index=$(dirname "$shims")/index
+    dir_of "$shims"
+    index=$DIR_V/index
 
     if [ -n "$ports_file" ]; then
-        mkdir -p "$(dirname "$ports_file")" || { echo "swarmbox-addon: cannot write $ports_file" >&2; return 1; }
+        dir_of "$ports_file"
+        mkdir -p "$DIR_V" || { echo "swarmbox-addon: cannot write $ports_file" >&2; return 1; }
         tmp="$ports_file.tmp.$$"
         # shellcheck disable=SC2015  # the || branch is the cleanup, the intent
         { [ "${#plines[@]}" -eq 0 ] || printf '%s\n' "${plines[@]}"; } >"$tmp" && mv -f "$tmp" "$ports_file" \
@@ -446,7 +454,8 @@ link_level() {
     done
     lines=()
     for c in "${!owner[@]}"; do lines+=("$c ${owner[$c]}"); done
-    mkdir -p "$(dirname "$index")" || return 1
+    dir_of "$index"
+    mkdir -p "$DIR_V" || return 1
     tmp="$index.tmp.$$"
     # shellcheck disable=SC2015
     { [ "${#lines[@]}" -eq 0 ] || printf '%s\n' "${lines[@]}" | LC_ALL=C sort; } >"$tmp" && mv -f "$tmp" "$index" \
@@ -454,7 +463,7 @@ link_level() {
     local f
     for f in "$shims"/*; do
         [ -L "$f" ] || continue
-        c=$(basename "$f")
+        c=${f##*/}
         [ -z "${owner[$c]:-}" ] || continue
         [ "$(readlink "$f")" = "$SHIM_PATH" ] && rm -f "$f"
     done
@@ -467,16 +476,8 @@ user_shims_dir() {
         printf '%s' "$SWARMBOX_TEST_USER_SHIMS"
         return 0
     fi
-    local lib
-    for lib in "$SB_LIB/dirs.sh" "$(dirname "$0")/dirs.sh"; do
-        if [ -r "$lib" ]; then
-            # shellcheck disable=SC1090  # chosen at run time
-            . "$lib"
-            printf '%s' "$SB_SHIMS_DIR"
-            return 0
-        fi
-    done
-    return 1
+    dirs_values || return 1
+    printf '%s' "$D_SHIMS"
 }
 
 # ---- install, run, list, update ---------------------------------------------------------------
@@ -499,26 +500,19 @@ version_ok() {
 }
 
 addons_state_dir() {
-    local lib
-    for lib in "$SB_LIB/dirs.sh" "$(dirname "$0")/dirs.sh"; do
-        if [ -r "$lib" ]; then
-            # shellcheck disable=SC1090  # chosen at run time
-            . "$lib"
-            printf '%s' "$SB_ADDONS_DIR"
-            return 0
-        fi
-    done
-    return 1
+    dirs_values || return 1
+    printf '%s' "$D_ADDONS"
 }
 
-# addon_arch: amd64 or arm64 (uname -m: x86_64 and amd64 are amd64; aarch64 and arm64 are arm64), or the test override.
-addon_arch() {
+# arch_of: amd64 or arm64 (uname -m: x86_64 and amd64 are amd64; aarch64 and arm64 are arm64), or the test override.
+# (ARCH_V, set without a subshell; empty with status 1 for another architecture)
+arch_of() {
     local m=${SWARMBOX_TEST_ARCH:-}
     [ -n "$m" ] || m=$(uname -m)
     case "$m" in
-        x86_64|amd64) printf amd64 ;;
-        aarch64|arm64) printf arm64 ;;
-        *) return 1 ;;
+        x86_64|amd64) ARCH_V=amd64 ;;
+        aarch64|arm64) ARCH_V=arm64 ;;
+        *) ARCH_V=; return 1 ;;
     esac
 }
 
@@ -576,20 +570,32 @@ home_at() {
     if [ "$1" = "$IMAGE_STATE" ]; then printf '%s' "$IMAGE_STATE/$2/home"; else printf '%s' "$HOME"; fi
 }
 
-# real_command_at ROOT NAME COMMAND: prints the path of the real program of the install in ROOT, for the manifest in M. Returns 1 when
-# there is none, 2 when it resolves to the shim (a loop if exec'd).
-real_command_at() {
+# real_command_at_v ROOT NAME COMMAND: sets RC_PATH to the path of the real program of the install in ROOT, for the manifest in M
+# (no subshell). Returns 1 (RC_PATH empty) when there is none, 2 when it resolves to the shim (a loop if exec'd).
+# The resolved paths are kept (RP_CACHE) while nothing changes: rp_forget empties it wherever this process takes the lock or
+# changes an install, a link or a shim (another process changes them only under the lock).
+SHIM_REAL=
+declare -A RP_CACHE=()
+rp_forget() { RP_CACHE=(); }
+real_command_at_v() {
     local root=$1 name=$2 cmd=$3 path real
+    RC_PATH=
     if [ "${M[UPDATE]:-managed}" = self ]; then
-        path=$(home_at "$root" "$name")/.local/bin/$cmd
+        if [ "$root" = "$IMAGE_STATE" ]; then path=$IMAGE_STATE/$name/home/.local/bin/$cmd; else path=$HOME/.local/bin/$cmd; fi   # home_at
     else
         path=$root/$name/current/bin/$cmd
     fi
     [ -f "$path" ] && [ -x "$path" ] || return 1
-    real=$(realpath -e -- "$path" 2>/dev/null) || return 1
-    case $(basename "$real") in swarmbox-shim | swarmbox-shim.sh) return 2 ;; esac   # .sh: the name in the repository
-    [ "$real" != "$(realpath -m -- "$SHIM_PATH")" ] || return 2
-    printf '%s' "$path"
+    if [ -n "${RP_CACHE[$path]+set}" ]; then
+        real=${RP_CACHE[$path]}
+    else
+        real=$(realpath -e -- "$path" 2>/dev/null) || return 1
+        RP_CACHE[$path]=$real
+    fi
+    case ${real##*/} in swarmbox-shim | swarmbox-shim.sh) return 2 ;; esac   # .sh: the name in the repository
+    [ -n "$SHIM_REAL" ] || SHIM_REAL=$(realpath -m -- "$SHIM_PATH")         # a fixed path: resolved once per process
+    [ "$real" != "$SHIM_REAL" ] || return 2
+    RC_PATH=$path
 }
 
 # is_installed_at ROOT NAME [COMMAND]: with COMMAND only that command has to resolve, else every COMMANDS entry.
@@ -602,24 +608,25 @@ is_installed_at() {
     fi
     [ -f "$rec" ] || return 1
     if [ -n "$only" ]; then
-        real_command_at "$root" "$name" "$only" >/dev/null
+        real_command_at_v "$root" "$name" "$only"
         return
     fi
     for c in ${M[COMMANDS]}; do
-        real_command_at "$root" "$name" "$c" >/dev/null || return 1
+        real_command_at_v "$root" "$name" "$c" || return 1
     done
 }
 
-# root_for NAME: the state folder whose install of NAME is used: in image mode the image state; otherwise the workspace
+# root_of NAME: sets ROOT_V to the state folder whose install of NAME is used: in image mode the image state; otherwise the workspace
 # install when it is complete, else the image install when that is complete, else the workspace (where an install goes). A broken
 # workspace install therefore never shadows a good image one.
-root_for() {
-    if [ "$IMAGE_MODE" -eq 1 ]; then printf '%s' "$TDIR"; return 0; fi
-    if is_installed_at "$TDIR" "$1" || ! is_installed_at "$IMAGE_STATE" "$1"; then printf '%s' "$TDIR"; else printf '%s' "$IMAGE_STATE"; fi
+root_of() {
+    if [ "$IMAGE_MODE" -eq 1 ]; then ROOT_V=$TDIR; return 0; fi
+    if is_installed_at "$TDIR" "$1" || ! is_installed_at "$IMAGE_STATE" "$1"; then ROOT_V=$TDIR; else ROOT_V=$IMAGE_STATE; fi
 }
 
-real_command() { real_command_at "$(root_for "$1")" "$1" "$2"; }
-is_installed() { is_installed_at "$(root_for "$1")" "$1" "${2:-}"; }
+real_command() { real_command_v "$1" "$2" || return; printf '%s' "$RC_PATH"; }
+real_command_v() { root_of "$1"; real_command_at_v "$ROOT_V" "$1" "$2"; }
+is_installed() { root_of "$1"; is_installed_at "$ROOT_V" "$1" "${2:-}"; }
 
 # current_node_major, current_libc: the running image's side of the fingerprint; test overrides in the header.
 current_node_major() {
@@ -638,18 +645,25 @@ current_libc() {
         printf glibc
     fi
 }
+# node_of, libc_of: the same into NODE_V and LIBC_V, without a subshell when the test overrides are set.
+node_of() {
+    if [ "${SWARMBOX_TEST_NODE_MAJOR+set}" = set ]; then NODE_V=$SWARMBOX_TEST_NODE_MAJOR; else NODE_V=$(current_node_major); fi
+}
+libc_of() {
+    if [ -n "${SWARMBOX_TEST_LIBC:-}" ]; then LIBC_V=$SWARMBOX_TEST_LIBC; else LIBC_V=$(current_libc); fi
+}
 
 # write_fingerprint FILE ARCH VERSION: the environment record.
 write_fingerprint() {
-    local node libc
-    node=$(current_node_major)
-    libc=$(current_libc)
-    printf 'ARCH=%s\nNODE_MAJOR=%s\nLIBC=%s\nVERSION=%s\n' "$2" "$node" "$libc" "$3" >"$1"
+    node_of
+    libc_of
+    printf 'ARCH=%s\nNODE_MAJOR=%s\nLIBC=%s\nVERSION=%s\n' "$2" "$NODE_V" "$LIBC_V" "$3" >"$1"
 }
 
 # run_installer NAME PREFIX VERSION ARCH: runs install.sh in HOME with the contract variables, its stdout sent to stderr, stdin
 # closed, the lock descriptor closed, a private TMPDIR. Returns the installer's status.
 run_installer() {
+    rp_forget
     local name=$1 prefix=$2 version=$3 arch=$4 sha="" t="$WORK/tmp" ihome=""
     mkdir -p "$t"
     sha=${M[SHA256_$arch]:-}
@@ -669,12 +683,14 @@ run_installer() {
 # install_locked NAME VERSION FORCE ANNOUNCE: the install itself; the caller holds the lock. Returns 0 on success (also when it was
 # already installed), 1 on failure with nothing left behind.
 install_locked() {
+    rp_forget
     local name=$1 version=$2 force=$3 announce=$4 arch update ndir c final tmp status first_new="" probe
     update=${M[UPDATE]:-managed}
-    if ! arch=$(addon_arch); then
+    if ! arch_of; then
         echo "swarmbox-addon: this machine's architecture (${SWARMBOX_TEST_ARCH:-$(uname -m)}) is not supported: only amd64 and arm64" >&2
         return 1
     fi
+    arch=$ARCH_V
     if [ "$update" = self ]; then
         if [ -z "$version" ]; then
             version=${M[VERSION]}
@@ -695,7 +711,8 @@ install_locked() {
     probe=$ndir
     while [ ! -e "$probe" ]; do
         first_new=$probe
-        probe=$(dirname "$probe")
+        dir_of "$probe"
+        probe=$DIR_V
     done
     mkdir -p "$ndir" || { echo "swarmbox-addon: cannot create $ndir" >&2; return 1; }
     # undo: remove what this call created and left empty (a failed install leaves the tree as it was)
@@ -704,7 +721,8 @@ install_locked() {
         [ -n "$first_new" ] || return 0
         while rmdir "$d" 2>/dev/null; do
             [ "$d" != "$first_new" ] || break
-            d=$(dirname "$d")
+            dir_of "$d"
+            d=$DIR_V
         done
     }
     echo "$announce" >&2
@@ -725,7 +743,7 @@ install_locked() {
         write_fingerprint "$tmp/.swarmbox-env" "$arch" "$version"
         for c in ${M[COMMANDS]}; do
             status=0
-            real_command_at "$TDIR" "$name" "$c" >/dev/null || status=$?
+            real_command_at_v "$TDIR" "$name" "$c" || status=$?
             if [ "$status" -ne 0 ]; then
                 rm -rf "$tmp"
                 [ "$IMAGE_MODE" -eq 0 ] || rm -rf "${ndir:?}/home"
@@ -744,6 +762,7 @@ install_locked() {
         else
             mv -T "$tmp" "$ndir/self"
         fi
+        rp_forget
         echo "swarmbox-addon: $name installed" >&2
         return 0
     fi
@@ -782,6 +801,7 @@ install_locked() {
     tmp=$ndir/.current.$$
     rm -f "$tmp"
     if ln -s "$version" "$tmp" && mv -T "$tmp" "$ndir/current"; then
+        rp_forget
         echo "swarmbox-addon: $name $version installed" >&2
         return 0
     fi
@@ -800,7 +820,9 @@ version_dir_complete() {
 
 # take_lock: opens the lock file on descriptor 9 and waits for it. Returns 1 on failure.
 take_lock() {
-    mkdir -p "$(dirname "$LOCK_FILE")" 2>/dev/null
+    rp_forget
+    dir_of "$LOCK_FILE"
+    mkdir -p "$DIR_V" 2>/dev/null
     if ! exec 9>>"$LOCK_FILE"; then
         echo "swarmbox-addon: cannot open the lock file $LOCK_FILE" >&2
         return 1
@@ -833,7 +855,7 @@ ensure_installed() {
 }
 
 # The state folder of the level in use, or exit 1; the manifest of NAME (sets M and MDIR), or exit 1.
-need_tdir() { TDIR=$(addons_state_dir) || { echo "swarmbox-addon: cannot find dirs.sh" >&2; exit 1; }; }
+need_tdir() { dirs_values || { echo "swarmbox-addon: cannot find dirs.sh" >&2; exit 1; }; TDIR=$D_ADDONS; }
 need_manifest() { find_manifest "$1" || { echo "swarmbox-addon: $FIND_ERR" >&2; exit 1; }; }
 
 check_addon_name() {
@@ -899,7 +921,8 @@ cmd_run() {
     ensure_installed "$name" "$cmd" "Installing $name (first use)..." || exit 69
     fp_gate "$name" || exit 69
     status=0
-    real=$(real_command "$name" "$cmd") || status=$?
+    real_command_v "$name" "$cmd" || status=$?
+    real=$RC_PATH
     if [ "$status" -ne 0 ]; then
         if [ "$status" -eq 2 ]; then
             echo "swarmbox-addon: '$cmd' of $name resolves to swarmbox-shim: refusing to run it (it would call itself forever)" >&2
@@ -909,8 +932,8 @@ cmd_run() {
         exit 69
     fi
     if [ "${M[UPDATE]:-managed}" != self ]; then
-        root=$(root_for "$name")
-        export PATH="$root/$name/current/bin:$PATH"
+        root_of "$name"
+        export PATH="$ROOT_V/$name/current/bin:$PATH"
     fi
     cleanup
     WORK=
@@ -958,7 +981,8 @@ cmd_update() {
     fi
     # the first word is resolved to the real program when the addon provides it (never through the shim)
     status=0
-    real=$(real_command "$name" "${words[0]}") || status=$?
+    real_command_v "$name" "${words[0]}" || status=$?
+    real=$RC_PATH
     [ "$status" -eq 0 ] && words[0]=$real
     echo "swarmbox-addon: running: ${M[UPDATE_CMD]}" >&2
     "${words[@]}" >&2 </dev/null || exit $?
@@ -975,7 +999,7 @@ cmd_list() {
         for d in "$root"/*/; do
             [ -d "$d" ] || continue
             d=${d%/}
-            name=$(basename "$d")
+            name=${d##*/}
             case "$seen" in *" $name "*) continue ;; esac   # the user level wins over the image level
             seen="$seen$name "
             if ! load_manifest "$d"; then
@@ -986,13 +1010,14 @@ cmd_list() {
             elif [ "${M[UPDATE]:-managed}" = self ]; then
                 if is_installed "$name"; then
                     state="installed (self)"
-                elif [ -f "$(root_for "$name")/$name/self/.swarmbox-env" ]; then
+                elif root_of "$name" && [ -f "$ROOT_V/$name/self/.swarmbox-env" ]; then
                     state="needs reinstall (the command is missing)"
                 else
                     state="not installed"
                 fi
             else
-                cur=$(readlink "$(root_for "$name")/$name/current" 2>/dev/null || true)
+                root_of "$name"
+                cur=$(readlink "$ROOT_V/$name/current" 2>/dev/null || true)
                 if [ -z "$cur" ]; then
                     state="not installed"
                 elif is_installed "$name"; then
@@ -1019,7 +1044,7 @@ PREPARE_TIMEOUT=${SWARMBOX_PREPARE_TIMEOUT:-60}
 prepare_addon() {
     local name=$1 dir=$MDIR status step lib failed=0 what mcp_file
     # the box's list of MCP servers (swarmbox-mcp): read from dirs.sh in a subshell of its own, so that the folders the caller set stay
-    mcp_file=$(load_dirs && printf '%s' "$SB_DATA_DIR/mcp-servers.json") || mcp_file=
+    if dirs_values; then mcp_file=$D_DATA/mcp-servers.json; else mcp_file=; fi
     for step in mcp seed prepare; do
         case $step in
             mcp) [ -f "$dir/agent/mcp.sh" ] || continue; what="agent/mcp.sh" ;;
@@ -1119,10 +1144,12 @@ cmd_prepare() {
 # The fingerprint of an install is <prefix>/.swarmbox-env (ARCH, NODE_MAJOR, LIBC, VERSION). fp_check compares it with the running
 # image. An empty value on either side (no Node in the image, an old record) is "unknown" and never a difference.
 
-# load_dirs: sources dirs.sh into THIS shell (the SB_* variables); returns 1 when it cannot be found.
+# load_dirs: sources dirs.sh into THIS shell (the SB_* variables); returns 1 when it cannot be found. Only ever in a subshell (dirs_values):
+# dirs.sh sets SB_RUN_DIR and the other folders unconditionally, and in the main shell that would change the values the caller exported
+# for every program this starts (prepare.sh, installers, swarmbox-agents), pointing a test at the live box's folders.
 load_dirs() {
     local lib
-    for lib in "$SB_LIB/dirs.sh" "$(dirname "$0")/dirs.sh"; do
+    for lib in "$SB_LIB/dirs.sh" "$SELF_DIR/dirs.sh"; do
         if [ -r "$lib" ]; then
             # shellcheck disable=SC1090  # chosen at run time
             . "$lib"
@@ -1132,13 +1159,35 @@ load_dirs() {
     return 1
 }
 
-fp_read() { sed -n "s/^$2=//p" "$1" | head -n 1; }
+# dirs_values: D_CONFIG, D_DATA, D_STATE, D_ADDONS and D_SHIMS, the SB_* folders of dirs.sh read in ONE subshell, so that the SB_*
+# variables the caller exported stay as they are for the programs this starts; once per process (HOME and the XDG variables do not
+# change while it runs). Returns 1 when dirs.sh cannot be found.
+DIRS_DONE=0
+dirs_values() {
+    [ "$DIRS_DONE" -eq 0 ] || return 0
+    local out
+    out=$(load_dirs || exit 1
+          printf '%s\n' "$SB_CONFIG_DIR" "$SB_DATA_DIR" "$SB_STATE_DIR" "$SB_ADDONS_DIR" "$SB_SHIMS_DIR") || return 1
+    { IFS= read -r D_CONFIG; IFS= read -r D_DATA; IFS= read -r D_STATE; IFS= read -r D_ADDONS; IFS= read -r D_SHIMS; } <<<"$out"
+    DIRS_DONE=1
+}
 
-# fp_record NAME: prints the path of the fingerprint file of an installed NAME (M must hold its manifest).
-fp_record() {
-    local r
-    r=$(root_for "$1")
-    if [ "${M[UPDATE]:-managed}" = self ]; then printf '%s' "$r/$1/self/.swarmbox-env"; else printf '%s' "$r/$1/current/.swarmbox-env"; fi
+# fp_record_of NAME: sets FP_REC to the path of the fingerprint file of an installed NAME (M must hold its manifest).
+fp_record_of() {
+    root_of "$1"
+    if [ "${M[UPDATE]:-managed}" = self ]; then FP_REC=$ROOT_V/$1/self/.swarmbox-env; else FP_REC=$ROOT_V/$1/current/.swarmbox-env; fi
+}
+# fp_read_all FILE: FPR_ARCH, FPR_NODE_MAJOR and FPR_LIBC, each the value of the first KEY= line of FILE, read by the shell itself.
+fp_read_all() {
+    local line got_a=0 got_n=0 got_l=0
+    FPR_ARCH='' FPR_NODE_MAJOR='' FPR_LIBC=''
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+            ARCH=*) [ "$got_a" -eq 1 ] || { FPR_ARCH=${line#ARCH=}; got_a=1; } ;;
+            NODE_MAJOR=*) [ "$got_n" -eq 1 ] || { FPR_NODE_MAJOR=${line#NODE_MAJOR=}; got_n=1; } ;;
+            LIBC=*) [ "$got_l" -eq 1 ] || { FPR_LIBC=${line#LIBC=}; got_l=1; } ;;
+        esac
+    done <"$1"
 }
 
 # fp_check NAME: sets FP_ARCH (non-empty: "ARCH a -> b", the addon cannot run here) and FP_WARN (non-empty: NODE_MAJOR or LIBC
@@ -1149,30 +1198,29 @@ fp_check() {
     local rec ra rn rl arch node libc
     FP_ARCH=
     FP_WARN=
-    rec=$(fp_record "$1")
+    fp_record_of "$1"
+    rec=$FP_REC
     [ -f "$rec" ] || return 1
-    ra=$(fp_read "$rec" ARCH)
-    rn=$(fp_read "$rec" NODE_MAJOR)
-    rl=$(fp_read "$rec" LIBC)
-    arch=$(addon_arch) || arch=
-    node=$(current_node_major)
-    libc=$(current_libc)
+    fp_read_all "$rec"
+    ra=$FPR_ARCH rn=$FPR_NODE_MAJOR rl=$FPR_LIBC
+    arch_of || true
+    arch=$ARCH_V
+    node_of
+    node=$NODE_V
+    libc_of
+    libc=$LIBC_V
     if [ -n "$ra" ] && [ -n "$arch" ] && [ "$ra" != "$arch" ]; then FP_ARCH="ARCH $ra -> $arch"; fi
     if [ -n "$rn" ] && [ -n "$node" ] && [ "$rn" != "$node" ]; then FP_WARN="NODE_MAJOR $rn -> $node"; fi
     if [ -n "$rl" ] && [ -n "$libc" ] && [ "$rl" != "$libc" ]; then FP_WARN="${FP_WARN:+$FP_WARN, }LIBC $rl -> $libc"; fi
     return 0
 }
 
-# warned_dir: the per-entry markers, <state dir>/addon-warned (link --user clears it at every entry).
-warned_dir() {
-    load_dirs || return 1
-    printf '%s' "$SB_STATE_DIR/addon-warned"
-}
+# The per-entry warning markers are <state dir>/addon-warned (link --user clears it at every entry).
 
 # fp_warn_once NAME: prints the NODE_MAJOR/LIBC warning of FP_WARN unless this entry already printed it for NAME.
 fp_warn_once() {
     local wd marker
-    wd=$(warned_dir) || wd=""
+    if dirs_values; then wd=$D_STATE/addon-warned; else wd=""; fi
     marker=$wd/$1
     if [ -n "$wd" ] && [ -e "$marker" ]; then return 0; fi
     echo "swarmbox-addon: warning: $1 was installed in a different environment ($FP_WARN); it may still work. To rebuild it: swarmbox-addon install $1 --force (shown once per entry)" >&2
@@ -1197,8 +1245,9 @@ fp_gate() {
 # differs. Only reports; never fails the link.
 fp_scan_entry() {
     local d name wd
-    TDIR=$(addons_state_dir) || return 0
-    wd=$(warned_dir) && rm -rf "$wd"
+    dirs_values || return 0
+    TDIR=$D_ADDONS
+    rm -rf "$D_STATE/addon-warned"
     [ -d "$TDIR" ] || return 0
     for d in "$TDIR"/*/; do
         [ -d "$d" ] || continue
@@ -1218,6 +1267,7 @@ fp_scan_entry() {
 
 # use NAME VERSION: moves `current` of a managed addon to an installed, complete version (atomic rename, under the lock).
 cmd_use() {
+    rp_forget
     local name version tmp
     [ $# -eq 2 ] || usage
     name=$1
@@ -1263,7 +1313,7 @@ safe_rm() {
     p=$1
     [ -e "$p" ] || [ -L "$p" ] || return 0
     r=$(realpath -m -- "$p")
-    for q in "$SB_DATA_DIR" "$SB_STATE_DIR" "$SB_CONFIG_DIR" "$TDIR" "$HOME"; do
+    for q in "$D_DATA" "$D_STATE" "$D_CONFIG" "$TDIR" "$HOME"; do
         q=$(realpath -m -- "$q")
         case "$q/" in
             "$r"/*)
@@ -1278,6 +1328,7 @@ safe_rm() {
 # remove NAME [--purge]: deletes the install of NAME in the workspace. Without --purge the manifests and shims stay, so the next
 # call of the command installs it again. --purge also deletes a USER-level manifest and relinks; an image-level one is refused.
 cmd_remove() {
+    rp_forget
     local name purge=0 have=0 c ushims udir
     [ $# -ge 1 ] || usage
     name=$1
@@ -1289,8 +1340,7 @@ cmd_remove() {
             *) usage ;;
         esac
     done
-    load_dirs || { echo "swarmbox-addon: cannot find dirs.sh" >&2; exit 1; }
-    TDIR=$SB_ADDONS_DIR
+    need_tdir     # dirs.sh in a subshell: sourced here it would overwrite the SB_* folders the caller exported for swarmbox-agents
     find_manifest "$name" && have=1
     if [ "$have" -eq 0 ] && [ ! -e "$TDIR/$name" ]; then
         echo "swarmbox-addon: $FIND_ERR" >&2
@@ -1418,7 +1468,8 @@ doctor_classify() {
     DS=ok
     DD=
     DCUR=
-    rec=$(fp_record "$name")
+    fp_record_of "$name"
+    rec=$FP_REC
     if [ "${M[UPDATE]:-managed}" = self ]; then
         if [ ! -f "$rec" ]; then
             DS=missing
@@ -1429,7 +1480,8 @@ doctor_classify() {
             return 0
         fi
     else
-        DCUR=$(readlink "$(root_for "$name")/$name/current" 2>/dev/null || true)
+        root_of "$name"
+        DCUR=$(readlink "$ROOT_V/$name/current" 2>/dev/null || true)
         if [ -z "$DCUR" ]; then
             DS=missing
             return 0

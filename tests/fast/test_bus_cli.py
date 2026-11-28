@@ -5,6 +5,7 @@ import concurrent.futures
 import io
 import json
 import os
+import queue
 import signal
 import subprocess
 import sys
@@ -36,6 +37,28 @@ def _cli_inproc(p, *args, stdin=b"", env=None):
     return subprocess.CompletedProcess(list(args), rc, out.getvalue().encode(), err.getvalue().encode())
 
 
+def _line(f, timeout=10.0):
+    """f.readline() with a deadline (a blocking read with no timeout hangs the file when a line never comes): AssertionError after
+    `timeout`. The reader thread left behind ends when the test terminates the process (EOF)."""
+    got = []
+    t = threading.Thread(target=lambda: got.append(f.readline()), daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise AssertionError("no line within %.0f s" % timeout)
+    return got[0]
+
+
+def _raw_sub(test, p, topic="jobs", group=None):
+    """A protocol subscriber (no process) where the subscriber is not what the test is about: the CLI `sub` itself is in
+    test_raw_prints_one_line_per_message_whatever_the_body, test_groups_share_between_two_cli_subscribers and the Streams tests."""
+    c = Conn(p.path)
+    test.addCleanup(c.close)
+    rep = c.send({"op": "sub", "topic": topic, "group": group}).line()
+    test.assertTrue(rep and rep.get("ok"), rep)
+    return c
+
+
 def _wait_topic(p, topic, timeout=5.0):
     return wait_for(lambda: any(t["topic"] == topic for t in rpc(p.path, {"op": "topics"}).get("result", [])), timeout, 0.005)
 
@@ -50,6 +73,25 @@ class Base(unittest.TestCase):
         p = Process()
         self.addCleanup(p.close)
         return p
+
+
+class Shared(Base):
+    """one broker for the class (a broker process costs ~30 ms of CPU); broker(**kw) still gives a test its own"""
+    @classmethod
+    def setUpClass(cls):
+        cls._broker = Process().start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._broker.close()
+
+    def broker(self, **kw):
+        if kw:
+            return super().broker(**kw)
+        return self._broker
+
+    def tearDown(self):
+        wait_for(lambda: not rpc(self._broker.path, {"op": "topics"}).get("result"), 2.0, 0.005)
 
 
 class Usage(Base):
@@ -108,46 +150,30 @@ class NotRunning(Base):
         self.assertEqual(r.returncode, 4)
         self.assertNotIn(b"Traceback", r.stderr)
         p.start()
-        self.assertEqual(p.cli("ping").returncode, 0)
+        self.assertEqual(_cli_inproc(p, "ping").returncode, 0)
 
     def test_permission_denied_is_1(self):
         if os.geteuid() == 0:
             self.skipTest("root ignores the mode")
         p = self.broker()
         os.chmod(p.path, 0o000)
-        r = p.cli("ping")
+        r = _cli_inproc(p, "ping")
         self.assertEqual(r.returncode, 1)
         self.assertIn(b"permission denied", r.stderr)
 
     def test_a_socket_path_that_is_too_long_is_1(self):
         p = self.idle()
-        r = p.cli("ping", env={"SB_BUS_SOCKET": "/tmp/" + "x" * 200})
+        r = _cli_inproc(p, "ping", env={"SB_BUS_SOCKET": "/tmp/" + "x" * 200})
         self.assertEqual(r.returncode, 1)
 
     def test_the_default_path_follows_sb_run_dir(self):
         p = self.broker()
         env = {"SB_BUS_SOCKET": ""}
-        self.assertEqual(p.cli("ping", env=dict(env, SB_RUN_DIR=p.dir)).returncode, 0)
-        self.assertEqual(p.cli("ping", env=dict(env, SB_RUN_DIR=p.dir + "x")).returncode, 4)
+        self.assertEqual(_cli_inproc(p, "ping", env=dict(env, SB_RUN_DIR=p.dir)).returncode, 0)
+        self.assertEqual(_cli_inproc(p, "ping", env=dict(env, SB_RUN_DIR=p.dir + "x")).returncode, 4)
 
 
-class Pub(Base):
-    @classmethod
-    def setUpClass(cls):
-        cls._broker = Process().start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls._broker.close()
-
-    def broker(self, **kw):
-        if kw:
-            return super().broker(**kw)
-        return self._broker
-
-    def tearDown(self):
-        wait_for(lambda: not rpc(self._broker.path, {"op": "topics"}).get("result"), 2.0, 0.005)
-
+class Pub(Shared):
     def test_pub_exit_codes(self):
         p = self.broker()
         r = p.cli("pub", "jobs", "hi")
@@ -155,15 +181,13 @@ class Pub(Base):
         self.assertIn(b"no_subscriber", r.stderr)
         self.assertEqual(_cli_inproc(p, "pub", "no good", "hi").returncode, 6)
         self.assertEqual(_cli_inproc(p, "pub", "tab/x/in", "text").returncode, 6)                 # the tab topics are gone: a slash is not a name
-        sub = p.popen("sub", "--raw", "-v", "jobs")
-        self.assertIn(b"subscribed", sub.stderr.readline())
+        sub = _raw_sub(self, p)
         r = p.cli("pub", "jobs", '{"run": "ls"}')
         self.assertEqual(r.returncode, 0)
         out = json.loads(r.stdout)
         self.assertRegex(out["id"], r"^[0-9a-f]{6}-\d+$")
         self.assertEqual(out["receivers"], 1)
-        sub.terminate()
-        sub.wait()
+        sub.close()
 
     def test_allow_none_and_the_count(self):
         p = self.broker()
@@ -171,14 +195,11 @@ class Pub(Base):
         self.assertEqual((r.returncode, json.loads(r.stdout)["receivers"]), (0, 0))
         r = _cli_inproc(p, "pub", "jobs", "--allow-none", "hi")           # the flag may come anywhere before the end
         self.assertEqual(r.returncode, 0)
-        subs = [p.popen("sub", "-v", "jobs"), p.popen("sub", "-v", "--group", "g", "jobs"), p.popen("sub", "-v", "--group", "g", "jobs")]
-        for s in subs:
-            self.assertIn(b"subscribed", s.stderr.readline())
+        subs = [_raw_sub(self, p), _raw_sub(self, p, group="g"), _raw_sub(self, p, group="g")]
         r = _cli_inproc(p, "pub", "jobs", "x")
         self.assertEqual(json.loads(r.stdout)["receivers"], 2)       # the plain subscriber, and one member of the group
-        for s in subs:
-            s.terminate()
-            s.wait()
+        for c in subs:
+            c.close()
 
     def test_bad_names_are_6(self):
         p = self.broker()
@@ -194,22 +215,20 @@ class Pub(Base):
     def test_topics_prints_one_line_of_json(self):
         p = self.broker()
         self.assertEqual(json.loads(p.cli("topics").stdout), [])
-        s = p.popen("sub", "-v", "--group", "sysop", "jobs")
-        self.assertIn(b"subscribed", s.stderr.readline())
+        s = _raw_sub(self, p, group="sysop")
         self.assertEqual(json.loads(_cli_inproc(p, "topics").stdout), [{"topic": "jobs", "subscribers": 1, "groups": {"sysop": 1}}])
-        s.terminate()
-        s.wait()
+        s.close()
 
     def test_message_forms_text_json_and_stdin(self):
         p = self.broker()
         sub = p.popen("sub", "--raw", "-v", "jobs")
-        self.assertIn(b"subscribed", sub.stderr.readline())
+        self.assertIn(b"subscribed", _line(sub.stderr))
         p.cli("pub", "jobs", "plain text with spaces")
         _cli_inproc(p, "pub", "jobs", '{"text": "run the tests"}')
         p.cli("pub", "jobs", "-", stdin=b'{"text":\n "multi line json"}\n')
         _cli_inproc(p, "pub", "jobs", stdin=b"from stdin by default\n")
         _cli_inproc(p, "pub", "jobs", "5")
-        got = [sub.stdout.readline().decode().rstrip("\n") for _ in range(5)]
+        got = [_line(sub.stdout).decode().rstrip("\n") for _ in range(5)]
         sub.terminate()
         sub.wait()
         self.assertEqual(got, ["plain text with spaces", '{"text": "run the tests"}', '{"text": "multi line json"}',
@@ -219,26 +238,24 @@ class Pub(Base):
         # a line reader (`while read -r goal`) must see one goal per published message
         p = self.broker()
         sub = p.popen("sub", "--raw", "-v", "jobs")
-        self.assertIn(b"subscribed", sub.stderr.readline())
+        self.assertIn(b"subscribed", _line(sub.stderr))
         msgs = ('"line one\\nline two"', "plain text", "null", '"null"', "5", '"5"', '"a\\rb"', '"é ü"', '{"k": "é\\nx"}', "NaN")
         for i, msg in enumerate(msgs):
             r = p.cli("pub", "jobs", msg) if i == 0 else _cli_inproc(p, "pub", "jobs", msg)
             self.assertEqual(r.returncode, 0, msg)
-        got = [sub.stdout.readline().decode().rstrip("\n") for _ in range(10)]
+        got = [_line(sub.stdout).decode().rstrip("\n") for _ in range(10)]
         sub.terminate()
         sub.wait()
         self.assertEqual(got, ['"line one\\nline two"', "plain text", "null", '"null"', "5", '"5"', '"a\\rb"', "é ü", '{"k": "é\\nx"}', "NaN"])
 
     def test_nan_and_infinity_are_text_and_never_reach_a_subscriber_as_bare_json(self):
         p = self.broker()
-        sub = p.popen("sub", "-v", "jobs")
-        self.assertIn(b"subscribed", sub.stderr.readline())
+        sub = _raw_sub(self, p)          # the lines exactly as the broker sends them to a subscriber
         for i, msg in enumerate(("NaN", "Infinity", "-Infinity", "1e999", "[NaN]")):
             r = p.cli("pub", "jobs", "--", msg) if i == 0 else _cli_inproc(p, "pub", "jobs", "--", msg)
             self.assertEqual(r.returncode, 0, msg)
-        envs = [sub.stdout.readline() for _ in range(5)]
-        sub.terminate()
-        sub.wait()
+        envs = [sub.f.readline().decode() for _ in range(5)]
+        sub.close()
         for line in envs:
             json.loads(line, parse_constant=lambda c: self.fail("bare %s in %r" % (c, line)))
         self.assertEqual([json.loads(l)["body"] for l in envs], ["NaN", "Infinity", "-Infinity", "1e999", "[NaN]"])
@@ -255,11 +272,11 @@ class Pub(Base):
     def test_double_dash_ends_the_options(self):
         p = self.broker()
         sub = p.popen("sub", "--raw", "-v", "jobs")
-        self.assertIn(b"subscribed", sub.stderr.readline())
+        self.assertIn(b"subscribed", _line(sub.stderr))
         for i, args in enumerate((("--", "jobs", "-5"), ("jobs", "--", "-x"), ("--source", "me", "--", "jobs", "--help"), ("jobs", "--"))):
             r = p.cli("pub", *args, stdin=b"from stdin\n") if i == 0 else _cli_inproc(p, "pub", *args, stdin=b"from stdin\n")
             self.assertEqual(r.returncode, 0, (args, r.stderr))
-        got = [sub.stdout.readline().decode().rstrip("\n") for _ in range(4)]
+        got = [_line(sub.stdout).decode().rstrip("\n") for _ in range(4)]
         sub.terminate()
         sub.wait()
         self.assertEqual(got, ["-5", "-x", "--help", "from stdin"])
@@ -268,14 +285,12 @@ class Pub(Base):
 
     def test_source_flag_and_env(self):
         p = self.broker()
-        sub = p.popen("sub", "-v", "jobs")
-        self.assertIn(b"subscribed", sub.stderr.readline())
+        sub = _raw_sub(self, p)
         _cli_inproc(p, "pub", "--source", "voice", "jobs", "a")
         _cli_inproc(p, "pub", "jobs", "b", env={"SB_BUS_SOURCE": "sysop"})
         _cli_inproc(p, "pub", "jobs", "c")
-        srcs = [json.loads(sub.stdout.readline())["source"] for _ in range(3)]
-        sub.terminate()
-        sub.wait()
+        srcs = [sub.line()["source"] for _ in range(3)]
+        sub.close()
         self.assertEqual(srcs, ["voice", "sysop", "cli"])
 
     def test_a_big_body_goes_by_stdin_and_arrives_whole(self):
@@ -285,7 +300,7 @@ class Pub(Base):
         body = ("0123456789abcdef" * 56 * 1024)[:900 * 1024]
         r = p.cli("pub", "jobs", "-", stdin=body.encode())
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(sub.stdout.readline().decode().rstrip("\n"), body)
+        self.assertEqual(_line(sub.stdout).decode().rstrip("\n"), body)
         sub.terminate()
         sub.wait()
 
@@ -303,12 +318,12 @@ class Pub(Base):
         self.assertEqual(_cli_inproc(p, "pub", "jobs", "-", stdin=b"\xff\xfe").returncode, 6)
 
 
-class Streams(Base):
+class Streams(Shared):
     def test_sub_exits_4_when_the_broker_goes_away_and_watch_too(self):
-        p = self.broker()
+        p = Base.broker(self)
         sub, watch = p.popen("sub", "-v", "jobs"), p.popen("watch", "-v")
         for c in (sub, watch):      # both are connected, or the one that is late says "the bus is not running" instead of "the broker closed the connection"
-            self.assertIn(b"subscribed", c.stderr.readline())
+            self.assertIn(b"subscribed", _line(c.stderr))
         p.stop()
         for c in (sub, watch):
             self.assertEqual(c.wait(10), 4)
@@ -322,10 +337,26 @@ class Streams(Base):
         p = self.broker()
         a, b = p.popen("sub", "--raw", "-v", "--group", "w", "jobs"), p.popen("sub", "--raw", "-v", "--group", "w", "jobs")
         for s in (a, b):
-            self.assertIn(b"subscribed", s.stderr.readline())
+            self.assertIn(b"subscribed", _line(s.stderr))
+        # one message at a time, each read (with a deadline) before the next is published: a member that has not read its last message
+        # is passed over, so publishing all six at once gives a slow reader fewer and an exact split could wait forever. Both idle,
+        # the group is round robin: the six alternate, three each.
+        got = queue.Queue()
+
+        def drain(idx, proc):
+            for line in proc.stdout:
+                got.put((idx, line.decode().strip()))
+
+        for idx, s in enumerate((a, b)):
+            threading.Thread(target=drain, args=(idx, s), daemon=True).start()
+        outs = ([], [])
         for i in range(6):
             self.assertEqual(_cli_inproc(p, "pub", "jobs", "m%d" % i).returncode, 0)
-        outs = [[s.stdout.readline().decode().strip() for _ in range(3)] for s in (a, b)]
+            try:
+                idx, line = got.get(timeout=10)
+            except queue.Empty:
+                self.fail("m%d reached no member within 10 s" % i)
+            outs[idx].append(line)
         for s in (a, b):
             s.terminate()
             s.wait()
@@ -350,9 +381,9 @@ class Streams(Base):
     def test_watch_prints_one_json_line_per_message(self):
         p = self.broker()
         w = p.popen("watch", "-v")
-        self.assertIn(b"subscribed", w.stderr.readline())
+        self.assertIn(b"subscribed", _line(w.stderr))
         p.cli("pub", "--allow-none", "--source", "t", "alpha", '{"a": 1}')
-        ev = json.loads(w.stdout.readline())
+        ev = json.loads(_line(w.stdout))
         w.terminate()
         w.wait()
         self.assertEqual((ev["kind"], ev["topic"], ev["receivers"], ev["result"], ev["envelope"]["body"], ev["envelope"]["source"]),
@@ -365,7 +396,7 @@ class SecondBroker(Base):
         r = p.cli("serve")
         self.assertEqual(r.returncode, 8)
         self.assertIn(b"another broker holds", r.stderr)
-        self.assertEqual(p.cli("ping").returncode, 0)
+        self.assertEqual(_cli_inproc(p, "ping").returncode, 0)
         self.assertIsNone(p.proc.poll())
 
     def test_sigterm_removes_the_socket_and_exits_0(self):
@@ -381,7 +412,7 @@ class SecondBroker(Base):
             p.proc.kill()
             p.proc.wait()
             p.start()
-        self.assertEqual(p.cli("ping").returncode, 0)
+        self.assertEqual(_cli_inproc(p, "ping").returncode, 0)
 
 
 class Restart(Base):
@@ -392,7 +423,7 @@ class Restart(Base):
                                 "print('ready', flush=True)\ntime.sleep(30)", got], stdout=subprocess.PIPE)
         self.addCleanup(lambda: (sup.kill(), sup.wait(), sup.stdout.close()))
         self.assertEqual(p.cli("restart").returncode, 1)               # no pid file yet
-        sup.stdout.readline()
+        _line(sup.stdout)
         with open(os.path.join(p.dir, "bus-supervisor.pid"), "w") as f:
             f.write("%d\n" % sup.pid)
         r = p.cli("restart")
@@ -401,10 +432,10 @@ class Restart(Base):
         for junk in ("", "abc", "1", "999999999"):
             with open(os.path.join(p.dir, "bus-supervisor.pid"), "w") as f:
                 f.write(junk)
-            self.assertEqual(p.cli("restart").returncode, 1, junk)
+            self.assertEqual(_cli_inproc(p, "restart").returncode, 1, junk)
 
 
-class ClientPath(Base):
+class ClientPath(Shared):
     def test_the_client_never_imports_asyncio(self):
         p = self.broker()
         code = ("import sys, runpy\nsys.argv = ['swarmbox-bus', sys.argv[1], 'jobs', 'x']\n"
@@ -427,20 +458,33 @@ class ClientPath(Base):
         self.assertLess(median, 0.25, "a CLI call must stay cheap enough for a shell hook")
 
 
-class Load(Base):
+class Load(Shared):
     def test_many_clients_in_parallel_all_delivered_once(self):
         p = self.broker()
-        subs = [p.popen("sub", "--raw", "-v", "--group", "w", "jobs") for _ in range(3)]
-        for s in subs:
-            self.assertIn(b"subscribed", s.stderr.readline())
+        subs = [_raw_sub(self, p, group="w") for _ in range(3)]
+        seen_by = [[] for _ in subs]
+
+        def read(c, got):               # a member that does not read falls behind and the broker says busy: drain like `sub` does
+            try:
+                while True:
+                    env = c.line()
+                    if env is None:
+                        return
+                    got.append(env["body"])
+            except (OSError, ValueError):
+                return
+
+        readers = [threading.Thread(target=read, args=(c, got), daemon=True) for c, got in zip(subs, seen_by)]
+        for t in readers:
+            t.start()
         n_threads, per = 4, 5
         fails = []
 
-        def work(k):
+        def work(k):       # raw clients: the CLI publisher as a process is test_100_messages_per_second_one_process_each
             for i in range(per):
-                r = p.cli("pub", "--source", "t%d" % k, "jobs", "m-%d-%d" % (k, i))
-                if r.returncode != 0:
-                    fails.append(r.stderr)
+                r = rpc(p.path, {"op": "pub", "topic": "jobs", "body": "m-%d-%d" % (k, i), "source": "t%d" % k})
+                if not r.get("ok"):
+                    fails.append(r)
 
         ts = [threading.Thread(target=work, args=(k,)) for k in range(n_threads)]
         [t.start() for t in ts]
@@ -448,12 +492,11 @@ class Load(Base):
         self.assertEqual(fails, [])
         rpc(p.path, {"op": "ping"})
         time.sleep(0.05)
-        seen = []
-        for s in subs:
-            s.terminate()
-            out, _ = s.communicate(10)
-            seen += out.decode().split()
-            s.stderr.close()
+        for c in subs:
+            c.close()                   # the readers see the end of their stream
+        for t in readers:
+            t.join(10)
+        seen = [m for got in seen_by for m in got]
         self.assertEqual(len(seen), n_threads * per)
         self.assertEqual(len(set(seen)), n_threads * per, "a message went to two members of one group")
 
@@ -478,7 +521,10 @@ class Load(Base):
         sub.stdout.flush()
         end = time.time() + 10
         while len(got) < total and time.time() < end:
-            line = sub.stdout.readline()
+            try:
+                line = _line(sub.stdout, max(0.1, end - time.time()))
+            except AssertionError:
+                break
             if not line:
                 break
             got.append(int(line))

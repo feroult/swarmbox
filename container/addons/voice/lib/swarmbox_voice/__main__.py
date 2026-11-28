@@ -12,6 +12,7 @@ import argparse
 import os
 import signal
 import sys
+import threading
 
 from . import config as vconfig
 from . import front, models, server, stt
@@ -31,12 +32,26 @@ def cmd_front(args, server_args):
     return front.run(args, server_args)
 
 
-def _on_term(*_):
-    """SIGTERM ends the service through KeyboardInterrupt, ONCE. The front sends one SIGTERM and, when it exits, the kernel sends a second (--die-with-parent): the
-    second one used to arrive while the first was being handled, or while the interpreter was shutting down, and raised KeyboardInterrupt there (a traceback in
-    web-terminal.log, found by the soak test)."""
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    raise KeyboardInterrupt
+# how often serve_forever looks for a stop asked by term_handler (a signal does not cut its select short: Python resumes the wait)
+STOP_POLL = 0.05
+
+
+def term_handler(httpd):
+    """The SIGTERM handler of `serve`. It never raises: it used to raise KeyboardInterrupt wherever the main thread was, and inside the
+    Thread.start() of a request that became "release unlocked lock", which socketserver logged before serving on with SIGTERM already
+    ignored (the front then waited its 3 s and killed the service). It asks serve_forever to end, from a thread of its own (shutdown() waits for
+    the loop, so it cannot run in the main thread that runs it). The front sends one SIGTERM and, when it exits, the kernel sends a second
+    (--die-with-parent): that one does nothing."""
+    asked = threading.Event()
+
+    def on_term(*_):
+        if not asked.is_set():
+            asked.set()
+            try:
+                threading.Thread(target=httpd.shutdown, name="swarmbox-voice-stop", daemon=True).start()
+            except RuntimeError:   # the interpreter is already shutting down
+                pass
+    return on_term
 
 
 def cmd_serve(args):
@@ -49,13 +64,14 @@ def cmd_serve(args):
     except (ValueError, OSError) as e:
         print("swarmbox-voice: %s" % e, file=sys.stderr)
         return 2
-    signal.signal(signal.SIGTERM, _on_term)
+    signal.signal(signal.SIGTERM, term_handler(httpd))
     print("swarmbox-voice: listening on http://%s:%d/voice/" % httpd.server_address[:2], file=sys.stderr)
     try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
+        httpd.serve_forever(poll_interval=STOP_POLL)
+    except KeyboardInterrupt:   # Ctrl-C
         pass
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)   # stopping already: a later SIGTERM (--die-with-parent) has nothing to do
         httpd.server_close()
     return 0
 

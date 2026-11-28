@@ -88,6 +88,10 @@ class DefaultRun(unittest.TestCase):
         self.assertNotIn("removed the runtime state", self.log, "no stale runtime folder of nested Podman")
         self.assertNotIn("stale marker", self.log, "no graph root yet")
 
+    def test_a_state_folder_that_holds_sockets_keeps_the_service_where_it_was(self):
+        self.assertNotIn("cannot hold a unix socket", self.log)
+        self.assertTrue([c for c in self.calls if c.startswith("podman system service") and "podman.sock" in c], self.calls)
+
     def test_sigterm_gives_143_promptly_and_stops_the_children_and_the_supervisors(self):
         self.assertEqual(self.rc, 143)
         self.assertLess(self.stop_seconds, 8.0, "a stop that waits for a child takes the 10 s of the container's grace; a second on a quiet machine")
@@ -134,16 +138,18 @@ class NestedPodmanState(ServeCase):
 
     @classmethod
     def setUpClass(cls):
-        def s_stale_rr(c):
+        def s_stale(c):
+            # what an old boot leaves, all in one start (step 8 clears each independently): the runtime folder, the second runtime folder
+            # Podman names, and a stale marker with no fuse at all
             rr = os.path.join(c.base, "storage-run")
             os.makedirs(os.path.join(rr, "libpod", "tmp"))
             put(os.path.join(rr, "libpod", "tmp", "alive"), "old boot id")
-            p = c.run_ready(SWARMBOX_TEST_PODMAN_RUNROOT=rr)
-            res = (os.path.exists(rr), c.serve_log(), c.calls())
-            c.stop(p)
-            return res
+            lr = os.path.join(c.base, "podman-run")
+            os.makedirs(os.path.join(lr, "libpod", "tmp"))
+            os.makedirs(os.path.join(lr, "containers"))
+            return s_marker(c, "no-such-fuse", runroot=rr, extra=lambda: (rr, os.path.exists(rr), lr, os.path.exists(lr), c.calls()))
 
-        def s_marker(c, fuse_spec, content="true"):
+        def s_marker(c, fuse_spec, content="true", runroot=None, extra=lambda: None):
             if fuse_spec == "dir-not-device":
                 fuse = os.path.join(c.base, "dir-not-device")
                 os.mkdir(fuse)
@@ -156,13 +162,12 @@ class NestedPodmanState(ServeCase):
             os.makedirs(os.path.dirname(marker))
             put(marker, content)
             p = c.run_ready(SWARMBOX_TEST_PODMAN_GRAPHROOT=graph, SWARMBOX_TEST_FUSE=fuse, FAKE_MARKER=marker,
-                            SWARMBOX_TEST_PODMAN_RUNROOT=os.path.join(c.base, "never-there"))
+                            SWARMBOX_TEST_PODMAN_RUNROOT=runroot or os.path.join(c.base, "never-there"))
             c.stop(p)
-            return (os.path.exists(marker), read(marker), read(os.path.join(c.fake, "marker.seen")), c.serve_log())
+            return (os.path.exists(marker), read(marker), read(os.path.join(c.fake, "marker.seen")), c.serve_log(), extra())
 
         tasks = {
-            "stale_rr": s_stale_rr,
-            "no_such_fuse": lambda c: s_marker(c, "no-such-fuse"),
+            "stale": s_stale,
             "dir_not_dev": lambda c: s_marker(c, "dir-not-device"),
             "usable_fuse": lambda c: s_marker(c, "/dev/null", "true"),
             "marker_false": lambda c: s_marker(c, "/nonexistent-fuse", "false"),
@@ -179,10 +184,17 @@ class NestedPodmanState(ServeCase):
 
     def test_a_stale_runtime_folder_of_nested_podman_is_removed_before_the_service_starts(self):
         # after a host reboot nested Podman refused to start: its runtime folder held the old boot ID
-        exists, log, calls = self._res["stale_rr"]
+        _, _, _, log, (rr, exists, _, _, calls) = self._res["stale"]
         self.assertFalse(exists, "the stale folder must be gone")
-        self.assertIn("removed the runtime state of the previous run", log)
+        self.assertIn("removed the runtime state of the previous run of nested Podman (%s)" % rr, log)
         self.assertTrue([c for c in calls if c.startswith("podman system service")])
+
+    def test_the_second_runtime_folder_podman_names_in_its_boot_id_error_is_removed_too(self):
+        # seen on a Mac after local-up: "current system boot ID differs from cached boot ID ... delete /tmp/podman-run-1000/containers and
+        # /tmp/podman-run-1000/libpod/tmp": step 8 only cleared /tmp/storage-run-<uid>, so the service never started
+        _, _, _, log, (_, _, lr, exists, _) = self._res["stale"]
+        self.assertFalse(exists, "the stale folder must be gone")
+        self.assertIn(lr, log)
 
     def test_a_serve_test_never_points_step_8_at_the_real_runtime_folder_of_podman(self):
         # step 8 removes this folder: by default the real /tmp/storage-run-<uid> of whatever box runs the tests (the gate once wiped a live box's)
@@ -198,9 +210,9 @@ class NestedPodmanState(ServeCase):
     def test_without_a_usable_fuse_the_stale_marker_is_removed_before_the_service_starts(self):
         # one probe of native overlay that fails on another graph root (the cache is shared by all of them) makes Podman fall back to
         # fuse-overlayfs and leave .has-mount-program = true for good: every later run died with "fuse: device not found" (a real box)
-        for label, key in (("no such path", "no_such_fuse"), ("not a character device", "dir_not_dev")):
+        for label, key in (("no such path", "stale"), ("not a character device", "dir_not_dev")):
             with self.subTest(label):
-                exists, _, seen, log = self._res[key]
+                exists, _, seen, log, _ = self._res[key]
                 self.assertFalse(exists)
                 self.assertEqual(seen, "no", "the marker must be gone when the service starts")
                 self.assertIn("removed the stale marker", log)
@@ -208,14 +220,14 @@ class NestedPodmanState(ServeCase):
     def test_a_usable_fuse_device_or_a_marker_that_says_false_leaves_the_marker_alone(self):
         for label, key, content in (("usable fuse", "usable_fuse", "true"), ("marker false", "marker_false", "false")):
             with self.subTest(label):   # /dev/null is a character device the agent can open: it stands for /dev/fuse
-                _, text, _, log = self._res[key]
+                _, text, _, log, _ = self._res[key]
                 self.assertEqual(text, content)
                 self.assertNotIn("stale marker", log)
 
 
 class PodmanServiceFolders(ServeCase):
-    """Step 8 on a Mac: the second runtime folder Podman names in its boot ID error, and a state folder that cannot hold the service's
-    socket (its own class, so that the runner runs these starts beside those of NestedPodmanState)."""
+    """Step 8 on a Mac: a state folder that cannot hold the service's socket (its own class, so that the runner runs these starts beside
+    those of NestedPodmanState; the one that can hold it is DefaultRun's)."""
 
     @classmethod
     def _run_scenario(cls, fn):
@@ -229,15 +241,6 @@ class PodmanServiceFolders(ServeCase):
 
     @classmethod
     def setUpClass(cls):
-        def s_second_rr(c):
-            lr = os.path.join(c.base, "podman-run")
-            os.makedirs(os.path.join(lr, "libpod", "tmp"))
-            os.makedirs(os.path.join(lr, "containers"))
-            p = c.run_ready()
-            res = (lr, os.path.exists(lr), c.serve_log())
-            c.stop(p)
-            return res
-
         def s_no_sock(c):
             p = c.run_ready(SWARMBOX_TEST_NO_STATE_SOCKET="1")
             res = (os.path.join(c.base, "fallback.sock"), c.serve_log(), c.calls())
@@ -253,13 +256,7 @@ class PodmanServiceFolders(ServeCase):
             c.stop(p)
             return res
 
-        def s_holds_sock(c):
-            p = c.run_ready()
-            res = (c.serve_log(), c.calls())
-            c.stop(p)
-            return res
-
-        tasks = {"second_rr": s_second_rr, "no_sock": s_no_sock, "shared_fs": s_shared_fs, "holds_sock": s_holds_sock}
+        tasks = {"no_sock": s_no_sock, "shared_fs": s_shared_fs}
         if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
             cls._res = {k: cls._run_scenario(fn) for k, fn in tasks.items()}
         else:
@@ -269,13 +266,6 @@ class PodmanServiceFolders(ServeCase):
 
     def setUp(self):
         pass
-
-    def test_the_second_runtime_folder_podman_names_in_its_boot_id_error_is_removed_too(self):
-        # seen on a Mac after local-up: "current system boot ID differs from cached boot ID ... delete /tmp/podman-run-1000/containers and
-        # /tmp/podman-run-1000/libpod/tmp": step 8 only cleared /tmp/storage-run-<uid>, so the service never started
-        lr, exists, log = self._res["second_rr"]
-        self.assertFalse(exists, "the stale folder must be gone")
-        self.assertIn(lr, log)
 
     def test_a_state_folder_that_cannot_hold_a_socket_gets_the_service_on_the_box_disk(self):
         # a Mac: the workspace is a virtiofs share, a stale podman.sock in it cannot be seen or removed and Podman cannot bind there ("operation not supported")
@@ -287,11 +277,6 @@ class PodmanServiceFolders(ServeCase):
         # the bind probe passes on virtiofs; what fails is a stale socket from an earlier run. The file system type decides, whatever the probe says.
         self.assertIn("cannot hold a unix socket", self._res["shared_fs"])
 
-    def test_a_state_folder_that_holds_sockets_keeps_the_service_where_it_was(self):
-        log, calls = self._res["holds_sock"]
-        self.assertNotIn("cannot hold a unix socket", log)
-        self.assertTrue([c for c in calls if c.startswith("podman system service") and "podman.sock" in c], calls)
-
 
 class WarnSteps(ServeCase):
     """Steps 4 to 10: failure writes a health line and continues (W); the marker carries the count."""
@@ -302,7 +287,7 @@ class WarnSteps(ServeCase):
         c.setUp()
         try:
             setup(c)
-            p = c.run_ready(SWARMBOX_TEST_HC_WAIT_SLEEP="0.01")
+            p = c.run_ready(SWARMBOX_TEST_HC_WAIT_SLEEP="0")
             web_ok = wait_for(lambda: any(x.startswith("swarmbox-web ") for x in c.calls()), 10, 0.01)
             res = (c.marker(), c.health_lines(), web_ok)
             c.stop(p)
@@ -325,32 +310,33 @@ class WarnSteps(ServeCase):
 
     @classmethod
     def setUpClass(cls):
-        cases = [
-            ("step 5 ssh key", lambda c: put(os.path.join(c.fake, "swarmbox-pubkey.exit"), "1"), "ssh"),
-            ("step 8 service", lambda c: put(os.path.join(c.fake, "service.mode"), "fail"), "podman"),
-            ("step 9 herdr-core", lambda c: put(os.path.join(c.fake, "hc.exit"), "1"), "herdr"),
-        ]
+        # the three W failures in one start: each is its own line, and serve goes on past every one of them
+        def fail_all(c):
+            put(os.path.join(c.fake, "swarmbox-pubkey.exit"), "1")   # step 5 ssh key
+            put(os.path.join(c.fake, "service.mode"), "fail")        # step 8 service
+            put(os.path.join(c.fake, "hc.exit"), "1")                # step 9 herdr-core
         if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            cls._warn_res = [(label, word, cls._run_warn(setup)) for label, setup, word in cases]
+            cls._warn_res = cls._run_warn(fail_all)
             cls._with_res = cls._run_with()
         else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-                futs = [(label, word, ex.submit(cls._run_warn, setup)) for label, setup, word in cases]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+                f_warn = ex.submit(cls._run_warn, fail_all)
                 f_with = ex.submit(cls._run_with)
-                cls._warn_res = [(label, word, f.result()) for label, word, f in futs]
+                cls._warn_res = f_warn.result()
                 cls._with_res = f_with.result()
 
     def setUp(self):
         pass
 
     def test_each_w_step_failure_is_one_health_line_and_serve_continues(self):
-        for label, word, (marker, lines, web_ok) in self._warn_res:
+        marker, lines, web_ok = self._warn_res
+        self.assertEqual(marker, "warnings=3")
+        self.assertEqual(len(lines), 3, lines)
+        for label, word in (("step 5 ssh key", "ssh"), ("step 8 service", "podman"), ("step 9 herdr-core", "herdr")):
             with self.subTest(label):
-                self.assertEqual(marker, "warnings=1", label)
-                self.assertEqual(len(lines), 1, lines)
-                self.assertIn(word, lines[0].lower())
-                # the web server is started by its supervisor in the background, about when the marker appears: wait for the call
-                self.assertTrue(web_ok, "the web server must still start: %s" % label)
+                self.assertEqual(len([l for l in lines if word in l.lower()]), 1, lines)
+        # the web server is started by its supervisor in the background, about when the marker appears: wait for the call
+        self.assertTrue(web_ok, "the web server must still start")
 
     def test_with_installs_run_after_the_marker_in_order(self):
         saw, calls = self._with_res
@@ -471,13 +457,28 @@ class BusStep(SupervisorCase):
             c.stop(p)
             return res
 
+        def s_backoff(c):
+            p = c.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1")
+            pid = int(wait_for(lambda: read(os.path.join(c.fake, "bus.pid")).strip(), 10, 0.01))
+            t0 = time.time()
+            os.kill(pid, signal.SIGKILL)
+            restarted = wait_for(lambda: cls._starts(c) == 2, 5, 0.01)
+            dt = time.time() - t0
+            log = c.serve_log()
+            c.stop(p)
+            return restarted, dt, log
+
         tasks = {"noping": s_noping, "missing": s_missing, "crash_loop": s_crash_loop, "exit_8": s_exit_8}
-        if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
-            cls._res = {k: cls._run_case(fn) for k, fn in tasks.items()}
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as ex:
-                futs = {k: ex.submit(cls._run_case, fn) for k, fn in tasks.items()}
-                cls._res = {k: f.result() for k, f in futs.items()}
+        # the backoff start is mostly the one real second of the backoff: always in a thread of its own, beside the other starts
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as bg:
+            f_backoff = bg.submit(cls._run_case, s_backoff)
+            if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
+                cls._res = {k: cls._run_case(fn) for k, fn in tasks.items()}
+            else:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as ex:
+                    futs = {k: ex.submit(cls._run_case, fn) for k, fn in tasks.items()}
+                    cls._res = {k: f.result() for k, f in futs.items()}
+            cls._res["backoff"] = f_backoff.result()
 
     def setUp(self):
         pass
@@ -512,19 +513,9 @@ class BusStep(SupervisorCase):
         self.assertEqual(starts, 1)
         self.assertEqual(health, [])
 
-
-class BusBackoff(ServeCase):
-    """Step 6b: a killed broker is restarted after the real first backoff of one second (its own class: the second is spent beside BusStep)."""
-
     def test_a_killed_broker_is_started_again_with_the_backoff(self):
-        p = self.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1")
-        pid = int(wait_for(lambda: read(os.path.join(self.fake, "bus.pid")).strip(), 10, 0.01))
-        t0 = time.time()
-        os.kill(pid, signal.SIGKILL)
-        restarted = wait_for(lambda: len(read(os.path.join(self.fake, "bus.starts")).split()) == 2, 5, 0.01)
-        dt = time.time() - t0
-        log = self.serve_log()
-        self.stop(p)
+        # the real first backoff of one second
+        restarted, dt, log = self._res["backoff"]
         self.assertTrue(restarted, "the broker was not restarted")
         self.assertGreaterEqual(dt, 0.9, "the first retry is after 1 s")
         self.assertIn("bus exited; restarting in 1 s", log)

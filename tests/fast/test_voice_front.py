@@ -297,7 +297,7 @@ class TerminalPath(FrontCase):
 
     def test_a_silent_client_is_cut_after_the_head_timeout(self):
         old = front.HEAD_TIMEOUT
-        front.HEAD_TIMEOUT = 0.05
+        front.HEAD_TIMEOUT = 0.02
         self.addCleanup(setattr, front, "HEAD_TIMEOUT", old)
         t = time.time()
         c = socket.create_connection(("127.0.0.1", self.port), 5)
@@ -440,7 +440,7 @@ class VoicePath(FrontCase):
 
     def test_a_stalled_body_times_out(self):
         old = front.BODY_IDLE
-        front.BODY_IDLE = 0.05
+        front.BODY_IDLE = 0.02
         self.addCleanup(setattr, front, "BODY_IDLE", old)
         c = socket.create_connection(("127.0.0.1", self.port), 5)
         self.addCleanup(c.close)
@@ -450,7 +450,7 @@ class VoicePath(FrontCase):
     def test_a_body_that_trickles_in_has_a_total_deadline(self):
         # one byte every 0.1 s is never idle for BODY_IDLE, and used to hold the slot for ever
         old = (front.BODY_IDLE, front.BODY_TOTAL)
-        front.BODY_IDLE, front.BODY_TOTAL = 5.0, 0.08
+        front.BODY_IDLE, front.BODY_TOTAL = 5.0, 0.04
         self.addCleanup(lambda: setattr(front, "BODY_IDLE", old[0]) or setattr(front, "BODY_TOTAL", old[1]))
         c = socket.create_connection(("127.0.0.1", self.port), 5)
         self.addCleanup(c.close)
@@ -487,7 +487,7 @@ class VoicePath(FrontCase):
 
     def test_a_slow_service_is_a_504_and_does_not_block_the_terminal(self):
         old = front.UPSTREAM_TIMEOUT
-        front.UPSTREAM_TIMEOUT = 0.06
+        front.UPSTREAM_TIMEOUT = 0.03
         self.addCleanup(setattr, front, "UPSTREAM_TIMEOUT", old)
         out = {}
         t = threading.Thread(target=lambda: out.update(r=post(self.port, "/voice/audio", b"SLOW" + WAV, "audio/wav")))
@@ -564,13 +564,13 @@ class ProcessCase(unittest.TestCase):
         self.port, self.server_port, self.service_port = free_port(), free_port(), free_port()
         self.procs = []
 
-    def start(self, **env):
+    def start(self, server=None, **env):
         e = {"PATH": os.environ["PATH"], "HOME": self.tmp, "PYTHONPATH": LIB, "FAKE_SERVER_LOG": os.path.join(self.tmp, "t.log"),
              "FAKE_SERVER_PID": os.path.join(self.tmp, "server.pid"), "SWARMBOX_TEST_RESTART_DELAY": "0.02"}
         e.update(env)
         p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "front", "--listen", "127.0.0.1:%d" % self.port,
                               "--server-port", str(self.server_port), "--service-listen", "127.0.0.1:%d" % self.service_port,
-                              "--", FAKE_SERVER, "-p", "7681", "-i", "0.0.0.0", "-O"],
+                              "--", server or FAKE_SERVER, "-p", "7681", "-i", "0.0.0.0", "-O"],
                              env=e, stderr=subprocess.PIPE)
         self.procs.append(p)
         self.addCleanup(self.reap, p)
@@ -610,9 +610,16 @@ class Processes(ProcessCase):
         self.assertEqual(get(self.port, "/voice/health", extra="Origin: http://evil.example\r\n")[0], 403)
 
     def test_the_server_exiting_stops_the_service_and_gives_its_status(self):
-        p = self.start(FAKE_SERVER_EXIT_AFTER="0.03", FAKE_SERVER_EXIT_CODE="7")
+        # the server exits with 7 when the test says so, once the service is up (a timer raced the start of the service on a loaded machine)
+        go = os.path.join(self.tmp, "go")
+        server = os.path.join(self.tmp, "server-exits")
+        with open(server, "w") as f:
+            f.write('#!/bin/sh\nwhile [ ! -e "$SERVER_GO" ]; do sleep 0.01; done\nexit 7\n')
+        os.chmod(server, 0o755)
+        p = self.start(server=server, SERVER_GO=go)
         kids = children_of(p.pid)
         self.assertEqual(len(kids), 2, kids)
+        open(go, "w").close()
         self.assertEqual(p.wait(timeout=15), 7)
         for pid in kids:
             self.assertFalse(alive(pid), pid)

@@ -26,7 +26,7 @@ import areas  # noqa: E402
 import runner as runner_mod  # noqa: E402
 
 # the runners these tests start never write the timing cache of the user (a test that needs one points it at a temporary file)
-os.environ.setdefault("SWARMBOX_TEST_TIMINGS", "")
+os.environ["SWARMBOX_TEST_TIMINGS"] = ""
 RUNNER = os.path.join(ROOT, "tests", "run.sh")
 TESTS = os.path.join(ROOT, "tests")
 
@@ -171,6 +171,8 @@ class Runner(unittest.TestCase):
             self.assertRegex(p.stdout, r"TOTAL 2 files, 2 tests, 1 failed files")
         p = run_inproc("--github", env=env)
         self.assertIn("::error title=test_bad.py failed::", p.stdout)
+        # the default -j is the CPUs up to 8 (an explicit -j may be larger)
+        self.assertIn("-j %d)" % min(os.cpu_count() or 2, 8), p.stdout)
 
     def test_a_file_gets_no_terminal_and_the_terminal_of_the_runner_is_left_as_it_was(self):
         """A file once started a full-screen panel on the developer's terminal and left it in raw mode (the lines of the output no longer returned to
@@ -262,6 +264,14 @@ class Runner(unittest.TestCase):
         for bad in ("pkill", "killall", "kill-server", "podman system", "rm -rf /", "--all"):
             self.assertNotIn(bad, src)
 
+    def test_only_standard_modules_are_imported_before_the_fork(self):
+        # a module of this repository imported by the parent would carry its import-time state (environment, working folder) into every file
+        std = getattr(sys, "stdlib_module_names", None)
+        if std is None:
+            self.skipTest("sys.stdlib_module_names needs Python 3.10")
+        self.assertEqual([m for m in runner_mod.PREIMPORT if m.split(".")[0] not in std], [])
+        self.assertIn("unittest", runner_mod.PREIMPORT)
+
     def test_commit_and_smoke_are_aliases_for_fast_and_slow(self):
         self.assertEqual(run_inproc("commit", "--list").stdout.split(), on_disk("fast"))
         self.assertEqual(run_inproc("smoke", "--list").stdout.split(), on_disk("slow"))
@@ -311,6 +321,29 @@ class Runner(unittest.TestCase):
             self.assertRegex(p.stdout, r"(?m)^test_fail\.py FAIL")
             self.assertNotIn("test_slow_b.py OK", p.stdout)
             self.assertNotIn("test_slow_a.py OK", p.stdout)
+
+    @unittest.skipUnless(runner_mod.USE_FORK, "the forked units are Linux only")
+    def test_fail_fast_kills_a_forked_unit_that_has_not_reached_its_setsid(self):
+        # A loaded machine may not schedule a freshly forked unit before the failure of another is seen: the unit is still in the
+        # group of the runner, a killpg of its PID finds no group, and the runner waited for the whole sleep(30) of the slow file.
+        # Here the slow units hold before their setsid until they are killed (at most 20 s), deterministically.
+        slow = "import time, unittest\nclass T(unittest.TestCase):\n    def test_slow(self):\n        time.sleep(30)\nunittest.main()\n"
+        tmp, env = fake_tests({"test_fail.py": BAD + ("# pad\n" * 40), "test_slow_a.py": slow, "test_slow_b.py": slow})
+        self.addCleanup(shutil.rmtree, tmp, True)
+        real = runner_mod._exec_in_child
+
+        def unscheduled(abs_path, *a):
+            if "slow" in abs_path:
+                end = time.monotonic() + 20
+                while time.monotonic() < end:
+                    time.sleep(0.01)
+            return real(abs_path, *a)
+        t0 = time.monotonic()
+        with mock.patch.object(runner_mod, "_exec_in_child", unscheduled):
+            p = run_inproc("-j", "2", "--fail-fast", env=env)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertRegex(p.stdout, r"(?m)^test_fail\.py FAIL")
+        self.assertLess(time.monotonic() - t0, 10.0, p.stdout)
 
     def test_loop_clean_tree_domain_edit_test_edit_and_since(self):
         base_tests = {

@@ -9,6 +9,7 @@ remove (refusing dirty/unmerged without --force, --force cleanup), and prefs per
 Run: python3 tests/fast/test_worktree.py
 """
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -26,6 +28,11 @@ WT_SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-worktree.py")
 _spec = importlib.util.spec_from_file_location("swarmbox_worktree_mod", WT_SCRIPT)
 wt = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(wt)
+
+
+# no `git maintenance run --auto --detach` after every commit, merge and fetch (a process each, left running)
+NO_MAINTENANCE = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+                  "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"}
 
 
 def git(cwd, *args):
@@ -44,9 +51,26 @@ def git(cwd, *args):
             "GIT_COMMITTER_EMAIL": "test@example.com",
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_SYSTEM": "/dev/null",
+            **NO_MAINTENANCE,
         },
     )
     return r.stdout.strip()
+
+
+def run_wt(args, env, input="", check=False):
+    """The command line of the module (main) in this process, with `env` as the whole environment: a python start spared per call.
+    The real program runs as a process in prefs get, the cancelled guard (exit 130) and repo-status."""
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "stdin", io.StringIO(input)), \
+            mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err):
+        try:
+            rc = wt.main(list(args))
+        except SystemExit as e:
+            rc = e.code if isinstance(e.code, int) else 1
+    r = subprocess.CompletedProcess(args, rc, out.getvalue(), err.getvalue())
+    if check:
+        r.check_returncode()
+    return r
 
 
 class WorktreeCase(unittest.TestCase):
@@ -55,11 +79,14 @@ class WorktreeCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        env_patch = mock.patch.dict(os.environ, NO_MAINTENANCE)    # the module's own git calls inherit this process's environment
+        env_patch.start()
+        cls.addClassCleanup(env_patch.stop)
         cls._tpl_tmp = tempfile.mkdtemp(prefix="swarmbox-test-wt-tpl.")
         cls.addClassCleanup(shutil.rmtree, cls._tpl_tmp, True)
         cls._tpl_repo = os.path.join(cls._tpl_tmp, "shop-api")
         os.makedirs(cls._tpl_repo, exist_ok=True)
-        git(cls._tpl_repo, "init", "-q", "-b", "main")
+        git(cls._tpl_repo, "init", "-q", "--template=", "-b", "main")     # no sample hooks: fewer files for every copy
         git(cls._tpl_repo, "config", "user.name", "Test")
         git(cls._tpl_repo, "config", "user.email", "test@example.com")
         with open(os.path.join(cls._tpl_repo, "app.py"), "w", encoding="utf-8") as f:
@@ -84,6 +111,7 @@ class WorktreeCase(unittest.TestCase):
             "GIT_COMMITTER_EMAIL": "test@example.com",
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_SYSTEM": "/dev/null",
+            **NO_MAINTENANCE,
         }
 
 
@@ -280,17 +308,17 @@ class ShellGuard(WorktreeCase):
         }
 
         # Excluding the only colliding tab -> no collision
-        r_self = subprocess.run(
-            [sys.executable, WT_SCRIPT, "guard", "--shell", "--agent", "agy", "--exclude", "t1", self.repo],
-            env=genv, capture_output=True, text=True, check=True,
+        r_self = run_wt(
+            ["guard", "--shell", "--agent", "agy", "--exclude", "t1", self.repo],
+            genv, check=True,
         )
         self.assertEqual(r_self.stdout.strip(), "")
 
         # Mode off -> no prompt, no worktree
         wt.write_prefs(mode="off", env=genv)
-        r_off = subprocess.run(
-            [sys.executable, WT_SCRIPT, "guard", "--shell", "--agent", "agy", self.repo],
-            env=genv, capture_output=True, text=True, check=True,
+        r_off = run_wt(
+            ["guard", "--shell", "--agent", "agy", self.repo],
+            genv, check=True,
         )
         self.assertEqual(r_off.stdout.strip(), "")
 
@@ -304,16 +332,16 @@ class ShellGuard(WorktreeCase):
         self.assertIn("Collision in shop-api", r_cancel.stderr)
 
         # Mode ask + 's' -> same folder (exit 0, empty stdout)
-        r_same = subprocess.run(
-            [sys.executable, WT_SCRIPT, "guard", "--shell", "--agent", "agy", self.repo],
-            input="s\n", env=genv, capture_output=True, text=True, check=True,
+        r_same = run_wt(
+            ["guard", "--shell", "--agent", "agy", self.repo],
+            genv, input="s\n", check=True,
         )
         self.assertEqual(r_same.stdout.strip(), "")
 
         # Mode ask + Enter (default W) -> creates isolated worktree AND labels current tab t2
-        r_wt = subprocess.run(
-            [sys.executable, WT_SCRIPT, "guard", "--shell", "--agent", "agy", self.repo],
-            input="\n", env=genv, capture_output=True, text=True, check=True,
+        r_wt = run_wt(
+            ["guard", "--shell", "--agent", "agy", self.repo],
+            genv, input="\n", check=True,
         )
         wt_path = r_wt.stdout.strip()
         self.assertTrue(os.path.isdir(wt_path), wt_path)
@@ -324,9 +352,9 @@ class ShellGuard(WorktreeCase):
 
         # Mode auto -> creates worktree without prompting
         wt.write_prefs(mode="auto", env=genv)
-        r_auto = subprocess.run(
-            [sys.executable, WT_SCRIPT, "guard", "--shell", "--agent", "claude", self.repo],
-            env=genv, capture_output=True, text=True, check=True,
+        r_auto = run_wt(
+            ["guard", "--shell", "--agent", "claude", self.repo],
+            genv, check=True,
         )
         wt_path2 = r_auto.stdout.strip()
         self.assertTrue(os.path.isdir(wt_path2), wt_path2)
@@ -488,9 +516,9 @@ class Verify(WorktreeCase):
         self.assertEqual(ctx.exception.code, "no_verify_cmd")
 
         # Explicit passing command via CLI
-        p_ok = subprocess.run(
-            [sys.executable, WT_SCRIPT, "verify", self.repo, "--cmd", "echo ALL_GOOD"],
-            env=self.env, capture_output=True, text=True, check=True,
+        p_ok = run_wt(
+            ["verify", self.repo, "--cmd", "echo ALL_GOOD"],
+            self.env, check=True,
         )
         r_ok = json.loads(p_ok.stdout)
         self.assertTrue(r_ok["ok"])
@@ -499,9 +527,9 @@ class Verify(WorktreeCase):
         self.assertIsInstance(r_ok["duration_ms"], int)
 
         # Failing command via CLI still exits 0 with ok=False so callers can read structured JSON
-        p_fail = subprocess.run(
-            [sys.executable, WT_SCRIPT, "verify", self.repo, "--cmd", "echo BOOM >&2; exit 3"],
-            env=self.env, capture_output=True, text=True, check=True,
+        p_fail = run_wt(
+            ["verify", self.repo, "--cmd", "echo BOOM >&2; exit 3"],
+            self.env, check=True,
         )
         r_fail = json.loads(p_fail.stdout)
         self.assertFalse(r_fail["ok"])
@@ -583,9 +611,9 @@ class StatusAndSync(WorktreeCase):
         self.assertLessEqual(len(df_trunc["diff"].encode("utf-8")), 32)
 
         # CLI diff check
-        p = subprocess.run(
-            [sys.executable, WT_SCRIPT, "diff", wt_path, "--file", "new_mod.py"],
-            env=self.env, capture_output=True, text=True, check=True,
+        p = run_wt(
+            ["diff", wt_path, "--file", "new_mod.py"],
+            self.env, check=True,
         )
         cli_df = json.loads(p.stdout)
         self.assertTrue(cli_df["ok"])
@@ -624,9 +652,9 @@ class StatusAndSync(WorktreeCase):
         git(self.repo, "add", "main_two.txt")
         git(self.repo, "commit", "-m", "main_two")
 
-        p = subprocess.run(
-            [sys.executable, WT_SCRIPT, "sync", wt_path, "--rebase"],
-            env=self.env, capture_output=True, text=True, check=True,
+        p = run_wt(
+            ["sync", wt_path, "--rebase"],
+            self.env, check=True,
         )
         s2 = json.loads(p.stdout)
         self.assertTrue(s2["ok"])
@@ -716,9 +744,9 @@ class UndoAndPush(WorktreeCase):
         os.unlink(os.path.join(self.repo, "dirty.txt"))
 
         # Undo succeeds via CLI and restores pre_sha
-        p_undo = subprocess.run(
-            [sys.executable, WT_SCRIPT, "undo-merge", self.repo],
-            env=self.env, capture_output=True, text=True, check=True,
+        p_undo = run_wt(
+            ["undo-merge", self.repo],
+            self.env, check=True,
         )
         undone = json.loads(p_undo.stdout)
         self.assertTrue(undone["ok"])
@@ -746,9 +774,9 @@ class UndoAndPush(WorktreeCase):
         self.assertEqual(ctx.exception.code, "undo_unavailable")
 
         # Push succeeds via CLI and brings ahead_origin back to 0
-        p_push = subprocess.run(
-            [sys.executable, WT_SCRIPT, "push", self.repo],
-            env=self.env, capture_output=True, text=True, check=True,
+        p_push = run_wt(
+            ["push", self.repo],
+            self.env, check=True,
         )
         pushed = json.loads(p_push.stdout)
         self.assertTrue(pushed["ok"])

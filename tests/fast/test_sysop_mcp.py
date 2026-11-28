@@ -305,7 +305,7 @@ class Reading(Rig):
         self.assertIn("tabs_protocol", self.fail("box_state"))
 
     def test_a_command_that_hangs_is_killed_at_the_timeout(self):
-        self.srv.tabs = tabsclient.Tabs(cmd=["sh", "-c", "exec sleep 30"], read_timeout=0.2)
+        self.srv.tabs = tabsclient.Tabs(cmd=["sh", "-c", "exec sleep 30"], read_timeout=0.05)
         self.assertIn("tabs_timeout", self.fail("box_state"))
 
 

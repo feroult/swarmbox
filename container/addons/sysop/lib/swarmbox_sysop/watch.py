@@ -106,12 +106,14 @@ class Watcher:
     # ---- the loop
     def run(self):
         """0 when the watch ended on a clean stop, 2 when the service refused its settings, 1 when it could not run at all."""
-        if not self.acquire():
-            return 0
+        # the handlers first: acquire() writes the pid file, and a second watcher (two prepares at once) that reads it at once sends SIGUSR1,
+        # whose default action would end this one before it started any service
         signal.signal(signal.SIGTERM, self.on_term)
         signal.signal(signal.SIGINT, self.on_term)
         signal.signal(signal.SIGUSR1, self.on_poke)
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        if not self.acquire():
+            return 0
         try:
             return self.loop()
         finally:

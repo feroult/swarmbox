@@ -58,14 +58,14 @@ git rev-parse --is-inside-work-tree > /dev/null 2>&1 || die "not inside a git re
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" = main ] || die "a release is made from main; you are on '$branch'"
 # Only changelog.d/ may have uncommitted changes: fragments may already be committed by feature branches or written just before release.
-other=$(git status --porcelain | sed 's/^...//' | grep -v '^changelog\.d/' || true)
+other=$(git status --porcelain | awk '{ p = substr($0, 4) } p !~ /^changelog\.d\// { print p }')
 [ -z "$other" ] || die "these paths have changes that are not in $FRAG_DIR/ (commit or stash them first):
 $other"
 git fetch -q origin main 2> /dev/null || die "cannot reach origin (git fetch origin main failed)"
 git merge-base --is-ancestor origin/main HEAD 2> /dev/null || die "main is behind or has diverged from origin/main: pull first"
 
 # ---------------------------------------------------------------- the version
-last_tag=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -v -e '-' | head -n 1)
+last_tag=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | awk '!/-/ { print; exit }')
 [ -n "$last_tag" ] || die "no vX.Y.Z tag yet: the first release is made by hand"
 last=${last_tag#v}
 case $WANT in
@@ -98,7 +98,7 @@ list_fragments() {
     [ -d "$FRAG_DIR" ] || return 0
     for f in "$FRAG_DIR"/*.md; do
         [ -f "$f" ] || continue
-        case $(basename "$f") in
+        case ${f##*/} in
             README.md) continue ;;
         esac
         printf '%s\n' "$f"
@@ -144,10 +144,10 @@ frag_count=$(printf '%s\n' "$frags" | wc -l | tr -d ' ')
 body=$(printf '%s\n' "$frags" | collect_fragments)
 bullets=$(printf '%s\n' "$body" | grep -c '^- ' || true)
 [ "$bullets" -ge 1 ] || changelog_not_ready "the fragments in $FRAG_DIR/ have no \"- \" items"
-placeholder=$(printf '%s\n' "$body" | grep -i -n -E 'TODO|TBD|FIXME|XXX|lorem ipsum|<describe|\.\.\.$' | head -n 3 || true)
+placeholder=$(printf '%s\n' "$body" | grep -m 3 -i -n -E 'TODO|TBD|FIXME|XXX|lorem ipsum|<describe|\.\.\.$' || true)
 [ -z "$placeholder" ] || changelog_not_ready "an item looks like a placeholder:
 $placeholder"
-thin=$(printf '%s\n' "$body" | grep '^- ' | awk 'length($0) < 25 {print "         " $0}' | head -n 3)
+thin=$(printf '%s\n' "$body" | awk '/^- / && length($0) < 25 { print "         " $0; if (++n == 3) exit }')
 [ -z "$thin" ] || changelog_not_ready "an item is too short to say anything (under 25 characters):
 $thin"
 say "changelog: $bullets item(s) from $frag_count fragment(s) in $FRAG_DIR/"
@@ -176,7 +176,7 @@ cp "$CHANGELOG" "$BACKUP/CHANGELOG.md"
 printf '%s\n' "$body" > "$BACKUP/body.md"
 printf '%s\n' "$frags" | while IFS= read -r f; do
     [ -n "$f" ] || continue
-    cp "$f" "$BACKUP/frags/$(basename "$f")"
+    cp "$f" "$BACKUP/frags/${f##*/}"
 done
 trap '[ -z "$BACKUP" ] || rm -rf "$BACKUP"' EXIT
 
@@ -185,7 +185,7 @@ restore() {
     cp "$BACKUP/CHANGELOG.md" "$CHANGELOG"
     for bf in "$BACKUP/frags"/*.md; do
         [ -f "$bf" ] || continue
-        cp "$bf" "$FRAG_DIR/$(basename "$bf")"
+        cp "$bf" "$FRAG_DIR/${bf##*/}"
     done
     git checkout -q -- "$SCRIPT" "$VERSION_FILE" 2> /dev/null || true
 }
@@ -280,12 +280,13 @@ wait_ci() {
         wc_tries=$((wc_tries + 1))
         wc_out=$(api "actions/workflows/ci.yml/runs?head_sha=$1&event=push&per_page=5" | tr -d ' \r\n') || wc_out=
         wc_run=$(printf '%s' "$wc_out" | sed 's/.*"workflow_runs":\[{//; s/},{"id".*//')
-        wc_status=$(printf '%s' "$wc_run" | grep -o '"status":"[a-z_]*"' | head -n 1 | cut -d'"' -f4)
-        wc_concl=$(printf '%s' "$wc_run" | grep -o '"conclusion":[^,]*' | head -n 1 | cut -d: -f2 | tr -d '"')
+        # the first match of each, one awk instead of grep -o | head | cut (| tr)
+        wc_status=$(printf '%s' "$wc_run" | awk 'match($0, /"status":"[a-z_]*"/) { split(substr($0, RSTART, RLENGTH), f, "\""); print f[4]; exit }')
+        wc_concl=$(printf '%s' "$wc_run" | awk 'match($0, /"conclusion":[^,]*/) { split(substr($0, RSTART, RLENGTH), f, ":"); v = f[2]; gsub(/"/, "", v); print v; exit }')
         case $wc_status in
             completed)
                 if [ "$wc_concl" = success ]; then say "ci: passed"; return 0; fi
-                wc_id=$(printf '%s' "$wc_run" | grep -o '"id":[0-9]*' | head -n 1 | cut -d: -f2)
+                wc_id=$(printf '%s' "$wc_run" | awk 'match($0, /"id":[0-9]*/) { split(substr($0, RSTART, RLENGTH), f, ":"); print f[2]; exit }')
                 say "ci: $wc_concl. Jobs that did not pass:" >&2
                 # one job per line; the conclusion and the name are those of the JOB (scalars before its "steps" list), not of its steps
                 api "actions/runs/$wc_id/jobs" | tr -d '\r\n' | sed 's/{ *"id"/\

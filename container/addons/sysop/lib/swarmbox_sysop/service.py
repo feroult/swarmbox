@@ -131,6 +131,7 @@ class Service:
         self.backoff = backoff
         self.audit = auditmod.Audit(paths.audit, clock=clock)
         self.cond = threading.Condition()
+        self._admit = threading.Lock()    # one goal enters the queue at a time (the bus reader, the automations): its files first, then the queue
         self.status_lock = threading.Lock()       # status.json: the reader thread (a goal arrived) and the main thread (a goal starts) both write it
         self.queue = collections.deque()
         self.current = None
@@ -350,6 +351,10 @@ class Service:
             self.status()
 
     def accept(self, env):
+        with self._admit:
+            return self._accept(env)
+
+    def _accept(self, env):
         if not isinstance(env, dict) or env.get("_bad"):
             self.audit.append("rejected", reason="not a bus envelope")
             return
@@ -365,33 +370,20 @@ class Service:
         gdir = self.paths.goal_dir(gid)
         pathsmod.private_dir(gdir)
         reason = None
+        steer_into = None
         if not isinstance(text, str) or not text.strip():
             reason = 'the goal has no text (the body is {"text": "..."} or plain text)'
         elif len(text) > MAX_GOAL_TEXT:
             reason = "the goal has %d characters, at most %d" % (len(text), MAX_GOAL_TEXT)
         else:
+            goal.text = text.strip()
             with self.cond:
                 cur = self.current
                 if (cur is not None and cur.state in ("running", "waiting_approval") and source in INTERACTIVE and cur.source in INTERACTIVE
                         and not self.queue):
-                    goal.text = text.strip()
-                    goal.steer_into = cur.id
-                    self.steering.append(goal)
+                    steer_into = cur.id
                 elif len(self.queue) >= self.cfg.max_goals:
                     reason = "the queue is full (%d goals wait): this goal was dropped" % self.cfg.max_goals
-                else:
-                    goal.text = text.strip()
-                    self.queue.append(goal)
-            if goal.steer_into:
-                try:
-                    ipc.append_jsonl(os.path.join(self.paths.goal_dir(goal.steer_into), "steer.jsonl"),
-                                     {"id": goal.id, "t": self.clock(), "source": source, "text": goal.text})
-                except OSError as e:
-                    self.log("goal %s: cannot pass it to the running goal (%s): it waits for its turn" % (gid, e))
-                    with self.cond:
-                        self.steering.remove(goal)
-                        self.queue.append(goal)
-                        goal.steer_into = None
         if reason:
             self.rejected += 1
             goal.text = goal.text[:200]           # a rejected goal does not keep its text (a goal of 1 MiB, a hundred times, would fill the disk)
@@ -401,12 +393,30 @@ class Service:
             aud.append("rejected", reason=reason)
             self.log("goal %s rejected: %s" % (gid, reason))
             self.prune()
-        else:
-            aud.append("goal", text=goal.text, peer=env.get("peer"), bus_id=env.get("id"))
-            self.write_goal(goal)
-            aud.append("state", state="queued", queue=len(self.queue))
-            with self.cond:
-                self.cond.notify_all()
+            self.status()
+            return
+        # the goal line, state.json and the queued line first, then the queue or the running goal: once there, the main loop may start it,
+        # a stop drop it, the running goal take it, and this thread must not write `queued` over what they wrote (a stop waits for this:
+        # poll_stop takes self._admit, which the caller holds)
+        aud.append("goal", text=goal.text, peer=env.get("peer"), bus_id=env.get("id"))
+        self.write_goal(goal)
+        aud.append("state", state="queued", queue=len(self.queue) + (0 if steer_into else 1))
+        with self.cond:
+            cur = self.current
+            if steer_into and (cur is None or cur.id != steer_into or cur.state not in ("running", "waiting_approval")):
+                steer_into = None             # the goal it was meant for ended meanwhile: it waits for its turn
+            if steer_into:
+                try:
+                    ipc.append_jsonl(os.path.join(self.paths.goal_dir(steer_into), "steer.jsonl"),
+                                     {"id": goal.id, "t": self.clock(), "source": source, "text": goal.text})
+                    goal.steer_into = steer_into
+                    self.steering.append(goal)
+                except OSError as e:
+                    self.log("goal %s: cannot pass it to the running goal (%s): it waits for its turn" % (gid, e))
+                    steer_into = None
+            if not steer_into:
+                self.queue.append(goal)       # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
+            self.cond.notify_all()
         self.status()
 
     def new_id(self, bus_id):
@@ -452,12 +462,15 @@ class Service:
     # ---- stop
     def poll_stop(self):
         """Take a stop request. Returns True when it ends the goal that runs now."""
-        req = ipc.take_stop(self.paths)
-        if req is None:
+        if not os.path.exists(self.paths.stop_request):
             return self.stop_current
-        target = req.get("goal")
-        dropped = []
-        with self.cond:
+        # taken and applied between two admissions (_admit, then the lock of the queue): `swarmbox-sysop stop` says "taken" once the file is
+        # gone, so a goal sent after that is not dropped by it, and a goal whose admission had begun is dropped, not started after the stop
+        with self._admit, self.cond:
+            req = ipc.take_stop(self.paths)
+            if req is None:
+                return self.stop_current
+            target = req.get("goal")
             if target is None:
                 dropped, self.queue = list(self.queue), collections.deque()
                 dropped += self.steering
@@ -722,16 +735,19 @@ class Service:
         goal = Goal(gid, source, automod.frame(x, reason, self.clock()), self.clock)
         goal.automation = x["id"]
         pathsmod.private_dir(self.paths.goal_dir(gid))
-        with self.cond:
-            if len(self.queue) >= self.cfg.max_goals:
-                return False
-            self.queue.append(goal)
-            self.auto_goal[x["id"]] = gid
-            self.cond.notify_all()
-        aud = self.audit.bind(gid, source)
-        aud.append("goal", text=goal.text, automation=x["id"])
-        self.write_goal(goal)
-        aud.append("state", state="queued", queue=len(self.queue))
+        with self._admit:
+            with self.cond:
+                if len(self.queue) >= self.cfg.max_goals:
+                    return False
+            # its files first, then the queue (as accept): the main loop may take it at once, and its `running` must not be overwritten
+            aud = self.audit.bind(gid, source)
+            aud.append("goal", text=goal.text, automation=x["id"])
+            self.write_goal(goal)
+            aud.append("state", state="queued", queue=len(self.queue) + 1)
+            with self.cond:
+                self.queue.append(goal)
+                self.auto_goal[x["id"]] = gid
+                self.cond.notify_all()
         self.status()
         return True
 

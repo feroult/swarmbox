@@ -12,7 +12,23 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import sysop_support  # noqa: E402,F401
 from tabs_support import load_module  # noqa: E402
 
-from swarmbox_sysop import mcpserver, policy, risk  # noqa: E402
+from swarmbox_sysop import agents, mcpserver, policy, risk  # noqa: E402
+
+
+def setUpModule():
+    """The agent registry checks every manifest and install folder (some 50 stat calls) at each read to see whether one changed; the policy
+    reads it several times per text. Nothing here changes a manifest: one read per environment is the same registry, with no stat."""
+    reg = agents.registry
+    real, memo = reg.load, {}
+
+    def load(env=None):
+        e = os.environ if env is None else env
+        key = (reg.image_addons_dir(e), reg.user_addons_dir(e)) + tuple(e.get(k, "") for k in ("HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "PATH", "SWARMBOX_TEST_IMAGE_STATE"))
+        if key not in memo:
+            memo[key] = real(env)
+        return memo[key]
+    reg.load = load
+    unittest.addModuleCleanup(setattr, reg, "load", real)
 
 SH = {"tab": "@1", "cmd": "bash"}
 AG = {"tab": "@2", "cmd": "claude"}

@@ -226,7 +226,7 @@ class TestVerify(unittest.TestCase):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
         srv = Server(("127.0.0.1", 0), H)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()   # shutdown() waits for one poll
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         return "http://127.0.0.1:%d/" % srv.server_address[1]

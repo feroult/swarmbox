@@ -290,7 +290,8 @@ class BrainClock(unittest.TestCase):
         # the clock jumps back at the first tick of the supervision, once its budget is counted: a timer could fire before that on a loaded machine
         jump = lambda: offset.__setitem__(0, -3600.0)  # noqa: E731
         which = brain.shutil.which
-        with mock.patch.object(brain.shutil, "which", lambda n, path=None: None if n == "timeout" else which(n, path=path)):        # without the `timeout` wrapper, which counts by itself
+        with mock.patch.object(brain.shutil, "which", lambda n, path=None: None if n == "timeout" else which(n, path=path)), \
+                mock.patch.object(brain, "RUN_POLL", 0.01):        # without the `timeout` wrapper, which counts by itself; the same loop, sooner
             t0 = time.monotonic()
             res = brain.run(e.cfg(max_seconds=5), "goal", "cli", gdir, ["sleep", "30"], {}, lambda: False, jump, clock() - 0.85,
                             clock=clock, sleep=lambda s: time.sleep(min(s, 0.01)))
@@ -431,7 +432,8 @@ class FullDiskEnds(tss.Base):
         got = ss.wait_for(lambda: (self.state(gid) or {}).get("state") == "failed", 10, 0.01)
         self.assertTrue(got, self.state(gid))
         self.assertIn("the disk of the box is full", self.state(gid)["error"], "a goal whose state cannot be kept is ended, and says why once it can")
-        self.assertEqual(svc.unwritten, {})
+        # retry_writes writes state.json first and forgets the goal a moment later: wait for that, not only for the file
+        self.assertTrue(ss.wait_for(lambda: not svc.unwritten, 5, 0.01), svc.unwritten)
         self.assertTrue(self.thread.is_alive())
 
 

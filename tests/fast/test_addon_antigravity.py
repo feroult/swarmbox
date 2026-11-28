@@ -175,15 +175,17 @@ class InstallTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("jq") and shutil.which("git"), "needs jq and git")
 class StatuslineTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="agy-statusline-")
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        self.home = os.path.join(self.tmp, "home")
-        self.repo = os.path.join(self.home, "work", "a", "swarmbox")
-        os.makedirs(self.repo)
-        git = lambda *a: subprocess.run(("git", "-c", "user.email=t@t", "-c", "user.name=t") + a, cwd=self.repo, check=True, capture_output=True)
+    @classmethod
+    def setUpClass(cls):
+        """one repository for the class (the statusline only reads it); the test that dirties it puts the file back"""
+        cls.tmp = tempfile.mkdtemp(prefix="agy-statusline-")
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
+        cls.home = os.path.join(cls.tmp, "home")
+        cls.repo = os.path.join(cls.home, "work", "a", "swarmbox")
+        os.makedirs(cls.repo)
+        git = lambda *a: subprocess.run(("git", "-c", "user.email=t@t", "-c", "user.name=t") + a, cwd=cls.repo, check=True, capture_output=True)
         git("init", "-q", "-b", "main", ".")
-        with open(os.path.join(self.repo, "f"), "w") as f:
+        with open(os.path.join(cls.repo, "f"), "w") as f:
             f.write("x\n")
         git("add", "f")
         git("commit", "-q", "-m", "first")
@@ -220,6 +222,10 @@ class StatuslineTest(unittest.TestCase):
         self.assertEqual(out, "╶─ …/a/swarmbox ─ main ─ Gemini 4 Neon (High) ─ ▰▰▰▱▱▱▱▱▱▱ 34% 149k")
 
     def test_formats_millions_of_tokens_and_dirty_repo_and_home_tilde(self):
+        def clean():
+            with open(os.path.join(self.repo, "f"), "w") as f:
+                f.write("x\n")
+        self.addCleanup(clean)
         with open(os.path.join(self.repo, "f"), "a") as f:
             f.write("changed\n")
         out = plain(self.run_line(self.doc(62, in_tok=950000, out_tok=300000)))

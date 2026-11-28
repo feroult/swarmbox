@@ -131,7 +131,10 @@ def _build_template():
     _TEMPLATE_DIR = tempfile.mkdtemp(prefix="swarmbox-test-release-tpl.")
     unittest.addModuleCleanup(_remove_template)
     _GENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
-                 GIT_COMMITTER_EMAIL="t@example.com", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+                 GIT_COMMITTER_EMAIL="t@example.com", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null",
+                 # no `git maintenance run --auto --detach` after every commit, fetch and push (a process each, left running)
+                 GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
+                 GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
     origin = os.path.join(_TEMPLATE_DIR, "origin.git")
     work = os.path.join(_TEMPLATE_DIR, "work")
     fake = os.path.join(_TEMPLATE_DIR, "fake")
@@ -148,8 +151,9 @@ def _build_template():
         if mode:
             os.chmod(p, mode)
 
-    g("init", "-q", "--bare", "-b", "main", origin, cwd=_TEMPLATE_DIR)
-    g("clone", "-q", origin, work, cwd=_TEMPLATE_DIR)
+    # --template= : no sample hooks, description or info/exclude, a third fewer files for every test to copy
+    g("init", "-q", "--template=", "--bare", "-b", "main", origin, cwd=_TEMPLATE_DIR)
+    g("clone", "-q", "--template=", origin, work, cwd=_TEMPLATE_DIR)
     g("checkout", "-q", "-b", "main")
     put("CHANGELOG.md", CHANGELOG)
     put("changelog.d/README.md", FRAG_README)
@@ -260,9 +264,14 @@ class ChangelogGate(ReleaseCase):
         self.assert_not_ready(self.run_release("--dry-run"), 'have no "- " items')
 
     def test_a_placeholder_is_refused(self):
-        for text in ("- TODO: write this one properly later on\n", "- Changed: something about the thing, to be written...\n", "- TBD what changed in this release\n"):
-            self.write_items(text)
-            self.assert_not_ready(self.run_release("--dry-run"), "looks like a placeholder")
+        # one run: the gate lists every placeholder line (up to three), so each of the three forms must be named
+        texts = ("- TODO: write this one properly later on", "- Changed: something about the thing, to be written...", "- TBD what changed in this release")
+        self.write_items("".join(t + "\n" for t in texts))
+        r = self.run_release("--dry-run")
+        self.assert_not_ready(r, "looks like a placeholder")
+        problem = r.stderr.split("looks like a placeholder:", 1)[1].split("What to do", 1)[0]
+        for t in texts:
+            self.assertIn(t, problem)
 
     def test_an_item_too_short_to_say_anything_is_refused(self):
         self.write_items("- fix\n")
@@ -383,14 +392,44 @@ class Bump(ReleaseCase):
         self.assertEqual(os.listdir(self.tmpdir), [], "the backup of the changelog is removed when the script stops after the bump")
 
 
+FAKE_PODMAN = """#!/bin/sh
+# podman manifest inspect REPO:TAG: the text of $FAKE_DIR/manifest.<tag kind>, one kind per tag of the release 2.0.7
+case $3 in
+    *:2.0.7) kind=new ;;
+    *:2.0) kind=series ;;
+    *:latest) kind=latest ;;
+    *) exit 1 ;;
+esac
+cat "$FAKE_DIR/manifest.$kind"
+"""
+
+
+def write_fake_podman(fake):
+    with open(os.path.join(fake, "podman"), "w") as f:
+        f.write(FAKE_PODMAN)
+    os.chmod(os.path.join(fake, "podman"), 0o755)
+
+
+def write_manifests(fake, new=2, series=2, latest=2, series_digest="a", latest_digest="a"):
+    def text(archs, digest):   # `podman manifest inspect` prints one "architecture" line per image of the list
+        return '{\n  "digest": "%s",\n  "manifests": [\n%s\n  ]\n}\n' % (digest, ",\n".join('    {"platform": {\n      "architecture": "arch%d"\n    }}' % i for i in range(archs)))
+    for kind, archs, digest in (("new", new, "a"), ("series", series, series_digest), ("latest", latest, latest_digest)):
+        with open(os.path.join(fake, "manifest." + kind), "w") as f:
+            f.write(text(archs, digest))
+
+
 class FullRelease(ReleaseCase):
     def test_the_whole_flow_commits_pushes_waits_for_the_ci_tags_and_verifies(self):
+        # the image check included: three tags of one image with two architectures are verified (the ways it fails: ImageVerification)
         self.write_items()
-        r = self.run_release(FAKE_CI="slow", FAKE_PUBLISH_AFTER="3")
+        write_fake_podman(self.fake)
+        write_manifests(self.fake)
+        r = self.run_release(FAKE_CI="slow", FAKE_PUBLISH_AFTER="3", SWARMBOX_RELEASE_NO_IMAGE_CHECK="")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("RELEASED 2.0.7", r.stdout)
         self.assertIn("ci: passed", r.stdout)
         self.assertIn("verified: the checksum matches and the published script says 2.0.7", r.stdout)
+        self.assertIn(":2.0.7, :2.0 and :latest are the same image, with 2 architectures", r.stdout)
         self.assertEqual(self.g("log", "-1", "--format=%s"), "release: 2.0.7")
         self.assertNotIn("Co-Authored-By", self.g("log", "-1", "--format=%B"))
         self.assertEqual(self.g("rev-parse", "main", cwd=self.origin), self.head(), "main is pushed")
@@ -470,47 +509,22 @@ class PublishedScript(ReleaseCase):
         self.assertIn("says '2.0.6', not 2.0.7", r.stderr)
 
 
-FAKE_PODMAN = """#!/bin/sh
-# podman manifest inspect REPO:TAG: the text of $FAKE_DIR/manifest.<tag kind>, one kind per tag of the release 2.0.7
-case $3 in
-    *:2.0.7) kind=new ;;
-    *:2.0) kind=series ;;
-    *:latest) kind=latest ;;
-    *) exit 1 ;;
-esac
-cat "$FAKE_DIR/manifest.$kind"
-"""
-
-
 class ImageVerification(ReleaseCase):
-    """After the tag the script checks that the image tags of the release (2.0.7, 2.0 and latest) are one manifest list with at least two architectures."""
+    """After the tag the script checks that the image tags of the release (2.0.7, 2.0 and latest) are one manifest list with at least two architectures.
+    The tags that agree are verified in FullRelease.test_the_whole_flow_commits_pushes_waits_for_the_ci_tags_and_verifies."""
 
     def setUp(self):
         super().setUp()
-        with open(os.path.join(self.fake, "podman"), "w") as f:
-            f.write(FAKE_PODMAN)
-        os.chmod(os.path.join(self.fake, "podman"), 0o755)
+        write_fake_podman(self.fake)
         self.write_items()
 
-    def manifests(self, new=2, series=2, latest=2, series_digest="a", latest_digest="a"):
-        def text(archs, digest):   # `podman manifest inspect` prints one "architecture" line per image of the list
-            return '{\n  "digest": "%s",\n  "manifests": [\n%s\n  ]\n}\n' % (digest, ",\n".join('    {"platform": {\n      "architecture": "arch%d"\n    }}' % i for i in range(archs)))
-        for kind, archs, digest in (("new", new, "a"), ("series", series, series_digest), ("latest", latest, latest_digest)):
-            with open(os.path.join(self.fake, "manifest." + kind), "w") as f:
-                f.write(text(archs, digest))
-
     def release(self, **kwargs):
-        self.manifests(**kwargs)
+        write_manifests(self.fake, **kwargs)
         return self.run_release(SWARMBOX_RELEASE_NO_IMAGE_CHECK="")
 
     def assert_disagree(self, r):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("the image tags do not agree", r.stderr)
-
-    def test_three_tags_of_one_image_with_two_architectures_are_verified(self):
-        r = self.release()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn(":2.0.7, :2.0 and :latest are the same image, with 2 architectures", r.stdout)
 
     def test_a_series_tag_that_is_another_image_is_a_failure(self):
         self.assert_disagree(self.release(series_digest="b"))

@@ -30,58 +30,64 @@ def _read(path):
         return ""
 
 
-class Hermetic(unittest.TestCase):
-    def setUp(self):
-        self.e = ss.Env()
-        self.addCleanup(self.e.cleanup)
-        self.tabs = ss.FakeTabs(os.path.join(self.e.dir, "tabs.sock"))
-        self.addCleanup(self.tabs.stop)
-        self.pth = self.e.paths.make()
-        self.gdir = os.path.join(self.pth.goals, "g1")
-        os.mkdir(self.gdir, 0o700)
-        saved = dict(os.environ)
-        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
-        os.environ.update({k: v for k, v in self.e.env.items() if k.startswith(("SB_", "SWARMBOX_"))})
-        os.environ.pop("SWARMBOX_TEST_SANDBOX_DIRS", None)        # the real domain: the fake writes its records in the goal folder
-        os.environ["PATH"] = self.e.env["PATH"]
-        os.environ.update(self.tabs.cmd_env)
-        # the fake writes its records where the brain's domain allows: its home (the goal folder is not the brain's any more)
-        records = self.pth.brain_home
-        os.makedirs(records, 0o700, exist_ok=True)
-        self.log = os.path.join(records, "claude.log")
-        self.out = os.path.join(records, "out.jsonl")
-        os.environ.update({"SWARMBOX_TEST_FAKE_CLAUDE_LOG": self.log, "SWARMBOX_TEST_FAKE_CLAUDE_OUT": self.out})
-        for patcher in (mock.patch.object(brain, "GRACE_AFTER_DONE", 0.2),):
-            patcher.start()
-            self.addCleanup(patcher.stop)
+class _Bench:
+    """One goal of the resident brain as the service runs it, its MCP server hosted outside the sandbox. A mixin: `bench` and `go` take the
+    cleanup to register with, so a class can run its goal once in setUpClass (the goal is the expensive part: three processes) and its tests
+    read what it left."""
 
-    def go(self, steps, sandbox=True, goal="do it"):
-        p = os.path.join(self.gdir, "script.json")
+    @staticmethod
+    def bench(o, cleanup):
+        o.e = ss.Env()
+        cleanup(o.e.cleanup)
+        o.tabs = ss.FakeTabs(os.path.join(o.e.dir, "tabs.sock"))
+        cleanup(o.tabs.stop)
+        o.pth = o.e.paths.make()
+        o.gdir = os.path.join(o.pth.goals, "g1")
+        os.mkdir(o.gdir, 0o700)
+        saved = dict(os.environ)
+        cleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
+        os.environ.update({k: v for k, v in o.e.env.items() if k.startswith(("SB_", "SWARMBOX_"))})
+        os.environ.pop("SWARMBOX_TEST_SANDBOX_DIRS", None)        # the real domain: the fake writes its records in the goal folder
+        os.environ["PATH"] = o.e.env["PATH"]
+        os.environ.update(o.tabs.cmd_env)
+        # the fake writes its records where the brain's domain allows: its home (the goal folder is not the brain's any more)
+        records = o.pth.brain_home
+        os.makedirs(records, 0o700, exist_ok=True)
+        o.log = os.path.join(records, "claude.log")
+        o.out = os.path.join(records, "out.jsonl")
+        os.environ.update({"SWARMBOX_TEST_FAKE_CLAUDE_LOG": o.log, "SWARMBOX_TEST_FAKE_CLAUDE_OUT": o.out})
+        patcher = mock.patch.object(brain, "GRACE_AFTER_DONE", 0.2)
+        patcher.start()
+        cleanup(patcher.stop)
+
+    @staticmethod
+    def go(o, cleanup, steps, sandbox=True, goal="do it"):
+        p = os.path.join(o.gdir, "script.json")
         with open(p, "w") as f:
             json.dump(steps, f)
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"] = p
-        cfg = self.e.cfg(max_seconds=30)
-        ctx = os.path.join(self.gdir, "context.json")
-        ipc.write_json(ctx, {"goal": "g1", "source": "cli", "goal_dir": self.gdir, "audit": self.pth.audit, "countdown": 0,
+        cfg = o.e.cfg(max_seconds=30)
+        ctx = os.path.join(o.gdir, "context.json")
+        ipc.write_json(ctx, {"goal": "g1", "source": "cli", "goal_dir": o.gdir, "audit": o.pth.audit, "countdown": 0,
                              "max_steps": 0, "deadline": time.time() + 30})
-        self.events = events.EventLog(os.path.join(self.gdir, "events.jsonl"))
-        sock = self.pth.mcp_socket("g1")
-        host = brain.McpHost(sock, brain.server_env(ctx, self.pth, ss.LIB), self.events)
+        o.events = events.EventLog(os.path.join(o.gdir, "events.jsonl"))
+        sock = o.pth.mcp_socket("g1")
+        host = brain.McpHost(sock, brain.server_env(ctx, o.pth, ss.LIB), o.events)
         host.start()
-        self.addCleanup(host.stop)
-        self.sock = sock
-        self.home = brain.prepare_home(self.pth.brain_home)
+        cleanup(host.stop)
+        o.sock = sock
+        o.home = brain.prepare_home(o.pth.brain_home)
         opts = brain.options(cfg.brain)
         rt = brain.Runtime()
-        self.addCleanup(rt.close)
-        err = rt.ensure(cfg, opts, self.home, sock, self.pth, ss.LIB, "", sandbox=sandbox)
+        cleanup(rt.close)
+        err = rt.ensure(cfg, opts, o.home, sock, o.pth, ss.LIB, "", sandbox=sandbox)
         if err:
             host.stop()
-            self.events.close()
+            o.events.close()
             return brain.Result("failed", err)
-        res = rt.run_goal(cfg, goal, self.gdir, lambda: False, lambda: None, time.time() + 30, self.events, opts)
+        res = rt.run_goal(cfg, goal, o.gdir, lambda: False, lambda: None, time.time() + 30, o.events, opts)
         host.stop()
-        self.events.close()
+        o.events.close()
         rt.close()
         return res
 
@@ -96,10 +102,53 @@ class Hermetic(unittest.TestCase):
         except OSError:
             return []
 
-    def test_the_brain_gets_its_own_login_and_home_and_nothing_else_of_the_service(self):
+
+class Hermetic(_Bench, unittest.TestCase):
+    """One goal, run once for the class, that every test here reads: the login of the agent and other secrets of the service in the
+    environment, the brain's command behind an addon shim, writes inside and outside the sandbox, then say, box_state and done."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            cls._run_goal()
+        except BaseException:
+            cls.doClassCleanups()
+            raise
+
+    @classmethod
+    def _run_goal(cls):
+        cleanup = cls.addClassCleanup
+        cls.bench(cls, cleanup)
         os.environ.update({"CLAUDE_CODE_OAUTH_TOKEN": "tok", "GH_TOKEN": "other-secret", "OPENAI_API_KEY": "other-secret-2"})
-        res = self.go([{"tool": "done", "args": {"summary": "ok"}}])
-        self.assertEqual(res.outcome, "done", res.error)
+        # as the real CLI: a tool block is written out before its call reaches the server (the order the mcp test asserts)
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_CALL_DELAY"] = "0.05"
+        # found in the nested box: the brain's command is a SwarmBox shim (install on first use, then exec), which inside the sandbox can
+        # neither take the addon lock in /tmp/swarmbox nor find the user's install (HOME is the brain home). The service resolves it first,
+        # installing the addon when it has none yet.
+        bindir = os.path.join(cls.e.dir, "shimbin")
+        os.makedirs(bindir)
+        shim = os.path.join(bindir, "swarmbox-shim")
+        with open(shim, "w") as f:
+            f.write("#!/bin/sh\necho 'the shim ran inside the sandbox' >&2\nexit 69\n")
+        os.chmod(shim, 0o755)
+        os.symlink(shim, os.path.join(bindir, "claude"))
+        cls.addon_calls = calls = os.path.join(cls.e.dir, "addon-calls")
+        with open(os.path.join(bindir, "swarmbox-addon"), "w") as f:
+            f.write("#!/bin/sh\necho \"$*\" >> %s\n"
+                    "case $1 in\n"
+                    "  install) touch %s.installed ;;\n"
+                    "  where) [ -e %s.installed ] && [ \"$2 $3\" = 'claude claude' ] && echo %s && exit 0; exit 1 ;;\n"
+                    "esac\n" % (calls, calls, calls, os.path.join(ss.FAKE_BIN, "claude")))
+        os.chmod(os.path.join(bindir, "swarmbox-addon"), 0o755)
+        os.environ["PATH"] = bindir + os.pathsep + os.environ["PATH"]
+        cls.outside = os.path.join(cls.e.dir, "outside.txt")
+        cls.res = cls.go(cls, cleanup, [{"write": cls.outside}, {"write": os.path.join(cls.pth.brain_home, "work", "inside.txt")},
+                                        {"write": os.path.join(cls.gdir, "goal.txt")},
+                                        {"tool": "say", "args": {"text": "olhando as abas"}}, {"tool": "box_state"},
+                                        {"tool": "done", "args": {"summary": "pronto"}}])
+
+    def test_the_brain_gets_its_own_login_and_home_and_nothing_else_of_the_service(self):
         got = self.logged()
         self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", got["env_names"], "the agent's SECRET_ENV is its login")
         for name in ("GH_TOKEN", "OPENAI_API_KEY", "SB_RUN_DIR"):
@@ -111,7 +160,6 @@ class Hermetic(unittest.TestCase):
         self.assertEqual(oct(os.stat(self.home["root"]).st_mode & 0o777), "0o700")
 
     def test_the_preset_turns_off_user_and_project_settings_hooks_and_slash_commands(self):
-        self.go([{"tool": "done", "args": {"summary": "ok"}}])
         argv = self.logged()["argv"]
         self.assertEqual(argv[argv.index("--setting-sources") + 1], "")
         self.assertIn("--disable-slash-commands", argv)
@@ -120,9 +168,8 @@ class Hermetic(unittest.TestCase):
         self.assertEqual(argv[argv.index("--tools") + 1], "")
 
     def test_the_mcp_server_runs_outside_the_sandbox_and_its_events_join_the_brains(self):
-        res = self.go([{"tool": "say", "args": {"text": "olhando as abas"}}, {"tool": "box_state"}, {"tool": "done", "args": {"summary": "pronto"}}])
-        self.assertEqual(res.outcome, "done", res.error)
-        self.assertEqual(res.summary, "pronto")
+        self.assertEqual(self.res.outcome, "done", self.res.error)
+        self.assertEqual(self.res.summary, "pronto")
         got = events.read(os.path.join(self.gdir, "events.jsonl"))
         self.assertEqual([e["seq"] for e in got], list(range(1, len(got) + 1)))
         by = lambda t: [e for e in got if e["type"] == t]       # noqa: E731
@@ -143,55 +190,40 @@ class Hermetic(unittest.TestCase):
 
     @unittest.skipUnless(landlock.abi(), "Landlock is not available in this kernel or container")
     def test_the_sandbox_denies_writes_outside_the_brain_home(self):
-        outside = os.path.join(self.e.dir, "outside.txt")
-        res = self.go([{"write": outside}, {"write": os.path.join(self.pth.brain_home, "work", "inside.txt")},
-                       {"write": os.path.join(self.gdir, "goal.txt")}, {"tool": "done", "args": {"summary": "ok"}}])
-        self.assertEqual(res.outcome, "done", res.error)
+        self.assertEqual(self.res.outcome, "done", self.res.error)
         w = {os.path.basename(r["write"]): r for r in self.records() if "write" in r}
         self.assertFalse(w["outside.txt"]["ok"])
         self.assertIn("ermission", w["outside.txt"]["error"])
-        self.assertFalse(os.path.exists(outside))
+        self.assertFalse(os.path.exists(self.outside))
         self.assertTrue(w["inside.txt"]["ok"])
         self.assertFalse(w["goal.txt"]["ok"], "the goal folder changes at each goal: the resident brain's domain does not hold it")
 
-    def test_with_the_sandbox_off_the_brain_writes_where_it_likes(self):
-        outside = os.path.join(self.e.dir, "outside.txt")
-        res = self.go([{"write": outside}, {"tool": "done", "args": {"summary": "ok"}}], sandbox=False)
-        self.assertEqual(res.outcome, "done", res.error)
-        self.assertTrue(os.path.exists(outside))
-
     def test_an_addon_shim_is_resolved_to_the_real_program_outside_the_sandbox(self):
-        """found in the nested box: the brain's command is a SwarmBox shim (install on first use, then exec), which inside the sandbox can
-        neither take the addon lock in /tmp/swarmbox nor find the user's install (HOME is the brain home). The service resolves it first,
-        installing the addon when it has none yet."""
-        bindir = os.path.join(self.e.dir, "shimbin")
-        os.makedirs(bindir)
-        shim = os.path.join(bindir, "swarmbox-shim")
-        with open(shim, "w") as f:
-            f.write("#!/bin/sh\necho 'the shim ran inside the sandbox' >&2\nexit 69\n")
-        os.chmod(shim, 0o755)
-        os.symlink(shim, os.path.join(bindir, "claude"))
-        calls = os.path.join(self.e.dir, "addon-calls")
-        with open(os.path.join(bindir, "swarmbox-addon"), "w") as f:
-            f.write("#!/bin/sh\necho \"$*\" >> %s\n"
-                    "case $1 in\n"
-                    "  install) touch %s.installed ;;\n"
-                    "  where) [ -e %s.installed ] && [ \"$2 $3\" = 'claude claude' ] && echo %s && exit 0; exit 1 ;;\n"
-                    "esac\n" % (calls, calls, calls, os.path.join(ss.FAKE_BIN, "claude")))
-        os.chmod(os.path.join(bindir, "swarmbox-addon"), 0o755)
-        os.environ["PATH"] = bindir + os.pathsep + os.environ["PATH"]
-        res = self.go([{"tool": "done", "args": {"summary": "ok"}}])
-        self.assertEqual(res.outcome, "done", res.error)
-        with open(calls) as f:
+        """the goal's brain command is the shim of setUpClass: it is resolved (and the addon installed) before the sandboxed start"""
+        self.assertEqual(self.res.outcome, "done", self.res.error)
+        with open(self.addon_calls) as f:
             self.assertEqual(f.read().split("\n")[:3], ["where claude claude", "install claude", "where claude claude"])
         self.assertTrue(os.path.exists(self.log), "the real program ran")
         self.assertEqual(brain.real_program("/usr/bin/env", {"addon": "claude"}), "/usr/bin/env", "a program that is not a shim runs as it is")
+
+
+class HermeticOneOff(_Bench, unittest.TestCase):
+    """goals that need a setting of their own: the sandbox off, a brain that is not logged in"""
+
+    def setUp(self):
+        self.bench(self, self.addCleanup)
+
+    def test_with_the_sandbox_off_the_brain_writes_where_it_likes(self):
+        outside = os.path.join(self.e.dir, "outside.txt")
+        res = self.go(self, self.addCleanup, [{"write": outside}, {"tool": "done", "args": {"summary": "ok"}}], sandbox=False)
+        self.assertEqual(res.outcome, "done", res.error)
+        self.assertTrue(os.path.exists(outside))
 
     def test_a_hermetic_brain_without_its_token_says_how_to_log_in(self):
         os.environ.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
         os.environ.pop("ANTHROPIC_API_KEY", None)
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "notloggedin"
-        res = self.go([])
+        res = self.go(self, self.addCleanup, [])
         self.assertEqual(res.outcome, "failed")
         self.assertIn("not logged in", res.error)
         self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", res.error)
@@ -275,56 +307,60 @@ class ReconnectingProxy(unittest.TestCase):
         self.assertIsNone(p.poll(), "the proxy outlives the servers: the brain keeps its MCP server")
 
 
-class Resident(unittest.TestCase):
-    """The resident brain (brain.Runtime) with the fake claude in its resident mode, goal after goal, as the service runs it."""
+class _ResidentBench:
+    """The resident brain (brain.Runtime) with the fake claude in its resident mode, goal after goal, as the service runs it. A mixin: `bench`
+    takes the cleanup to register with (a class that plays one sequence of goals for all its tests sets it up in setUpClass)."""
 
-    def setUp(self):
-        self.e = ss.Env()
-        self.addCleanup(self.e.cleanup)
-        self.tabs = ss.FakeTabs(os.path.join(self.e.dir, "tabs.sock"))
-        self.addCleanup(self.tabs.stop)
-        self.pth = self.e.paths.make()
+    @staticmethod
+    def bench(o, cleanup):
+        o.e = ss.Env()
+        cleanup(o.e.cleanup)
+        o.tabs = ss.FakeTabs(os.path.join(o.e.dir, "tabs.sock"))
+        cleanup(o.tabs.stop)
+        o.pth = o.e.paths.make()
         saved = dict(os.environ)
-        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
-        os.environ.update({k: v for k, v in self.e.env.items() if k.startswith(("SB_", "SWARMBOX_"))})
-        os.environ["PATH"] = self.e.env["PATH"]
-        os.environ.update(self.tabs.cmd_env)
-        self.log = os.path.join(self.e.dir, "claude.log")
-        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_LOG"] = self.log
+        cleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
+        os.environ.update({k: v for k, v in o.e.env.items() if k.startswith(("SB_", "SWARMBOX_"))})
+        os.environ["PATH"] = o.e.env["PATH"]
+        os.environ.update(o.tabs.cmd_env)
+        o.log = os.path.join(o.e.dir, "claude.log")
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_LOG"] = o.log
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"] = "s-1"
-        p = os.path.join(self.e.dir, "script.json")
+        p = os.path.join(o.e.dir, "script.json")
         with open(p, "w") as f:
-            json.dump([{"tool": "say", "args": {"text": "hi"}}, {"tool": "done", "args": {"summary": "ok"}}], f)
+            json.dump([{"tool": "done", "args": {"summary": "ok"}}], f)
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"] = p
-        self.cfg = self.e.cfg(max_seconds=30)
-        self.opts = brain.options(self.cfg.brain)
-        self.home = brain.prepare_home(self.pth.brain_home)
-        self.sock = self.pth.mcp_socket("brain")
-        self.rt = brain.Runtime()
-        self.addCleanup(self.rt.close)
-        self.n = 0
+        o.cfg = o.e.cfg(max_seconds=30)
+        o.opts = brain.options(o.cfg.brain)
+        o.home = brain.prepare_home(o.pth.brain_home)
+        o.sock = o.pth.mcp_socket("brain")
+        o.rt = brain.Runtime()
+        cleanup(o.rt.close)
+        o.n = 0
         for patcher in (mock.patch.object(brain, "GRACE_AFTER_DONE", 0.1), mock.patch.object(brain, "INTERRUPT_WAIT", 0.5)):
             patcher.start()
-            self.addCleanup(patcher.stop)
+            cleanup(patcher.stop)
 
-    def goal(self, sid="", stop_when_started=False):
-        self.n += 1
-        gid = "g%d" % self.n
-        gdir = os.path.join(self.pth.goals, gid)
+    @staticmethod
+    def play(o, sid="", stop_when_started=False):
+        o.n += 1
+        gid = "g%d" % o.n
+        gdir = os.path.join(o.pth.goals, gid)
         os.makedirs(gdir, 0o700)
         ctx = os.path.join(gdir, "context.json")
-        ipc.write_json(ctx, {"goal": gid, "source": "cli", "goal_dir": gdir, "audit": self.pth.audit, "countdown": 0,
+        ipc.write_json(ctx, {"goal": gid, "source": "cli", "goal_dir": gdir, "audit": o.pth.audit, "countdown": 0,
                              "deadline": time.time() + 30})
         ev = events.EventLog(os.path.join(gdir, "events.jsonl"))
-        host = brain.McpHost(self.sock, brain.server_env(ctx, self.pth, ss.LIB), ev)
+        host = brain.McpHost(o.sock, brain.server_env(ctx, o.pth, ss.LIB), ev)
         host.start()
         try:
-            err = self.rt.ensure(self.cfg, self.opts, self.home, self.sock, self.pth, ss.LIB, sid)
-            self.assertIsNone(err)
+            err = o.rt.ensure(o.cfg, o.opts, o.home, o.sock, o.pth, ss.LIB, sid)
+            if err is not None:
+                raise AssertionError("the brain did not start: %s" % err)
             stream = os.path.join(gdir, "stream.jsonl")
             # the stop comes once the brain said the init of its turn (it has taken the goal: the interrupt is for this turn, not lost before it)
             stop = (lambda: '"init"' in _read(stream)) if stop_when_started else (lambda: False)
-            return self.rt.run_goal(self.cfg, "goal %d" % self.n, gdir, stop, lambda: None, time.time() + 30, ev, self.opts), gdir
+            return o.rt.run_goal(o.cfg, "goal %d" % o.n, gdir, stop, lambda: None, time.time() + 30, ev, o.opts), gdir
         finally:
             host.stop()
             ev.close()
@@ -333,11 +369,36 @@ class Resident(unittest.TestCase):
         with open(self.log) as f:
             return json.load(f)
 
+
+class ResidentConversation(_ResidentBench, unittest.TestCase):
+    """One sequence of goals, played once for the class: two goals on the session s-1 (two turns of one process), a + New (no session: a new
+    process), its process killed, then a goal on s-1 again (a dead process: a new one that resumes the session), and a second goal during which
+    that brain dies."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            cls.bench(cls, cls.addClassCleanup)
+            cls.a, cls.adir = cls.play(cls)
+            cls.first = cls.logged(cls)
+            cls.b, cls.bdir = cls.play(cls, "s-1")
+            cls.second = cls.logged(cls)
+            cls.play(cls, "")                 # + New: the conversation has no session, the live process does
+            cls.fresh = cls.logged(cls)
+            os.kill(cls.fresh["pid"], 9)
+            cls.died = ss.wait_for(lambda: not cls.rt.alive(), 5)
+            os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "crash-after"     # the brain that resumes ends its first goal, then dies in its second
+            cls.resumed, _ = cls.play(cls, "s-1")
+            cls.again = cls.logged(cls)
+            cls.crashed, _ = cls.play(cls, "s-1")
+            cls.alive_after_crash = cls.rt.alive()
+        except BaseException:
+            cls.doClassCleanups()
+            raise
+
     def test_two_goals_are_two_turns_of_one_process_and_each_pays_its_own_cost(self):
-        a, adir = self.goal()
-        first = self.logged()
-        b, bdir = self.goal("s-1")
-        second = self.logged()
+        a, b, adir, bdir, first, second = self.a, self.b, self.adir, self.bdir, self.first, self.second
         self.assertEqual((a.outcome, a.summary, b.outcome, b.summary), ("done", "ok", "done", "ok"))
         self.assertEqual((first["pid"], second["goals"]), (second["pid"], 2), "one process, two turns")
         self.assertNotIn("--resume", second["argv"])
@@ -350,18 +411,28 @@ class Resident(unittest.TestCase):
                 self.assertEqual(sum('"type": "result"' in line for line in f), 1, "each goal keeps the lines of its own turn")
 
     def test_a_new_conversation_starts_a_new_process_and_a_dead_one_resumes_the_session(self):
-        self.goal()
-        pid = self.logged()["pid"]
-        self.goal("")                 # + New: the conversation has no session, the live process does
-        fresh = self.logged()
+        pid, fresh, again = self.second["pid"], self.fresh, self.again
         self.assertNotEqual(fresh["pid"], pid)
         self.assertNotIn("--resume", fresh["argv"])
-        os.kill(fresh["pid"], 9)
-        self.assertTrue(ss.wait_for(lambda: not self.rt.alive(), 5))
-        self.goal("s-1")
-        again = self.logged()
+        self.assertTrue(self.died, "the killed process was seen dead")
         self.assertNotEqual(again["pid"], fresh["pid"])
         self.assertEqual(again["argv"][again["argv"].index("--resume") + 1], "s-1")
+
+    def test_a_brain_that_dies_during_a_goal_fails_it_with_its_last_words(self):
+        self.assertEqual(self.resumed.outcome, "done", self.resumed.error)
+        self.assertEqual(self.crashed.outcome, "failed")
+        self.assertIn("exited with status 3: boom: the brain crashed", self.crashed.error)
+        self.assertFalse(self.alive_after_crash)
+
+
+class Resident(_ResidentBench, unittest.TestCase):
+    """goals that need a brain of their own: a refused session, a stop"""
+
+    def setUp(self):
+        self.bench(self, self.addCleanup)
+
+    def goal(self, sid="", stop_when_started=False):
+        return self.play(self, sid, stop_when_started)
 
     def test_a_session_the_cli_refuses_to_resume_is_not_given_back(self):
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "badresume"
@@ -369,14 +440,6 @@ class Resident(unittest.TestCase):
         self.assertEqual(res.outcome, "failed")
         self.assertIn("No conversation found", res.error, "the words that make the service clear the session")
         self.assertEqual(res.session_id, "", "never saved again: every next goal would fail on it")
-
-    def test_a_brain_that_dies_during_a_goal_fails_it_with_its_last_words(self):
-        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "crash-after"
-        self.assertEqual(self.goal()[0].outcome, "done")
-        res, _ = self.goal("s-1")
-        self.assertEqual(res.outcome, "failed")
-        self.assertIn("exited with status 3: boom: the brain crashed", res.error)
-        self.assertFalse(self.rt.alive())
 
     def test_stop_interrupts_the_turn_and_a_brain_that_ignores_it_is_killed(self):
         with open(os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"], "w") as f:

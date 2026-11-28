@@ -39,7 +39,7 @@ def alive(pid):
 
 
 class Scripted(unittest.TestCase):
-    """a driver around a child that is a python script: the script appends to a file at every start and then does what the test says"""
+    """a driver around a child that is a shell script: the script appends to a file at every start and then does what the test says"""
 
     def setUp(self):
         self.e = ss.Env()
@@ -58,13 +58,15 @@ class Scripted(unittest.TestCase):
             p.wait(5)
 
     def child_script(self):
-        return ("import os, signal, sys, time\n"
-                "open(%r, 'a').write('%%d\\n' %% os.getpid())\n"
-                "mode = open(%r).read().strip() if os.path.exists(%r) else 'sleep'\n"
-                "if mode.startswith('exit'): sys.exit(int(mode[4:] or 1))\n"
-                "if mode == 'kill9': os.kill(os.getpid(), signal.SIGKILL)\n"
-                "if mode == 'selfterm': os.kill(os.getpid(), signal.SIGTERM); time.sleep(5)\n"
-                "time.sleep(60)\n" % (self.starts, self.mode, self.mode))
+        # a shell, not a python: the child starts many times per test (pid $$ is the process the watcher started; exec keeps it)
+        return ("echo $$ >> '%s'\n"
+                "mode=$(cat '%s' 2>/dev/null) || mode=sleep\n"
+                "case $mode in\n"
+                "  exit*) n=${mode#exit}; exit ${n:-1} ;;\n"
+                "  kill9) kill -KILL $$ ;;\n"
+                "  selfterm) kill -TERM $$; sleep 5 ;;\n"
+                "esac\n"
+                "exec sleep 60\n" % (self.starts, self.mode))
 
     def set_mode(self, m):
         with open(self.mode, "w") as f:
@@ -82,7 +84,7 @@ class Scripted(unittest.TestCase):
             return int(f.read().split()[-1])
 
     def start_watcher(self, crashes=5):
-        drv = DRIVER % {"lib": ss.LIB, "argv": [sys.executable, "-c", self.child_script()], "n": crashes}
+        drv = DRIVER % {"lib": ss.LIB, "argv": ["/bin/sh", "-c", self.child_script()], "n": crashes}
         env = dict(self.e.env)
         p = subprocess.Popen([sys.executable, "-c", drv], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
         self.procs.append(p)
@@ -145,68 +147,98 @@ class Scripted(unittest.TestCase):
 
 
 class RealService(unittest.TestCase):
-    """the real `swarmbox-sysop serve --log --watch`: kill -9 the service, it comes back; TERM the service, it does not"""
+    """the real `swarmbox-sysop serve --log --watch`, started once for the class (a watcher and the real service: two interpreters that load the
+    whole service), then played through: a second `serve --watch` while the service runs changes nothing; kill -9 the service, it comes back;
+    TERM the service, the watch ends. Each test reads its part."""
 
-    def setUp(self):
-        self.e = ss.Env()
-        self.addCleanup(self.e.cleanup)
-        self.pth = self.e.paths
-        self.env = dict(os.environ)
-        self.env.update(self.e.env)
-        self.env["PYTHONPATH"] = ss.LIB
-        self.watcher = subprocess.Popen(
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.e = ss.Env()
+        cls.addClassCleanup(cls.e.cleanup)
+        cls.pth = cls.e.paths
+        cls.env = dict(os.environ)
+        cls.env.update(cls.e.env)
+        cls.env["PYTHONPATH"] = ss.LIB
+        cls.watcher = subprocess.Popen(
             [sys.executable, "-B", "-c",
              "import sys; from swarmbox_sysop import cli, watch; "
              "_W = watch.Watcher; watch.Watcher = lambda *a, **k: _W(*a, backoff=(0.05, 0.2), **k); "
              "sys.exit(cli.main(['serve', '--log', '--watch']))"],
-            env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        self.addCleanup(self.cleanup_procs)
+            env=cls.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        cls.addClassCleanup(cls.cleanup_procs)
+        try:
+            cls.play()
+        except BaseException:
+            cls.doClassCleanups()
+            raise
 
-    def cleanup_procs(self):
-        for pid in (self.service_pid(), self.watcher.pid):
+    @classmethod
+    def play(cls):
+        sp = cls.service_pid
+        cls.started = bool(wait_for(lambda: sp() and alive(sp()), 20))
+        cls.first = sp()
+        # a second watch start while the service runs
+        r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", "serve", "--log", "--watch"], env=cls.env, timeout=20, stdin=subprocess.DEVNULL,
+                           capture_output=True)
+        cls.second_rc = r.returncode
+        time.sleep(0.15)
+        cls.after_second = sp()
+        cls.first_alive = alive(cls.first) if cls.first else False
+        # kill -9 of the service, then a TERM
+        if cls.first:
+            os.kill(cls.first, signal.SIGKILL)
+        cls.restarted = bool(wait_for(lambda: sp() not in (None, cls.first) and alive(sp()), 20))
+        cls.second = sp()
+        cls.watcher_alive_after_kill = cls.watcher.poll() is None
+        if cls.restarted:
+            os.kill(cls.second, signal.SIGTERM)
+        try:
+            cls.watch_rc = cls.watcher.wait(20)
+        except subprocess.TimeoutExpired:
+            cls.watch_rc = None
+        cls.second_alive = alive(cls.second) if cls.second else None
+        cls.pidfile_left = os.path.exists(cls.pth.watch_pidfile)
+
+    @classmethod
+    def cleanup_procs(cls):
+        for pid in (cls.service_pid(), cls.watcher.pid):
             if pid and alive(pid):
                 try:
                     os.kill(pid, signal.SIGKILL)
                 except OSError:
                     pass
         try:
-            os.killpg(self.watcher.pid, signal.SIGKILL)      # whatever else the watcher started (a service that was being replaced)
+            os.killpg(cls.watcher.pid, signal.SIGKILL)      # whatever else the watcher started (a service that was being replaced)
         except OSError:
             pass
         try:
-            self.watcher.wait(5)
+            cls.watcher.wait(5)
         except subprocess.TimeoutExpired:
             pass
 
-    def service_pid(self):
+    @classmethod
+    def service_pid(cls):
         try:
-            with open(self.pth.pidfile) as f:
+            with open(cls.pth.pidfile) as f:
                 return int(f.read().strip())
         except (OSError, ValueError):
             return None
 
-    def test_kill_9_of_the_service_brings_it_back_and_a_term_does_not(self):
-        self.assertTrue(wait_for(lambda: self.service_pid() and alive(self.service_pid()), 20), "the service started under the watcher")
-        first = self.service_pid()
-        self.assertNotEqual(first, self.watcher.pid)
-        os.kill(first, signal.SIGKILL)
-        self.assertTrue(wait_for(lambda: self.service_pid() not in (None, first) and alive(self.service_pid()), 20), "the watcher started a new service")
-        second = self.service_pid()
-        self.assertIsNone(self.watcher.poll())
-        os.kill(second, signal.SIGTERM)
-        self.assertEqual(self.watcher.wait(20), 0, "a stop on purpose ends the watch")
-        self.assertFalse(alive(second))
-        self.assertFalse(os.path.exists(self.pth.watch_pidfile))
-
     def test_a_second_watch_start_changes_nothing_when_the_service_runs(self):
-        self.assertTrue(wait_for(lambda: self.service_pid() and alive(self.service_pid()), 20))
-        first = self.service_pid()
-        r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", "serve", "--log", "--watch"], env=self.env, timeout=20, stdin=subprocess.DEVNULL,
-                           capture_output=True)
-        self.assertEqual(r.returncode, 0)
-        time.sleep(0.15)
-        self.assertEqual(self.service_pid(), first)
-        self.assertTrue(alive(first))
+        self.assertTrue(self.started, "the service started under the watcher")
+        self.assertEqual(self.second_rc, 0)
+        self.assertEqual(self.after_second, self.first)
+        self.assertTrue(self.first_alive)
+
+    def test_kill_9_of_the_service_brings_it_back_and_a_term_does_not(self):
+        self.assertTrue(self.started, "the service started under the watcher")
+        self.assertNotEqual(self.first, self.watcher.pid)
+        self.assertTrue(self.restarted, "the watcher started a new service")
+        self.assertTrue(self.watcher_alive_after_kill)
+        self.assertEqual(self.watch_rc, 0, "a stop on purpose ends the watch")
+        self.assertFalse(self.second_alive)
+        self.assertFalse(self.pidfile_left)
 
 
 if __name__ == "__main__":

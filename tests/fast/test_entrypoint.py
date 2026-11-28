@@ -75,11 +75,12 @@ class Dispatch(Base):
                 self.assertEqual(self.calls(), [[prog] + AWKWARD])
 
     def test_exit_status_of_the_program_is_the_exit_status_of_the_entrypoint(self):
-        for sub in ("attach", "install", "pubkey", "addon", "bus", "tabs"):
-            for rc in (1, 3, 42, 130):
-                with self.subTest(sub=sub, rc=rc):
-                    r = self.run_ep(sub, "x", env=self.env(FAKE_RC=str(rc)))
-                    self.assertEqual(r.returncode, rc)
+        # every subcommand goes through the same `forward` (an exec): each one is checked with one status, and the statuses together
+        # cover 1, 3, 42 and 130 (the old 6 x 4 matrix ran the same exec 24 times)
+        for sub, rc in (("attach", 1), ("install", 3), ("pubkey", 42), ("addon", 130), ("bus", 42), ("tabs", 3)):
+            with self.subTest(sub=sub, rc=rc):
+                r = self.run_ep(sub, "x", env=self.env(FAKE_RC=str(rc)))
+                self.assertEqual(r.returncode, rc)
 
     def test_a_missing_program_fails_with_127_and_names_it(self):
         empty = os.path.join(self.base, "empty")
