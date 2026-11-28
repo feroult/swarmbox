@@ -38,6 +38,22 @@ def alive(pid):
         return False
 
 
+def group_gone(pgid, seconds=10.0):
+    """wait until no live process is left in the process group (a group that was sent SIGKILL dies member by member)"""
+    def left():
+        for name in os.listdir("/proc"):
+            if name.isdigit():
+                try:
+                    with open("/proc/%s/stat" % name) as f:
+                        rest = f.read().rsplit(")", 1)[1].split()
+                except (OSError, IndexError):
+                    continue
+                if rest[0] != "Z" and int(rest[3]) == pgid:
+                    return True
+        return False
+    return ss.wait_for(lambda: not left(), seconds, 0.005)
+
+
 class Scripted(unittest.TestCase):
     """a driver around a child that is a shell script: the script appends to a file at every start and then does what the test says"""
 
@@ -56,6 +72,7 @@ class Scripted(unittest.TestCase):
             except OSError:
                 pass
             p.wait(5)
+            group_gone(p.pid)
 
     def child_script(self):
         # a shell, not a python: the child starts many times per test (pid $$ is the process the watcher started; exec keeps it)
@@ -216,6 +233,7 @@ class RealService(unittest.TestCase):
             cls.watcher.wait(5)
         except subprocess.TimeoutExpired:
             pass
+        group_gone(cls.watcher.pid)
 
     @classmethod
     def service_pid(cls):

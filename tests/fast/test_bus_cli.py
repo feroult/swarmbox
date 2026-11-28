@@ -373,8 +373,12 @@ class Streams(Shared):
         sub = subprocess.Popen("%s -S %s sub jobs | head -n 1" % (sys.executable, BUS_PATH), shell=True, env=p.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertTrue(_wait_topic(p, "jobs"))
         self.assertEqual(_cli_inproc(p, "pub", "jobs", "one").returncode, 0)
-        time.sleep(0.02)
-        _cli_inproc(p, "pub", "jobs", "two")
+        # the subscriber learns that head is gone only when it writes after head exited: publish until it ends (one more message could
+        # reach the pipe before head read the first line and exited, and the subscriber would then wait for a third that never came)
+        end = time.monotonic() + 10
+        while sub.poll() is None and time.monotonic() < end:
+            _cli_inproc(p, "pub", "jobs", "more")
+            wait_for(lambda: sub.poll() is not None, 0.05, 0.005)
         out, err = sub.communicate(10)
         self.assertEqual((out.strip().count(b"\n"), err), (0, b""))
 

@@ -347,11 +347,16 @@ class HostSide:
         assert r.returncode == 0, "the installer exited %d: %s" % (r.returncode, r.stderr[-800:])
 
     def install(self):
-        """`podman run --rm IMAGE install --image IMAGE | sh`, the way a user runs it, into this host side's scratch folders."""
+        """`podman run --rm IMAGE install --image IMAGE | sh`, the way a user runs it, into this host side's scratch folders.
+
+        With SWARMBOX_NO_START=1: by default `swarmbox setup` (what the installer runs) ends with `up`, and a box started here would hold
+        the WEB_PORT and the name the steps create the box on, under their own conditions (a busy port, a foreign container, counted
+        calls). The start itself is tested in tests/fast/test_install.py (setup starts the box by default and respects --no-start)."""
         text = subprocess.run([os.path.join(self.bindir, "podman"), "run", "--rm", self.ctx.tag, "install", "--image", self.ctx.tag],
                               env=self.env(), capture_output=True, text=True, timeout=240)
         assert text.returncode == 0 and text.stdout.startswith("#!/bin/sh"), "install printed no installer: %s" % text.stderr[-800:]
-        return subprocess.run(["sh"], input=text.stdout, env=self.env(), capture_output=True, text=True, timeout=240)
+        return subprocess.run(["sh"], input=text.stdout, env=self.env(SWARMBOX_NO_START="1"), capture_output=True, text=True,
+                              timeout=240)
 
     def env(self, **extra):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("SWARMBOX_", "XDG_"))}
@@ -414,6 +419,7 @@ def step_install_script(ctx):
         assert p.returncode == 0, "%s exited %d: %s" % (args, p.returncode, p.stderr[-400:])
         assert (p.stdout.strip() if want is None else want in p.stdout), (args, p.stdout[:200])
     assert not any(c.startswith(("start ", "rm ", "exec ")) for c in hs.calls()), "an install or a help touched a box: %r" % hs.calls()
+    assert not any(hs.name in c.split() for c in hs.calls()), "an install without a start or a help looked at the box: %r" % hs.calls()
     assert podman("container", "exists", hs.name).returncode != 0, "a box was created"
 
 

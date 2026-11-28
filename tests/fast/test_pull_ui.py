@@ -34,6 +34,11 @@ case $1 in
         [ -z "${FAKE_PULL_FAIL:-}" ] || { echo "Trying to pull $2..." >&2; echo "Error: initializing source: connection refused" >&2; exit 125; }
         [ -z "${FAKE_SKIP_BLOB:-}" ] || echo "Copying blob sha256:$FAKE_SKIP_BLOB skipped: already exists" >&2
         mkdir -p "$FAKE_TMP/container_images_storage1"
+        # the download waits (10 s at most) for the test to have seen the first line drawn: on a loaded machine the first tick can come after it
+        if [ -n "${FAKE_HEAD_UNTIL:-}" ]; then
+            i=0
+            while [ ! -e "$FAKE_HEAD_UNTIL" ] && [ "$i" -lt 1000 ]; do sleep 0.01; i=$((i + 1)); done
+        fi
         i=0
         while [ "$i" -lt "${FAKE_STEPS:-4}" ]; do
             dd if=/dev/zero bs=1024 count="${FAKE_KIB:-192}" >> "$FAKE_TMP/container_images_storage1/blob" 2> /dev/null
@@ -126,12 +131,15 @@ class Scenario:
             f.write("#!/bin/sh\nexit 22\n")
         os.chmod(os.path.join(self.bin, "curl"), 0o755)
 
-    def sh(self, script, tty=True, until=None, **env):
+    def sh(self, script, tty=True, until=None, head=None, **env):
         """Run a script of sh that has the functions of the host script loaded, under a pseudo-terminal (or with a pipe):
-        returns (exit status, output bytes). until: a regex of bytes; the fake pull does not end before the output matched it."""
-        go = os.path.join(self.tmp, "seen")
+        returns (exit status, output bytes). until: a regex of bytes; the fake pull does not end before the output matched it.
+        head: a regex of bytes; the fake pull does not start its download before the output matched it."""
+        go, started = os.path.join(self.tmp, "seen"), os.path.join(self.tmp, "started")
         if until is not None:
             env["FAKE_TAIL_UNTIL"] = go
+        if head is not None:
+            env["FAKE_HEAD_UNTIL"] = started
         base = {"PATH": self.path, "FAKE_TMP": self.faketmp, "TERM": "xterm-256color",
                 "LANG": "C.UTF-8", "TMPDIR": self.tmp, "HOME": self.tmp}
         base.update(env)
@@ -160,14 +168,16 @@ class Scenario:
                 out += chunk
                 if until is not None and not os.path.exists(go) and re.search(until, out):
                     open(go, "w").close()
+                if head is not None and not os.path.exists(started) and re.search(head, out):
+                    open(started, "w").close()
         finally:
             os.close(fd)
         return p.wait(), out
 
-    def run_pull(self, tty=True, until=None, **env):
+    def run_pull(self, tty=True, until=None, head=None, **env):
         """pull_image of the whole flow, then the status and the message it set."""
         env.setdefault("SWARMBOX_TEST_PULL_TICK", "0.03")
-        return self.sh('pull_image %s; rc=$?; echo "[rc=$rc msg=$PULL_MSG]"; exit $rc' % REF, tty=tty, until=until, **env)
+        return self.sh('pull_image %s; rc=$?; echo "[rc=$rc msg=$PULL_MSG]"; exit $rc' % REF, tty=tty, until=until, head=head, **env)
 
     def draw(self, script, **env):
         """Output of the drawing functions with the setup of a UTF-8 terminal, colors on and 80 columns, `script` run after it."""
@@ -253,7 +263,8 @@ class WholePullUnpack(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         run_side_by_side(cls, {
-            "unpack": lambda sc: sc.run_pull(until=b"unpack", FAKE_STEPS="1", FAKE_KIB="768"),
+            # the whole download is one step: it starts once the line was drawn as pull (a loaded machine could draw its first tick after it)
+            "unpack": lambda sc: sc.run_pull(until=b"unpack", head=b"pull  ", FAKE_STEPS="1", FAKE_KIB="768"),
             # 196608 B (192 KiB, 25%) is already cached and skipped; Podman only downloads the remaining 576 KiB (75%).
             "skipped": lambda sc: sc.run_pull(until=b"unpack", FAKE_SKIP_BLOB="1111222233334444", FAKE_STEPS="3", FAKE_KIB="192"),
         })

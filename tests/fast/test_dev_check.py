@@ -83,14 +83,22 @@ class HookTest(unittest.TestCase):
         with open(self.stub, "w") as f:
             f.write('#!/bin/sh\necho "ran${1:+ $*}" >> "%s"\nexit "${STUB_RC:-0}"\n' % self.log)
         os.chmod(self.stub, 0o755)
+        # Git runs a hook inside a repository, and the hook leaves at once outside one (git rev-parse fails): it runs in a repository
+        # of its own, never in the checkout, whose .git can be missing or point outside a container's copy (a worktree's .git file)
+        self.repo = os.path.join(self.tmp, "repo")
+        subprocess.run(["git", "init", "-q", self.repo], env=self.git_env(), check=True)
 
-    def push(self, *refs, **env):
+    def git_env(self, **extra):
+        return dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", GIT_CEILING_DIRECTORIES=self.tmp, **extra)
+
+    def push(self, *refs, cwd=None, **env):
         """The hook as Git runs it: one line per ref on standard input. refs are (local sha, remote ref) pairs."""
         stdin = "".join("refs/heads/x %s %s %s\n" % (sha, rref, ZERO) for sha, rref in refs)
-        e = dict(os.environ, SWARMBOX_CHECK_CMD=self.stub)
+        e = self.git_env(SWARMBOX_CHECK_CMD=self.stub)
         e.pop("SWARMBOX_SKIP_CHECK", None)
         e.update(env)
-        r = subprocess.run(["sh", HOOK, "origin", "git@example.com:x/y.git"], input=stdin, env=e, capture_output=True, text=True, cwd=ROOT)
+        r = subprocess.run(["sh", HOOK, "origin", "git@example.com:x/y.git"], input=stdin, env=e, capture_output=True, text=True,
+                           cwd=cwd or self.repo)
         calls = open(self.log).read().splitlines() if os.path.exists(self.log) else []
         return r, calls
 
@@ -117,6 +125,10 @@ class HookTest(unittest.TestCase):
         r, calls = self.push((SHA, "refs/heads/main"), SWARMBOX_SKIP_CHECK="1")
         self.assertEqual((r.returncode, calls), (0, []))
         self.assertIn("skipped", r.stderr)
+
+    def test_outside_a_repository_it_runs_nothing(self):
+        r, calls = self.push((SHA, "refs/heads/main"), cwd=self.tmp)
+        self.assertEqual((r.returncode, calls), (0, []), r.stderr)
 
     def test_a_push_with_main_and_a_tag_together_runs_the_check_once_with_the_release_part(self):
         r, calls = self.push((SHA, "refs/heads/main"), (SHA, "refs/tags/v2.0.6"))

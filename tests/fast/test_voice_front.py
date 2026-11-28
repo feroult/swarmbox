@@ -22,18 +22,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import voice_support  # noqa: E402
+from helpers import reserve_port  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
 from swarmbox_voice import front, stt  # noqa: E402
 
 FAKE_SERVER = os.path.join(voice_support.FIXTURES, "fake-web-server.py")
 LIB = os.path.join(voice_support.VOICE, "lib")
-
-
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def wait_port(port, timeout=10):
@@ -156,7 +151,7 @@ class FrontCase(unittest.TestCase):
         cls._tmp = tempfile.mkdtemp(prefix="voice-front-")
         cls._log = os.path.join(cls._tmp, "server.log")
         cls._stub = Stub()
-        cls._server_port = free_port()
+        cls._server_port, cls._server_hold = reserve_port()   # held until tearDownClass: the fake server binds it with SO_REUSEADDR
         cls._server = None
         if cls.with_server:
             cls._server = subprocess.Popen([sys.executable, FAKE_SERVER, "-p", str(cls._server_port), "-i", "127.0.0.1", "-O"],
@@ -176,6 +171,7 @@ class FrontCase(unittest.TestCase):
             cls._server.kill()
             cls._server.wait()
         cls._stub.close()
+        cls._server_hold.close()
         shutil.rmtree(cls._tmp, ignore_errors=True)
 
     def setUp(self):
@@ -471,7 +467,8 @@ class VoicePath(FrontCase):
         self.assertEqual(self.stub.seen, [])
 
     def test_a_dead_service_is_a_502_and_the_terminal_still_works(self):
-        dead_port = free_port()
+        dead_port, hold = reserve_port()   # held and never listened on: a refused connection, whatever the other tests do
+        self.addCleanup(hold.close)
         f = front.Front(("127.0.0.1", 0), ("127.0.0.1", self.server_port), ("127.0.0.1", dead_port))
         self.addCleanup(f.close)
         threading.Thread(target=f.serve_forever, daemon=True).start()
@@ -561,8 +558,15 @@ class ProcessCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="voice-front-proc-")
         self.addCleanup(subprocess.call, ["rm", "-rf", self.tmp])
-        self.port, self.server_port, self.service_port = free_port(), free_port(), free_port()
+        # held for the whole test (the front, the web server and the service bind them with SO_REUSEADDR): a port picked and closed was
+        # taken by another test at -j8 before the front bound it (exit 98 instead of 127)
+        self.port, self.server_port, self.service_port = (self.reserve() for _ in range(3))
         self.procs = []
+
+    def reserve(self):
+        port, hold = reserve_port()
+        self.addCleanup(hold.close)
+        return port
 
     def start(self, server=None, **env):
         e = {"PATH": os.environ["PATH"], "HOME": self.tmp, "PYTHONPATH": LIB, "FAKE_SERVER_LOG": os.path.join(self.tmp, "t.log"),
@@ -576,6 +580,8 @@ class ProcessCase(unittest.TestCase):
         self.addCleanup(self.reap, p)
         self.assertTrue(wait_port(self.port), "the front did not listen")
         self.assertTrue(wait_port(self.service_port), "the service did not start")
+        if server is None:   # the fake web server is a third process: the front may answer before it listens (it writes its pid first)
+            self.assertTrue(wait_port(self.server_port), "the web server did not start")
         return p
 
     def server_pid(self):
@@ -672,6 +678,7 @@ class ProcessErrors(ProcessCase):
 
     def test_a_busy_port_is_an_error_before_any_child_starts(self):
         s = socket.socket()
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # self.port is held by a bound socket (reserve_port)
         s.bind(("127.0.0.1", self.port))
         s.listen(1)
         self.addCleanup(s.close)

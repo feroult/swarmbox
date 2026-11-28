@@ -74,8 +74,9 @@ def reap_orphans(me=None):
         return 0, []
     if me is None:
         me = os.getpid()
-    reaped = 0
-    left = []
+    # each process counts once: on a loaded machine a SIGKILLed process may still be listed, not yet a zombie, on the next scan
+    # (it was counted again on every scan: "reaped 4" for one leaked process); it is sent the signal again, which costs nothing
+    killed = {}
     for _ in range(5):
         kids = children_of(me)
         if not kids:
@@ -83,16 +84,16 @@ def reap_orphans(me=None):
         for pid, state in kids:
             if state == "Z":   # already dead, only waiting to be collected
                 continue
+            name = killed.get(pid) or cmdline(pid)
             try:
-                left.append(cmdline(pid))
                 os.kill(pid, signal.SIGKILL)
-                reaped += 1
             except OSError:
-                pass
+                continue
+            killed[pid] = name
         time.sleep(0.02)
         if _drain_zombies():
             break
-    return reaped, left
+    return len(killed), list(killed.values())
 
 
 def main(argv):

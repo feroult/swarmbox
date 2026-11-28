@@ -18,7 +18,7 @@
 # /tmp/swarmbox), SWARMBOX_TEST_TUN (replaces /dev/net/tun), SWARMBOX_TEST_PODMAN_RUNROOT and SWARMBOX_TEST_NO_STATE_SOCKET=1 and SWARMBOX_TEST_FALLBACK_SOCK (the state folder cannot hold a socket; where the service listens then), SWARMBOX_TEST_PODMAN_LIBPOD_RUN (the folders serve clears before the nested service), SWARMBOX_TEST_PODMAN_GRAPHROOT (the graph root whose stale fuse-overlayfs marker serve removes), SWARMBOX_TEST_FUSE (replaces /dev/fuse), SWARMBOX_TEST_NO_NESTED=1 (no nested Podman: a warning
 # instead of a failure for step 2 and no service at step 8), SWARMBOX_TEST_BACKOFF_SCALE (integer multiplier of the
 # backoff of both supervisors, 0 for none), SWARMBOX_TEST_BUS_WAIT (seconds to wait for the bus to answer, default 2), SWARMBOX_TEST_SERVICE_WAIT (seconds to wait for the nested service, default 10), SWARMBOX_TEST_LOG_EVERY (seconds between two looks of the log trimmer, default 300), SWARMBOX_TEST_LOG_MAX (bytes past which it trims a log, default 4194304),
-# SWARMBOX_TEST_POLL_HZ (looks per second of the waits for the bus and the nested service, 2 to 1000, default 5: the timeouts stay in seconds).
+# SWARMBOX_TEST_POLL_HZ (looks per second of the waits for the bus and the nested service, and how soon a stop sends its TERM again: 10 looks; 2 to 1000, default 5: the timeouts stay in seconds).
 
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 
@@ -100,19 +100,40 @@ log_trimmer() {
     done
 }
 
+# stop_pid PID: TERM to a child of serve, then waits for its end, looking every 20 ms and sending TERM again every 2 s (SWARMBOX_TEST_POLL_HZ
+# shortens it: 10 / Hz s) while it lives. A subshell that got the first TERM between its fork and its own `trap` lost it (bash resets the traps
+# it inherited), and a plain `wait` would wait for ever: serve never ended and `podman stop` ran into its timeout. The looks read /proc
+# (builtins only) and go on only while the pid is a live child of serve (bash may reap it by itself, and the pid then names another
+# process); without /proc it is a plain wait.
+stop_pid() {
+    local p=$1 n_per_s tick n=0 every st state
+    kill -TERM "$p" 2>/dev/null || return 0
+    if [ -r "/proc/$p/stat" ]; then
+        poll_tick
+        every=$((500 / n_per_s)); [ "$every" -ge 1 ] || every=1
+        while read -r st 2>/dev/null < "/proc/$p/stat"; do
+            st=${st##*) }                       # the fields after the command name: state, parent, ...
+            state=${st%% *}; st=${st#* }
+            if [ "$state" = Z ] || [ "${st%% *}" != "$$" ]; then break; fi
+            n=$((n + 1))
+            [ $((n % every)) -ne 0 ] || kill -TERM "$p" 2>/dev/null
+            sleep 0.02
+        done
+    fi
+    wait "$p" 2>/dev/null
+}
+
 # stop_children: the web and bus supervisors (which stop the web server and the broker), the installer job, the nested Podman service.
 # The multiplexer backend is left to end with the container.
 stop_children() {
     local p
     for p in "$SUP" "$BUSSUP" "$INST" "$JANITOR"; do
         if [ -n "$p" ]; then
-            kill -TERM "$p" 2>/dev/null
-            wait "$p" 2>/dev/null
+            stop_pid "$p"
         fi
     done
     if [ -n "$SVC" ]; then
-        kill -TERM "$SVC" 2>/dev/null
-        wait "$SVC" 2>/dev/null
+        stop_pid "$SVC"
     fi
     SUP=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
     rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" 2>/dev/null

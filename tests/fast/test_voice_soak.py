@@ -115,25 +115,17 @@ class TwoSigterms(unittest.TestCase):
     def test_two_sigterms_in_a_row_leave_no_traceback(self):
         import concurrent.futures
         import signal
-        import socket
         import subprocess
 
         def one(i):
-            s = socket.socket()
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-            s.close()
             env = dict(os.environ, PYTHONPATH=os.path.join(voice_support.VOICE, "lib"), SWARMBOX_VOICE_LANGUAGE="en")
-            p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "serve", "--listen", "127.0.0.1:%d" % port], env=env, stderr=subprocess.PIPE,
+            # port 0: the service binds a port of its own (a port picked here and closed could be taken by another test before it bound it)
+            p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "serve", "--listen", "127.0.0.1:0"], env=env, stderr=subprocess.PIPE,
                                  stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
             try:
-                for _ in range(2000):
-                    try:
-                        socket.create_connection(("127.0.0.1", port), 0.1).close()
-                        break
-                    except OSError:
-                        time.sleep(0.005)
-                time.sleep(0.02)                     # the handler is installed right after make_server() binds the port
+                first = p.stderr.readline()          # "swarmbox-voice: listening on ...", printed once the SIGTERM handler is in place
+                self.assertIn("listening on", first, "run %d" % i)
+                time.sleep(0.02)                     # serve_forever() starts right after that line
                 p.send_signal(signal.SIGTERM)
                 time.sleep(0.001 * i)
                 try:
@@ -141,6 +133,7 @@ class TwoSigterms(unittest.TestCase):
                 except OSError:
                     pass
                 _, err = p.communicate(timeout=20)
+                err = first + err
                 rc = p.returncode
             finally:
                 if p.poll() is None:

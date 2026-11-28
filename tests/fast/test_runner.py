@@ -255,6 +255,28 @@ class Runner(unittest.TestCase):
         self.addCleanup(lambda: os.path.exists("/proc/%d" % pid) and os.kill(pid, 9))
         self.assertFalse(os.path.exists("/proc/%d" % pid) and "sleep" in open("/proc/%d/cmdline" % pid).read())
 
+    def test_a_leaked_process_that_is_slow_to_die_is_counted_once(self):
+        # on a loaded machine a SIGKILLed orphan may still be listed (not yet a zombie) when the subreaper looks again: it was
+        # counted on every scan ("reaped 4" for one process). Here it is shown alive for three more scans, deterministically; in a
+        # process of its own, since the reaping waits for every child of the process that runs it
+        script = (
+            "import subprocess, sys\n"
+            "sys.path.insert(0, %r)\n"
+            "import reap_run\n"
+            "p = subprocess.Popen(['sleep', '60'])\n"
+            "real_drain, real_kids, n = reap_run._drain_zombies, reap_run.children_of, [0]\n"
+            "def drain():\n"
+            "    n[0] += 1\n"
+            "    return False if n[0] <= 4 else real_drain()\n"
+            "def kids(me):\n"
+            "    return [(pid, 'R' if n[0] <= 4 else st) for pid, st in real_kids(me)]\n"
+            "reap_run._drain_zombies, reap_run.children_of = drain, kids\n"
+            "count, left = reap_run.reap_orphans()\n"
+            "print(count, len(left), p.poll() is not None or p.wait(5) is not None)\n"
+        ) % os.path.join(TESTS, "support")
+        r = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.stdout.split(), ["1", "1", "True"], r.stdout + r.stderr)
+
     def test_usage_errors_exit_2_and_the_runner_starts_nothing_dangerous(self):
         self.assertEqual(run("--nonsense").returncode, 2, ["--nonsense"])
         for args in (["--repeat", "0"], ["-j", "x"], ["--only"], ["--area"], ["--area", "no-such-area"], ["--since"]):

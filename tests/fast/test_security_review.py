@@ -174,8 +174,8 @@ class CleanupTest(Base):
                 gate = os.path.join(self.tmp, "gate-%d" % sig)
                 prog = os.path.join(self.tmp, "slow-flags-%d" % sig)
                 with open(prog, "w") as f:
-                    f.write('#!/bin/sh\n: > "%s.in"\nwhile [ ! -e "%s" ] && [ -e "$0" ]; do sleep 0.02; done\nexec "%s" create-flags\n'
-                            % (gate, gate, self.helper))
+                    f.write('#!/bin/sh\necho $$ > "%s.pid"\n: > "%s.in"\nwhile [ ! -e "%s" ] && [ -e "$0" ]; do sleep 0.02; done\nexec "%s" create-flags\n'
+                            % (gate, gate, gate, self.helper))
                 os.chmod(prog, 0o755)
                 p = subprocess.Popen([self.helper, "up"], env=self.env(SWARMBOX_TEST_CREATE_FLAGS=prog),
                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -190,9 +190,29 @@ class CleanupTest(Base):
                 p.send_signal(sig)
                 p.communicate(timeout=20)
                 open(gate, "w").close()
+                # the slow create-flags outlives the killed helper and goes on once the gate opens: wait for its end, so that what it
+                # leaves is checked below and it does not outlive the test
+                with open(gate + ".pid") as f:
+                    orphan = int(f.read())
+                deadline = time.time() + 20
+                while _running(orphan) and time.time() < deadline:
+                    time.sleep(0.01)
                 self.assertEqual(p.returncode, rc)
                 self.assertEqual(self.leftovers(), [])
                 self.assertEqual(self.real_runs(), [])
+
+def _running(pid):
+    """alive and not a zombie (an orphan adopted by the test runner's subreaper is a zombie until it is reaped)"""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return not os.path.isdir("/proc/self")
+
 
 # ============================================================================ the tunnel token
 
