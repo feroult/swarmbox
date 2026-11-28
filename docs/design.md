@@ -165,7 +165,7 @@ name), else the default repository at the image's version. The installer writes 
 it checks that Podman exists and is 4.3 or newer, extracts the support files from the image (`podman run --rm <image> host-helper` writes a tar archive,
 checked for member names, unpacked into a temporary folder, and renamed into place), records `IMAGE` and `WITH` the way `config seed` does
 (a key that is already set is never overwritten; a different value is reported once), prints the `PATH` advice when the folder is not in `PATH`,
-and prints the next command. It never edits a startup file and is idempotent. An older release put a `swarmbox` function between
+then starts the box with `up` (skipped with `--no-start` or `SWARMBOX_NO_START=1`; a failed start is one warning, and setup still succeeds) and prints the welcome screen, `running` or `ready`, with the next steps. It never edits a startup file and is idempotent. An older release put a `swarmbox` function between
 `# >>> swarmbox` markers in `~/.bashrc`, `~/.zshrc` or `~/.config/fish/config.fish`; the installer only looks for that marker and prints one warning
 to delete the block, because a shell function wins over a script on the `PATH`. The script carries its own version (`SCRIPT_VERSION`, equal to
 `container/host/VERSION`); when the support files report another version the script prints one short line, once, and `swarmbox update` makes them agree.

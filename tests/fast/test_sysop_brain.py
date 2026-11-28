@@ -304,7 +304,8 @@ class RunBrain(unittest.TestCase):
         got = self.logged()
         self.assertNotEqual(got["pgid"], os.getpgid(0))
         self.assertTrue(ss.wait_for(lambda: not alive(got["pid"]), 5), "the brain was killed")
-        self.assertFalse(self.leftovers(got["pgid"]))
+        # the group is killed at once, but each member dies on its own: the brain's children can still be on their way out
+        self.assertTrue(ss.wait_for(lambda: not self.leftovers(got["pgid"]), 5, 0.01), self.leftovers(got["pgid"]))
 
     @staticmethod
     def leftovers(pgid):

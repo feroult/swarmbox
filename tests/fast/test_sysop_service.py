@@ -864,7 +864,10 @@ class Automations(Base):
         a = self.goal("look at the tabs", "web")
         self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
         b = self.goal("no, only the agent", "web")
-        self.assertTrue(_wait_for(lambda: (self.state(b) or {}).get("state") == "queued", 10))
+        # `queued` is written before the message is given to the running goal (its steer.jsonl): released at `queued`, the goal could make
+        # its next tool call before the message was there, end without it, and the message then ran as a goal of its own (right, but not this case)
+        steer = os.path.join(self.e.paths.goals, a, "steer.jsonl")
+        self.assertTrue(_wait_for(lambda: os.path.exists(steer) and b in read(steer), 10), "the message was not given to the running goal")
         release()
         self.assertEqual(self.wait_state(a)["state"], "done")
         self.assertEqual(self.wait_state(b)["state"], "done")
@@ -1046,10 +1049,13 @@ class Flow(Base):
     def test_the_state_waiting_approval_with_the_pending_action(self):
         self.script([{"tool": "run", "args": {"tab": "@1", "command": "rm -rf build"}}, {"tool": "say", "args": {"text": "not allowed"}},
                      {"tool": "done", "args": {"summary": "refused"}}])
-        self.start(approval_timeout=0.05, autonomy="auto")
+        # the approval waits until the test saw the state and refused it: a window of a fixed length could close before a loaded machine looked
+        # (the approval that times out: test_sysop_mcp.py)
+        self.start(approval_timeout=20, autonomy="auto")
         gid = self.goal("clean the build folder")
         st = self.wait_state(gid, ("waiting_approval",))
         self.assertEqual((st["pending"]["risk"], st["pending"]["mode"], st["pending"]["text"], st["pending"]["tab"]), ("high", "approve", "rm -rf build", "@1"))
+        ipc.write_json(os.path.join(self.e.paths.goals, gid, "decision.json"), {"id": st["pending"]["id"], "decision": "deny", "by": "panel"})
         end = self.wait_state(gid)
         self.assertEqual(end["state"], "done")
         self.assertIsNone(end["pending"])
@@ -1542,10 +1548,44 @@ class _ServiceProcess(Base):
         return p
 
     @staticmethod
-    def reap(p):
+    def tree(pid):
+        """pid and the processes it started, and theirs (by /proc)"""
+        kids = {}
+        for name in os.listdir("/proc"):
+            if name.isdigit():
+                try:
+                    with open("/proc/%s/stat" % name) as f:
+                        kids.setdefault(int(f.read().rsplit(")", 1)[1].split()[1]), []).append(int(name))
+                except (OSError, IndexError, ValueError):
+                    pass
+        out, todo = [], [pid]
+        while todo:
+            p = todo.pop()
+            out.append(p)
+            todo.extend(kids.get(p, ()))
+        return out
+
+    @classmethod
+    def reap(cls, p):
+        """the service and everything it started (a brain, its mcp-proxy): stopped first, so that nothing new starts while the tree is read,
+        then killed, and awaited until gone; a killed service's brain and proxy otherwise die on their own a moment after the test ended"""
+        family = []
         if p.poll() is None:
-            p.kill()
+            seen = set()
+            while True:        # SIGSTOP from the top: a process that is stopped forks no more
+                new = [x for x in cls.tree(p.pid) if x not in seen]
+                if not new:
+                    break
+                for x in new:
+                    seen.add(x)
+                    with contextlib.suppress(OSError):
+                        os.kill(x, signal.SIGSTOP)
+            family = sorted(seen)
+            for x in family:
+                with contextlib.suppress(OSError):
+                    os.kill(x, signal.SIGKILL)
         p.wait()
+        _wait_for(lambda: not any(alive(x) for x in family), 10)
         for s in (p.stdout, p.stderr):
             if s:
                 s.close()
@@ -1568,9 +1608,11 @@ class OwnProcess(_ServiceProcess):
             brain_pid = json.load(f)["pid"]
         queued = self.goal("this one waits")
         _wait_for(lambda: self.state(queued), 5)
+        family = self.tree(p.pid)
         os.kill(p.pid, signal.SIGKILL)
         p.wait()
         self.assertTrue(_wait_for(lambda: not alive(brain_pid), 10), "the brain of a dead service gets a signal from the kernel and goes")
+        self.assertTrue(_wait_for(lambda: not any(alive(x) for x in family), 10), "what the dead service started goes too")
         self.assertEqual(self.state(gid)["state"], "running", "nobody ended it yet")
         self.assertFalse(service.running(self.e.paths), "the lock of a dead service is gone")
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
@@ -1980,6 +2022,8 @@ class StopDuringAdmission(Base):
         self.assertFalse(os.path.exists(self.logf), "no brain ran it")
         _wait_for(lambda: self.svc.current is None and not self.svc.queue, 5)
         self.assertEqual(self.state(gid)["state"], "stopped", "nothing wrote over the stop")
+        # the state.json of the stop is written before its audit line: wait for the last one
+        _wait_for(lambda: len(self.events("state", gid)) >= 2, 5)
         self.assertEqual([e["state"] for e in self.events("state", gid)], ["queued", "stopped"])
 
     def test_a_goal_for_the_running_goal_that_a_stop_all_meets_stays_stopped(self):
@@ -1998,6 +2042,7 @@ class StopDuringAdmission(Base):
         self.assertEqual(st["state"], "stopped", st)
         _wait_for(lambda: self.svc.current is None and not self.svc.queue and not self.svc.steering, 5)
         self.assertEqual(self.state(b)["state"], "stopped", "nothing wrote `queued` over the stop")
+        _wait_for(lambda: len(self.events("state", b)) >= 2, 5)       # the audit line comes after the state.json
         self.assertEqual([e["state"] for e in self.events("state", b)], ["queued", "stopped"], "the audit says queued, then stopped")
 
 

@@ -7,7 +7,9 @@ Run with: python3 tests/fast/test_entrypoint.py
 import io
 import json
 import os
+import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -182,6 +184,45 @@ class HostHelper(Base):
         self.assertTrue(r.stdout.startswith(b"#!/bin/sh\n"))
         self.assertIn(b"WITH='claude'", r.stdout)
         self.assertEqual(r.stderr, b"")
+
+def shell_function(text, name):
+    """the text of the shell function `name` of a script (from `name() {` to the `}` that starts a line)"""
+    m = re.search(r"^%s\(\) \{\n.*?^\}\n" % re.escape(name), text, re.M | re.S)
+    assert m, name
+    return m.group(0)
+
+
+@unittest.skipUnless(os.path.isdir("/proc/self"), "stop_pid looks at /proc (the box is Linux)")
+class StopChildren(unittest.TestCase):
+    """serve's stop_children: a child of serve that lost its first TERM (it reached the subshell between its fork and its own `trap`, and
+    bash resets the traps it inherited) must not make serve wait for ever. A loaded machine stopped a box that had just started that way."""
+
+    def test_a_child_that_lost_the_first_term_still_ends_and_serve_goes_on(self):
+        with open(ENTRYPOINT) as f:
+            text = f.read()
+        tmp = tempfile.mkdtemp(prefix="ep-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ready = os.path.join(tmp, "ready")
+        script = "".join(shell_function(text, n) for n in ("poll_tick", "stop_pid", "stop_children")) + r"""
+# the child takes the first TERM as if it were lost: it goes on; the next one ends it
+( n=0; trap 'n=$((n + 1)); [ "$n" -ge 2 ] && exit 0' TERM; : > "$READY"; while :; do sleep 0.01; done ) &
+JANITOR=$!
+SUP=; BUSSUP=; INST=; SVC=
+while [ ! -e "$READY" ]; do sleep 0.01; done
+stop_children
+echo "stopped $JANITOR"
+"""
+        p = subprocess.Popen(["bash", "-c", script], env={"PATH": "/usr/bin:/bin", "READY": ready, "SWARMBOX_TEST_POLL_HZ": "1000"},
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            out, err = p.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.communicate()
+            self.fail("stop_children waited for ever for a child that lost its first TERM")
+        self.assertEqual((p.returncode, err), (0, ""))
+        self.assertTrue(out.startswith("stopped "), out)
+
 
 class Static(unittest.TestCase):
     def test_bash_syntax_and_shellcheck(self):

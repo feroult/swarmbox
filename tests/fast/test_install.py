@@ -324,19 +324,25 @@ class InstallRunTest(Base):
         self.assertIn("http://127.0.0.1:7681", out_plain)
 
     def test_setup_starts_box_by_default_and_respects_no_start(self):
-        # Without SWARMBOX_NO_START, setup runs `cmd_up` so Web Studio is immediately live.
-        r = self.run_installer(SWARMBOX_NO_START="")
+        # Without SWARMBOX_NO_START, setup runs `cmd_up` so Web Studio is immediately live. `up` checks /dev/net/tun first: a file of
+        # the test stands for it, so the result does not depend on the machine (a container without the device fails the start)
+        tun = os.path.join(self.tmp, "tun")
+        open(tun, "w").close()
+        r = self.run_installer(SWARMBOX_NO_START="", SWARMBOX_TEST_TUN=tun)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("SWARMBOX v" + VERSION + "  -  running", r.stdout)
         self.assertIn("1. Open Web Studio", r.stdout)
         self.assertIn("2. Attach in terminal", r.stdout)
+        self.assertIn(["run", "-d", "--name", "swarmbox"], [c[:4] for c in self.fp.calls()], "setup created the box")
+        before = len(self.fp.calls())
 
         # With --no-start, setup skips `cmd_up` and shows the `ready` welcome state.
         r2 = subprocess.run([self.installed(), "setup", "--image", IMG, "--no-start"],
-                            env=self.env(SWARMBOX_NO_START=""), capture_output=True, text=True, cwd=self.tmp)
+                            env=self.env(SWARMBOX_NO_START="", SWARMBOX_TEST_TUN=tun), capture_output=True, text=True, cwd=self.tmp)
         self.assertEqual(r2.returncode, 0, r2.stderr)
         self.assertIn("SWARMBOX v" + VERSION + "  -  ready", r2.stdout)
         self.assertIn("1. Start the box", r2.stdout)
+        self.assertEqual([c for c in self.fp.calls()[before:] if "swarmbox" in c], [], "--no-start never looks at the box")
 
     def test_without_addons_no_with_line_is_written(self):
         self.assertEqual(self.run_installer().returncode, 0)

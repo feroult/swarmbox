@@ -9,6 +9,7 @@ import os
 import pty
 import select
 import shutil
+import signal
 import stat
 import struct
 import subprocess
@@ -36,7 +37,10 @@ REAL_ADDONS = os.path.join(ROOT, "container", "addons")
 LIB = os.path.join(ROOT, "container", "scripts")
 SHELLS = [s for s in ("bash", "zsh") if shutil.which(s)]
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
-           "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+           "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+           # no detached `git maintenance` after a commit: it outlives the test that made the commit
+           "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+           "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"}
 BODY = "## Purpose\nA tiny calculator used by the digest tests.\n\n## Build, test and run\n- make test\n"
 
 
@@ -49,6 +53,63 @@ def write(path, text):
 def slurp(path):
     with open(path) as f:
         return f.read()
+
+
+def run_shell(argv, timeout=30, **kw):
+    """subprocess.run of a launcher in a session of its own, which returns once the jobs it put in the background (its `session` publish, the
+    fake bus's late writer) are gone too: they would outlive the test, and the next one's files, on a loaded machine"""
+    p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, **kw)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        raise
+    wait_session_gone(p.pid)
+    return subprocess.CompletedProcess(argv, p.returncode, out, err)
+
+
+def _running(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def wait_pids_gone(pidfile, seconds=10):
+    """wait until none of the processes whose pids a fake wrote to `pidfile` is alive (Linux /proc; elsewhere it returns at once)"""
+    if not os.path.isdir("/proc/self"):
+        return
+    try:
+        with open(pidfile) as f:
+            pids = [int(x) for x in f.read().split()]
+    except (OSError, ValueError):
+        return
+    end = time.monotonic() + seconds
+    while any(_running(x) for x in pids) and time.monotonic() < end:
+        time.sleep(0.005)
+
+
+def wait_session_gone(sid, seconds=10):
+    """wait until no live process (a zombie is not one) is in the session `sid` (Linux /proc; elsewhere it returns at once)"""
+    if not os.path.isdir("/proc/self"):
+        return
+
+    def left():
+        for name in os.listdir("/proc"):
+            if name.isdigit():
+                try:
+                    with open("/proc/%s/stat" % name) as f:
+                        rest = f.read().rsplit(")", 1)[1].split()
+                except (OSError, IndexError):
+                    continue
+                if rest[0] != "Z" and int(rest[4]) == sid:
+                    return True
+        return False
+    end = time.monotonic() + seconds
+    while left() and time.monotonic() < end:
+        time.sleep(0.005)
 
 
 class NoBus:
@@ -307,8 +368,10 @@ class EventsTest(Base):
         self.assertTrue(ac.writing(key))
 
     def mark(self, commit, ext):
-        p = os.path.join(self.store.root, commit + ext)
-        return slurp(p) if os.path.exists(p) else None
+        try:        # not exists() then read: the worker can remove the mark between the two
+            return slurp(os.path.join(self.store.root, commit + ext))
+        except FileNotFoundError:
+            return None
 
     def test_a_launcher_that_asks_for_a_commit_gets_the_carried_file_at_once_or_a_mark_to_wait_for_the_model(self):
         ac = self.ac()
@@ -353,8 +416,8 @@ class EventsTest(Base):
         self.assertEqual(self.mark(head2, ".wait"), "calc\tnew\n", "a second commit of the same repository waits for the same call")
         ac.start()
         self.addCleanup(ac.stop)
-        for _ in range(800):
-            if self.store.has(head) and self.store.has(head2):
+        for _ in range(800):        # the file is saved, then its mark removed: wait for both
+            if self.store.has(head) and self.store.has(head2) and self.mark(head, ".wait") is None and self.mark(head2, ".wait") is None:
                 break
             time.sleep(0.005)
         self.assertTrue(self.store.has(head2), "carried from the new digest when the call ended")
@@ -656,7 +719,7 @@ class _Launcher(Base):
         fns = self._write_launcher_files()
         env = {"PATH": os.path.join(self.tmp, "bin") + ":/usr/bin:/bin", "HOME": self.tmp, "TERM": "dumb",
                "SB_STATE_DIR": os.path.join(self.tmp, "state")}
-        r = subprocess.run([shell, "-c", ". %s; claude %s" % (fns, args)], cwd=cwd, env=env, capture_output=True, text=True, timeout=30)
+        r = run_shell([shell, "-c", ". %s; claude %s" % (fns, args)], cwd=cwd, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.strip()
 
@@ -664,6 +727,7 @@ class _Launcher(Base):
     # FAKE_BUS_DO=carry writes the file of the commit (what the sysop does), FAKE_BUS_DO=none writes <commit>.none, FAKE_BUS_DO=behind
     # writes the mark and the carried file, then the new file 0.35 s later
     FAKE_BUS = r"""#!/bin/sh
+echo $$ >> "$FAKE_BUS_LOG.pids"
 { for a in "$@"; do printf '%s\n' "$a"; done; echo; } > "$FAKE_BUS_LOG.$$"
 cat "$FAKE_BUS_LOG.$$" >> "$FAKE_BUS_LOG"; rm -f "$FAKE_BUS_LOG.$$"
 case "$*" in
@@ -673,10 +737,10 @@ case "$*" in
         case "${FAKE_BUS_DO:-}" in
             carry) sleep 0.05; echo "carried for $c" > "$d/$c.md" ;;
             none) echo > "$d/$c.none" ;;
-            wait) printf 'calc\tnew\n' > "$d/$c.wait"; ( sleep 0.08; echo "written for $c" > "$d/$c.md"; rm -f "$d/$c.wait" ) > /dev/null 2>&1 & ;;
+            wait) printf 'calc\tnew\n' > "$d/$c.wait"; ( sleep 0.08; echo "written for $c" > "$d/$c.md"; rm -f "$d/$c.wait" ) > /dev/null 2>&1 & echo $! >> "$FAKE_BUS_LOG.pids" ;;
             waitforever) printf 'calc\tnew\n' > "$d/$c.wait" ;;
             behind) printf 'calc\tbehind\n' > "$d/$c.wait"; echo "carried for $c" > "$d/$c.md"
-                    ( sleep 0.08; echo "written for $c" > "$d/$c.md"; rm -f "$d/$c.wait" ) > /dev/null 2>&1 & ;;
+                    ( sleep 0.08; echo "written for $c" > "$d/$c.md"; rm -f "$d/$c.wait" ) > /dev/null 2>&1 & echo $! >> "$FAKE_BUS_LOG.pids" ;;
             behindforever) printf 'calc\tbehind\n' > "$d/$c.wait"; echo "carried for $c" > "$d/$c.md" ;;
         esac ;;
 esac
@@ -693,8 +757,7 @@ exit "${FAKE_BUS_RC:-0}"
                "SB_STATE_DIR": os.path.join(self.tmp, "state"), "FAKE_BUS_LOG": log, "HC_TERMINAL_ID": "t7"}
         env.update(extra_env or {})
         t0 = time.monotonic()
-        r = subprocess.run([shell, "-c", ". %s; claude" % fns], cwd=cwd, env=env, capture_output=True,
-                           text=True, timeout=30)
+        r = run_shell([shell, "-c", ". %s; claude" % fns], cwd=cwd, env=env)
         took = time.monotonic() - t0
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr, "", "the launcher writes nothing on the terminal (an agent's screen would hide it)")
@@ -722,6 +785,7 @@ exit "${FAKE_BUS_RC:-0}"
                "SB_STATE_DIR": os.path.join(self.tmp, "state"), "FAKE_BUS_LOG": log, "FAKE_BUS_DO": bus_do}
         p = subprocess.Popen(["bash", "-c", ". %s; claude" % fns], cwd=cwd, env=env, stdin=slave,
                              stderr=slave, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(wait_pids_gone, log + ".pids")     # the fake bus and its late writer, which the launcher left in the background
         self.addCleanup(lambda: p.poll() is None and p.kill())
         os.close(slave)
         screen = b""
@@ -898,7 +962,7 @@ class LauncherContractTest(_Launcher):
         env = {"PATH": os.path.join(self.tmp, "bin") + ":/usr/bin:/bin", "HOME": self.tmp, "TERM": "dumb",
                "SB_STATE_DIR": os.path.join(self.tmp, "state")}
         env.update(env_extra or {})
-        r = subprocess.run(["bash", "-c", src + "%s %s" % (cmd, args)], cwd=self.repo, env=env, capture_output=True, text=True, timeout=30)
+        r = run_shell(["bash", "-c", src + "%s %s" % (cmd, args)], cwd=self.repo, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split("\n"), path
 

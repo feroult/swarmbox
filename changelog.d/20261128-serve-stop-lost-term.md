@@ -1,0 +1,1 @@
+- Fixed: a box stopped right after it started now ends at once; a background job of the box that received the stop signal at the very moment it was starting kept it running until the `podman stop` timeout.

@@ -112,6 +112,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | a test of the sysop addon split its panel into the tmux server of the machine that ran the suite | `fast/test_sysop_addon.py::Tree` and `tests/support/sysop_support.py::Env` give a private socket, `TMUX_TMPDIR` and `TMPDIR` | fast |
 | a SIGTERM that reached the voice service while it started the thread of a request was logged and ignored: the web stop waited 3 s | `fast/test_voice_soak.py::TwoSigterms::test_the_handler_ends_the_service_once_and_ignores_the_next_sigterm`, `fast/test_voice_service.py::ServeStops` | fast |
 | `dev/release.sh --bump-only` left its backup of the changelog in `/tmp` | `fast/test_release_script.py::Bump::test_bump_only_rewrites_the_three_files_and_commits_nothing` | fast |
+| `serve` waited for ever for a child that got its TERM between its fork and its own `trap` (the box stopped only at the `podman stop` timeout; a loaded machine hung `test_serve_steps.py`) | `fast/test_entrypoint.py::StopChildren::test_a_child_that_lost_the_first_term_still_ends_and_serve_goes_on` | fast |
 
 ## Fixes of code that no longer exists
 

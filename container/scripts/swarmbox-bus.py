@@ -429,11 +429,12 @@ def connect():
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         s.connect(sock_path())
-    except (FileNotFoundError, ConnectionRefusedError):
-        die(4, "the bus is not running (%s); the box starts it again within seconds, or run: swarmbox-bus restart" % sock_path())
-    except PermissionError:
-        die(1, "permission denied on %s (the socket is private to its user)" % sock_path())
     except OSError as e:
+        s.close()        # closed before the exit says why: the socket of a failed connect is not left to the garbage collector
+        if isinstance(e, (FileNotFoundError, ConnectionRefusedError)):
+            die(4, "the bus is not running (%s); the box starts it again within seconds, or run: swarmbox-bus restart" % sock_path())
+        if isinstance(e, PermissionError):
+            die(1, "permission denied on %s (the socket is private to its user)" % sock_path())
         die(1, "cannot connect to %s: %s" % (sock_path(), e.strerror or e))
     return s
 

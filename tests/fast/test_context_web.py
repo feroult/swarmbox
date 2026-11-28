@@ -18,6 +18,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, stage_herdr_web  # noqa: E402
+from waiting import wait_until  # noqa: E402
 
 WEB = os.path.join(ROOT, "container", "web", "herdr")
 
@@ -128,12 +129,12 @@ try {
   const rw = await api('POST', '/api/sysop/context/rewrite', { key: KEY, tab: 't1' });
   assert.equal(rw.status, 202);
   const log = process.env.FAKE_SYSOP_LOG;
-  for (let i = 0; i < 100 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 1000 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['context', '--force', top, 'tab=t1']);
   fs.unlinkSync(log);
   const bad = await api('POST', '/api/sysop/context/rewrite', { key: KEY, tab: 't1; rm -rf ~' });
   assert.equal(bad.status, 202);
-  for (let i = 0; i < 100 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 1000 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').pop(), 'tab=', 'a tab that is not a name is dropped');
   assert.equal((await api('POST', '/api/sysop/context/rewrite', { key: KEY2 })).status, 404, 'no folder recorded for it');
   // a repository whose first call failed has no index: Retry now takes the folder its event names
@@ -141,7 +142,7 @@ try {
     { kind: 'autocontext', phase: 'failed', key: KEY2, repo: 'shop', commit: 'c'.repeat(12), ts: nowSec, top, error: 'x' }) + '\n');
   fs.rmSync(log, { force: true });
   assert.equal((await api('POST', '/api/sysop/context/rewrite', { key: KEY2 })).status, 202);
-  for (let i = 0; i < 100 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 1000 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(fs.readFileSync(log, 'utf8').split('\n')[2], top);
   assert.equal((await api('POST', '/api/sysop/context/rewrite', { key: KEY }, 'http://evil.example')).status, 403);
   console.log('CONTEXT_WEB_OK');
@@ -153,11 +154,24 @@ try {
 """
 
 FAKE_SYSOP = """#!/bin/sh
+echo $$ >> "$FAKE_SYSOP_LOG.pids"
 [ "$2" = --check ] && { echo '{"repo": "calc", "need": "behind", "wait": true, "changes": 120, "at": 100.0}'; exit 0; }
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf 'tab=%s\\n' "${SWARMBOX_SYSOP_CONTEXT_TAB:-}"; } > "$FAKE_SYSOP_LOG.tmp"
 mv "$FAKE_SYSOP_LOG.tmp" "$FAKE_SYSOP_LOG"
 """
 
+
+def running(pid):
+    """a process that is alive and not a zombie"""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return not os.path.isdir("/proc/self")     # no /proc (macOS): alive as far as kill can tell
 
 class ContextWebTest(unittest.TestCase):
     def setUp(self):
@@ -203,6 +217,13 @@ class ContextWebTest(unittest.TestCase):
             "TEST_REPO": self.repo,
         }
         p = subprocess.run(["node", "run.mjs"], cwd=web, env=env, capture_output=True, text=True, timeout=30)
+        # the rewrite starts the sysop detached: it is still exiting after its log is in place, and would outlive the test
+        try:
+            with open(env["FAKE_SYSOP_LOG"] + ".pids") as f:
+                pids = [int(x) for x in f.read().split()]
+        except OSError:
+            pids = []
+        wait_until(lambda: not any(running(x) for x in pids), 10)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
         self.assertIn("CONTEXT_WEB_OK", p.stdout)
 

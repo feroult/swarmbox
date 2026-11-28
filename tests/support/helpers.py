@@ -463,6 +463,21 @@ def close_listener(srv, thread):
         thread.join(5)
 
 
+def reserve_port():
+    """(port, sock): a loopback TCP port that stays ours while `sock` is open, for a child that binds a port given to it by number.
+
+    Picking a free port with bind(0) and closing it races at -j8: another test's bind(0), a listener, or the local port of an outgoing
+    connection can take it before the child binds (the child then fails with EADDRINUSE, or the test talks to someone else's server).
+    Here the socket stays bound (SO_REUSEADDR, never listening): Linux gives the port to no bind(0) and to no connect() while it is held,
+    and a plain bind() of it fails; only a socket that sets SO_REUSEADDR itself may bind it (and then listen on it), which every server
+    the tests start this way does (Python's HTTPServer, the voice front, the fake web server). While nobody listens a connect() to the
+    port is refused, so it is also a "dead port" no other test can bring to life. Close `sock` when the test is done (addCleanup)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", 0))
+    return s.getsockname()[1], s
+
+
 def stage_herdr_web(dest):
     """Copy every container/web/herdr/*.mjs module into `dest` (creating it if needed)."""
     src_dir = os.path.join(ROOT, "container", "web", "herdr")
