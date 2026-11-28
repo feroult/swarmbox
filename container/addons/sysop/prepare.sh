@@ -11,7 +11,8 @@
 #    (the service takes a flock; the loser exits 0). The service keeps a pid file and a log in its run and state folders (see paths.py), and
 #    reconnects to the bus by itself, so it does not matter that the bus starts before or after this.
 # Exit 0, or 1 with a line on stderr when the install could not be updated or the service did not come up within 5 s (a refused setting is in serve.log).
-# SWARMBOX_TEST_PREPARE_POLL (tests only): the seconds between two looks at the new service (0.1), for the tests that start it many times.
+# SWARMBOX_TEST_PREPARE_POLL (tests only): the seconds between two looks at the new service (0.1), for the tests that start it many times; the
+# service is still given at least 5 s.
 set -u
 here=${SWARMBOX_ADDON_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}
 real=$(swarmbox-addon where sysop swarmbox-sysop 2>/dev/null) || exit 0   # not installed: nothing to refresh or start
@@ -50,9 +51,12 @@ fi
 setsid nohup "$bin" serve --log --dock --watch < /dev/null > /dev/null 2>&1 &
 # The service reads its settings first: a refused one (a bad SWARMBOX_SYSOP_BRAIN) ends it in a moment. Say so, instead of "started".
 n=0
+began=$SECONDS
 until "$bin" status -q > /dev/null 2>&1; do
     n=$((n + 1))
-    if [ "$n" -gt 50 ]; then
+    # 50 looks, and at least 5 s (SECONDS counts whole seconds: 6 on it is 5 s or more): a shorter SWARMBOX_TEST_PREPARE_POLL makes the looks
+    # closer, not the time the service is given (a loaded machine)
+    if [ "$n" -gt 50 ] && [ $((SECONDS - began)) -ge 6 ]; then
         echo "sysop prepare: the goal subscriber did not come up (see serve.log in the state folder of the sysop, or run: swarmbox-sysop --self-test)" >&2
         exit 1
     fi

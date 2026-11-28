@@ -19,7 +19,7 @@ sh tests/run.sh loop                    # inner loop: changed files (via git) + 
 sh tests/run.sh commit                  # full fast suite (alias of `fast`; default when no selector is given)
 sh tests/run.sh smoke                   # integration suite (alias of `slow`): in a container, see below
 sh tests/run.sh --area herdr            # one or more areas (repeatable or comma-separated) + guards
-sh tests/run.sh                         # fast, in parallel (-j: the CPUs up to 16), one line per file, the slowest files at the end
+sh tests/run.sh                         # fast, in parallel (-j: the CPUs up to 8; a larger -j may be given), one line per file, the slowest files at the end
 sh tests/run.sh slow                    # slow (3 files at a time): in a container, see below
 sh tests/run.sh all                     # fast, then slow
 sh tests/run.sh macos                   # the fast files of support/macos.list: what the macOS job runs
@@ -37,6 +37,8 @@ On Linux the runner splits the fast files into units (a file, a group of its cla
 durations of the last runs, which every forked file reports per class and per test: they are kept in `$XDG_CACHE_HOME/swarmbox-tests/timings.json`
 (`~/.cache/...`; `SWARMBOX_TEST_TIMINGS=PATH` moves it, `SWARMBOX_TEST_TIMINGS=` turns it off). A file without a history is split by its size;
 a class is split by method only when the history names exactly its methods. Delete the file to plan from scratch; a read-only home only loses the plan.
+The units are forked from the runner, which imports the standard modules most files use (`unittest`, what `support/helpers.py` pulls in:
+`PREIMPORT` in `support/runner.py`) once before the first fork; a module of this repository is still imported by each file itself.
 
 `--werror` runs each file as `python3 -W error`; `--github` adds a GitHub annotation for a failed file (CI). Every file runs under
 `support/reap_run.py`: when it ends, the processes it left behind are found by PID (never by name), killed and shown as `reaped N`.

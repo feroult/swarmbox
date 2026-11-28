@@ -77,30 +77,63 @@ def write_file(path, text):
 
 
 def real_listing():
-    """Listing (path, size, mtime) of the folders the helper must never touch in the real home."""
+    """Listing of what the helper could write in the real SwarmBox folders of the real home, to assert it never does.
+
+    The helper writes only these: its support folder `host` in the data folder (with `host.new.*`/`host.old` next to it), the
+    `config` files of the config folder (one per box), and the top level of the state folder (`notices`, the `flags.*`/`cid.*`/
+    `err.*` files and the locks of `up`). Those are walked or stat'ed. Every other entry is listed by name only (a new file is
+    still seen), and is not walked: the live box writes there while the suite runs (pins.json, recent-dirs.json, logs, the sysop
+    goals, the git worktrees of the development checkouts), and comparing its sizes and times made the guard race with it.
+    """
     home = os.path.expanduser("~")
+    cfg = os.path.join(home, ".config", "swarmbox")
+    state = os.path.join(home, ".local", "state", "swarmbox")
+    share = os.path.join(home, ".local", "share", "swarmbox")
     out = []
 
-    def walk(path):
+    def entries(path):
         try:
             with os.scandir(path) as it:
-                entries = sorted(it, key=lambda e: e.name)
+                return sorted(it, key=lambda e: e.name)
         except OSError:
-            return
-        dirs = []
-        for e in entries:
-            try:
-                st = e.stat(follow_symlinks=False)
-                out.append((e.path, st.st_size, st.st_mtime_ns))
-                if stat.S_ISDIR(st.st_mode):
-                    dirs.append(e.path)
-            except OSError:
-                out.append((e.path, None, None))
-        for d in dirs:
-            walk(d)
+            return []
 
-    for parts in ((".config", "swarmbox"), (".local", "state", "swarmbox"), (".local", "share", "swarmbox")):
-        walk(os.path.join(home, *parts))
+    def stat_of(e):
+        try:
+            st = e.stat(follow_symlinks=False)
+            return st, (e.path, st.st_size, st.st_mtime_ns)
+        except OSError:
+            return None, (e.path, None, None)
+
+    def walk(path):
+        for e in entries(path):
+            st, row = stat_of(e)
+            out.append(row)
+            if st is not None and stat.S_ISDIR(st.st_mode):
+                walk(e.path)
+
+    for e in entries(share):
+        if e.name == "host" or e.name.startswith("host."):
+            st, row = stat_of(e)
+            out.append(row)
+            if st is not None and stat.S_ISDIR(st.st_mode):
+                walk(e.path)
+        else:
+            out.append((e.path, "name", None))
+    for e in entries(cfg):
+        if e.name == "config":
+            out.append(stat_of(e)[1])
+        elif e.is_dir(follow_symlinks=False):
+            out.append((e.path, "dir", None))
+            for c in entries(e.path):
+                out.append(stat_of(c)[1] if c.name == "config" else (c.path, "name", None))
+        else:
+            out.append((e.path, "name", None))
+    for e in entries(state):
+        if e.is_file(follow_symlinks=False) and not e.name.endswith((".log", ".json", ".sock")):
+            out.append(stat_of(e)[1])
+        else:
+            out.append((e.path, "name", None))
     return out
 
 
@@ -232,45 +265,64 @@ class VersionTest(Base):
         for (key, want), p in zip(cases, ps):
             self.assertEqual((p.returncode, p.stdout.strip()), (0, want), (key, p.stderr))
 
-class DefaultsAndPrecedenceTest(Base):
+class KeyLifecycleTest(Base):
+    """Every key, each in its own home, through one life: default, set, file value, environment override (an empty value does
+    not override), set again, unset (the notes and other keys stay, the mode stays 600, the default comes back)."""
+
     def default(self, key):
-        d = KEYS[key][0]
         if key == "WORKSPACE":
-            return os.path.join(self.home, "swarmbox")
+            return os.path.join(self.home_of(key), "swarmbox")
         if key == "IMAGE":
             return (DEFAULT_IMAGE_REPO + ":") + VERSION
-        return d
+        return KEYS[key][0]
 
-    def test_every_key_default_get(self):
-        all_keys = list(KEYS) + ["NAME", "CLOUDFLARE_TUNNEL_TOKEN"]
-        res = dict(zip(all_keys, self._par(self.get, all_keys)))
-        for key in KEYS:
-            rc, out, err = res[key]
+    def home_of(self, key):
+        return os.path.join(self.tmp, "h-%d" % list(KEYS).index(key))
+
+    def test_every_key_default_set_override_and_unset(self):
+        def check_one(key):
+            _d, good, other, _b = KEYS[key]
+            h, cf = self._iso_home(str(list(KEYS).index(key)))
+            e = {"HOME": h}
+            r = {"default": self.get(key, env=e)}                       # no file: the default
+            r["set1"] = self.run_h("config", "set", key, good, env=e)
+            r["get1"] = self.get(key, env=e)[:2]                        # the file value
+            r["mode1"] = self.mode(cf)
+            r["env"] = self.get(key, env={"HOME": h, ENVNAME(key): other})[:2]
+            r["set2"] = self.run_h("config", "set", key, other, env=e)
+            r["mode_set2"] = self.mode(cf)
+            r["empty"] = self.get(key, env={"HOME": h, ENVNAME(key): ""})[:2]
+            self.write_cfg("# my notes\nWEB=0\n%s=%s\n" % (key, good) if key != "WEB" else "# my notes\nYOLO=0\nWEB=0\n", file=cf)
+            r["unset"] = self.run_h("config", "unset", key, env=e)
+            r["text"] = slurp(cf)
+            r["mode2"] = self.mode(cf)
+            r["after"] = self.get(key, env=e)[:2]
+            return key, good, other, r
+        for key, good, other, r in self._par(check_one, KEYS):
+            rc, out, err = r["default"]
             want = self.default(key)
-            if key == "IMAGE":
-                want = (DEFAULT_IMAGE_REPO + ":") + VERSION
-            if want is None:
-                self.assertEqual((rc, out), (1, ""), key)
-            else:
-                self.assertEqual((rc, out), (0, want + "\n"), key)
+            self.assertEqual((rc, out), (1, "") if want is None else (0, want + "\n"), key)
             self.assertEqual(err, "", key)
-        self.assertEqual(res["NAME"][:2], (0, DEFAULT_NAME + "\n"))
-        self.assertEqual(res["CLOUDFLARE_TUNNEL_TOKEN"][:2], (1, ""))
+            p1 = r["set1"]
+            self.assertEqual((p1.returncode, p1.stdout, p1.stderr), (0, "", ""), (key, p1.stderr))
+            self.assertEqual(r["get1"], (0, good + "\n"), key)
+            self.assertEqual(r["mode1"], 0o600, key)
+            self.assertEqual(r["env"], (0, other + "\n"), key)
+            self.assertEqual(r["set2"].returncode, 0, key)
+            self.assertEqual(r["mode_set2"], 0o600, key)
+            self.assertEqual(r["empty"], (0, other + "\n"), key)        # the second set replaced the value; "" does not override
+            p = r["unset"]
+            self.assertEqual((p.returncode, p.stdout), (0, ""), (key, p.stderr))
+            self.assertIn("removed %s" % key, p.stderr)
+            self.assertNotRegex(r["text"], r"(?m)^%s=" % key.replace(".", r"\."), key)
+            self.assertIn("# my notes\n", r["text"], key)
+            self.assertIn("YOLO=0\n" if key == "WEB" else "WEB=0\n", r["text"], key)
+            self.assertEqual(r["mode2"], 0o600, key)
+            self.assertEqual(r["after"], r["default"][:2], key)
 
-    def test_file_value_then_env_override_for_every_key(self):
-        def check_one(item):
-            i, (key, (_, good, other, _bad)) = item
-            h, cf = self._iso_home("ov-%d" % i)
-            self.write_cfg("%s=%s\n" % (key, good), file=cf)
-            r1 = self.get(key, env={"HOME": h})[:2]
-            r2 = self.get(key, env={"HOME": h, ENVNAME(key): other})[:2]
-            r3 = self.get(key, env={"HOME": h, ENVNAME(key): ""})[:2]
-            return key, good, other, r1, r2, r3
-        for key, good, other, r1, r2, r3 in self._par(check_one, enumerate(KEYS.items())):
-            self.assertEqual(r1, (0, good + "\n"), key)
-            self.assertEqual(r2, (0, other + "\n"), key)
-            # an empty environment value does not override
-            self.assertEqual(r3, (0, good + "\n"), key)
+    def test_name_and_token_defaults(self):
+        self.assertEqual(self.get("NAME")[:2], (0, DEFAULT_NAME + "\n"))
+        self.assertEqual(self.get("CLOUDFLARE_TUNNEL_TOKEN")[:2], (1, ""))
 
 
 class EnvNameTest(unittest.TestCase):
@@ -340,72 +392,27 @@ class GrammarTest(Base):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".config")))
 
 
-class SetTest(Base):
-    def test_set_every_key_roundtrip_and_file_mode(self):
-        def check_one(item):
-            i, (key, (_, good, other, _bad)) = item
-            h, cf = self._iso_home("set-%d" % i)
-            e = {"HOME": h}
-            p1 = self.run_h("config", "set", key, good, env=e)
-            g1 = self.get(key, env=e)[:2]
-            p2 = self.run_h("config", "set", key, other, env=e)
-            g2 = self.get(key, env=e)[:2]
-            m = self.mode(cf)
-            return key, good, other, p1, g1, p2, g2, m
-        for key, good, other, p1, g1, p2, g2, m in self._par(check_one, enumerate(KEYS.items())):
-            self.assertEqual((p1.returncode, p1.stdout, p1.stderr), (0, "", ""), (key, p1.stderr))
-            self.assertEqual(g1, (0, good + "\n"), key)
-            self.assertEqual(p2.returncode, 0, key)
-            self.assertEqual(g2, (0, other + "\n"), key)
-            self.assertEqual(m, 0o600, key)
-
-
 class SetRejectionTest(Base):
     def test_rejections_name_the_key_and_the_rule_and_write_nothing(self):
-        # one home per (key, bad value): every rejection is checked against its own untouched file, and no two runs share a file
-        jobs = []
-        for i, (key, (_, good, _o, bad)) in enumerate(KEYS.items()):
-            for j, v in enumerate(bad):
-                h, cf = self._iso_home("rej-%d-%d" % (i, j))
-                self.write_cfg("# keep\n%s=%s\n" % (key, good), file=cf)
-                jobs.append((key, v, h, cf, slurp(cf)))
+        # one home per key: its bad values are tried one after the other, and after each the file must be exactly what it was
+        def run_key(item):
+            i, (key, (_, good, _o, bad)) = item
+            h, cf = self._iso_home("rej-%d" % i)
+            self.write_cfg("# keep\n%s=%s\n" % (key, good), file=cf)
+            before = slurp(cf)
+            return [(key, v, self.run_h("config", "set", key, v, env={"HOME": h}), before, slurp(cf)) for v in bad]
 
-        def run_one(job):
-            key, v, h, cf, before = job
-            p = self.run_h("config", "set", key, v, env={"HOME": h})
-            return key, v, p, before, slurp(cf)
-
-        for key, v, p, before, after in self._par(run_one, jobs):
-            self.assertEqual(p.returncode, 2, (key, v))
-            self.assertEqual(p.stdout, "")
-            self.assertIn(key, p.stderr)
-            self.assertRegex(p.stderr, r"must|cannot", (key, v))
-            self.assertEqual(after, before, (key, v))
+        for rows in self._par(run_key, enumerate(KEYS.items())):
+            for key, v, p, before, after in rows:
+                self.assertEqual(p.returncode, 2, (key, v))
+                self.assertEqual(p.stdout, "")
+                self.assertIn(key, p.stderr)
+                self.assertRegex(p.stderr, r"must|cannot", (key, v))
+                self.assertEqual(after, before, (key, v))
 
 
 class UnsetAndPathTest(Base):
     """config unset KEY removes the key from the file (the default, or the environment, applies again); config path prints the file."""
-
-    def test_unset_every_key_brings_back_the_default_and_keeps_the_rest(self):
-        def check_one(item):
-            i, (key, (_d, good, _o, _b)) = item
-            h, cf = self._iso_home("uns-%d" % i)
-            e = {"HOME": h}
-            baseline = self.get(key, env=e)[:2]                       # what the key resolves to with no file: its default
-            self.write_cfg("# my notes\nWEB=0\n%s=%s\n" % (key, good) if key != "WEB" else "# my notes\nYOLO=0\nWEB=0\n", file=cf)
-            p = self.run_h("config", "unset", key, env=e)
-            text = slurp(cf)
-            m = self.mode(cf)
-            after = self.get(key, env=e)[:2]
-            return key, baseline, p, text, m, after
-        for key, baseline, p, text, m, after in self._par(check_one, enumerate(KEYS.items())):
-            self.assertEqual((p.returncode, p.stdout), (0, ""), (key, p.stderr))
-            self.assertIn("removed %s" % key, p.stderr)
-            self.assertNotRegex(text, r"(?m)^%s=" % key.replace(".", r"\."), key)
-            self.assertIn("# my notes\n", text, key)
-            self.assertIn("YOLO=0\n" if key == "WEB" else "WEB=0\n", text, key)
-            self.assertEqual(m, 0o600, key)
-            self.assertEqual(after, baseline, key)
 
     def test_unset_says_when_the_environment_still_sets_the_key(self):
         self.write_cfg("WEB_PORT=8000\n")

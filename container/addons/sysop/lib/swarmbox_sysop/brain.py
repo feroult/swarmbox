@@ -63,6 +63,7 @@ PLACEHOLDERS = ("mcp_config", "model", "system_prompt", "system_prompt_file", "m
 _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
 GRACE_AFTER_DONE = 2.0
+RUN_POLL = 0.1            # seconds between two looks of run() at its process, the stop request and the deadline (the tests make it shorter)
 KILL_GRACE = 2.0
 LOGIN_FAILURE = re.compile(r"Not logged in|Please run /login|Invalid API key|OAuth token has expired|authentication_error|Credit balance is too low")
 
@@ -786,7 +787,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
                 break
             tick()
             try:
-                proc.wait(timeout=0.1)
+                proc.wait(timeout=RUN_POLL)
             except subprocess.TimeoutExpired:
                 pass
     except BaseException:
@@ -874,6 +875,7 @@ def user_message(text):
 
 INTERRUPT = {"type": "control_request", "request_id": "sysop-stop", "request": {"subtype": "interrupt"}}
 INTERRUPT_WAIT = 3.0       # seconds an interrupted turn has to end before the process is killed (the spike: 0.01 s)
+TURN_POLL = 0.05           # seconds between two looks of run_goal at the process, the stop request and the deadline (the tests make it shorter)
 IDLE_LOG_MAX = 1 << 20     # bytes of idle.log (what the brain writes between goals)
 
 
@@ -1156,7 +1158,7 @@ class Runtime:
                     killed = True
                     break
                 tick()
-                turn.ended.wait(0.05)
+                turn.ended.wait(TURN_POLL)
         except BaseException:
             self._detach(turn, events, on_event)
             self.stop_process()

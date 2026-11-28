@@ -36,6 +36,10 @@ The three area ledgers in this folder say where each old test went; this file sa
 |---|---|---|
 | a goal with a byte that is not UTF-8 killed the service | `fast/test_sysop_service.py::Surrogates` | fast |
 | a flood of rejected goals filled the folders | `fast/test_sysop_service.py::Flood::test_rejected_goals_keep_little_and_the_folders_are_pruned_while_it_runs` | fast |
+| a goal entered the queue before its files: the main loop could start it in between, and the audit said `queued` after `running` (state.json written by two threads) | `fast/test_sysop_service.py::QueueOrder::test_a_goal_the_main_loop_takes_at_once_is_not_written_back_to_queued` | fast |
+| a stop request was removed before the queue was emptied: a goal sent once `swarmbox-sysop stop` said "taken" was dropped as stopped | `fast/test_sysop_service.py::Stopping::test_a_goal_sent_once_the_stop_was_taken_is_not_dropped_by_it` | fast |
+| a goal admitted while a stop-all was taken: it was started after the stop said the queue was dropped, or a goal for the running goal went back to `queued` | `fast/test_sysop_service.py::StopDuringAdmission` | fast |
+| two prepares at once: the second watcher's SIGUSR1 reached the first before its handler was set and killed it, so no sysop service came up | `fast/test_sysop_addon.py::PrepareRace::test_a_watcher_poked_the_moment_it_takes_its_lock_lives_and_starts_the_service` | fast |
 | the service died and nothing started it again: the watcher restarts it after 1, 2, 4 ... 30 s, gives up on a status 2, and the goals in flight are marked `failed` | `fast/test_sysop_watch.py::Scripted`, `fast/test_sysop_watch.py::RealService`, `fast/test_sysop_service.py::OwnProcess::test_kill_and_restart_loses_the_goal_in_flight_and_says_so` | fast |
 | the locks of `swarmbox-tabs` (one per tab) and the bus survive a killed holder | `fast/test_tabs_locks.py::Locks`, `fast/test_bus.py::SingleInstance` | fast |
 | the log of a daemon grew; output must follow the rotated file | `fast/test_sysop_soak.py::LogRotation` | fast |
@@ -78,6 +82,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | the colours of the Claude Code theme in tmux: `CLAUDE_CODE_TMUX_TRUECOLOR` is set in the shell of the box | `fast/test_theme.py` | fast |
 | the npm installers of the addons wrote into the home (node-gyp headers, logs) | `fast/test_addon_clasp_poetry.py::NpmAddonInstallTest::test_writes_nothing_outside_the_prefix` | fast |
 | an addon whose program is the shim looped, a manifest with a path or a glob as VERSION or COMMANDS, a self-updating addon pinned | `fast/test_addon_shim.py::LoopGuard`, `fast/test_addon_use_remove.py::HostileManifests`, `fast/test_addon_use_remove.py::Use::test_self_updating_addon_is_refused`, `fast/test_addon_install.py::InstallSelf` | fast |
+| `swarmbox-addon` sourced dirs.sh in its main shell (`remove`, and for a while every command): dirs.sh sets `SB_RUN_DIR` and the other folders unconditionally, so the installer, `prepare.sh`, the program and `swarmbox-agents` got `/tmp/swarmbox` and the real state folder instead of the caller's, and a test reached the live box | `fast/test_addon_prepare.py::CallerFoldersTest` | fast |
 | the wizard for the voice installer: unknown models and versions are refused before any download, a checksum is checked before the download | `fast/test_addon_voice.py::InstallTests`, `fast/test_addon_go_gcloud.py::InstallTest` | fast |
 | the nested Podman run without `/dev/fuse` | `fast/test_serve_steps.py::NestedPodmanState`, `slow/test_nested_fuse_real.py::NestedWithoutFuse` | fast + slow |
 
@@ -105,6 +110,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | the mutation harness: a plan replays the same mutants, the helper modules of the tests are followed | `fast/test_mutate.py` | fast |
 | the Dockerfile stops installing `swarmbox-attach`, or stops making a script copied to `/usr/local/bin` executable | `fast/test_dockerfile.py::Image::test_every_script_copied_to_usr_local_bin_is_made_executable_and_attach_is_one` | fast |
 | a test of the sysop addon split its panel into the tmux server of the machine that ran the suite | `fast/test_sysop_addon.py::Tree` and `tests/support/sysop_support.py::Env` give a private socket, `TMUX_TMPDIR` and `TMPDIR` | fast |
+| a SIGTERM that reached the voice service while it started the thread of a request was logged and ignored: the web stop waited 3 s | `fast/test_voice_soak.py::TwoSigterms::test_the_handler_ends_the_service_once_and_ignores_the_next_sigterm`, `fast/test_voice_service.py::ServeStops` | fast |
 | `dev/release.sh --bump-only` left its backup of the changelog in `/tmp` | `fast/test_release_script.py::Bump::test_bump_only_rewrites_the_three_files_and_commits_nothing` | fast |
 
 ## Fixes of code that no longer exists

@@ -181,10 +181,14 @@ class Install(Tree):
     def test_install_copies_the_library_and_leaves_a_working_command(self):
         r = self.install(keep_service=True)
         self.assertIn("self-test ok", r.stderr)
+        # prepare.sh says "started" only once this command's `status -q` said 0
         self.assertIn("started the goal subscriber", r.stderr, "the install runs prepare.sh, which starts the service")
-        self.assertTrue(ss.wait_for(lambda: self.command("status", "-q").returncode == 0, 10, step=0.005))
-        self.kill_service()
-        self.assertTrue(ss.wait_for(lambda: self.command("status", "-q").returncode == 1, 10, step=0.005))
+        self.assertTrue(ss.wait_for(lambda: all(os.path.exists(f) for f in (self.paths.pidfile, self.paths.watch_pidfile)), 10, step=0.005))
+        self.kill_service()           # it waits until both processes are gone: `status` below must say "not running" at once
+        # the install writes only under the addon folder of the home (and uses no network: the scripts have no network word, Manifest)
+        written = {os.path.relpath(os.path.join(d, n), self.home) for d, ds, fs in os.walk(self.home) for n in fs + ds}
+        top = ".local/share/swarmbox/addons/sysop"
+        self.assertTrue(all(x.startswith(top) or top.startswith(x) for x in written), sorted(written)[:10])
         for rel in ("bin/swarmbox-sysop", "lib/swarmbox_sysop/__init__.py", "lib/swarmbox_sysop/cli.py", "lib/swarmbox_sysop/mcpserver.py", "lib/swarmbox_sysop/brain.py"):
             self.assertTrue(os.path.exists(os.path.join(self.prefix, rel)), rel)
         self.assertTrue(os.access(os.path.join(self.prefix, "bin", "swarmbox-sysop"), os.X_OK))
@@ -194,18 +198,7 @@ class Install(Tree):
         self.assertTrue(w.stdout.strip().endswith("bin/swarmbox-sysop"))
         c = self.command("status")
         self.assertEqual(c.returncode, 1)
-        self.assertIn("not running", c.stdout)
-        self.assertEqual(self.command("--self-test").returncode, 0)
-
-    def test_install_writes_only_under_the_addon_folder_and_uses_no_network(self):
-        before = set()
-        self.install(keep_service=True)
-        self.kill_service()
-        for d, ds, fs in os.walk(self.home):
-            for n in fs + ds:
-                before.add(os.path.relpath(os.path.join(d, n), self.home))
-        top = ".local/share/swarmbox/addons/sysop"
-        self.assertTrue(all(x.startswith(top) or top.startswith(x) for x in before), sorted(before)[:10])
+        self.assertIn("not running", c.stdout)          # (its --self-test ran in the install: "self-test ok" above)
 
     def test_the_installer_refuses_a_missing_or_floating_version(self):
         inst = os.path.join(ADDON, "install.sh")
@@ -230,24 +223,35 @@ class Install(Tree):
 
 class PrepareTree(Tree):
     """a tree with the addon installed, copied from one install per class: the template is installed from a copy of the image addon without
-    its prepare.sh, so its install starts no service (the install itself, prepare.sh included, is Install's subject). Two classes, so that
-    the runner can run them side by side."""
+    its prepare.sh, so its install starts no service (the install itself, prepare.sh included, is Install's subject). Its library is compiled
+    once (the launcher runs python3 -B, which reads bytecode but never writes it): the many short swarmbox-sysop processes of these tests
+    (prepare.sh polls `status -q`) then do not compile it each time; prepare.sh compares the folders without __pycache__. Two classes, so
+    that the runner can run them side by side (in one process they share the template)."""
+
+    _template = {}
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        if not PrepareTree._template:
+            PrepareTree._template.update(cls.make_template())
+        cls._installed_home, cls._installed_out = PrepareTree._template["home"], PrepareTree._template["out"]
+
+    @classmethod
+    def make_template(cls):
         tpl = Tree()
         tpl._shared_image = ss.short_tmp("sbtl-tpl-")
-        cls.addClassCleanup(shutil.rmtree, tpl._shared_image, True)
+        unittest.addModuleCleanup(shutil.rmtree, tpl._shared_image, True)
         shutil.copytree(os.path.join(cls._shared_image, "sysop"), os.path.join(tpl._shared_image, "sysop"))
         os.remove(os.path.join(tpl._shared_image, "sysop", "prepare.sh"))
         tpl.setUp()
-        cls.addClassCleanup(tpl.doCleanups)
+        unittest.addModuleCleanup(tpl.doCleanups)
         r = tpl.addon("install", "sysop")
         if r.returncode != 0 or os.path.exists(tpl.paths.pidfile):
             raise RuntimeError("the template install failed or started a service: " + r.stdout + r.stderr)
-        cls._installed_home = os.path.join(tpl.home, ".local")
-        cls._installed_out = os.path.join(tpl.base, "out")
+        py = "/usr/bin/python3" if os.access("/usr/bin/python3", os.X_OK) else sys.executable       # the launcher's python3
+        subprocess.run([py, "-m", "compileall", "-q", os.path.join(tpl.prefix, "lib")], check=True, stdout=subprocess.DEVNULL)
+        return {"home": os.path.join(tpl.home, ".local"), "out": os.path.join(tpl.base, "out")}
 
     def install(self, keep_service=False):
         if keep_service:
@@ -263,7 +267,7 @@ class PrepareRestart(PrepareTree):
         self.assertEqual(self.prepare().returncode, 0)
         self.assertTrue(ss.wait_for(lambda: os.path.exists(self.paths.pidfile), 10, step=0.005))
         pid = self.pid()
-        for _ in range(3):
+        for _ in range(2):
             r = self.prepare()
             self.assertEqual(r.returncode, 0)
             self.assertNotIn("started", r.stderr)
@@ -286,12 +290,23 @@ class PrepareRestart(PrepareTree):
 
 
 class PrepareDetached(PrepareTree):
-    def test_prepare_starts_the_subscriber_detached_and_returns_at_once(self):
+    def test_prepare_refreshes_the_library_and_starts_the_subscriber_detached_and_returns_at_once(self):
+        """one prepare of an install whose library is older than the image's: it refreshes the library, then starts the service"""
         self.install()
+        cli = os.path.join(self.prefix, "lib", "swarmbox_sysop", "cli.py")
+        with open(cli, "a") as f:
+            f.write("\n# an old version\n")
+        extra = os.path.join(self.prefix, "lib", "swarmbox_sysop", "stale_module.py")
+        with open(extra, "w") as f:
+            f.write("x = 1\n")
         t0 = time.time()
         r = self.prepare()               # capture_output waits for EOF on the pipes: a service that kept them would hang this until the timeout
         self.assertLess(time.time() - t0, 10)
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("refreshed lib from the image", r.stderr)
+        self.assertEqual(rd(cli), rd(os.path.join(ADDON, "lib", "swarmbox_sysop", "cli.py")))
+        self.assertFalse(os.path.exists(extra))
+        self.assertEqual([n for n in os.listdir(self.prefix) if n.startswith(".")][:1], [".swarmbox-env"] if os.path.exists(os.path.join(self.prefix, ".swarmbox-env")) else [])
         self.assertIn("started the goal subscriber", r.stderr)
         self.assertTrue(ss.wait_for(lambda: self.command("status", "-q").returncode == 0, 10, step=0.005))
         pid = self.pid()
@@ -306,22 +321,8 @@ class PrepareDetached(PrepareTree):
         self.assertEqual(stat.S_IMODE(os.stat(self.paths.log).st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(os.stat(self.paths.run).st_mode), 0o700)
         self.assertTrue(ss.wait_for(lambda: "serving" in (rd(self.paths.log) if os.path.exists(self.paths.log) else ""), 10, step=0.005))
-
-    def test_prepare_refreshes_the_installed_library_from_the_image_copy(self):
-        self.install()
-        cli = os.path.join(self.prefix, "lib", "swarmbox_sysop", "cli.py")
-        with open(cli, "a") as f:
-            f.write("\n# an old version\n")
-        extra = os.path.join(self.prefix, "lib", "swarmbox_sysop", "stale_module.py")
-        with open(extra, "w") as f:
-            f.write("x = 1\n")
         r = self.prepare()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("refreshed lib from the image", r.stderr)
-        self.assertEqual(rd(cli), rd(os.path.join(ADDON, "lib", "swarmbox_sysop", "cli.py")))
-        self.assertFalse(os.path.exists(extra))
-        self.assertEqual([n for n in os.listdir(self.prefix) if n.startswith(".")][:1], [".swarmbox-env"] if os.path.exists(os.path.join(self.prefix, ".swarmbox-env")) else [])
-        r = self.prepare()
         self.assertNotIn("refreshed", r.stderr, "equal folders: nothing is written")
 
     def test_two_prepares_at_once_end_with_one_service(self):
@@ -342,6 +343,35 @@ class PrepareDetached(PrepareTree):
         except OSError:
             return False
         return "swarmbox_sysop" in cmd and "serve" in cmd and "--watch" not in cmd and ("SB_RUN_DIR=" + self.env["SB_RUN_DIR"]) in env       # the watcher is not a service
+
+
+POKED_AT_ONCE = r"""
+import os, signal, sys
+sys.path.insert(0, %(lib)r)
+from swarmbox_sysop import paths, watch
+w = watch.Watcher(paths.Paths(), [sys.executable, "-c", "pass"])
+real = w.acquire
+
+def acquire():
+    got = real()
+    os.kill(os.getpid(), signal.SIGUSR1)       # a second watcher that read the pid file at once: start the service now
+    return got
+w.acquire = acquire
+sys.exit(w.run())
+"""
+
+
+class PrepareRace(unittest.TestCase):
+    def test_a_watcher_poked_the_moment_it_takes_its_lock_lives_and_starts_the_service(self):
+        """Two prepares at once start two watchers; the second reads the pid file of the first and sends SIGUSR1. The first installed its
+        handler only after it had written that file, so a poke in between ended it (the default action of SIGUSR1) and no service came up:
+        "sysop prepare: the goal subscriber did not come up"."""
+        e = ss.Env()
+        self.addCleanup(e.cleanup)
+        r = subprocess.run([sys.executable, "-B", "-c", POKED_AT_ONCE % {"lib": ss.LIB}], env=dict(os.environ, **e.env), capture_output=True,
+                           text=True, timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, "the watcher was killed by the poke (%s): %s" % (r.returncode, r.stderr))
+        self.assertIn("the service ended by itself (status 0)", r.stderr, "it started the service")
 
 
 class PrepareRefused(unittest.TestCase):

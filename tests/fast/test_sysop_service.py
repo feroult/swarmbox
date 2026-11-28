@@ -24,6 +24,8 @@ import sysop_support as ss  # noqa: E402
 from swarmbox_sysop import audit, brain, cli, events, ipc, mcpserver, paths, service, tabsclient  # noqa: E402
 
 DONE = [{"tool": "say", "args": {"text": "working"}}, {"tool": "done", "args": {"summary": "finished it"}}]
+# for a goal of the real fake claude (resident_claude.py waits 0.05 s before each tool call) when the test only needs a goal that ends well
+DONE_ONLY = DONE[1:]
 TERMINAL = ("done", "stopped", "failed")
 _REAL_SLEEP = time.sleep
 _FAKE_PID_SEQ = 2_000_000_000
@@ -101,7 +103,17 @@ def _make_inprocess_mcphost(fake_tabs):
         def start(self, timeout=10.0):
             if len(self.socket_path.encode()) > 100:
                 raise brain.McpHostError("the socket path is too long for a unix socket")
-            self.srv = mcpserver.listen(self.socket_path)
+            # not mcpserver.listen: it sets the umask of the process (0177) around its bind, which is right in the mcp process of its own but
+            # here a thread of the test process; a folder made at that instant by another thread (mkdtemp in the setUp of a test, a goal
+            # folder) would come out 0600, with no x, and nothing could be made inside it. The same socket, private by a chmod
+            try:
+                os.unlink(self.socket_path)
+            except OSError:
+                pass
+            self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.srv.bind(self.socket_path)
+            os.chmod(self.socket_path, 0o600)
+            self.srv.listen(1)
             self.thread = threading.Thread(target=self._serve, name="mcp-inproc", daemon=True)
             self.thread.start()
 
@@ -457,6 +469,15 @@ class _FakeBrainProc:
             return interrupted.is_set() or self._stop.is_set()
 
         try:
+            if mode == "badresume":         # resident_claude.py: the line on stderr, a result that carries the refused id, exit 1
+                with msg_ready:             # (that process starts slower than the goal is sent: the line belongs to the goal)
+                    msg_ready.wait_for(lambda: msgs or self._stop.is_set(), 10)
+                if self._err_fd is not None:
+                    os.write(self._err_fd, ("No conversation found with session ID: %s\n" % session.get("session_id", "")).encode())
+                self._emit({"type": "result", "subtype": "error_during_execution", "duration_ms": 0, "is_error": True, "num_turns": 0,
+                            "stop_reason": None, **session, "total_cost_usd": 0})
+                rc = 1
+                return
             while not self._stop.is_set():
                 with msg_ready:
                     while not msgs and not self._stop.is_set():
@@ -676,6 +697,9 @@ class Base(unittest.TestCase):
 
         brain.McpHost = _make_inprocess_mcphost(fake_tabs)
         brain.kill_group = fast_kill
+        orig_poll = brain.TURN_POLL
+        brain.TURN_POLL = 0.005        # run_goal looks at the brain, the stop and the deadline every 0.05 s: the same code, sooner
+        self.addCleanup(setattr, brain, "TURN_POLL", orig_poll)
         tabsclient.Tabs.box_state = lambda _self, section="workspace": _InProcessTabs(fake_tabs).box_state(section)
         self.addCleanup(close_fake_procs)
         self.addCleanup(setattr, brain, "McpHost", orig_host)
@@ -817,7 +841,7 @@ class Automations(Base):
         self.tabs.tabs["@2"]["status"] = {"state": "working"}
         self.start()
         x = self.add(lambda d: self.A.new_trigger(d, time.time(), "answer what it asks", "@2", "1:agent", "blocked"))
-        _REAL_SLEEP(0.2)                                           # the first look
+        self.assertTrue(_wait_for(lambda: x["id"] in self.svc.watch.seen, 10))      # the first look
         self.assertEqual(self.auto_goals("trigger"), [])
         self.tabs.tabs["@2"]["status"] = {"state": "blocked"}
         self.assertTrue(_wait_for(lambda: self.auto_goals("trigger") and self.auto_goals("trigger")[0]["state"] in TERMINAL, 10))
@@ -828,7 +852,7 @@ class Automations(Base):
     def test_a_trigger_whose_tab_is_gone_ends(self):
         self.start()
         x = self.add(lambda d: self.A.new_trigger(d, time.time(), "p", "@2", "1:agent", "idle"))
-        _REAL_SLEEP(0.2)
+        self.assertTrue(_wait_for(lambda: x["id"] in self.svc.watch.seen, 10))      # the first look saw the tab
         del self.tabs.tabs["@2"]
         self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"])["state"] == "ended", 10))
         self.assertEqual(self.A.find(self.A.load(self.e.paths), x["id"])["why"], "its tab is gone")
@@ -896,10 +920,10 @@ class SingleInstance(Base):
         probe = os.open(svc.paths.lock, os.O_RDWR | os.O_CREAT, 0o600)
         import fcntl
         fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        threading.Timer(0.12, lambda: os.close(probe)).start()
+        threading.Timer(0.04, lambda: os.close(probe)).start()
         t = time.time()
-        self.assertTrue(svc.acquire(), "a lock held for 0.12 s by a probe is not a running service")
-        self.assertGreaterEqual(time.time() - t, 0.1)
+        self.assertTrue(svc.acquire(), "a lock held for 0.04 s by a probe is not a running service")
+        self.assertGreaterEqual(time.time() - t, 0.03)
         os.close(svc.lock_fd)
 
     def test_a_live_service_still_refuses_a_second_one_after_the_wait(self):
@@ -908,8 +932,8 @@ class SingleInstance(Base):
         self.addCleanup(os.close, first.lock_fd)
         second = service.Service(self.e.cfg(countdown=0), self.e.paths, log=lambda m: None)
         t = time.time()
-        self.assertFalse(second.acquire(wait=0.12))
-        self.assertGreaterEqual(time.time() - t, 0.1)
+        self.assertFalse(second.acquire(wait=0.04))
+        self.assertGreaterEqual(time.time() - t, 0.03)
         self.assertTrue(service.running(self.e.paths))
 
 
@@ -1006,7 +1030,9 @@ class Flow(Base):
         self.script([hold] + DONE)
         self.start()
         a, b, c = self.goal("first"), self.goal("second"), self.goal("third")
-        self.assertTrue(_wait_for(lambda: (self.status() or {}).get("current") == a and [q["id"] for q in self.status()["queue"]] == [b, c], 10), self.status())
+        # Service.execute writes status.json (a is current) on purpose a moment before a's state.json says running: wait for both
+        self.assertTrue(_wait_for(lambda: (self.status() or {}).get("current") == a and [q["id"] for q in self.status()["queue"]] == [b, c]
+                                  and (self.state(a) or {}).get("state") == "running", 10), (self.status(), self.state(a)))
         self.assertEqual((self.state(a)["state"], self.state(b)["state"]), ("running", "queued"))
         self.assertEqual(self.status()["queue"][0]["text"], "second")
         release()
@@ -1250,14 +1276,10 @@ class Survival(Base):
 class Stopping(Base):
     def test_stop_interrupts_the_running_goal_keeps_the_brain_and_drops_the_queue(self):
         self.script([{"tool": "box_state"}, {"sleep": 60}])
-
-        def fast_real_popen(*a, **k):
-            p = subprocess.Popen(*a, **k)
-            orig_wait = p.wait
-            p.wait = lambda timeout=None: orig_wait(min(timeout, 0.01) if timeout is not None else None)
-            return p
-
-        self.start(popen=fast_real_popen)
+        # the in-process brain: alive while its process object has not ended (a real process killed for good is
+        # test_a_brain_that_ignores_the_interrupt_is_killed_and_the_next_goal_resumes_its_session's subject)
+        alive = lambda pid: any(p.pid == pid and p.poll() is None for p in self._fake_procs)  # noqa: E731
+        self.start()
         a, b, c = self.goal("a"), self.goal("b"), self.goal("c")
         self.wait_state(a, ("running",))
         _wait_for(lambda: os.path.exists(self.logf), 10)
@@ -1287,7 +1309,7 @@ class Stopping(Base):
         self.e.paths.make()
         history.save_session_id(self.e.paths, "gone-1")
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "badresume"
-        self.start(popen=subprocess.Popen)
+        self.start()
         st = self.wait_state(self.goal("a"))
         self.assertEqual(st["state"], "failed")
         self.assertIn("No conversation found", st["error"])
@@ -1300,7 +1322,7 @@ class Stopping(Base):
     def short_interrupt_wait(self):
         """a brain that ignores the interrupt is killed INTERRUPT_WAIT (3 s) later: the same code with a shorter wait"""
         orig = brain.INTERRUPT_WAIT
-        brain.INTERRUPT_WAIT = 0.2
+        brain.INTERRUPT_WAIT = 0.05
         self.addCleanup(setattr, brain, "INTERRUPT_WAIT", orig)
 
     def test_a_brain_that_ignores_the_interrupt_is_killed_and_the_next_goal_resumes_its_session(self):
@@ -1322,6 +1344,7 @@ class Stopping(Base):
         self.assertIsNotNone(history_sid())
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
         os.unlink(self.logf)
+        self.svc.runtime.popen = self._tracked_popen        # the next brain needs no real process: the in-process one logs its argv the same way
         self.assertEqual(self.wait_state(self.goal("b"))["state"], "done")
         with open(self.logf) as f:
             second = json.load(f)
@@ -1392,6 +1415,27 @@ class Stopping(Base):
         ipc.request_stop(self.e.paths)
         self.assertTrue(_wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 5))
         self.assertEqual(self.wait_state(self.goal("x"))["state"], "done")
+
+    def test_a_goal_sent_once_the_stop_was_taken_is_not_dropped_by_it(self):
+        """`swarmbox-sysop stop` says "taken" when the request file is gone; the service removed it before it emptied the queue, so a goal
+        sent in between was dropped as "stopped before it started". This sends one right when the file is removed."""
+        self.start()
+        real = ipc.take_stop
+        sent = []
+
+        def take_stop(pth):
+            req = real(pth)
+            if req is not None and not sent:
+                t = threading.Thread(target=lambda: sent.append(self.goal("sent after the stop was taken")))
+                t.start()
+                # the old code: the goal reaches the queue now, and this stop drops it; the fixed one holds the queue until the stop is applied
+                _wait_for(lambda: self.svc.queue, 0.2)
+            return req
+        self.addCleanup(setattr, ipc, "take_stop", real)
+        ipc.take_stop = take_stop
+        ipc.request_stop(self.e.paths)
+        self.assertTrue(_wait_for(lambda: sent, 10))
+        self.assertEqual(self.wait_state(sent[0])["state"], "done")
 
     def test_a_damaged_stop_request_still_stops(self):
         self.script([{"sleep": 60}])
@@ -1479,21 +1523,19 @@ class Folders(Base):
             self.assertTrue(got)
 
 
-class OwnProcess(Base):
-    """the service as a real process: kill it, start it again, two at once, SIGTERM"""
+class _ServiceProcess(Base):
+    """the service as a real process (OwnProcess, OwnProcessEnd: two classes, so that the runner can run them side by side)"""
 
     def spawn(self, extra_env=None, log=True, lock_wait=None, interrupt_wait=None):
         env = dict(dict(os.environ, PYTHONPATH=ss.LIB, SWARMBOX_SYSOP_COUNTDOWN="0", SWARMBOX_SYSOP_PRESEED="0"), **(extra_env or {}))
-        if lock_wait is not None or interrupt_wait is not None:
-            code = "import swarmbox_sysop.service as s, swarmbox_sysop.brain as b, swarmbox_sysop.cli as c; "
-            if lock_wait is not None:
-                code += "s.Service.LOCK_WAIT = %r; " % lock_wait
-            if interrupt_wait is not None:
-                code += "b.INTERRUPT_WAIT = %r; " % interrupt_wait
-            code += "raise SystemExit(c.main(%r))" % (["serve"] + (["--log"] if log else []))
-            args = [sys.executable, "-B", "-c", code]
-        else:
-            args = [sys.executable, "-B", "-m", "swarmbox_sysop", "serve"] + (["--log"] if log else [])
+        # `swarmbox-sysop serve` (cli.main), with the waits of the service shorter: the same code, sooner
+        code = "import swarmbox_sysop.service as s, swarmbox_sysop.brain as b, swarmbox_sysop.cli as c; b.TURN_POLL = 0.005; "
+        if lock_wait is not None:
+            code += "s.Service.LOCK_WAIT = %r; " % lock_wait
+        if interrupt_wait is not None:
+            code += "b.INTERRUPT_WAIT = %r; " % interrupt_wait
+        code += "raise SystemExit(c.main(%r))" % (["serve"] + (["--log"] if log else []))
+        args = [sys.executable, "-B", "-c", code]
         p = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if not log else subprocess.DEVNULL,
                              stderr=subprocess.PIPE if not log else subprocess.DEVNULL, start_new_session=True)
         self.addCleanup(self.reap, p)
@@ -1510,6 +1552,10 @@ class OwnProcess(Base):
 
     def up(self, p):
         self.assertTrue(_wait_for(lambda: service.running(self.e.paths) and self.bus.subs, 15), "the service did not start")
+
+
+class OwnProcess(_ServiceProcess):
+    """the service as a real process: kill it, start it again, two at once"""
 
     def test_kill_and_restart_loses_the_goal_in_flight_and_says_so(self):
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "hang"
@@ -1538,6 +1584,7 @@ class OwnProcess(Base):
             self.assertIn("lost", st["error"])
             self.assertIn("not kept", st["error"])
         self.assertEqual(len(self.events("lost")), 2)
+        self.script(DONE_ONLY)
         self.assertEqual(self.wait_state(self.goal("and now a new one"))["state"], "done")
 
     def test_a_second_service_does_not_start_and_does_not_disturb_the_first(self):
@@ -1553,11 +1600,16 @@ class OwnProcess(Base):
         self.assertIsNone(p.poll())
         with open(self.e.paths.pidfile) as f:
             self.assertEqual(int(f.read()), pid)
+        self.script(DONE_ONLY)
         self.assertEqual(self.wait_state(self.goal("still serving"))["state"], "done")
+
+
+class OwnProcessEnd(_ServiceProcess):
+    """the service as a real process: SIGTERM, the detached mode, settings it refuses"""
 
     def test_sigterm_ends_the_goal_in_flight_and_the_service_cleanly(self):
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "hang"
-        p = self.spawn(interrupt_wait=0.2)      # the hanging brain ignores the interrupt: killed after INTERRUPT_WAIT (3 s), the same code shorter
+        p = self.spawn(interrupt_wait=0.05)      # the hanging brain ignores the interrupt: killed after INTERRUPT_WAIT (3 s), the same code shorter
         self.up(p)
         gid = self.goal("x")
         self.wait_state(gid, ("running",))
@@ -1600,12 +1652,24 @@ class OwnProcess(Base):
         cases = (("SWARMBOX_SYSOP_AUTONOMY", "yolo"), ("SWARMBOX_SYSOP_COUNTDOWN", "x"), ("SWARMBOX_SYSOP_MAX_STEPS", "-1"),
                  ("SWARMBOX_SYSOP_BRAIN", "b {nope}"), ("SWARMBOX_SYSOP_MODEL", "a b"),
                  ("SWARMBOX_SYSOP_TOPIC", "Goal"), ("SWARMBOX_SYSOP_TOPIC", "a/b"), ("SWARMBOX_SYSOP_GROUP", "x" * 64), ("SWARMBOX_SYSOP_GROUP", "-g"))
-        procs = [(var, self.spawn({var: val}, log=False)) for var, val in cases]
-        for var, p in procs:
+        # the first as a real process (its exit status and standard error); the others run the same `serve` (cli.main) in this process: it
+        # reads its settings before anything else, and the exit status and the line are the same
+        var, val = cases[0]
+        p = self.spawn({var: val}, log=False)
+        out, err = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn(var.encode(), err)
+        self.assertFalse(service.running(self.e.paths))
+        for var, val in cases:
             with self.subTest(var=var):
-                out, err = p.communicate(timeout=20)
-                self.assertEqual(p.returncode, 2)
-                self.assertIn(var.encode(), err)
+                os.environ.update(SWARMBOX_SYSOP_COUNTDOWN="0", SWARMBOX_SYSOP_PRESEED="0")
+                os.environ[var] = val
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                    cli.main(["serve"])
+                del os.environ[var]
+                self.assertEqual(cm.exception.code, 2)
+                self.assertIn(var, err.getvalue())
                 self.assertFalse(service.running(self.e.paths))
 
 
@@ -1634,6 +1698,13 @@ class Settings(unittest.TestCase):
 
 
 class Cli(Base):
+    def setUp(self):
+        super().setUp()
+        from swarmbox_sysop import actions
+        for mod, name, short in ((actions, "STOP_POLL", 0.005), (cli, "GOAL_WAIT_POLL", 0.005)):      # the same loops, sooner
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+            setattr(mod, name, short)
+
     def run_cli(self, *args, env=None, stdin=None):
         out, err = io.StringIO(), io.StringIO()
         old_in = sys.stdin
@@ -1839,6 +1910,95 @@ class Flood(Base):
             a.append("say", text="x" * 100)
         self.assertTrue(os.path.exists(a.path + ".1"))
         self.assertLess(os.path.getsize(a.path), 2000 + 400)
+
+
+class QueueOrder(Base):
+    def test_a_goal_the_main_loop_takes_at_once_is_not_written_back_to_queued(self):
+        """The reader put a goal in the queue before it wrote the goal's files (the goal line, state.json `queued`, the queued line): the main
+        loop could take it in between: the audit then said queued after running, and state.json was written by two threads at once. This forces that
+        interleaving: when the reader writes the queued state of a goal that is ALREADY in the queue, it waits until the main loop has started it."""
+        self.start()
+        started = threading.Event()
+        real = self.svc.write_goal
+        main = self.thread
+        written, lock = [], threading.Lock()
+
+        def write_goal(goal):
+            if threading.current_thread() is not main and goal.state == "queued":
+                with self.svc.cond:
+                    taken_early = goal in self.svc.queue
+                if taken_early:
+                    started.wait(5)          # the old order: the main loop takes the goal now, before its files say queued
+            with lock:                       # the states state.json held, in the order they were written
+                real(goal)
+                written.append(goal.state)
+            if threading.current_thread() is main and goal.state == "running":
+                started.set()
+        self.svc.write_goal = write_goal
+        gid = self.goal("one goal")
+        self.assertTrue(_wait_for(lambda: any(e.get("state") == "done" for e in self.events("state", gid)), 10), self.events(goal=gid))
+        _wait_for(lambda: self.svc.current is None, 5)
+        self.assertEqual(self.state(gid)["state"], "done")
+        self.assertEqual(written[:2], ["queued", "running"], "the queued state.json must be written before the main loop can take the goal: %s" % written)
+        self.assertEqual([e["state"] for e in self.events("state", gid)], ["queued", "running", "done"])
+
+
+class StopDuringAdmission(Base):
+    """A stop-all that the main loop takes while the reader admits a goal (between its check of the queue and the moment the goal is in the
+    queue or given to the running goal). The stop and the admission are one after the other: the goal is admitted, then dropped."""
+
+    def stop_in_the_middle(self):
+        """while the reader writes the queued state.json of the next goal, a stop-all is requested and the main loop reaches poll_stop"""
+        main, real_write, real_poll = self.thread, self.svc.write_goal, self.svc.poll_stop
+        polled = threading.Event()
+        armed = []
+
+        def poll_stop():
+            if os.path.exists(self.e.paths.stop_request):
+                polled.set()
+            return real_poll()
+
+        def write_goal(goal):
+            if armed == ["on"] and threading.current_thread() is not main and goal.state == "queued":
+                armed.append(goal.id)            # once
+                ipc.request_stop(self.e.paths)
+                self.assertTrue(polled.wait(10), "the main loop did not look at the stop")
+                # the old code: the stop is taken now, with this goal not yet in the queue (nor given to the running goal)
+                _wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 0.1)
+            real_write(goal)
+        self.svc.poll_stop, self.svc.write_goal = poll_stop, write_goal
+        return armed
+
+    def test_a_queued_goal_whose_admission_a_stop_all_meets_is_stopped_and_never_runs(self):
+        self.start()
+        armed = self.stop_in_the_middle()
+        armed.append("on")
+        gid = self.goal("admitted while the stop is taken")
+        st = self.wait_state(gid, ("done", "stopped", "failed"))
+        self.assertEqual(st["state"], "stopped", "the stop said it dropped the queue: %s" % st)
+        self.assertIn("before it started", st["error"])
+        self.assertFalse(os.path.exists(self.logf), "no brain ran it")
+        _wait_for(lambda: self.svc.current is None and not self.svc.queue, 5)
+        self.assertEqual(self.state(gid)["state"], "stopped", "nothing wrote over the stop")
+        self.assertEqual([e["state"] for e in self.events("state", gid)], ["queued", "stopped"])
+
+    def test_a_goal_for_the_running_goal_that_a_stop_all_meets_stays_stopped(self):
+        """steering: the goal typed while a goal runs, given to it; a stop-all drops it, and the reader must not write `queued` over that"""
+        step, release = self.gate()
+        self.addCleanup(release)
+        self.script([{"tool": "box_state"}, step, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        a = self.goal("look at the tabs", "web")
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        armed = self.stop_in_the_middle()
+        armed.append("on")
+        b = self.goal("no, only the agent", "web")
+        self.assertEqual(self.wait_state(a)["state"], "stopped")
+        st = self.wait_state(b, ("done", "stopped", "failed"))
+        self.assertEqual(st["state"], "stopped", st)
+        _wait_for(lambda: self.svc.current is None and not self.svc.queue and not self.svc.steering, 5)
+        self.assertEqual(self.state(b)["state"], "stopped", "nothing wrote `queued` over the stop")
+        self.assertEqual([e["state"] for e in self.events("state", b)], ["queued", "stopped"], "the audit says queued, then stopped")
 
 
 class ShutdownRace(Base):

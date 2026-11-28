@@ -116,29 +116,31 @@ is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
 ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group'
 
-# Built-in default; empty means "no default" (the key is unset). AGENT has none here: the box records the first addon of WITH.
-default_of() {
+# Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
+# (the key is unset). AGENT has none here: the box records the first addon of WITH.
+default_val() {
     case $1 in
-        NAME|HOSTNAME) printf '%s' "$DEFAULT_NAME" ;;
-        WORKSPACE) printf '%s/swarmbox' "$HOME" ;;
-        TZ) printf 'local' ;;
-        INIT) printf 'auto' ;;
-        HOST_ACCESS) printf '0' ;;
-        WEB|YOLO) printf '1' ;;
-        WEB_PORT) printf '7681' ;;
-        IMAGE) printf '%s:%s' "$REGISTRY_REPO" "$VERSION_STR" ;;
-        voice.language) printf 'auto' ;;
-        voice.stt.model) printf 'small' ;;
-        voice.web) printf '1' ;;
-        voice.topic|sysop.topic) printf 'goal' ;;
-        sysop.group) printf 'sysop' ;;
-        sysop.brain) printf 'auto' ;;
-        sysop.model) printf 'auto' ;;
-        sysop.autonomy) printf 'full-auto' ;;
-        sysop.autoname|sysop.autocontext) printf '1' ;;
-        sysop.countdown) printf '4' ;;
-        sysop.max_steps) printf '0' ;;
-        sysop.max_seconds) printf '0' ;;
+        NAME|HOSTNAME) DEFAULT_VAL=$DEFAULT_NAME ;;
+        WORKSPACE) DEFAULT_VAL=$HOME/swarmbox ;;
+        TZ) DEFAULT_VAL=local ;;
+        INIT) DEFAULT_VAL=auto ;;
+        HOST_ACCESS) DEFAULT_VAL=0 ;;
+        WEB|YOLO) DEFAULT_VAL=1 ;;
+        WEB_PORT) DEFAULT_VAL=7681 ;;
+        IMAGE) DEFAULT_VAL=$REGISTRY_REPO:$VERSION_STR ;;
+        voice.language) DEFAULT_VAL=auto ;;
+        voice.stt.model) DEFAULT_VAL=small ;;
+        voice.web) DEFAULT_VAL=1 ;;
+        voice.topic|sysop.topic) DEFAULT_VAL=goal ;;
+        sysop.group) DEFAULT_VAL=sysop ;;
+        sysop.brain) DEFAULT_VAL=auto ;;
+        sysop.model) DEFAULT_VAL=auto ;;
+        sysop.autonomy) DEFAULT_VAL=full-auto ;;
+        sysop.autoname|sysop.autocontext) DEFAULT_VAL=1 ;;
+        sysop.countdown) DEFAULT_VAL=4 ;;
+        sysop.max_steps) DEFAULT_VAL=0 ;;
+        sysop.max_seconds) DEFAULT_VAL=0 ;;
+        *) DEFAULT_VAL= ;;
     esac
 }
 
@@ -149,7 +151,7 @@ self_dir() {
         */*) _d=${0%/*} ;;
         *) _d=. ;;
     esac
-    (cd "$_d" 2>/dev/null && pwd -P)
+    cd "$_d" 2>/dev/null && pwd -P   # every caller runs it as $(self_dir): the cd stays in that subshell
 }
 
 # support_dir: sets SUPPORT to the folder of VERSION, DEFAULTS, cloudflare-setup.py and addon-ports. The installers and
@@ -172,7 +174,8 @@ data_host_dir() {
         /*) ;;
         *) die 1 "HOME is not set to an absolute path." ;;
     esac
-    DATA_HOST=${SWARMBOX_TEST_SUPPORT_DIR:-$(xdg_root "${XDG_DATA_HOME:-}" "$HOME/.local/share")/swarmbox/host}
+    xdg_root "${XDG_DATA_HOME:-}" "$HOME/.local/share"
+    DATA_HOST=${SWARMBOX_TEST_SUPPORT_DIR:-$XDG_R/swarmbox/host}
 }
 
 # needs_support FILE: exits 3 with the way out when the support folder has no such file.
@@ -232,12 +235,12 @@ trim() {
 }
 
 xdg_root() {
-    # $1 = value of the XDG variable, $2 = default
+    # $1 = value of the XDG variable, $2 = default; sets XDG_R (no subshell: every command resolves two or three of these)
     case $1 in
-        /*) _r=$1 ;;
-        *) _r=$2 ;;
+        /*) XDG_R=$1 ;;
+        *) XDG_R=$2 ;;
     esac
-    printf '%s' "${_r%/}"
+    XDG_R=${XDG_R%/}
 }
 
 # Valid box name: becomes a folder name and a container name. `config` is reserved: the default box keeps its file at
@@ -259,8 +262,10 @@ init_paths() {
     load_defaults
     BOX=${SWARMBOX_NAME:-$DEFAULT_NAME}
     valid_box_name "$BOX" || die 2 "invalid SWARMBOX_NAME '$BOX': it must start with a letter or digit, use only letters, digits, '.', '_' and '-', and not be 'config'."
-    CFG_ROOT=$(xdg_root "${XDG_CONFIG_HOME:-}" "$HOME/.config")/swarmbox
-    STATE_DIR=$(xdg_root "${XDG_STATE_HOME:-}" "$HOME/.local/state")/swarmbox
+    xdg_root "${XDG_CONFIG_HOME:-}" "$HOME/.config"
+    CFG_ROOT=$XDG_R/swarmbox
+    xdg_root "${XDG_STATE_HOME:-}" "$HOME/.local/state"
+    STATE_DIR=$XDG_R/swarmbox
     if [ "$BOX" = "$DEFAULT_NAME" ]; then
         CFG_DIR=$CFG_ROOT
     else
@@ -285,10 +290,16 @@ check_skew() {
 
 # private_dir DIR: makes DIR (and its parents) and removes the group and other permissions of DIR itself (never adds any), so that no other account can plant a file or a
 # symlink in it (a folder that already existed with a looser mode is tightened; one that is not ours cannot be and is left as it
-# is). Never recursive. Security review SR-03.
+# is). Never recursive. Security review SR-03. A folder already done by this run is not done again (the commands come back to
+# the state folder several times, and each mkdir and chmod is a process).
+PRIVATE_DONE=
 private_dir() {
-    mkdir -p "$1" || return 1
+    case $PRIVATE_DONE in
+        *"$NL$1$NL"*) [ -d "$1" ] && return 0 ;;
+    esac
+    [ -d "$1" ] || mkdir -p "$1" || return 1
     chmod go-rwx "$1" 2> /dev/null || true
+    PRIVATE_DONE=${PRIVATE_DONE:-$NL}$1$NL
 }
 
 # ---------------------------------------------------------------- the octal mode of a file
@@ -364,20 +375,20 @@ parse_line() {
     return 0
 }
 
-# Prints the value of the last line for KEY; returns 1 when the file has no line for it.
-cfg_raw() {
-    [ -f "$CFG_FILE" ] || return 1
-    _found=1
-    _val=
-    while IFS= read -r _line || [ -n "$_line" ]; do
-        parse_line "$_line" || continue
+# Sets CFG_VAL to the value of the last line for KEY; returns 1 when the file has no line for it. No subshell (resolve calls it
+# for every key of every command), so it leaves parse_line's P_KEY, P_VAL, _l and _t behind.
+cfg_get() {
+    CFG_VAL=
+    [ -f "$CFG_FILE" ] && [ -r "$CFG_FILE" ] || return 1
+    _cg_found=1
+    while IFS= read -r _cg_line || [ -n "$_cg_line" ]; do
+        parse_line "$_cg_line" || continue
         if [ "$P_KEY" = "$1" ]; then
-            _val=$P_VAL
-            _found=0
+            CFG_VAL=$P_VAL
+            _cg_found=0
         fi
     done < "$CFG_FILE"
-    printf '%s' "$_val"
-    return "$_found"
+    return "$_cg_found"
 }
 
 TOKEN_IGNORED=0
@@ -428,13 +439,14 @@ resolve() {
         return 0
     fi
     if is_file_key "$1" && { [ "$1" != CLOUDFLARE_TUNNEL_TOKEN ] || [ "$TOKEN_IGNORED" = 0 ]; }; then
-        if _fv=$(cfg_raw "$1") && [ -n "$_fv" ]; then
-            R_VAL=$_fv
+        if cfg_get "$1" && [ -n "$CFG_VAL" ]; then
+            R_VAL=$CFG_VAL
             R_SRC='file'
             return 0
         fi
     fi
-    R_VAL=$(default_of "$1")
+    default_val "$1"
+    R_VAL=$DEFAULT_VAL
 }
 
 # resolve_tunnel_token: sets TUNNEL_TOKEN (empty when there is none) and returns 1 when there is none. The order is the
@@ -971,7 +983,7 @@ cmd_config_seed() {
     for _key in $_sk; do
         eval "_want=\$SEED_$_key"
         # compare with what the file (or the default) says, ignoring the environment
-        if _have=$(cfg_raw "$_key") && [ -n "$_have" ]; then :; else _have=$(default_of "$_key"); fi
+        if cfg_get "$_key" && [ -n "$CFG_VAL" ]; then _have=$CFG_VAL; else default_val "$_key"; _have=$DEFAULT_VAL; fi
         # shellcheck disable=SC2154  # _want is assigned by the eval above
         [ "$_want" != "$_have" ] || continue
         if notice_seen "$_key"; then continue; fi
@@ -982,7 +994,7 @@ cmd_config_seed() {
 }
 
 # ENV_KEYS as stored in the file (the list the commands edit).
-env_file_list() { _el=$(cfg_raw ENV_KEYS) || _el=; printf '%s' "$_el"; }
+env_file_list() { cfg_get ENV_KEYS; printf '%s' "$CFG_VAL"; }
 
 cmd_env() {
     [ $# -ge 1 ] || usage
@@ -1204,7 +1216,8 @@ load_creation() {
             validate_value "$_key" "$_v" || exit 2
             _v=$V_OUT
         fi
-        [ "$_v" != "$(default_of "$_key")" ] || _v=
+        default_val "$_key"
+        [ "$_v" != "$DEFAULT_VAL" ] || _v=
         env_of "$_key"
         eval "C_${ENV_OF#SWARMBOX_}=\$_v"
     done

@@ -295,45 +295,6 @@ class RunBrain(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_a_scripted_goal_runs_through_the_real_mcp_server(self):
-        self.full_grace()
-        self.script([{"tool": "box_state"}, {"tool": "run", "args": {"tab": "@1", "command": "ls"}}, {"tool": "say", "args": {"text": "listing"}},
-                     {"tool": "done", "args": {"summary": "listed"}}])
-        r = self.go()
-        self.assertEqual((r.outcome, r.summary, r.error), ("done", "listed", ""))
-        self.assertEqual(self.tabs.sent, [("@1", {"run": "ls"})])
-        self.assertEqual(r.exit_code, 0)
-        self.assertEqual(r.turns, 5)
-        self.assertAlmostEqual(r.cost, 0.0012)
-        self.assertGreater(self.ticks, 0)
-
-    def test_the_goal_is_on_stdin_and_not_in_the_command_line(self):
-        self.script([{"tool": "done", "args": {"summary": "x"}}])
-        self.go(goal="type \"hello\" in $(the) tab\nsecond line")
-        got = self.logged()
-        self.assertEqual(got["stdin"], "type \"hello\" in $(the) tab\nsecond line\n")
-        self.assertNotIn("hello", " ".join(got["argv"]))
-        self.assertEqual(got["cwd"], self.gdir)
-
-    def test_the_flags_reach_the_program_and_the_source_note_is_in_the_prompt(self):
-        self.script([{"tool": "done", "args": {"summary": "x"}}])
-        self.go(source="voice")
-        argv = self.logged()["argv"]
-        self.assertEqual(argv[0], "-p")
-        self.assertIn("--strict-mcp-config", argv)
-        self.assertEqual(argv[argv.index("--tools") + 1], "")
-        self.assertIn("SPOKEN", argv[argv.index("--system-prompt") + 1])
-
-    def test_stream_json_is_kept_as_the_audit_stream(self):
-        self.full_grace()
-        self.script([{"tool": "box_state"}, {"tool": "done", "args": {"summary": "x"}}])
-        self.go()
-        with open(os.path.join(self.gdir, "stream.jsonl")) as f:
-            ev = [e for e in (json.loads(x) for x in f) if e["type"] != "stream_event"]      # the raw stream, partial messages and all
-        self.assertEqual([e["type"] for e in ev], ["system", "assistant", "user", "assistant", "user", "result"])
-        self.assertEqual(ev[1]["message"]["content"][0]["name"], "mcp__sysop__box_state")
-        self.assertEqual(oct(os.stat(os.path.join(self.gdir, "stream.jsonl")).st_mode & 0o777), "0o600")
-
     def test_the_brain_runs_in_its_own_process_group_and_none_is_left(self):
         self.script([{"tool": "done", "args": {"summary": "x"}}, {"sleep": 30}])
         t0 = time.time()
@@ -435,13 +396,6 @@ class RunBrain(unittest.TestCase):
         r = self.go(mode="badjson")
         self.assertEqual(r.outcome, "done")
 
-    def test_credentials_are_passed(self):
-        self.script([{"tool": "done", "args": {"summary": "x"}}])
-        self.env_extra["FOO_TEST"] = "bar"
-        self.go()
-        env = self.logged()["env"]
-        self.assertEqual(env.get("FOO_TEST"), "bar")
-
     def test_a_program_that_cannot_start(self):
         d = os.path.join(self.e.dir, "bin2")
         os.mkdir(d)
@@ -452,6 +406,87 @@ class RunBrain(unittest.TestCase):
         self.env_extra["PATH"] = d + ":" + self.env_extra["PATH"]
         r = self.go(brain_tpl="badbrain {mcp_config}")
         self.assertEqual(r.outcome, "failed")
+
+
+def _played(cls):
+    """A RunBrain bench for a class that runs its goal once in setUpClass (each run starts the fake claude and its MCP server): its own fake
+    tabs, every cleanup registered with the class."""
+    t = RunBrain("test_a_program_that_cannot_start")
+    d = ss.short_tmp("sbbr-")
+    cls.addClassCleanup(shutil.rmtree, d, True)
+    t._shared_tabs = ss.FakeTabs(os.path.join(d, "tabs.sock"))
+    cls.addClassCleanup(t._shared_tabs.stop)
+    t.setUp()
+    cls.addClassCleanup(t.doCleanups)
+    return t
+
+
+class RunBrainScripted(unittest.TestCase):
+    """One scripted goal through the real MCP server, run once for the class: four tools, a goal text with quotes, a substitution and two
+    lines, and an extra variable in the brain's environment."""
+    GOAL = "type \"hello\" in $(the) tab\nsecond line"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            t = _played(cls)
+            t.full_grace()
+            t.script([{"tool": "box_state"}, {"tool": "run", "args": {"tab": "@1", "command": "ls"}}, {"tool": "say", "args": {"text": "listing"}},
+                      {"tool": "done", "args": {"summary": "listed"}}])
+            t.env_extra["FOO_TEST"] = "bar"
+            cls.r = t.go(goal=cls.GOAL)
+            cls.ticks, cls.sent, cls.gdir = t.ticks, list(t.tabs.sent), t.gdir
+            cls.got = t.logged()
+        except BaseException:
+            cls.doClassCleanups()
+            raise
+
+    def test_a_scripted_goal_runs_through_the_real_mcp_server(self):
+        r = self.r
+        self.assertEqual((r.outcome, r.summary, r.error), ("done", "listed", ""))
+        self.assertEqual(self.sent, [("@1", {"run": "ls"})])
+        self.assertEqual(r.exit_code, 0)
+        self.assertEqual(r.turns, 5)
+        self.assertAlmostEqual(r.cost, 0.0012)
+        self.assertGreater(self.ticks, 0)
+
+    def test_the_goal_is_on_stdin_and_not_in_the_command_line(self):
+        got = self.got
+        self.assertEqual(got["stdin"], self.GOAL + "\n")
+        self.assertNotIn("hello", " ".join(got["argv"]))
+        self.assertEqual(got["cwd"], self.gdir)
+
+    def test_stream_json_is_kept_as_the_audit_stream(self):
+        with open(os.path.join(self.gdir, "stream.jsonl")) as f:
+            ev = [e for e in (json.loads(x) for x in f) if e["type"] != "stream_event"]      # the raw stream, partial messages and all
+        self.assertEqual([e["type"] for e in ev], ["system"] + ["assistant", "user"] * 4 + ["result"])
+        self.assertEqual(ev[1]["message"]["content"][0]["name"], "mcp__sysop__box_state")
+        self.assertEqual(oct(os.stat(os.path.join(self.gdir, "stream.jsonl")).st_mode & 0o777), "0o600")
+
+    def test_credentials_are_passed(self):
+        self.assertEqual(self.got["env"].get("FOO_TEST"), "bar")
+
+
+class RunBrainVoice(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            t = _played(cls)
+            t.script([{"tool": "done", "args": {"summary": "x"}}])
+            t.go(source="voice")
+            cls.got = t.logged()
+        except BaseException:
+            cls.doClassCleanups()
+            raise
+
+    def test_the_flags_reach_the_program_and_the_source_note_is_in_the_prompt(self):
+        argv = self.got["argv"]
+        self.assertEqual(argv[0], "-p")
+        self.assertIn("--strict-mcp-config", argv)
+        self.assertEqual(argv[argv.index("--tools") + 1], "")
+        self.assertIn("SPOKEN", argv[argv.index("--system-prompt") + 1])
 
 
 class ReadStream(unittest.TestCase):

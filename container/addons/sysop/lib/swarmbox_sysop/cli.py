@@ -31,6 +31,7 @@ import time
 
 from . import actions, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, service, state, ui_host, watch
 
+GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
 
 
@@ -213,7 +214,7 @@ def cmd_goal(args):
                 summary = st.get("summary") or st.get("error") or ""
                 print("%s%s" % (st["state"], (": " + state.clean(summary)) if summary else ""))
                 return 0 if st["state"] == "done" else 1
-        time.sleep(0.2)
+        time.sleep(GOAL_WAIT_POLL)
     print("swarmbox-sysop: goal %s did not end in %d s" % (gid, args.timeout), file=sys.stderr)
     return 1
 

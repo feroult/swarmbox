@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from addon_support import INTERPRETERS, ShimBase, tree_hash  # noqa: E402
+from addon_support import ShimBase, tree_hash  # noqa: E402
 
 
 def rows(out):
@@ -108,7 +108,8 @@ class DoctorFix(DoctorBase):
         self.assertEqual(self.installs(), n + 2)  # nothing left to fix: no installer ran
 
     def test_fix_respects_the_lock(self):
-        self.fleet()
+        self.managed()                                  # one addon to fix is enough: --fix takes the lock only when there is work
+        self.assertEqual(self.addon("install", "demo").returncode, 0)
         os.makedirs(os.path.dirname(self.lock), exist_ok=True)
         with open(self.lock, "a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
@@ -142,36 +143,34 @@ class ShimFingerprint(DoctorBase):
     def warned_dir(self):
         return os.path.join(self.home, ".local", "state", "swarmbox", "addon-warned")
 
+    # The fingerprint gate is in `swarmbox-addon run`, which the shim execs whatever shell ran it: the shim under every interpreter is
+    # test_addon_shim.py::Lifecycle, so these run the shim by its shebang only.
     def test_arch_mismatch_refuses_and_does_not_execute(self):
         self.installed()
-        for iname, interp in INTERPRETERS:
-            for name in ("demo", "selfy"):
-                with self.subTest(interp=iname, addon=name):
-                    r = self.call(os.path.join(self.ishims, name), "arg", interp=interp, SWARMBOX_TEST_ARCH="arm64")
-                    self.assertEqual(r.returncode, 69, r.stderr)
-                    self.assertEqual(r.stdout, "")
-                    self.assertIn("amd64", r.stderr)
-                    self.assertIn("arm64", r.stderr)
-                    self.assertIn("swarmbox-addon install %s --force" % name, r.stderr)
+        for name in ("demo", "selfy"):
+            with self.subTest(addon=name):
+                r = self.call(os.path.join(self.ishims, name), "arg", SWARMBOX_TEST_ARCH="arm64")
+                self.assertEqual(r.returncode, 69, r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertIn("amd64", r.stderr)
+                self.assertIn("arm64", r.stderr)
+                self.assertIn("swarmbox-addon install %s --force" % name, r.stderr)
 
     def test_node_mismatch_warns_once_per_entry_and_runs(self):
         self.installed()
-        for iname, interp in INTERPRETERS:
-            with self.subTest(interp=iname):
-                shutil.rmtree(self.warned_dir(), ignore_errors=True)
-                demo = os.path.join(self.ishims, "demo")
-                r1 = self.call(demo, "one", interp=interp, SWARMBOX_TEST_NODE_MAJOR="22")
-                self.assertEqual(r1.returncode, 0, r1.stderr)
-                self.assertEqual(r1.stdout, "[one]\n")
-                self.assertEqual(r1.stderr.count("NODE_MAJOR"), 1, r1.stderr)
-                self.assertIn("24", r1.stderr)
-                r2 = self.call(demo, "two", interp=interp, SWARMBOX_TEST_NODE_MAJOR="22")
-                self.assertEqual(r2.returncode, 0)
-                self.assertEqual(r2.stdout, "[two]\n")
-                self.assertNotIn("NODE_MAJOR", r2.stderr)
-                # a different entry (the markers are cleared by link --user) warns again; another addon has its own marker
-                other = self.call(os.path.join(self.ishims, "selfy"), "x", interp=interp, SWARMBOX_TEST_NODE_MAJOR="22")
-                self.assertEqual(other.stderr.count("NODE_MAJOR"), 1, other.stderr)
+        demo = os.path.join(self.ishims, "demo")
+        r1 = self.call(demo, "one", SWARMBOX_TEST_NODE_MAJOR="22")
+        self.assertEqual(r1.returncode, 0, r1.stderr)
+        self.assertEqual(r1.stdout, "[one]\n")
+        self.assertEqual(r1.stderr.count("NODE_MAJOR"), 1, r1.stderr)
+        self.assertIn("24", r1.stderr)
+        r2 = self.call(demo, "two", SWARMBOX_TEST_NODE_MAJOR="22")
+        self.assertEqual(r2.returncode, 0)
+        self.assertEqual(r2.stdout, "[two]\n")
+        self.assertNotIn("NODE_MAJOR", r2.stderr)
+        # another addon has its own marker (a new entry, where link --user clears the markers, is the test below)
+        other = self.call(os.path.join(self.ishims, "selfy"), "x", SWARMBOX_TEST_NODE_MAJOR="22")
+        self.assertEqual(other.stderr.count("NODE_MAJOR"), 1, other.stderr)
 
     def test_link_user_warns_per_addon_marks_it_and_the_shim_stays_quiet_until_the_next_entry(self):
         self.installed()

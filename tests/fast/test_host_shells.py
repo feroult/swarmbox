@@ -32,7 +32,8 @@ def interpreters():
         out["bash --posix"] = [shutil.which("bash"), "--posix"]
     if shutil.which("busybox"):
         out["busybox sh"] = [shutil.which("busybox"), "sh"]
-    if os.path.exists("/bin/sh"):
+    # /bin/sh only when it is not one of the above under another name (Debian: dash; running the same binary twice adds nothing)
+    if os.path.exists("/bin/sh") and os.path.realpath("/bin/sh") not in [os.path.realpath(v[0]) for v in out.values() if len(v) == 1]:
         out["/bin/sh"] = ["/bin/sh"]
     if shutil.which("zsh"):
         out["zsh --emulate sh"] = [shutil.which("zsh"), "--emulate", "sh"]

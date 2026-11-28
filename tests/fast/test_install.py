@@ -33,6 +33,9 @@ PROGRAMS = ["sh", "dash", "bash", "cat", "rm", "mkdir", "rmdir", "mv", "chmod", 
 OLD_BLOCK = "alias x=y\n# >>> swarmbox 2.0.0 >>>\nswarmbox() { :; }\n# <<< swarmbox 2.0.0 <<<\n"
 
 
+_INSTALLER_SCRIPTS = {}
+
+
 def read_bytes(path):
     with open(path, "rb") as f:
         return f.read()
@@ -68,6 +71,16 @@ class Base(unittest.TestCase):
                "SWARMBOX_TEST_CONTAINERENV": containerenv or os.path.join(self.tmp, "no-containerenv")}
         r = subprocess.run(["sh", INSTALLER, *args], env=env, capture_output=True, text=True, **kw)
         return r
+
+    def installer_script(self, *args):
+        """The installer text for `--image IMG ARGS`. It depends only on the arguments and the repository files, so it is made
+        once per process and argument list (the tests that look at the text itself call installer_text)."""
+        key = ("--image", IMG) + args
+        if key not in _INSTALLER_SCRIPTS:
+            r = self.installer_text(*key)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            _INSTALLER_SCRIPTS[key] = r.stdout
+        return _INSTALLER_SCRIPTS[key]
 
     def containerenv(self, image):
         p = os.path.join(self.tmp, "containerenv")
@@ -162,7 +175,7 @@ class ShortNameTest(Base):
 
     def run_installer(self, **env):
         env.setdefault("SWARMBOX_NO_SX", "")
-        return self.pipe_to_sh(self.installer_text("--image", IMG).stdout, **env)
+        return self.pipe_to_sh(self.installer_script(), **env)
 
     def sx(self):
         return os.path.join(self.bin, "sx")
@@ -230,7 +243,7 @@ class ShortNameTest(Base):
 
 class InstallRunTest(Base):
     def run_installer(self, *args, **env):
-        return self.pipe_to_sh(self.installer_text("--image", IMG, *args).stdout, **env)
+        return self.pipe_to_sh(self.installer_script(*args), **env)
 
     def test_it_writes_the_script_mode_755_the_support_files_and_the_config(self):
         r = self.run_installer("--with", "claude,go")
@@ -441,7 +454,7 @@ class InstallRunTest(Base):
     def test_the_default_bin_folder_is_home_local_bin(self):
         env = self.env()
         env.pop("SWARMBOX_BIN_DIR")
-        r = subprocess.run(["sh"], input=self.installer_text("--image", IMG).stdout, env=env, capture_output=True, text=True, cwd=self.tmp)
+        r = subprocess.run(["sh"], input=self.installer_script(), env=env, capture_output=True, text=True, cwd=self.tmp)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(os.path.isfile(os.path.join(self.home, ".local", "bin", "swarmbox")))
 

@@ -9,6 +9,7 @@ from collections import namedtuple
 from . import config, ipc, service
 
 ActionResult = namedtuple("ActionResult", "ok rc message")
+STOP_POLL = 0.05        # seconds between two looks of stop() at the stop request (the tests make it shorter)
 
 
 def pending_of(pth):
@@ -62,7 +63,7 @@ def stop(pth, goal_id=None, wait=5.0):
     while time.time() < end:
         if not os.path.exists(pth.stop_request):
             return ActionResult(True, 0, "stop taken (%s)" % (goal_id or "the running goal and the queue"))
-        time.sleep(0.05)
+        time.sleep(STOP_POLL)
     return ActionResult(False, 1, "stop requested, the service has not taken it yet")
 
 

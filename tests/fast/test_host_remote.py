@@ -240,7 +240,8 @@ class TunnelTokenTest(Base):
 
     def run_pty_setup(self, answer, *args, **env):
         e = self.env(STUB_TOKEN=TUNNEL_SECRET, **env)
-        return pty_answer([self.helper, "remote", "setup", *args], e, b"[y/N]", answer, cwd=self.tmp, settle=0.2)
+        # the question is a plain `read` (no `stty -echo`): an answer typed after the prompt waits in the terminal, no settle needed
+        return pty_answer([self.helper, "remote", "setup", *args], e, b"[y/N]", answer, cwd=self.tmp, settle=0)
 
     def test_setup_epilogue_yes_stores_the_token_at_mode_600_without_showing_it(self):
         old = os.umask(0o022)

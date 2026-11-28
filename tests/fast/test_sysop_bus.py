@@ -102,7 +102,7 @@ class Client(unittest.TestCase):
         sub2.close()
 
 
-class WholePath(unittest.TestCase):
+class _WholePathBench:
     """goal on the real bus -> the service -> the fake claude -> the MCP server -> swarmbox-tabs (a stub), on a topic and in a group of the settings"""
     topic = "ops.goals"
 
@@ -131,10 +131,15 @@ class WholePath(unittest.TestCase):
         self.assertTrue(self.svc.wait_ready(10))
         self.assertTrue(ss.wait_for(lambda: self.h.broker.subs.get(self.topic), 10))
 
+    # the real command, its `goal --wait` looking at the goal's state every 0.02 s instead of 0.2 s
+    CLI = ("import sys, time, types; from swarmbox_sysop import cli; "
+           "cli.time = types.SimpleNamespace(time=time.time, sleep=lambda s: time.sleep(min(s, 0.02))); sys.exit(cli.main(sys.argv[1:]))")
+
     def cli(self, *args, **env):
-        return subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", *args], env=dict(os.environ, PYTHONPATH=ss.LIB, **env), capture_output=True,
+        return subprocess.run([sys.executable, "-B", "-c", self.CLI, *args], env=dict(os.environ, PYTHONPATH=ss.LIB, **env), capture_output=True,
                               text=True, timeout=60)
 
+class WholePath(_WholePathBench, unittest.TestCase):
     def test_a_goal_on_the_topic_of_the_setting_types_in_the_tab_through_swarmbox_tabs(self):
         p = self.cli("goal", "--source", "voice", "--wait", "run the tests")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -145,6 +150,10 @@ class WholePath(unittest.TestCase):
         st = ipc.read_json(os.path.join(self.e.paths.goals, gid, "state.json"))
         self.assertEqual((st["source"], st["state"], st["steps"]), ("voice", "done", 3))
         self.assertEqual(list(self.h.broker.subs), [self.topic], "the bus saw one topic, the one of the settings, and no tab traffic")
+
+
+class WholePathRefused(_WholePathBench, unittest.TestCase):
+    """the goal command when nobody takes the goal (a class of its own: the scheduler runs it beside the goal of WholePath)"""
 
     def test_a_goal_on_another_topic_is_nobody_s(self):
         p = self.cli("goal", "x", SWARMBOX_SYSOP_TOPIC="elsewhere")

@@ -525,7 +525,8 @@ def classify_command(text):
     acc = _Acc()
     if not isinstance(text, str):
         return "high", ["the text is not a string"]
-    if _FORK_BOMB.search(text):
+    # both shapes of _FORK_BOMB hold a "|": without one the search can only fail, and on a long text of "f(){" it backtracks for half a second
+    if "|" in text and _FORK_BOMB.search(text):
         acc.add("high", "a function that calls itself in the background (fork bomb)")
     flat = re.sub(r"\\\r?\n", "", _normalize(text))
     if _SELF.search(flat) or _SELF.search(flat.replace("\\", "").replace("'", "").replace('"', "")):

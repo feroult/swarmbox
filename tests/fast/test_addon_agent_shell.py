@@ -26,6 +26,18 @@ AGENTS = ("claude", "opencode", "agy")
 ADDON_OF = {"agy": "antigravity"}  # the command agy comes from the addon antigravity
 
 
+_GENERATED = []    # the output of `swarmbox-agents sh`, made once per process: it depends on the manifests only, not on HOME
+
+
+def generated(test):
+    if not _GENERATED:
+        gen = subprocess.run([sys.executable, "-I", os.path.join(LIB, "swarmbox-agents.py"), "sh"], capture_output=True, text=True, timeout=30,
+                             env={"PATH": "/usr/bin:/bin", "HOME": test.d, "SWARMBOX_TEST_IMAGE_ADDONS": REAL_ADDONS})
+        test.assertEqual(gen.returncode, 0, gen.stderr)
+        _GENERATED.append(gen.stdout)
+    return _GENERATED[0]
+
+
 def write(path, text, mode=None):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
@@ -54,12 +66,11 @@ class Base(unittest.TestCase):
         if os.path.exists(own):
             script = ". %s; %s %s" % (own, agent, args)
         else:
-            gen = subprocess.run([sys.executable, "-I", os.path.join(LIB, "swarmbox-agents.py"), "sh"], capture_output=True, text=True, timeout=30,
-                                 env={"PATH": "/usr/bin:/bin", "HOME": self.d, "SWARMBOX_TEST_IMAGE_ADDONS": REAL_ADDONS})
-            self.assertEqual(gen.returncode, 0, gen.stderr)
-            self.assertIn("%s() {" % agent, gen.stdout)
+            text = generated(self)
+            self.assertIn("%s() {" % agent, text)
             path = os.path.join(self.d, "agents.sh")
-            write(path, gen.stdout)
+            if not os.path.exists(path):
+                write(path, text)
             script = ". %s; %s %s" % (path, agent, args)
         r = subprocess.run([shell, "-c", script], env=self.env(yolo), capture_output=True, text=True, timeout=30, cwd=self.d)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -175,11 +186,12 @@ class ThroughTheFragment(Base):
                               capture_output=True, text=True, timeout=30, cwd=d)
 
     def test_every_agent_is_a_function_and_none_is_an_alias(self):
-        r = self.frag("type claude opencode agy")
+        r = self.frag("type claude opencode agy\necho @@END@@\nalias claude opencode agy 2>&1")
+        types, aliases = r.stdout.split("@@END@@\n")
         for name in AGENTS:
-            self.assertIn("%s is a function" % name, r.stdout, r.stdout + r.stderr)
-        self.assertNotIn("aliased", r.stdout)
-        self.assertEqual(self.frag("alias claude opencode agy 2>&1").stdout.count("alias "), 0)
+            self.assertIn("%s is a function" % name, types, r.stdout + r.stderr)
+        self.assertNotIn("aliased", types)
+        self.assertEqual(aliases.count("alias "), 0)
 
     def test_yolo_runs_the_default_agent_in_auto_approve_mode(self):
         for agent, want in (("claude", "claude:[--dangerously-skip-permissions]"),
@@ -221,15 +233,24 @@ class DeclaredOnly(Base):
                                env=dict(env, **extra), capture_output=True, text=True, timeout=30, cwd=self.d)
             return r.stdout
 
+        def runs(*cmds, **extra):
+            """several commands in one shell (one start of the fragment), the output of each on its own"""
+            out = run("".join("%s\necho @@END@@\n" % c for c in cmds), **extra)
+            parts = out.split("@@END@@\n")
+            self.assertEqual(len(parts), len(cmds) + 1, out)
+            return parts[:-1]
+
         m = "[--mcp][%s/m.json]" % self.d
-        self.assertIn("GUARD robo go\nrobo:[--yes][--fast]%s[go]" % m, run("robo go"))
-        self.assertIn("robo:[--yes][--fast]%s[-q][x]" % m, run("robo -q x"))
-        self.assertNotIn("GUARD", run("robo -q x"), "a one-shot call (PRINT_FLAGS) is not guarded")
-        self.assertIn("robo:[login][me]", run("robo login me"))
-        self.assertIn("robo:%s[go]" % m, run("robo go", SWARMBOX_YOLO="0"))
-        self.assertIn("robo:[--yes][--fast]%s[go]" % m, run("yolo go", SWARMBOX_YOLO="0", SWARMBOX_AGENT="robo"))
         # an agent whose addon has a shell.sh keeps its own function (OpenCode: --auto only where it is accepted)
-        self.assertIn("opencode:[--auto]", run("opencode"))
+        go, once, login, oc = runs("robo go", "robo -q x", "robo login me", "opencode")
+        self.assertIn("GUARD robo go\nrobo:[--yes][--fast]%s[go]" % m, go)
+        self.assertIn("robo:[--yes][--fast]%s[-q][x]" % m, once)
+        self.assertNotIn("GUARD", once, "a one-shot call (PRINT_FLAGS) is not guarded")
+        self.assertIn("robo:[login][me]", login)
+        self.assertIn("opencode:[--auto]", oc)
+        off, yolo = runs("robo go", "yolo go", SWARMBOX_YOLO="0", SWARMBOX_AGENT="robo")
+        self.assertIn("robo:%s[go]" % m, off)
+        self.assertIn("robo:[--yes][--fast]%s[go]" % m, yolo)
 
 
 if __name__ == "__main__":

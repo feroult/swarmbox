@@ -9,6 +9,7 @@ Modes (SWARMBOX_TEST_FAKE_CLAUDE_MODE): script | notloggedin (the line, exit 1 a
 stderr) | hang (never ends a turn, ignores the interrupt) | hang-ignore-term (also ignores SIGTERM) | quiet (a result, no tool) |
 crash-after (the first turn ends normally, the process dies during the second) | slow-interrupt (the interrupt is answered after 10 s) |
 badresume (a --resume is refused: the line on stderr, exit 1).
+SWARMBOX_TEST_FAKE_CLAUDE_CALL_DELAY: seconds between a tool block on stdout and its call to the MCP server (default 0).
 """
 import json
 import os
@@ -20,6 +21,7 @@ import time
 import queue
 
 COST = 0.0012
+CALL_DELAY = float(os.environ.get("SWARMBOX_TEST_FAKE_CLAUDE_CALL_DELAY") or 0)
 
 
 def main(argv, write_log, goals):
@@ -178,8 +180,10 @@ def main(argv, write_log, goals):
                 emit({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": part}}})
             emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
             emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": "mcp__sysop__" + st["tool"], "input": st.get("args", {})}]}})
-            # the real CLI runs a tool after the model wrote it out: the stream of the block is read before the call reaches the server
-            time.sleep(0.05)
+            # the real CLI runs a tool after the model wrote it out: a test of the order "stream of the block, then the call at the server"
+            # sets SWARMBOX_TEST_FAKE_CLAUDE_CALL_DELAY (seconds) so the service reads the block first; none by default (every call would wait)
+            if CALL_DELAY:
+                time.sleep(CALL_DELAY)
             rep = rpc("tools/call", {"name": st["tool"], "arguments": st.get("args", {}), "_meta": {"claudecode/toolUseId": tid, "progressToken": n}})
             r = rep.get("result") or {}
             text_out = "".join(c.get("text", "") for c in r.get("content", [])) if r else json.dumps(rep.get("error"))

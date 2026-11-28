@@ -396,6 +396,42 @@ def _current_branch(cwd):
     return ""
 
 
+def _status_summary(cwd, upstream=False):
+    """(branch, dirty count, upstream, ahead, behind) in one git call, the same as _current_branch, _porcelain_count and (with
+    upstream=True) _upstream_status: `status --porcelain=v2 --branch` prints the branch (`# branch.head`), the upstream and the
+    counts against it (`# branch.upstream`, `# branch.ab +A -B`, the latter only while the upstream exists) and one line per
+    changed or untracked path, as many as `status --porcelain` prints. Without upstream=True the upstream is not looked at."""
+    args = ["status", "--porcelain=v2", "--branch"] + ([] if upstream else ["--no-ahead-behind"])
+    r = _git(cwd, *args, check=False)
+    if r.returncode != 0:
+        return (_current_branch(cwd), 0) + (_upstream_status(cwd) if upstream else ("", 0, 0))
+    head, n, up, ab = None, 0, "", None
+    for ln in r.stdout.splitlines():
+        if ln.startswith("# branch.head "):
+            head = ln[len("# branch.head "):].strip()
+        elif ln.startswith("# branch.upstream "):
+            up = ln[len("# branch.upstream "):].strip()
+        elif ln.startswith("# branch.ab "):
+            ab = ln[len("# branch.ab "):].split()
+        elif ln.strip() and not ln.startswith("#"):
+            n += 1
+    if head is None or head == "(detached)":
+        head = _current_branch(cwd)       # detached: "" (and a branch really named "(detached)" is still found)
+    ahead = behind = 0
+    if not upstream or not up or not ab:
+        up = ""                           # no upstream, or one whose branch is gone: as `rev-parse @{upstream}` fails
+    else:
+        try:
+            ahead, behind = int(ab[0].lstrip("+")), int(ab[1].lstrip("-"))
+        except (ValueError, IndexError):
+            return (head, n) + _upstream_status(cwd)
+    return head, n, up, ahead, behind
+
+
+def _branch_and_dirty(cwd):
+    return _status_summary(cwd)[:2]
+
+
 def _head_sha(cwd):
     r = _git(cwd, "rev-parse", "--short", "HEAD", check=False)
     return r.stdout.strip() if r.returncode == 0 else ""
@@ -417,21 +453,21 @@ def inspect_dir(target, env=None):
     if not target or not os.path.isdir(os.path.expanduser(str(target))):
         return {"is_git": False, "path": str(target or "")}
     cwd = _real(target)
-    top = _git(cwd, "rev-parse", "--show-toplevel", check=False)
-    if top.returncode != 0 or not top.stdout.strip():
+    # one git call for the three paths and the short HEAD (one line each, in this order). Outside a work tree it prints nothing;
+    # with no commit yet the three paths are printed and HEAD fails (exit 128), as `rev-parse --short HEAD` alone would.
+    rp = _git(cwd, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-dir", "--short", "HEAD", check=False)
+    lines = rp.stdout.splitlines()
+    if not ((rp.returncode == 0 and len(lines) == 4) or (rp.returncode != 0 and len(lines) == 3)) or not lines[0].strip():
         return {"is_git": False, "path": cwd}
-    wt_path = _real(top.stdout.strip())
-    common = _git(wt_path, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
-    gdir = _git(wt_path, "rev-parse", "--path-format=absolute", "--git-dir", check=False)
-    common_abs = _real(common.stdout.strip()) if common.returncode == 0 and common.stdout.strip() else ""
-    git_abs = _real(gdir.stdout.strip()) if gdir.returncode == 0 and gdir.stdout.strip() else ""
+    head = lines[3].strip() if rp.returncode == 0 else ""
+    wt_path = _real(lines[0].strip())
+    common_abs = _real(lines[1].strip()) if lines[1].strip() else ""
+    git_abs = _real(lines[2].strip()) if lines[2].strip() else ""
     is_wt = bool(common_abs and git_abs and common_abs != git_abs)
     # Main repository root is the parent of common .git dir when in a linked worktree
     repo_root = _real(os.path.dirname(common_abs)) if is_wt and os.path.basename(common_abs) == ".git" else wt_path
     repo_name = os.path.basename(repo_root) or "repo"
-    branch = _current_branch(wt_path)
-    head = _head_sha(wt_path)
-    dirty_n = _porcelain_count(wt_path)
+    branch, dirty_n = _branch_and_dirty(wt_path)
     root = worktree_root(env)
     meta = _load_all_meta(root).get(wt_path)
     managed = bool(meta) or (is_wt and _is_under(wt_path, root))
@@ -724,9 +760,7 @@ def status_worktree(target_path, base=None, env=None):
     base_ref = (base or "").strip() or info["base"] or _default_base(repo_root)
     target_ref = branch or "HEAD"
     ahead, behind = _ahead_behind(wt_path, base_ref, target_ref)
-    main_dirty = _porcelain_count(repo_root)
-    main_branch = _current_branch(repo_root)
-    main_upstream, main_ahead_origin, main_behind_origin = _upstream_status(repo_root)
+    main_branch, main_dirty, main_upstream, main_ahead_origin, main_behind_origin = _status_summary(repo_root, upstream=True)
     can_merge = True
     conflict_files = []
     if ahead > 0 and branch:
@@ -882,12 +916,10 @@ def repo_status(repo_dir, env=None):
     if not info.get("is_git"):
         raise WorktreeError("not_a_git_repo", "directory is not inside a git repository: %s" % repo_dir)
     repo_root = info["repo_root"]
-    branch = _current_branch(repo_root)
+    branch, dirty_n, upstream, ahead_origin, behind_origin = _status_summary(repo_root, upstream=True)
     head = _head_sha(repo_root)
     full_head = _full_head_sha(repo_root)
-    dirty_n = _porcelain_count(repo_root)
     dirty = dirty_n > 0
-    upstream, ahead_origin, behind_origin = _upstream_status(repo_root)
     verify_cmd = detect_verify_cmd(repo_root, env=env)
     last_merge = _load_last_merge(worktree_root(env), repo_root)
     can_undo = bool(last_merge and not dirty and full_head and full_head == last_merge.get("post_sha"))

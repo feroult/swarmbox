@@ -4,7 +4,7 @@
     framed `hc connect` literal UTF-8 text delivery, key mapping, native OSC 7501 `tab_state()`
     + heuristic fallback, error codes)
   - container/scripts/mux/herdr.sh (serve init + config seeding, attach interactive,
-    attach command + exit code + detach, `swarmbox-web` dispatch with and without voice front)
+    attach command + exit code + detach; the `swarmbox-web` dispatch is in test_voice_web.py)
   - Sysop integration (brain.write_mcp_config forwarding mux env, risk.py guarding hc/herdr)
   - container/web/herdr/server.mjs (CLI arg parsing and Origin security check via Node)
 
@@ -32,7 +32,6 @@ from helpers import ROOT, stage_herdr_web  # noqa: E402
 
 TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 ATTACH_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
-WEB_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-web.sh")
 HERDR_CLIENT = os.path.join(ROOT, "container", "web", "herdr", "hc-client.mjs")
 HERDR_SERVER = os.path.join(ROOT, "container", "web", "herdr", "server.mjs")
 HERDR_COCKPIT = os.path.join(ROOT, "container", "web", "herdr", "cockpit.mjs")
@@ -615,40 +614,7 @@ class HerdrShellBackendTest(unittest.TestCase):
         self.assertEqual(rc2, 0, err2)
         self.assertIn("detached; the command keeps running", err2)
 
-    def test_swarmbox_web_dispatches_to_herdr_gateway_and_voice_front(self):
-        # there is no page to render any more: run and restart are the only modes
-        p_render = subprocess.run(["bash", WEB_PATH, "render"], env=self.env({"SWARMBOX_VOICE_WEB": "0"}), capture_output=True, text=True)
-        self.assertEqual(p_render.returncode, 64, p_render.stderr)
-
-        # Direct run without voice addon
-        p_run = subprocess.run(
-            ["bash", WEB_PATH, "run"],
-            env=self.env({"SWARMBOX_VOICE_WEB": "0", "SWARMBOX_TEST_WEB_PORT": "7788", "SWARMBOX_TEST_WEB_IFACE": "127.0.0.1"}),
-            capture_output=True, text=True,
-        )
-        self.assertEqual(p_run.returncode, 0, p_run.stderr)
-        with open(self.web_log, encoding="utf-8") as f:
-            self.assertIn("WEB -p 7788 -i 127.0.0.1", f.read())
-
-        # With voice addon present: swarmbox-web wraps herdr-web inside swarmbox-voice front
-        voice_prefix = os.path.join(self.tmp, "voice-addon")
-        os.makedirs(os.path.join(voice_prefix, "bin"))
-        os.makedirs(os.path.join(voice_prefix, "lib", "swarmbox_voice"))
-        for rel in ("lib/swarmbox_voice/front.py",):
-            open(os.path.join(voice_prefix, rel), "w").close()
-        voice_log = os.path.join(self.tmp, "voice-front.log")
-        voice_bin = os.path.join(voice_prefix, "bin", "swarmbox-voice")
-        make_exec(voice_bin, '#!/bin/sh\nprintf "FRONT %%s\\n" "$*" >> "%s"\n' % voice_log)
-        make_exec(os.path.join(self.bin_dir, "swarmbox-addon"), '#!/bin/sh\nprintf "%%s\\n" "%s"\n' % voice_bin)
-        p_voice = subprocess.run(
-            ["bash", WEB_PATH, "run"],
-            env=self.env({"SWARMBOX_VOICE_WEB": "1", "SWARMBOX_TEST_WEB_PORT": "7789", "SWARMBOX_TEST_WEB_IFACE": "127.0.0.1"}),
-            capture_output=True, text=True,
-        )
-        self.assertEqual(p_voice.returncode, 0, p_voice.stderr)
-        with open(voice_log, encoding="utf-8") as f:
-            line = f.read()
-        self.assertIn("FRONT front --listen 127.0.0.1:7789 --server-port 7680 -- %s -p 7789 -i 127.0.0.1" % self.fake_web, line)
+    # swarmbox-web.sh run with and without the voice front, and render gone: test_voice_web.py (Disabled, Enabled) with the real swarmbox-addon
 
 
 class HerdrSysopAndAssetsTest(unittest.TestCase):
@@ -980,7 +946,13 @@ assert.equal(cfg.voice.settings['voice.language'].value, 'pt');
 assert.ok(Array.isArray(cfg.addons));
 assert.ok(Array.isArray(cfg.mcp));
 """ % (json.dumps(HERDR_CLIENT), json.dumps(herdr_modules), json.dumps(app_modules))
-        p2 = subprocess.run(["node", "--experimental-vm-modules", "--no-warnings", "--input-type=module", "-e", check_js], capture_output=True, text=True)
+        # a mktemp HOME and XDG folders: readBoxConfigSnapshot must not read (and run the --version of) the addons of whoever runs the tests
+        cfg_home = tempfile.mkdtemp(prefix="swarmbox-test-herdr-cfg.")
+        self.addCleanup(shutil.rmtree, cfg_home, True)
+        cfg_env = dict(os.environ, HOME=cfg_home, XDG_CONFIG_HOME=os.path.join(cfg_home, "config"),
+                       XDG_DATA_HOME=os.path.join(cfg_home, "data"), XDG_STATE_HOME=os.path.join(cfg_home, "state"))
+        p2 = subprocess.run(["node", "--experimental-vm-modules", "--no-warnings", "--input-type=module", "-e", check_js],
+                            capture_output=True, text=True, env=cfg_env)
         self.assertEqual(p2.returncode, 0, p2.stderr)
 
         # Verify app.js (+ public/app/*.js) per-tab live sessions, zero-scroll hydration, reconnect resilience, mobile inertia scroll, and Settings panel

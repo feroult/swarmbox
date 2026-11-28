@@ -204,14 +204,14 @@ class GoalOnTheBus(Base):
             self.assertAlmostEqual(stt.loudest(wav_samples(samples)), want, places=6, msg=n)
         import struct
         chunk = [int(random.gauss(0, 3000)) for _ in range(2000)]
-        data = struct.pack("<%dh" % len(chunk), *chunk) * 250   # 500,000 samples, 1 MB (tracemalloc makes each sample slow)
+        data = struct.pack("<%dh" % len(chunk), *chunk) * 50   # 100,000 samples, 200 KB (tracemalloc makes each sample slow)
         fmt = struct.pack("<HHIIHH", 1, 1, 16000, 32000, 2, 16)
         big = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<I", 16) + fmt + b"data" + struct.pack("<I", len(data)) + data
         tracemalloc.start()
         stt.loudest(big)
         peak = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
-        self.assertLess(peak, 500_000, "a list of 500,000 ints would be 4 MB or more, a copy of the samples 1 MB (peak %d)" % peak)
+        self.assertLess(peak, 100_000, "a list of 100,000 ints would be 800 KB or more, a copy of the samples 200 KB (peak %d)" % peak)
 
     def test_a_note_of_the_recognizer_about_a_sound_is_not_a_transcript(self):
         for note in ("[BLANK_AUDIO]", "[MÚSICA DE FUNDO]", "[Som de fio]", "(water running)", "(música)", "[MUSIC] [NOISE]", " [Silêncio] "):
@@ -473,6 +473,57 @@ class SayCommand(Base):
         self.assertEqual(self.say(os.path.join(self.tmp, "none.sock"), "x").returncode, 4, "no bus")
         h.sub("goal")
         self.assertEqual(self.say(h.path, "\u200b").returncode, 2, "nothing to say")
+
+
+class ServeStops(unittest.TestCase):
+    """`swarmbox-voice serve` stops at once on SIGTERM, even while it is starting the threads of requests. The handler used to raise
+    KeyboardInterrupt wherever the main thread was: inside Thread.start() it became "release unlocked lock", socketserver logged it and
+    served on with SIGTERM already ignored, and the front waited its 3 s before killing the service (about one stop in 50). The race is too narrow
+    to hit on demand: test_voice_soak TwoSigterms pins that the handler never raises; this test is the real command under load."""
+
+    ROUNDS = 2
+
+    def start(self, tmp):
+        env = {"PATH": os.environ["PATH"], "HOME": tmp, "PYTHONPATH": os.path.join(voice_support.VOICE, "lib")}
+        p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "serve", "--listen", "127.0.0.1:0"], env=env,
+                             stderr=subprocess.PIPE, text=True)
+        line = p.stderr.readline()   # "swarmbox-voice: listening on http://127.0.0.1:PORT/voice/", printed after the handler is in place
+        self.assertIn("listening on", line)
+        return p, int(line.rsplit(":", 1)[1].split("/")[0])
+
+    def test_sigterm_while_requests_pour_in_stops_the_service_at_once_with_status_0(self):
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-voice-stop.")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for _ in range(self.ROUNDS):
+            p, port = self.start(tmp)
+            stop = threading.Event()
+
+            def pound():
+                while not stop.is_set():
+                    try:
+                        socket.create_connection(("127.0.0.1", port), 0.05).close()
+                    except OSError:
+                        pass
+            threads = [threading.Thread(target=pound, daemon=True) for _ in range(4)]
+            for t in threads:
+                t.start()
+            time.sleep(0.02)   # the main thread of the service is busy accepting and starting a thread per connection
+            t0 = time.monotonic()
+            p.terminate()
+            try:
+                rc = p.wait(timeout=2)
+            finally:
+                stop.set()
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+                err = p.stderr.read()
+                p.stderr.close()
+                for t in threads:
+                    t.join()
+            self.assertEqual(rc, 0, err)
+            self.assertLess(time.monotonic() - t0, 1.0, err)
+            self.assertNotIn("Traceback", err)
 
 
 if __name__ == "__main__":

@@ -114,11 +114,10 @@ for f in .github/workflows/ci.yml .github/workflows/release.yml .github/dependab
 d = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 sys.exit(0 if isinstance(d, dict) and d else 1)' "$REPO/$f" >/dev/null 2>&1 || bad="$bad $f"
     else
-        # reduced check: no tabs for indentation, flow brackets and braces balanced, not empty
-        if grep -q "$(printf '^\t')" "$REPO/$f"; then bad="$bad $f"; continue; fi
-        o=$(tr -cd '[' < "$REPO/$f" | wc -c); c=$(tr -cd ']' < "$REPO/$f" | wc -c)
-        ob=$(tr -cd '{' < "$REPO/$f" | wc -c); cb=$(tr -cd '}' < "$REPO/$f" | wc -c)
-        [ "$o" = "$c" ] && [ "$ob" = "$cb" ] && [ -s "$REPO/$f" ] || bad="$bad $f"
+        # reduced check: no tabs for indentation, flow brackets and braces balanced, not empty (one awk per file)
+        LC_ALL=C awk '/^\t/ { tab = 1 }
+            { o += gsub(/[[]/, ""); c += gsub(/[]]/, ""); ob += gsub(/[{]/, ""); cb += gsub(/[}]/, "") }
+            END { exit !(NR > 0 && !tab && o == c && ob == cb) }' "$REPO/$f" || bad="$bad $f"
     fi
 done
 if [ -n "$bad" ]; then

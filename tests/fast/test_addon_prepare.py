@@ -126,7 +126,7 @@ class PrepareTest(Base):
         self.make("b-hang", prepare=PREPARE_HANG)
         self.make("c-addon")
         t0 = time.time()
-        r = self.addon("prepare", SWARMBOX_PREPARE_TIMEOUT="0.5")   # timeout(1) takes a fraction; the quick prepares need far less
+        r = self.addon("prepare", SWARMBOX_PREPARE_TIMEOUT="0.25")  # timeout(1) takes a fraction; the quick prepares need ~5 ms
         self.assertLess(time.time() - t0, 20)
         self.assertEqual(r.returncode, 1)
         self.assertEqual(self.order(), ["a-addon", "b-hang", "c-addon"])
@@ -162,6 +162,34 @@ class AfterInstallTest(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(self.failures(r)), 1)
         self.assertTrue(os.path.islink(os.path.join(self.addons, "alpha", "current")))
+
+class CallerFoldersTest(Base):
+    """The SB_* folders the caller exported reach every program swarmbox-addon starts unchanged: dirs.sh sets SB_RUN_DIR and the others
+    unconditionally, so sourcing it in the main shell would point the installer, prepare.sh, the program and swarmbox-agents at the
+    folders of a live box (/tmp/swarmbox and the real state folder) instead of the caller's."""
+
+    REPORT = 'printf \'%s|%s|%s|%s\\n\' "$SB_RUN_DIR" "$SB_STATE_DIR" "$SB_DATA_DIR" "$SB_CONFIG_DIR" > "$MARKS/sb.'
+
+    def test_installer_prepare_program_and_swarmbox_agents_see_the_callers_folders(self):
+        installer = ('#!/bin/bash\nset -eu\n' + self.REPORT + 'installer"\nmkdir -p "$ADDON_PREFIX/bin"\n'
+                     "printf '#!/bin/sh\\n' > \"$ADDON_PREFIX/bin/$FAKE_CMD\"\n"
+                     "printf '%s\\n' '" + self.REPORT.replace("'", "'\\''") + "program\"' >> \"$ADDON_PREFIX/bin/$FAKE_CMD\"\n"
+                     'chmod +x "$ADDON_PREFIX/bin/$FAKE_CMD"\n')
+        d = make_addon(self.image, "alpha", install=installer, COMMANDS='"alpha"')
+        put(os.path.join(d, "prepare.sh"), "#!/bin/bash\n" + self.REPORT + 'prepare"\n')
+        fbin = os.path.join(self.base, "fbin")
+        put(os.path.join(fbin, "swarmbox-agents"), "#!/bin/sh\n" + self.REPORT + 'agents"\n')
+        mine = {"SB_RUN_DIR": os.path.join(self.base, "caller-run"), "SB_STATE_DIR": os.path.join(self.base, "caller-state"),
+                "SB_DATA_DIR": os.path.join(self.base, "caller-data"), "SB_CONFIG_DIR": os.path.join(self.base, "caller-config")}
+        want = "%(SB_RUN_DIR)s|%(SB_STATE_DIR)s|%(SB_DATA_DIR)s|%(SB_CONFIG_DIR)s\n" % mine
+        env = dict(mine, FAKE_CMD="alpha", PATH=fbin + ":/usr/bin:/bin")
+        for args in (("install", "alpha"), ("prepare",), ("run", "alpha", "alpha"), ("remove", "alpha")):
+            r = self.addon(*args, **env)
+            self.assertEqual(r.returncode, 0, (args, r.stderr))
+        for who in ("installer", "prepare", "program", "agents"):
+            with self.subTest(who=who):
+                self.assertEqual(read(os.path.join(self.marks, "sb." + who)), want)
+
 
 if __name__ == "__main__":
     unittest.main()
