@@ -1,22 +1,11 @@
 # SwarmBox CI.
 #
-# This workflow only runs commands that already exist in the repository today: the python3 unit and function tests,
-# shellcheck over the new shell files, and (job "smoke") the image build and the full image smoke test
-# (tests/slow/smoke_image.py with SWARMBOX_SMOKE_FULL=1: it needs the nested Podman that the development box cannot give, so
-# this job is its only full run, never run before the owner's first push). The arm64 job, the dash and busybox step of the linux job, and the `swarmbox` script and installer tests under macOS's /bin/sh
-# (bash 3.2 in POSIX mode) in the macos job are included.
+# The jobs: linux (the fast tests, shellcheck, and the `swarmbox` script under dash and busybox), macos (the `swarmbox` script
+# and installer tests under macOS's /bin/sh, bash 3.2 in POSIX mode, plus probes of /bin/bash, podman and sort -V that print
+# only), smoke (the image build and the full image smoke test, tests/slow/smoke_image.py with SWARMBOX_SMOKE_FULL=1: it needs
+# the nested Podman that the development box cannot give), and on the weekly schedule or by hand browser (the slow tests with
+# Chromium) and real-addons (every addon installed for real). release.yml calls this file as its test gate.
 # It uses no secrets, publishes nothing and binds no ports on the runner outside 127.0.0.1.
-#
-# Open facts this file prepares (see "Not done, and open questions" in docs/design.md):
-#   - the macOS runner exists and what it provides. The "probe" step of the macos job prints
-#        /bin/bash --version and command -v podman. This stays [unverified] until the first real run of this job.
-#   - the smoke job's step "nested-cgroup" (cgroupfs and file logger inside the box) is its first real check.
-#   - the macos job also prints sort -V behavior as a probe only (no assertion).
-#   - the arm64 job builds the image natively on an arm64 runner (no emulation) and runs the full smoke test. It has
-#        never run: it is [unverified] until its first real run. The runner label ubuntu-24.04-arm is the one GitHub
-#        documents for its arm64 hosted runners; if the account cannot use it the job stays queued or fails, and the
-#        owner decides (record it in docs/history/decision-log.md). The jobs of this file were only validated by
-#        tests/fast/test_workflows.py (and actionlint when present) in the development box: none of them ever ran.
 name: ci
 
 on:

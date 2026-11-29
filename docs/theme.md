@@ -1,7 +1,6 @@
 # The purple glow
 
-One look for everything SwarmBox draws: near-black, violet and gray, with a glow that lights up in the middle. The letters of the banner run from dark gray
-through violet to white and back; the tab bar of the Web Studio and the cockpit, the progress line of a pull, the colors of `ls` and `grep`, and the terminal in the browser use the same few colors.
+One look for everything SwarmBox draws: near-black, violet and gray, with a glow that lights up in the middle. The welcome of `swarmbox setup` sweeps that glow across its lines; the tab bar of the Web Studio and the cockpit, the progress line of a pull, the colors of `ls` and `grep`, and the terminal in the browser use the same few colors.
 
 ## The palette
 
@@ -9,7 +8,7 @@ through violet to white and back; the tab bar of the Web Studio and the cockpit,
 |---|---|---|
 | Background | `#0c0b10` | the browser terminal, the schemes below |
 | Text | `#d4d4d8` | the browser terminal, the schemes below |
-| Violet | `#a78bfa` | the glow of the banner, `ls` folders (256-colour `141`) |
+| Violet | `#a78bfa` | the glow of the welcome, `ls` folders (256-colour `141`) |
 | Deep violet | `#6d28d9` | a selection, the active pane border |
 | Lavender | `#c4b5fd` | the cursor, `ls` links (`183`), what `grep` finds |
 | Grays | `#52525b` `#71717a` `#a1a1aa` | separators, dim text, words |
@@ -42,7 +41,7 @@ them as full cells (the Web Studio, Windows Terminal, Ghostty).
 
 | Part | File |
 |---|---|
-| The banner and its glint | `container/scripts/banner.sh` |
+| The welcome of `swarmbox setup` and its glow sweep | `welcome_ui_setup` in `container/host/swarmbox-host` |
 | The prompt | `container/config/starship.toml` |
 | The Web Studio and the cockpit (Purple Glow and the four other themes) | `container/web/herdr/public/app.js`, `container/web/herdr/hc-client.mjs` |
 | The line of a pull (`swarmbox update`) | `ui_c` in `container/host/swarmbox-host` |
