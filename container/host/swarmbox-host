@@ -2918,25 +2918,24 @@ ensure_short_name() {
     printf 'sx is a short name for swarmbox (%s). SWARMBOX_NO_SX=1 skips it.\n' "$sn_f"
 }
 
-# ---------------------------------------------------------------- setup welcome (BBS flow writing)
+# ---------------------------------------------------------------- setup welcome (glow sweep)
 
-# welcome_ui_setup: stdout palette and BBS phosphor flow-writing capability for `swarmbox setup`.
-# Colors use the Purple Glow palette; flow writing animates only on an interactive TTY when colors are on and not in CI/--plain.
+# welcome_ui_setup: stdout palette and the sweep of `swarmbox setup`'s welcome.
+# Colors use the Purple Glow palette; the sweep animates only on an interactive TTY when colors are on and not in CI/--plain.
 welcome_ui_setup() {
     W_COLOR=0
     W_FLOW=0
+    W_BLOCK=
     W_ESC=$(printf '\033')
-    W_TICK=${SWARMBOX_TEST_WELCOME_TICK:-0.012}
+    W_TICK=${SWARMBOX_TEST_WELCOME_TICK:-0.014}
     case $USER_LOCALE in
         *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*)
             W_MARK=$(printf '\342\227\206')
             W_DOT=$(printf '\302\267')
-            W_CUR=$(printf '\342\226\210')
             ;;
         *)
             W_MARK='*'
             W_DOT='-'
-            W_CUR='_'
             ;;
     esac
     [ -t 1 ] || return 0
@@ -2951,14 +2950,10 @@ welcome_ui_setup() {
     fi
 }
 
-# w_c ROLE: ANSI escape for a Purple Glow / BBS phosphor role; empty when W_COLOR=0.
-# Phosphor trail roles (hot/glare/warm/cool) pair bright foreground with a decaying purple background bloom (48;2;...)
-# to simulate CRT/BBS afterglow in truecolor terminals; settled roles reset bg to default (49).
+# w_c ROLE: ANSI escape for a Purple Glow role; empty when W_COLOR=0.
 w_c() {
     [ "$W_COLOR" = 1 ] || return 0
     wc_p=
-    wc_bg=
-    wc_bgn=
     case $1 in
         violet)   wc_r=167; wc_g=139; wc_b=250; wc_n=141 ;;
         violet_b) wc_r=167; wc_g=139; wc_b=250; wc_n=141; wc_p='1;' ;;
@@ -2967,78 +2962,101 @@ w_c() {
         green)    wc_r=74;  wc_g=222; wc_b=128; wc_n=78  ;;
         amber)    wc_r=251; wc_g=191; wc_b=36;  wc_n=220 ;;
         white)    wc_r=244; wc_g=244; wc_b=245; wc_n=255 ;;
-        muted)    wc_r=161; wc_g=161; wc_b=170; wc_n=248; wc_bg=';49'; wc_bgn=';49' ;;
+        muted)    wc_r=161; wc_g=161; wc_b=170; wc_n=248 ;;
         dim)      wc_r=113; wc_g=113; wc_b=122; wc_n=243 ;;
-        hot)      wc_r=255; wc_g=255; wc_b=255; wc_n=231; wc_p='1;'; wc_bg=';48;2;139;92;246'; wc_bgn=';48;5;99' ;;
-        glare)    wc_r=250; wc_g=245; wc_b=255; wc_n=225; wc_p='1;'; wc_bg=';48;2;91;33;182';  wc_bgn=';48;5;55' ;;
-        warm)     wc_r=233; wc_g=213; wc_b=255; wc_n=183;            wc_bg=';48;2;59;7;100';   wc_bgn=';48;5;53' ;;
-        cool)     wc_r=196; wc_g=181; wc_b=253; wc_n=141;            wc_bg=';48;2;36;10;66';   wc_bgn=';49' ;;
-        fade)     wc_r=139; wc_g=92;  wc_b=246; wc_n=98;             wc_bg=';49';              wc_bgn=';49' ;;
         *) return 0 ;;
     esac
     case ${COLORTERM:-} in
-        truecolor|24bit) printf '%s[%s38;2;%s;%s;%s%sm' "$W_ESC" "$wc_p" "$wc_r" "$wc_g" "$wc_b" "$wc_bg" ;;
-        *) printf '%s[%s38;5;%s%sm' "$W_ESC" "$wc_p" "$wc_n" "$wc_bgn" ;;
+        truecolor|24bit) printf '%s[%s38;2;%s;%s;%sm' "$W_ESC" "$wc_p" "$wc_r" "$wc_g" "$wc_b" ;;
+        *) printf '%s[%s38;5;%sm' "$W_ESC" "$wc_p" "$wc_n" ;;
     esac
 }
 
 w_rst() { [ "$W_COLOR" = 1 ] && printf '%s[0m' "$W_ESC"; return 0; }
 
-# w_line PLAIN FINAL: prints one welcome line. With W_FLOW=1 sweeps PLAIN left-to-right with a 5-stage BBS Purple Glow
-# phosphor trail (#fff -> #f3e8ff -> #d8b4fe -> #a78bfa -> #7c3aed) and glowing cursor, then cools down onto FINAL.
+# w_line [LINE]: one line of the welcome (none: an empty line). Printed at once, or kept for w_flow when W_FLOW=1.
 w_line() {
-    wl_plain=$1
-    wl_final=$2
-    if [ "$W_FLOW" != 1 ] || [ -z "$wl_plain" ]; then
-        printf '%s\n' "$wl_final"
+    if [ "$W_FLOW" = 1 ]; then
+        W_BLOCK="$W_BLOCK${1:-}
+"
+    else
+        printf '%s\n' "${1:-}"
+    fi
+}
+
+# w_flow: plays the lines w_line kept as a sweep, the way the Sysop chat lights its text (.bbs-glow): the block shows dimmed,
+# then a beam crosses it on a diagonal, and every character it reaches goes white -> #f3e8ff -> #c4b5fd and settles on its own
+# color, read from the line's escapes. One awk renders every frame and redraws only the lines that changed; a block taller than
+# the terminal is printed at once, since moving the cursor up past the top would not reach it.
+w_flow() {
+    [ -n "${W_BLOCK:-}" ] || return 0
+    wf_h=$(printf '%s' "$W_BLOCK" | wc -l)
+    # the size of the terminal on standard output (standard input is the installer's pipe; tput would read the $() pipe)
+    exec 3>&1
+    wf_rows=$(stty size <&3 2> /dev/null) || wf_rows=0
+    exec 3>&-
+    wf_rows=${wf_rows%% *}
+    case $wf_rows in ''|*[!0-9]*) wf_rows=0 ;; esac
+    if [ "$wf_h" -ge "$wf_rows" ]; then
+        printf '%s' "$W_BLOCK"
+        W_BLOCK=
         return 0
     fi
-    # skip leading indentation so the phosphor beam starts at the first visible character
-    wl_lead=${wl_plain%%[! ]*}
-    wl_rem=${wl_plain#"$wl_lead"}
-    wl_set=$wl_lead
-    wl_fade=
-    wl_cool=
-    wl_warm=
-    wl_glare=
-    wl_hot=
-    while [ -n "$wl_rem" ]; do
-        if [ "${#wl_rem}" -ge 3 ]; then
-            wl_next=${wl_rem#???}
-            wl_ch=${wl_rem%"$wl_next"}
-            wl_rem=$wl_next
-        else
-            wl_ch=$wl_rem
-            wl_rem=
-        fi
-        wl_set=$wl_set$wl_fade
-        wl_fade=$wl_cool
-        wl_cool=$wl_warm
-        wl_warm=$wl_glare
-        wl_glare=$wl_hot
-        wl_hot=$wl_ch
-        printf '\r%s%s%s%s%s%s%s%s%s%s%s%s%s%s[K' \
-            "$W_C_MUTED" "$wl_set" "$W_C_FADE" "$wl_fade" "$W_C_COOL" "$wl_cool" \
-            "$W_C_WARM" "$wl_warm" "$W_C_GLARE" "$wl_glare" "$W_C_HOT" "$wl_hot$W_CUR" \
-            "$W_RST" "$W_ESC"
-        [ "$W_TICK" = 0 ] || sleep "$W_TICK" 2> /dev/null || true
-    done
-    # let the purple phosphor tail cool down smoothly before settling onto FINAL
-    wl_drain=0
-    while [ "$wl_drain" -lt 3 ]; do
-        wl_set=$wl_set$wl_fade
-        wl_fade=$wl_cool
-        wl_cool=$wl_warm
-        wl_warm=$wl_glare
-        wl_glare=$wl_hot
-        wl_hot=
-        printf '\r%s%s%s%s%s%s%s%s%s%s%s%s[K' \
-            "$W_C_MUTED" "$wl_set" "$W_C_FADE" "$wl_fade" "$W_C_COOL" "$wl_cool" \
-            "$W_C_WARM" "$wl_warm" "$W_C_GLARE" "$wl_glare" "$W_RST" "$W_ESC"
-        [ "$W_TICK" = 0 ] || sleep "$W_TICK" 2> /dev/null || true
-        wl_drain=$(( wl_drain + 1 ))
-    done
-    printf '\r%s%s[K\n' "$wl_final" "$W_ESC"
+    wf_tc=0
+    case ${COLORTERM:-} in truecolor|24bit) wf_tc=1 ;; esac
+    printf '%s' "$W_BLOCK" | LC_ALL=C awk -v tick="$W_TICK" -v tc="$wf_tc" -v step=3 -v lag=2 -v L=12 '
+    function rgb(r, g, b) { return tc ? sprintf("\033[38;2;%d;%d;%dm", r, g, b) : sprintf("\033[38;5;%dm", 16 + 36 * int(r / 51 + .5) + 6 * int(g / 51 + .5) + int(b / 51 + .5)) }
+    function mix(a, b, t) { return a + (b - a) * t }
+    function glow(y, i, t,   r, g, b, u) {
+        if (t < .2) { u = t / .2; r = mix(255, 243, u); g = mix(255, 232, u); b = 255 }
+        else if (t < .5) { u = (t - .2) / .3; r = mix(243, 196, u); g = mix(232, 181, u); b = mix(255, 253, u) }
+        else { u = (t - .5) / .5; u = u * u * (3 - 2 * u); r = mix(196, fr[y, i], u); g = mix(181, fg[y, i], u); b = mix(253, fb[y, i], u) }
+        return (t < .12 ? "\033[1m" : "\033[22m") rgb(r, g, b)
+    }
+    BEGIN { split("141 167 139 250 183 196 181 253 78 74 222 128 220 251 191 36 255 244 244 245 248 161 161 170 243 113 113 122", P, " ")
+            for (k = 1; k < 28; k += 4) { pr[P[k]] = P[k + 1]; pg[P[k]] = P[k + 2]; pb[P[k]] = P[k + 3] } }
+    { raw[NR] = $0 }
+    END {
+        H = NR; maxb = 0
+        for (y = 1; y <= H; y++) {
+            s = raw[y]; len = length(s); cur = ""; n = 0
+            for (p = 1; p <= len; p++) {
+                ch = substr(s, p, 1)
+                if (ch == "\033" && substr(s, p + 1, 1) == "[") {
+                    q = p + 2; while (q <= len && substr(s, q, 1) != "m") q++
+                    code = substr(s, p + 2, q - p - 2); p = q
+                    cur = (code == "0") ? "" : cur "\033[" code "m"; continue
+                }
+                if (ch >= "\200" && ch < "\300" && n > 0) { c[y, n] = c[y, n] ch; continue }
+                n++; c[y, n] = ch; sg[y, n] = cur; fr[y, n] = 161; fg[y, n] = 161; fb[y, n] = 170
+                if (k = index(cur, "38;2;")) { split(substr(cur, k + 5), v, /[;m]/); fr[y, n] = v[1]; fg[y, n] = v[2]; fb[y, n] = v[3] }
+                else if (k = index(cur, "38;5;")) { split(substr(cur, k + 5), v, /[;m]/); if (v[1] in pr) { fr[y, n] = pr[v[1]]; fg[y, n] = pg[v[1]]; fb[y, n] = pb[v[1]] } }
+            }
+            N[y] = n; st = 1; while (st <= n && c[y, st] == " ") st++
+            for (i = st; i <= n; i++) { B[y, i] = (y - 1) * lag + (i - st) / step; if (B[y, i] > maxb) maxb = B[y, i] }
+            S[y] = st
+        }
+        for (y = 1; y <= H; y++) printf "\n"
+        for (f = 0; f <= maxb + L; f++) {
+            for (y = 1; y <= H; y++) {
+                out = ""; last = "x"
+                for (i = 1; i <= N[y]; i++) {
+                    if (i < S[y]) { out = out c[y, i]; continue }
+                    a = f - B[y, i]
+                    if (a < 0) out = out "\033[0m" rgb(70, 62, 92) c[y, i]
+                    else if (a < L) out = out "\033[0m" glow(y, i, a / (L - 1)) c[y, i]
+                    else { if (sg[y, i] != last) { out = out "\033[0m" sg[y, i]; last = sg[y, i] } out = out c[y, i]; continue }
+                    last = "x"
+                }
+                if (out != prev[y]) { prev[y] = out; up = H - y + 1; printf "\033[%dA\r%s\033[0m\033[K\033[%dB", up, out, up }
+            }
+            fflush()
+            if (tick + 0 > 0) system("sleep " tick)
+        }
+        for (y = 1; y <= H; y++) { up = H - y + 1; printf "\033[%dA\r%s\033[0m\033[K\033[%dB", up, raw[y], up }
+        printf "\r"
+    }'
+    W_BLOCK=
 }
 
 # welcome_show VERSION BIN WEB_URL PUB_URL NEED_PATH [STARTED]: prints the post-setup welcome screen.
@@ -3059,11 +3077,6 @@ welcome_show() {
     W_C_WHITE=$(w_c white)
     W_C_MUTED=$(w_c muted)
     W_C_DIM=$(w_c dim)
-    W_C_HOT=$(w_c hot)
-    W_C_GLARE=$(w_c glare)
-    W_C_WARM=$(w_c warm)
-    W_C_COOL=$(w_c cool)
-    W_C_FADE=$(w_c fade)
     W_RST=$(w_rst)
 
     ws_loc=$ws_bin/swarmbox
@@ -3080,81 +3093,60 @@ welcome_show() {
         trap 'printf "%s[?25h%s[0m" "$W_ESC" "$W_ESC"; up_update_cleanup' EXIT
     fi
 
-    printf '\n'
-    w_line "  * SWARMBOX v$ws_ver  -  $ws_state" \
-           "  ${W_C_VIOLET_B}${W_MARK} SWARMBOX${W_RST} ${W_C_LAV}v${ws_ver}${W_RST}  ${W_C_DIM}${W_DOT}${W_RST}  ${W_C_GREEN}${ws_state}${W_RST}"
-    printf '\n'
+    w_line
+    w_line "  ${W_C_VIOLET_B}${W_MARK} SWARMBOX${W_RST} ${W_C_LAV}v${ws_ver}${W_RST}  ${W_C_DIM}${W_DOT}${W_RST}  ${W_C_GREEN}${ws_state}${W_RST}"
+    w_line
 
     if [ -n "$ws_web" ]; then
-        w_line "    Web Studio    $ws_web" \
-               "    ${W_C_DIM}Web Studio${W_RST}    ${W_C_URL}${ws_web}${W_RST}"
+        w_line "    ${W_C_DIM}Web Studio${W_RST}    ${W_C_URL}${ws_web}${W_RST}"
     fi
     if [ -n "$ws_pub" ]; then
-        w_line "    Remote URL    $ws_pub" \
-               "    ${W_C_DIM}Remote URL${W_RST}    ${W_C_URL}${ws_pub}${W_RST}"
+        w_line "    ${W_C_DIM}Remote URL${W_RST}    ${W_C_URL}${ws_pub}${W_RST}"
     fi
     if [ "${SX_READY:-0}" = 1 ]; then
-        w_line "    Command       swarmbox  (shortcut: sx)" \
-               "    ${W_C_DIM}Command${W_RST}       ${W_C_WHITE}swarmbox${W_RST}  ${W_C_DIM}(shortcut: ${W_C_LAV}sx${W_C_DIM})${W_RST}"
+        w_line "    ${W_C_DIM}Command${W_RST}       ${W_C_WHITE}swarmbox${W_RST}  ${W_C_DIM}(shortcut: ${W_C_LAV}sx${W_C_DIM})${W_RST}"
     else
-        w_line "    Command       swarmbox" \
-               "    ${W_C_DIM}Command${W_RST}       ${W_C_WHITE}swarmbox${W_RST}"
+        w_line "    ${W_C_DIM}Command${W_RST}       ${W_C_WHITE}swarmbox${W_RST}"
     fi
-    w_line "    Location      $ws_loc" \
-           "    ${W_C_DIM}Location${W_RST}      ${W_C_MUTED}${ws_loc}${W_RST}"
+    w_line "    ${W_C_DIM}Location${W_RST}      ${W_C_MUTED}${ws_loc}${W_RST}"
 
     if [ "$ws_path" = 1 ]; then
-        printf '\n'
-        w_line "  ! PATH setup needed" \
-               "  ${W_C_AMBER}! PATH setup needed${W_RST}"
-        w_line "    $ws_bin is not in your PATH yet:" \
-               "    ${W_C_MUTED}${ws_bin}${W_RST} ${W_C_DIM}is not in your PATH yet:${W_RST}"
-        w_line "      bash / zsh   export PATH=\"$ws_bin:\$PATH\"" \
-               "      ${W_C_DIM}bash / zsh${W_RST}   ${W_C_WHITE}export PATH=\"${ws_bin}:\$PATH\"${W_RST}"
-        w_line "      fish         fish_add_path $ws_bin" \
-               "      ${W_C_DIM}fish${W_RST}         ${W_C_WHITE}fish_add_path ${ws_bin}${W_RST}"
+        w_line
+        w_line "  ${W_C_AMBER}! PATH setup needed${W_RST}"
+        w_line "    ${W_C_MUTED}${ws_bin}${W_RST} ${W_C_DIM}is not in your PATH yet:${W_RST}"
+        w_line "      ${W_C_DIM}bash / zsh${W_RST}   ${W_C_WHITE}export PATH=\"${ws_bin}:\$PATH\"${W_RST}"
+        w_line "      ${W_C_DIM}fish${W_RST}         ${W_C_WHITE}fish_add_path ${ws_bin}${W_RST}"
     fi
 
-    printf '\n'
-    w_line "  Next steps" \
-           "  ${W_C_VIOLET}Next steps${W_RST}"
+    w_line
+    w_line "  ${W_C_VIOLET}Next steps${W_RST}"
     if [ "$ws_started" = 1 ]; then
         ws_cmd=swarmbox
         [ "${SX_READY:-0}" = 1 ] && ws_cmd="sx"
         if [ -n "$ws_web" ]; then
-            w_line "    1. Open Web Studio      $ws_web" \
-                   "    ${W_C_DIM}1. Open Web Studio${W_RST}      ${W_C_URL}${ws_web}${W_RST}"
-            w_line "    2. Attach in terminal   $ws_cmd" \
-                   "    ${W_C_DIM}2. Attach in terminal${W_RST}   ${W_C_WHITE}${ws_cmd}${W_RST}"
+            w_line "    ${W_C_DIM}1. Open Web Studio${W_RST}      ${W_C_URL}${ws_web}${W_RST}"
+            w_line "    ${W_C_DIM}2. Attach in terminal${W_RST}   ${W_C_WHITE}${ws_cmd}${W_RST}"
         else
-            w_line "    1. Attach in terminal   $ws_cmd" \
-                   "    ${W_C_DIM}1. Attach in terminal${W_RST}   ${W_C_WHITE}${ws_cmd}${W_RST}"
+            w_line "    ${W_C_DIM}1. Attach in terminal${W_RST}   ${W_C_WHITE}${ws_cmd}${W_RST}"
         fi
     else
-        w_line "    1. Start the box        swarmbox            (first run creates the box)" \
-               "    ${W_C_DIM}1. Start the box${W_RST}        ${W_C_WHITE}swarmbox${W_RST}            ${W_C_DIM}(first run creates the box)${W_RST}"
+        w_line "    ${W_C_DIM}1. Start the box${W_RST}        ${W_C_WHITE}swarmbox${W_RST}            ${W_C_DIM}(first run creates the box)${W_RST}"
         if [ -n "$ws_web" ]; then
-            w_line "    2. Open Web Studio      $ws_web" \
-                   "    ${W_C_DIM}2. Open Web Studio${W_RST}      ${W_C_URL}${ws_web}${W_RST}"
+            w_line "    ${W_C_DIM}2. Open Web Studio${W_RST}      ${W_C_URL}${ws_web}${W_RST}"
         fi
     fi
 
-    printf '\n'
-    w_line "  Useful commands" \
-           "  ${W_C_VIOLET}Useful commands${W_RST}"
-    w_line "    swarmbox up             start in the background" \
-           "    ${W_C_LAV}swarmbox up${W_RST}             ${W_C_DIM}start in the background${W_RST}"
-    w_line "    swarmbox url            show the Web Studio URL" \
-           "    ${W_C_LAV}swarmbox url${W_RST}            ${W_C_DIM}show the Web Studio URL${W_RST}"
-    w_line "    swarmbox stop           stop the box" \
-           "    ${W_C_LAV}swarmbox stop${W_RST}           ${W_C_DIM}stop the box${W_RST}"
-    w_line "    swarmbox remote setup   enable remote access (Cloudflare)" \
-           "    ${W_C_LAV}swarmbox remote setup${W_RST}   ${W_C_DIM}enable remote access (Cloudflare)${W_RST}"
-    w_line "    swarmbox --help         list all commands" \
-           "    ${W_C_LAV}swarmbox --help${W_RST}         ${W_C_DIM}list all commands${W_RST}"
-    printf '\n'
+    w_line
+    w_line "  ${W_C_VIOLET}Useful commands${W_RST}"
+    w_line "    ${W_C_LAV}swarmbox up${W_RST}             ${W_C_DIM}start in the background${W_RST}"
+    w_line "    ${W_C_LAV}swarmbox url${W_RST}            ${W_C_DIM}show the Web Studio URL${W_RST}"
+    w_line "    ${W_C_LAV}swarmbox stop${W_RST}           ${W_C_DIM}stop the box${W_RST}"
+    w_line "    ${W_C_LAV}swarmbox remote setup${W_RST}   ${W_C_DIM}enable remote access (Cloudflare)${W_RST}"
+    w_line "    ${W_C_LAV}swarmbox --help${W_RST}         ${W_C_DIM}list all commands${W_RST}"
+    w_line
 
     if [ "$W_FLOW" = 1 ]; then
+        w_flow
         printf '%s[?25h%s[0m' "$W_ESC" "$W_ESC"
         trap 'up_update_cleanup' EXIT
     fi
