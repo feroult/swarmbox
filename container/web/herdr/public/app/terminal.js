@@ -375,10 +375,6 @@ export const fontsReadyPromise = (typeof document !== 'undefined' && document.fo
     })
   : Promise.resolve().then(() => { fontsSettled = true; });
 
-export function ensureFontLoaded() {
-  return fontsReadyPromise;
-}
-
 if (typeof document !== 'undefined' && document.fonts && typeof document.fonts.addEventListener === 'function') {
   document.fonts.addEventListener('loadingdone', () => {
     flushAllTextureAtlases();
@@ -661,15 +657,6 @@ export function disposeSession(address) {
   }
   try { sess.term.dispose(); } catch (_) {}
   if (sess.paneEl && sess.paneEl.parentNode) sess.paneEl.parentNode.removeChild(sess.paneEl);
-}
-
-export const closeTabSession = disposeSession;
-
-export function syncTabSessions(liveAddrs) {
-  const keep = liveAddrs instanceof Set ? liveAddrs : new Set(liveAddrs || []);
-  for (const addr of Array.from(state.tabSessions.keys())) {
-    if (!keep.has(addr)) disposeSession(addr);
-  }
 }
 
 export function evictOldestSessionIfNeeded() {
@@ -1515,8 +1502,6 @@ export function connectPty(address, opts = {}) {
 
   if (typeof actions.renderTabs === 'function') actions.renderTabs(true);
 }
-
-export const selectTab = connectPty;
 
 let terminalListenersBound = false;
 

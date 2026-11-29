@@ -107,7 +107,7 @@
     return s.slice(0, idx);
   }
 
-  const api = { extractPathMatches, dirnameOfAbsolute, KNOWN_EXT_RE };
+  const api = { extractPathMatches, dirnameOfAbsolute };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PathLinks = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

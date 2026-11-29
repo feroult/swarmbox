@@ -19,8 +19,6 @@ import { handleTabAndPinRoutes } from './routes-tabs.mjs';
 import { handleWorktreeRoutes } from './routes-worktrees.mjs';
 
 export {
-  SECURITY_HEADERS,
-  MIME,
   checkSameOrigin,
   isLoopbackAddress,
   validateOpenUrl,
