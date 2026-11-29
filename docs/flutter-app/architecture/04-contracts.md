@@ -1,0 +1,185 @@
+# 4. Contracts: the Mobile API `/m/v1`
+
+The app speaks to one prefix, `/m/v1`, served by the box's web gateway. It is a **façade**: each endpoint maps onto what
+the gateway, `swarmbox-tabs`, `swarmbox-sysop` and the worktree code already do; the façade fixes names, shapes, errors
+and versioning so the Studio can keep changing its own internal JSON.
+
+## 4.1 Conventions
+
+| Topic | Rule |
+|---|---|
+| Base | `https://<host>/m/v1` (through Cloudflare Access or a private network); the app stores the base URL per box |
+| Auth | `Authorization: Bearer <access token>` on every call and on the WebSocket upgrade (or `Sec-WebSocket-Protocol: swarmbox.v1, bearer.<token>` where a header cannot be set); see [06](06-auth-and-security.md) |
+| Transport gate | Cloudflare Access service token headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`) when the box is behind Access |
+| Content | JSON, UTF-8; times RFC 3339 UTC; every response carries `server_time` and `seq` (the journal head when answered) |
+| Mutations | `POST`/`PATCH`/`DELETE` with `Idempotency-Key: <client_id>` (UUIDv7); a replay with the same key returns the first result |
+| Signed requests | risky commands carry `X-SB-Signature` over method, path, body hash, key and time (see [06](06-auth-and-security.md)) |
+| Versioning | the path carries the major (`v1`); additions are minor and never break; `GET /m/v1/meta` lists `capabilities` |
+| Unknown fields | the app ignores them; the box ignores unknown request fields only where it says so |
+
+### Errors
+
+```json
+{ "error": { "code": "approval_expired", "message": "the approval ended at 14:02:10", "retryable": false,
+             "details": { "approval_id": "ap_9", "state": "expired" } },
+  "server_time": "2026-11-28T14:02:11Z", "seq": "e7:10452" }
+```
+
+| HTTP | Codes (examples) | App behaviour |
+|---|---|---|
+| 400 | `bad_request`, `bad_body` | do not retry; show |
+| 401 | `token_expired`, `bad_token` | refresh token, retry once |
+| 403 | `device_revoked`, `step_up_required`, `scope_denied`, `bad_signature` | revoked → Reauth state; step-up → ask biometric and sign |
+| 404 | `no_such_agent`, `no_such_goal` | drop the local record after the next sync |
+| 409 | `dialog_open`, `busy_tab`, `approval_expired`, `already_decided`, `idempotency_conflict` | show the reason; never auto-retry |
+| 422 | `slash_refused`, `blocked_action`, `too_large` | show |
+| 423 | `sysop_busy_queue_full` | keep in outbox, retry later |
+| 429 | `rate_limited` (`Retry-After`) | back off |
+| 503 | `sysop_down`, `bus_down`, `no_session` (herdr-core), `voice_unavailable` | degrade (direct controls still work), retry with backoff |
+
+The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `docs/sysop.md`) pass through unchanged as
+`code`, so the app and the docs share one vocabulary.
+
+## 4.2 REST resources
+
+| Method & path | Maps to (today) | Notes |
+|---|---|---|
+| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees]`, `min_app_version`, sysop `autonomy` (read-only) |
+| `POST /pair` | new | pairing code + device public key → device record ([06](06-auth-and-security.md)) |
+| `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
+| `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
+| `GET /events?since=e7:10400&limit=500` | new (journal) | a page of events; same envelope as the stream; `410 gone` with `reset: true` when `since` is older than retention or of another epoch |
+| `GET /agents` / `GET /agents/{id}` | snapshot terminals | `GET /agents/{id}` adds `recent_steps`, `worktree`, `pending` |
+| `GET /agents/{id}/screen?lines=80` | `swarmbox-tabs screen` | redacted text with `[sel]`, `[bg]`, `[err]` marks; `alt_screen: bool` |
+| `POST /agents` | `POST /api/tabs` | open an agent or shell: `{kind, folder, worktree?, name?}` |
+| `POST /agents/{id}/send` | `swarmbox-tabs send` | `{mode: run|input, text, queue?}`: the **safe** direct path (lock, dialog and busy checks, slash refused); signed when `mode=input` while `blocked` |
+| `POST /agents/{id}/focus` | `swarmbox-tabs focus` | makes it the active tab (what "the active tab" means for the Sysop) |
+| `DELETE /agents/{id}` | `swarmbox-tabs close` | signed + step-up |
+| `POST /agents/{id}/explain` | new goal, source `app.explain` | the Sysop reads the tab and answers in the conversation |
+| `GET /sysop` | `readSysopSnapshot` | state, live goal, queue, autonomy, health (`ok`, `crashloop`, `no_brain`, `not_logged_in`) |
+| `GET /sysop/conversation?before=&limit=` | goal folders + `history.py` | paged goals with steps and summaries |
+| `POST /sysop/goals` | `POST /api/sysop/goal` → bus `goal` | `{text, source: app|app.voice, agent_hint?}`; while a goal runs the text **steers** it (as the Studio does) unless `queue: true` |
+| `DELETE /sysop/goals/{id}` | `POST /api/sysop/stop {goal_id}` | cancel a queued goal |
+| `POST /sysop/stop` | `POST /api/sysop/stop` | interrupt the running turn |
+| `POST /sysop/new` | `POST /api/sysop/new` | new conversation |
+| `POST /approvals/{id}` | `POST /api/sysop/approve` / `veto` | `{decision: allow|cancel}`; **signed**; `allow` of a `high` risk needs step-up; `409 approval_expired` past the deadline |
+| `POST /questions/{id}` | `POST /api/sysop/answer` | `{answer}` or `{option}` |
+| `GET /automations`, `PATCH /automations/{id}` | `automations.json`, `POST /api/sysop/automation` | `{state: paused|active}`; `DELETE` cancels |
+| `GET /notes`, `DELETE /notes/{name}` | `POST /api/sysop/note` | |
+| `GET /worktrees/{id}` / `.../diff` | `/api/worktrees/status`, `/diff` | read-only in v1; merge/remove go through the Sysop or are signed |
+| `POST /voice/audio` | `/voice/audio` of the voice front | WAV 16 kHz mono; `{ok, state, text?}` |
+| `GET /devices`, `DELETE /devices/{id}` | new | list and revoke paired devices (revoking another device needs step-up) |
+| `PUT /devices/self/push` | new | `{transport, token, public_key_for_payloads, categories, quiet_hours}` |
+| `GET /files/read?path=` | `/api/files/read` | read-only preview with the box's refusals (logins, keys); scope `files.read` |
+
+## 4.3 The event stream
+
+`GET /m/v1/events/ws?since=<seq>` upgrades to a WebSocket (`/m/v1/events/sse?since=` gives the same frames as
+Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first frames are either the missed events or a
+`reset` telling the app to load `/snapshot`.
+
+### Envelope
+
+```json
+{ "v": 1,
+  "seq": "e7:10453",
+  "ts": "2026-11-28T14:02:11.412Z",
+  "type": "approval.pending",
+  "subject": { "goal_id": "g42", "agent_id": "t3" },
+  "data": { "approval_id": "ap_9", "mode": "approval", "risk": "high", "reasons": ["rm in a shell"],
+            "text": "rm -rf build/", "deadline": "2026-11-28T14:03:11Z" },
+  "origin": { "source": "sysop", "device_id": null, "client_id": null } }
+```
+
+- `seq` = `<epoch>:<n>`; `n` grows by one per event, with no gaps inside an epoch. A gap seen by the app means a lost frame:
+  it asks `GET /events?since=` for the hole.
+- `epoch` changes when the journal is reset (box recreated, journal deleted); a new epoch means "reset from snapshot".
+- `origin.client_id` lets the app match its own optimistic records.
+
+### Control frames (not journaled, no `seq`)
+
+| Frame | Direction | Purpose |
+|---|---|---|
+| `{"type":"hello","head_seq":..,"epoch":..,"server_time":..,"heartbeat_s":25}` | box → app | first frame |
+| `{"type":"reset","reason":"too_old|new_epoch"}` | box → app | load `/snapshot`, then resume from its `head_seq` |
+| `{"type":"ping"}` / `{"type":"pong"}` | both | every 25 s (Cloudflare closes idle WebSockets after about 100 s) |
+| `{"type":"presence","state":"foreground|background"}` | app → box | the push dispatcher skips devices that are looking ([09](09-push-and-wake.md)) |
+| `{"type":"ack","seq":".."}` | app → box | optional: lets the box know what a device has seen (for "unread" across devices and push collapse) |
+
+### Event types (v1)
+
+| Type | `data` | Produced from |
+|---|---|---|
+| `agent.added`, `agent.removed` | Agent DTO / `{agent_id}` | herdr-core terminal list diff |
+| `agent.updated` | changed fields of Agent | label, cwd, branch, active tab changes |
+| `agent.status` | `{state, progress, message, since}` | OSC 7501 status change (the same moments as `tab.events`) |
+| `sysop.state` | `{state, health, queue_len, autonomy}` | sysop snapshot change |
+| `goal.created` | Goal DTO (with `client_id`) | goal accepted on the bus |
+| `goal.started`, `goal.ended` | `{goal_id, state, summary?}` | sysop goal state |
+| `goal.step` | Step DTO | `call` / `call.end` |
+| `goal.say` | `{goal_id, text}` | `say` |
+| `goal.steer` | `{goal_id, text}` | `steer` |
+| `goal.delta` | `{goal_id, block_id, text}` | streamed text of the brain (only while a client is live; **not journaled**, see below) |
+| `approval.pending`, `approval.resolved` | Approval DTO / `{approval_id, state, decided_by}` | `approval` events |
+| `question.pending`, `question.resolved` | Question DTO / `{question_id, state, answer}` | `question` events |
+| `notification` | Notification DTO | `notify`, plus system notifications |
+| `automation.changed`, `automation.fired`, `automation.ended` | Automation DTO / run | automations file and runs |
+| `note.changed`, `note.deleted` | `{name}` | notes folder |
+| `worktree.updated` | Worktree DTO | worktree hub |
+| `box.health` | `{bus, sysop, herdr, voice, disk_low}` | `health` file and supervisors |
+| `device.revoked` | `{device_id}` | the device registry |
+
+`goal.delta` (token streaming) is live-only: it is fanned out to connected clients and dropped from the journal, so the
+journal stays small; the final text arrives in `goal.say` / `goal.ended`.
+
+## 4.4 Typical exchanges
+
+### Connect and resume
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant App
+  participant GW as Gateway /m/v1
+  participant J as Journal
+  App->>GW: POST /auth/token (signed challenge)
+  GW-->>App: access token (15 min)
+  App->>GW: WS /events/ws?since=e7:10400
+  GW->>J: read from 10401
+  alt within retention, same epoch
+    GW-->>App: hello, then events 10401..10452
+    GW-->>App: live events 10453...
+  else too old or new epoch
+    GW-->>App: hello, reset(too_old)
+    App->>GW: GET /snapshot
+    GW-->>App: snapshot (head_seq e8:12)
+    App->>GW: WS /events/ws?since=e8:12
+  end
+```
+
+### Approve from the console
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant App
+  participant GW as Gateway
+  participant SYS as Sysop (MCP server of the goal)
+  SYS-->>GW: approval event (risk high, deadline +60 s)
+  GW-->>App: approval.pending (seq 10460)
+  App->>App: biometric (step-up), sign request
+  App->>GW: POST /approvals/ap_9 {allow}  Idempotency-Key, X-SB-Signature
+  GW->>GW: verify token, signature, scope, deadline
+  GW->>SYS: write the approval (decided_by = device d_2)
+  SYS-->>GW: approval resolved, call.end
+  GW-->>App: approval.resolved, goal.step
+```
+
+## 4.5 Compatibility rules
+
+- The box serves `v1` as long as any paired device reports an app that needs it (`min_app_version` in `/meta` lets the box
+  ask for an update rather than break).
+- New event types may appear at any time; the app stores them in `event_log` and ignores them in the UI.
+- A field is never repurposed; a removed field is first deprecated in `/meta` (`deprecations`).
+- The Studio may move to `/m/v1` too over time; until then the two surfaces coexist and are tested against the same
+  sysop and herdr fixtures.
