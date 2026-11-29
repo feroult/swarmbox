@@ -527,7 +527,7 @@ export function redrawLiveTurn(gid) {
   const old = Array.from(dom.sysopFeedEl.querySelectorAll('.turn.running')).find((el) => el.dataset.gid === gid);
   const turn = lastTurns.get(gid);
   if (!old || !turn) return;
-  const nearBottom = dom.sysopFeedEl.scrollHeight - dom.sysopFeedEl.scrollTop - dom.sysopFeedEl.clientHeight < 48;
+  const atEnd = feedAtEnd();
   const fresh = renderTurn(turn);
   const hadCard = dom.approvalCardEl && old.contains(dom.approvalCardEl);
   old.replaceWith(fresh);
@@ -535,7 +535,7 @@ export function redrawLiveTurn(gid) {
     const host = fresh.querySelector('.turn-sysop');
     if (host) host.appendChild(dom.approvalCardEl);
   }
-  if (nearBottom) dom.sysopFeedEl.scrollTop = dom.sysopFeedEl.scrollHeight;
+  if (atEnd) pinFeed();
   const g = liveGoals.get(gid);
   if (g && dom.sysopLiveStripTextEl && state.sysopRunning) {
     const elapsed = turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0;
@@ -839,7 +839,8 @@ export function renderSysopFeed(sysop) {
     state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), tickBucket]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;
-    const nearBottom = dom.sysopFeedEl.scrollHeight - dom.sysopFeedEl.scrollTop - dom.sysopFeedEl.clientHeight < 48;
+    const atEnd = feedAtEnd() || !dom.sysopFeedEl.dataset.seen;
+    const prevTop = dom.sysopFeedEl.scrollTop;
     dom.sysopFeedEl.innerHTML = '';
     if (!sysop.up || !hasTurns) {
       dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop));
@@ -854,8 +855,13 @@ export function renderSysopFeed(sysop) {
         dom.sysopFeedEl.appendChild(div);
       }
     }
-    if (nearBottom || !dom.sysopFeedEl.dataset.seen) dom.sysopFeedEl.scrollTop = dom.sysopFeedEl.scrollHeight;
+    syncVoiceItem();
+    // emptying the feed can clamp its scroll to the top: back where it was, or at the end when you were there
+    if (atEnd) pinFeed();
+    else dom.sysopFeedEl.scrollTop = prevTop;
     dom.sysopFeedEl.dataset.seen = '1';
+  } else {
+    syncVoiceItem();
   }
   // the confirmation lives in the conversation, right under the turn that waits for it
   const host = dom.sysopFeedEl.querySelector('.turn.running .turn-sysop') || dom.sysopFeedEl;
@@ -1000,17 +1006,92 @@ export function renderSysop(sysop) {
   renderEvents(sysop);
 }
 
-let noteTimer = null;
+// ---- The end of the feed: while you are there it follows what comes, even when the panel around it changes height
+// (a card, the queue strip, the keyboard); scrolled up, it stays where you are.
+let feedStuck = true;
+function feedAtEnd() {
+  const f = dom.sysopFeedEl;
+  return feedStuck || f.scrollHeight - f.scrollTop - f.clientHeight < 48;
+}
+function pinFeed() {
+  dom.sysopFeedEl.scrollTop = dom.sysopFeedEl.scrollHeight;
+  feedStuck = true;
+}
+
+// ---- Your voice in the conversation before it is a turn: a bubble of yours while it is transcribed, gone when the turn
+// it became shows up; a note in its place when nothing came of it (nothing heard, an error).
+let voiceItem = null;      // { phase: 'transcribing' | 'sent' | 'note', text, tone, known: ids of the turns before it }
+let voiceItemTimer = null;
+let voiceItemEl = null;
+
+function setVoiceItem(item, ms = 0) {
+  clearTimeout(voiceItemTimer);
+  voiceItem = item;
+  if (item && ms) voiceItemTimer = setTimeout(() => setVoiceItem(null), ms);
+  syncVoiceItem();
+}
+
+function drawVoiceItem(item) {
+  const el = document.createElement('div');
+  el.className = 'turn turn-voice-pending';
+  el.dataset.phase = item.phase;
+  el.setAttribute('role', 'status');
+  const ask = document.createElement('div');
+  ask.className = 'turn-ask';
+  const bubble = document.createElement('div');
+  bubble.className = 'turn-ask-bubble voice-pending-bubble';
+  if (item.tone) bubble.dataset.tone = item.tone;
+  bubble.insertAdjacentHTML('beforeend', MIC_SVG);
+  const txt = document.createElement('span');
+  txt.className = 'voice-pending-text';
+  txt.textContent = item.text;
+  bubble.appendChild(txt);
+  ask.appendChild(bubble);
+  el.appendChild(ask);
+  return el;
+}
+
+// keep the bubble the last thing of the feed (a rebuild of the feed drops it); off once the turn it became is in the feed
+function syncVoiceItem() {
+  const f = dom.sysopFeedEl;
+  if (!f) return;
+  if (voiceItem && voiceItem.phase === 'sent' && Array.from(lastTurns.keys()).some((id) => !voiceItem.known.has(id))) {
+    clearTimeout(voiceItemTimer);
+    voiceItem = null;
+  }
+  const key = voiceItem ? JSON.stringify([voiceItem.phase === 'note', voiceItem.text, voiceItem.tone]) : '';
+  const shown = voiceItemEl && voiceItemEl.parentNode === f;
+  if (shown && voiceItemEl.dataset.key === key) return;
+  const atEnd = feedAtEnd();
+  if (shown) voiceItemEl.remove();
+  voiceItemEl = null;
+  if (voiceItem) {
+    voiceItemEl = drawVoiceItem(voiceItem);
+    voiceItemEl.dataset.key = key;
+    const card = dom.approvalCardEl && dom.approvalCardEl.parentNode === f ? dom.approvalCardEl : null;
+    f.insertBefore(voiceItemEl, card);
+  }
+  if (atEnd) pinFeed();
+}
+
+// the recording went to be transcribed
+export function showVoiceTranscribing() {
+  setVoiceItem({ phase: 'transcribing', text: 'Transcribing', tone: '', known: new Set(lastTurns.keys()) }, 120000);
+}
+
+// the transcript went to the Sysop: the bubble says so (no more dots) until its turn is in the feed (a queued goal is in the queue strip instead)
+export function voiceGoalSent() {
+  if (!voiceItem || voiceItem.phase !== 'transcribing') return;
+  setVoiceItem({ ...voiceItem, phase: 'sent', text: 'Sent' }, 5000);
+}
+
+// a note about the voice or a goal in the conversation, in place of the bubble (no message: no note)
 export function showVoiceNote(msg, tone = '', ms = 4000) {
-  clearTimeout(noteTimer);
   if (!msg) {
-    dom.voiceNoteEl.classList.add('hidden');
+    if (voiceItem && voiceItem.phase === 'note') setVoiceItem(null);
     return;
   }
-  dom.voiceNoteEl.textContent = msg;
-  dom.voiceNoteEl.dataset.tone = tone;
-  dom.voiceNoteEl.classList.remove('hidden');
-  if (ms) noteTimer = setTimeout(() => dom.voiceNoteEl.classList.add('hidden'), ms);
+  setVoiceItem({ phase: 'note', text: msg, tone, known: new Set() }, ms);
 }
 
 export function clearOpenTurnActions() {
@@ -1021,6 +1102,15 @@ let sysopChatInitialized = false;
 export function initSysopChat() {
   if (sysopChatInitialized || typeof document === 'undefined') return;
   sysopChatInitialized = true;
+  if (dom.sysopFeedEl) {
+    dom.sysopFeedEl.addEventListener('scroll', () => {
+      const f = dom.sysopFeedEl;
+      if (f.clientHeight) feedStuck = f.scrollHeight - f.scrollTop - f.clientHeight < 48;
+    }, { passive: true });
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => { if (feedStuck && dom.sysopFeedEl.clientHeight) pinFeed(); }).observe(dom.sysopFeedEl);
+    }
+  }
   if (dom.questionFreeEl) {
     dom.questionFreeEl.addEventListener('submit', (e) => {
       e.preventDefault();

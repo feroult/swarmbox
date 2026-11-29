@@ -2502,20 +2502,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .btn-cancel { background: rgba(255, 255, 255, 0.05); border: 0; color: var(--text-muted); }
 .btn-cancel:hover { background: rgba(255, 255, 255, 0.09); color: var(--text); }
 
-.voice-note {
-  margin: 10px 12px 0;
-  padding: 7px 10px;
-  border-radius: 9px;
-  font-family: var(--mono);
-  font-size: 11px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-}
-.voice-note[data-tone="ok"] { border-color: rgba(74, 222, 128, 0.4); color: var(--green); }
-.voice-note[data-tone="warn"] { border-color: rgba(251, 191, 36, 0.4); color: var(--amber); }
-.voice-note[data-tone="error"] { border-color: rgba(255, 107, 120, 0.4); color: var(--red); }
-
 /* Activity Feed & Serene Empty State */
 .sysop-feed {
   flex: 1;
@@ -2601,8 +2587,17 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-foot[data-state="stopped"] .turn-foot-mark { border-radius: 2px; background: var(--text-dim); opacity: 0.75; }
 .turn-sysop:has(.approval-card:not(.hidden)) .turn-foot { display: none; }
 @keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+/* your voice while it is transcribed (or a note in its place): a bubble of yours at the end of the conversation */
+.voice-pending-bubble { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); font-family: var(--mono); font-size: 12px; }
+.voice-pending-bubble svg { flex-shrink: 0; opacity: 0.8; }
+.voice-pending-bubble[data-tone="warn"] { color: var(--amber); }
+.voice-pending-bubble[data-tone="error"] { color: var(--red); }
+.turn-voice-pending[data-phase="transcribing"] .voice-pending-text::after { content: '…'; display: inline-block; width: 1.2em; animation: sb-voice-dots 1.2s steps(4, end) infinite; overflow: hidden; vertical-align: bottom; white-space: nowrap; }
+.turn-voice-pending[data-phase="transcribing"] .voice-pending-bubble svg { color: var(--peach); animation: sb-pulse 1.1s ease-in-out infinite; }
+@keyframes sb-voice-dots { from { width: 0; } to { width: 1.2em; } }
 @media (prefers-reduced-motion: reduce) {
   .turn-foot[data-state="running"] .turn-foot-text { animation: none; background: none; color: inherit; }
+  .turn-voice-pending .voice-pending-text::after, .turn-voice-pending .voice-pending-bubble svg { animation: none; }
 }
 .turn-reply { font-size: 13.5px; line-height: 1.65; color: var(--text); word-break: break-word; }
 .turn-reply[data-state="failed"] { color: var(--red); }
