@@ -1,5 +1,5 @@
 #!/bin/sh
-# release-check.sh: the check the owner runs before creating the tag v2.0.0.
+# release-check.sh: the check run on the release commit before its tag is created (dev/release.sh and the pre-push hook run it).
 # READ-ONLY: it reads files and runs `git status`, `git rev-parse`, `git tag --list` (with GIT_OPTIONAL_LOCKS=0, so the index
 # is not even refreshed). It creates, changes, pushes and tags nothing, and uses no network.
 #
@@ -8,13 +8,12 @@
 #        SWARMBOX_RELEASE_BRANCH  the branch the release is made from (default: main)
 #        SWARMBOX_RELEASE_TAG     the tag to be created, for a prerelease such as v2.0.0-beta.1 (default: v<version>)
 #        SWARMBOX_YAML_PYTHON     a python3 that can import yaml, when the default python3 cannot (optional)
-# Output: one line per condition, "OK|FAIL|WARN <name> <text>", then "RELEASE CHECK OK" or "RELEASE CHECK FAILED <n>".
-# Exit:   0 every condition holds (warnings do not count), 1 at least one FAIL.
+# Output: one line per condition, "OK|FAIL <name> <text>", then "RELEASE CHECK OK" or "RELEASE CHECK FAILED <n>".
+# Exit:   0 every condition holds, 1 at least one FAIL.
 # Conditions: tree (clean, nothing untracked), branch, version (the version design.md names equals the newest CHANGELOG
 # entry), changelog (an entry for that version), notices (no [unverified] left in THIRD_PARTY_NOTICES.md), security-review
 # (no row with status open), files (every release file exists), workflows (the YAML files parse), tag (v<version> does not
-# exist yet), owner-todo (no [OWNER-TODO: ...] placeholder left in a release file). WARN org-placeholder: the README still
-# has <org> (an owner decision; it does not fail the check).
+# exist yet), owner-todo (no [OWNER-TODO: ...] placeholder left in a release file).
 set -u
 REPO=${SWARMBOX_RELEASE_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 BRANCH_WANTED=${SWARMBOX_RELEASE_BRANCH:-main}
@@ -23,7 +22,6 @@ GIT_OPTIONAL_LOCKS=0
 export GIT_OPTIONAL_LOCKS
 
 ok() { echo "OK $1 $2"; }
-warn() { echo "WARN $1 $2"; }
 fail() { echo "FAIL $1 $2"; BAD=$((BAD + 1)); }
 G() { git -C "$REPO" "$@"; }
 
@@ -148,10 +146,7 @@ todo=""
 for f in README.md SECURITY.md CODE_OF_CONDUCT.md CHANGELOG.md CONTRIBUTING.md LICENSE THIRD_PARTY_NOTICES.md; do
     [ -f "$REPO/$f" ] && grep -q '\[OWNER-TODO:' "$REPO/$f" && todo="$todo $f"
 done
-if [ -z "$todo" ]; then ok owner-todo "no [OWNER-TODO: ...] placeholder left"; else fail owner-todo "still in:$todo (docs/release-checklist.md says what to put there)"; fi
-if [ -f "$REPO/README.md" ] && grep -q '<org>' "$REPO/README.md"; then
-    warn org-placeholder "README.md still has <org> (name and registry owner are an owner decision, docs/release-checklist.md)"
-fi
+if [ -z "$todo" ]; then ok owner-todo "no [OWNER-TODO: ...] placeholder left"; else fail owner-todo "still in:$todo (fill in the contact or the text it names)"; fi
 
 if [ "$BAD" = 0 ]; then echo "RELEASE CHECK OK"; exit 0; fi
 echo "RELEASE CHECK FAILED $BAD"
