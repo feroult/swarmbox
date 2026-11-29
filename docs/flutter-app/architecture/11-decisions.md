@@ -116,9 +116,11 @@ The UX track may still show a merged *attention* inbox (counts and links), which
 
 ## Open questions
 
-1. **Who runs the push relay** for store builds, and under which terms? (Needed before P0 ships with push.)
+1. **Who runs the push relay** for store builds, and under which terms? (Needed before P0 ships with push.) *Recommended
+   (2026-11-29): a Worker in the owner's Cloudflare account, its code open. See the [swarm plan](../swarm-plan.md).*
 2. **Cloudflare service tokens per device or one per box?** Per device gives revocation at the edge too but needs the
-   Cloudflare API at every pairing (on the host).
+   Cloudflare API at every pairing (on the host). *Recommended (2026-11-29): one per box; revocation by the device key.
+   See [connectivity](../connectivity/README.md#for-the-app-layer-1).*
 3. **Approval by voice** for low and medium risk: allowed per box, or never?
 4. **"Stay live" mode on Android** (foreground service): worth it for long runs, or is push enough?
 5. **Journal retention**: is 7 days the right horizon for "while you were away"?

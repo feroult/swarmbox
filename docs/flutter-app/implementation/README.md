@@ -55,8 +55,8 @@ The app is a **second client of the same box**, exactly like the browser and the
 | Local data | drift (SQLite) for the cache; `SharedPreferencesAsync` for small preferences | Isar (unmaintained risk) |
 | Secrets | flutter_secure_storage (Keychain / Android Keystore), local_auth for the app lock | — |
 | Terminal | `xterm` (Dart, CustomPainter) as the renderer, spike first; xterm.js in a WebView as the fallback | WebView only |
-| Voice | `record` (WAV, 16 kHz, mono) to the existing Whisper service | on-device STT (not chosen: parity and privacy) |
-| Notifications | flutter_local_notifications while connected; optional self-hosted push (ntfy / UnifiedPush) later | Firebase (not chosen: no telemetry) |
+| Voice | `record` (WAV, 16 kHz, mono) to the existing Whisper service | on-device STT (not chosen: parity and privacy). The [swarm plan](../swarm-plan.md) recommends the hybrid of D9: screen 02 needs live words |
+| Notifications | flutter_local_notifications while connected; optional self-hosted push (ntfy / UnifiedPush) later | Firebase (not chosen: no telemetry). The [swarm plan](../swarm-plan.md) recommends FCM only, for the push relay |
 | Design system | own `swarmbox_ui` package: Material 3 base + `ThemeExtension` tokens generated from the box's themes | — |
 | Tests | package:test, mocktail, flutter_test, alchemist (goldens), integration_test + patrol, contract tests against a real Web Studio | — |
 | CI/CD | GitHub Actions + fastlane (match for iOS signing) | Codemagic |
@@ -78,7 +78,7 @@ The app is a **second client of the same box**, exactly like the browser and the
 | From | Needed | Why |
 |---|---|---|
 | Architecture | A protocol version in `GET /api/health` (for example `api: 1`) | the app must refuse or degrade cleanly on an older box (07) |
-| Architecture | A pairing flow (`swarmbox remote pair` printing a QR with the hostname and a per-device Cloudflare service token) | a native client cannot do the browser's e-mail code login reliably (03) |
+| Architecture | A pairing flow (`swarmbox remote pair` printing a QR with the hostname and a per-device Cloudflare service token; the [connectivity study](../connectivity/README.md#for-the-app-layer-1) recommends one token per box plus the device key) | a native client cannot do the browser's e-mail code login reliably (03) |
 | Architecture | Optional push hook for `notify` (publish to a user-owned ntfy topic) | notifications while the app is closed (04) |
 | Architecture | JSON Schema (or a typed fixture set) of `/ws/events` messages | generated models and contract tests (02, 06) |
 | UX | Final gesture map for agent items, screen list, empty and error states | widget and golden tests are written per screen (06) |
