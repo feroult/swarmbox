@@ -2,7 +2,7 @@
 
 import { state, dom, actions } from './state.js';
 import { showTermToast } from './ui-chrome.js';
-import { showVoiceNote } from './sysop-chat.js';
+import { showVoiceNote, showVoiceTranscribing, voiceGoalSent } from './sysop-chat.js';
 
 const VOICE_RATE = 16000;
 let wavRec = null;
@@ -64,13 +64,14 @@ export function resetVoiceBars() {
   for (const b of desktopVoiceBars) b.style.height = '5px';
 }
 
+// a problem with the voice: a note in the Sysop's conversation; a toast only when the conversation is not on screen
 export function showVoiceFeedback(msg, tone = '', ms = 3500) {
   showVoiceNote(msg, tone, ms);
   const sysopVisible = window.innerWidth <= 860
     ? dom.appEl.dataset.mobileSysop === '1'
     : dom.appEl.dataset.sysopOpen === '1';
   if (!sysopVisible && msg) {
-    showTermToast(msg, tone === 'error' ? 'error' : (tone === 'ok' ? 'ok' : ''), ms || 3500);
+    showTermToast(msg, tone === 'error' ? 'error' : '', ms || 3500);
   }
 }
 
@@ -183,7 +184,6 @@ export async function finishWavRecording(shouldSend = true) {
   releaseWavHandle(rec);
   if (!shouldSend) {
     setVoiceState('idle');
-    showVoiceFeedback('Recording discarded.', '', 1800);
     return;
   }
   if (rec.samples / rate < 0.25) {
@@ -193,6 +193,7 @@ export async function finishWavRecording(shouldSend = true) {
   }
   setVoiceState('sending');
   if (typeof actions.showSysopReplyOnMobile === 'function') actions.showSysopReplyOnMobile();
+  showVoiceTranscribing();
   const wav = encodeWav(downsample(rec.chunks, rec.samples, rate, VOICE_RATE), VOICE_RATE);
   try {
     const r = await fetch('/voice/audio', {
@@ -204,7 +205,7 @@ export async function finishWavRecording(shouldSend = true) {
     });
     const d = await r.json().catch(() => ({}));
     setVoiceState('idle');
-    if (d.ok === true && d.state === 'sent') showVoiceFeedback('Voice goal sent to Sysop.', 'ok', 2800);
+    if (d.ok === true && d.state === 'sent') voiceGoalSent();
     else if (d.state === 'nothing_heard') showVoiceFeedback('Nothing heard.', 'warn', 3500);
     else if (d.state === 'no_listener') showVoiceFeedback('Nobody is listening (is Sysop running?).', 'warn', 6000);
     else showVoiceFeedback(d.message || d.error || 'Voice service failed.', 'error', 6000);
@@ -238,7 +239,6 @@ export function startBrowserSpeech() {
     const txt = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
     if (txt) {
       if (typeof actions.sendGoal === 'function') actions.sendGoal(txt);
-      showVoiceFeedback('Voice goal sent to Sysop.', 'ok', 2600);
     }
   };
   speechRec.onend = () => { setVoiceState('idle'); speechRec = null; };
@@ -256,7 +256,6 @@ export function finishBrowserSpeech(shouldSend = true) {
   if (!shouldSend) {
     speechRec = null;
     setVoiceState('idle');
-    showVoiceFeedback('Recording discarded.', '', 1800);
   }
 }
 

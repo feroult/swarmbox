@@ -90,7 +90,6 @@ export const dom = {
   questionLeftEl: byId('question-left'),
   questionFreeEl: byId('question-free'),
   questionInputEl: byId('question-input'),
-  voiceNoteEl: byId('voice-note'),
   voiceHintEl: byId('voice-hint'),
   micLabelEl: byId('mic-label'),
   goalInputEl: byId('goal-input'),
