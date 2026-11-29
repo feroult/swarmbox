@@ -3,6 +3,9 @@
 Status: **concept only** (2026-11-28, against commit `2c9be7a`). Nothing here is built and nothing in the box changes. The mobile
 web version of the Web Studio stays; this study is what a complete native Flutter app would be, next to it.
 
+Update (2026-11-29): a review of remote access ([connectivity/](connectivity/README.md)) and a plan to build the full app with an
+agent swarm ([swarm-plan.md](swarm-plan.md)) were added. The plan recommends how to settle each disagreement below.
+
 The common idea: **the sysop is the centre of the app**. You talk to it by voice or text, it acts through the tabs, and you steer,
 approve or stop it. The agents and the shells are items around that conversation; a **tap** points at one, a **double tap** opens it
 to understand what is happening.
@@ -15,6 +18,8 @@ to understand what is happening.
 | UX | [ux/README.md](ux/README.md) | The experience behind the screens: principles, navigation and gestures, flows, supervision, states, notifications, open questions. |
 | Architecture | [architecture/README.md](architecture/README.md) | The parts and how they talk: app layers, data model, the Mobile API contracts, real time and offline, security and pairing, terminal, voice, push, the box-side changes, the decisions. |
 | Implementation | [implementation/README.md](implementation/README.md) | How to build it: the Flutter stack, project structure, connectivity and security, terminal, voice and notifications, design system, quality, delivery, roadmap. |
+| Connectivity | [connectivity/README.md](connectivity/README.md) | Reaching the box without a domain: Tailscale, ngrok and Cloudflare weighed, the `workers.dev` route (Access + Worker + Workers VPC) and [its spike](connectivity/workers-vpc-spike.md), a simpler `remote setup`, one service token per box. |
+| Swarm plan | [swarm-plan.md](swarm-plan.md) | How to build it with parallel agents: the disagreements settled, the owner's decisions, the contracts frozen first, workstreams and waves. |
 
 ### Design ([design/](design/))
 
@@ -52,14 +57,14 @@ tests against a real Web Studio; GitHub Actions and fastlane; a phased roadmap w
 
 ## Where the parts disagree (to settle before building)
 
-They were written in parallel. These points differ and are left open on purpose:
+They were written in parallel. These points differ. The last column is the recommendation of 2026-11-29; the owner decides:
 
-| Topic | Architecture | Implementation | Design and UX assume |
-|---|---|---|---|
-| What the app talks to | a new façade `/m/v1` with an event journal | the existing Web Studio endpoints (`/ws/events`, `/api/sysop/*`), plus small additions | either; it needs an explicit goal target, the sysop's reading of an agent, and user input to an agent's dialog (ux §10) |
-| Speech to text | on-device by default, the box's Whisper on request | the box's Whisper (on-device not chosen: parity and privacy) | the words show live while you speak (screen 02), which needs on-device or streaming recognition |
-| Push when the app is closed | an E2E-encrypted relay to APNs/FCM (relay, ntfy or own Firebase, pluggable) | local notifications first, then optional ntfy / UnifiedPush, never Firebase | approvals on the lock screen with Cancel without unlocking, and a Live Activity for the running goal |
-| Pairing | a QR from the box and a per-device key | `swarmbox remote pair` with a per-device Cloudflare service token | a pairing code next to `swarmbox url` (screen 01; the command is a proposal) |
+| Topic | Architecture | Implementation | Design and UX assume | Recommended ([swarm-plan.md](swarm-plan.md)) |
+|---|---|---|---|---|
+| What the app talks to | a new façade `/m/v1` with an event journal | the existing Web Studio endpoints (`/ws/events`, `/api/sysop/*`), plus small additions | either; it needs an explicit goal target, the sysop's reading of an agent, and user input to an agent's dialog (ux §10) | the `/m/v1` façade |
+| Speech to text | on-device by default, the box's Whisper on request | the box's Whisper (on-device not chosen: parity and privacy) | the words show live while you speak (screen 02), which needs on-device or streaming recognition | hybrid: on-device by default, Whisper on request |
+| Push when the app is closed | an E2E-encrypted relay to APNs/FCM (relay, ntfy or own Firebase, pluggable) | local notifications first, then optional ntfy / UnifiedPush, never Firebase | approvals on the lock screen with Cancel without unlocking, and a Live Activity for the running goal | the E2E relay; APNs, and FCM only (no other Firebase) on Android; UnifiedPush as the alternative |
+| Pairing | a QR from the box and a per-device key | `swarmbox remote pair` with a per-device Cloudflare service token | a pairing code next to `swarmbox url` (screen 01; the command is a proposal) | QR + device key; one service token per box |
 
 ## Files
 
@@ -75,7 +80,11 @@ docs/flutter-app/
 ├── architecture/
 │   ├── README.md
 │   └── 01-context.md … 11-decisions.md
-└── implementation/
-    ├── README.md
-    └── 01-stack.md … 08-roadmap.md
+├── implementation/
+│   ├── README.md
+│   └── 01-stack.md … 08-roadmap.md
+├── connectivity/
+│   ├── README.md            remote access without a domain
+│   └── workers-vpc-spike.md the test that decides the workers.dev route
+└── swarm-plan.md            building it with parallel agents
 ```

@@ -15,6 +15,10 @@ one-time code) in front of a tunnel (`docs/cloudflare.md`). Whoever passes that 
 | C. In-app WebView login, read cookies | `webview_flutter` cookie manager | Rejected: an embedded login page is a phishing pattern and reviewers dislike it |
 | D. Private network (Tailscale / WireGuard) to the host | the app talks to the host's port through the VPN | Supported as "advanced": the user brings the VPN; the app adds nothing but a host field. Still needs a login of its own on the box (architecture track) before it is safe |
 
+> Recommendation of 2026-11-29 ([connectivity study](../connectivity/README.md#for-the-app-layer-1)): **one** service token per box,
+> created by `remote setup --mobile`, with per-device identity and revocation done by the device key of
+> [architecture/06](../architecture/06-auth-and-security.md). A token per device needs the Cloudflare API token at every pairing.
+
 ### Pairing (needs the architecture track)
 
 Proposed box side: `swarmbox remote pair [--name phone]` (on the host, where the Cloudflare credentials already live) creates a service

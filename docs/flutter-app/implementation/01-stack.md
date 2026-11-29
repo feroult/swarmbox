@@ -119,3 +119,7 @@ spike and the criteria are in [04](04-terminal-voice-notifications.md).
 
 Firebase (Analytics, Crashlytics, FCM), any ad or attribution SDK, `get`/GetX, code-push services. Each would break the "no telemetry"
 promise or the review-ability of the app.
+
+> Amended by the [swarm plan](../swarm-plan.md) (2026-11-29, recommendation): `firebase_messaging` for FCM **only**, as the
+> Android transport of the push relay. Analytics, Crashlytics and the rest stay out. Android without FCM loses background delivery to
+> battery savers, and iOS needs the relay anyway (APNs).
