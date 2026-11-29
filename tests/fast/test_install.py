@@ -5,15 +5,18 @@ Both end in `swarmbox setup`, which the real script runs against the shared Fake
 (the real home is never touched), and downloads are file:// URLs, never the network.
 Run: python3 tests/fast/test_install.py
 """
+import fcntl
 import hashlib
 import os
 import pty
 import select
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -282,12 +285,13 @@ class InstallRunTest(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("(shortcut: sx)", r.stdout)
 
-    def test_welcome_bbs_flow_on_tty_and_plain_fallback(self):
+    def test_welcome_glow_sweep_on_tty_and_plain_fallback(self):
         self.assertEqual(self.run_installer().returncode, 0)
 
-        def run_on_pty(**extra_env):
+        def run_on_pty(rows=40, **extra_env):
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 120, 0, 0))
             env = self.env(TERM="xterm-256color", COLORTERM="truecolor", LC_ALL="C.UTF-8",
                            SWARMBOX_TEST_WELCOME_TICK="0", **extra_env)
             env.pop("CI", None)
@@ -312,11 +316,18 @@ class InstallRunTest(Base):
 
         rc, out = run_on_pty()
         self.assertEqual(rc, 0)
-        self.assertIn("\033[?25l", out, "BBS flow hides cursor while streaming")
-        self.assertIn("\033[?25h", out, "BBS flow restores cursor after streaming")
-        self.assertIn("\033[1;38;2;255;255;255;48;2;139;92;246m", out, "BBS hot phosphor white stage with purple bloom")
+        self.assertIn("\033[?25l", out, "the sweep hides the cursor")
+        self.assertIn("\033[?25h", out, "and shows it again")
+        self.assertIn("\033[38;2;70;62;92m", out, "the block shows dimmed before the beam")
+        self.assertIn("\033[1m\033[38;2;255;255;255m", out, "the beam lights a character white")
+        self.assertIn("\033[22m\033[38;2;", out, "and lets it cool down onto its color")
         self.assertIn("◆ SWARMBOX", out)
         self.assertIn("http://127.0.0.1:7681", out)
+
+        rc_short, out_short = run_on_pty(rows=10)
+        self.assertEqual(rc_short, 0)
+        self.assertNotIn("\033[38;2;70;62;92m", out_short, "a block taller than the terminal is printed at once")
+        self.assertIn("http://127.0.0.1:7681", out_short)
 
         rc_plain, out_plain = run_on_pty(NO_COLOR="1")
         self.assertEqual(rc_plain, 0)
