@@ -216,6 +216,9 @@ export function initUiChrome() {
     }
   }, true);
   window.addEventListener('resize', closeCardMenu);
+  // an open git or worktree popover follows the repository: every 4 s while the page is visible, and when the window gets focus
+  setInterval(refreshGitPopover, 4000);
+  window.addEventListener('focus', refreshGitPopover);
   if (dom.sidebarAgentsEl && dom.sidebarAgentsEl.parentElement && dom.sidebarAgentsEl.parentElement.parentElement) {
     dom.sidebarAgentsEl.parentElement.parentElement.addEventListener('scroll', closeCardMenu, { passive: true });
   }
