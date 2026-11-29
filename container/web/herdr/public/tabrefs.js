@@ -156,7 +156,7 @@
     return out.filter((s) => s.t !== 'text' || s.v);
   }
 
-  const api = { parse, COMMON };
+  const api = { parse };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SbTabRefs = api;
 })(typeof window !== 'undefined' ? window : globalThis);

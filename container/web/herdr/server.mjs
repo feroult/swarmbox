@@ -23,8 +23,6 @@ import {
 } from './http-routes.mjs';
 import {
   discoverProjects,
-  listChildDirs,
-  listRecentDirs,
   resolveGitRepoInfo,
 } from './repo-discovery.mjs';
 import {
@@ -45,8 +43,6 @@ export {
   detectImageFormat,
   resolveGitRepoInfo,
   discoverProjects,
-  listRecentDirs,
-  listChildDirs,
   createSyncOutputCoalescer,
   createTermModeTracker,
   isTuiTerminal,

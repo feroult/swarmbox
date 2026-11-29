@@ -28,21 +28,6 @@ export function closeFileDrawer() {
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
 }
 
-export const closeFilePreview = closeFileDrawer;
-
-export function handleFileDrawerKey(e) {
-  if (!state.fileDrawerOpen) return false;
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
-    closeFileDrawer();
-    return true;
-  }
-  const viewer = getFileViewer();
-  if (viewer) viewer.handleKey(e);
-  return true;
-}
-
 export function initFilePreview() {
   getFileViewer();
   if (filePreviewBound || !dom.fileDrawerBackdropEl) return;

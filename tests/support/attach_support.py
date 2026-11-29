@@ -1,7 +1,7 @@
 """Shared by the tests of `swarmbox-attach` (tests/fast/test_attach_command.py, tests/fast/test_mux_isolation.py, tests/slow/smoke_image.py):
 a fake multiplexer backend that records, a pty as the terminal. The herdr backend itself is tests/fast/test_herdr_backend.py.
 Test-only variables of the script: SWARMBOX_TEST_LIB, SWARMBOX_TEST_MUX_DIR,
-SWARMBOX_TEST_RUN_DIR, SWARMBOX_TEST_READY_TIMEOUT (seconds, default 60), SWARMBOX_TEST_POLL_INTERVAL (seconds, default 1),
+SWARMBOX_TEST_RUN_DIR, SWARMBOX_TEST_READY_TIMEOUT (seconds, default 60),
 SWARMBOX_TEST_FRAGMENT.
 """
 import fcntl
@@ -150,7 +150,7 @@ class Base(unittest.TestCase):
     def env(self, path_dir, **extra):
         env = {"PATH": path_dir + os.pathsep + "/usr/bin" + os.pathsep + "/bin", "HOME": self.home, "FAKE_DIR": self.fake,
                "SWARMBOX_TEST_LIB": self.lib, "SWARMBOX_TEST_RUN_DIR": self.run_dir, "SWARMBOX_TEST_FRAGMENT": self.fragment,
-               "SWARMBOX_TEST_READY_TIMEOUT": "2", "SWARMBOX_TEST_POLL_INTERVAL": "0.2", "OUT_DIR": self.out_dir,
+               "SWARMBOX_TEST_READY_TIMEOUT": "2", "OUT_DIR": self.out_dir,
                "LANG": "C.UTF-8", "TERM": "xterm-256color", "SHELL": "/bin/bash"}
         env.update({k: v for k, v in extra.items() if v is not None})
         return env

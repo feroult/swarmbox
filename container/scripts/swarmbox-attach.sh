@@ -14,8 +14,7 @@
 #
 # Test-only variables (not in the configuration table): SWARMBOX_TEST_LIB (folder with
 # dirs.sh), SWARMBOX_TEST_MUX_DIR (folder with mux.sh and <backend>.sh), SWARMBOX_TEST_RUN_DIR (replaces /tmp/swarmbox),
-# SWARMBOX_TEST_READY_TIMEOUT (seconds, default 60), SWARMBOX_TEST_POLL_INTERVAL (seconds between window-id polls, default 1),
-# SWARMBOX_TEST_FRAGMENT (the shell fragment file).
+# SWARMBOX_TEST_READY_TIMEOUT (seconds, default 60), SWARMBOX_TEST_FRAGMENT (the shell fragment file).
 
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 # shellcheck source=/dev/null
@@ -23,8 +22,6 @@ SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 SB_RUN_DIR=${SWARMBOX_TEST_RUN_DIR:-$SB_RUN_DIR}
 FRAGMENT=${SWARMBOX_TEST_FRAGMENT:-/etc/swarmbox/bashrc.sh}
 READY_TIMEOUT=${SWARMBOX_TEST_READY_TIMEOUT:-60}
-# shellcheck disable=SC2034  # used by mux backends (mux_attach_command)
-POLL=${SWARMBOX_TEST_POLL_INTERVAL:-1}
 # The box name (only used in messages): SWARMBOX_NAME, which the helper passes to every box; else the default name of the DEFAULTS file
 # that the image keeps next to the script. SWARMBOX_TEST_HOST_DIR replaces that folder in tests, as for swarmbox-install.
 BOX_NAME=${SWARMBOX_NAME:-}

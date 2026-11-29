@@ -107,10 +107,9 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
                 "BRAIN_RESUME": ("session_id",),
                 "MCP_ARGS": ("mcp_file", "home")}
 # {mcp_file} in MCP_ARGS: the box's list of MCP servers, $SB_DATA_DIR/mcp-servers.json (swarmbox-mcp)
-# {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on (CONTEXT_DIR/<commit>.md, written by the
-# sysop's autocontext); {context_dir}: a folder holding it as AGENTS.md (CONTEXT_DIR/dirs/<commit>); {context_toml}: its text as a TOML
+# {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on ($SB_STATE_DIR/sysop/digests/<commit>.md, written by the
+# sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
-CONTEXT_DIR_REL = os.path.join("sysop", "digests")     # under SB_STATE_DIR
 HOOKS = {"screen": "screen.py", "history": "history.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json"}
 HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",)}
@@ -429,12 +428,6 @@ def detect(term, env=None, live=False):
         if not _bare_shell(term.get("argv"), fgname):
             return resolve(lbl, env)
     return ""
-
-
-def resume_argv(aid, env=None):
-    """The words that resume the last conversation of agent `aid` (its RESUME_ARGS), [] when it cannot resume."""
-    a = get(aid, env)
-    return list(a["resume"]["args"]) if a else []
 
 
 def launch_script(aid, resume=True, env=None, context=True):
