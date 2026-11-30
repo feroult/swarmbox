@@ -37,7 +37,8 @@ final sessionsProvider = Provider<Sessions?>((ref) {
           for (final a in agents)
             SessionRow(
               card: agentCard(a),
-              detail: a.message ?? a.cwd,
+              // The sysop's summary first (sysop-first-design §5), else what the agent says, else where it is.
+              detail: agentCard(a).line ?? a.cwd,
               inWorktree: a.worktree != null,
               context: switch (a.context) {
                 wire.SessionContext.ready => RowContext.ready,

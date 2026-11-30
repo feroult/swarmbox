@@ -7,20 +7,42 @@ import 'package:swarmbox/app.dart';
 import 'package:swarmbox/core/connection/box_clock.dart';
 import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
+import 'package:swarmbox/core/security/step_up.dart';
 import 'package:swarmbox/features/settings/application/theme_flavor.dart';
+import 'package:swarmbox/features/voice/data/microphone.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
+
+import 'fakes.dart';
 
 /// The design's moment: the demo box's approval has 47 seconds.
 final designMoment = DateTime.utc(2026, 11, 30, 9, 43, 54);
 
 /// The whole app on the design's box, on an iPhone 15's screen (390 × 844 pt), still (no animation), at the design's
 /// moment. Returns the demo link, to script the box.
-Future<DemoLink> pumpDemoApp(WidgetTester tester, {SbFlavor flavor = SbFlavor.mocha, double textScale = 1}) async {
-  final link = DemoLink(box: FakeBox.design(clock: () => designMoment));
-  addTearDown(link.close);
-  await pumpApp(tester, flavor: flavor, textScale: textScale, overrides: [boxLinkProvider.overrideWithValue(link)]);
-  return link;
+///
+/// The platform's parts are fakes: [stepUp] (a biometric that passes, by default) and [microphone].
+Future<DemoLink> pumpDemoApp(
+  WidgetTester tester, {
+  SbFlavor flavor = SbFlavor.mocha,
+  double textScale = 1,
+  DemoLink? link,
+  StepUp? stepUp,
+  Microphone? microphone,
+}) async {
+  final demo = link ?? DemoLink(box: FakeBox.design(clock: () => designMoment));
+  addTearDown(demo.close);
+  await pumpApp(
+    tester,
+    flavor: flavor,
+    textScale: textScale,
+    overrides: [
+      boxLinkProvider.overrideWithValue(demo),
+      stepUpProvider.overrideWithValue(stepUp ?? FakeStepUp()),
+      microphoneProvider.overrideWithValue(microphone ?? FakeMicrophone()),
+    ],
+  );
+  return demo;
 }
 
 /// The whole app with [overrides], on an iPhone 15's screen, still, at the design's moment.

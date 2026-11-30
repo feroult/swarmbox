@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
@@ -45,16 +46,49 @@ class DemoLink implements BoxLink {
   Stream<Snapshot> get changes => box.events.map((_) => box.snapshot);
 
   @override
-  Future<void> decide(String approvalId, {required bool allow}) async =>
+  Set<String> get capabilities => box.meta.capabilities;
+
+  /// What the demo's voice service hears in any recording.
+  static const demoTranscript = 'Run the tests here and tell me what fails';
+
+  @override
+  Future<void> decide(String approvalId, {required bool allow, bool stepUp = false}) async =>
       _refusals(() => box.decide(approvalId, allow: allow));
 
   @override
-  Future<void> answer(String questionId, {int? option, String? text}) async =>
-      _refusals(() => box.answer(questionId, option: option, text: text));
+  Future<void> answer(String questionId, String text) async => _refusals(() => box.answer(questionId, text: text));
 
   @override
-  Future<Goal> sendGoal(String text, {String? targetAgentId}) async =>
-      _refusals(() => box.sendGoal(text, targetAgentId: targetAgentId));
+  Future<String?> sendGoal(String text, {String? agentHint}) async =>
+      _refusals(() => box.sendGoal(text, targetAgentId: agentHint).goalId);
+
+  @override
+  Future<void> stop() async => _refusals(box.stop);
+
+  @override
+  Future<void> send(String agentId, {required bool input, required String text, bool stepUp = false}) async =>
+      _refusals(() => box.send(agentId, input: input, text: text));
+
+  @override
+  Future<void> requestSummary(String agentId) async => _refusals(() => box.requestSummary(agentId));
+
+  @override
+  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async {
+    final screen = _refusals(() => box.screen(agentId, lines: lines ?? 80));
+    return screen.sig == since ? null : screen;
+  }
+
+  @override
+  Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) async {
+    final heard = wav.length > 44 + 16000; // more than half a second of sound
+    if (heard) _refusals(() => box.sendVoice(demoTranscript, agentHint: agentHint));
+    return VoiceResult(
+      serverTime: box.meta.serverTime,
+      seq: box.snapshot.headSeq,
+      ok: heard,
+      state: heard ? VoiceState.sent : VoiceState.nothingHeard,
+    );
+  }
 
   /// The fake box's refusals as every link reports them.
   static T _refusals<T>(T Function() command) {

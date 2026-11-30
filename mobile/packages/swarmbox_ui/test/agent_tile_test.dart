@@ -117,4 +117,39 @@ void main() {
       size: const Size(520, 260),
     );
   });
+
+  testWidgets('a note under the state, in the tone of what it asks; dimmed when stale', (tester) async {
+    await expectGoldens(
+      tester,
+      'agent_tile_notes',
+      Row(
+        children: [
+          SbAgentTile(
+            sprite: 'agy',
+            name: 'Backoff Cap',
+            status: 'blocked',
+            dot: SbDot.blocked,
+            semanticsLabel: 'Backoff Cap',
+            pointLabel: 'Point at',
+            openLabel: 'Open',
+            note: 'Wants to run sudo apt-get install libpq-dev.',
+            noteTone: SbTone.waiting,
+          ),
+          const SizedBox(width: 8),
+          SbAgentTile(
+            sprite: 'claude',
+            name: 'Auth Retry Fix',
+            status: 'working 83%',
+            dot: SbDot.working,
+            semanticsLabel: 'Auth Retry Fix',
+            pointLabel: 'Point at',
+            openLabel: 'Open',
+            note: 'Found the failing test.',
+            noteDim: true,
+          ),
+        ],
+      ),
+      size: const Size(390, 190),
+    );
+  });
 }

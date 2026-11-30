@@ -804,5 +804,277 @@
   "pairSignInUnfinished": "The Cloudflare sign-in did not finish. Try again, and enter the code from the e-mail.",
   "@pairSignInUnfinished": {
     "description": "Pairing failed: the Cloudflare Access sign-in in the browser was cancelled or refused."
+  },
+  "dockSend": "Send",
+  "@dockSend": {
+    "description": "The button that sends what you typed to the sysop, in place of Speak while there is text."
+  },
+  "sending": "Sending…",
+  "@sending": {
+    "description": "A command is on its way to the box."
+  },
+  "unable": "{why, select, readOnly{This view only reads the box} connecting{Reaching the box…} offline{Offline: nothing can be sent until the box is back} signIn{Sign in to send anything} update{Update the app to send anything} noVoice{This box has no voice service} other{Nothing can be sent now}}",
+  "@unable": {
+    "description": "Why a control is disabled: beside it, in a line.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "offline"
+      }
+    }
+  },
+  "commandFailure": "{kind, select, expired{It ended before your answer} gone{It was already decided} readOnly{This view only reads the box: decide in the Studio} stepUpNeeded{The box wants your confirmation for this} sysopDown{The sysop is not running} busy{The tab is busy: try again in a moment} dialogOpen{A dialog is open in that tab: answer it first} voiceUnavailable{This box has no voice service} duplicate{The box already had this} clock{This phone's clock is off from the box's: check its time} badSignature{The box does not recognise this phone: pair it again} unreachable{The box could not be reached: nothing was sent} signIn{Sign in again to send anything} noTab{That tab is closed} other{The box refused it}}",
+  "@commandFailure": {
+    "description": "Why a command did not go through, said inline where it was sent.",
+    "placeholders": {
+      "kind": {
+        "type": "String",
+        "example": "sysopDown"
+      }
+    }
+  },
+  "stepUpCancelled": "Not sent: you did not confirm it",
+  "@stepUpCancelled": {
+    "description": "A risky command whose step-up (Face ID, PIN, or the confirmation) was cancelled: nothing was sent."
+  },
+  "stepUpTitle": "Confirm exactly this",
+  "@stepUpTitle": {
+    "description": "The head of the sheet that confirms a risky command where there is no biometric (the web, a desktop)."
+  },
+  "stepUpWhy": "This device has no Face ID or fingerprint: your confirmation is the check.",
+  "@stepUpWhy": {
+    "description": "Under the action on the confirmation sheet: why it asks, and that it is the weaker step-up."
+  },
+  "stepUpConfirm": "Confirm",
+  "@stepUpConfirm": {
+    "description": "The confirmation sheet's button that sends the risky command."
+  },
+  "stepUpAllow": "Allow {action} in {agent}?",
+  "@stepUpAllow": {
+    "description": "The question of the step-up for allowing a high-risk action: the action exactly, and where.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "sudo apt-get install -y libpq-dev"
+      },
+      "agent": {
+        "type": "String",
+        "example": "shop-api"
+      }
+    }
+  },
+  "stepUpAllowOnBox": "Allow {action} on the box?",
+  "@stepUpAllowOnBox": {
+    "description": "The question of the step-up for allowing a high-risk action on the box itself.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "sudo apt-get install -y libpq-dev"
+      }
+    }
+  },
+  "stepUpSend": "Send {keys} to {agent}'s dialog?",
+  "@stepUpSend": {
+    "description": "The question of the step-up for answering an agent's own dialog: the keys exactly, and which agent.",
+    "placeholders": {
+      "keys": {
+        "type": "String",
+        "example": "1"
+      },
+      "agent": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
+    }
+  },
+  "answerInWords": "Or answer in your words…",
+  "@answerInWords": {
+    "description": "The free answer of the sysop's question (screen 03)."
+  },
+  "questionAnswered": "Answered",
+  "@questionAnswered": {
+    "description": "Said briefly after you answered the sysop's question."
+  },
+  "summaryStale": "before your last request",
+  "@summaryStale": {
+    "description": "Beside a summary written before the agent went back to work: it may be out of date."
+  },
+  "summaryHeader": "WHAT'S HAPPENING",
+  "@summaryHeader": {
+    "description": "The Lens's section with the sysop's summary of the tab. Upper case, mono."
+  },
+  "summaryNone": "No summary yet.",
+  "@summaryNone": {
+    "description": "The Lens of a tab the sysop has not summed up."
+  },
+  "summaryRefresh": "Refresh",
+  "@summaryRefresh": {
+    "description": "Asks the sysop for a summary of this tab now."
+  },
+  "summaryAsked": "Asked: the summary comes in a moment",
+  "@summaryAsked": {
+    "description": "After Refresh: the box took the request."
+  },
+  "summaryMeta": "sysop · {age} · {cause}",
+  "@summaryMeta": {
+    "description": "The summary's line on the Lens: who wrote it, how long ago, and why.",
+    "placeholders": {
+      "age": {
+        "type": "String",
+        "example": "20s"
+      },
+      "cause": {
+        "type": "String",
+        "example": "turn ended"
+      }
+    }
+  },
+  "summaryCause": "{cause, select, turn{turn ended} done{done} blocked{blocked} cwd{new folder} asked{you asked} catchup{while you were away} other{update}}",
+  "@summaryCause": {
+    "description": "What made a summary, after its age on the Lens.",
+    "placeholders": {
+      "cause": {
+        "type": "String",
+        "example": "turn"
+      }
+    }
+  },
+  "ageSeconds": "{s}s",
+  "@ageSeconds": {
+    "description": "A short age, in seconds.",
+    "placeholders": {
+      "s": {
+        "type": "int"
+      }
+    }
+  },
+  "ageMinutes": "{m}m",
+  "@ageMinutes": {
+    "description": "A short age, in minutes.",
+    "placeholders": {
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "ageHours": "{h}h",
+  "@ageHours": {
+    "description": "A short age, in hours.",
+    "placeholders": {
+      "h": {
+        "type": "int"
+      }
+    }
+  },
+  "summaryNote": "{attention, select, waiting{{agent} waits: {text}} failed{{agent} failed: {text}} review{{agent} finished: {text}} other{{agent}: {text}}}",
+  "@summaryNote": {
+    "description": "A folded line of the sysop in the conversation, from an agent's summary that needs you. A tap points at the agent.",
+    "placeholders": {
+      "attention": {
+        "type": "String",
+        "example": "waiting"
+      },
+      "agent": {
+        "type": "String",
+        "example": "Backoff Cap"
+      },
+      "text": {
+        "type": "String",
+        "example": "Wants to run sudo apt-get install libpq-dev."
+      }
+    }
+  },
+  "screenHeader": "SCREEN",
+  "@screenHeader": {
+    "description": "The Lens's section with the tab's screen, redacted. Upper case, mono."
+  },
+  "screenRedacted": "redacted",
+  "@screenRedacted": {
+    "description": "Beside the screen's header: secrets are replaced."
+  },
+  "screenLoading": "Reading the screen…",
+  "@screenLoading": {
+    "description": "The Lens while the first screen is on its way."
+  },
+  "screenEmpty": "Nothing on the screen.",
+  "@screenEmpty": {
+    "description": "The Lens of a tab whose screen is empty."
+  },
+  "screenFailed": "The screen could not be read.",
+  "@screenFailed": {
+    "description": "The Lens when the box did not give the screen."
+  },
+  "blockedAsks": "{agent} asks",
+  "@blockedAsks": {
+    "description": "The head of an agent's own dialog on its Lens (screen 07).",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
+    }
+  },
+  "blockedHow": "Its own dialog: your answer goes to the tab as your keys. The sysop never answers it.",
+  "@blockedHow": {
+    "description": "Under the head of an agent's dialog on its Lens (screen 07)."
+  },
+  "blockedAnswerHint": "Type an answer…",
+  "@blockedAnswerHint": {
+    "description": "The field that types an answer into an agent's dialog."
+  },
+  "keyEnter": "Enter",
+  "@keyEnter": {
+    "description": "The Enter key, sent into an agent's dialog."
+  },
+  "keyEsc": "Esc",
+  "@keyEsc": {
+    "description": "The Escape key, sent into an agent's dialog."
+  },
+  "runHint": "Run in this tab…",
+  "@runHint": {
+    "description": "The field on the Lens that types a command into the tab."
+  },
+  "sentToTab": "Sent to the tab",
+  "@sentToTab": {
+    "description": "After a line or keys were typed into a tab."
+  },
+  "voiceListening": "LISTENING",
+  "@voiceListening": {
+    "description": "Speak is held: the app records. Upper case, mono."
+  },
+  "voiceDiscarding": "RELEASE TO DISCARD",
+  "@voiceDiscarding": {
+    "description": "Speak is held and the finger slid left: letting go discards. Upper case, mono."
+  },
+  "voiceHint": "release to send · ← discard",
+  "@voiceHint": {
+    "description": "How to end a recording, under the time."
+  },
+  "voiceOutcome": "{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Hold Speak to talk} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
+  "@voiceOutcome": {
+    "description": "What happened to a recording, in a line above the dock.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "sent"
+      }
+    }
+  },
+  "voiceDeniedHow": "Allow it in the phone's Settings → SwarmBox → Microphone, or in the browser's site settings, then hold Speak again.",
+  "@voiceDeniedHow": {
+    "description": "After the microphone was refused: how to allow it."
+  },
+  "voiceTime": "{m}:{s}",
+  "@voiceTime": {
+    "description": "The time of a recording: minutes and two-digit seconds.",
+    "placeholders": {
+      "m": {
+        "type": "int"
+      },
+      "s": {
+        "type": "String",
+        "example": "04"
+      }
+    }
   }
 }

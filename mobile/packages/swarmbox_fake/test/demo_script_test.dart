@@ -17,6 +17,7 @@ void main() {
       script.beat();
     }
     expect(_t1(box).message, '142 of 142 passed');
+    expect(_t1(box).summary!.attention, SummaryAttention.review, reason: 'the turn ended: the sysop sums it up');
     script.beat();
     expect((_t1(box).state, _t1(box).progress), (AgentState.working, 0));
   });

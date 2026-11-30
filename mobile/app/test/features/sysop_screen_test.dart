@@ -2,7 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:swarmbox_protocol/swarmbox_protocol.dart' show AgentState;
+import 'package:swarmbox_protocol/swarmbox_protocol.dart'
+    show AgentState, AgentSummary, SummaryAttention, SummaryTrigger;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
@@ -145,5 +146,66 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(t4).dx, lessThan(before - 150));
+  });
+
+  group('the sysop\'s summaries (sysop-first-design §5)', () {
+    AgentSummary summary(String text, SummaryAttention attention, {int minutes = 1}) => AgentSummary(
+      text: text,
+      attention: attention,
+      at: designMoment.add(Duration(minutes: minutes)),
+      trigger: SummaryTrigger.turn,
+      state: AgentState.idle,
+      prompt: 1,
+    );
+
+    testWidgets('a tile shows the summary\'s first sentence; a stale one is dimmed', (tester) async {
+      await pumpDemoApp(tester);
+      Text note(String id) => tester.widget<Text>(
+        find.descendant(of: find.byKey(Key('tile-$id')), matching: find.byKey(const Key('tile-note'))),
+      );
+      expect(note('t2').data, 'Wants to run sudo apt-get install libpq-dev to build the Postgres driver.');
+      final dim = tester.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.descendant(of: find.byKey(const Key('tile-t1')), matching: find.byKey(const Key('tile-note'))),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(dim.opacity, lessThan(1));
+    });
+
+    testWidgets('one that needs you arrives: a folded sysop line, once; a tap points at the agent', (tester) async {
+      final link = await pumpDemoApp(tester);
+      expect(find.textContaining('waits:'), findsNothing, reason: 'the summaries already there are not news');
+      final waits = summary('Waits for your answer to its plan. Then it starts.', SummaryAttention.waiting);
+      link.box.setSummary('t3', waits);
+      await tester.pumpAndSettle();
+      expect(find.text('App Flutter UX waits: Waits for your answer to its plan.'), findsOneWidget);
+      link.box.setStatus('t3', AgentState.working);
+      await tester.pumpAndSettle();
+      expect(find.text('App Flutter UX waits: Waits for your answer to its plan.'), findsOneWidget, reason: 'once');
+      await tester.tap(find.text('App Flutter UX waits: Waits for your answer to its plan.'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const Key('dock-target')), matching: find.text('App Flutter UX')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('failed and review make lines; none does not', (tester) async {
+      final link = await pumpDemoApp(tester);
+      link.box
+        ..setSummary('t3', summary('Nothing to do here.', SummaryAttention.none))
+        ..setSummary('t4', summary('The build broke on pg_config.', SummaryAttention.failed, minutes: 2))
+        ..setSummary('t1', summary('All 142 pass.', SummaryAttention.review, minutes: 3));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const Key('conversation')), matching: find.textContaining('Nothing to do')),
+        findsNothing,
+      );
+      expect(find.text('Rate Limits failed: The build broke on pg_config.'), findsOneWidget);
+      expect(find.text('Auth Retry Fix finished: All 142 pass.'), findsOneWidget);
+    });
   });
 }

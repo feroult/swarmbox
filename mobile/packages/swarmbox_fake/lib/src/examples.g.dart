@@ -637,6 +637,14 @@ const Map<String, String> contractExamples = {
   "sig": "9f2c41d07ab35e18",
   "alt_screen": false
 }''',
+  'send-request/answer-a-dialog.json': r'''{
+  "mode": "input",
+  "text": "2{Enter}"
+}''',
+  'send-request/run-a-line.json': r'''{
+  "mode": "run",
+  "text": "git status"
+}''',
   'snapshot/a-new-box-without-sysop.json': r'''{
   "server_time": "2026-11-30T09:00:00Z",
   "seq": "e1:0",

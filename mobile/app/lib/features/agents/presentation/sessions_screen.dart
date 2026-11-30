@@ -461,14 +461,24 @@ class _AgentRow extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        row.detail, // .l2: mono 11.5/16
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: SbTheme.mono(
-                          fontSize: 11.5,
-                          height: 16 / 11.5,
-                          color: card.status == AgentStatus.blocked ? c.warning : c.textMuted,
+                      // .l2: mono 11.5/16; the sysop's summary in its colour, dimmed when stale.
+                      Opacity(
+                        opacity: card.summary?.stale ?? false ? 0.55 : 1,
+                        child: Text.rich(
+                          TextSpan(
+                            text: row.detail,
+                            children: [
+                              if (card.summary?.stale ?? false)
+                                TextSpan(
+                                  text: ' · ${l10n.summaryStale}',
+                                  style: TextStyle(color: c.textDim),
+                                ),
+                            ],
+                          ),
+                          key: Key('row-line-${card.agentId}'),
+                          maxLines: card.summary == null ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: card.noteTone.color(c)),
                         ),
                       ),
                       const SizedBox(height: 2),

@@ -8,6 +8,10 @@ import '../../agents/domain/agent_card.dart';
 import '../../connection/application/connection_provider.dart';
 import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
+import 'commands.dart';
+import 'summary_notes.dart';
+
+export 'commands.dart';
 
 /// What you point at (ux §4). Until you choose, the target of the live goal is pointed at (screen 04: steering goes to
 /// it); a tap points at another agent, a tap on the pointed one clears it.
@@ -84,6 +88,8 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
     pointed: pointedId == null ? null : cards[pointedId],
     link: healthOf(status.health),
     lastLive: status.lastLive,
+    notes: ref.watch(summaryNotesProvider),
+    unable: ref.watch(unableProvider),
   );
 });
 
@@ -93,52 +99,6 @@ final timeLeftProvider = Provider.family<Duration?, DateTime?>((ref, deadline) {
   final left = deadline.difference(ref.watch(boxNowProvider));
   return left.isNegative ? Duration.zero : left;
 });
-
-/// What a person does on screen 04.
-final sysopCommandsProvider = Provider<SysopCommands>(SysopCommands.new);
-
-class SysopCommands {
-  SysopCommands(this._ref);
-
-  final Ref _ref;
-
-  BoxLink get _link => _ref.read(boxLinkProvider) ?? (throw StateError('no box'));
-
-  /// Allows or cancels a held action. Throws a [CommandFailure] the screen can say.
-  Future<void> decide(String approvalId, {required bool allow}) async {
-    try {
-      await _link.decide(approvalId, allow: allow);
-    } on LinkRefusal catch (r) {
-      throw CommandFailure(switch (r.code) {
-        'read_only' => CommandFailureKind.readOnly,
-        'approval_expired' => CommandFailureKind.expired,
-        'no_such_approval' || 'already_decided' => CommandFailureKind.gone,
-        _ => CommandFailureKind.refused,
-      });
-    }
-  }
-}
-
-enum CommandFailureKind {
-  /// Its time ran out before the decision.
-  expired,
-
-  /// It was decided elsewhere, or is no longer there.
-  gone,
-
-  /// The box said no.
-  refused,
-
-  /// This view of the box only reads it.
-  readOnly,
-}
-
-/// A command that did not go through, as the screen says it.
-final class CommandFailure implements Exception {
-  const CommandFailure(this.kind);
-
-  final CommandFailureKind kind;
-}
 
 Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
   final approval = s.pending.approvals.where((a) => a.goalId == g.goalId).firstOrNull;

@@ -171,7 +171,27 @@ void main() {
       server.box.setStatus('t1', AgentState.blocked, message: 'allow?');
       final after = await next(link, (s) => s.agents.first.state == AgentState.blocked);
       expect(after.headSeq.n, greaterThan(first.headSeq.n));
-      await expectLater(link.decide('ap_9', allow: true), throwsA(isA<LinkRefusal>()));
+      await expectLater(
+        link.decide('ap_9', allow: true),
+        throwsA(isA<LinkRefusal>().having((r) => r.code, 'code', 'step_up_required')),
+      );
+    });
+
+    test('its commands are signed with the device key; the box\'s refusals keep their codes', () async {
+      final link = PairedLink(pairing);
+      addTearDown(link.close);
+      await next(link, (_) => true);
+      expect(await link.sendGoal('run the tests here', agentHint: 't1'), isNotNull);
+      expect(server.commands.last.deviceId, pairing.deviceId);
+      await link.decide('ap_9', allow: true, stepUp: true);
+      expect(server.commands.last.signature!.stepUp, isTrue);
+      await expectLater(
+        link.decide('ap_9', allow: false),
+        throwsA(isA<LinkRefusal>().having((r) => r.code, 'code', 'approval_expired')),
+      );
+      expect((await link.screen('t2'))!.lines, isNotEmpty);
+      await link.requestSummary('t1');
+      expect(link.capabilities, contains('voice.box_stt'));
     });
 
     test('a token that ended means a new login, and the box is followed again', () async {

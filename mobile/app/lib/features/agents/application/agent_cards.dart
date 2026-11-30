@@ -21,6 +21,30 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
   progress: a.progress,
   message: a.message,
   branch: a.branch,
+  blockedKind: a.blockedKind,
+  summary: a.summary == null ? null : tabSummary(a.summary!, a),
+);
+
+/// A tab's summary as the screens show it: stale when it was written before the tab went back to work.
+TabSummary tabSummary(wire.AgentSummary s, wire.Agent a) => TabSummary(
+  text: s.text,
+  attention: switch (s.attention) {
+    wire.SummaryAttention.waiting => Attention.waiting,
+    wire.SummaryAttention.failed => Attention.failed,
+    wire.SummaryAttention.review => Attention.review,
+    wire.SummaryAttention.none || wire.SummaryAttention.unknown => Attention.none,
+  },
+  at: s.at,
+  cause: switch (s.trigger) {
+    wire.SummaryTrigger.turn => SummaryCause.turn,
+    wire.SummaryTrigger.done => SummaryCause.done,
+    wire.SummaryTrigger.blocked => SummaryCause.blocked,
+    wire.SummaryTrigger.cwd => SummaryCause.cwd,
+    wire.SummaryTrigger.asked => SummaryCause.asked,
+    wire.SummaryTrigger.catchup => SummaryCause.catchup,
+    wire.SummaryTrigger.unknown => SummaryCause.other,
+  },
+  stale: a.state == wire.AgentState.working && a.stateSince != null && s.at.isBefore(a.stateSince!),
 );
 
 /// The sprite of an agent of [kind] (swarmbox_ui's ids; the generic agent for one the app has no sprite for).

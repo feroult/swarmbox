@@ -15,6 +15,8 @@ final class AgentCard {
     this.progress,
     this.message,
     this.branch,
+    this.summary,
+    this.blockedKind,
   });
 
   final String agentId;
@@ -34,6 +36,15 @@ final class AgentCard {
   final String? message;
   final String? branch;
 
+  /// The sysop's summary of this tab, when it has one.
+  final TabSummary? summary;
+
+  /// While blocked: what it waits for, as the program says (`permission`).
+  final String? blockedKind;
+
+  /// What its second line says: the summary's first sentence when there is one, else its own status message.
+  String? get line => summary?.firstSentence ?? message;
+
   /// Working or blocked: what "2 busy" counts (shells excluded by the caller).
   bool get isBusy => status == AgentStatus.working || status == AgentStatus.blocked;
 
@@ -47,8 +58,59 @@ final class AgentCard {
       other.status == status &&
       other.progress == progress &&
       other.message == message &&
-      other.branch == branch;
+      other.branch == branch &&
+      other.summary == summary &&
+      other.blockedKind == blockedKind;
 
   @override
-  int get hashCode => Object.hash(agentId, index, title, sprite, status, progress, message, branch);
+  int get hashCode =>
+      Object.hash(agentId, index, title, sprite, status, progress, message, branch, summary, blockedKind);
+}
+
+/// Whether a summary needs you: going on, it waits for you, it failed, or it finished with something to look at.
+enum Attention { none, waiting, failed, review }
+
+/// What made a summary: a turn's end, the work done, a block, a new folder, you asking, the app opening.
+enum SummaryCause { turn, done, blocked, cwd, asked, catchup, other }
+
+/// The sysop's summary of a tab (sysop-first-design §3.1): plain sentences, never instructions.
+final class TabSummary {
+  const TabSummary({
+    required this.text,
+    required this.attention,
+    required this.at,
+    required this.cause,
+    required this.stale,
+  });
+
+  final String text;
+  final Attention attention;
+
+  /// When it was written, in the box's time.
+  final DateTime at;
+  final SummaryCause cause;
+
+  /// Written before the tab went back to work (before your last request): shown dimmed.
+  final bool stale;
+
+  /// Its first sentence, for a tile or a row.
+  String get firstSentence {
+    final m = RegExp(r'^.*?[.!?](?=\s|$)', dotAll: true).firstMatch(text.trim());
+    return (m?.group(0) ?? text).trim();
+  }
+
+  /// It waits for you, failed or has something to look at: what the conversation tells you of.
+  bool get needsYou => attention != Attention.none;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TabSummary &&
+      other.text == text &&
+      other.attention == attention &&
+      other.at == at &&
+      other.cause == cause &&
+      other.stale == stale;
+
+  @override
+  int get hashCode => Object.hash(text, attention, at, cause, stale);
 }

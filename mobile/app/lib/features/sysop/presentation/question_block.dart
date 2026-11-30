@@ -1,0 +1,109 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart';
+
+import '../../../core/l10n/l10n.dart';
+import '../application/sysop_home_provider.dart';
+import '../domain/turn.dart';
+import 'command_words.dart';
+
+/// The sysop asks (screen 03), in the conversation: the question, its time left, one row per option, or an answer in
+/// your words. Leaving it does not answer it. What goes wrong is said under it.
+class QuestionBlock extends ConsumerStatefulWidget {
+  const QuestionBlock({super.key, required this.question});
+
+  final SysopQuestion question;
+
+  @override
+  ConsumerState<QuestionBlock> createState() => _QuestionBlockState();
+}
+
+class _QuestionBlockState extends ConsumerState<QuestionBlock> {
+  final _words = TextEditingController();
+  bool _busy = false;
+  String? _failure;
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  Future<void> _answer(String text) async {
+    if (_busy || text.trim().isEmpty) return;
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await ref.read(sysopCommandsProvider).answer(widget.question.questionId, text.trim());
+      _words.clear();
+    } on CommandFailure catch (f) {
+      if (mounted) _failure = context.failureWords(f.kind);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    final q = widget.question;
+    final left = ref.watch(timeLeftProvider(q.deadline));
+    final unable = ref.watch(unableProvider);
+    final can = unable == null && !_busy;
+    return SbDecisionBlock(
+      key: Key('question-${q.questionId}'),
+      question: q.text,
+      timeLeft: left == null ? null : '${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, option) in q.options.indexed)
+            // .opt: one row per option, 44 high, a hairline between
+            InkWell(
+              key: Key('option-$i'),
+              onTap: can ? () => _answer(option) : null,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                alignment: Alignment.centerLeft,
+                decoration: BoxDecoration(
+                  border: i == 0 ? null : Border(top: BorderSide(color: c.separator)),
+                ),
+                child: Text(
+                  option, // mono 12.5/19
+                  style: SbTheme.mono(fontSize: 12.5, height: 19 / 12.5, color: can ? c.text : c.textDim),
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          // .free: the answer in your words
+          Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
+            child: TextField(
+              key: const Key('answer-words'),
+              controller: _words,
+              enabled: can,
+              textInputAction: TextInputAction.send,
+              onSubmitted: _answer,
+              cursorColor: c.accent,
+              style: SbTheme.sans(fontSize: 14, color: c.text),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: l10n.answerInWords,
+                hintStyle: SbTheme.sans(fontSize: 14, color: c.textDim),
+              ),
+            ),
+          ),
+        ],
+      ),
+      footer: _busy ? l10n.sending : (_failure ?? (unable == null ? null : context.unableWords(unable))),
+      footerAlarm: _failure != null && !_busy,
+    );
+  }
+}

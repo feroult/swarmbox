@@ -3,24 +3,40 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../common/presentation/step_up_sheet.dart';
 import '../application/sysop_home_provider.dart';
 import '../domain/turn.dart';
+import 'command_words.dart';
 
 /// An action held for you, in the conversation (screen 04): its question, its time left, the action exactly, why;
-/// Allow is held, never tapped (plan step 2.5), Cancel is a tap.
-class HeldActionBlock extends ConsumerWidget {
+/// Allow is held, never tapped (plan step 2.5), Cancel is a tap. Allowing a `high` risk asks for the step-up first
+/// (Face ID or the PIN on a phone, an explicit confirmation of the exact action elsewhere); a cancelled step-up sends
+/// nothing. What goes wrong is said under the buttons, and while the link is not live they are disabled, with why.
+class HeldActionBlock extends ConsumerStatefulWidget {
   const HeldActionBlock({super.key, required this.held});
 
   final HeldAction held;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HeldActionBlock> createState() => _HeldActionBlockState();
+}
+
+class _HeldActionBlockState extends ConsumerState<HeldActionBlock> {
+  bool _busy = false;
+  String? _failure;
+
+  HeldAction get held => widget.held;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final left = ref.watch(timeLeftProvider(held.deadline));
+    final unable = ref.watch(unableProvider);
     final agent = held.agentTitle;
     final question = held.countdown
         ? (agent == null ? l10n.heldCountdownOnBox : l10n.heldCountdownIn(agent))
         : (agent == null ? l10n.heldAllowOnBox : l10n.heldAllowIn(agent));
+    final can = unable == null && !_busy;
     return SbDecisionBlock(
       key: Key('held-${held.approvalId}'),
       question: question,
@@ -31,24 +47,47 @@ class HeldActionBlock extends ConsumerWidget {
       primaryLabel: held.countdown ? l10n.runNow : l10n.allow,
       primaryHoldHint: l10n.holdToAllow,
       onPrimaryTapHint: () => _say(context, l10n.holdToAllow),
-      onPrimary: () => _decide(context, ref, allow: true),
+      onPrimary: can ? () => _decide(allow: true) : null,
       secondaryLabel: l10n.cancel,
-      onSecondary: () => _decide(context, ref, allow: false),
+      onSecondary: can ? () => _decide(allow: false) : null,
+      footer: _busy ? l10n.sending : (_failure ?? (unable == null ? null : context.unableWords(unable))),
+      footerAlarm: _failure != null && !_busy,
     );
   }
 
-  Future<void> _decide(BuildContext context, WidgetRef ref, {required bool allow}) async {
+  Future<void> _decide({required bool allow}) async {
     final l10n = context.l10n;
+    final commands = ref.read(sysopCommandsProvider);
+    var stepUp = false;
+    if (allow && held.risk == Risk.high) {
+      final agent = held.agentTitle;
+      final question = agent == null ? l10n.stepUpAllowOnBox(held.text) : l10n.stepUpAllow(held.text, agent);
+      stepUp = await commands.attest(
+        reason: question,
+        confirm: () async =>
+            mounted &&
+            await confirmExactly(
+              context,
+              question: agent == null ? l10n.heldAllowOnBox : l10n.heldAllowIn(agent),
+              action: held.text,
+            ),
+      );
+      if (!mounted) return;
+      if (!stepUp) {
+        setState(() => _failure = l10n.stepUpCancelled);
+        return;
+      }
+    }
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
     try {
-      await ref.read(sysopCommandsProvider).decide(held.approvalId, allow: allow);
+      await commands.decide(held.approvalId, allow: allow, stepUp: stepUp);
     } on CommandFailure catch (f) {
-      if (!context.mounted) return;
-      _say(context, switch (f.kind) {
-        CommandFailureKind.expired => l10n.failureExpired,
-        CommandFailureKind.gone => l10n.failureGone,
-        CommandFailureKind.refused => l10n.failureRefused,
-        CommandFailureKind.readOnly => l10n.failureReadOnly,
-      });
+      if (mounted) _failure = context.failureWords(f.kind);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 

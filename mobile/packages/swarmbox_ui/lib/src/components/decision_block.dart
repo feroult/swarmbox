@@ -11,8 +11,8 @@ class SbDecisionBlock extends StatelessWidget {
   const SbDecisionBlock({
     super.key,
     required this.question,
-    required this.primaryLabel,
-    required this.secondaryLabel,
+    this.primaryLabel,
+    this.secondaryLabel,
     this.timeLeft,
     this.command,
     this.risk,
@@ -23,6 +23,8 @@ class SbDecisionBlock extends StatelessWidget {
     this.body,
     this.primaryHoldHint,
     this.onPrimaryTapHint,
+    this.footer,
+    this.footerAlarm = false,
   });
 
   /// When set, the primary button acts only when held (an approval's Allow), and this is how it says so to a screen
@@ -51,8 +53,13 @@ class SbDecisionBlock extends StatelessWidget {
   /// What goes between the why and the buttons (a question's options).
   final Widget? body;
 
-  final String primaryLabel;
-  final String secondaryLabel;
+  /// The buttons' words; a block without them (a question answered by its options) has no button row.
+  final String? primaryLabel;
+  final String? secondaryLabel;
+
+  /// A line under the buttons: why they are disabled, or what went wrong (in the danger colour when [footerAlarm]).
+  final String? footer;
+  final bool footerAlarm;
   final VoidCallback? onPrimary;
   final VoidCallback? onSecondary;
 
@@ -120,40 +127,53 @@ class SbDecisionBlock extends StatelessWidget {
               ),
             ),
           if (body != null) Padding(padding: const EdgeInsets.only(top: 12), child: body),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: primaryHoldHint == null
-                    ? _Button(
-                        key: const Key('decision-primary'),
-                        label: primaryLabel,
-                        background: c.accentStrong,
-                        foreground: c.onAccentStrong,
-                        onPressed: onPrimary,
-                      )
-                    : SbHoldButton(
-                        key: const Key('decision-primary'),
-                        label: primaryLabel,
-                        hint: primaryHoldHint!,
-                        background: c.accentStrong,
-                        foreground: c.onAccentStrong,
-                        onConfirmed: onPrimary,
-                        onTapHint: onPrimaryTapHint,
-                      ),
+          if (primaryLabel != null || secondaryLabel != null) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                if (primaryLabel != null)
+                  Expanded(
+                    child: primaryHoldHint == null
+                        ? _Button(
+                            key: const Key('decision-primary'),
+                            label: primaryLabel!,
+                            background: c.accentStrong,
+                            foreground: c.onAccentStrong,
+                            onPressed: onPrimary,
+                          )
+                        : SbHoldButton(
+                            key: const Key('decision-primary'),
+                            label: primaryLabel!,
+                            hint: primaryHoldHint!,
+                            background: c.accentStrong,
+                            foreground: c.onAccentStrong,
+                            onConfirmed: onPrimary,
+                            onTapHint: onPrimaryTapHint,
+                          ),
+                  ),
+                if (primaryLabel != null && secondaryLabel != null) const SizedBox(width: 8),
+                if (secondaryLabel != null)
+                  Expanded(
+                    child: _Button(
+                      key: const Key('decision-secondary'),
+                      label: secondaryLabel!,
+                      background: c.quiet,
+                      foreground: c.text,
+                      onPressed: onSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (footer != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                footer!, // mono 11/16: a line of state, not prose
+                key: const Key('decision-footer'),
+                style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: footerAlarm ? c.danger : c.textDim),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Button(
-                  key: const Key('decision-secondary'),
-                  label: secondaryLabel,
-                  background: c.quiet,
-                  foreground: c.text,
-                  onPressed: onSecondary,
-                ),
-              ),
-            ],
-          ),
+            ),
         ],
       ),
     );

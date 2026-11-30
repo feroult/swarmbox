@@ -34,10 +34,33 @@ class FakeBox {
     final now = clock ?? (() => DateTime.now().toUtc());
     final json = example('snapshot/the-design-box.json');
     final shift = now().difference(DateTime.parse(json['server_time']! as String));
+    final snapshot = Snapshot.fromJson(_shifted(json, shift)! as Map<String, Object?>);
+    final meta = BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>);
     return FakeBox(
-      snapshot: Snapshot.fromJson(_shifted(json, shift)! as Map<String, Object?>),
-      meta: BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>),
+      snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
+      // The demo box sums up its tabs (sysop-first-design), so it says it can.
+      meta: meta.copyWith(capabilities: {...meta.capabilities, 'summaries'}),
       clock: now,
+    );
+  }
+
+  /// The design box's summaries at the moments of its screens: the example's, made just after each tab's state
+  /// changed, and Auth Retry Fix's from before your last request (stale: it went back to work after it).
+  static Agent _designSummary(Agent a) {
+    final since = a.stateSince;
+    if (since == null) return a;
+    final summary = a.summary;
+    if (summary != null) return a.copyWith(summary: summary.copyWith(at: since.add(const Duration(seconds: 20))));
+    if (a.agentId != 't1') return a;
+    return a.copyWith(
+      summary: AgentSummary(
+        text: 'Found the failing test: the expiry check uses < where it needs <=. It fixes that next.',
+        attention: SummaryAttention.none,
+        at: since.subtract(const Duration(minutes: 2)),
+        trigger: SummaryTrigger.turn,
+        state: AgentState.done,
+        prompt: 1,
+      ),
     );
   }
 
@@ -289,6 +312,124 @@ class FakeBox {
     );
     return goal;
   }
+
+  /// Stops the sysop (`POST /sysop/stop`): every live goal ends `stopped`.
+  void stop({String deviceId = 'd_demo'}) {
+    if (_snapshot.sysop == null) throw FakeBoxRefusal('sysop_down', 'this box has no sysop', retryable: true);
+    for (final g in [..._snapshot.sysop!.goals.where((g) => g.isLive)]) {
+      emit(
+        EventData.goalEnded(GoalEnded(goalId: g.goalId, state: GoalState.stopped)),
+        subject: EventSubject(goalId: g.goalId),
+        origin: EventOrigin(source: OriginSource.app, deviceId: deviceId),
+      );
+      for (final a in [..._snapshot.pending.approvals.where((a) => a.goalId == g.goalId)]) {
+        emit(
+          EventData.approvalResolved(ApprovalResolved(approvalId: a.approvalId, state: ApprovalState.cancelled)),
+          subject: EventSubject(goalId: g.goalId, agentId: a.agentId),
+          origin: EventOrigin(source: OriginSource.app, deviceId: deviceId),
+        );
+      }
+    }
+    setSysop(state: SysopState.stopped, sentence: 'stopped');
+  }
+
+  /// Types into a tab (`POST /agents/{id}/send`), as `swarmbox-tabs send` does: `input` keys into its dialog (a
+  /// blocked agent goes on working), or a line to `run` (refused while its dialog is open: answer it first).
+  BoxEvent send(String agentId, {required bool input, required String text}) {
+    final a = agent(agentId);
+    if (text.isEmpty) throw FakeBoxRefusal('bad_body', 'nothing to send');
+    if (input) {
+      if (a.state != AgentState.blocked) {
+        return setStatus(agentId, a.state, progress: a.progress, message: a.message, blockedKind: a.blockedKind);
+      }
+      return setStatus(agentId, AgentState.working, message: 'answered: $text');
+    }
+    if (a.state == AgentState.blocked) throw FakeBoxRefusal('dialog_open', 'a dialog is open in $agentId');
+    return setStatus(agentId, AgentState.working, message: text);
+  }
+
+  /// The sysop's summary of a tab changes: the agent's update (sysop-first-design §3.7).
+  BoxEvent setSummary(String agentId, AgentSummary? summary) {
+    final a = agent(agentId);
+    return emit(
+      EventData.agentUpdated(a.copyWith(summary: summary)),
+      subject: EventSubject(agentId: agentId),
+      origin: const EventOrigin(source: OriginSource.sysop),
+    );
+  }
+
+  /// A summary asked for now (`POST /agents/{id}/summary`): made at once, from the tab's state, `trigger: asked`.
+  BoxEvent requestSummary(String agentId) {
+    final a = agent(agentId);
+    if (_snapshot.sysop == null) throw FakeBoxRefusal('sysop_down', 'this box has no sysop', retryable: true);
+    final (text, attention) = switch (a.state) {
+      AgentState.blocked => (
+        'Waits on its own dialog: ${a.message ?? 'a question'}. It needs your answer.',
+        SummaryAttention.waiting,
+      ),
+      AgentState.error => ('Stopped on an error: ${a.message ?? 'see the screen'}.', SummaryAttention.failed),
+      AgentState.done => ('Finished: ${a.message ?? 'nothing left to do'}. Worth a look.', SummaryAttention.review),
+      AgentState.working => ('Working: ${a.message ?? 'busy'}. Nothing for you yet.', SummaryAttention.none),
+      _ => ('Idle in ${a.cwd}. Nothing for you.', SummaryAttention.none),
+    };
+    return setSummary(
+      agentId,
+      AgentSummary(
+        text: text,
+        attention: attention,
+        at: _clock(),
+        trigger: SummaryTrigger.asked,
+        state: a.state,
+        prompt: 1,
+      ),
+    );
+  }
+
+  /// The words a recording carried, as the box's Whisper would hear them: a goal from the voice (`app.voice`).
+  Goal sendVoice(String transcript, {String? agentHint, String deviceId = 'd_demo'}) =>
+      sendGoal(transcript, targetAgentId: agentHint, source: GoalSource.appVoice, deviceId: deviceId);
+
+  /// A tab's redacted screen (`GET /agents/{id}/screen`): lines made from its state, as an agent would show them, and
+  /// their `sig`.
+  AgentScreen screen(String agentId, {int lines = 80}) {
+    final a = agent(agentId);
+    final all = _screenLines(a);
+    final shown = all.length > lines ? all.sublist(all.length - lines) : all;
+    final sig = [
+      1,
+      2,
+    ].map((salt) => Object.hash(salt, Object.hashAll(shown)).toUnsigned(32).toRadixString(16).padLeft(8, '0')).join();
+    return AgentScreen(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      agentId: agentId,
+      lines: shown,
+      sig: sig,
+      altScreen: false,
+    );
+  }
+
+  static List<String> _screenLines(Agent a) => switch (a.state) {
+    AgentState.blocked => [
+      '> ${a.title.toLowerCase()}',
+      '',
+      '● ${a.message ?? 'Bash(…)'}',
+      '',
+      '  Do you want to proceed?',
+      '  ❯ 1. Yes',
+      "    2. Yes, and don't ask again this session",
+      '    3. No, and tell the agent what to do differently (esc)',
+    ],
+    AgentState.working => [
+      '> ${a.title.toLowerCase()}',
+      '',
+      '● Bash(${a.message ?? 'working'})',
+      if (a.progress != null) '  └ ${'.' * (a.progress! ~/ 4)} ${a.progress}%',
+      '',
+      '✻ Running…',
+    ],
+    _ => ['> ${a.title.toLowerCase()}', '', if (a.message != null) '● ${a.message}', '', '> '],
+  };
 
   /// Ends the live events: each listener gets its done event. It does not wait for them, so a listener that is
   /// never cancelled (a provider still alive) cannot hold it.

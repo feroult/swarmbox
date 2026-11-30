@@ -24,6 +24,10 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SwarmBox records while you hold Speak, to send your words to your box's sysop.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>SwarmBox asks for Face ID before it allows a risky action on your box.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

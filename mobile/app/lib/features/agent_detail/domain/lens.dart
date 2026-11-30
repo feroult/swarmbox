@@ -44,3 +44,20 @@ final class Lens {
   /// How many of them were today.
   final int stepsToday;
 }
+
+/// The tab's screen on its Lens (sysop-first-design §3.9): the box's redacted text, for debugging.
+final class ScreenText {
+  const ScreenText({this.lines = const [], this.loaded = false, this.failed = false, this.altScreen = false});
+
+  /// The last lines, oldest first, secrets replaced.
+  final List<String> lines;
+
+  /// A screen came at least once.
+  final bool loaded;
+
+  /// The last read failed (the last screen, if any, stays).
+  final bool failed;
+
+  /// A full-screen program is on (an editor, a TUI).
+  final bool altScreen;
+}

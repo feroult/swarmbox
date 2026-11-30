@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
@@ -168,10 +169,14 @@ class FakeBoxServer {
       final (status, code, retryable) = failures.removeAt(0);
       return _json(request, status, {
         'error': {'code': code, 'message': 'failed on purpose', 'retryable': retryable},
-        'server_time': '2026-11-30T09:43:54Z',
+        'server_time': _now,
         'seq': box.snapshot.headSeq.toString(),
       });
     }
+    final command = _commandRoute.firstMatch(path);
+    if (command != null && request.method == 'POST') return _command(request, command);
+    final screen = _screenRoute.firstMatch(path);
+    if (screen != null && request.method == 'GET') return _screen(request, screen.group(1)!);
     if (auth && request.method == 'POST') return _authRoute(request, path);
     switch (path) {
       case '/m/v1/meta':
@@ -186,7 +191,7 @@ class FakeBoxServer {
       default:
         return _json(request, 404, {
           'error': {'code': 'not_found', 'message': 'no route $path', 'retryable': false},
-          'server_time': '2026-11-30T09:43:54Z',
+          'server_time': _now,
           'seq': box.snapshot.headSeq.toString(),
         });
     }
@@ -292,7 +297,7 @@ class FakeBoxServer {
 
   Future<void> _authRoute(HttpRequest request, String path) async {
     final body = jsonDecode(await utf8.decodeStream(request)) as Map<String, Object?>;
-    final envelope = {'server_time': '2026-11-30T09:43:54Z', 'seq': box.snapshot.headSeq.toString()};
+    final envelope = {'server_time': _now, 'seq': box.snapshot.headSeq.toString()};
     switch (path) {
       case '/m/v1/pair':
         // Without a code, only through Access (plan D-n: the box reads Access's assertion of the person).
@@ -337,11 +342,216 @@ class FakeBoxServer {
     }
   }
 
-  Future<void> _error(HttpRequest request, int status, String code) => _json(request, status, {
-    'error': {'code': code, 'message': 'refused', 'retryable': false},
-    'server_time': '2026-11-30T09:43:54Z',
+  Future<void> _error(
+    HttpRequest request,
+    int status,
+    String code, {
+    String message = 'refused',
+    bool retryable = false,
+  }) => _json(request, status, {
+    'error': {'code': code, 'message': message, 'retryable': retryable},
+    'server_time': _now,
     'seq': box.snapshot.headSeq.toString(),
   });
+
+  /// The box's time now, on the wire.
+  String get _now => const TimestampConverter().toJson(box.meta.serverTime);
+
+  // ---- The commands of 1.3 (contracts/README.md, "Signed commands") ----
+
+  static final _commandRoute = RegExp(
+    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary))$',
+  );
+  static final _screenRoute = RegExp(r'^/m/v1/agents/([^/]+)/screen$');
+
+  /// Every command the box was sent, in order, as it checked it (refused ones too).
+  final List<FakeCommand> commands = [];
+
+  /// The `GET /agents/{id}/screen` asked for, in order.
+  final List<Uri> screenRequests = [];
+
+  /// What the voice service answers a recording (null: it hears [voiceTranscript] and sends it as a goal); anything
+  /// but `sent` is its 503.
+  VoiceState? voiceAnswer;
+
+  /// The words the fake Whisper hears in any recording.
+  String voiceTranscript = 'run the tests here';
+
+  /// The signature keys seen (the box keeps them ten minutes to refuse a replay).
+  final Set<String> _seenKeys = {};
+
+  Future<void> _command(HttpRequest request, RegExpMatch route) async {
+    final bytes = await request
+        .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
+        .then((b) => b.takeBytes());
+    final pathAndQuery = request.uri.hasQuery ? '${request.uri.path}?${request.uri.query}' : request.uri.path;
+    final signature = CommandSignature.parse(request.headers.value(signatureHeader));
+    final record = FakeCommand(
+      path: request.uri.path,
+      query: request.uri.queryParameters,
+      body: bytes,
+      contentType: request.headers.contentType?.mimeType,
+      signature: signature,
+    );
+    commands.add(record);
+    Future<void> refuse(int status, String code, {String? message, bool retryable = false}) {
+      record.refused = code;
+      return _error(request, status, code, message: message ?? 'refused', retryable: retryable);
+    }
+
+    final device = _tokens[_bearer(request)];
+    if (device == null) return await refuse(401, 'token_expired');
+    final key = devices[device];
+    if (key == null) return await refuse(403, 'device_revoked');
+    if (signature == null) return await refuse(403, 'bad_signature', message: 'no X-SB-Signature');
+    final now = box.meta.serverTime.millisecondsSinceEpoch ~/ 1000;
+    if ((signature.ts - now).abs() > 60) {
+      return await refuse(401, 'stale_signature', message: 'ts too far from the box clock');
+    }
+    final text = CommandSigner.signedText(
+      method: request.method,
+      pathAndQuery: pathAndQuery,
+      body: bytes,
+      key: signature.key,
+      ts: signature.ts,
+      deviceId: device,
+      boxId: box.meta.boxId,
+    );
+    if (!verifyDeviceSignature(key, text, signature.signature)) return await refuse(403, 'bad_signature');
+    if (!_seenKeys.add(signature.key)) return await refuse(409, 'idempotency_conflict');
+    record.deviceId = device;
+
+    final Map<String, Object?> body;
+    if (route.group(1) == 'voice/audio') {
+      body = const {};
+    } else {
+      try {
+        body = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+      } on Object {
+        return await refuse(400, 'bad_body');
+      }
+    }
+    String? goalId;
+    try {
+      switch (route.group(1)!) {
+        case 'sysop/goals':
+          final text = body['text'];
+          if (text is! String) return await refuse(400, 'bad_body');
+          goalId = box.sendGoal(text, targetAgentId: body['agent_hint'] as String?, deviceId: device).goalId;
+        case 'sysop/stop':
+          box.stop(deviceId: device);
+        case 'voice/audio':
+          return await _voice(request, record, bytes, device);
+        case final r when r.startsWith('approvals/'):
+          final id = Uri.decodeComponent(route.group(2)!);
+          final allow = switch (body['decision']) {
+            'allow' => true,
+            'cancel' => false,
+            _ => null,
+          };
+          if (allow == null) return await refuse(400, 'bad_body');
+          final held = box.snapshot.pending.approvals.where((a) => a.approvalId == id).firstOrNull;
+          if (held == null) return await refuse(409, 'approval_expired');
+          if (allow && held.risk == Risk.high && !signature.stepUp) return await refuse(403, 'step_up_required');
+          box.decide(id, allow: allow, deviceId: device);
+        case final r when r.startsWith('questions/'):
+          final id = Uri.decodeComponent(route.group(3)!);
+          final answer = body['answer'];
+          if (answer is! String || answer.isEmpty) return await refuse(400, 'bad_body');
+          if (!box.snapshot.pending.questions.any((q) => q.questionId == id)) {
+            return await refuse(409, 'already_decided');
+          }
+          box.answer(id, text: answer, deviceId: device);
+        default:
+          final agentId = Uri.decodeComponent(route.group(4)!);
+          if (route.group(5) == 'summary') {
+            box.requestSummary(agentId);
+          } else {
+            final mode = body['mode'];
+            final text = body['text'];
+            if ((mode != 'run' && mode != 'input') || text is! String) return await refuse(400, 'bad_body');
+            if (box.agent(agentId).state == AgentState.blocked && !signature.stepUp) {
+              return await refuse(403, 'step_up_required');
+            }
+            box.send(agentId, input: mode == 'input', text: text);
+          }
+      }
+    } on FakeBoxRefusal catch (r) {
+      return await refuse(
+        _statusOf(r.error.code),
+        r.error.code,
+        message: r.error.message,
+        retryable: r.error.retryable,
+      );
+    }
+    return _json(request, 200, {
+      'server_time': _now,
+      'seq': box.snapshot.headSeq.toString(),
+      'ok': true,
+      'goal_id': goalId,
+    });
+  }
+
+  Future<void> _voice(HttpRequest request, FakeCommand record, Uint8List wav, String device) async {
+    if (!box.meta.has('voice.box_stt')) {
+      record.refused = 'voice_unavailable';
+      return _error(request, 503, 'voice_unavailable', message: 'this box has no voice service');
+    }
+    final isWav =
+        wav.length >= 44 && ascii.decode(wav.sublist(0, 4)) == 'RIFF' && ascii.decode(wav.sublist(8, 12)) == 'WAVE';
+    if (record.contentType != 'audio/wav' || !isWav) {
+      record.refused = 'bad_body';
+      return _error(request, 400, 'bad_body', message: 'a WAV recording');
+    }
+    final answer = voiceAnswer ?? VoiceState.sent;
+    if (answer == VoiceState.sent) {
+      box.sendVoice(voiceTranscript, agentHint: record.query['agent_hint'], deviceId: device);
+    }
+    return _json(request, answer == VoiceState.sent ? 200 : 503, {
+      'server_time': _now,
+      'seq': box.snapshot.headSeq.toString(),
+      'ok': answer == VoiceState.sent,
+      'state': switch (answer) {
+        VoiceState.nothingHeard => 'nothing_heard',
+        VoiceState.noListener => 'no_listener',
+        VoiceState.busDown => 'bus_down',
+        VoiceState.busy => 'busy',
+        _ => 'sent',
+      },
+      'message': answer == VoiceState.sent ? null : 'the voice service said so',
+    });
+  }
+
+  static int _statusOf(String code) => switch (code) {
+    'approval_expired' || 'already_decided' || 'busy_tab' || 'dialog_open' => 409,
+    'sysop_down' || 'voice_unavailable' => 503,
+    final c when c.startsWith('no_such_') => 404,
+    _ => 400,
+  };
+
+  Future<void> _screen(HttpRequest request, String agentId) async {
+    screenRequests.add(request.uri);
+    if (auth) {
+      final device = _tokens[_bearer(request)];
+      if (device == null) return _error(request, 401, 'token_expired');
+      if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
+    }
+    final AgentScreen screen;
+    try {
+      screen = box.screen(
+        Uri.decodeComponent(agentId),
+        lines: int.tryParse(request.uri.queryParameters['lines'] ?? '') ?? 80,
+      );
+    } on FakeBoxRefusal catch (r) {
+      return _error(request, 404, r.error.code);
+    }
+    if (request.uri.queryParameters['since'] == screen.sig) {
+      request.response.statusCode = 304;
+      await request.response.close();
+      return;
+    }
+    return _json(request, 200, screen.toJson());
+  }
 
   Future<void> _socket(HttpRequest request) async {
     final since = request.uri.queryParameters['since'];
@@ -359,7 +569,7 @@ class FakeBoxServer {
         'type': 'hello',
         'head_seq': head.toString(),
         'epoch': head.epoch,
-        'server_time': '2026-11-30T09:43:54Z',
+        'server_time': _now,
         'heartbeat_s': heartbeatS,
       }),
     );
@@ -393,4 +603,26 @@ class FakeBoxServer {
       ..write(jsonEncode(body));
     await request.response.close();
   }
+}
+
+/// A command [FakeBoxServer] was sent: what it was and what the box made of it.
+final class FakeCommand {
+  FakeCommand({required this.path, required this.query, required this.body, required this.contentType, this.signature});
+
+  final String path;
+  final Map<String, String> query;
+  final Uint8List body;
+  final String? contentType;
+
+  /// Its `X-SB-Signature`, read; null when it had none or not the contract's shape.
+  final CommandSignature? signature;
+
+  /// The device that signed it, once its signature checked out.
+  String? deviceId;
+
+  /// The error code it was refused with; null when the box took it.
+  String? refused;
+
+  /// The body as JSON (not for a recording).
+  Map<String, Object?> get json => jsonDecode(utf8.decode(body)) as Map<String, Object?>;
 }

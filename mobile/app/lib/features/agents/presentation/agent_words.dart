@@ -21,6 +21,21 @@ extension AgentWords on AgentCard {
     AgentStatus.idle || AgentStatus.unknown => SbDot.idle,
   };
 
-  /// What a screen reader says: name, agent, state, branch (05: the tile's label).
-  String semanticsLabel(BuildContext context) => [title, kindName, statusText(context), ?branch].join(', ');
+  /// What a screen reader says: name, agent, state, branch (05: the tile's label), then the sysop's summary (and that
+  /// it is from before your last request).
+  String semanticsLabel(BuildContext context) => [
+    title,
+    kindName,
+    statusText(context),
+    ?branch,
+    if (summary case final s?) s.stale ? '${s.firstSentence} (${context.l10n.summaryStale})' : s.firstSentence,
+  ].join(', ');
+
+  /// The colour of its line: the summary's attention (waiting amber, failed red, review the accent); blocked is amber.
+  SbTone get noteTone => switch (summary?.attention) {
+    Attention.waiting => SbTone.waiting,
+    Attention.failed => SbTone.failed,
+    Attention.review => SbTone.review,
+    _ => status == AgentStatus.blocked ? SbTone.waiting : SbTone.plain,
+  };
 }
