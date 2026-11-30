@@ -3,3 +3,4 @@
 .direnv/
 devenv.local.nix
 local.properties
+.android/
