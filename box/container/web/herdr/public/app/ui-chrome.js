@@ -394,7 +394,7 @@ export function openPopover(node, onKeyDown = null) {
   dom.popoverBackdropEl.classList.remove('hidden');
   dom.popoverBackdropEl.setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => {
-    const primary = dom.popoverEl.querySelector('.agent-pick-btn.is-default, .spop-btn.primary, .spop-btn.green, .spop-btn.amber, .agent-pick-btn');
+    const primary = dom.popoverEl.querySelector('.nag-cta, .spop-btn.primary, .spop-btn.green, .spop-btn.amber');
     if (primary) primary.focus();
   });
 }
