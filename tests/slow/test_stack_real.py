@@ -77,6 +77,19 @@ class RealStack(unittest.TestCase):
         outside = self.sh('SHLVL=1 bash -c "command -v hello || echo none" </dev/null', cwd="/home/agent/elsewhere")
         self.assertEqual(outside.stdout.strip(), "none")
 
+    def test_gc_removes_what_no_project_uses_and_keeps_every_project(self):
+        r = self.sh("mkdir -p a b && (cd a && swarmbox-stack init --no-build && swarmbox-stack add hello cowsay) && "
+                    "(cd b && swarmbox-stack init --no-build && swarmbox-stack add hello)", timeout=1800)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        cow = self.sh('SHLVL=1 bash -c "readlink -f \\$(command -v cowsay)" </dev/null', cwd="/home/agent/a").stdout.strip()
+        self.assertTrue(cow.startswith("/nix/store/"), cow)
+        r = self.sh("cd a && swarmbox-stack remove cowsay && swarmbox-stack gc --no-optimise", timeout=1800)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.sh("test -e %s && echo kept || echo gone" % cow).stdout.strip(), "gone", "no project uses cowsay any more")
+        for d in ("a", "b"):
+            hi = self.sh('SHLVL=1 bash -c "hello" </dev/null', cwd="/home/agent/" + d, timeout=900)
+            self.assertEqual(hi.stdout.strip(), "Hello, world!", "project %s lost its environment: %s" % (d, hi.stderr))
+
     def test_doctor_passes_in_a_set_up_box(self):
         r = self.sh("swarmbox-stack doctor --json")
         self.assertIn('"ok": true', r.stdout, r.stdout)
