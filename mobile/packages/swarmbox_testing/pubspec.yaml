@@ -1,0 +1,17 @@
+name: swarmbox_testing
+description: "The SwarmBox app's test fakes: FakeBoxServer, a FakeBox behind /m/v1 on 127.0.0.1. Dart with dart:io; a dev dependency only (02-project-structure.md)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  swarmbox_client:
+    path: ../swarmbox_client
+  swarmbox_fake:
+    path: ../swarmbox_fake
+  swarmbox_protocol:
+    path: ../swarmbox_protocol

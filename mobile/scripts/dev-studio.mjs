@@ -83,6 +83,7 @@ const server = createServer((req, res) => {
 
 server.on('upgrade', (req, socket, head) => {
   const path = new URL(req.url, 'http://x').pathname;
+  if (box && path === '/m/v1/events/ws') return forwardSocket(req, socket, head, box, req.url, BROWSER_HEADERS);
   if (req.method !== 'GET' || path !== '/ws/events' || !ownPage(req)) {
     socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
     return;
@@ -102,6 +103,28 @@ server.on('upgrade', (req, socket, head) => {
   upstream.on('error', close);
   socket.on('error', close);
 });
+
+/** A WebSocket upgrade to `target` as written (`path`), without the headers `drop` names; only from the app's own page. */
+function forwardSocket(req, socket, head, target, path, drop) {
+  if (req.method !== 'GET' || !ownPage(req)) {
+    socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+    return;
+  }
+  const upstream = connect(Number(target.port || 80), target.hostname, () => {
+    const headers = Object.entries(req.headers)
+      .filter(([k]) => !drop.test(k))
+      .map(([k, v]) => `${k}: ${v}`);
+    upstream.write([`GET ${path} HTTP/1.1`, `host: ${target.host}`, ...headers, '', ''].join('\r\n'));
+    if (head.length) upstream.write(head);
+    upstream.pipe(socket).pipe(upstream);
+  });
+  const close = () => {
+    socket.destroy();
+    upstream.destroy();
+  };
+  upstream.on('error', close);
+  socket.on('error', close);
+}
 
 function refuse(res, status, why) {
   res.writeHead(status, { 'content-type': 'text/plain' });

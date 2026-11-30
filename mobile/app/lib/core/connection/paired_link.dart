@@ -5,33 +5,41 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import 'box_link.dart';
 
-/// A paired box through `/m/v1` (wave 3): it logs in with the device key and reads `GET /snapshot` every [poll] until
-/// the events socket (plan 3.4) replaces the polling. Commands come with wave 4, signed: until then they are refused
-/// (`read_only`). When the box says the device is unpaired, it stops and calls [onRevoked].
+/// Opens the events socket of a box (a test gives a fake one).
+typedef EventSocketFactory = EventSocket Function(Uri base, HeadersProvider headers);
+
+/// A paired box through `/m/v1`: it logs in with the device key, loads `GET /snapshot`, then follows
+/// `WS /m/v1/events/ws` from its head, applying each event (`snapshot.apply`, as the fake box does). A `reset` reloads the
+/// snapshot; each time the socket goes down, the snapshot is read again, which logs in again when the token ended and
+/// learns that the device was unpaired (then it stops and calls [onRevoked]); a box without the socket is followed that
+/// way too, at the socket's backoff. Commands come with wave 4, signed: until then they are refused (`read_only`).
 class PairedLink implements BoxLink {
   PairedLink(
     Pairing pairing, {
     BoxSession? session,
-    this.poll = const Duration(seconds: 2),
+    EventSocketFactory? socket,
     this.onRevoked,
     DateTime Function()? clock,
   }) : _session = session ?? BoxSession(pairing),
        _pairing = pairing,
        _clock = clock ?? (() => DateTime.now().toUtc()) {
-    unawaited(_run());
+    Map<String, String> headers() => {if (_session.token != null) 'Authorization': 'Bearer ${_session.token}'};
+    _socket = (socket ?? ((base, headers) => EventSocket(base, headers: headers)))(pairing.base, headers);
+    unawaited(_start());
   }
 
   final Pairing _pairing;
   final BoxSession _session;
   final DateTime Function() _clock;
-  final Duration poll;
   final void Function()? onRevoked;
+  late final EventSocket _socket;
+  StreamSubscription<SocketSignal>? _signals;
   final _changes = StreamController<Snapshot>.broadcast();
   BoxMeta? _meta;
   Snapshot? _latest;
   var _closed = false;
-  Timer? _wait;
-  Completer<void>? _waiting;
+  var _started = false;
+  Future<bool>? _reading;
 
   @override
   LinkKind get kind => LinkKind.box;
@@ -41,6 +49,9 @@ class PairedLink implements BoxLink {
 
   @override
   Stream<Snapshot> get changes => _changes.stream;
+
+  /// Whether the events socket is open now (the box is followed live).
+  bool get live => _socket.isOpen;
 
   @override
   BoxMeta get meta {
@@ -60,33 +71,74 @@ class PairedLink implements BoxLink {
     );
   }
 
-  Future<void> _run() async {
-    while (!_closed) {
-      try {
-        _meta ??= await _session.api.meta();
-        final next = await _session.snapshot();
-        if (_closed) return;
-        _latest = next;
-        _changes.add(next);
-      } on BoxApiException catch (e) {
-        if (e.error.code == 'device_revoked') {
-          _closed = true;
-          onRevoked?.call();
-          return;
-        }
-      } on BoxUnreachable {
-        // the box is away (asleep, no network): the next turn tries again
-      } on BoxProtocolError {
-        // an answer the contract does not allow: the next turn tries again
+  Future<void> _start() async {
+    _signals = _socket.signals.listen(_onSignal);
+    while (!_closed && !_started) {
+      if (await _read()) {
+        _started = true;
+        _socket.start(_latest!.headSeq);
+        return;
       }
-      await _sleep(poll);
+      if (_closed) return;
+      await Future<void>.delayed(const Duration(seconds: 2)); // the box is away: try again
     }
   }
 
-  Future<void> _sleep(Duration d) {
-    final done = _waiting = Completer<void>();
-    _wait = Timer(d, done.complete);
-    return done.future;
+  void _onSignal(SocketSignal signal) {
+    if (_closed) return;
+    switch (signal) {
+      case SocketEvent(:final event):
+        final now = _latest;
+        if (now == null) return;
+        try {
+          _publish(now.apply(event));
+        } on EpochMismatch {
+          unawaited(_reload());
+        }
+      case SocketReset():
+        unawaited(_reload());
+      case SocketDown():
+        unawaited(_read()); // a fresh state, a new token, or the news that the device was unpaired
+      case SocketConnected():
+        break;
+    }
+  }
+
+  /// After a reset: the snapshot again, then the socket from its head.
+  Future<void> _reload() async {
+    if (await _read() && !_closed) _socket.resume(_latest!.headSeq);
+  }
+
+  /// Reads the meta (once) and the snapshot; true when it has one. One read at a time.
+  Future<bool> _read() => (_reading ??= () async {
+    try {
+      _meta ??= await _session.api.meta();
+      final next = await _session.snapshot();
+      if (_closed) return false;
+      _publish(next);
+      return true;
+    } on BoxApiException catch (e) {
+      if (e.error.code == 'device_revoked') _revoked();
+      return false;
+    } on BoxUnreachable {
+      return false; // the box is away (asleep, no network)
+    } on BoxProtocolError {
+      return false; // an answer the contract does not allow
+    } finally {
+      _reading = null;
+    }
+  }());
+
+  void _publish(Snapshot next) {
+    if (_closed) return;
+    _latest = next;
+    _changes.add(next);
+  }
+
+  void _revoked() {
+    if (_closed) return;
+    unawaited(close());
+    onRevoked?.call();
   }
 
   static Never _readOnly() => throw const LinkRefusal('read_only', 'commands from the phone come with wave 4');
@@ -102,9 +154,10 @@ class PairedLink implements BoxLink {
 
   @override
   Future<void> close() async {
+    if (_closed) return;
     _closed = true;
-    _wait?.cancel();
-    if (_waiting?.isCompleted == false) _waiting!.complete();
+    await _signals?.cancel();
+    await _socket.close();
     _session.close();
     await _changes.close();
   }

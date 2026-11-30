@@ -86,6 +86,11 @@ class FakeBoxServer {
     requestHeaders.add(request.headers);
     final path = request.uri.path;
     if (path == '/m/v1/events/ws' && WebSocketTransformer.isUpgradeRequest(request)) {
+      if (auth) {
+        final device = _tokens[_bearer(request)];
+        if (device == null) return _error(request, 401, 'token_expired');
+        if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
+      }
       await _socket(request);
       return;
     }
@@ -103,8 +108,7 @@ class FakeBoxServer {
         return _json(request, 200, box.meta.toJson());
       case '/m/v1/snapshot':
         if (auth) {
-          final given = (request.headers.value('authorization') ?? '').replaceFirst('Bearer ', '');
-          final device = _tokens[given];
+          final device = _tokens[_bearer(request)];
           if (device == null) return _error(request, 401, 'token_expired');
           if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
         }
@@ -116,6 +120,17 @@ class FakeBoxServer {
           'seq': box.snapshot.headSeq.toString(),
         });
     }
+  }
+
+  /// The request's access token: `Authorization: Bearer`, or the web's subprotocol `bearer.<token>`.
+  static String _bearer(HttpRequest request) {
+    final header = request.headers.value('authorization');
+    if (header != null && header.startsWith('Bearer ')) return header.substring(7);
+    final protocols = request.headers.value('sec-websocket-protocol') ?? '';
+    for (final p in protocols.split(',')) {
+      if (p.trim().startsWith('bearer.')) return p.trim().substring(7);
+    }
+    return '';
   }
 
   Future<void> _authRoute(HttpRequest request, String path) async {
