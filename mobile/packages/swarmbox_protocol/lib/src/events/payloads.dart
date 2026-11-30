@@ -31,6 +31,30 @@ abstract class AgentRef with _$AgentRef {
   factory AgentRef.fromJson(Map<String, Object?> json) => _$AgentRefFromJson(json);
 }
 
+/// `folder.removed`: no tab, worktree or parked session is in it any more (1.1).
+@freezed
+abstract class FolderRef with _$FolderRef {
+  const factory FolderRef({required String folderId}) = _FolderRef;
+
+  factory FolderRef.fromJson(Map<String, Object?> json) => _$FolderRefFromJson(json);
+}
+
+/// `worktree.removed`: a worktree was merged or dropped (1.1).
+@freezed
+abstract class WorktreeRef with _$WorktreeRef {
+  const factory WorktreeRef({required String worktreeId}) = _WorktreeRef;
+
+  factory WorktreeRef.fromJson(Map<String, Object?> json) => _$WorktreeRefFromJson(json);
+}
+
+/// `parked.removed`: a parked session was woken or dropped (1.1).
+@freezed
+abstract class ParkedRef with _$ParkedRef {
+  const factory ParkedRef({required String pinId}) = _ParkedRef;
+
+  factory ParkedRef.fromJson(Map<String, Object?> json) => _$ParkedRefFromJson(json);
+}
+
 /// `sysop.state`: the sysop's state changed (its goals come as goal events).
 @freezed
 abstract class SysopStatus with _$SysopStatus {

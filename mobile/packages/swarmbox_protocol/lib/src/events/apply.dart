@@ -76,6 +76,27 @@ extension ApplyEvent on Snapshot {
           ],
         ),
       ),
+      FolderUpdated(:final folder) => next.copyWith(folders: _put(folders, folder, (f) => f.folderId)),
+      FolderRemoved(folder: FolderRef(:final folderId)) => next.copyWith(
+        folders: [
+          for (final f in folders)
+            if (f.folderId != folderId) f,
+        ],
+      ),
+      WorktreeUpdated(:final worktree) => next.copyWith(worktrees: _put(worktrees, worktree, (w) => w.worktreeId)),
+      WorktreeRemoved(worktree: WorktreeRef(:final worktreeId)) => next.copyWith(
+        worktrees: [
+          for (final w in worktrees)
+            if (w.worktreeId != worktreeId) w,
+        ],
+      ),
+      ParkedUpdated(parked: final p) => next.copyWith(parked: _put(parked, p, (x) => x.pinId)),
+      ParkedRemoved(parked: ParkedRef(:final pinId)) => next.copyWith(
+        parked: [
+          for (final x in parked)
+            if (x.pinId != pinId) x,
+        ],
+      ),
       UnknownEvent() => next,
     };
   }

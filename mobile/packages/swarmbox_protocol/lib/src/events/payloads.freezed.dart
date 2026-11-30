@@ -722,6 +722,856 @@ class __$AgentRefCopyWithImpl<$Res> implements _$AgentRefCopyWith<$Res> {
 }
 
 /// @nodoc
+mixin _$FolderRef {
+  String get folderId;
+
+  /// Create a copy of FolderRef
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $FolderRefCopyWith<FolderRef> get copyWith => _$FolderRefCopyWithImpl<FolderRef>(this as FolderRef, _$identity);
+
+  /// Serializes this FolderRef to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as FolderRef;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is FolderRef &&
+            (identical(other.folderId, _this.folderId) || other.folderId == _this.folderId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as FolderRef;
+    return Object.hash(runtimeType, _this.folderId);
+  }
+
+  @override
+  String toString() {
+    final _this = this as FolderRef;
+    return 'FolderRef(folderId: ${_this.folderId})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $FolderRefCopyWith<$Res> {
+  factory $FolderRefCopyWith(FolderRef value, $Res Function(FolderRef) _then) = _$FolderRefCopyWithImpl;
+  @useResult
+  $Res call({String folderId});
+}
+
+/// @nodoc
+class _$FolderRefCopyWithImpl<$Res> implements $FolderRefCopyWith<$Res> {
+  _$FolderRefCopyWithImpl(this._self, this._then);
+
+  final FolderRef _self;
+  final $Res Function(FolderRef) _then;
+
+  /// Create a copy of FolderRef
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? folderId = null}) {
+    return _then(
+      FolderRef(
+        folderId: null == folderId
+            ? _self.folderId
+            : folderId // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [FolderRef].
+extension FolderRefPatterns on FolderRef {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(TResult Function(_FolderRef value)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _FolderRef() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_FolderRef value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _FolderRef():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_FolderRef value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _FolderRef() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(TResult Function(String folderId)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _FolderRef() when $default != null:
+        return $default(_that.folderId);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String folderId) $default) {
+    final _that = this;
+    switch (_that) {
+      case _FolderRef():
+        return $default(_that.folderId);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String folderId)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _FolderRef() when $default != null:
+        return $default(_that.folderId);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _FolderRef implements FolderRef {
+  const _FolderRef({required this.folderId});
+  factory _FolderRef.fromJson(Map<String, dynamic> json) => _$FolderRefFromJson(json);
+
+  @override
+  final String folderId;
+
+  /// Create a copy of FolderRef
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$FolderRefCopyWith<_FolderRef> get copyWith => __$FolderRefCopyWithImpl<_FolderRef>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$FolderRefToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _FolderRef &&
+            (identical(other.folderId, folderId) || other.folderId == folderId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, folderId);
+  }
+
+  @override
+  String toString() {
+    return 'FolderRef(folderId: $folderId)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$FolderRefCopyWith<$Res> implements $FolderRefCopyWith<$Res> {
+  factory _$FolderRefCopyWith(_FolderRef value, $Res Function(_FolderRef) _then) = __$FolderRefCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String folderId});
+}
+
+/// @nodoc
+class __$FolderRefCopyWithImpl<$Res> implements _$FolderRefCopyWith<$Res> {
+  __$FolderRefCopyWithImpl(this._self, this._then);
+
+  final _FolderRef _self;
+  final $Res Function(_FolderRef) _then;
+
+  /// Create a copy of FolderRef
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? folderId = null}) {
+    return _then(
+      _FolderRef(
+        folderId: null == folderId
+            ? _self.folderId
+            : folderId // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$WorktreeRef {
+  String get worktreeId;
+
+  /// Create a copy of WorktreeRef
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $WorktreeRefCopyWith<WorktreeRef> get copyWith =>
+      _$WorktreeRefCopyWithImpl<WorktreeRef>(this as WorktreeRef, _$identity);
+
+  /// Serializes this WorktreeRef to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as WorktreeRef;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is WorktreeRef &&
+            (identical(other.worktreeId, _this.worktreeId) || other.worktreeId == _this.worktreeId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as WorktreeRef;
+    return Object.hash(runtimeType, _this.worktreeId);
+  }
+
+  @override
+  String toString() {
+    final _this = this as WorktreeRef;
+    return 'WorktreeRef(worktreeId: ${_this.worktreeId})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $WorktreeRefCopyWith<$Res> {
+  factory $WorktreeRefCopyWith(WorktreeRef value, $Res Function(WorktreeRef) _then) = _$WorktreeRefCopyWithImpl;
+  @useResult
+  $Res call({String worktreeId});
+}
+
+/// @nodoc
+class _$WorktreeRefCopyWithImpl<$Res> implements $WorktreeRefCopyWith<$Res> {
+  _$WorktreeRefCopyWithImpl(this._self, this._then);
+
+  final WorktreeRef _self;
+  final $Res Function(WorktreeRef) _then;
+
+  /// Create a copy of WorktreeRef
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? worktreeId = null}) {
+    return _then(
+      WorktreeRef(
+        worktreeId: null == worktreeId
+            ? _self.worktreeId
+            : worktreeId // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [WorktreeRef].
+extension WorktreeRefPatterns on WorktreeRef {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_WorktreeRef value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _WorktreeRef() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_WorktreeRef value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _WorktreeRef():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_WorktreeRef value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _WorktreeRef() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(String worktreeId)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _WorktreeRef() when $default != null:
+        return $default(_that.worktreeId);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String worktreeId) $default) {
+    final _that = this;
+    switch (_that) {
+      case _WorktreeRef():
+        return $default(_that.worktreeId);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String worktreeId)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _WorktreeRef() when $default != null:
+        return $default(_that.worktreeId);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _WorktreeRef implements WorktreeRef {
+  const _WorktreeRef({required this.worktreeId});
+  factory _WorktreeRef.fromJson(Map<String, dynamic> json) => _$WorktreeRefFromJson(json);
+
+  @override
+  final String worktreeId;
+
+  /// Create a copy of WorktreeRef
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$WorktreeRefCopyWith<_WorktreeRef> get copyWith => __$WorktreeRefCopyWithImpl<_WorktreeRef>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$WorktreeRefToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _WorktreeRef &&
+            (identical(other.worktreeId, worktreeId) || other.worktreeId == worktreeId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, worktreeId);
+  }
+
+  @override
+  String toString() {
+    return 'WorktreeRef(worktreeId: $worktreeId)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$WorktreeRefCopyWith<$Res> implements $WorktreeRefCopyWith<$Res> {
+  factory _$WorktreeRefCopyWith(_WorktreeRef value, $Res Function(_WorktreeRef) _then) = __$WorktreeRefCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String worktreeId});
+}
+
+/// @nodoc
+class __$WorktreeRefCopyWithImpl<$Res> implements _$WorktreeRefCopyWith<$Res> {
+  __$WorktreeRefCopyWithImpl(this._self, this._then);
+
+  final _WorktreeRef _self;
+  final $Res Function(_WorktreeRef) _then;
+
+  /// Create a copy of WorktreeRef
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? worktreeId = null}) {
+    return _then(
+      _WorktreeRef(
+        worktreeId: null == worktreeId
+            ? _self.worktreeId
+            : worktreeId // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$ParkedRef {
+  String get pinId;
+
+  /// Create a copy of ParkedRef
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $ParkedRefCopyWith<ParkedRef> get copyWith => _$ParkedRefCopyWithImpl<ParkedRef>(this as ParkedRef, _$identity);
+
+  /// Serializes this ParkedRef to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as ParkedRef;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is ParkedRef &&
+            (identical(other.pinId, _this.pinId) || other.pinId == _this.pinId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as ParkedRef;
+    return Object.hash(runtimeType, _this.pinId);
+  }
+
+  @override
+  String toString() {
+    final _this = this as ParkedRef;
+    return 'ParkedRef(pinId: ${_this.pinId})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $ParkedRefCopyWith<$Res> {
+  factory $ParkedRefCopyWith(ParkedRef value, $Res Function(ParkedRef) _then) = _$ParkedRefCopyWithImpl;
+  @useResult
+  $Res call({String pinId});
+}
+
+/// @nodoc
+class _$ParkedRefCopyWithImpl<$Res> implements $ParkedRefCopyWith<$Res> {
+  _$ParkedRefCopyWithImpl(this._self, this._then);
+
+  final ParkedRef _self;
+  final $Res Function(ParkedRef) _then;
+
+  /// Create a copy of ParkedRef
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? pinId = null}) {
+    return _then(
+      ParkedRef(
+        pinId: null == pinId
+            ? _self.pinId
+            : pinId // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [ParkedRef].
+extension ParkedRefPatterns on ParkedRef {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(TResult Function(_ParkedRef value)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _ParkedRef() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_ParkedRef value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _ParkedRef():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_ParkedRef value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _ParkedRef() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(TResult Function(String pinId)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _ParkedRef() when $default != null:
+        return $default(_that.pinId);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String pinId) $default) {
+    final _that = this;
+    switch (_that) {
+      case _ParkedRef():
+        return $default(_that.pinId);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String pinId)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _ParkedRef() when $default != null:
+        return $default(_that.pinId);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _ParkedRef implements ParkedRef {
+  const _ParkedRef({required this.pinId});
+  factory _ParkedRef.fromJson(Map<String, dynamic> json) => _$ParkedRefFromJson(json);
+
+  @override
+  final String pinId;
+
+  /// Create a copy of ParkedRef
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$ParkedRefCopyWith<_ParkedRef> get copyWith => __$ParkedRefCopyWithImpl<_ParkedRef>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$ParkedRefToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _ParkedRef &&
+            (identical(other.pinId, pinId) || other.pinId == pinId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, pinId);
+  }
+
+  @override
+  String toString() {
+    return 'ParkedRef(pinId: $pinId)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$ParkedRefCopyWith<$Res> implements $ParkedRefCopyWith<$Res> {
+  factory _$ParkedRefCopyWith(_ParkedRef value, $Res Function(_ParkedRef) _then) = __$ParkedRefCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String pinId});
+}
+
+/// @nodoc
+class __$ParkedRefCopyWithImpl<$Res> implements _$ParkedRefCopyWith<$Res> {
+  __$ParkedRefCopyWithImpl(this._self, this._then);
+
+  final _ParkedRef _self;
+  final $Res Function(_ParkedRef) _then;
+
+  /// Create a copy of ParkedRef
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? pinId = null}) {
+    return _then(
+      _ParkedRef(
+        pinId: null == pinId
+            ? _self.pinId
+            : pinId // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// @nodoc
 mixin _$SysopStatus {
   bool get up;
   @JsonKey(unknownEnumValue: BusState.unknown)

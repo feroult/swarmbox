@@ -155,4 +155,37 @@ void main() {
       expect(answered.pending.questions, isEmpty);
     });
   });
+
+  group('the folders, worktrees and parked sessions (1.1)', () {
+    test('folder.updated replaces a folder where it is; a new one goes at the end; folder.removed drops it', () {
+      final after = _box.apply(_event('folder.updated', _data('16-folder.updated.json')));
+      expect(after.folders.map((f) => f.folderId), _box.folders.map((f) => f.folderId));
+      expect(after.folders.first.ahead, 3);
+      final fresh = _box.folders.first.toJson()..['folder_id'] = 'f_00000000000000aa';
+      final added = after.apply(_event('folder.updated', fresh, seq: after.headSeq.next.toString()));
+      expect(added.folders.last.folderId, 'f_00000000000000aa');
+      final removed = added.apply(
+        _event('folder.removed', {'folder_id': 'f_00000000000000aa'}, seq: added.headSeq.next.toString()),
+      );
+      expect(removed.folders.map((f) => f.folderId), _box.folders.map((f) => f.folderId));
+    });
+
+    test('worktree.updated replaces a worktree; worktree.removed drops it', () {
+      final after = _box.apply(_event('worktree.updated', _data('18-worktree.updated.json')));
+      expect(after.worktrees.single.ahead, 3);
+      final removed = after.apply(
+        _event('worktree.removed', _data('19-worktree.removed.json'), seq: after.headSeq.next.toString()),
+      );
+      expect(removed.worktrees, isEmpty);
+    });
+
+    test('parked.updated replaces a parked session; parked.removed drops it', () {
+      final after = _box.apply(_event('parked.updated', _data('20-parked.updated.json')));
+      expect(after.parked.single.resume, ResumeMode.fresh);
+      final removed = after.apply(
+        _event('parked.removed', _data('21-parked.removed.json'), seq: after.headSeq.next.toString()),
+      );
+      expect(removed.parked, isEmpty);
+    });
+  });
 }

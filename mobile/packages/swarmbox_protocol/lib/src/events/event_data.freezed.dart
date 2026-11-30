@@ -63,6 +63,12 @@ extension EventDataPatterns on EventData {
     TResult Function(ApprovalResolvedEvent value)? approvalResolved,
     TResult Function(QuestionPending value)? questionPending,
     TResult Function(QuestionResolvedEvent value)? questionResolved,
+    TResult Function(FolderUpdated value)? folderUpdated,
+    TResult Function(FolderRemoved value)? folderRemoved,
+    TResult Function(WorktreeUpdated value)? worktreeUpdated,
+    TResult Function(WorktreeRemoved value)? worktreeRemoved,
+    TResult Function(ParkedUpdated value)? parkedUpdated,
+    TResult Function(ParkedRemoved value)? parkedRemoved,
     TResult Function(UnknownEvent value)? unknown,
     required TResult orElse(),
   }) {
@@ -96,6 +102,18 @@ extension EventDataPatterns on EventData {
         return questionPending(_that);
       case QuestionResolvedEvent() when questionResolved != null:
         return questionResolved(_that);
+      case FolderUpdated() when folderUpdated != null:
+        return folderUpdated(_that);
+      case FolderRemoved() when folderRemoved != null:
+        return folderRemoved(_that);
+      case WorktreeUpdated() when worktreeUpdated != null:
+        return worktreeUpdated(_that);
+      case WorktreeRemoved() when worktreeRemoved != null:
+        return worktreeRemoved(_that);
+      case ParkedUpdated() when parkedUpdated != null:
+        return parkedUpdated(_that);
+      case ParkedRemoved() when parkedRemoved != null:
+        return parkedRemoved(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -132,6 +150,12 @@ extension EventDataPatterns on EventData {
     required TResult Function(ApprovalResolvedEvent value) approvalResolved,
     required TResult Function(QuestionPending value) questionPending,
     required TResult Function(QuestionResolvedEvent value) questionResolved,
+    required TResult Function(FolderUpdated value) folderUpdated,
+    required TResult Function(FolderRemoved value) folderRemoved,
+    required TResult Function(WorktreeUpdated value) worktreeUpdated,
+    required TResult Function(WorktreeRemoved value) worktreeRemoved,
+    required TResult Function(ParkedUpdated value) parkedUpdated,
+    required TResult Function(ParkedRemoved value) parkedRemoved,
     required TResult Function(UnknownEvent value) unknown,
   }) {
     final _that = this;
@@ -164,6 +188,18 @@ extension EventDataPatterns on EventData {
         return questionPending(_that);
       case QuestionResolvedEvent():
         return questionResolved(_that);
+      case FolderUpdated():
+        return folderUpdated(_that);
+      case FolderRemoved():
+        return folderRemoved(_that);
+      case WorktreeUpdated():
+        return worktreeUpdated(_that);
+      case WorktreeRemoved():
+        return worktreeRemoved(_that);
+      case ParkedUpdated():
+        return parkedUpdated(_that);
+      case ParkedRemoved():
+        return parkedRemoved(_that);
       case UnknownEvent():
         return unknown(_that);
     }
@@ -197,6 +233,12 @@ extension EventDataPatterns on EventData {
     TResult? Function(ApprovalResolvedEvent value)? approvalResolved,
     TResult? Function(QuestionPending value)? questionPending,
     TResult? Function(QuestionResolvedEvent value)? questionResolved,
+    TResult? Function(FolderUpdated value)? folderUpdated,
+    TResult? Function(FolderRemoved value)? folderRemoved,
+    TResult? Function(WorktreeUpdated value)? worktreeUpdated,
+    TResult? Function(WorktreeRemoved value)? worktreeRemoved,
+    TResult? Function(ParkedUpdated value)? parkedUpdated,
+    TResult? Function(ParkedRemoved value)? parkedRemoved,
     TResult? Function(UnknownEvent value)? unknown,
   }) {
     final _that = this;
@@ -229,6 +271,18 @@ extension EventDataPatterns on EventData {
         return questionPending(_that);
       case QuestionResolvedEvent() when questionResolved != null:
         return questionResolved(_that);
+      case FolderUpdated() when folderUpdated != null:
+        return folderUpdated(_that);
+      case FolderRemoved() when folderRemoved != null:
+        return folderRemoved(_that);
+      case WorktreeUpdated() when worktreeUpdated != null:
+        return worktreeUpdated(_that);
+      case WorktreeRemoved() when worktreeRemoved != null:
+        return worktreeRemoved(_that);
+      case ParkedUpdated() when parkedUpdated != null:
+        return parkedUpdated(_that);
+      case ParkedRemoved() when parkedRemoved != null:
+        return parkedRemoved(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -264,6 +318,12 @@ extension EventDataPatterns on EventData {
     TResult Function(ApprovalResolved resolved)? approvalResolved,
     TResult Function(Question question)? questionPending,
     TResult Function(QuestionResolved resolved)? questionResolved,
+    TResult Function(Folder folder)? folderUpdated,
+    TResult Function(FolderRef folder)? folderRemoved,
+    TResult Function(Worktree worktree)? worktreeUpdated,
+    TResult Function(WorktreeRef worktree)? worktreeRemoved,
+    TResult Function(Parked parked)? parkedUpdated,
+    TResult Function(ParkedRef parked)? parkedRemoved,
     TResult Function(String type, Map<String, Object?> data)? unknown,
     required TResult orElse(),
   }) {
@@ -297,6 +357,18 @@ extension EventDataPatterns on EventData {
         return questionPending(_that.question);
       case QuestionResolvedEvent() when questionResolved != null:
         return questionResolved(_that.resolved);
+      case FolderUpdated() when folderUpdated != null:
+        return folderUpdated(_that.folder);
+      case FolderRemoved() when folderRemoved != null:
+        return folderRemoved(_that.folder);
+      case WorktreeUpdated() when worktreeUpdated != null:
+        return worktreeUpdated(_that.worktree);
+      case WorktreeRemoved() when worktreeRemoved != null:
+        return worktreeRemoved(_that.worktree);
+      case ParkedUpdated() when parkedUpdated != null:
+        return parkedUpdated(_that.parked);
+      case ParkedRemoved() when parkedRemoved != null:
+        return parkedRemoved(_that.parked);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -333,6 +405,12 @@ extension EventDataPatterns on EventData {
     required TResult Function(ApprovalResolved resolved) approvalResolved,
     required TResult Function(Question question) questionPending,
     required TResult Function(QuestionResolved resolved) questionResolved,
+    required TResult Function(Folder folder) folderUpdated,
+    required TResult Function(FolderRef folder) folderRemoved,
+    required TResult Function(Worktree worktree) worktreeUpdated,
+    required TResult Function(WorktreeRef worktree) worktreeRemoved,
+    required TResult Function(Parked parked) parkedUpdated,
+    required TResult Function(ParkedRef parked) parkedRemoved,
     required TResult Function(String type, Map<String, Object?> data) unknown,
   }) {
     final _that = this;
@@ -365,6 +443,18 @@ extension EventDataPatterns on EventData {
         return questionPending(_that.question);
       case QuestionResolvedEvent():
         return questionResolved(_that.resolved);
+      case FolderUpdated():
+        return folderUpdated(_that.folder);
+      case FolderRemoved():
+        return folderRemoved(_that.folder);
+      case WorktreeUpdated():
+        return worktreeUpdated(_that.worktree);
+      case WorktreeRemoved():
+        return worktreeRemoved(_that.worktree);
+      case ParkedUpdated():
+        return parkedUpdated(_that.parked);
+      case ParkedRemoved():
+        return parkedRemoved(_that.parked);
       case UnknownEvent():
         return unknown(_that.type, _that.data);
     }
@@ -398,6 +488,12 @@ extension EventDataPatterns on EventData {
     TResult? Function(ApprovalResolved resolved)? approvalResolved,
     TResult? Function(Question question)? questionPending,
     TResult? Function(QuestionResolved resolved)? questionResolved,
+    TResult? Function(Folder folder)? folderUpdated,
+    TResult? Function(FolderRef folder)? folderRemoved,
+    TResult? Function(Worktree worktree)? worktreeUpdated,
+    TResult? Function(WorktreeRef worktree)? worktreeRemoved,
+    TResult? Function(Parked parked)? parkedUpdated,
+    TResult? Function(ParkedRef parked)? parkedRemoved,
     TResult? Function(String type, Map<String, Object?> data)? unknown,
   }) {
     final _that = this;
@@ -430,6 +526,18 @@ extension EventDataPatterns on EventData {
         return questionPending(_that.question);
       case QuestionResolvedEvent() when questionResolved != null:
         return questionResolved(_that.resolved);
+      case FolderUpdated() when folderUpdated != null:
+        return folderUpdated(_that.folder);
+      case FolderRemoved() when folderRemoved != null:
+        return folderRemoved(_that.folder);
+      case WorktreeUpdated() when worktreeUpdated != null:
+        return worktreeUpdated(_that.worktree);
+      case WorktreeRemoved() when worktreeRemoved != null:
+        return worktreeRemoved(_that.worktree);
+      case ParkedUpdated() when parkedUpdated != null:
+        return parkedUpdated(_that.parked);
+      case ParkedRemoved() when parkedRemoved != null:
+        return parkedRemoved(_that.parked);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -1468,6 +1576,448 @@ class _$QuestionResolvedEventCopyWithImpl<$Res> implements $QuestionResolvedEven
   $QuestionResolvedCopyWith<$Res> get resolved {
     return $QuestionResolvedCopyWith<$Res>(_self.resolved, (value) {
       return _then(_self.copyWith(resolved: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class FolderUpdated extends EventData {
+  const FolderUpdated(this.folder) : super._();
+
+  final Folder folder;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $FolderUpdatedCopyWith<FolderUpdated> get copyWith => _$FolderUpdatedCopyWithImpl<FolderUpdated>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is FolderUpdated &&
+            (identical(other.folder, folder) || other.folder == folder));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, folder);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.folderUpdated(folder: $folder)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $FolderUpdatedCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $FolderUpdatedCopyWith(FolderUpdated value, $Res Function(FolderUpdated) _then) = _$FolderUpdatedCopyWithImpl;
+  @useResult
+  $Res call({Folder folder});
+
+  $FolderCopyWith<$Res> get folder;
+}
+
+/// @nodoc
+class _$FolderUpdatedCopyWithImpl<$Res> implements $FolderUpdatedCopyWith<$Res> {
+  _$FolderUpdatedCopyWithImpl(this._self, this._then);
+
+  final FolderUpdated _self;
+  final $Res Function(FolderUpdated) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? folder = null}) {
+    return _then(
+      FolderUpdated(
+        null == folder
+            ? _self.folder
+            : folder // ignore: cast_nullable_to_non_nullable
+                  as Folder,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $FolderCopyWith<$Res> get folder {
+    return $FolderCopyWith<$Res>(_self.folder, (value) {
+      return _then(_self.copyWith(folder: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class FolderRemoved extends EventData {
+  const FolderRemoved(this.folder) : super._();
+
+  final FolderRef folder;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $FolderRemovedCopyWith<FolderRemoved> get copyWith => _$FolderRemovedCopyWithImpl<FolderRemoved>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is FolderRemoved &&
+            (identical(other.folder, folder) || other.folder == folder));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, folder);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.folderRemoved(folder: $folder)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $FolderRemovedCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $FolderRemovedCopyWith(FolderRemoved value, $Res Function(FolderRemoved) _then) = _$FolderRemovedCopyWithImpl;
+  @useResult
+  $Res call({FolderRef folder});
+
+  $FolderRefCopyWith<$Res> get folder;
+}
+
+/// @nodoc
+class _$FolderRemovedCopyWithImpl<$Res> implements $FolderRemovedCopyWith<$Res> {
+  _$FolderRemovedCopyWithImpl(this._self, this._then);
+
+  final FolderRemoved _self;
+  final $Res Function(FolderRemoved) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? folder = null}) {
+    return _then(
+      FolderRemoved(
+        null == folder
+            ? _self.folder
+            : folder // ignore: cast_nullable_to_non_nullable
+                  as FolderRef,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $FolderRefCopyWith<$Res> get folder {
+    return $FolderRefCopyWith<$Res>(_self.folder, (value) {
+      return _then(_self.copyWith(folder: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class WorktreeUpdated extends EventData {
+  const WorktreeUpdated(this.worktree) : super._();
+
+  final Worktree worktree;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $WorktreeUpdatedCopyWith<WorktreeUpdated> get copyWith =>
+      _$WorktreeUpdatedCopyWithImpl<WorktreeUpdated>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is WorktreeUpdated &&
+            (identical(other.worktree, worktree) || other.worktree == worktree));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, worktree);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.worktreeUpdated(worktree: $worktree)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $WorktreeUpdatedCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $WorktreeUpdatedCopyWith(WorktreeUpdated value, $Res Function(WorktreeUpdated) _then) =
+      _$WorktreeUpdatedCopyWithImpl;
+  @useResult
+  $Res call({Worktree worktree});
+
+  $WorktreeCopyWith<$Res> get worktree;
+}
+
+/// @nodoc
+class _$WorktreeUpdatedCopyWithImpl<$Res> implements $WorktreeUpdatedCopyWith<$Res> {
+  _$WorktreeUpdatedCopyWithImpl(this._self, this._then);
+
+  final WorktreeUpdated _self;
+  final $Res Function(WorktreeUpdated) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? worktree = null}) {
+    return _then(
+      WorktreeUpdated(
+        null == worktree
+            ? _self.worktree
+            : worktree // ignore: cast_nullable_to_non_nullable
+                  as Worktree,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $WorktreeCopyWith<$Res> get worktree {
+    return $WorktreeCopyWith<$Res>(_self.worktree, (value) {
+      return _then(_self.copyWith(worktree: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class WorktreeRemoved extends EventData {
+  const WorktreeRemoved(this.worktree) : super._();
+
+  final WorktreeRef worktree;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $WorktreeRemovedCopyWith<WorktreeRemoved> get copyWith =>
+      _$WorktreeRemovedCopyWithImpl<WorktreeRemoved>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is WorktreeRemoved &&
+            (identical(other.worktree, worktree) || other.worktree == worktree));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, worktree);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.worktreeRemoved(worktree: $worktree)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $WorktreeRemovedCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $WorktreeRemovedCopyWith(WorktreeRemoved value, $Res Function(WorktreeRemoved) _then) =
+      _$WorktreeRemovedCopyWithImpl;
+  @useResult
+  $Res call({WorktreeRef worktree});
+
+  $WorktreeRefCopyWith<$Res> get worktree;
+}
+
+/// @nodoc
+class _$WorktreeRemovedCopyWithImpl<$Res> implements $WorktreeRemovedCopyWith<$Res> {
+  _$WorktreeRemovedCopyWithImpl(this._self, this._then);
+
+  final WorktreeRemoved _self;
+  final $Res Function(WorktreeRemoved) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? worktree = null}) {
+    return _then(
+      WorktreeRemoved(
+        null == worktree
+            ? _self.worktree
+            : worktree // ignore: cast_nullable_to_non_nullable
+                  as WorktreeRef,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $WorktreeRefCopyWith<$Res> get worktree {
+    return $WorktreeRefCopyWith<$Res>(_self.worktree, (value) {
+      return _then(_self.copyWith(worktree: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class ParkedUpdated extends EventData {
+  const ParkedUpdated(this.parked) : super._();
+
+  final Parked parked;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $ParkedUpdatedCopyWith<ParkedUpdated> get copyWith => _$ParkedUpdatedCopyWithImpl<ParkedUpdated>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is ParkedUpdated &&
+            (identical(other.parked, parked) || other.parked == parked));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, parked);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.parkedUpdated(parked: $parked)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $ParkedUpdatedCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $ParkedUpdatedCopyWith(ParkedUpdated value, $Res Function(ParkedUpdated) _then) = _$ParkedUpdatedCopyWithImpl;
+  @useResult
+  $Res call({Parked parked});
+
+  $ParkedCopyWith<$Res> get parked;
+}
+
+/// @nodoc
+class _$ParkedUpdatedCopyWithImpl<$Res> implements $ParkedUpdatedCopyWith<$Res> {
+  _$ParkedUpdatedCopyWithImpl(this._self, this._then);
+
+  final ParkedUpdated _self;
+  final $Res Function(ParkedUpdated) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? parked = null}) {
+    return _then(
+      ParkedUpdated(
+        null == parked
+            ? _self.parked
+            : parked // ignore: cast_nullable_to_non_nullable
+                  as Parked,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $ParkedCopyWith<$Res> get parked {
+    return $ParkedCopyWith<$Res>(_self.parked, (value) {
+      return _then(_self.copyWith(parked: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class ParkedRemoved extends EventData {
+  const ParkedRemoved(this.parked) : super._();
+
+  final ParkedRef parked;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $ParkedRemovedCopyWith<ParkedRemoved> get copyWith => _$ParkedRemovedCopyWithImpl<ParkedRemoved>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is ParkedRemoved &&
+            (identical(other.parked, parked) || other.parked == parked));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, parked);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.parkedRemoved(parked: $parked)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $ParkedRemovedCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $ParkedRemovedCopyWith(ParkedRemoved value, $Res Function(ParkedRemoved) _then) = _$ParkedRemovedCopyWithImpl;
+  @useResult
+  $Res call({ParkedRef parked});
+
+  $ParkedRefCopyWith<$Res> get parked;
+}
+
+/// @nodoc
+class _$ParkedRemovedCopyWithImpl<$Res> implements $ParkedRemovedCopyWith<$Res> {
+  _$ParkedRemovedCopyWithImpl(this._self, this._then);
+
+  final ParkedRemoved _self;
+  final $Res Function(ParkedRemoved) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? parked = null}) {
+    return _then(
+      ParkedRemoved(
+        null == parked
+            ? _self.parked
+            : parked // ignore: cast_nullable_to_non_nullable
+                  as ParkedRef,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $ParkedRefCopyWith<$Res> get parked {
+    return $ParkedRefCopyWith<$Res>(_self.parked, (value) {
+      return _then(_self.copyWith(parked: value));
     });
   }
 }

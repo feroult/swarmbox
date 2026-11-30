@@ -1,8 +1,11 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../models/agent.dart';
+import '../models/folder.dart';
 import '../models/goal.dart';
+import '../models/parked.dart';
 import '../models/pending.dart';
+import '../models/worktree.dart';
 import 'payloads.dart';
 
 part 'event_data.freezed.dart';
@@ -53,6 +56,24 @@ sealed class EventData with _$EventData {
   /// `question.resolved`.
   const factory EventData.questionResolved(QuestionResolved resolved) = QuestionResolvedEvent;
 
+  /// `folder.updated`: a folder's facts changed, or a folder appeared; the whole folder (1.1).
+  const factory EventData.folderUpdated(Folder folder) = FolderUpdated;
+
+  /// `folder.removed` (1.1).
+  const factory EventData.folderRemoved(FolderRef folder) = FolderRemoved;
+
+  /// `worktree.updated`: a worktree was made or changed; the whole worktree (1.1).
+  const factory EventData.worktreeUpdated(Worktree worktree) = WorktreeUpdated;
+
+  /// `worktree.removed` (1.1).
+  const factory EventData.worktreeRemoved(WorktreeRef worktree) = WorktreeRemoved;
+
+  /// `parked.updated`: a session was parked, or a parked one changed; the whole parked session (1.1).
+  const factory EventData.parkedUpdated(Parked parked) = ParkedUpdated;
+
+  /// `parked.removed` (1.1).
+  const factory EventData.parkedRemoved(ParkedRef parked) = ParkedRemoved;
+
   /// A type this app does not know: its name and its data, as they came.
   const factory EventData.unknown(String type, Map<String, Object?> data) = UnknownEvent;
 
@@ -74,6 +95,12 @@ sealed class EventData with _$EventData {
     'approval.resolved' => EventData.approvalResolved(ApprovalResolved.fromJson(data)),
     'question.pending' => EventData.questionPending(Question.fromJson(data)),
     'question.resolved' => EventData.questionResolved(QuestionResolved.fromJson(data)),
+    'folder.updated' => EventData.folderUpdated(Folder.fromJson(data)),
+    'folder.removed' => EventData.folderRemoved(FolderRef.fromJson(data)),
+    'worktree.updated' => EventData.worktreeUpdated(Worktree.fromJson(data)),
+    'worktree.removed' => EventData.worktreeRemoved(WorktreeRef.fromJson(data)),
+    'parked.updated' => EventData.parkedUpdated(Parked.fromJson(data)),
+    'parked.removed' => EventData.parkedRemoved(ParkedRef.fromJson(data)),
     _ => EventData.unknown(type, data),
   };
 
@@ -93,6 +120,12 @@ sealed class EventData with _$EventData {
     ApprovalResolvedEvent() => 'approval.resolved',
     QuestionPending() => 'question.pending',
     QuestionResolvedEvent() => 'question.resolved',
+    FolderUpdated() => 'folder.updated',
+    FolderRemoved() => 'folder.removed',
+    WorktreeUpdated() => 'worktree.updated',
+    WorktreeRemoved() => 'worktree.removed',
+    ParkedUpdated() => 'parked.updated',
+    ParkedRemoved() => 'parked.removed',
     UnknownEvent(:final type) => type,
   };
 
@@ -111,6 +144,12 @@ sealed class EventData with _$EventData {
     ApprovalResolvedEvent(:final resolved) => resolved.toJson(),
     QuestionPending(:final question) => question.toJson(),
     QuestionResolvedEvent(:final resolved) => resolved.toJson(),
+    FolderUpdated(:final folder) => folder.toJson(),
+    FolderRemoved(:final folder) => folder.toJson(),
+    WorktreeUpdated(:final worktree) => worktree.toJson(),
+    WorktreeRemoved(:final worktree) => worktree.toJson(),
+    ParkedUpdated(:final parked) => parked.toJson(),
+    ParkedRemoved(:final parked) => parked.toJson(),
     UnknownEvent(:final data) => data,
   };
 }
