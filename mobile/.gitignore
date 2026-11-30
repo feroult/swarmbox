@@ -1,0 +1,5 @@
+# swarmbox-stack
+.devenv/
+.direnv/
+devenv.local.nix
+local.properties
