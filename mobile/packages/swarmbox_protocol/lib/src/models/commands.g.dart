@@ -61,6 +61,20 @@ _AnswerRequest _$AnswerRequestFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$AnswerRequestToJson(_AnswerRequest instance) => <String, dynamic>{'answer': instance.answer};
 
+_SendRequest _$SendRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_SendRequest', json, ($checkedConvert) {
+      final val = _SendRequest(
+        mode: $checkedConvert('mode', (v) => v as String),
+        text: $checkedConvert('text', (v) => v as String),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$SendRequestToJson(_SendRequest instance) => <String, dynamic>{
+  'mode': instance.mode,
+  'text': instance.text,
+};
+
 _CommandAck _$CommandAckFromJson(Map<String, dynamic> json) => $checkedCreate('_CommandAck', json, ($checkedConvert) {
   final val = _CommandAck(
     serverTime: $checkedConvert('server_time', (v) => const TimestampConverter().fromJson(v as String)),

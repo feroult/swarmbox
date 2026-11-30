@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/send-request.schema.json",
+  "title": "POST /m/v1/agents/{id}/send",
+  "description": "Straight to a tab, as swarmbox-tabs send does (1.3): run types the text and Enter (queued while the agent works); input types it as keys ({Enter}, {Esc}, {Up}, {Down}, {C-c}), the way to answer an agent's own dialog, which the sysop never answers. Signed; into a blocked agent it also needs step-up.",
+  "type": "object",
+  "required": [
+    "mode",
+    "text"
+  ],
+  "properties": {
+    "mode": {
+      "enum": [
+        "run",
+        "input"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    }
+  },
+  "additionalProperties": false
+}

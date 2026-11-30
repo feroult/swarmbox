@@ -45,6 +45,14 @@ abstract class AnswerRequest with _$AnswerRequest {
   factory AnswerRequest.fromJson(Map<String, Object?> json) => _$AnswerRequestFromJson(json);
 }
 
+/// `POST /m/v1/agents/{id}/send`: `run` a line, or `input` keys (`{Enter}`, `{Esc}`) to answer the agent's dialog (1.3).
+@freezed
+abstract class SendRequest with _$SendRequest {
+  const factory SendRequest({required String mode, required String text}) = _SendRequest;
+
+  factory SendRequest.fromJson(Map<String, Object?> json) => _$SendRequestFromJson(json);
+}
+
 /// A command the box took; what follows comes through the journal (1.3).
 @freezed
 abstract class CommandAck with _$CommandAck {
