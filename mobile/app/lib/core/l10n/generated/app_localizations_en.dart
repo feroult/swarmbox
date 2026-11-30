@@ -45,4 +45,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get demoBadge => 'DEMO';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get sessionsTitle => 'Sessions';
+
+  @override
+  String get activityTitle => 'Activity';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get connectTitle => 'Connect';
+
+  @override
+  String get notFoundTitle => 'Nothing here';
+
+  @override
+  String lensTitle(String agentId) {
+    return 'Agent $agentId';
+  }
 }

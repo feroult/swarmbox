@@ -59,5 +59,39 @@
   "demoBadge": "DEMO",
   "@demoBadge": {
     "description": "A small mark on screens fed by the demo box, not a real one. Upper case, a word mark in mono."
+  },
+  "back": "Back",
+  "@back": {
+    "description": "The Back button's label for screen readers (an arrow, top left)."
+  },
+  "sessionsTitle": "Sessions",
+  "@sessionsTitle": {
+    "description": "Screen 05's title: every tab of the box, by repository."
+  },
+  "activityTitle": "Activity",
+  "@activityTitle": {
+    "description": "Screen 09's title: what needs you, the day's events, automations, notes."
+  },
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Screen 10's title."
+  },
+  "connectTitle": "Connect",
+  "@connectTitle": {
+    "description": "Screen 01's title: pair the phone with a box."
+  },
+  "notFoundTitle": "Nothing here",
+  "@notFoundTitle": {
+    "description": "The title of the screen for a link the app does not know."
+  },
+  "lensTitle": "Agent {agentId}",
+  "@lensTitle": {
+    "description": "The Lens's title until it shows the agent's own name: its tab address.",
+    "placeholders": {
+      "agentId": {
+        "type": "String",
+        "example": "t3"
+      }
+    }
   }
 }

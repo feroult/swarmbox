@@ -132,6 +132,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'DEMO'**
   String get demoBadge;
+
+  /// The Back button's label for screen readers (an arrow, top left).
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
+  /// Screen 05's title: every tab of the box, by repository.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get sessionsTitle;
+
+  /// Screen 09's title: what needs you, the day's events, automations, notes.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get activityTitle;
+
+  /// Screen 10's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// Screen 01's title: pair the phone with a box.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get connectTitle;
+
+  /// The title of the screen for a link the app does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here'**
+  String get notFoundTitle;
+
+  /// The Lens's title until it shows the agent's own name: its tab address.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent {agentId}'**
+  String lensTitle(String agentId);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

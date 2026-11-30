@@ -1,0 +1,22 @@
+/// The app's paths. The shape is the design's (mobile/docs/ux/README.md §4): the sysop is home and everything opens
+/// from it; Back always returns towards it. A path is also a deep link (a notification opens an agent's Lens).
+abstract final class Routes {
+  /// 04 · the sysop: home.
+  static const sysop = '/';
+
+  /// 05 · every tab, by repository ("all" on the home's agents).
+  static const sessions = '/sessions';
+
+  /// 09 · what needs you, the day's events, automations, notes.
+  static const activity = '/activity';
+
+  /// 10 · the box, the sysop's autonomy, the phone's own settings.
+  static const settings = '/settings';
+
+  /// 01 · pair with a box.
+  static const connect = '/connect';
+
+  /// 06 · one agent's Lens (07, its blocked dialog, is the Lens while the agent waits).
+  static String lens(String agentId) => '/agents/$agentId';
+  static const lensPattern = '/agents/:agentId';
+}
