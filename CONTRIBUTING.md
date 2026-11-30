@@ -3,6 +3,9 @@
 SwarmBox is a Podman-based sandbox for running AI coding agents in auto-approve mode. The architecture is in `docs/design.md`;
 `docs/history/` holds records of how it was built (not current documentation). Contributions are accepted under the Apache License 2.0 (`LICENSE`). Please follow `CODE_OF_CONDUCT.md`; report security problems as `SECURITY.md` says, not in a public issue; user-visible changes go in a fragment file under `changelog.d/` (see `changelog.d/README.md`).
 
+The repository has parts: `box/` (the box: everything this guide is about), `site/` (the website) and, later, `mobile/` (the
+native app). **Unless a line says otherwise, the paths and commands of this guide are those of `box/`: run them there (`cd box`).**
+
 ## Safety first: never touch a live box
 
 Tests and experiments run on a machine where someone may have a real SwarmBox running. Never touch the live box.
@@ -76,7 +79,7 @@ CI rejects a push for things that pass on a developer machine: shellcheck findin
 ```bash
 sh dev/check.sh                # shellcheck 0.9 on the files ci.yml lists, then the fast tests in a clean environment
 sh dev/check.sh --release      # and dev/release-check.sh, before a release tag
-git config core.hooksPath dev/hooks    # once per clone: run it before every push of main or of a v* tag
+git config core.hooksPath box/dev/hooks    # once per clone, at the repository root: run it before every push of main or of a v* tag
 ```
 
 The shellcheck file lists are read from `.github/workflows/ci.yml`, so they cannot drift; a new shell file goes into that list and is checked from then on.
