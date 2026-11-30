@@ -30,7 +30,7 @@ Map<String, dynamic> _$PairOfferToJson(_PairOffer instance) => <String, dynamic>
 _PairRequest _$PairRequestFromJson(Map<String, dynamic> json) =>
     $checkedCreate('_PairRequest', json, ($checkedConvert) {
       final val = _PairRequest(
-        code: $checkedConvert('code', (v) => v as String),
+        code: $checkedConvert('code', (v) => v as String?),
         devicePublicKey: $checkedConvert('device_public_key', (v) => v as String),
         deviceName: $checkedConvert('device_name', (v) => v as String),
         platform: $checkedConvert('platform', (v) => v as String),
@@ -39,7 +39,7 @@ _PairRequest _$PairRequestFromJson(Map<String, dynamic> json) =>
     }, fieldKeyMap: const {'devicePublicKey': 'device_public_key', 'deviceName': 'device_name'});
 
 Map<String, dynamic> _$PairRequestToJson(_PairRequest instance) => <String, dynamic>{
-  'code': instance.code,
+  'code': ?instance.code,
   'device_public_key': instance.devicePublicKey,
   'device_name': instance.deviceName,
   'platform': instance.platform,

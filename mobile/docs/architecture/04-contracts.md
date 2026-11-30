@@ -29,7 +29,7 @@ and versioning so the Studio can keep changing its own internal JSON.
 |---|---|---|
 | 400 | `bad_request`, `bad_body` | do not retry; show |
 | 401 | `token_expired`, `bad_token` | refresh token, retry once |
-| 403 | `device_revoked`, `step_up_required`, `scope_denied`, `bad_signature` | revoked → Reauth state; step-up → ask biometric and sign |
+| 403 | `device_revoked`, `step_up_required`, `scope_denied`, `bad_signature`, `bad_code`, `code_needed` | revoked → Reauth state; step-up → ask biometric and sign; `code_needed` (a pairing without a code that did not come through Access, 1.2) → ask for the code |
 | 404 | `no_such_agent`, `no_such_goal` | drop the local record after the next sync |
 | 409 | `dialog_open`, `busy_tab`, `approval_expired`, `already_decided`, `idempotency_conflict` | show the reason; never auto-retry |
 | 422 | `slash_refused`, `blocked_action`, `too_large` | show |
@@ -45,7 +45,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | Method & path | Maps to (today) | Notes |
 |---|---|---|
 | `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees]`, `min_app_version`, sysop `autonomy` (read-only) |
-| `POST /pair` | new | pairing code + device public key → device record ([06](06-auth-and-security.md)) |
+| `POST /pair` | new | device public key, with a pairing code or through Access without one (1.2) → device record ([06](06-auth-and-security.md)) |
 | `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
 | `GET /events?since=e7:10400&limit=500` | new (journal) | a page of events; same envelope as the stream; `410 gone` with `reset: true` when `since` is older than retention or of another epoch |

@@ -2,16 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/pair-request.schema.json",
   "title": "POST /m/v1/pair",
-  "description": "The app pairs with a code once (06 §6.2). The only route a device without a token may call, with the two of /auth.",
+  "description": "The app pairs once (06 §6.2), with a one-time code, or without one when it comes through the box's Cloudflare Access login (plan D-n, 1.2): the box then reads the person from Access's assertion, and answers 403 code_needed when there is none. The only route a device without a token may call, with the two of /auth.",
   "type": "object",
   "required": [
-    "code",
     "device_public_key",
     "device_name",
     "platform"
   ],
   "properties": {
     "code": {
+      "description": "The one-time code of swarmbox mobile pair. Left out (never null) when the app pairs through Access (1.2).",
       "$ref": "common.schema.json#/$defs/code"
     },
     "device_public_key": {

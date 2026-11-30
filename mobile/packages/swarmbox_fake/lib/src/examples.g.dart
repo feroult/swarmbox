@@ -43,6 +43,11 @@ const Map<String, String> contractExamples = {
   "server_time": "2026-11-28T14:02:11Z",
   "seq": "e7:10452"
 }''',
+  'error/code-needed.json': r'''{
+  "error": { "code": "code_needed", "message": "this box pairs with a one-time code here: swarmbox mobile pair", "retryable": false },
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452"
+}''',
   'error/sysop-down.json': r'''{
   "error": { "code": "sysop_down", "message": "the sysop is not running", "retryable": true },
   "server_time": "2026-11-28T14:02:11Z",
@@ -556,6 +561,11 @@ const Map<String, String> contractExamples = {
 }''',
   'pair-request/an-iphone.json': r'''{
   "code": "k2Jf8QxM1pZ7vT0aYb3RcA",
+  "device_public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErposCAjd-ZYCC2aKT4k-NYtPM6oNWqtYYUIw7BQilbLDpd-llANtF5iS4xOw10A8XBxjEkeJw6EzVS_G75fNTg",
+  "device_name": "Fer's iPhone",
+  "platform": "ios"
+}''',
+  'pair-request/through-access.json': r'''{
   "device_public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErposCAjd-ZYCC2aKT4k-NYtPM6oNWqtYYUIw7BQilbLDpd-llANtF5iS4xOw10A8XBxjEkeJw6EzVS_G75fNTg",
   "device_name": "Fer's iPhone",
   "platform": "ios"
