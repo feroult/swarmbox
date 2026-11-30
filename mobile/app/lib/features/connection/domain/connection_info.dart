@@ -37,6 +37,7 @@ final class ConnectionInfo {
     this.lastLive,
     this.problem,
     this.retryIn,
+    this.canSignIn = false,
   });
 
   final ConnectionHealth health;
@@ -65,6 +66,9 @@ final class ConnectionInfo {
 
   /// When the next try is, while reconnecting.
   final Duration? retryIn;
+
+  /// "Sign-in needed" is solved by the app: the Cloudflare Access login in the browser (plan D-m).
+  final bool canSignIn;
 
   /// Stopped until the person tries again.
   bool get halted => health == ConnectionHealth.needsLogin || health == ConnectionHealth.incompatible;

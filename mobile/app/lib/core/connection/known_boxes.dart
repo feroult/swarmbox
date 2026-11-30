@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 
+import 'access.dart';
+
 /// A box this phone is paired with, as the phone keeps it: where it is, who the phone is to it, and the device key
 /// (its private scalar, which is why the list lives in the platform's secure storage: 09-skeleton, decision 24).
 @immutable
@@ -18,6 +20,7 @@ final class KnownBox {
     required this.name,
     required this.pairedAt,
     this.revoked = false,
+    this.access,
   });
 
   factory KnownBox.fromJson(Map<String, Object?> json) => KnownBox(
@@ -28,15 +31,19 @@ final class KnownBox {
     name: json['name']! as String,
     pairedAt: DateTime.parse(json['paired_at']! as String),
     revoked: json['revoked'] == true,
+    access: json['access'] is Map<String, Object?>
+        ? AccessClient.fromJson(json['access']! as Map<String, Object?>)
+        : null,
   );
 
-  factory KnownBox.of(Pairing pairing, {required DateTime pairedAt}) => KnownBox(
+  factory KnownBox.of(Pairing pairing, {required DateTime pairedAt, AccessClient? access}) => KnownBox(
     base: pairing.base,
     boxId: pairing.boxId,
     deviceId: pairing.deviceId,
     privateHex: pairing.key.privateHex,
     name: pairing.name,
     pairedAt: pairedAt,
+    access: access,
   );
 
   /// `https://<host>/m/v1`.
@@ -50,6 +57,10 @@ final class KnownBox {
   /// The box unpaired this phone (`device_revoked`): kept in the list to say so, never used again.
   final bool revoked;
 
+  /// This app as a client of the Cloudflare Access in front of the box (plan D-m), when there is one. Its refresh token
+  /// is kept apart ([accessRefreshKey]): it rotates every few minutes, and this record should not.
+  final AccessClient? access;
+
   Pairing get pairing =>
       Pairing(base: base, boxId: boxId, deviceId: deviceId, key: DeviceKey.fromPrivateHex(privateHex), name: name);
 
@@ -61,6 +72,7 @@ final class KnownBox {
     name: name,
     pairedAt: pairedAt,
     revoked: true,
+    access: access,
   );
 
   @override
@@ -72,10 +84,24 @@ final class KnownBox {
       other.privateHex == privateHex &&
       other.name == name &&
       other.pairedAt == pairedAt &&
-      other.revoked == revoked;
+      other.revoked == revoked &&
+      jsonEncode(other.access?.toJson()) == jsonEncode(access?.toJson());
 
   @override
-  int get hashCode => Object.hash(base, boxId, deviceId, privateHex, name, pairedAt, revoked);
+  int get hashCode =>
+      Object.hash(base, boxId, deviceId, privateHex, name, pairedAt, revoked, jsonEncode(access?.toJson()));
+
+  /// This record with [client] as its Access client.
+  KnownBox withAccess(AccessClient client) => KnownBox(
+    base: base,
+    boxId: boxId,
+    deviceId: deviceId,
+    privateHex: privateHex,
+    name: name,
+    pairedAt: pairedAt,
+    revoked: revoked,
+    access: client,
+  );
 
   Map<String, Object?> toJson() => {
     'base': base.toString(),
@@ -85,6 +111,7 @@ final class KnownBox {
     'name': name,
     'paired_at': pairedAt.toUtc().toIso8601String(),
     'revoked': revoked,
+    if (access != null) 'access': access!.toJson(),
   };
 }
 
@@ -107,11 +134,19 @@ final class KnownBoxes {
   }
 }
 
-/// Where the list is kept: one value, JSON.
+/// Where the list is kept (one value, JSON), and the secrets kept beside it by key (each box's Access refresh token).
 abstract interface class PairingStore {
   Future<String?> read();
   Future<void> write(String value);
+
+  Future<String?> readKey(String key);
+
+  /// Writes [value] at [key], or removes it when null.
+  Future<void> writeKey(String key, String? value);
 }
+
+/// Where a box's Access refresh token is kept.
+String accessRefreshKey(String boxId) => 'swarmbox.access.$boxId.v1';
 
 /// The platform's secure storage: the Keychain on iOS, the Android Keystore's encryption on Android, an encrypted
 /// local storage on the web (the dev preview only).
@@ -126,6 +161,13 @@ final class SecurePairingStore implements PairingStore {
 
   @override
   Future<void> write(String value) => _storage.write(key: _key, value: value);
+
+  @override
+  Future<String?> readKey(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> writeKey(String key, String? value) =>
+      value == null ? _storage.delete(key: key) : _storage.write(key: key, value: value);
 }
 
 /// For the tests.
@@ -133,12 +175,19 @@ final class MemoryPairingStore implements PairingStore {
   MemoryPairingStore([this.value]);
 
   String? value;
+  final Map<String, String> keys = {};
 
   @override
   Future<String?> read() async => value;
 
   @override
   Future<void> write(String value) async => this.value = value;
+
+  @override
+  Future<String?> readKey(String key) async => keys[key];
+
+  @override
+  Future<void> writeKey(String key, String? value) async => value == null ? keys.remove(key) : keys[key] = value;
 }
 
 final pairingStoreProvider = Provider<PairingStore>((ref) => const SecurePairingStore());
@@ -149,6 +198,7 @@ typedef PairFunction = Future<Pairing> Function(
   required String code,
   required String deviceName,
   required String platform,
+  HeadersProvider? gate,
 });
 
 final pairFunctionProvider = Provider<PairFunction>((ref) => pairDevice);
@@ -202,19 +252,50 @@ class KnownBoxesNotifier extends AsyncNotifier<KnownBoxes> {
     }
   }
 
-  /// Pairs with the box at [base] with its one-time [code], keeps it and links to it. Throws the client's errors.
+  /// Pairs with the box at [base] with its one-time [code], keeps it and links to it. A box behind Cloudflare Access
+  /// (plan D-m) is signed in to first, in the browser, with the Studio's login; its refresh token is kept. Throws the
+  /// client's errors, and [AccessSignInNeeded] when the sign-in did not finish.
   Future<KnownBox> pair(Uri base, {required String code, required String deviceName}) async {
-    final pairing = await ref.read(pairFunctionProvider)(
-      base,
-      code: code,
-      deviceName: deviceName,
-      platform: contractPlatform(),
-    );
-    final box = KnownBox.of(pairing, pairedAt: DateTime.now().toUtc());
+    final pair = ref.read(pairFunctionProvider);
+    Future<Pairing> attempt([HeadersProvider? gate]) =>
+        pair(base, code: code, deviceName: deviceName, platform: contractPlatform(), gate: gate);
+    Pairing pairing;
+    AccessClient? access;
+    String? refresh;
+    try {
+      pairing = await attempt();
+    } on AccessRequired catch (required) {
+      access = await AccessClient.discover(required, redirectUri: accessRedirect, resource: base.toString());
+      final gate = AccessGate(access, onRefreshToken: (t) => refresh = t);
+      try {
+        await gate.signIn(ref.read(browserLoginProvider));
+        pairing = await attempt(gate.headers);
+      } finally {
+        gate.close();
+      }
+    }
+    final box = KnownBox.of(pairing, pairedAt: DateTime.now().toUtc(), access: access);
+    final store = ref.read(pairingStoreProvider);
+    if (access != null) await store.writeKey(accessRefreshKey(box.boxId), refresh);
     final now = await future;
     await _save(KnownBoxes([box, ...now.boxes.where((b) => b.boxId != box.boxId)], currentId: box.boxId));
     return box;
   }
+
+  /// The box is behind Access now (it was not when it was paired, or its client changed): keeps its client.
+  Future<void> setAccess(String boxId, AccessClient client) async {
+    final now = await future;
+    await _save(
+      KnownBoxes([for (final b in now.boxes) b.boxId == boxId ? b.withAccess(client) : b], currentId: now.currentId),
+    );
+  }
+
+  /// Keeps a box's rotated Access refresh token (null forgets it).
+  Future<void> keepAccessRefresh(String boxId, String? token) =>
+      ref.read(pairingStoreProvider).writeKey(accessRefreshKey(boxId), token);
+
+  /// Reads a box's kept Access refresh token.
+  Future<String?> accessRefresh(String boxId) => ref.read(pairingStoreProvider).readKey(accessRefreshKey(boxId));
 
   /// Links to another known box.
   Future<void> select(String boxId) async {

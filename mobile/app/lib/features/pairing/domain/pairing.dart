@@ -17,6 +17,9 @@ enum PairFailure {
   /// Too many tries (`rate_limited`): wait a minute.
   busy,
 
+  /// The Cloudflare sign-in in the browser did not finish (cancelled, or the e-mail is not let in).
+  signInUnfinished,
+
   /// The box refused for another reason.
   refused,
 }

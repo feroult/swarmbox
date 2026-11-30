@@ -25,7 +25,7 @@ ProviderContainer _container(MemoryPairingStore store, {Future<Pairing> Function
     overrides: [
       pairingStoreProvider.overrideWithValue(store),
       pairFunctionProvider.overrideWithValue(
-        (base, {required code, required deviceName, required platform}) =>
+        (base, {required code, required deviceName, required platform, gate}) =>
             (pair ?? (b, _) async => _pairing(b))(base, code),
       ),
     ],

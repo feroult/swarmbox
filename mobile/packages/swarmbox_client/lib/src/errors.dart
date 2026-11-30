@@ -35,8 +35,9 @@ final class BoxProtocolError implements Exception {
   /// The HTTP status of the answer, when there was one.
   final int? status;
 
-  /// An answer that asks for a login the app cannot give by itself (Access in front of the box): not worth a retry.
-  bool get isLoginWall => status == 401 || status == 403;
+  /// An answer that asks for a login the app cannot give by itself (Access in front of the box: its login page, or a
+  /// redirect to it): not worth a retry.
+  bool get isLoginWall => status == 401 || status == 403 || (status != null && status! >= 300 && status! < 400);
 
   @override
   String toString() => 'BoxProtocolError($message${cause == null ? '' : ': $cause'})';

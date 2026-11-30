@@ -143,11 +143,13 @@ class AccessGate {
   AccessGate(
     this.client, {
     String? refreshToken,
+    Future<String?> Function()? loadRefreshToken,
     this.onRefreshToken,
     Dio? dio,
     DateTime Function()? clock,
     Random? random,
   }) : _refresh = refreshToken,
+       _load = loadRefreshToken,
        _dio = dio ?? _newDio(),
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure();
@@ -157,6 +159,9 @@ class AccessGate {
   /// Called with each new refresh token (null after a sign-out): the app keeps it in secure storage.
   final void Function(String? refreshToken)? onRefreshToken;
 
+  /// Reads the kept refresh token, once, at the first refresh (the app's secure storage is asynchronous).
+  Future<String?> Function()? _load;
+
   final Dio _dio;
   final DateTime Function() _clock;
   final Random _random;
@@ -165,8 +170,8 @@ class AccessGate {
   DateTime? _accessEnds;
   Future<void>? _refreshing;
 
-  /// Whether the gate can give a token without the browser.
-  bool get signedIn => _refresh != null || (_access != null && _clock().isBefore(_accessEnds!));
+  /// Whether the gate can give a token without the browser (a kept token not read yet counts).
+  bool get signedIn => _refresh != null || _load != null || (_access != null && _clock().isBefore(_accessEnds!));
 
   /// Signs in in the browser: the person enters the Access login (the Studio's e-mail code), and the gate keeps the
   /// tokens. Throws [AccessSignInNeeded] when the browser came back without a code (cancelled, refused).
@@ -216,6 +221,9 @@ class AccessGate {
   /// A new access token from the refresh token (one refresh at a time).
   Future<void> refresh() => _refreshing ??= () async {
     try {
+      final load = _load;
+      _load = null;
+      if (_refresh == null && load != null) _refresh = await load();
       final token = _refresh;
       if (token == null) throw const AccessSignInNeeded('not signed in');
       await _grant({

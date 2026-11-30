@@ -58,6 +58,15 @@ void main() {
     );
   });
 
+  test('a redirect to a login page is a login wall too, not followed', () async {
+    server.loginRedirect = true;
+    await expectLater(
+      api.meta(),
+      throwsA(isA<BoxProtocolError>().having((e) => (e.status, e.isLoginWall), 'wall', (302, true))),
+    );
+    expect(server.requestHeaders, hasLength(1), reason: 'the login page was not asked');
+  });
+
   test('a box that is not there is unreachable', () async {
     final address = server.base;
     await server.close();

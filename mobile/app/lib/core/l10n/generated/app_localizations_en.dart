@@ -525,4 +525,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsConnection => 'Connection';
+
+  @override
+  String get connectionSignIn => 'Sign in';
+
+  @override
+  String connectionSignInLine(String box) {
+    return '$box is behind your Cloudflare sign-in. Sign in with the e-mail code, as for the Studio.';
+  }
+
+  @override
+  String get pairSignInUnfinished =>
+      'The Cloudflare sign-in did not finish. Try again, and enter the code from the e-mail.';
 }

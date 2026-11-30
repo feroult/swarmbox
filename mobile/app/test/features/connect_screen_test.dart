@@ -32,7 +32,13 @@ Future<MemoryPairingStore> _pumpConnect(
     flavor: flavor,
     overrides: [
       pairingStoreProvider.overrideWithValue(kept),
-      pairFunctionProvider.overrideWithValue((base, {required code, required deviceName, required platform}) async {
+      pairFunctionProvider.overrideWithValue((
+        base, {
+        required code,
+        required deviceName,
+        required platform,
+        gate,
+      }) async {
         asked?.add(base);
         if (code != _code) {
           throw const BoxApiException(403, ApiError(code: 'bad_code', message: 'no', retryable: false));

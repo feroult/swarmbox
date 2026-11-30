@@ -782,5 +782,23 @@
   "settingsConnection": "Connection",
   "@settingsConnection": {
     "description": "Screen 10's row that opens the connection's diagnostics."
+  },
+  "connectionSignIn": "Sign in",
+  "@connectionSignIn": {
+    "description": "The button that opens the Cloudflare sign-in of the box in the browser (the e-mail code, as for the Studio)."
+  },
+  "connectionSignInLine": "{box} is behind your Cloudflare sign-in. Sign in with the e-mail code, as for the Studio.",
+  "@connectionSignInLine": {
+    "description": "Under the state, when the app can sign in to Cloudflare Access by itself. {box} is the box's name.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
+  },
+  "pairSignInUnfinished": "The Cloudflare sign-in did not finish. Try again, and enter the code from the e-mail.",
+  "@pairSignInUnfinished": {
+    "description": "Pairing failed: the Cloudflare Access sign-in in the browser was cancelled or refused."
   }
 }

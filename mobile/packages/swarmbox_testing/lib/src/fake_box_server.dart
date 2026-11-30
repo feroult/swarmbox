@@ -40,6 +40,9 @@ class FakeBoxServer {
   /// Something in front of the box answers instead of it, as a Cloudflare Access login page: every call is 403 HTML.
   bool loginWall = false;
 
+  /// Access without its app sign-in in front of the box: every call is sent to the login page (302).
+  bool loginRedirect = false;
+
   /// Cloudflare Access with Managed OAuth in front of `/m/v1` (plan D-m), as the owner's account answered it: without a
   /// valid `cf-access-token`, a 401 naming the resource's metadata; the discovery, a dynamic registration, an
   /// authorization that sends the browser back with a code, a token endpoint that checks PKCE S256, refresh tokens that
@@ -136,6 +139,13 @@ class FakeBoxServer {
         );
         return _json(request, 401, {'error': 'invalid_token', 'error_description': 'Missing or invalid access token'});
       }
+    }
+    if (loginRedirect) {
+      request.response
+        ..statusCode = 302
+        ..headers.set('location', 'https://team.cloudflareaccess.com/cdn-cgi/access/login/web.example.com');
+      await request.response.close();
+      return;
     }
     if (loginWall) {
       request.response

@@ -53,13 +53,19 @@ class BoxApi {
   /// `POST /auth/token`: the signed nonce, for an access token.
   Future<AuthToken> token(AuthTokenRequest request) => _post('auth/token', request.toJson(), AuthToken.fromJson);
 
+  // The box never redirects (followRedirects: false below): a redirect is something in front of it, a login page.
   Future<T> _post<T>(String path, Map<String, Object?> body, T Function(Map<String, Object?>) read) async {
     final Response<Object?> response;
     try {
       response = await _dio.postUri<Object?>(
         base.replace(path: '${base.path}/$path'),
         data: body,
-        options: Options(headers: await _headers(), validateStatus: (_) => true, contentType: 'application/json'),
+        options: Options(
+          headers: await _headers(),
+          validateStatus: (_) => true,
+          followRedirects: false,
+          contentType: 'application/json',
+        ),
       );
     } on DioException catch (e) {
       throw BoxUnreachable(e.error ?? e.type);
@@ -75,7 +81,7 @@ class BoxApi {
       try {
         final response = await _dio.getUri<Object?>(
           base.replace(path: '${base.path}/$path'),
-          options: Options(headers: await _headers(), validateStatus: (_) => true),
+          options: Options(headers: await _headers(), validateStatus: (_) => true, followRedirects: false),
         );
         final T value = _read(response, read);
         return value;
