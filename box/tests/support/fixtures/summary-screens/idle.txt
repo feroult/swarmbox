@@ -1,0 +1,12 @@
+
+ ▐▛███▛█   Claude Code v2.1.325
+▝▜██████▀  Sonnet 5.5 · Claude API
+ ▝▝   ▝▝   /work/proj
+
+  Tips for getting started:
+  Run /init to create a CLAUDE.md file with instructions for Claude
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

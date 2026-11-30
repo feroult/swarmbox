@@ -84,7 +84,7 @@ is_file_key() {
     case $1 in
         WORKSPACE|HOSTNAME|TZ|INIT|PORTS|HOST_ACCESS|BROWSER_URL|WEB|WEB_PORT|WITH|AGENT|YOLO|ENV_KEYS|IMAGE|CLOUDFLARE_TUNNEL_TOKEN) return 0 ;;
         voice.language|voice.stt.model|voice.stt.vocabulary|voice.web|voice.topic) return 0 ;;
-        sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.countdown|sysop.max_steps|sysop.max_seconds|sysop.topic|sysop.group) return 0 ;;
+        sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.summaries|sysop.countdown|sysop.max_steps|sysop.max_seconds|sysop.topic|sysop.group) return 0 ;;
         mobile.enabled) return 0 ;;
     esac
     return 1
@@ -111,13 +111,13 @@ env_of() {
     ENV_OF=SWARMBOX_$ENV_OF
 }
 VOICE_KEYS='voice.language voice.stt.model voice.stt.vocabulary voice.web voice.topic'
-SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group'
+SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group'
 MOBILE_KEYS='mobile.enabled'
 ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS"   # the keys passed to the box only when they differ from its defaults
 
 is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
-ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled'
+ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled'
 
 # Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
 # (the key is unset). AGENT has none here: the box records the first addon of WITH.
@@ -140,6 +140,7 @@ default_val() {
         sysop.model) DEFAULT_VAL=auto ;;
         sysop.autonomy) DEFAULT_VAL=full-auto ;;
         sysop.autoname|sysop.autocontext) DEFAULT_VAL=1 ;;
+        sysop.summaries) DEFAULT_VAL=auto ;;
         sysop.countdown) DEFAULT_VAL=4 ;;
         sysop.max_steps) DEFAULT_VAL=0 ;;
         sysop.max_seconds) DEFAULT_VAL=0 ;;
@@ -705,6 +706,12 @@ validate_value() {
             case $V_OUT in
                 0|1) ;;
                 *) _bad "it must be 0 or 1."; return 1 ;;
+            esac
+            ;;
+        sysop.summaries)
+            case $V_OUT in
+                auto|on|off) ;;
+                *) _bad "it must be auto (only while a phone watches the box), on or off."; return 1 ;;
             esac
             ;;
         sysop.countdown)

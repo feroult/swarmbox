@@ -1,0 +1,33 @@
+❯ fix the retry logic in the http client so the flaky tests pass
+
+● I'll look at the retry loop first.
+
+● Read(src/http/retry.py)
+  ⎿  Read 84 lines
+
+● Update(src/http/retry.py)
+  ⎿  Updated src/http/retry.py with 6 additions and 2 removals
+
+● Bash(pytest -q tests/http)
+  ⎿  ........................................................................ [ 50%]
+     ......................................................................FF [100%]
+     =================================== FAILURES ===================================
+     ____________________ test_retry_gives_up_after_deadline ____________________
+     E   TimeoutError: mock server did not answer within 2.0s
+     ____________________ test_retry_backoff_is_capped _________________________
+     E   TimeoutError: mock server did not answer within 2.0s
+     =========================== short test summary info ============================
+     FAILED tests/http/test_retry.py::test_retry_gives_up_after_deadline - TimeoutError
+     FAILED tests/http/test_retry.py::test_retry_backoff_is_capped - TimeoutError
+     2 failed, 140 passed in 41.32s
+
+● 140 of 142 tests pass. The 2 failures both time out against the mock server: its
+  2-second limit is shorter than the new backoff cap (3 s). Should I raise the mock
+  server's limit to 5 s, or lower the backoff cap?
+
+✻ Worked for 1m 12s · done 2:14 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

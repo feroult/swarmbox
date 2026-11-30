@@ -1,0 +1,1 @@
+- Added: the sysop keeps a short summary of each tab (what it did, where it is, whether it needs you) for the app, made by the agents' small namer model at the end of a turn or when a tab blocks, only while a phone watches the box by default; `sysop.summaries` (`auto`, `on`, `off`) and `swarmbox-sysop summarize TAB`.

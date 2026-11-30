@@ -125,6 +125,7 @@ LEGIT_FILES = [
     ("box/docs/sysop-brain-design.md", "the isolation and the stream of the sysop's brain: the tools it may call and how their calls are seen"),
     ("box/docs/sysop-resident-brain-design.md", "the resident brain of the sysop: one MCP server of tools per goal behind a reconnecting proxy"),
     ("box/docs/sysop-automations-design.md", "the sysop's own tools for time, triggers, notes, notifications and questions"),
+    ("box/docs/sysop-first-design.md", "the tab summaries' call has no tools, unlike the sysop's brain, whose tools are an LLM's"),
     ("box/tests/support/sysop_support.py", "support of the sysop tests"),
     ("box/tests/*/test_sysop_*.py", "tests of the sysop: the tools of its brain, the records of their calls ({\"tool\": ...})"),
     ("box/tests/support/fixtures/sysop/**", "the fake `claude` that calls the sysop's MCP tools from a script"),

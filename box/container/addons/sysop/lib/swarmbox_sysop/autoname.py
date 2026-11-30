@@ -186,11 +186,12 @@ class NamerError(Exception):
     """The naming call failed (not logged in, a timeout, no namer in the box): logged, and the same input is tried again later."""
 
 
-def namer_argv(prompt, model=None, env=None):
+def namer_argv(prompt, model=None, env=None, system_prompt=SYSTEM_PROMPT):
     """(argv, stdin) of the naming call: the NAMER template of the agent agents.pick chooses (the box's default agent when it declares
     one), its words filled like a brain's ({system_prompt}, {model}: the agent's NAMER_MODEL unless `model` is given, {prompt}: the
     system prompt and the request as one word, for a CLI that takes no system prompt). Without {prompt} the request goes on standard
-    input. NamerError when no agent of the box declares a namer."""
+    input. `system_prompt` is the naming one unless another one-shot reader (summary.py) gives its own. NamerError when no agent of the
+    box declares a namer."""
     import shlex
     a = pick("namer", env)
     if a is None:
@@ -199,8 +200,8 @@ def namer_argv(prompt, model=None, env=None):
         words = shlex.split(a["namer"], posix=True)
     except ValueError as e:
         raise NamerError("the NAMER of %s does not parse: %s" % (a["id"], e))
-    values = {"system_prompt": SYSTEM_PROMPT, "model": model or a["namer_model"] or a["model"] or "",
-              "prompt": SYSTEM_PROMPT + "\n\n" + prompt}
+    values = {"system_prompt": system_prompt, "model": model or a["namer_model"] or a["model"] or "",
+              "prompt": system_prompt + "\n\n" + prompt}
     argv = [re.sub(r"\{(system_prompt|model|prompt)\}", lambda m: values[m.group(1)], w) for w in words]
     stdin = None if "{prompt}" in a["namer"] else prompt
     return argv, stdin
@@ -211,6 +212,11 @@ def default_namer(cwd, agent, title, screen_text, requests=None, model=None, env
     settings or hooks). Returns the raw answer (a title or KEEP); raises NamerError when the call fails, so the caller can say why."""
     prompt = build_prompt(cwd, agent, title, screen_text, requests)
     cmd, stdin = namer_argv(prompt, model, env)
+    return run_oneshot(cmd, stdin, env, timeout)
+
+
+def run_oneshot(cmd, stdin, env=None, timeout=20.0):
+    """Run a one-shot call made by namer_argv: its standard output, stripped; NamerError when it fails or takes longer than `timeout`."""
     what = "%s %s" % (os.path.basename(cmd[0]), cmd[1] if len(cmd) > 1 and cmd[1].startswith("-") else "")
     try:
         p = subprocess.run(

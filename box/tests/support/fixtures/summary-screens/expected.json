@@ -1,0 +1,27 @@
+{
+  "_doc": "Recorded-shape Claude Code screens for the sysop's tab summaries (box/docs/sysop-first-design.md 6). Each: the state the gateway reports, the user's requests, a model answer of the kind haiku gives (checked once by a person), and the expected attention after parsing.",
+  "tests-failing.txt": {
+    "state": "done",
+    "requests": ["fix the retry logic in the http client so the flaky tests pass"],
+    "answer": "{\"text\": \"Changed the retry loop; 140 of 142 tests pass, the 2 that fail time out against the mock server. It asks whether to raise the mock server's limit or lower the backoff cap.\", \"attention\": \"waiting\"}",
+    "attention": "waiting"
+  },
+  "permission-dialog.txt": {
+    "state": "blocked",
+    "requests": ["clean the build folder and rebuild the docs site"],
+    "answer": "```json\n{\"text\": \"About to delete site/_build and rebuild the HTML docs. It waits for your permission to run rm -rf site/_build && make -C site html.\", \"attention\": \"waiting\"}\n```",
+    "attention": "waiting"
+  },
+  "finished-diff.txt": {
+    "state": "done",
+    "requests": ["add a --json flag to the export command"],
+    "answer": "{\"text\": \"Added a --json flag to export with two new tests; go test ./cmd/... passes. The change in cmd/export.go is not committed yet, ready for you to review.\", \"attention\": \"review\"}",
+    "attention": "review"
+  },
+  "idle.txt": {
+    "state": "idle",
+    "requests": [],
+    "answer": "Claude Code just started in /work/proj and waits for a first request.",
+    "attention": "none"
+  }
+}
