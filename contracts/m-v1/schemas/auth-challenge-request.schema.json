@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/auth-challenge-request.schema.json",
+  "title": "POST /m/v1/auth/challenge",
+  "description": "A paired device asks for a nonce to sign (06 §6.3).",
+  "type": "object",
+  "required": [
+    "device_id"
+  ],
+  "properties": {
+    "device_id": {
+      "$ref": "common.schema.json#/$defs/device_id"
+    }
+  },
+  "additionalProperties": false
+}

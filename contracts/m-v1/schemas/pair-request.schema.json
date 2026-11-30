@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/pair-request.schema.json",
+  "title": "POST /m/v1/pair",
+  "description": "The app pairs with a code once (06 §6.2). The only route a device without a token may call, with the two of /auth.",
+  "type": "object",
+  "required": [
+    "code",
+    "device_public_key",
+    "device_name",
+    "platform"
+  ],
+  "properties": {
+    "code": {
+      "$ref": "common.schema.json#/$defs/code"
+    },
+    "device_public_key": {
+      "$ref": "common.schema.json#/$defs/public_key"
+    },
+    "device_name": {
+      "description": "What the box's device list calls it (Fer's iPhone).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "platform": {
+      "enum": [
+        "ios",
+        "android",
+        "web",
+        "linux",
+        "other"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

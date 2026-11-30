@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/pair-response.schema.json",
+  "title": "POST /m/v1/pair: paired",
+  "description": "The device as the box registered it.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "device_id",
+    "box_id",
+    "scopes"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "device_id": {
+      "$ref": "common.schema.json#/$defs/device_id"
+    },
+    "box_id": {
+      "$ref": "common.schema.json#/$defs/box_id"
+    },
+    "scopes": {
+      "$ref": "common.schema.json#/$defs/scopes"
+    }
+  },
+  "additionalProperties": false
+}

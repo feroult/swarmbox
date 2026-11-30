@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/auth-token.schema.json",
+  "title": "POST /m/v1/auth/token: the access token",
+  "description": "An opaque bearer for every other call (Authorization: Bearer), held in memory on both sides; a new challenge when it ends.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "access_token",
+    "expires_in",
+    "scopes"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "access_token": {
+      "description": "256 random bits, base64url without padding.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "expires_in": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "scopes": {
+      "$ref": "common.schema.json#/$defs/scopes"
+    }
+  },
+  "additionalProperties": false
+}

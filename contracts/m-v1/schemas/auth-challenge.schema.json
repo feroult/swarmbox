@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/auth-challenge.schema.json",
+  "title": "POST /m/v1/auth/challenge: the nonce",
+  "description": "Sign `<nonce>.<device_id>.<box_id>` (UTF-8) with the device key, before expires_in seconds; once.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "nonce",
+    "expires_in"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "nonce": {
+      "$ref": "common.schema.json#/$defs/nonce"
+    },
+    "expires_in": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300
+    }
+  },
+  "additionalProperties": false
+}

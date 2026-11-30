@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/auth-token-request.schema.json",
+  "title": "POST /m/v1/auth/token",
+  "description": "The signed nonce, for an access token.",
+  "type": "object",
+  "required": [
+    "device_id",
+    "nonce",
+    "signature"
+  ],
+  "properties": {
+    "device_id": {
+      "$ref": "common.schema.json#/$defs/device_id"
+    },
+    "nonce": {
+      "$ref": "common.schema.json#/$defs/nonce"
+    },
+    "signature": {
+      "$ref": "common.schema.json#/$defs/signature"
+    }
+  },
+  "additionalProperties": false
+}

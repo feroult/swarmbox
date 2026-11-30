@@ -52,6 +52,54 @@
           "description": "The journal's head when the box answered."
         }
       }
+    },
+    "device_id": {
+      "description": "A paired device, made by the box at pairing.",
+      "type": "string",
+      "pattern": "^d_[0-9a-f]{8,32}$"
+    },
+    "box_id": {
+      "description": "The box, random, set when its mobile side is first enabled.",
+      "type": "string",
+      "pattern": "^bx_[0-9a-f]{6,32}$"
+    },
+    "code": {
+      "description": "A one-time pairing code: 128 random bits, base64url without padding.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{22}$"
+    },
+    "nonce": {
+      "description": "A challenge's nonce: 128 random bits, base64url without padding.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{22}$"
+    },
+    "public_key": {
+      "description": "An ECDSA P-256 public key, SubjectPublicKeyInfo DER, base64url without padding (91 bytes).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{120,124}$"
+    },
+    "signature": {
+      "description": "An ECDSA P-256 / SHA-256 signature, IEEE P1363 (r ‖ s, 64 bytes), base64url without padding.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$"
+    },
+    "scopes": {
+      "description": "What a device may do (06 §6.4). Default at pairing: all but devices.manage.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "read",
+          "goal",
+          "approve",
+          "approve.high",
+          "terminal.read",
+          "terminal.write",
+          "agents.manage",
+          "files.read",
+          "devices.manage"
+        ]
+      }
     }
   }
 }
