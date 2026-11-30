@@ -2,7 +2,7 @@
 
 ## The repository
 - `box/`: the box itself (host CLI, image, Web Studio, addons, stacks) with its tests, dev scripts, docs and changelog. Its own notes: `box/AGENTS.md`.
-- `site/`: the website. `mobile/` (when it exists): the native app. `contracts/` (when it exists): what the box and the app agree on.
+- `site/`: the website. `mobile/` (when it exists): the native app. `contracts/`: what the box and the app agree on, as JSON Schemas and examples both sides test against (`contracts/README.md`; a change there is its own step).
 - Each part runs its own commands from its own folder (`cd box`, `cd site`); a folder with a `devenv.nix` brings its own programs (`swarmbox-stack info`).
 
 ## Safety: never touch a live box

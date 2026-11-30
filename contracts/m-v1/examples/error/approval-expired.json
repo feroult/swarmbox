@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "approval_expired",
+    "message": "the approval ended at 14:02:10",
+    "retryable": false,
+    "details": { "approval_id": "ap_9", "state": "expired" }
+  },
+  "server_time": "2026-11-28T14:02:11Z",
+  "seq": "e7:10452"
+}

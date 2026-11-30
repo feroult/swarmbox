@@ -1,0 +1,5 @@
+{
+  "error": { "code": "sysop_down", "message": "the sysop is not running", "retryable": true },
+  "server_time": "2026-11-28T14:02:11Z",
+  "seq": "e7:10452"
+}

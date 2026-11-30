@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/goal.schema.json",
+  "title": "Goal",
+  "description": "What someone asked the sysop, and what it did (03 §3.1).",
+  "type": "object",
+  "required": [
+    "goal_id",
+    "text",
+    "source",
+    "state",
+    "created_at",
+    "steps"
+  ],
+  "properties": {
+    "goal_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "client_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/client_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "description": "What was asked, as given.",
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "description": "Where it came from: the app (app, app.voice, app.explain), the Studio (web, panel), the cockpit, the voice addon, the command line, another agent, an automation (schedule, trigger). other: a source the contract does not name yet.",
+      "enum": [
+        "app",
+        "app.voice",
+        "app.explain",
+        "web",
+        "panel",
+        "cockpit",
+        "voice",
+        "cli",
+        "agent",
+        "schedule",
+        "trigger",
+        "other"
+      ]
+    },
+    "target_agent_id": {
+      "description": "The tab the goal names (point, then speak).",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/agent_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "automation_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "description": "waiting: held for an approval or a question.",
+      "enum": [
+        "queued",
+        "running",
+        "waiting",
+        "done",
+        "failed",
+        "stopped"
+      ]
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reply": {
+      "description": "The sysop's last words on it (its say, or the summary when done).",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "steps": {
+      "description": "Oldest first.",
+      "type": "array",
+      "items": {
+        "$ref": "step.schema.json"
+      }
+    }
+  },
+  "additionalProperties": false
+}

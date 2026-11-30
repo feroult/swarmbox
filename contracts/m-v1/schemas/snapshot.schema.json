@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/snapshot.schema.json",
+  "title": "GET /m/v1/snapshot",
+  "description": "The whole state the app shows, at head_seq: load it on first connect and after a reset, then apply the events after head_seq (04 §4.3).",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "epoch",
+    "head_seq",
+    "active_agent_id",
+    "agents",
+    "folders",
+    "worktrees",
+    "parked",
+    "sysop",
+    "pending"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "epoch": {
+      "$ref": "common.schema.json#/$defs/epoch"
+    },
+    "head_seq": {
+      "$ref": "common.schema.json#/$defs/seq"
+    },
+    "active_agent_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/agent_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "agents": {
+      "description": "In tab order.",
+      "type": "array",
+      "items": {
+        "$ref": "agent.schema.json"
+      }
+    },
+    "folders": {
+      "description": "In the Studio's group order.",
+      "type": "array",
+      "items": {
+        "$ref": "folder.schema.json"
+      }
+    },
+    "worktrees": {
+      "type": "array",
+      "items": {
+        "$ref": "worktree.schema.json"
+      }
+    },
+    "parked": {
+      "type": "array",
+      "items": {
+        "$ref": "parked.schema.json"
+      }
+    },
+    "sysop": {
+      "description": "null when the box has no sysop.",
+      "anyOf": [
+        {
+          "$ref": "sysop.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pending": {
+      "description": "What waits for you: drives the badges and the decision blocks.",
+      "type": "object",
+      "required": [
+        "approvals",
+        "questions"
+      ],
+      "properties": {
+        "approvals": {
+          "description": "Pending only.",
+          "type": "array",
+          "items": {
+            "$ref": "approval.schema.json"
+          }
+        },
+        "questions": {
+          "description": "Pending only.",
+          "type": "array",
+          "items": {
+            "$ref": "question.schema.json"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

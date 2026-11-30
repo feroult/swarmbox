@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/approval.schema.json",
+  "title": "Approval",
+  "description": "An action of the sysop held for you: approval (nothing happens until allowed) or countdown (it happens when the time runs out, unless cancelled). The decision block of screen 04.",
+  "type": "object",
+  "required": [
+    "approval_id",
+    "goal_id",
+    "mode",
+    "risk",
+    "reasons",
+    "action",
+    "text",
+    "state"
+  ],
+  "properties": {
+    "approval_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "goal_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "agent_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/agent_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "mode": {
+      "enum": [
+        "approval",
+        "countdown"
+      ]
+    },
+    "risk": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "reasons": {
+      "description": "Why it is risky, in a few words each (sudo, system package).",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "action": {
+      "description": "What kind of action: run, input, close_tab, open_tab, wake_pin, automation, … (an open set).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "text": {
+      "description": "The whole action, exactly: what Allow lets happen.",
+      "type": "string",
+      "minLength": 1
+    },
+    "deadline": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "allowed",
+        "cancelled",
+        "expired"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

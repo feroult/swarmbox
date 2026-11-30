@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/step.schema.json",
+  "title": "Step",
+  "description": "One action of a goal: the sysop read a tab, ran something, opened a worktree (the folded list of screen 04).",
+  "type": "object",
+  "required": [
+    "step_id",
+    "goal_id",
+    "fn",
+    "label",
+    "state",
+    "at"
+  ],
+  "properties": {
+    "step_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "goal_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "fn": {
+      "description": "The sysop's function (run, input, read_tab, open_tab, worktree, wait, …). An open set: a new function of the sysop is a new value.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "label": {
+      "description": "The action in words, as the Studio shows it: 'read Auth Retry Fix · 1 failing test'.",
+      "type": "string",
+      "minLength": 1
+    },
+    "agent_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/agent_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "description": "running (live, ● on screen), ok (✓), failed.",
+      "enum": [
+        "running",
+        "ok",
+        "failed"
+      ]
+    },
+    "at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false
+}

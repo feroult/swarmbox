@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "seq": "e7:10462",
+  "ts": "2026-11-30T09:43:22Z",
+  "type": "agent.updated",
+  "subject": {
+    "agent_id": "t1"
+  },
+  "data": {
+    "agent_id": "t1",
+    "index": 1,
+    "title": "Auth Retry Fix",
+    "kind": "claude",
+    "state": "working",
+    "progress": 83,
+    "message": "pytest -q · 118 of 142",
+    "blocked_kind": null,
+    "program": "claude",
+    "cwd": "~/shop-api/.worktrees/auth-retry",
+    "folder_id": "f_3a9c1e07b2d4f611",
+    "branch": "auth-retry",
+    "worktree": {
+      "branch": "auth-retry",
+      "base": "main"
+    },
+    "context": "ready",
+    "is_active": false,
+    "state_since": "2026-11-30T09:38:02Z",
+    "pin_id": "p_1c9e2a"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

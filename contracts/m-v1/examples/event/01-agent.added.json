@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "seq": "e7:10461",
+  "ts": "2026-11-30T09:43:21Z",
+  "type": "agent.added",
+  "subject": {
+    "agent_id": "t6"
+  },
+  "data": {
+    "agent_id": "t6",
+    "index": 6,
+    "title": "podman",
+    "kind": "shell",
+    "state": "working",
+    "progress": null,
+    "message": "podman compose up",
+    "blocked_kind": null,
+    "program": "podman",
+    "cwd": "~/shop-api",
+    "folder_id": "f_3a9c1e07b2d4f611",
+    "branch": "main",
+    "worktree": null,
+    "context": null,
+    "is_active": false,
+    "state_since": "2026-11-30T08:55:00Z",
+    "pin_id": null
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

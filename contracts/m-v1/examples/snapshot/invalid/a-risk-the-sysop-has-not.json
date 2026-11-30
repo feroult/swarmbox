@@ -1,0 +1,269 @@
+{
+  "server_time": "2026-11-30T09:43:54Z",
+  "seq": "e7:10460",
+  "epoch": "e7",
+  "head_seq": "e7:10460",
+  "active_agent_id": "t1",
+  "agents": [
+    {
+      "agent_id": "t1",
+      "index": 1,
+      "title": "Auth Retry Fix",
+      "kind": "claude",
+      "state": "working",
+      "progress": 83,
+      "message": "pytest -q · 118 of 142",
+      "blocked_kind": null,
+      "program": "claude",
+      "cwd": "~/shop-api/.worktrees/auth-retry",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "auth-retry",
+      "worktree": {
+        "branch": "auth-retry",
+        "base": "main"
+      },
+      "context": "ready",
+      "is_active": true,
+      "state_since": "2026-11-30T09:38:02Z",
+      "pin_id": "p_1c9e2a"
+    },
+    {
+      "agent_id": "t2",
+      "index": 2,
+      "title": "Backoff Cap",
+      "kind": "agy",
+      "state": "blocked",
+      "progress": null,
+      "message": "Bash(rm -rf dist)",
+      "blocked_kind": "permission",
+      "program": "agy",
+      "cwd": "~/shop-api/.worktrees/backoff-cap",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "backoff-cap",
+      "worktree": {
+        "branch": "backoff-cap",
+        "base": "main"
+      },
+      "context": "ready",
+      "is_active": false,
+      "state_since": "2026-11-30T09:40:15Z",
+      "pin_id": "p_47b0d3"
+    },
+    {
+      "agent_id": "t3",
+      "index": 3,
+      "title": "App Flutter UX",
+      "kind": "claude",
+      "state": "idle",
+      "progress": null,
+      "message": null,
+      "blocked_kind": null,
+      "program": "claude",
+      "cwd": "~/swarmbox/mobile/docs",
+      "folder_id": "f_9e02c4d1a7b35e80",
+      "branch": "wt-0340",
+      "worktree": {
+        "branch": "wt-0340",
+        "base": "main"
+      },
+      "context": "ready",
+      "is_active": false,
+      "state_since": null,
+      "pin_id": "p_8d21f4"
+    },
+    {
+      "agent_id": "t4",
+      "index": 4,
+      "title": "Rate Limits",
+      "kind": "opencode",
+      "state": "done",
+      "progress": null,
+      "message": "plan written to plan.md",
+      "blocked_kind": null,
+      "program": "opencode",
+      "cwd": "~/shop-api",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "main",
+      "worktree": null,
+      "context": "none",
+      "is_active": false,
+      "state_since": "2026-11-30T09:12:44Z",
+      "pin_id": "p_e0a5b7"
+    },
+    {
+      "agent_id": "t5",
+      "index": 5,
+      "title": "shop-api",
+      "kind": "shell",
+      "state": "idle",
+      "progress": null,
+      "message": null,
+      "blocked_kind": null,
+      "program": "bash",
+      "cwd": "~/shop-api",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "main",
+      "worktree": null,
+      "context": null,
+      "is_active": false,
+      "state_since": null,
+      "pin_id": null
+    },
+    {
+      "agent_id": "t6",
+      "index": 6,
+      "title": "podman",
+      "kind": "shell",
+      "state": "working",
+      "progress": null,
+      "message": "podman compose up",
+      "blocked_kind": null,
+      "program": "podman",
+      "cwd": "~/shop-api",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "main",
+      "worktree": null,
+      "context": null,
+      "is_active": false,
+      "state_since": "2026-11-30T08:55:00Z",
+      "pin_id": null
+    }
+  ],
+  "folders": [
+    {
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "name": "shop-api",
+      "path": "~/shop-api",
+      "git": true,
+      "branch": "main",
+      "uncommitted": 0,
+      "ahead": 2,
+      "behind": 0,
+      "upstream": "origin/main",
+      "context": {
+        "state": "ready",
+        "written_at": "2026-11-30T07:41:00Z"
+      }
+    },
+    {
+      "folder_id": "f_9e02c4d1a7b35e80",
+      "name": "swarmbox",
+      "path": "~/swarmbox",
+      "git": true,
+      "branch": "main",
+      "uncommitted": 3,
+      "ahead": 0,
+      "behind": 0,
+      "upstream": "origin/main",
+      "context": {
+        "state": "writing",
+        "written_at": null
+      }
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree_id": "wt_retry-jitter",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "retry-jitter",
+      "base": "main",
+      "ahead": 2,
+      "uncommitted": 0,
+      "can_merge": true,
+      "conflicts": 0,
+      "created_at": "2026-11-29T18:20:00Z"
+    }
+  ],
+  "parked": [
+    {
+      "pin_id": "p_5f3a90",
+      "title": "Release 0.1.4",
+      "kind": "claude",
+      "cwd": "~/swarmbox",
+      "folder_id": "f_9e02c4d1a7b35e80",
+      "resume": "continue",
+      "missing_cwd": false,
+      "worktree": null
+    }
+  ],
+  "sysop": {
+    "up": true,
+    "bus": "connected",
+    "state": "approval",
+    "sentence": "waiting for you: allow in shop-api?",
+    "autonomy": "confirm-risky",
+    "queue_len": 0,
+    "goals": [
+      {
+        "goal_id": "g42",
+        "client_id": "019ad4f2-6c1e-7a3b-9f20-5b8e1c0d7a44",
+        "text": "Fix the failing auth test and get the build green",
+        "source": "app.voice",
+        "target_agent_id": "t1",
+        "automation_id": null,
+        "state": "waiting",
+        "created_at": "2026-11-30T09:41:00Z",
+        "ended_at": null,
+        "reply": null,
+        "steps": [
+          {
+            "step_id": "g42.1",
+            "goal_id": "g42",
+            "fn": "read_tab",
+            "label": "read Auth Retry Fix · 1 failing test",
+            "agent_id": "t1",
+            "state": "ok",
+            "at": "2026-11-30T09:41:05Z"
+          },
+          {
+            "step_id": "g42.2",
+            "goal_id": "g42",
+            "fn": "run",
+            "label": "run Auth Retry Fix · fix tests/test_auth…",
+            "agent_id": "t1",
+            "state": "ok",
+            "at": "2026-11-30T09:41:12Z"
+          },
+          {
+            "step_id": "g42.3",
+            "goal_id": "g42",
+            "fn": "read_tab",
+            "label": "read shop-api · pg_config not found",
+            "agent_id": "t5",
+            "state": "ok",
+            "at": "2026-11-30T09:43:30Z"
+          },
+          {
+            "step_id": "g42.4",
+            "goal_id": "g42",
+            "fn": "run",
+            "label": "run shop-api · waiting for you",
+            "agent_id": "t5",
+            "state": "running",
+            "at": "2026-11-30T09:43:41Z"
+          }
+        ]
+      }
+    ]
+  },
+  "pending": {
+    "approvals": [
+      {
+        "approval_id": "ap_9",
+        "goal_id": "g42",
+        "agent_id": "t5",
+        "mode": "approval",
+        "risk": "critical",
+        "reasons": [
+          "sudo",
+          "system package"
+        ],
+        "action": "run",
+        "text": "sudo apt-get install -y libpq-dev",
+        "deadline": "2026-11-30T09:44:41Z",
+        "state": "pending"
+      }
+    ],
+    "questions": []
+  }
+}

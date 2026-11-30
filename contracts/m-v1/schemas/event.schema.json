@@ -1,0 +1,603 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/event.schema.json",
+  "title": "An event of WS /m/v1/events/ws",
+  "description": "A journalled event (04 §4.3): every one has a seq, dense inside its epoch. This file lists the types of the first app wave; 04 §4.3 names the rest of v1, which arrive as minor additions here.",
+  "type": "object",
+  "required": [
+    "v",
+    "seq",
+    "ts",
+    "type",
+    "subject",
+    "data",
+    "origin"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "seq": {
+      "$ref": "common.schema.json#/$defs/seq"
+    },
+    "ts": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "type": {
+      "enum": [
+        "agent.added",
+        "agent.updated",
+        "agent.status",
+        "agent.removed",
+        "sysop.state",
+        "goal.created",
+        "goal.started",
+        "goal.step",
+        "goal.say",
+        "goal.ended",
+        "approval.pending",
+        "approval.resolved",
+        "question.pending",
+        "question.resolved"
+      ]
+    },
+    "subject": {
+      "description": "What it is about, for routing and push collapse.",
+      "type": "object",
+      "required": [],
+      "properties": {
+        "goal_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/agent_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "data": {
+      "type": "object"
+    },
+    "origin": {
+      "description": "origin.client_id lets the app match its own optimistic record.",
+      "type": "object",
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "description": "Who caused it: the box (a tab, a supervisor), the sysop, or an app.",
+          "enum": [
+            "box",
+            "sysop",
+            "app"
+          ]
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/client_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "agent.added"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "agent.schema.json"
+          }
+        }
+      },
+      "$comment": "a tab opened: the whole agent"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "agent.updated"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "agent.schema.json"
+          }
+        }
+      },
+      "$comment": "anything of a tab but its status changed (title, folder, branch, active): the whole agent"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "agent.status"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "agent_id",
+              "state"
+            ],
+            "properties": {
+              "agent_id": {
+                "$ref": "common.schema.json#/$defs/agent_id"
+              },
+              "state": {
+                "$ref": "agent.schema.json#/$defs/state"
+              },
+              "progress": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "message": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "blocked_kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "since": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "the OSC 7501 status changed"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "agent.removed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "agent_id"
+            ],
+            "properties": {
+              "agent_id": {
+                "$ref": "common.schema.json#/$defs/agent_id"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a tab closed"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "sysop.state"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "up",
+              "bus",
+              "state",
+              "sentence",
+              "autonomy",
+              "queue_len"
+            ],
+            "properties": {
+              "up": {
+                "type": "boolean"
+              },
+              "bus": {
+                "enum": [
+                  "connected",
+                  "down",
+                  "stopped"
+                ]
+              },
+              "state": {
+                "$ref": "sysop.schema.json#/$defs/state"
+              },
+              "sentence": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "autonomy": {
+                "$ref": "sysop.schema.json#/$defs/autonomy"
+              },
+              "queue_len": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "the sysop's state changed"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "goal.created"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "goal.schema.json"
+          }
+        }
+      },
+      "$comment": "a goal was accepted (with the client_id of the app that sent it)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "goal.started"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "goal_id"
+            ],
+            "properties": {
+              "goal_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "the sysop began a goal"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "goal.step"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "step.schema.json"
+          }
+        }
+      },
+      "$comment": "a step began or ended: the whole step, matched by step_id"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "goal.say"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "goal_id",
+              "text"
+            ],
+            "properties": {
+              "goal_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "the sysop said something"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "goal.ended"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "goal_id",
+              "state"
+            ],
+            "properties": {
+              "goal_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "state": {
+                "enum": [
+                  "done",
+                  "failed",
+                  "stopped"
+                ]
+              },
+              "reply": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a goal ended"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval.pending"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "approval.schema.json"
+          }
+        }
+      },
+      "$comment": "an action is held for you"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval.resolved"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "approval_id",
+              "state"
+            ],
+            "properties": {
+              "approval_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "state": {
+                "enum": [
+                  "allowed",
+                  "cancelled",
+                  "expired"
+                ]
+              },
+              "decided_by": {
+                "description": "A device id, or panel for the Studio.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "it was decided or it expired"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "question.pending"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "question.schema.json"
+          }
+        }
+      },
+      "$comment": "the sysop asks you"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "question.resolved"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "question_id",
+              "state"
+            ],
+            "properties": {
+              "question_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "state": {
+                "enum": [
+                  "answered",
+                  "expired"
+                ]
+              },
+              "answer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "it was answered or it expired"
+    }
+  ]
+}
