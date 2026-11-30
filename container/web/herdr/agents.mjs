@@ -295,11 +295,6 @@ export function detectAgent(term, { live = false } = {}, env = process.env) {
   return '';
 }
 
-export function resumeArgv(id, env = process.env) {
-  const a = getAgent(id, env);
-  return a ? [...a.resume.args] : [];
-}
-
 function shq(w) {
   return /^[A-Za-z0-9_./=:,+@%-]+$/.test(w) ? w : `'${String(w).replace(/'/g, "'\\''")}'`;
 }

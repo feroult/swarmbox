@@ -3,12 +3,12 @@
 #
 # It gives every shell: the Python venv, the PATH additions of the addons, the colored ls and grep aliases, the
 # `shell.sh` of every addon, a function per agent of the registry (auto-approve, the box's MCP servers) and the `yolo` function, and, in an
-# interactive shell only, the banner with the startup-health lines and the Starship prompt. Nothing here
+# interactive shell only, the startup-health lines and the Starship prompt. Nothing here
 # regenerates a file: that is `serve`'s job.
 #
 # bash only (arrays and here-strings; bash 3.2 semantics are kept). Sourcing twice is harmless.
 # Test-only variables (the paths the design fixes): SWARMBOX_DIRS_SH, SWARMBOX_IMAGE_ADDONS_DIR, SWARMBOX_IMAGE_SHIMS_DIR,
-# SWARMBOX_BANNER_SCRIPT, SWARMBOX_STARSHIP_INIT, SWARMBOX_VENV.
+# SWARMBOX_STARSHIP_INIT, SWARMBOX_VENV.
 
 # An interactive shell is unchanged; a command run without a terminal (SWARMBOX_CMD=1) gets the aliases, the functions of the addons and the PATH
 # and nothing else; any other shell (scripts, `bash -c`) is left alone.

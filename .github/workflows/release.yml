@@ -14,18 +14,8 @@
 # It pushes only to the image of container/host/DEFAULTS under the owner feroult, ghcr.io/feroult/<default name> with the workflow's own token, contacts no other registry, and uses no
 # stored credential: the signature is keyless (a short-lived certificate from the OIDC token of the run).
 #
-# NONE OF THIS HAS EVER RUN. It was validated in the development box only by tests/fast/test_release_workflow.py (YAML shape,
-# gating, permissions, pins), tests/fast/test_release_version.py (tag to image tags) and actionlint when present. Everything
-# below that depends on GitHub or on an action is [unverified] until the first real run; the checklist is in
-# docs/design.md (sections "Image and updates" and "Not done, and open questions"). In short:
-#   - [unverified] the runner label ubuntu-24.04-arm is available to the account (same open fact as for ci.yml);
-#   - [unverified] the package ghcr.io/feroult/<default name> can be created by the workflow token (packages: write) and, for a
-#     repository that publishes it, is made public once in the package settings;
-#   - [unverified] anchore/scan-action accepts "docker-archive:image.tar" as its image input and grype's HIGH threshold
-#     passes on the real image (the Debian base may carry findings: see .grype.yaml for the rule about ignoring);
-#   - [unverified] "docker buildx imagetools" is present on the runner, and "inspect --format" prints the digest as used here;
-#   - [unverified] cosign keyless signing and the verify identity below match the certificate GitHub issues;
-#   - [unverified] anchore/sbom-action reads a registry image through the docker login of the previous step.
+# Tested in the development box by tests/fast/test_workflows.py (YAML shape, gating, permissions, pins) and
+# tests/fast/test_release_version.py (tag to image tags); dev/release.sh pushes the tag and verifies the published release.
 name: release
 
 on:
@@ -46,10 +36,8 @@ on:
 permissions:
   contents: read
 
-env:
-  # The image owner. The repository name is not here: the version job reads it from container/host/DEFAULTS and the
-  # jobs that push or sign get it as REGISTRY_IMAGE from the output `image`.
-  REGISTRY_OWNER: feroult
+# The image repository is not here: the version job reads it from container/host/DEFAULTS and the jobs that push or sign
+# get it as REGISTRY_IMAGE from the output `image`.
 
 jobs:
   version:
@@ -69,14 +57,13 @@ jobs:
       - uses: actions/checkout@v4.2.2
         with:
           persist-credentials: false
-      - name: Read the image repository from container/host/DEFAULTS and put the owner in place of <org>
+      - name: Read the image repository from container/host/DEFAULTS
         id: img
         run: |
           repo=$(sed -n "s/^SWARMBOX_DEFAULT_IMAGE_REPO=['\"]*\([^'\"]*\)['\"]*$/\1/p" container/host/DEFAULTS)
           [ -n "$repo" ] || { echo "no SWARMBOX_DEFAULT_IMAGE_REPO in container/host/DEFAULTS" >&2; exit 1; }
-          image=$(printf '%s' "$repo" | sed "s|<org>|$REGISTRY_OWNER|")
-          echo "image=$image" >> "$GITHUB_OUTPUT"
-          echo "image=$image"
+          echo "image=$repo" >> "$GITHUB_OUTPUT"
+          echo "image=$repo"
       - name: Map the tag to the image tags (a malformed tag fails the run here; vX.Y.Z-beta.N and -rc.N are prereleases with one image tag)
         id: ver
         env:

@@ -73,7 +73,7 @@ def read_defaults():
 
 
 _DEFAULTS = read_defaults()
-# The default names of the product. Tests read them here, never as a literal (tests/fast/test_default_names_lint.py enforces it).
+# The default names of the product. Tests read them here, never as a literal (tests/fast/test_guard_names.py enforces it).
 DEFAULT_NAME = _DEFAULTS["SWARMBOX_DEFAULT_NAME"]
 DEFAULT_IMAGE_REPO = _DEFAULTS["SWARMBOX_DEFAULT_IMAGE_REPO"]
 DEFAULT_VOLUME = DEFAULT_NAME + "-containers"

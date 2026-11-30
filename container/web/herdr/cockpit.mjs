@@ -68,15 +68,8 @@ import {
 } from './cockpit-session.mjs';
 
 export {
-  bgHex,
-  charDisplayWidth,
-  clipText,
   computeLayout,
-  fgHex,
-  fitText,
-  hexToRgb,
   smartTabParts,
-  visibleWidth,
 } from './cockpit-ansi.mjs';
 
 // ---------------------------------------------------------------------------

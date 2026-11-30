@@ -77,8 +77,6 @@ OLD_NAME_ALLOW = [
      "the Antigravity plugin that carries the MCP servers of the box to agy"),
     ("docs/sysop-brain-design.md", r"(?i)plugins?",
      "the plugins of the Claude Code program (its built-ins and the user's), which the sysop's brain runs without"),
-    ("dev/spikes/sysop-brain/init.py", r"\"plugins\"",
-     "the `plugins` field of Claude Code's init event, which the spike prints"),
 ]
 
 # ---- 2. the word "tool" / "tools" ------------------------------------------------------------------------------------------------------
@@ -123,7 +121,6 @@ LEGIT_FILES = [
     ("tests/support/sysop_support.py", "support of the sysop tests"),
     ("tests/*/test_sysop_*.py", "tests of the sysop: the tools of its brain, the records of their calls ({\"tool\": ...})"),
     ("tests/support/fixtures/sysop/**", "the fake `claude` that calls the sysop's MCP tools from a script"),
-    ("dev/spikes/**", "records of experiments with the MCP tools of an LLM and with the Claude Code screens"),
 ]
 
 

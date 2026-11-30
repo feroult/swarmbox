@@ -237,8 +237,8 @@ would have added).
 Results are filled in below; the harness is described with each one. All runs: Claude Code 2.1.332, `sonnet`, in the box, environment by
 allowlist (`env -i` with `PATH`, `HOME`, `LANG` and `CLAUDE_CODE_OAUTH_TOKEN`), a scratch working directory, never the live sysop.
 
-Harness: `dev/spikes/sysop-brain/` (a fake MCP server that logs every request with a timestamp; a driver that reads the CLI's standard
-output on a pipe and timestamps every line; a Landlock exec helper). Cost of all runs: about USD 0.10.
+Harness: `dev/spikes/sysop-brain/`, removed on 2026-11-29 (`git show 81f3cff:dev/spikes/sysop-brain/<file>`): a fake MCP server that logs every request with a timestamp, a driver that reads the CLI's standard
+output on a pipe and timestamps every line, and a Landlock exec helper. Cost of all runs: about USD 0.10.
 
 **S1 - Hermetic configuration.** Four variants of a one-call goal; what the `init` event lists:
 

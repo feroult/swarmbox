@@ -486,13 +486,12 @@ export class HerdrClient extends EventEmitter {
 }
 
 // ---------------------------------------------------------------------------
-// Re-exports from split sibling modules (preserving full 68-export API)
+// Re-exports from split sibling modules (what the other modules and the tests import from here)
 // ---------------------------------------------------------------------------
 export {
   DEFAULT_THEME,
   THEME_ORDER,
   HERDR_THEMES,
-  THEME_FILE,
   readSavedTheme,
   saveTheme,
 } from './themes.mjs';
@@ -501,7 +500,6 @@ export {
   compactEvents,
   GoalEventsTail,
   sysopLiveTail,
-  readConversationSince,
   startNewConversation,
   readContextState,
   readContextText,
@@ -514,10 +512,6 @@ export {
 export { readBoxConfigSnapshot } from './box-config.mjs';
 
 export {
-  PINS_FILE,
-  SESSION_PREFS_FILE,
-  WORKTREE_PREFS_FILE,
-  RECENT_DIRS_FILE,
   normalizeAgentName,
   resolveDefaultAgent,
   cleanSessionTitle,

@@ -1004,13 +1004,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   gap: 5px;
   flex-shrink: 0;
 }
-.proj-active-pill {
-  font-size: 9.5px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-muted);
-}
 .proj-branch-pill {
   font-size: 10px;
   padding: 1px 6px;
@@ -1089,15 +1082,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
     color: var(--text);
     background: var(--accent-bg);
   }
-}
-.agents-empty {
-  padding: 10px 8px;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  line-height: 1.45;
-  color: var(--text-dim);
-  border: 1px dashed var(--border);
-  border-radius: 8px;
 }
 
 /* Pixel-Art Agent Card (Herdr-inspired tactile card with 16x16 pixel mascot) */
@@ -1776,26 +1760,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .tab-item.is-working .tab-sub { color: var(--accent); }
 .tab-item.is-blocked .tab-sub { color: var(--amber); }
 
-.tab-progress {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 2px;
-  height: 2px;
-  border-radius: 1px;
-  background: rgba(255, 255, 255, 0.06);
-  overflow: hidden;
-  pointer-events: none;
-}
-.tab-progress > i {
-  display: block;
-  height: 100%;
-  border-radius: 1px;
-  background: linear-gradient(90deg, var(--hair-1), var(--accent-bright));
-  box-shadow: 0 0 6px var(--accent-glow);
-  transition: width .3s ease;
-}
-
 .tab-right {
   position: relative;
   min-width: 20px;
@@ -1981,12 +1945,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 260px;
-}
-.active-sep {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--text-dim);
-  opacity: 0.45;
 }
 .active-status {
   font-family: var(--mono);
@@ -4740,11 +4698,6 @@ button.settings-ver:hover { color: var(--text); }
 }
 
 /* ---- Pinned Sessions, Inline Rename, Git Worktrees & Sysop System Events ---- */
-.section-label-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .agent-card.is-parked {
   background: rgba(20, 17, 30, 0.56);
   border-style: dashed;
@@ -5326,15 +5279,6 @@ a.spop-link-btn { text-decoration: none; }
 }
 
 /* Sysop Feed Quiet Background Activity Rows (e.g. automatic tab renames) */
-.sysop-sysev-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sysop-sysev-recent {
-  width: 100%;
-  margin-top: 8px;
-}
 .sysop-sysev {
   display: flex;
   flex-direction: column;
@@ -5440,14 +5384,6 @@ a.spop-link-btn { text-decoration: none; }
   font-family: var(--mono);
   font-size: 11px;
   color: var(--text);
-}
-.sysop-sysev-err {
-  display: block;
-  margin-top: 3px;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-dim);
-  word-break: break-word;
 }
 .sysop-sysev-ctx.is-started { border-left-color: var(--accent); }
 .sysop-sysev-ctx.is-started .sysop-sysev-ico { color: var(--accent); opacity: 1; animation: sb-pulse 1.6s ease-in-out infinite; }
