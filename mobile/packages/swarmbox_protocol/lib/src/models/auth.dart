@@ -24,11 +24,11 @@ abstract class PairOffer with _$PairOffer {
   factory PairOffer.fromJson(Map<String, Object?> json) => _$PairOfferFromJson(json);
 }
 
-/// `POST /m/v1/pair`.
+/// `POST /m/v1/pair`. Without [code] (left out, never null), it pairs through the box's Access login (1.2).
 @freezed
 abstract class PairRequest with _$PairRequest {
   const factory PairRequest({
-    required String code,
+    @JsonKey(includeIfNull: false) String? code,
     required String devicePublicKey,
     required String deviceName,
     required String platform,

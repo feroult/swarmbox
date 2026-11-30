@@ -443,7 +443,8 @@ class __$PairOfferCopyWithImpl<$Res> implements _$PairOfferCopyWith<$Res> {
 
 /// @nodoc
 mixin _$PairRequest {
-  String get code;
+  @JsonKey(includeIfNull: false)
+  String? get code;
   String get devicePublicKey;
   String get deviceName;
   String get platform;
@@ -489,7 +490,7 @@ mixin _$PairRequest {
 abstract mixin class $PairRequestCopyWith<$Res> {
   factory $PairRequestCopyWith(PairRequest value, $Res Function(PairRequest) _then) = _$PairRequestCopyWithImpl;
   @useResult
-  $Res call({String code, String devicePublicKey, String deviceName, String platform});
+  $Res call({@JsonKey(includeIfNull: false) String? code, String devicePublicKey, String deviceName, String platform});
 }
 
 /// @nodoc
@@ -503,13 +504,18 @@ class _$PairRequestCopyWithImpl<$Res> implements $PairRequestCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? code = null, Object? devicePublicKey = null, Object? deviceName = null, Object? platform = null}) {
+  $Res call({
+    Object? code = freezed,
+    Object? devicePublicKey = null,
+    Object? deviceName = null,
+    Object? platform = null,
+  }) {
     return _then(
       PairRequest(
-        code: null == code
+        code: freezed == code
             ? _self.code
             : code // ignore: cast_nullable_to_non_nullable
-                  as String,
+                  as String?,
         devicePublicKey: null == devicePublicKey
             ? _self.devicePublicKey
             : devicePublicKey // ignore: cast_nullable_to_non_nullable
@@ -616,7 +622,13 @@ extension PairRequestPatterns on PairRequest {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(String code, String devicePublicKey, String deviceName, String platform)? $default, {
+    TResult Function(
+      @JsonKey(includeIfNull: false) String? code,
+      String devicePublicKey,
+      String deviceName,
+      String platform,
+    )?
+    $default, {
     required TResult orElse(),
   }) {
     final _that = this;
@@ -643,7 +655,13 @@ extension PairRequestPatterns on PairRequest {
 
   @optionalTypeArgs
   TResult when<TResult extends Object?>(
-    TResult Function(String code, String devicePublicKey, String deviceName, String platform) $default,
+    TResult Function(
+      @JsonKey(includeIfNull: false) String? code,
+      String devicePublicKey,
+      String deviceName,
+      String platform,
+    )
+    $default,
   ) {
     final _that = this;
     switch (_that) {
@@ -668,7 +686,13 @@ extension PairRequestPatterns on PairRequest {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(String code, String devicePublicKey, String deviceName, String platform)? $default,
+    TResult? Function(
+      @JsonKey(includeIfNull: false) String? code,
+      String devicePublicKey,
+      String deviceName,
+      String platform,
+    )?
+    $default,
   ) {
     final _that = this;
     switch (_that) {
@@ -684,7 +708,7 @@ extension PairRequestPatterns on PairRequest {
 @JsonSerializable()
 class _PairRequest implements PairRequest {
   const _PairRequest({
-    required this.code,
+    @JsonKey(includeIfNull: false) this.code,
     required this.devicePublicKey,
     required this.deviceName,
     required this.platform,
@@ -692,7 +716,8 @@ class _PairRequest implements PairRequest {
   factory _PairRequest.fromJson(Map<String, dynamic> json) => _$PairRequestFromJson(json);
 
   @override
-  final String code;
+  @JsonKey(includeIfNull: false)
+  final String? code;
   @override
   final String devicePublicKey;
   @override
@@ -740,7 +765,7 @@ abstract mixin class _$PairRequestCopyWith<$Res> implements $PairRequestCopyWith
   factory _$PairRequestCopyWith(_PairRequest value, $Res Function(_PairRequest) _then) = __$PairRequestCopyWithImpl;
   @override
   @useResult
-  $Res call({String code, String devicePublicKey, String deviceName, String platform});
+  $Res call({@JsonKey(includeIfNull: false) String? code, String devicePublicKey, String deviceName, String platform});
 }
 
 /// @nodoc
@@ -754,13 +779,18 @@ class __$PairRequestCopyWithImpl<$Res> implements _$PairRequestCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? code = null, Object? devicePublicKey = null, Object? deviceName = null, Object? platform = null}) {
+  $Res call({
+    Object? code = freezed,
+    Object? devicePublicKey = null,
+    Object? deviceName = null,
+    Object? platform = null,
+  }) {
     return _then(
       _PairRequest(
-        code: null == code
+        code: freezed == code
             ? _self.code
             : code // ignore: cast_nullable_to_non_nullable
-                  as String,
+                  as String?,
         devicePublicKey: null == devicePublicKey
             ? _self.devicePublicKey
             : devicePublicKey // ignore: cast_nullable_to_non_nullable
