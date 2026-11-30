@@ -8,5 +8,6 @@ environment:
 
 workspace:
   - app
+  - packages/swarmbox_fake
   - packages/swarmbox_protocol
   - packages/swarmbox_ui

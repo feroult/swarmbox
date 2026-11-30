@@ -2,27 +2,36 @@
 //
 //   app ──► swarmbox_ui, swarmbox_terminal, swarmbox_client, swarmbox_protocol
 //   swarmbox_terminal ──► swarmbox_ui
-//   swarmbox_client ──► swarmbox_protocol
+//   swarmbox_client, swarmbox_fake ──► swarmbox_protocol
 //   swarmbox_protocol, swarmbox_ui ──► (no package of the workspace)
-//   swarmbox_protocol, swarmbox_client: pure Dart (no Flutter, no dart:ui)
+//   swarmbox_protocol, swarmbox_client, swarmbox_fake: pure Dart (no Flutter, no dart:ui)
 //   app/lib/features/*/presentation ──► its feature's or another's application/ and domain/, presentation/ widgets,
-//       core/l10n and swarmbox_ui; never data/, the rest of core/, swarmbox_client, swarmbox_protocol or dart:io
+//       core/l10n and swarmbox_ui; never data/, the rest of core/, swarmbox_client, swarmbox_fake, swarmbox_protocol or
+//       dart:io
 //
 //   dart scripts/check_imports.dart [MOBILE_DIR]     (exit 1 and one line per broken rule)
 import 'dart:io';
 
-const _workspace = {'swarmbox_protocol', 'swarmbox_client', 'swarmbox_terminal', 'swarmbox_ui', 'swarmbox_testing'};
+const _workspace = {
+  'swarmbox_protocol',
+  'swarmbox_client',
+  'swarmbox_fake',
+  'swarmbox_terminal',
+  'swarmbox_ui',
+  'swarmbox_testing',
+};
 
 /// What each package's lib/ may import from the workspace.
 const _allowed = <String, Set<String>>{
   'swarmbox_protocol': {},
   'swarmbox_client': {'swarmbox_protocol'},
+  'swarmbox_fake': {'swarmbox_protocol'},
   'swarmbox_terminal': {'swarmbox_ui'},
   'swarmbox_ui': {},
   'swarmbox_testing': _workspace,
 };
 
-const _pureDart = {'swarmbox_protocol', 'swarmbox_client'};
+const _pureDart = {'swarmbox_protocol', 'swarmbox_client', 'swarmbox_fake'};
 
 final _import = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLine: true);
 
@@ -86,6 +95,7 @@ Iterable<String> _checkPresentation(String root) sync* {
     for (final uri in _imports(file)) {
       if (uri == 'dart:io' ||
           uri.startsWith('package:swarmbox_client/') ||
+          uri.startsWith('package:swarmbox_fake/') ||
           uri.startsWith('package:swarmbox_protocol/')) {
         yield '$where: a screen may not import $uri (go through an application/ provider)';
         continue;

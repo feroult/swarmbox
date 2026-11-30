@@ -1,0 +1,158 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+import 'package:test/test.dart';
+
+const _examples = '../../../contracts/m-v1/examples';
+
+Map<String, Object?> _example(String path) =>
+    jsonDecode(File('$_examples/$path').readAsStringSync()) as Map<String, Object?>;
+
+/// The design's box, at e7:10460.
+final _box = Snapshot.fromJson(_example('snapshot/the-design-box.json'));
+
+/// An event of [type] with [data], right after the box's head (or at [seq]).
+BoxEvent _event(String type, Map<String, Object?> data, {String? seq}) => BoxEvent.fromJson({
+  'v': 1,
+  'seq': seq ?? _box.headSeq.next.toString(),
+  'ts': '2026-11-30T09:44:00Z',
+  'type': type,
+  'subject': <String, Object?>{},
+  'data': data,
+  'origin': {'source': 'box', 'device_id': null, 'client_id': null},
+});
+
+Map<String, Object?> _data(String example) => _example('event/$example')['data']! as Map<String, Object?>;
+
+Agent _agent(Snapshot s, String id) => s.agents.singleWhere((a) => a.agentId == id);
+
+void main() {
+  test('every event moves the head to its seq', () {
+    final after = _box.apply(_event('goal.started', {'goal_id': 'g42'}));
+    expect(after.headSeq, _box.headSeq.next);
+    expect(after.serverTime, DateTime.utc(2026, 11, 30, 9, 44));
+  });
+
+  test('an event at or before the head changes nothing: a replay is harmless', () {
+    final event = _event('agent.removed', {'agent_id': 't6'}, seq: 'e7:10460');
+    expect(_box.apply(event), _box);
+  });
+
+  test('an event of another epoch asks for a reload', () {
+    expect(() => _box.apply(_event('goal.started', {'goal_id': 'g42'}, seq: 'e8:1')), throwsA(isA<EpochMismatch>()));
+  });
+
+  test('an event type the app does not know only moves the head', () {
+    final after = _box.apply(_event('hologram.shown', {'depth': 3}));
+    expect(after, _box.copyWith(headSeq: after.headSeq, seq: after.seq, serverTime: after.serverTime));
+  });
+
+  group('agents', () {
+    test('agent.added puts a tab in tab order', () {
+      final added = _agent(_box, 't3').toJson()
+        ..['agent_id'] = 't9'
+        ..['index'] = 3
+        ..['is_active'] = false;
+      final after = _box.apply(_event('agent.added', added));
+      expect(after.agents.map((a) => a.agentId), ['t1', 't2', 't3', 't9', 't4', 't5', 't6']);
+    });
+
+    test('agent.updated replaces the tab, and an active tab becomes the box active one', () {
+      final t3 = _agent(_box, 't3').toJson()
+        ..['title'] = 'Flutter UX'
+        ..['is_active'] = true;
+      final after = _box.apply(_event('agent.updated', t3));
+      expect(_agent(after, 't3').title, 'Flutter UX');
+      expect(after.activeAgentId, 't3');
+      expect(after.agents.length, _box.agents.length);
+    });
+
+    test('agent.updated of the active tab as not active leaves no active tab', () {
+      final after = _box.apply(_event('agent.updated', _data('02-agent.updated.json')));
+      expect(after.activeAgentId, isNull);
+    });
+
+    test('agent.status changes the state, progress and message', () {
+      final after = _box.apply(_event('agent.status', _data('03-agent.status.json')));
+      final t1 = _agent(after, 't1');
+      expect((t1.state, t1.progress, t1.message), (AgentState.working, 84, 'pytest -q · 120 of 142'));
+    });
+
+    test('agent.removed drops the tab, and the active one if it was', () {
+      final after = _box.apply(_event('agent.removed', {'agent_id': 't1'}));
+      expect(after.agents.map((a) => a.agentId), isNot(contains('t1')));
+      expect(after.activeAgentId, isNull);
+    });
+  });
+
+  group('the sysop', () {
+    test('sysop.state changes its state and keeps its goals', () {
+      final after = _box.apply(_event('sysop.state', _data('05-sysop.state.json')));
+      expect((after.sysop!.state, after.sysop!.queueLen), (SysopState.working, 1));
+      expect(after.sysop!.goals, _box.sysop!.goals);
+    });
+
+    test('sysop.state on a box that had no sysop gives it one', () {
+      final bare = Snapshot.fromJson(_example('snapshot/a-new-box-without-sysop.json'));
+      final event = _event('sysop.state', _data('05-sysop.state.json'), seq: 'e1:1');
+      expect(bare.apply(event).sysop!.state, SysopState.working);
+    });
+
+    test('goal.created adds a goal at the end, and the conversation keeps the last 15', () {
+      var s = _box;
+      for (var i = 0; i < 20; i++) {
+        final goal = {..._data('06-goal.created.json'), 'goal_id': 'g${100 + i}'};
+        s = s.apply(_event('goal.created', goal, seq: 'e7:${10461 + i}'));
+      }
+      expect(s.sysop!.goals.length, ApplyEvent.maxGoals);
+      expect(s.sysop!.goals.last.goalId, 'g119');
+      expect(s.sysop!.goals.first.goalId, 'g105');
+    });
+
+    test('goal.started runs it; goal.say sets its reply; goal.ended ends it at the event time', () {
+      final started = _box.apply(_event('goal.started', {'goal_id': 'g42'}));
+      expect(started.sysop!.goals.single.state, GoalState.running);
+      final said = started.apply(_event('goal.say', _data('09-goal.say.json'), seq: 'e7:10462'));
+      expect(said.sysop!.goals.single.reply, startsWith('The test fails'));
+      final ended = said.apply(_event('goal.ended', _data('14-goal.ended.json'), seq: 'e7:10463'));
+      final goal = ended.sysop!.goals.single;
+      expect(goal.state, GoalState.done);
+      expect(goal.reply, startsWith('The build is green'));
+      expect(goal.endedAt, DateTime.utc(2026, 11, 30, 9, 44));
+    });
+
+    test('goal.step replaces a step where it is, or adds it at the end', () {
+      final done = {..._data('08-goal.step.json'), 'state': 'ok', 'label': 'run shop-api · installed'};
+      final after = _box.apply(_event('goal.step', done));
+      final steps = after.sysop!.goals.single.steps;
+      expect(steps.length, 4);
+      expect((steps[3].state, steps[3].label), (StepState.ok, 'run shop-api · installed'));
+      final added = after.apply(_event('goal.step', {...done, 'step_id': 'g42.5'}, seq: 'e7:10462'));
+      expect(added.sysop!.goals.single.steps.map((s) => s.stepId).last, 'g42.5');
+    });
+  });
+
+  group('what waits for you', () {
+    test('approval.pending holds the goal; approval.resolved clears it', () {
+      final cleared = _box.apply(_event('approval.resolved', _data('11-approval.resolved.json')));
+      expect(cleared.pending.approvals, isEmpty);
+      final again = cleared.apply(_event('approval.pending', _data('10-approval.pending.json'), seq: 'e7:10462'));
+      expect(again.pending.approvals.single.approvalId, 'ap_9');
+      expect(again.sysop!.goals.single.state, GoalState.waiting);
+    });
+
+    test('a second approval.pending of the same id replaces it', () {
+      final changed = {..._data('10-approval.pending.json'), 'text': 'sudo apt-get install -y libpq5'};
+      final after = _box.apply(_event('approval.pending', changed));
+      expect(after.pending.approvals.single.text, 'sudo apt-get install -y libpq5');
+    });
+
+    test('question.pending adds a question; question.resolved removes it', () {
+      final asked = _box.apply(_event('question.pending', _data('12-question.pending.json')));
+      expect(asked.pending.questions.single.questionId, 'q3');
+      final answered = asked.apply(_event('question.resolved', _data('13-question.resolved.json'), seq: 'e7:10462'));
+      expect(answered.pending.questions, isEmpty);
+    });
+  });
+}

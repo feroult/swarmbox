@@ -2,6 +2,7 @@
 /// explained in mobile/docs/architecture/04-contracts.md). Pure Dart: no Flutter.
 library;
 
+export 'src/events/apply.dart';
 export 'src/events/box_event.dart';
 export 'src/events/event_data.dart';
 export 'src/events/frame.dart';
