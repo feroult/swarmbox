@@ -1,0 +1,83 @@
+import '../../agents/domain/agent_card.dart';
+
+/// Where a goal came from, as the screens say it (the meta line under your words: `voice · Auth Retry Fix · 09:41`).
+enum GoalOrigin { voice, typed, studio, cockpit, cli, agent, schedule, trigger, other }
+
+/// The state of one action of the sysop: ✓, ●, ✕.
+enum StepMark { done, live, failed }
+
+final class StepLine {
+  const StepLine(this.label, this.mark);
+
+  final String label;
+  final StepMark mark;
+}
+
+enum Risk { low, medium, high, unknown }
+
+/// An action of the sysop held for you: [countdown] runs it when the time is up unless cancelled; otherwise nothing
+/// happens until you allow it.
+final class HeldAction {
+  const HeldAction({
+    required this.approvalId,
+    required this.countdown,
+    required this.risk,
+    required this.reasons,
+    required this.text,
+    this.agentTitle,
+    this.deadline,
+  });
+
+  final String approvalId;
+  final bool countdown;
+  final Risk risk;
+  final List<String> reasons;
+  final String text;
+
+  /// The tab it acts in, by its title; null for the box itself.
+  final String? agentTitle;
+
+  /// In the box's time.
+  final DateTime? deadline;
+}
+
+/// The sysop asks you.
+final class SysopQuestion {
+  const SysopQuestion({required this.questionId, required this.text, required this.options, this.deadline});
+
+  final String questionId;
+  final String text;
+  final List<String> options;
+  final DateTime? deadline;
+}
+
+/// One goal of the conversation: your words, and the sysop's turn on them.
+final class Turn {
+  const Turn({
+    required this.goalId,
+    required this.text,
+    required this.origin,
+    required this.createdAt,
+    required this.live,
+    required this.steps,
+    this.target,
+    this.reply,
+    this.held,
+    this.question,
+  });
+
+  final String goalId;
+  final String text;
+  final GoalOrigin origin;
+  final DateTime createdAt;
+
+  /// Queued, running or held.
+  final bool live;
+  final List<StepLine> steps;
+
+  /// The tab the goal named.
+  final AgentCard? target;
+  final String? reply;
+  final HeldAction? held;
+  final SysopQuestion? question;
+}
