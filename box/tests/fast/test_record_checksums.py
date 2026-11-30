@@ -1,7 +1,7 @@
 """The maintainer script dev/record-checksums.sh.
 
-It runs against a FAKE curl that serves small tarballs and a fake go.dev JSON listing; no network is used (the real run is a
-maintainer's act, once per version bump). Run with: python3 -W error tests/fast/test_record_checksums.py   (needs bash, jq, sha256sum)
+It runs against a FAKE curl that serves small tarballs; no network is used (the real run is a
+maintainer's act, once per version bump). Run with: python3 -W error tests/fast/test_record_checksums.py   (needs bash, sha256sum)
 """
 import hashlib
 import io
@@ -19,8 +19,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 SCRIPT = os.path.join(ROOT, "dev", "record-checksums.sh")
-GO_JSON = "https://go.dev/dl/?mode=json"
-GO_JSON_ALL = "https://go.dev/dl/?mode=json&include=all"
 GCLOUD = "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-%s-linux-%s.tar.gz"
 
 # fake curl: `curl ... [-o FILE] URL`; the URL is looked up in the file $FAKE_MAP (lines "URL<TAB>PATH"); unknown URL = HTTP failure (22)
@@ -94,60 +92,6 @@ class Base(unittest.TestCase):
 CONF = ("# comment kept as is\nSCHEMA=1\nNAME=%s\nDESCRIPTION=\"d\"\nCOMMANDS=\"%s\"\nVERSION=%s\n")
 
 
-class GoTest(Base):
-    def setUp(self):
-        super().setUp()
-        self.amd = os.path.join(self.d, "go-amd.tgz")
-        self.arm = os.path.join(self.d, "go-arm.tgz")
-        tarball(self.amd, "go", ["bin/go", "bin/gofmt"])
-        tarball(self.arm, "go", ["bin/go", "bin/gofmt", "extra"])
-        self.write_conf(CONF % ("go", "go gofmt", "1.27.3"))
-        self.serve("https://go.dev/dl/go1.27.3.linux-amd64.tar.gz", self.amd)
-        self.serve("https://go.dev/dl/go1.27.3.linux-arm64.tar.gz", self.arm)
-        self.listing(sha(self.amd), sha(self.arm))
-
-    def listing(self, amd, arm, include_all=False):
-        def files(v, a, s):
-            return [{"filename": "go%s.linux-%s.tar.gz" % (v, a), "os": "linux", "arch": a, "sha256": s, "kind": "archive"},
-                    {"filename": "go%s.windows-%s.zip" % (v, a), "os": "windows", "arch": a, "sha256": "0" * 64, "kind": "archive"},
-                    {"filename": "go%s.linux-%s.tar.gz" % (v, a), "os": "linux", "arch": a, "sha256": "f" * 64, "kind": "source"}]
-        rel = [{"version": "go1.28.0", "stable": True, "files": files("1.28.0", "amd64", "1" * 64) + files("1.28.0", "arm64", "2" * 64)},
-               {"version": "go1.27.3", "stable": True, "files": files("1.27.3", "amd64", amd)[:2] + files("1.27.3", "arm64", arm)[:2]}]
-        p = os.path.join(self.d, "listing.json")
-        with open(p, "w") as f:
-            json.dump(rel, f)
-        self.serve(GO_JSON_ALL if include_all else GO_JSON, p)
-        return p
-
-    def test_writes_both_checksums_into_the_conf(self):
-        r = self.run_script("go", self.conf)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        text = self.conf_text()
-        self.assertIn("SHA256_amd64=%s\n" % sha(self.amd), text)
-        self.assertIn("SHA256_arm64=%s\n" % sha(self.arm), text)
-        self.assertTrue(text.startswith(CONF % ("go", "go gofmt", "1.27.3")))
-
-    def test_a_listing_that_disagrees_with_the_download_is_refused_and_the_conf_is_untouched(self):
-        self.listing(sha(self.amd), "c" * 64)
-        before = self.conf_text()
-        r = self.run_script("go", self.conf)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("arm64", r.stderr)
-        self.assertIn("does not match", r.stderr)
-        self.assertEqual(self.conf_text(), before)
-
-    def test_a_listing_that_cannot_be_read_is_reported_as_a_missing_version_and_the_conf_is_untouched(self):
-        for url in (GO_JSON, GO_JSON_ALL):
-            junk = os.path.join(self.d, "junk.json")
-            with open(junk, "w") as f:
-                f.write("this is not json")
-            self.serve(url, junk)
-        before = self.conf_text()
-        r = self.run_script("go", self.conf)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("is not in go.dev's listing", r.stderr)
-        self.assertEqual(self.conf_text(), before)
-
 class GcloudTest(Base):
     def setUp(self):
         super().setUp()
@@ -180,10 +124,10 @@ class GcloudTest(Base):
 
 class UsageTest(Base):
     def test_usage_errors(self):
-        self.write_conf(CONF % ("go", "go", "1.0.0"))
+        self.write_conf(CONF % ("gcloud", "gcloud", "1.0.0"))
         self.assertEqual(self.run_script().returncode, 64)
-        self.assertEqual(self.run_script("nosuch", self.conf).returncode, 64)
-        self.assertEqual(self.run_script("go", os.path.join(self.d, "missing.conf")).returncode, 64)
+        self.assertEqual(self.run_script("go", self.conf).returncode, 64, "go is no addon any more (a project's stack gives Go)")
+        self.assertEqual(self.run_script("gcloud", os.path.join(self.d, "missing.conf")).returncode, 64)
 
 if __name__ == "__main__":
     unittest.main()

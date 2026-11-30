@@ -12,7 +12,7 @@ Two parts.
          and SwarmBox's own state; for npm addons /opt/npm-cache holds no files afterwards (the cache rule);
        - SURVIVES A RESET: the container is removed and a second one is created on the same volume: the addon runs again, installs
          nothing and the version is the same.
-     SWARMBOX_REAL_ADDONS=go,poetry limits the table. A failed first call is retried once (network flakes); the retry is reported.
+     SWARMBOX_REAL_ADDONS=clasp,gcloud limits the table. A failed first call is retried once (network flakes); the retry is reported.
      claude is covered by tests/fast/test_addon_manifest.py (a different installer shape, fake curl).
 Run: SWARMBOX_TEST_NETWORK=1 SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/test_addon_real.py
 """
@@ -39,8 +39,6 @@ TABLE = {
     "opencode": (["opencode", "--version"], VERSION_RE, True),
     "codex": (["codex", "--version"], r"codex-cli " + VERSION_RE, True),
     "clasp": (["clasp", "--version"], VERSION_RE, True),
-    "poetry": (["poetry", "--version"], r"(?i)poetry.*" + VERSION_RE, False),
-    "go": (["go", "version"], r"go version go" + VERSION_RE + r" linux/(amd64|arm64)", False),
     "gcloud": (["gcloud", "--version"], r"Google Cloud SDK " + VERSION_RE, False),
 }
 COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py"}
@@ -174,8 +172,8 @@ class Table(unittest.TestCase):
             f.write("#!/bin/sh\necho \"$*\" >> %s\n%s\n" % (log, fake_body))
         os.chmod(os.path.join(d, "podman"), 0o755)
         env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], SWARMBOX_TEST_NETWORK="1", SWARMBOX_IMAGE_BUILD="1",
-                   SWARMBOX_IMAGE_TAG="swarmbox-test-fake-img", SWARMBOX_REAL_ADDONS="go")
-        r = subprocess.run([sys.executable, os.path.abspath(__file__), "Real_go"], env=env, capture_output=True, text=True)
+                   SWARMBOX_IMAGE_TAG="swarmbox-test-fake-img", SWARMBOX_REAL_ADDONS="clasp")
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "Real_clasp"], env=env, capture_output=True, text=True)
         with open(log) as f:
             return r, f.read().splitlines()
 

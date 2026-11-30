@@ -16,7 +16,7 @@
 # Steps: preconditions (on main, in step with origin, only changelog.d/ may be uncommitted) -> version -> CHANGELOG gate
 # -> bump (merge changelog.d/*.md into CHANGELOG.md and remove them, bump container/host/VERSION and SCRIPT_VERSION)
 # -> dev/check.sh -> commit -> dev/release-check.sh -> push main -> wait for the CI of that commit -> tag -> push the
-# tag -> wait for the release -> verify it (checksum, version, image manifests).
+# tag -> move the branch site (the website) to the tag -> wait for the release -> verify it (checksum, version, image manifests).
 # A failure after the bump puts all files back (your fragments included) and leaves no commit; a failed CI leaves no tag.
 #
 # Environment: GH_TOKEN or GITHUB_TOKEN (optional, avoids the anonymous rate limit of the API while it waits).
@@ -310,6 +310,13 @@ fi
 git tag -a "v$new" -m "SwarmBox $new" || die "git tag failed"
 SWARMBOX_SKIP_CHECK=1 git push -q origin "v$new" || die "git push origin v$new failed"
 say "tag v$new pushed: the release workflow is running"
+# Cloudflare Pages publishes swarmbox.dev from the branch site (site/README.md): it follows the releases, so the website does not
+# announce what the installer (releases/latest) does not have yet. Not fatal: the release is already out.
+if SWARMBOX_SKIP_CHECK=1 git push -q origin "$sha:refs/heads/site"; then
+    say "site: the branch site is at v$new, so swarmbox.dev publishes it"
+else
+    say "site: the branch site was NOT moved (it has commits that are not in v$new?): see it, then git push origin v$new^{commit}:refs/heads/site" >&2
+fi
 if [ "$NO_WAIT" = 1 ]; then exit 0; fi
 
 # ---------------------------------------------------------------- wait for the release and verify it

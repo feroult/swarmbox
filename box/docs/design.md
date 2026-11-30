@@ -322,13 +322,13 @@ script (`DEFAULT_CONNECTOR_IMAGE`), restarted automatically. `status` reports it
 other hostname uses the tunnel, `token` prints the tunnel token. The login length (`--session`) is kept on a rerun. `cloudflare.json` in the host config folder records domain,
 hostname, box name and session. The tunnel token is read on the host only: from `SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN`, or from the config key `CLOUDFLARE_TUNNEL_TOKEN` only when
 the file has mode 600 (checked as an octal number, not from `ls`); it never enters the box. `up` ends by making sure the connector runs; `reset` and `stop` never touch it.
-Details and the end-to-end check list: [cloudflare.md](cloudflare.md).
+Details and the end-to-end check list: [cloudflare.md](cloudflare.md). A server of the box is reached through the same web port at `port<N>.<domain>` (`--previews`, `swarmbox-preview`): [previews.md](previews.md).
 
 ## 8. Addons and shims
 
 An addon is a directory `container/addons/<name>/` with `addon.conf` (manifest), `install.sh`, and optionally `shell.sh` (sourced by every interactive shell: aliases and functions),
 `prepare.sh` (run by `serve` at every start to render files into `box:/tmp/swarmbox`), `agent/` (an agent addon: below) and data files. Shipped: agents `claude`, `antigravity`, `opencode`; addons `gcloud`
-(with `gsutil`, `bq`), `clasp`, `go`, `poetry`, `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`).
+(with `gsutil`, `bq`), `clasp`, `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`).
 
 Manifest keys: `SCHEMA`, `NAME`, `DESCRIPTION`, `VERSION` and `COMMANDS` (mandatory), and `UPDATE` (`managed` or `self`) with `UPDATE_CMD`, `PORTS` and `SHA256_<arch>` where the vendor's checksum is recorded (optional).
 `VERSION` is `latest` (the newest release when the addon is installed) or pinned; `UPDATE=managed` (the default) means SwarmBox installs it again, and `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest`. The manifest says nothing about how a command starts: that is the addon's own `shell.sh`. Full table and reasons: [addons-design.md](addons-design.md).

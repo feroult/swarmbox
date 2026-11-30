@@ -91,7 +91,8 @@ class SwarmboxOpenTest(unittest.TestCase):
         for args in (
             [],
             ["javascript:alert(1)"],
-            ["file:///etc/passwd"],
+            ["file:///no/such/file.md"],
+            ["file://otherhost/etc/hosts"],
             ["data:text/html,hi"],
             ["https://example.com/a b"],
             ["https://example.com/\x1b]0;pwn\x07"],
@@ -108,6 +109,25 @@ class SwarmboxOpenTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(_FakeWebHandler.received, [("/api/open-url", {"url": url})])
         self.assertFalse(os.path.exists(self.tty))
+
+    def test_a_file_goes_to_the_studio_viewer_by_its_absolute_path(self):
+        port = self.start_fake_web(delivered=1)
+        doc = os.path.join(self.tmp, "notes.md")
+        with open(doc, "w", encoding="utf-8") as fh:
+            fh.write("# hi\n")
+        for arg in (doc, "file://" + doc):
+            with self.subTest(arg=arg):
+                _FakeWebHandler.received = []
+                r = self.run_open([arg], port=port)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(_FakeWebHandler.received, [("/api/open-url", {"path": doc})])
+
+    def test_a_file_with_no_studio_connected_prints_its_path(self):
+        port = self.start_fake_web(delivered=0)
+        doc = os.path.join(self.tmp, "notes.md")
+        open(doc, "w").close()
+        r = self.run_open([doc], port=port)
+        self.assertEqual((r.returncode, r.stdout), (1, doc + "\n"))
 
     def test_delivers_to_live_cockpit_when_no_web_client_connected(self):
         port = self.start_fake_web(delivered=0)

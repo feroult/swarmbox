@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Previews: swarmbox-preview (the registry) and the Web Studio's proxy by name (preview-proxy.mjs, its wiring in server.mjs),
+and /api/open-url with a file (what swarmbox-open <file> sends).
+
+Run: python3 tests/fast/test_previews.py
+
+A Node harness serves a fake app (it echoes what it received, redirects, and answers a websocket upgrade) and the proxy, both on
+127.0.0.1 at random ports; the registry is a file in a temporary state folder. Nothing here reaches a live box or the network.
+"""
+import http.client
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT, stage_herdr_web  # noqa: E402
+
+PREVIEW_CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-preview.py")
+WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
+NODE_MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB_DIR, "node_modules"))
+                if os.path.isdir(os.path.join(p, "ws"))]
+
+APP_AND_PROXY = r"""
+import http from 'node:http';
+const { createPreviewProxy } = await import(process.argv[2]);
+const mode = process.argv[4];
+const app = http.createServer((req, res) => {
+  if (req.url === '/redir') { res.writeHead(302, { Location: `http://127.0.0.1:${app.address().port}/next?x=1` }); return res.end(); }
+  const body = JSON.stringify({ url: req.url, method: req.method, headers: req.headers });
+  res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+});
+app.on('upgrade', (req, socket) => {
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+  socket.write('host=' + req.headers.host + '\n');
+  socket.on('data', (d) => socket.write('echo:' + d));
+});
+await new Promise((r) => app.listen(0, '127.0.0.1', r));
+let front;
+if (mode === 'gateway') {
+  const { EventEmitter } = await import('node:events');
+  class FakeHc extends EventEmitter { async start() {} close() {} listSnapshot() { return []; } async call() { return {}; } }
+  const { createGateway } = await import(process.argv[5]);
+  front = createGateway({ hc: new FakeHc(), previewRegistry: process.argv[3] }).server;
+} else {
+  const proxy = createPreviewProxy({ registryFile: process.argv[3], reservedPorts: [7681], connectTimeoutMs: 2000 });
+  front = http.createServer((req, res) => { const m = proxy.match(req); if (m) return proxy.handleRequest(req, res, m); res.end('STUDIO'); });
+  front.on('upgrade', (req, s, h) => { const m = proxy.match(req); if (m) return proxy.handleUpgrade(req, s, h, m); s.end('HTTP/1.1 418 Studio\r\n\r\n'); });
+}
+await new Promise((r) => front.listen(0, '127.0.0.1', r));
+console.log(JSON.stringify({ app: app.address().port, front: front.address().port }));
+"""
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Harness(unittest.TestCase):
+    MODE = "proxy"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-previews-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.state = os.path.join(self.tmp, "state")
+        self.registry = os.path.join(self.state, "swarmbox", "previews.json")
+        web = os.path.join(self.tmp, "web")
+        stage_herdr_web(web)
+        if self.MODE == "gateway":
+            if not NODE_MODULES:
+                self.skipTest("the web server's node_modules (ws) are not installed")
+            os.symlink(NODE_MODULES[0], os.path.join(web, "node_modules"))
+        script = os.path.join(web, "harness.mjs")
+        with open(script, "w") as f:
+            f.write(APP_AND_PROXY)
+        env = dict(os.environ, XDG_STATE_HOME=self.state, HOME=self.tmp)
+        self.proc = subprocess.Popen(["node", script, os.path.join(web, "preview-proxy.mjs"), self.registry, self.MODE,
+                                      os.path.join(web, "server.mjs")],
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=web)
+        self.addCleanup(self._stop)
+        ports = json.loads(self.proc.stdout.readline())
+        self.app, self.front = ports["app"], ports["front"]
+
+    def _stop(self):
+        self.proc.kill()
+        self.proc.wait(timeout=10)
+        self.proc.stdout.close()
+
+    def cli(self, *args, check=True):
+        env = dict(os.environ, XDG_STATE_HOME=self.state, HOME=self.tmp, SWARMBOX_TEST_WEB_PORT="7681")
+        r = subprocess.run([sys.executable, PREVIEW_CLI] + list(args), capture_output=True, text=True, env=env, timeout=20)
+        if check:
+            self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def get(self, host, path="/", headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.front, timeout=10)
+        self.addCleanup(c.close)
+        c.request("GET", path, headers=dict({"Host": host}, **(headers or {})))
+        r = c.getresponse()
+        return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read().decode()
+
+    def upgrade(self, host, path="/ws"):
+        s = socket.create_connection(("127.0.0.1", self.front), timeout=10)
+        self.addCleanup(s.close)
+        s.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: http://%s\r\n"
+                   "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n" % (path, host, host)).encode())
+        return s
+
+    def read_until(self, s, marker):
+        buf = b""
+        while marker not in buf:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        return buf.decode()
+
+
+class TestProxy(Harness):
+    def test_a_registered_port_is_proxied_with_the_app_seeing_its_own_loopback_name(self):
+        self.cli(str(self.app))
+        host = "port%d.localhost:%d" % (self.app, self.front)
+        status, _, body = self.get(host, "/a?b=1", {"Origin": "http://" + host, "Cookie": "CF_Authorization=jwt; theme=dark",
+                                                    "Cf-Access-Jwt-Assertion": "jwt"})
+        self.assertEqual(status, 200, body)
+        seen = json.loads(body)
+        self.assertEqual(seen["url"], "/a?b=1")
+        self.assertEqual(seen["headers"]["host"], "127.0.0.1:%d" % self.app)
+        self.assertEqual(seen["headers"]["origin"], "http://127.0.0.1:%d" % self.app)
+        self.assertEqual(seen["headers"]["x-forwarded-host"], host)
+        self.assertEqual(seen["headers"]["cookie"], "theme=dark")     # the login of the box stays with the box
+        self.assertNotIn("cf-access-jwt-assertion", seen["headers"])
+
+    def test_a_preview_name_never_reaches_the_studio(self):
+        status, _, body = self.get("port%d.localhost" % self.app)
+        self.assertEqual(status, 404)
+        self.assertIn("swarmbox-preview %d" % self.app, body)
+        self.assertNotIn("STUDIO", body)
+        self.assertEqual(self.get("localhost:%d" % self.front)[2], "STUDIO")
+
+    def test_a_public_domain_is_served_only_once_it_is_added(self):
+        self.cli(str(self.app))
+        status, _, body = self.get("port%d.example.com" % self.app)
+        self.assertEqual(status, 404)
+        self.assertIn("swarmbox-preview domain add example.com", body)
+        self.cli("domain", "add", "example.com")
+        self.assertEqual(self.get("port%d.example.com" % self.app)[0], 200)
+
+    def test_a_domain_told_by_the_host_is_served_with_nothing_run_in_the_box(self):
+        self.cli(str(self.app))
+        os.makedirs(os.path.dirname(self.registry), exist_ok=True)
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.org"]}, f)
+        self.assertEqual(self.get("port%d.example.org" % self.app)[0], 200)
+        self.assertEqual(self.cli("url", str(self.app)).stdout, "https://port%d.example.org/\n" % self.app)
+
+    def test_the_web_port_is_never_a_preview(self):
+        status, _, _ = self.get("port7681.localhost")
+        self.assertEqual(status, 403)
+        r = self.cli("7681", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("web port", r.stderr)
+
+    def test_a_redirect_to_the_loopback_stays_on_the_public_name(self):
+        self.cli(str(self.app))
+        status, headers, _ = self.get("port%d.localhost" % self.app, "/redir")
+        self.assertEqual(status, 302)
+        self.assertEqual(headers["location"], "/next?x=1")
+
+    def test_a_shared_port_with_no_server_answers_502(self):
+        port = free_port()
+        self.cli(str(port))
+        status, _, body = self.get("port%d.localhost" % port)
+        self.assertEqual(status, 502)
+        self.assertIn("127.0.0.1:%d" % port, body)
+
+    def test_a_websocket_upgrade_is_piped_both_ways(self):
+        self.cli(str(self.app))
+        s = self.upgrade("port%d.localhost" % self.app)
+        first = self.read_until(s, b"host=127.0.0.1:%d\n" % self.app)
+        self.assertIn("101 Switching Protocols", first)
+        s.sendall(b"ping")
+        self.assertIn("echo:ping", self.read_until(s, b"echo:ping"))
+
+
+class TestGatewayWiring(Harness):
+    MODE = "gateway"
+
+    def test_server_mjs_sends_a_preview_name_to_the_app_and_the_rest_to_the_studio(self):
+        self.cli(str(self.app))
+        status, _, body = self.get("port%d.localhost" % self.app, "/x")
+        self.assertEqual((status, json.loads(body)["url"]), (200, "/x"))
+        status, _, body = self.get("127.0.0.1:%d" % self.front, "/api/health")
+        self.assertEqual(status, 200, body)
+        s = self.upgrade("port%d.localhost" % self.app)
+        self.assertIn("101 Switching Protocols", self.read_until(s, b"\r\n\r\n"))
+
+    def test_a_preview_s_own_m_paths_are_its_app_s_not_the_mobile_side_s(self):
+        # The Studio sends every /m/ path to its mobile API (routes-mobile.mjs); a preview is chosen by its name first.
+        self.cli(str(self.app))
+        status, _, body = self.get("port%d.localhost" % self.app, "/m/v1/meta")
+        self.assertEqual((status, json.loads(body)["url"]), (200, "/m/v1/meta"))
+        s = self.upgrade("port%d.localhost" % self.app, "/m/v1/events/ws")
+        self.assertIn("host=127.0.0.1:%d" % self.app, self.read_until(s, b"host=127.0.0.1:%d\n" % self.app))
+        status, _, _ = self.get("127.0.0.1:%d" % self.front, "/m/v1/meta")
+        self.assertEqual(status, 404, "the Studio's own /m/v1 is shut: no phone is paired")
+
+
+    def test_open_url_takes_the_path_of_an_existing_file_only(self):
+        doc = os.path.join(self.tmp, "notes.md")
+        open(doc, "w").close()
+        for path, status in ((doc, 200), (doc + ".missing", 400), ("notes.md", 400)):
+            c = http.client.HTTPConnection("127.0.0.1", self.front, timeout=10)
+            self.addCleanup(c.close)
+            c.request("POST", "/api/open-url", body=json.dumps({"path": path}), headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, status, path)
+
+
+class TestCli(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-previews-cli-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def cli(self, *args):
+        env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SWARMBOX_TEST_WEB_PORT="7681")
+        return subprocess.run([sys.executable, PREVIEW_CLI] + list(args), capture_output=True, text=True, env=env, timeout=20)
+
+    def test_url_prints_the_public_address_first_and_the_local_one_without_a_domain(self):
+        self.cli("3030", "--name", "hello")
+        self.assertEqual(self.cli("url", "3030").stdout, "http://port3030.localhost:7681/\n")
+        self.cli("domain", "add", "Example.COM.")
+        self.assertEqual(self.cli("url", "3030").stdout, "https://port3030.example.com/\n")
+        self.assertIn("hello", self.cli("ls").stdout)
+
+    def test_url_of_a_port_not_shared_fails(self):
+        r = self.cli("url", "3030")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("swarmbox-preview 3030", r.stderr)
+
+    def test_rm_one_and_all(self):
+        self.cli("3030")
+        self.cli("3031")
+        self.cli("rm", "3030")
+        with open(os.path.join(self.tmp, "state", "swarmbox", "previews.json")) as f:
+            self.assertEqual(list(json.load(f)["ports"]), ["3031"])
+        self.cli("rm", "--all")
+        self.assertIn("No shared ports", self.cli("ls").stdout)
+
+    def test_bad_input_is_refused(self):
+        for args in (["70000"], ["domain", "add", "not a domain"], ["3030", "--name", "x" * 41]):
+            self.assertEqual(self.cli(*args).returncode, 2, args)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

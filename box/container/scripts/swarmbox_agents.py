@@ -771,6 +771,23 @@ _sb_context() {
     ( command swarmbox-bus pub --allow-none --source launcher tab.events "{\"event\":\"session\",$_c_msg}" >/dev/null 2>&1 & ) 2>/dev/null
     _sb_context_file=$_c_file
 }
+_sb_with_notes() {
+    # _sb_with_notes: the box's notes for agents (how to show the user a file or a server: agent-notes.md, SWARMBOX_AGENT_NOTES in
+    # tests) go first in the context of every session, with the digest after them when there is one; _sb_context_file becomes that file,
+    # under $SB_RUN_DIR/agent-context (NAME.md: the digest's name, or notes.md). No notes file: _sb_context_file is left as it is.
+    local _n=${SWARMBOX_AGENT_NOTES:-/usr/local/share/swarmbox/agent-notes.md} _o _f
+    [ -s "$_n" ] || return 0
+    _o="${SB_RUN_DIR:-/tmp/swarmbox}/agent-context"
+    command mkdir -p "$_o" 2>/dev/null || return 0
+    if [ -n "$_sb_context_file" ]; then
+        _f="$_o/${_sb_context_file##*/}"
+        { command cat "$_n" && printf '\n' && command cat "$_sb_context_file"; } > "$_f.$$" 2>/dev/null || { command rm -f "$_f.$$"; return 0; }
+    else
+        _f="$_o/notes.md"
+        command cp -f "$_n" "$_f.$$" 2>/dev/null || { command rm -f "$_f.$$"; return 0; }
+    fi
+    command mv -f "$_f.$$" "$_f" 2>/dev/null && _sb_context_file=$_f
+}
 _sb_context_dir() {
     # _sb_context_dir FILE: a folder that holds FILE (DIR/<commit>.md) as AGENTS.md, DIR/dirs/<commit> (the sysop prunes it with FILE)
     local _d="${1%/*}/dirs/${1##*/}"
@@ -816,6 +833,7 @@ _sb_agent_run() {
     fi
     if [ "$_sb_guard" = 1 ] && [ "${#_sb_ctx[@]}" -gt 0 ]; then
         _sb_context "$_sb_id"
+        _sb_with_notes
         if [ -n "$_sb_context_file" ]; then
             for _sb_a in "${_sb_ctx[@]}"; do
                 _sb_v=$_sb_a

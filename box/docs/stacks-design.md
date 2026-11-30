@@ -177,6 +177,12 @@ section 9 removes that wait from the agent's path.
   Agents in auto-approve mode can run that command, as they can run anything; the protection is against *entering* a
   folder silently, which is what a hostile repository relies on.
 - `swarmbox-stack untrust` revokes and clears the hook's cache for that project.
+- **A new worktree** is a new folder, which direnv has never seen. `swarmbox-worktree create` calls `swarmbox-stack adopt
+  SRC DST`: each project of the worktree whose counterpart in the source checkout is trusted, with the same `.envrc`,
+  `devenv.nix`, `devenv.yaml`, `devenv.lock` and `devenv.local.nix`, is trusted too, since it is the code already allowed.
+  A project whose files differ in the branch, or that is new in it, stays untrusted; the result says why.
+- **A part of a repository** (`mobile/` with its own stack) is offered under its repository in the Web Studio's New agent
+  picker; a worktree made from it starts its agent in the same part (`start_path` of `swarmbox-worktree create`).
 - Phase 2: the sysop rates `swarmbox-stack trust` and `direnv allow` as a risky action (it already rates `BASH_ENV` as
   a hook variable).
 
@@ -232,6 +238,18 @@ A stdlib Python script, like the other `swarmbox-*`. Every subcommand works on t
 
 Exit codes: 0 done, 1 failed, 2 usage, 3 not available here (no `/nix` volume, unsupported architecture).
 
+### Updates
+
+What `swarmbox-stack` writes carries a version, so an update of SwarmBox needs nobody to remember a command:
+
+- **The box's own files** (`direnv.toml`, the nix-direnv link) have `CONFIG_VERSION`, stamped in `<state>/config-version`. The
+  first command of a newer `swarmbox-stack` (any command, `doctor` and Settings › Stacks included) rewrites them when the stamp
+  is older: no reinstall, no question. A change to those files bumps the constant.
+- **A project's `.envrc`** is in git, so it is never rewritten behind anyone's back. It carries `# swarmbox-stack envrc vN`.
+  `doctor` (warn), `info` and Settings › Stacks say when it is an older template; `swarmbox-stack upgrade` replaces it only
+  when it is exactly one of the older templates (kept word for word in the CLI), keeps the project trusted when it was, and
+  leaves the commit to you. An `.envrc` edited by hand is shown, never touched.
+
 ## 13. Changes, by part
 
 | Part | Change |
@@ -274,7 +292,7 @@ without cgroups, and under `timeout`.
 | Phase | Content | State |
 |---|---|---|
 | 1 · Substrate | volume, Nix pinned and checked, programs profile, `swarmbox-stack` (setup, init, recipes, add, remove, trust, untrust, build, info, doctor, gc), the hooks, recipes, tests, docs | **implemented** |
-| 2 · Visible | `stack.*` bus events; background build on lock change; Studio: environment state on the project, "New project" with a free-text "what will you build?" handed to an agent; sysop: trust as a rated action, "run it and show me" | next |
+| 2 · Visible | **done:** Settings › Stacks (state, store, projects with Review & trust, Build, Upgrade and Untrust; Set up and Free space) and the parts of a repository in New agent. **Next:** `stack.*` bus events; background build on lock change; Studio: environment state on the project, "New project" with a free-text "what will you build?" handed to an agent; sysop: trust as a rated action, "run it and show me" | next |
 | 3 · Platform primitives | `DEVICES=` on the host (`/dev/kvm` for emulators); `swarmbox-expose` + gateway routing of `<service>.<session>.localhost` (host browser and phone through `remote`); `swarmbox-lease` for scarce resources (emulator slots, a phone over adb Wi-Fi, host browser contexts); sessions = worktree + environment + ports + leases + artifacts | design |
 | 4 · Parity and reach | test images from the same declaration (devenv containers / nix2container) run with nested Podman; CI templates (Linux and macOS) on the same lock; a remote Mac registered as a device host for iOS (`xcodebuild`, simulator); an optional binary cache (attic) on the host shared with CI | design |
 
@@ -283,7 +301,7 @@ without cgroups, and under `timeout`.
 1. zsh: the box's default shell is bash; a zsh user needs `direnv hook zsh` (phase 2, with the zsh fragment).
 2. Garbage collection on a schedule (a `prepare` step) or only on demand?
 3. arm64 boxes: Nix and the stack programs are pinned for `aarch64-linux`; the Android emulator is x86_64-only in nixpkgs.
-4. Should the `go` and `poetry` addons be retired after a deprecation period, now that one line of `devenv.nix` gives a
-   project its own Go or Python?
+4. ~~Retire the `go` and `poetry` addons?~~ Done (2026-11-30): one line of `devenv.nix` gives a project its own Go or
+   Python, pinned by its lock.
 
 [Back to the README](../../README.md)

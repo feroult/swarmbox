@@ -1,4 +1,4 @@
 - Test: `flutter test` · analyze: `flutter analyze` · Android build: `flutter build apk --debug`
-- Web preview: `flutter run -d web-server --web-hostname 127.0.0.1 --web-port <port>`; headless checks with the box's Chromium
+- Web preview: `flutter run -d web-server --web-hostname 127.0.0.1 --web-port <port>`, then `swarmbox-preview <port>` and give the user the address it prints (never `localhost`); headless checks with the box's Chromium
 - The Android SDK is read-only (Nix store): change platforms, build-tools or NDK in `devenv.nix`, never with `sdkmanager`
 - Emulator: set `android.emulator.enable` and `android.systemImages.enable` to `true` in `devenv.nix` (needs `/dev/kvm` in the box)
