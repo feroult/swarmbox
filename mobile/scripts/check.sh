@@ -8,7 +8,7 @@ set -eu
 
 mobile=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$mobile"
-members="app packages/swarmbox_protocol packages/swarmbox_ui"
+members="app packages/swarmbox_fake packages/swarmbox_protocol packages/swarmbox_ui"
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "check: $*" >&2; exit 1; }

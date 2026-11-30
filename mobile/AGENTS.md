@@ -7,7 +7,8 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 ## Layout
 - One Dart pub workspace: `pubspec.yaml` here, one `pubspec.lock`, one `flutter pub get`. Members: `app/` (the application,
   `dev.swarmbox.app`), `packages/swarmbox_protocol/` (pure Dart: the `/m/v1` models), `packages/swarmbox_ui/` (tokens,
-  themes, fonts). A new package goes in `packages/` and in the `workspace:` list.
+  themes, fonts), `packages/swarmbox_fake/` (an in-memory box
+  for the demo mode and the tests, pure Dart). A new package goes in `packages/` and in the `workspace:` list.
 - The app is feature-first: `app/lib/features/<feature>/{data,domain,application,presentation}/`, app-wide pieces in
   `app/lib/core/`, routes in `app/lib/router/`.
 
