@@ -1,7 +1,8 @@
 # SwarmBox app: agent notes
 
-The native app (Flutter). Its design, architecture and plan are in `docs/` (start at `docs/README.md`); what is built so far
-and the decisions to review are in `docs/implementation/09-skeleton.md`.
+The native app (Flutter). **What to build next is `docs/plan.md`** (waves of one-commit steps, the open decisions, the box
+changes); a step ticks itself there when done. The design, architecture and study are in `docs/` (start at `docs/README.md`);
+what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 
 ## Layout
 - One Dart pub workspace: `pubspec.yaml` here, one `pubspec.lock`, one `flutter pub get`. Members: `app/` (the application,

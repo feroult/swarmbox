@@ -75,7 +75,7 @@ flowchart LR
 | # | Decision | Chosen |
 |---|---|---|
 | D1 | What the app talks to | A **dedicated, versioned façade `/m/v1`** in the gateway; never the Studio's internal JSON, never the bus |
-| D2 | Where the façade runs | **Inside the existing Node gateway** (shares the herdr-core connection and the PTY rooms), loaded when the `mobile` addon is on |
+| D2 | Where the façade runs | **Inside the existing Node gateway** (shares the herdr-core connection and the PTY rooms), native and inert until a phone is paired ([plan](../plan.md) D-k; the study had a `mobile` addon) |
 | D3 | Transport | **REST for commands**, **one WebSocket for events** (SSE-compatible envelope), **one WebSocket per open terminal** |
 | D4 | Real time and resume | **Event journal with a sequence number** on the box; the app resumes from its last `seq`, or resets from a snapshot |
 | D5 | Authentication | **Two layers**: a transport gate (Cloudflare Access service token, or a private network) **and** a per-device key paired by QR; step-up (biometric + signature) for risky actions |

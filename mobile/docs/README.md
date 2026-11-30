@@ -3,6 +3,9 @@
 Status: **concept only** (2026-11-28, against commit `2c9be7a`). Nothing here is built and nothing in the box changes. The mobile
 web version of the Web Studio stays; this study is what a complete native Flutter app would be, next to it.
 
+**What to build next: [plan.md](plan.md)**, the plan of record, wave by wave, with the decisions still open and the box changes
+each wave needs.
+
 Update (2026-11-30): the study moved to `mobile/docs/` and the first code exists: the app's skeleton in `mobile/app/` and
 `mobile/packages/`, a hello screen in the Studio's theme ([implementation/09-skeleton.md](implementation/09-skeleton.md)).
 
@@ -44,7 +47,7 @@ works locked) and agents that wait.
 
 ### Architecture ([architecture/](architecture/))
 
-The app talks to a dedicated, versioned **Mobile API `/m/v1`** served by the existing Node gateway (behind a `mobile` addon): REST
+The app talks to a dedicated, versioned **Mobile API `/m/v1`** served by the existing Node gateway (native, inert until a phone is paired: [plan.md](plan.md) D-k): REST
 for commands, one WebSocket for events with an **event journal and sequence numbers** for resume, and one WebSocket per open
 terminal. Security has two layers (a transport gate such as Cloudflare Access, plus a per-device key paired by QR) and step-up for
 risky actions. Push goes through a content-free or end-to-end-encrypted relay, and box events can wake the sysop. The design is
