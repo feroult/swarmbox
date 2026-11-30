@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!-- Development preview: the app inside a phone frame (the design's device, mobile/docs/design/design.css).
+     Open /phone.html of `sh scripts/dev-web.sh`; the query (for example ?theme=latte) passes to the app. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SwarmBox phone preview</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    :root { --board: #dce0e8; --ink: #4c4f69; --bezel: #1e1e2e; --edge: #45475a; }
+    @media (prefers-color-scheme: dark) { :root { --board: #0a0a12; --ink: #cdd6f4; --bezel: #0a0a12; --edge: #2a2b3d; } }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: var(--board); color: var(--ink);
+      font: 12px/16px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+      display: flex; flex-direction: column; align-items: center; overflow: hidden;
+    }
+    .bar { display: flex; gap: 12px; align-items: center; padding: 12px 16px; flex: none; flex-wrap: wrap; justify-content: center; }
+    .bar select, .bar button {
+      font: inherit; color: inherit; background: transparent; border: 1px solid var(--edge);
+      border-radius: 8px; padding: 4px 8px; cursor: pointer;
+    }
+    .bar .dim { opacity: .6; }
+    .stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+    .phone {
+      flex: none; padding: 12px; border-radius: 59px; background: var(--bezel);
+      box-shadow: inset 0 0 0 1px var(--edge), 0 40px 80px -20px rgba(20, 8, 40, .45), 0 12px 24px -8px rgba(20, 8, 40, .25);
+      transform-origin: center;
+    }
+    .screen { position: relative; border-radius: 47px; overflow: hidden; background: #000; }
+    .screen iframe { display: block; border: 0; width: 100%; height: 100%; }
+    .island { position: absolute; top: 11px; left: 50%; width: 126px; height: 37px; margin-left: -63px; border-radius: 20px; background: #000; pointer-events: none; }
+    .homebar { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #8c8fa1; opacity: .8; pointer-events: none; }
+    .android .screen { border-radius: 28px; }
+    .android .phone { border-radius: 40px; }
+    .android .island { width: 12px; height: 12px; margin-left: -6px; top: 12px; border-radius: 50%; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <select id="device" aria-label="Device">
+      <option value="390x844:ios">iPhone 15 · 390×844</option>
+      <option value="430x932:ios">iPhone 15 Pro Max · 430×932</option>
+      <option value="375x667:ios">iPhone SE · 375×667</option>
+      <option value="412x915:android">Pixel 8 · 412×915</option>
+      <option value="360x780:android">small Android · 360×780</option>
+    </select>
+    <button id="reload" type="button">reload</button>
+    <span class="dim">r in the flutter-web terminal: hot reload · safe areas are not simulated</span>
+  </div>
+  <div class="stage" id="stage">
+    <div class="phone" id="phone">
+      <div class="screen" id="screen">
+        <iframe id="app" title="SwarmBox"></iframe>
+        <div class="island"></div>
+        <div class="homebar"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const store = {
+      get() { try { return localStorage.getItem('sb-phone-device'); } catch (_) { return null; } },
+      set(v) { try { localStorage.setItem('sb-phone-device', v); } catch (_) {} },
+    };
+    function fit() {
+      const phone = $('phone'), stage = $('stage');
+      phone.style.transform = '';
+      const s = Math.min(1, stage.clientHeight / phone.offsetHeight, (stage.clientWidth - 16) / phone.offsetWidth);
+      phone.style.transform = `scale(${s})`;
+    }
+    function apply(value) {
+      const [size, kind] = value.split(':');
+      const [w, h] = size.split('x').map(Number);
+      $('screen').style.width = w + 'px';
+      $('screen').style.height = h + 'px';
+      document.body.classList.toggle('android', kind === 'android');
+      fit();
+    }
+    $('app').src = './' + location.search;
+    const saved = store.get();
+    if (saved && [...$('device').options].some((o) => o.value === saved)) $('device').value = saved;
+    $('device').addEventListener('change', (e) => { store.set(e.target.value); apply(e.target.value); });
+    $('reload').addEventListener('click', () => $('app').contentWindow.location.reload());
+    addEventListener('resize', fit);
+    apply($('device').value);
+  </script>
+</body>
+</html>

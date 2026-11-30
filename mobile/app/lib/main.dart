@@ -8,9 +8,7 @@ void main() {
   final flavor = flavorFromQuery(Uri.base.queryParameters);
   runApp(
     ProviderScope(
-      overrides: [
-        if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
-      ],
+      overrides: [if (flavor != null) initialFlavorProvider.overrideWithValue(flavor)],
       child: const SwarmBoxApp(),
     ),
   );

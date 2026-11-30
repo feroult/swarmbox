@@ -26,19 +26,36 @@ enum SbFlavor {
 
 /// Builds the Material themes from the palettes.
 abstract final class SbTheme {
-  /// The bundled monospace family (paths, commands, labels).
+  /// The bundled sans family: what is said (prose, buttons, titles). It is
+  /// the themes' default font on every platform, as in the design.
+  static const String sansFamily = 'Inter';
+
+  /// The bundled monospace family: the chrome (names, states, commands,
+  /// labels).
   static const String monoFamily = 'JetBrains Mono';
 
-  /// The package that bundles [monoFamily]; pass it with the family to a
-  /// `TextStyle` (or use [mono]).
+  /// The package that bundles both families; pass it with the family to a
+  /// `TextStyle` (or use [sans] and [mono]).
   static const String fontPackage = 'swarmbox_ui';
 
+  /// An Inter text style.
+  static TextStyle sans({double? fontSize, double? height, FontWeight? fontWeight, Color? color}) =>
+      TextStyle(
+        fontFamily: sansFamily,
+        package: fontPackage,
+        fontSize: fontSize,
+        height: height,
+        fontWeight: fontWeight,
+        color: color,
+      );
+
   /// A JetBrains Mono text style.
-  static TextStyle mono({double? fontSize, FontWeight? fontWeight, Color? color}) =>
+  static TextStyle mono({double? fontSize, double? height, FontWeight? fontWeight, Color? color}) =>
       TextStyle(
         fontFamily: monoFamily,
         package: fontPackage,
         fontSize: fontSize,
+        height: height,
         fontWeight: fontWeight,
         color: color,
       );
@@ -72,6 +89,8 @@ abstract final class SbTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: flavor.brightness,
+      // A package font is named `packages/<package>/<family>` outside a TextStyle.
+      fontFamily: 'packages/$fontPackage/$sansFamily',
       colorScheme: scheme,
       scaffoldBackgroundColor: p.bg,
       dividerColor: p.border,
@@ -82,7 +101,7 @@ abstract final class SbTheme {
           foregroundColor: p.btnText,
           minimumSize: const Size(0, 44),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: sans(fontSize: 15, fontWeight: FontWeight.w600), // a button's own style names its family
         ),
       ),
     );
