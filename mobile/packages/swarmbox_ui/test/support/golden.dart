@@ -17,7 +17,12 @@ Future<void> expectGoldens(WidgetTester tester, String name, Widget child, {Size
           home: Scaffold(
             body: RepaintBoundary(
               key: const Key('golden'),
-              child: Padding(padding: const EdgeInsets.all(16), child: child),
+              // The theme's background inside the boundary: translucent layers (glass, red-bg) are drawn on what the
+              // phone shows behind them, not on nothing.
+              child: ColoredBox(
+                color: SbTheme.of(flavor).scaffoldBackgroundColor,
+                child: Padding(padding: const EdgeInsets.all(16), child: child),
+              ),
             ),
           ),
         ),
