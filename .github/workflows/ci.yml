@@ -23,6 +23,11 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The box lives in box/ of the repository: every step runs there, so its paths are the box's own.
+defaults:
+  run:
+    working-directory: box
+
 jobs:
   linux:
     name: linux (ubuntu-24.04, podman >= 4.3)

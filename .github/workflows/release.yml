@@ -41,6 +41,9 @@ permissions:
 
 jobs:
   version:
+    defaults:
+      run:
+        working-directory: box   # the box's files (DEFAULTS, the Dockerfile, the host script, install.sh) are in box/
     name: version and publish decision
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -98,6 +101,9 @@ jobs:
       contents: read
 
   build:
+    defaults:
+      run:
+        working-directory: box   # the box's files (DEFAULTS, the Dockerfile, the host script, install.sh) are in box/
     name: build, check and scan (${{ matrix.arch }})
     needs: [version, tests]
     runs-on: ${{ matrix.runner }}
@@ -146,7 +152,7 @@ jobs:
       - name: Vulnerability scan with grype (fails on HIGH or CRITICAL, rules in .grype.yaml)
         uses: anchore/scan-action@v6.0.0
         with:
-          image: docker-archive:image.tar
+          image: docker-archive:box/image.tar   # saved by a run step, which works in box/
           fail-build: true
           severity-cutoff: high
           only-fixed: true
@@ -249,6 +255,9 @@ jobs:
           if-no-files-found: error
 
   notes:
+    defaults:
+      run:
+        working-directory: box   # the box's files (DEFAULTS, the Dockerfile, the host script, install.sh) are in box/
     name: GitHub release with the digest and the SBOM
     needs: [version, manifest, sign]
     if: needs.version.outputs.publish == 'true'
@@ -269,6 +278,7 @@ jobs:
       - uses: actions/download-artifact@v4.1.8
         with:
           name: sbom
+          path: box   # beside swarmbox and install.sh, where the release step runs
       - name: The command of the release, `swarmbox`, and its checksum (what install.sh downloads and verifies)
         run: |
           [ "$(sh container/host/swarmbox-host version)" = "$VERSION" ] || { echo "the script of this tag says another version than v$VERSION"; exit 1; }
