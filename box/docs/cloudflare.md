@@ -35,8 +35,10 @@ Servers of the box (a dev server, Flutter web, a demo) go through the same web p
 
 ## API token
 
-You need a domain on Cloudflare and a one-time **API token**
-(<https://dash.cloudflare.com/profile/api-tokens> -> Create Custom Token):
+You need a domain on Cloudflare and a one-time **API token**. The quickest way is the link `swarmbox remote setup` prints
+(also in `cloudflare-setup.py --help`): it opens the dashboard's "create an account token" form with the five permissions below
+already ticked; pick your domain under Zone Resources and create it. The link names the permission groups by their ids
+(`PERMISSION_GROUPS` in the script). By hand instead (<https://dash.cloudflare.com/profile/api-tokens> -> Create Custom Token):
 
 | Scope   | Permission                                            | Level |
 |---------|-------------------------------------------------------|-------|
@@ -46,7 +48,9 @@ You need a domain on Cloudflare and a one-time **API token**
 | Zone    | DNS                                                   | Edit  |
 | Zone    | Zone                                                  | Read  |
 
-Include your account and the zone in the token's resources, and activate Zero Trust once at
+A token made only for a zone (a zone template, or only zone rows) lacks the three **account** permissions: the script then
+says which permission the refused call needed and that it is an account one. Include your account and the zone in the
+token's resources, and activate Zero Trust once at
 <https://one.dash.cloudflare.com>. The API token is only read from the environment or the prompt: it is never stored,
 never put on a command line and never printed. Delete it when the command finishes.
 
@@ -84,7 +88,7 @@ Options go after the subcommand and are passed to the script unchanged. The wrap
 | `--no-connector` | do not run `cloudflared` with Podman (run it yourself, with `swarmbox remote token`) |
 | `--connector-image` | the `cloudflared` image; see "The connector image" |
 | `--no-verify` | skip the final login check |
-| `--previews` | also route `*.<domain>` to the web port behind the same login, for [previews](previews.md) (`port3030.<domain>`); remembered. With `off`: remove only the previews |
+| `--previews` / `--no-previews` | also route `*.<domain>` to the web port behind the same login, for [previews](previews.md) (`port3030.<domain>`), or not. Without either, a first setup on a terminal asks (default yes; no terminal: no); the answer is remembered. With `off`: `--previews` removes only the previews |
 | `-y`, `--yes` | do not ask for confirmation (`remote off`) |
 
 A second box on the same domain: `swarmbox remote setup --name second --port 7682` gives `second.example.com`.

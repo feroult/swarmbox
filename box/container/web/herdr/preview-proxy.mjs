@@ -9,6 +9,8 @@
 //
 // The registry is $XDG_STATE_HOME/swarmbox/previews.json, written by swarmbox-preview and read here on change:
 //   {"domains": ["example.com"], "ports": {"3030": {"name": "hello", "added": 1764500000}}}
+// and, beside it, previews-host.json ({"domains": [...]}), which `swarmbox remote setup` writes from the host into the workspace:
+// its domains count as well, so nothing is to be run inside the box.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -42,13 +44,16 @@ export function parsePreviewHost(hostHeader) {
   return { port, parent, host };
 }
 
-function normalizeRegistry(data) {
+function normalizeRegistry(data, hostData) {
   const domains = new Set(['localhost']);
   const ports = new Map();
-  if (data && typeof data === 'object') {
-    for (const d of Array.isArray(data.domains) ? data.domains : []) {
+  for (const src of [data, hostData]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const d of Array.isArray(src.domains) ? src.domains : []) {
       if (typeof d === 'string' && /^[a-z0-9.-]+$/i.test(d)) domains.add(d.toLowerCase().replace(/\.$/, ''));
     }
+  }
+  if (data && typeof data === 'object') {
     const p = data.ports && typeof data.ports === 'object' ? data.ports : {};
     for (const [k, v] of Object.entries(p)) {
       const n = Number(k);
@@ -58,20 +63,29 @@ function normalizeRegistry(data) {
   return { domains, ports };
 }
 
+function statKey(file) {
+  try {
+    const st = fs.statSync(file);
+    return `${st.mtimeMs}:${st.size}:${st.ino}`;
+  } catch (_) {
+    return 'missing';
+  }
+}
+
+function readJson(file, key) {
+  if (key === 'missing') return null;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
+}
+
 export function createRegistryReader(file = defaultRegistryPath()) {
-  let cache = { key: null, value: normalizeRegistry(null) };
+  const hostFile = path.join(path.dirname(file), 'previews-host.json');
+  let cache = { key: null, value: normalizeRegistry(null, null) };
   return function read() {
-    let key = 'missing';
-    try {
-      const st = fs.statSync(file);
-      key = `${st.mtimeMs}:${st.size}:${st.ino}`;
-    } catch (_) { /* no registry: no previews */ }
+    const k1 = statKey(file);
+    const k2 = statKey(hostFile);
+    const key = `${k1}|${k2}`;
     if (key === cache.key) return cache.value;
-    let data = null;
-    if (key !== 'missing') {
-      try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { data = null; }
-    }
-    cache = { key, value: normalizeRegistry(data) };
+    cache = { key, value: normalizeRegistry(readJson(file, k1), readJson(hostFile, k2)) };
     return cache.value;
   };
 }

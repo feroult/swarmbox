@@ -2745,6 +2745,7 @@ cmd_url() {
 # the folder CFG_ROOT lives in, so the script's cloudflare.json is the file `url` reads. No secret travels on argv: the API token
 # stays in the environment the script inherits; no command of the script reads the tunnel token (it asks the API for it), so
 # SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN is removed from the script's environment.
+CF_TOKENS_PAGE='https://dash.cloudflare.com/?to=/:account/api-tokens'
 cmd_remote() {
     [ $# -ge 1 ] || usage
     r_sub=$1
@@ -2776,7 +2777,18 @@ cmd_remote() {
         [ "$r_rc" -eq 2 ] || remote_host_lines
         exit "$r_rc"
     fi
+    # setup and off tell the box (its state folder in the workspace) the domain of its previews, so nothing is run inside it
+    r_state=
+    if [ "$r_sub" = setup ] || [ "$r_sub" = off ]; then
+        resolve_valid WORKSPACE
+        [ ! -d "$R_VAL" ] || r_state=$R_VAL/.local/state/swarmbox
+    fi
+    SWARMBOX_REMOTE_WRAPPED=1
+    export SWARMBOX_REMOTE_WRAPPED
     if [ "$r_sub" != setup ]; then
+        if [ -n "$r_state" ]; then
+            exec python3 "$r_script" "$r_cmd" --name "$BOX" --port "$r_port" --box-state "$r_state" "$@"
+        fi
         exec python3 "$r_script" "$r_cmd" --name "$BOX" --port "$r_port" "$@"
     fi
     r_dry=0
@@ -2784,10 +2796,16 @@ cmd_remote() {
         [ "$r_a" != --dry-run ] || r_dry=1
     done
     r_rc=0
-    python3 "$r_script" "$r_cmd" --name "$BOX" --port "$r_port" "$@" || r_rc=$?
+    if [ -n "$r_state" ]; then
+        python3 "$r_script" "$r_cmd" --name "$BOX" --port "$r_port" --box-state "$r_state" "$@" || r_rc=$?
+    else
+        python3 "$r_script" "$r_cmd" --name "$BOX" --port "$r_port" "$@" || r_rc=$?
+    fi
     if [ "$r_rc" -eq 0 ] && [ "$r_dry" = 0 ] && [ "$r_have" = 0 ] && [ -t 0 ] && [ -t 2 ]; then
         remote_token_epilogue "$r_script" "$r_port" "$@"
     fi
+    [ "$r_rc" -ne 0 ] || [ "$r_dry" = 1 ] ||
+        printf '\nThe Cloudflare API token is no longer needed: delete it now at %s\n' "$CF_TOKENS_PAGE" >&2
     exit "$r_rc"
 }
 

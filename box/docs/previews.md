@@ -33,19 +33,16 @@ shown by its absolute path (the Studio opens it in its viewer, `swarmbox-open FI
 
 ## Through the tunnel: once per domain
 
-On the host, once (it needs an API token, like the first setup):
-
-```sh
-swarmbox remote setup --previews
-```
-
-It adds, beside the Studio's name and in the same order (login before route), the wildcard of the zone: an Access application and
+On the host, `swarmbox remote setup` asks on its first run whether to add the previews (default yes; `--previews` or
+`--no-previews` answers without asking; a box set up before can add them with `swarmbox remote setup --previews`). It adds, beside the Studio's name and in the same order (login before route), the wildcard of the zone: an Access application and
 policy for `*.<domain>` (the same e-mails), the tunnel route `*.<domain>` -> `localhost:<web port>` (after every exact name, so it
 never takes the Studio's), and the proxied DNS record `*.<domain>`. It is remembered: a later `remote setup` keeps it. New ports
 never touch Cloudflare again. `swarmbox remote off` removes it with the Studio's name; `remote off --previews` removes only it.
 
-Then tell the box the domain, once: `swarmbox-preview domain add <domain>`. The Studio answers a preview name only for `localhost`
-and the domains in that list.
+It also tells the box: it writes the domain into `previews-host.json` in the box's state folder in the workspace (the
+Studio and `swarmbox-preview` read it beside their own list), so nothing is run inside the box; `remote off` removes it. The
+Studio answers a preview name only for `localhost` and those domains (plus any added inside the box with
+`swarmbox-preview domain add <domain>`, for a tunnel set up by hand).
 
 Limits:
 

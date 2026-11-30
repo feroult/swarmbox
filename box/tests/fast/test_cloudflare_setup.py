@@ -100,7 +100,7 @@ class TestApply(T):
         with open(path) as f:
             saved = json.load(f)
         self.assertEqual(saved["session"], "168h")
-        self.assertEqual({"domain", "emails", "tunnel", "session", "hostname", "name"}, set(saved))
+        self.assertEqual({"domain", "emails", "tunnel", "session", "hostname", "name", "previews"}, set(saved))
         self.apply()
         with open(path) as f:
             self.assertEqual(json.load(f)["session"], "168h")
@@ -131,6 +131,23 @@ class TestSafetyAndErrors(T):
         self.assertTrue(os.path.exists(path))
         with open(path) as f:
             self.assertNotIn(GOOD_TOKEN, f.read())
+
+
+class TestGuidance(T):
+    def test_the_token_link_ticks_the_five_permissions_of_the_table(self):
+        import urllib.parse
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(cs.TOKEN_URL).query)
+        keys = [k["key"] for k in json.loads(q["permissionGroupKeys"][0])]
+        self.assertEqual(keys, [g[0] for g in cs.PERMISSION_GROUPS])
+        self.assertIn(cs.TOKEN_URL, cs.TOKEN_HELP)
+
+    def test_a_zone_only_token_is_told_which_account_permission_it_lacks(self):
+        FAKE.zone_only = True
+        code, _, err = self.apply()
+        self.assertNotEqual(code, 0)
+        self.assertIn("Access: Organizations, Identity Providers, and Groups | Edit", err)
+        self.assertIn("ACCOUNT permission", err)
+        self.assertEqual(FAKE.mutations(), [])
 
 
 class TestTokenCommand(T):
@@ -178,6 +195,30 @@ class TestPreviews(T):
         code, _, err = self.apply()           # no flag: remembered
         self.assertEqual(code, 0, err)
         self.assertEqual(FAKE.mutations(), [])
+
+    def test_previews_are_off_without_a_terminal_and_the_answer_is_kept(self):
+        self.apply()
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", None])
+        self.apply("--previews")
+        self.apply()
+        self.assertIn("*.talkr.run", self.ingress(), "the saved answer is reused")
+        self.apply("--no-previews")       # declines without removing: `remove --previews` does that
+        with open(os.path.join(self.tmp, "swarmbox", "cloudflare.json")) as f:
+            self.assertFalse(json.load(f)["previews"])
+
+    def test_the_box_is_told_the_preview_domain_and_forgets_it_on_remove(self):
+        box = os.path.join(self.tmp, "ws", ".local", "state", "swarmbox")
+        told = os.path.join(box, "previews-host.json")
+        os.makedirs(box)
+        with open(told, "w") as f:
+            json.dump({"domains": ["other.app"]}, f)     # a domain of another setup of this box is kept
+        self.apply("--previews", "--box-state", box)
+        with open(told) as f:
+            self.assertEqual(json.load(f), {"domains": ["other.app", "talkr.run"]})
+        code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--previews", "--yes", "--box-state", box)
+        self.assertEqual(code, 0, err)
+        with open(told) as f:
+            self.assertEqual(json.load(f), {"domains": ["other.app"]})
 
     def test_a_name_added_after_the_wildcard_is_routed_before_it(self):
         self.apply("--previews")

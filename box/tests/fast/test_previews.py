@@ -154,6 +154,14 @@ class TestProxy(Harness):
         self.cli("domain", "add", "example.com")
         self.assertEqual(self.get("port%d.example.com" % self.app)[0], 200)
 
+    def test_a_domain_told_by_the_host_is_served_with_nothing_run_in_the_box(self):
+        self.cli(str(self.app))
+        os.makedirs(os.path.dirname(self.registry), exist_ok=True)
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.org"]}, f)
+        self.assertEqual(self.get("port%d.example.org" % self.app)[0], 200)
+        self.assertEqual(self.cli("url", str(self.app)).stdout, "https://port%d.example.org/\n" % self.app)
+
     def test_the_web_port_is_never_a_preview(self):
         status, _, _ = self.get("port7681.localhost")
         self.assertEqual(status, 403)

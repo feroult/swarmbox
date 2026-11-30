@@ -49,6 +49,24 @@ def web_port():
         return WEB_PORT_DEFAULT
 
 
+def host_domains():
+    """The domains `swarmbox remote setup` told the box from the host (previews-host.json beside the registry)."""
+    try:
+        with open(os.path.join(state_dir(), "previews-host.json")) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [d for d in (data.get("domains") or []) if isinstance(d, str) and DOMAIN_RE.match(d)] if isinstance(data, dict) else []
+
+
+def all_domains(data):
+    out = []
+    for d in host_domains() + data["domains"]:
+        if d not in out:
+            out.append(d)
+    return out
+
+
 def empty():
     return {"domains": [], "ports": {}}
 
@@ -115,7 +133,7 @@ def listening(port):
 
 def addresses(port, data):
     """[(kind, url)]: the public ones first (they work everywhere), then the one at home."""
-    out = [("public", "https://port%d.%s/" % (port, d)) for d in data["domains"]]
+    out = [("public", "https://port%d.%s/" % (port, d)) for d in all_domains(data)]
     out.append(("local", "http://port%d.localhost:%d/" % (port, web_port())))
     return out
 
@@ -144,8 +162,8 @@ def cmd_add(args):
     print("Port %d shared%s:" % (port, label))
     for kind, url in addresses(port, snapshot):
         print("  %-7s %s" % (kind, url))
-    if not snapshot["domains"]:
-        print("  (no public domain: `swarmbox-preview domain add <domain>` after `swarmbox remote setup --previews` on the host)")
+    if not all_domains(snapshot):
+        print("  (no public domain yet: `swarmbox remote setup` on the host offers the previews and tells the box)")
     if not listening(port):
         print("warning: nothing listens on 127.0.0.1:%d yet; the address answers once the server is up" % port, file=sys.stderr)
     if args.open:
@@ -192,9 +210,10 @@ def cmd_rm(args):
 def cmd_domain(args):
     if args.action is None:
         data = read_registry()
-        for d in data["domains"]:
-            print(d)
-        if not data["domains"]:
+        told = host_domains()
+        for d in all_domains(data):
+            print(d + ("   (from the host: swarmbox remote setup)" if d in told else ""))
+        if not all_domains(data):
             print("No public domain (previews answer only at port<N>.localhost:%d)." % web_port())
         return 0
     if not args.name:
