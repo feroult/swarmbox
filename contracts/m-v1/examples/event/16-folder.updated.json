@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "seq": "e7:10491",
+  "ts": "2026-11-30T09:44:02Z",
+  "type": "folder.updated",
+  "subject": {},
+  "data": {
+    "folder_id": "f_3a9c1e07b2d4f611",
+    "name": "shop-api",
+    "path": "~/shop-api",
+    "git": true,
+    "branch": "main",
+    "uncommitted": 1,
+    "ahead": 3,
+    "behind": 0,
+    "upstream": "origin/main",
+    "context": {
+      "state": "ready",
+      "written_at": "2026-11-30T07:41:00Z"
+    }
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

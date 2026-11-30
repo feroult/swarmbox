@@ -38,7 +38,13 @@
         "approval.pending",
         "approval.resolved",
         "question.pending",
-        "question.resolved"
+        "question.resolved",
+        "folder.updated",
+        "folder.removed",
+        "worktree.updated",
+        "worktree.removed",
+        "parked.updated",
+        "parked.removed"
       ]
     },
     "subject": {
@@ -593,6 +599,154 @@
         }
       },
       "$comment": "it was answered or it expired"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "folder.updated"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "folder.schema.json"
+          }
+        }
+      },
+      "$comment": "a folder's facts changed (branch, commits to push, uncommitted, context), or a folder appeared: the whole folder (1.1)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "folder.removed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "folder_id"
+            ],
+            "properties": {
+              "folder_id": {
+                "$ref": "folder.schema.json#/$defs/folder_id"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "no tab, worktree or parked session is in it any more (1.1)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "worktree.updated"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "worktree.schema.json"
+          }
+        }
+      },
+      "$comment": "a worktree was made or changed (commits, merge state): the whole worktree (1.1)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "worktree.removed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "worktree_id"
+            ],
+            "properties": {
+              "worktree_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a worktree was merged or dropped (1.1)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "parked.updated"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "parked.schema.json"
+          }
+        }
+      },
+      "$comment": "a session was parked, or a parked one changed: the whole parked session (1.1)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "parked.removed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "pin_id"
+            ],
+            "properties": {
+              "pin_id": {
+                "type": "string",
+                "pattern": "^p_[0-9a-f]{6}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a parked session was woken or dropped (1.1)"
     }
   ]
 }

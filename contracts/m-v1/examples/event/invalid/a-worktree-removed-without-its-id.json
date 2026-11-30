@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "seq": "e7:10497",
+  "ts": "2026-11-30T09:44:08Z",
+  "type": "worktree.removed",
+  "subject": {},
+  "data": {
+    "branch": "retry-jitter"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}
