@@ -22,7 +22,7 @@
 
 <br>
 
-<img src="docs/img/swarmbox-demo.svg" alt="SwarmBox — pixel-art AI coding agents entering a persistent Podman box disorganized and syncing into organized multi-repo worktree slots" width="880">
+<img src="box/docs/img/swarmbox-demo.svg" alt="SwarmBox — pixel-art AI coding agents entering a persistent Podman box disorganized and syncing into organized multi-repo worktree slots" width="880">
 
 </div>
 
@@ -52,7 +52,7 @@ claude            # inside the box: launches Claude Code in auto-approve mode
 <br>
 
 <p align="center">
-  <img src="docs/img/swarmbox-web-desktop.webp" alt="SwarmBox Web Studio (Catppuccin Mocha) with multi-repo agent grouping, Git worktrees, live status cards, and docked Sysop" width="880">
+  <img src="box/docs/img/swarmbox-web-desktop.webp" alt="SwarmBox Web Studio (Catppuccin Mocha) with multi-repo agent grouping, Git worktrees, live status cards, and docked Sysop" width="880">
 </p>
 
 ---
@@ -80,12 +80,12 @@ swarmbox remote setup --domain example.com --email you@example.com
 swarmbox url
 ```
 
-`cloudflared` runs in a separate container on your host, keeping tunnel secrets out of the box and exposing zero host ports ([docs/cloudflare.md](docs/cloudflare.md)).
+`cloudflared` runs in a separate container on your host, keeping tunnel secrets out of the box and exposing zero host ports ([docs/cloudflare.md](box/docs/cloudflare.md)).
 
 <br>
 
 <p align="center">
-  <img src="docs/img/swarmbox-mobile.webp" alt="SwarmBox Mobile Web Studio (Catppuccin Mocha) showing offline voice dictation, Sysop approval cards, and one-tap Allow" width="340">
+  <img src="box/docs/img/swarmbox-mobile.webp" alt="SwarmBox Mobile Web Studio (Catppuccin Mocha) showing offline voice dictation, Sysop approval cards, and one-tap Allow" width="340">
 </p>
 
 ---
@@ -108,16 +108,16 @@ swarmbox stop                         # stop the box without deleting anything
 
 ## Security
 
-SwarmBox runs in a rootless Podman container, which **shares the kernel** with your host and is not a VM boundary. It confines agent mistakes to `~/swarmbox`, keeps host Podman sockets and Cloudflare credentials outside the box, binds the web gateway to `127.0.0.1`, and sends zero telemetry. For untrusted code, run SwarmBox inside a VM ([docs/microvm.md](docs/microvm.md)). See [SECURITY.md](SECURITY.md).
+SwarmBox runs in a rootless Podman container, which **shares the kernel** with your host and is not a VM boundary. It confines agent mistakes to `~/swarmbox`, keeps host Podman sockets and Cloudflare credentials outside the box, binds the web gateway to `127.0.0.1`, and sends zero telemetry. For untrusted code, run SwarmBox inside a VM ([docs/microvm.md](box/docs/microvm.md)). See [SECURITY.md](SECURITY.md).
 
 ---
 
 ## Documentation
 
-Full guides live in `docs/`:
+Full guides live in `box/docs/`:
 
-- **Studio & workflows:** [Web Studio](docs/web-terminal.md) · [Worktrees](docs/worktrees-design.md) · [Pinned sessions](docs/pins-design.md) · [Theme](docs/theme.md)
-- **Operators & addons:** [Sysop](docs/sysop.md) · [Voice](docs/voice.md) · [Addons & Bus](docs/addons-design.md)
-- **Infrastructure:** [Architecture](docs/design.md) · [Remote access](docs/cloudflare.md) · [Nested Podman](docs/nested-podman.md) · [Stacks](docs/stacks.md) · [MicroVM](docs/microvm.md) · [Uninstall](docs/uninstall.md)
+- **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Theme](box/docs/theme.md)
+- **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Addons & Bus](box/docs/addons-design.md)
+- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Nested Podman](box/docs/nested-podman.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
 
-[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)
+[Changelog](box/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Third-party notices](box/THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)
