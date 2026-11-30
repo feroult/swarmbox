@@ -5,6 +5,12 @@ import 'package:json_annotation/json_annotation.dart';
 /// The OSC 7501 state of a tab (agent.schema.json `state`).
 enum AgentState { idle, working, blocked, done, error, unknown }
 
+/// Whether a tab's summary needs the person: going on, waits for them, failed, or finished with something to look at.
+enum SummaryAttention { none, waiting, failed, review, unknown }
+
+/// What made a summary.
+enum SummaryTrigger { turn, done, blocked, cwd, asked, catchup, unknown }
+
 /// Which program runs in a tab: the box's agent ids (`agy` is Antigravity); `other` is one the contract does not name.
 enum AgentKind { claude, codex, opencode, agy, shell, other, unknown }
 

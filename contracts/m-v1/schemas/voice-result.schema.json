@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/voice-result.schema.json",
+  "title": "POST /m/v1/voice/audio",
+  "description": "What the box did with the words of a recording (1.3): sent as a goal, nothing heard, nobody listening (the sysop is not running), busy, or the bus down. The goal's text comes through the journal.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "ok",
+    "state",
+    "message"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": {
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "sent",
+        "nothing_heard",
+        "no_listener",
+        "busy",
+        "bus_down"
+      ]
+    },
+    "message": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

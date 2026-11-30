@@ -16,7 +16,7 @@ import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
 import { createJournal } from './mobile-journal.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 
-export const API_VERSION = '1.2';
+export const API_VERSION = '1.3';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 

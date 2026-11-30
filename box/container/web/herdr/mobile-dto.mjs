@@ -132,6 +132,7 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
       is_active: address === active,
       state_since: fromMs(t.status_ms),
       pin_id: pinId(labels['swarmbox.pin_id']),
+      summary: null, // the sysop's summary of the tab (box/docs/sysop-first-design.md), filled from summaries.json
     });
   }
 

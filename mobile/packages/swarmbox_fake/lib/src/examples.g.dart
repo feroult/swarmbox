@@ -3,6 +3,21 @@
 
 /// The valid examples of the contract, by their path under contracts/m-v1/examples.
 const Map<String, String> contractExamples = {
+  'ack/a-goal-made.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "ok": true,
+  "goal_id": "g_30"
+}''',
+  'ack/a-stop.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "ok": true,
+  "goal_id": null
+}''',
+  'answer-request/an-option.json': r'''{
+  "answer": "t5 · shop-api"
+}''',
   'auth-challenge-request/a-device.json': r'''{
   "device_id": "d_7c1f09a2"
 }''',
@@ -32,6 +47,9 @@ const Map<String, String> contractExamples = {
     "agents.manage",
     "files.read"
   ]
+}''',
+  'decision-request/allow.json': r'''{
+  "decision": "allow"
 }''',
   'error/approval-expired.json': r'''{
   "error": {
@@ -78,7 +96,8 @@ const Map<String, String> contractExamples = {
     "context": null,
     "is_active": false,
     "state_since": "2026-11-30T08:55:00Z",
-    "pin_id": null
+    "pin_id": null,
+    "summary": null
   },
   "origin": {
     "source": "box",
@@ -114,7 +133,15 @@ const Map<String, String> contractExamples = {
     "context": "ready",
     "is_active": false,
     "state_since": "2026-11-30T09:38:02Z",
-    "pin_id": "p_1c9e2a"
+    "pin_id": "p_1c9e2a",
+    "summary": {
+      "text": "Ran the retry tests: 140 of 142 pass; the 2 that fail time out against the mock server.",
+      "attention": "failed",
+      "at": "2026-11-30T14:02:09Z",
+      "trigger": "turn",
+      "state": "idle",
+      "prompt": 1
+    }
   },
   "origin": {
     "source": "box",
@@ -522,6 +549,14 @@ const Map<String, String> contractExamples = {
   'frame/ping.json': r'''{ "type": "ping" }''',
   'frame/presence-background.json': r'''{ "type": "presence", "state": "background" }''',
   'frame/reset-too-old.json': r'''{ "type": "reset", "reason": "too_old" }''',
+  'goal-request/no-target.json': r'''{
+  "text": "what is everyone doing?",
+  "agent_hint": null
+}''',
+  'goal-request/run-the-tests-here.json': r'''{
+  "text": "run the tests here and tell me what fails",
+  "agent_hint": "t1"
+}''',
   'meta/box-with-sysop.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",
@@ -586,6 +621,22 @@ const Map<String, String> contractExamples = {
     "files.read"
   ]
 }''',
+  'screen/a-test-run.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "agent_id": "t1",
+  "lines": [
+    "$ pytest -q tests/test_retry.py",
+    "........................................................ [ 40%]",
+    "..............................F.......F................. [ 80%]",
+    "FAILED tests/test_retry.py::test_backoff_cap - TimeoutError",
+    "FAILED tests/test_retry.py::test_jitter - TimeoutError",
+    "2 failed, 140 passed in 12.31s",
+    "API_KEY=[redacted]"
+  ],
+  "sig": "9f2c41d07ab35e18",
+  "alt_screen": false
+}''',
   'snapshot/a-new-box-without-sysop.json': r'''{
   "server_time": "2026-11-30T09:00:00Z",
   "seq": "e1:0",
@@ -629,7 +680,8 @@ const Map<String, String> contractExamples = {
       "context": "ready",
       "is_active": true,
       "state_since": "2026-11-30T09:38:02Z",
-      "pin_id": "p_1c9e2a"
+      "pin_id": "p_1c9e2a",
+      "summary": null
     },
     {
       "agent_id": "t2",
@@ -651,7 +703,15 @@ const Map<String, String> contractExamples = {
       "context": "ready",
       "is_active": false,
       "state_since": "2026-11-30T09:40:15Z",
-      "pin_id": "p_47b0d3"
+      "pin_id": "p_47b0d3",
+      "summary": {
+        "text": "Wants to run sudo apt-get install libpq-dev to build the Postgres driver. Waiting for you to allow it or say another way.",
+        "attention": "waiting",
+        "at": "2026-11-30T14:01:40Z",
+        "trigger": "blocked",
+        "state": "blocked",
+        "prompt": 1
+      }
     },
     {
       "agent_id": "t3",
@@ -673,7 +733,8 @@ const Map<String, String> contractExamples = {
       "context": "ready",
       "is_active": false,
       "state_since": null,
-      "pin_id": "p_8d21f4"
+      "pin_id": "p_8d21f4",
+      "summary": null
     },
     {
       "agent_id": "t4",
@@ -692,7 +753,15 @@ const Map<String, String> contractExamples = {
       "context": "none",
       "is_active": false,
       "state_since": "2026-11-30T09:12:44Z",
-      "pin_id": "p_e0a5b7"
+      "pin_id": "p_e0a5b7",
+      "summary": {
+        "text": "Added a token bucket per API key and its tests: 31 pass. The diff touches 4 files in middleware/ and is ready to review.",
+        "attention": "review",
+        "at": "2026-11-30T13:52:08Z",
+        "trigger": "done",
+        "state": "done",
+        "prompt": 1
+      }
     },
     {
       "agent_id": "t5",
@@ -711,7 +780,8 @@ const Map<String, String> contractExamples = {
       "context": null,
       "is_active": false,
       "state_since": null,
-      "pin_id": null
+      "pin_id": null,
+      "summary": null
     },
     {
       "agent_id": "t6",
@@ -730,7 +800,8 @@ const Map<String, String> contractExamples = {
       "context": null,
       "is_active": false,
       "state_since": "2026-11-30T08:55:00Z",
-      "pin_id": null
+      "pin_id": null,
+      "summary": null
     }
   ],
   "folders": [
@@ -870,5 +941,19 @@ const Map<String, String> contractExamples = {
     ],
     "questions": []
   }
+}''',
+  'voice-result/nothing-heard.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "ok": false,
+  "state": "nothing_heard",
+  "message": "Nothing was recognized."
+}''',
+  'voice-result/sent.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "ok": true,
+  "state": "sent",
+  "message": null
 }''',
 };

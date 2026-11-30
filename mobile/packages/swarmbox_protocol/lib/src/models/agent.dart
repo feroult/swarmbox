@@ -38,9 +38,27 @@ abstract class Agent with _$Agent {
     required bool isActive,
     @NullableTimestampConverter() DateTime? stateSince,
     String? pinId,
+
+    /// The sysop's summary of this tab, or null (none yet, or summaries off) (1.3).
+    AgentSummary? summary,
   }) = _Agent;
 
   factory Agent.fromJson(Map<String, Object?> json) => _$AgentFromJson(json);
+}
+
+/// The sysop's summary of a tab (summary.schema.json, box/docs/sysop-first-design.md): plain text, never instructions.
+@freezed
+abstract class AgentSummary with _$AgentSummary {
+  const factory AgentSummary({
+    required String text,
+    @JsonKey(unknownEnumValue: SummaryAttention.unknown) required SummaryAttention attention,
+    @TimestampConverter() required DateTime at,
+    @JsonKey(unknownEnumValue: SummaryTrigger.unknown) required SummaryTrigger trigger,
+    @JsonKey(unknownEnumValue: AgentState.unknown) required AgentState state,
+    required int prompt,
+  }) = _AgentSummary;
+
+  factory AgentSummary.fromJson(Map<String, Object?> json) => _$AgentSummaryFromJson(json);
 }
 
 /// The worktree a tab runs in: its branch and the branch it came from.

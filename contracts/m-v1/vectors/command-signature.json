@@ -1,0 +1,15 @@
+{
+  "description": "A signed command both sides must verify (contracts/README.md, signed commands): the signed text is METHOD, the path with its query, the body's SHA-256 in hex, the key, ts, device_id and box_id, joined by newlines; ECDSA P-256 / SHA-256, IEEE P1363, base64url. The header is the one written here. One it must refuse: the same signature with the body changed.",
+  "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsGZyv_HgWMqrZj38P5Oy6OjiEkGVb6734yCYTBu3HZfvBWe3550qha4srvwTClRC6Yn72DDAnchqO6vGQp0DkQ",
+  "method": "POST",
+  "path": "/m/v1/sysop/goals",
+  "body": "{\"text\":\"run the tests here and tell me what fails\",\"agent_hint\":\"t1\"}",
+  "key": "Hk3v9QzT0pL2mN8rB5xYwA",
+  "ts": 1796032931,
+  "device_id": "d_7c1f09a2",
+  "box_id": "bx_7f3a9c",
+  "signed_text": "POST\n/m/v1/sysop/goals\n37d0db4a4b8b083de05b4ee4ad1fabb972b0a954f2a9c9e73b0ef676672641a4\nHk3v9QzT0pL2mN8rB5xYwA\n1796032931\nd_7c1f09a2\nbx_7f3a9c",
+  "signature": "GBHhiXjoZGPOhRhCY0ayqqjVwK_QsyrObMX1snyixYst4JOlFqPYmOg1qbSYibJ4V5cioW2iPPmlq7zfgaF20A",
+  "header": "v1 ts=1796032931 key=Hk3v9QzT0pL2mN8rB5xYwA sig=GBHhiXjoZGPOhRhCY0ayqqjVwK_QsyrObMX1snyixYst4JOlFqPYmOg1qbSYibJ4V5cioW2iPPmlq7zfgaF20A",
+  "refused_body": "{\"text\":\"run the tests and push here and tell me what fails\",\"agent_hint\":\"t1\"}"
+}

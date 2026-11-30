@@ -21,7 +21,8 @@
     "worktree",
     "context",
     "state_since",
-    "pin_id"
+    "pin_id",
+    "summary"
   ],
   "properties": {
     "agent_id": {
@@ -168,6 +169,17 @@
         {
           "type": "string",
           "pattern": "^p_[0-9a-f]{6}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "summary": {
+      "description": "The sysop's summary of this tab, or null (none yet, or summaries off) (1.3).",
+      "anyOf": [
+        {
+          "$ref": "summary.schema.json"
         },
         {
           "type": "null"

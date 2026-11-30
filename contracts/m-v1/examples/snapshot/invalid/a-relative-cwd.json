@@ -25,7 +25,8 @@
       "context": "ready",
       "is_active": true,
       "state_since": "2026-11-30T09:38:02Z",
-      "pin_id": "p_1c9e2a"
+      "pin_id": "p_1c9e2a",
+      "summary": null
     },
     {
       "agent_id": "t2",
@@ -47,7 +48,8 @@
       "context": "ready",
       "is_active": false,
       "state_since": "2026-11-30T09:40:15Z",
-      "pin_id": "p_47b0d3"
+      "pin_id": "p_47b0d3",
+      "summary": null
     },
     {
       "agent_id": "t3",
@@ -69,7 +71,8 @@
       "context": "ready",
       "is_active": false,
       "state_since": null,
-      "pin_id": "p_8d21f4"
+      "pin_id": "p_8d21f4",
+      "summary": null
     },
     {
       "agent_id": "t4",
@@ -88,7 +91,8 @@
       "context": "none",
       "is_active": false,
       "state_since": "2026-11-30T09:12:44Z",
-      "pin_id": "p_e0a5b7"
+      "pin_id": "p_e0a5b7",
+      "summary": null
     },
     {
       "agent_id": "t5",
@@ -107,7 +111,8 @@
       "context": null,
       "is_active": false,
       "state_since": null,
-      "pin_id": null
+      "pin_id": null,
+      "summary": null
     },
     {
       "agent_id": "t6",
@@ -126,7 +131,8 @@
       "context": null,
       "is_active": false,
       "state_since": "2026-11-30T08:55:00Z",
-      "pin_id": null
+      "pin_id": null,
+      "summary": null
     }
   ],
   "folders": [

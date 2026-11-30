@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/decision-request.schema.json",
+  "title": "POST /m/v1/approvals/{id}",
+  "description": "Allow or cancel the held action {id} (1.3). Signed; allow of a high risk also needs step-up.",
+  "type": "object",
+  "required": [
+    "decision"
+  ],
+  "properties": {
+    "decision": {
+      "enum": [
+        "allow",
+        "cancel"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

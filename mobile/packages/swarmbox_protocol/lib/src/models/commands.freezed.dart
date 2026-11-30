@@ -1,0 +1,2075 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// coverage:ignore-file
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
+// ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
+
+part of 'commands.dart';
+
+// **************************************************************************
+// FreezedGenerator
+// **************************************************************************
+
+// GENERATED CODE - DO NOT MODIFY BY HAND
+T _$identity<T>(T value) => value;
+
+/// @nodoc
+mixin _$AgentScreen {
+  @TimestampConverter()
+  DateTime get serverTime;
+  @SeqConverter()
+  Seq get seq;
+  String get agentId;
+  List<String> get lines;
+  String get sig;
+  bool get altScreen;
+
+  /// Create a copy of AgentScreen
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentScreenCopyWith<AgentScreen> get copyWith =>
+      _$AgentScreenCopyWithImpl<AgentScreen>(this as AgentScreen, _$identity);
+
+  /// Serializes this AgentScreen to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as AgentScreen;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentScreen &&
+            (identical(other.serverTime, _this.serverTime) || other.serverTime == _this.serverTime) &&
+            (identical(other.seq, _this.seq) || other.seq == _this.seq) &&
+            (identical(other.agentId, _this.agentId) || other.agentId == _this.agentId) &&
+            const DeepCollectionEquality().equals(other.lines, _this.lines) &&
+            (identical(other.sig, _this.sig) || other.sig == _this.sig) &&
+            (identical(other.altScreen, _this.altScreen) || other.altScreen == _this.altScreen));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as AgentScreen;
+    return Object.hash(
+      runtimeType,
+      _this.serverTime,
+      _this.seq,
+      _this.agentId,
+      const DeepCollectionEquality().hash(_this.lines),
+      _this.sig,
+      _this.altScreen,
+    );
+  }
+
+  @override
+  String toString() {
+    final _this = this as AgentScreen;
+    return 'AgentScreen(serverTime: ${_this.serverTime}, seq: ${_this.seq}, agentId: ${_this.agentId}, lines: ${_this.lines}, sig: ${_this.sig}, altScreen: ${_this.altScreen})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentScreenCopyWith<$Res> {
+  factory $AgentScreenCopyWith(AgentScreen value, $Res Function(AgentScreen) _then) = _$AgentScreenCopyWithImpl;
+  @useResult
+  $Res call({
+    @TimestampConverter() DateTime serverTime,
+    @SeqConverter() Seq seq,
+    String agentId,
+    List<String> lines,
+    String sig,
+    bool altScreen,
+  });
+}
+
+/// @nodoc
+class _$AgentScreenCopyWithImpl<$Res> implements $AgentScreenCopyWith<$Res> {
+  _$AgentScreenCopyWithImpl(this._self, this._then);
+
+  final AgentScreen _self;
+  final $Res Function(AgentScreen) _then;
+
+  /// Create a copy of AgentScreen
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({
+    Object? serverTime = null,
+    Object? seq = null,
+    Object? agentId = null,
+    Object? lines = null,
+    Object? sig = null,
+    Object? altScreen = null,
+  }) {
+    return _then(
+      AgentScreen(
+        serverTime: null == serverTime
+            ? _self.serverTime
+            : serverTime // ignore: cast_nullable_to_non_nullable
+                  as DateTime,
+        seq: null == seq
+            ? _self.seq
+            : seq // ignore: cast_nullable_to_non_nullable
+                  as Seq,
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        lines: null == lines
+            ? _self.lines
+            : lines // ignore: cast_nullable_to_non_nullable
+                  as List<String>,
+        sig: null == sig
+            ? _self.sig
+            : sig // ignore: cast_nullable_to_non_nullable
+                  as String,
+        altScreen: null == altScreen
+            ? _self.altScreen
+            : altScreen // ignore: cast_nullable_to_non_nullable
+                  as bool,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [AgentScreen].
+extension AgentScreenPatterns on AgentScreen {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_AgentScreen value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentScreen() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_AgentScreen value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentScreen():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_AgentScreen value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentScreen() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(
+      @TimestampConverter() DateTime serverTime,
+      @SeqConverter() Seq seq,
+      String agentId,
+      List<String> lines,
+      String sig,
+      bool altScreen,
+    )?
+    $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentScreen() when $default != null:
+        return $default(_that.serverTime, _that.seq, _that.agentId, _that.lines, _that.sig, _that.altScreen);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(
+      @TimestampConverter() DateTime serverTime,
+      @SeqConverter() Seq seq,
+      String agentId,
+      List<String> lines,
+      String sig,
+      bool altScreen,
+    )
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _AgentScreen():
+        return $default(_that.serverTime, _that.seq, _that.agentId, _that.lines, _that.sig, _that.altScreen);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(
+      @TimestampConverter() DateTime serverTime,
+      @SeqConverter() Seq seq,
+      String agentId,
+      List<String> lines,
+      String sig,
+      bool altScreen,
+    )?
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _AgentScreen() when $default != null:
+        return $default(_that.serverTime, _that.seq, _that.agentId, _that.lines, _that.sig, _that.altScreen);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _AgentScreen implements AgentScreen {
+  const _AgentScreen({
+    @TimestampConverter() required this.serverTime,
+    @SeqConverter() required this.seq,
+    required this.agentId,
+    List<String> lines = const <String>[],
+    required this.sig,
+    required this.altScreen,
+  }) : _lines = lines;
+  factory _AgentScreen.fromJson(Map<String, dynamic> json) => _$AgentScreenFromJson(json);
+
+  @override
+  @TimestampConverter()
+  final DateTime serverTime;
+  @override
+  @SeqConverter()
+  final Seq seq;
+  @override
+  final String agentId;
+  final List<String> _lines;
+  @override
+  @JsonKey()
+  List<String> get lines {
+    if (_lines is EqualUnmodifiableListView) return _lines;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_lines);
+  }
+
+  @override
+  final String sig;
+  @override
+  final bool altScreen;
+
+  /// Create a copy of AgentScreen
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$AgentScreenCopyWith<_AgentScreen> get copyWith => __$AgentScreenCopyWithImpl<_AgentScreen>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$AgentScreenToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _AgentScreen &&
+            (identical(other.serverTime, serverTime) || other.serverTime == serverTime) &&
+            (identical(other.seq, seq) || other.seq == seq) &&
+            (identical(other.agentId, agentId) || other.agentId == agentId) &&
+            const DeepCollectionEquality().equals(other.lines, _lines) &&
+            (identical(other.sig, sig) || other.sig == sig) &&
+            (identical(other.altScreen, altScreen) || other.altScreen == altScreen));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      serverTime,
+      seq,
+      agentId,
+      const DeepCollectionEquality().hash(_lines),
+      sig,
+      altScreen,
+    );
+  }
+
+  @override
+  String toString() {
+    return 'AgentScreen(serverTime: $serverTime, seq: $seq, agentId: $agentId, lines: $lines, sig: $sig, altScreen: $altScreen)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$AgentScreenCopyWith<$Res> implements $AgentScreenCopyWith<$Res> {
+  factory _$AgentScreenCopyWith(_AgentScreen value, $Res Function(_AgentScreen) _then) = __$AgentScreenCopyWithImpl;
+  @override
+  @useResult
+  $Res call({
+    @TimestampConverter() DateTime serverTime,
+    @SeqConverter() Seq seq,
+    String agentId,
+    List<String> lines,
+    String sig,
+    bool altScreen,
+  });
+}
+
+/// @nodoc
+class __$AgentScreenCopyWithImpl<$Res> implements _$AgentScreenCopyWith<$Res> {
+  __$AgentScreenCopyWithImpl(this._self, this._then);
+
+  final _AgentScreen _self;
+  final $Res Function(_AgentScreen) _then;
+
+  /// Create a copy of AgentScreen
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({
+    Object? serverTime = null,
+    Object? seq = null,
+    Object? agentId = null,
+    Object? lines = null,
+    Object? sig = null,
+    Object? altScreen = null,
+  }) {
+    return _then(
+      _AgentScreen(
+        serverTime: null == serverTime
+            ? _self.serverTime
+            : serverTime // ignore: cast_nullable_to_non_nullable
+                  as DateTime,
+        seq: null == seq
+            ? _self.seq
+            : seq // ignore: cast_nullable_to_non_nullable
+                  as Seq,
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        lines: null == lines
+            ? _self._lines
+            : lines // ignore: cast_nullable_to_non_nullable
+                  as List<String>,
+        sig: null == sig
+            ? _self.sig
+            : sig // ignore: cast_nullable_to_non_nullable
+                  as String,
+        altScreen: null == altScreen
+            ? _self.altScreen
+            : altScreen // ignore: cast_nullable_to_non_nullable
+                  as bool,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$GoalRequest {
+  String get text;
+  String? get agentHint;
+
+  /// Create a copy of GoalRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $GoalRequestCopyWith<GoalRequest> get copyWith =>
+      _$GoalRequestCopyWithImpl<GoalRequest>(this as GoalRequest, _$identity);
+
+  /// Serializes this GoalRequest to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as GoalRequest;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is GoalRequest &&
+            (identical(other.text, _this.text) || other.text == _this.text) &&
+            (identical(other.agentHint, _this.agentHint) || other.agentHint == _this.agentHint));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as GoalRequest;
+    return Object.hash(runtimeType, _this.text, _this.agentHint);
+  }
+
+  @override
+  String toString() {
+    final _this = this as GoalRequest;
+    return 'GoalRequest(text: ${_this.text}, agentHint: ${_this.agentHint})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $GoalRequestCopyWith<$Res> {
+  factory $GoalRequestCopyWith(GoalRequest value, $Res Function(GoalRequest) _then) = _$GoalRequestCopyWithImpl;
+  @useResult
+  $Res call({String text, String? agentHint});
+}
+
+/// @nodoc
+class _$GoalRequestCopyWithImpl<$Res> implements $GoalRequestCopyWith<$Res> {
+  _$GoalRequestCopyWithImpl(this._self, this._then);
+
+  final GoalRequest _self;
+  final $Res Function(GoalRequest) _then;
+
+  /// Create a copy of GoalRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? text = null, Object? agentHint = freezed}) {
+    return _then(
+      GoalRequest(
+        text: null == text
+            ? _self.text
+            : text // ignore: cast_nullable_to_non_nullable
+                  as String,
+        agentHint: freezed == agentHint
+            ? _self.agentHint
+            : agentHint // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [GoalRequest].
+extension GoalRequestPatterns on GoalRequest {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_GoalRequest value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _GoalRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_GoalRequest value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _GoalRequest():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_GoalRequest value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _GoalRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(String text, String? agentHint)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _GoalRequest() when $default != null:
+        return $default(_that.text, _that.agentHint);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String text, String? agentHint) $default) {
+    final _that = this;
+    switch (_that) {
+      case _GoalRequest():
+        return $default(_that.text, _that.agentHint);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String text, String? agentHint)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _GoalRequest() when $default != null:
+        return $default(_that.text, _that.agentHint);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _GoalRequest implements GoalRequest {
+  const _GoalRequest({required this.text, required this.agentHint});
+  factory _GoalRequest.fromJson(Map<String, dynamic> json) => _$GoalRequestFromJson(json);
+
+  @override
+  final String text;
+  @override
+  final String? agentHint;
+
+  /// Create a copy of GoalRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$GoalRequestCopyWith<_GoalRequest> get copyWith => __$GoalRequestCopyWithImpl<_GoalRequest>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$GoalRequestToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _GoalRequest &&
+            (identical(other.text, text) || other.text == text) &&
+            (identical(other.agentHint, agentHint) || other.agentHint == agentHint));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, text, agentHint);
+  }
+
+  @override
+  String toString() {
+    return 'GoalRequest(text: $text, agentHint: $agentHint)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$GoalRequestCopyWith<$Res> implements $GoalRequestCopyWith<$Res> {
+  factory _$GoalRequestCopyWith(_GoalRequest value, $Res Function(_GoalRequest) _then) = __$GoalRequestCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String text, String? agentHint});
+}
+
+/// @nodoc
+class __$GoalRequestCopyWithImpl<$Res> implements _$GoalRequestCopyWith<$Res> {
+  __$GoalRequestCopyWithImpl(this._self, this._then);
+
+  final _GoalRequest _self;
+  final $Res Function(_GoalRequest) _then;
+
+  /// Create a copy of GoalRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? text = null, Object? agentHint = freezed}) {
+    return _then(
+      _GoalRequest(
+        text: null == text
+            ? _self.text
+            : text // ignore: cast_nullable_to_non_nullable
+                  as String,
+        agentHint: freezed == agentHint
+            ? _self.agentHint
+            : agentHint // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$DecisionRequest {
+  String get decision;
+
+  /// Create a copy of DecisionRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $DecisionRequestCopyWith<DecisionRequest> get copyWith =>
+      _$DecisionRequestCopyWithImpl<DecisionRequest>(this as DecisionRequest, _$identity);
+
+  /// Serializes this DecisionRequest to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as DecisionRequest;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is DecisionRequest &&
+            (identical(other.decision, _this.decision) || other.decision == _this.decision));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as DecisionRequest;
+    return Object.hash(runtimeType, _this.decision);
+  }
+
+  @override
+  String toString() {
+    final _this = this as DecisionRequest;
+    return 'DecisionRequest(decision: ${_this.decision})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $DecisionRequestCopyWith<$Res> {
+  factory $DecisionRequestCopyWith(DecisionRequest value, $Res Function(DecisionRequest) _then) =
+      _$DecisionRequestCopyWithImpl;
+  @useResult
+  $Res call({String decision});
+}
+
+/// @nodoc
+class _$DecisionRequestCopyWithImpl<$Res> implements $DecisionRequestCopyWith<$Res> {
+  _$DecisionRequestCopyWithImpl(this._self, this._then);
+
+  final DecisionRequest _self;
+  final $Res Function(DecisionRequest) _then;
+
+  /// Create a copy of DecisionRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? decision = null}) {
+    return _then(
+      DecisionRequest(
+        decision: null == decision
+            ? _self.decision
+            : decision // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [DecisionRequest].
+extension DecisionRequestPatterns on DecisionRequest {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_DecisionRequest value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _DecisionRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_DecisionRequest value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _DecisionRequest():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_DecisionRequest value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _DecisionRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(TResult Function(String decision)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _DecisionRequest() when $default != null:
+        return $default(_that.decision);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String decision) $default) {
+    final _that = this;
+    switch (_that) {
+      case _DecisionRequest():
+        return $default(_that.decision);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String decision)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _DecisionRequest() when $default != null:
+        return $default(_that.decision);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _DecisionRequest implements DecisionRequest {
+  const _DecisionRequest({required this.decision});
+  factory _DecisionRequest.fromJson(Map<String, dynamic> json) => _$DecisionRequestFromJson(json);
+
+  @override
+  final String decision;
+
+  /// Create a copy of DecisionRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$DecisionRequestCopyWith<_DecisionRequest> get copyWith =>
+      __$DecisionRequestCopyWithImpl<_DecisionRequest>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$DecisionRequestToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _DecisionRequest &&
+            (identical(other.decision, decision) || other.decision == decision));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, decision);
+  }
+
+  @override
+  String toString() {
+    return 'DecisionRequest(decision: $decision)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$DecisionRequestCopyWith<$Res> implements $DecisionRequestCopyWith<$Res> {
+  factory _$DecisionRequestCopyWith(_DecisionRequest value, $Res Function(_DecisionRequest) _then) =
+      __$DecisionRequestCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String decision});
+}
+
+/// @nodoc
+class __$DecisionRequestCopyWithImpl<$Res> implements _$DecisionRequestCopyWith<$Res> {
+  __$DecisionRequestCopyWithImpl(this._self, this._then);
+
+  final _DecisionRequest _self;
+  final $Res Function(_DecisionRequest) _then;
+
+  /// Create a copy of DecisionRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? decision = null}) {
+    return _then(
+      _DecisionRequest(
+        decision: null == decision
+            ? _self.decision
+            : decision // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$AnswerRequest {
+  String get answer;
+
+  /// Create a copy of AnswerRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AnswerRequestCopyWith<AnswerRequest> get copyWith =>
+      _$AnswerRequestCopyWithImpl<AnswerRequest>(this as AnswerRequest, _$identity);
+
+  /// Serializes this AnswerRequest to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as AnswerRequest;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AnswerRequest &&
+            (identical(other.answer, _this.answer) || other.answer == _this.answer));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as AnswerRequest;
+    return Object.hash(runtimeType, _this.answer);
+  }
+
+  @override
+  String toString() {
+    final _this = this as AnswerRequest;
+    return 'AnswerRequest(answer: ${_this.answer})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AnswerRequestCopyWith<$Res> {
+  factory $AnswerRequestCopyWith(AnswerRequest value, $Res Function(AnswerRequest) _then) = _$AnswerRequestCopyWithImpl;
+  @useResult
+  $Res call({String answer});
+}
+
+/// @nodoc
+class _$AnswerRequestCopyWithImpl<$Res> implements $AnswerRequestCopyWith<$Res> {
+  _$AnswerRequestCopyWithImpl(this._self, this._then);
+
+  final AnswerRequest _self;
+  final $Res Function(AnswerRequest) _then;
+
+  /// Create a copy of AnswerRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? answer = null}) {
+    return _then(
+      AnswerRequest(
+        answer: null == answer
+            ? _self.answer
+            : answer // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [AnswerRequest].
+extension AnswerRequestPatterns on AnswerRequest {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_AnswerRequest value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AnswerRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_AnswerRequest value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _AnswerRequest():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_AnswerRequest value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _AnswerRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(TResult Function(String answer)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _AnswerRequest() when $default != null:
+        return $default(_that.answer);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String answer) $default) {
+    final _that = this;
+    switch (_that) {
+      case _AnswerRequest():
+        return $default(_that.answer);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String answer)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _AnswerRequest() when $default != null:
+        return $default(_that.answer);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _AnswerRequest implements AnswerRequest {
+  const _AnswerRequest({required this.answer});
+  factory _AnswerRequest.fromJson(Map<String, dynamic> json) => _$AnswerRequestFromJson(json);
+
+  @override
+  final String answer;
+
+  /// Create a copy of AnswerRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$AnswerRequestCopyWith<_AnswerRequest> get copyWith =>
+      __$AnswerRequestCopyWithImpl<_AnswerRequest>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$AnswerRequestToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _AnswerRequest &&
+            (identical(other.answer, answer) || other.answer == answer));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, answer);
+  }
+
+  @override
+  String toString() {
+    return 'AnswerRequest(answer: $answer)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$AnswerRequestCopyWith<$Res> implements $AnswerRequestCopyWith<$Res> {
+  factory _$AnswerRequestCopyWith(_AnswerRequest value, $Res Function(_AnswerRequest) _then) =
+      __$AnswerRequestCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String answer});
+}
+
+/// @nodoc
+class __$AnswerRequestCopyWithImpl<$Res> implements _$AnswerRequestCopyWith<$Res> {
+  __$AnswerRequestCopyWithImpl(this._self, this._then);
+
+  final _AnswerRequest _self;
+  final $Res Function(_AnswerRequest) _then;
+
+  /// Create a copy of AnswerRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? answer = null}) {
+    return _then(
+      _AnswerRequest(
+        answer: null == answer
+            ? _self.answer
+            : answer // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$CommandAck {
+  @TimestampConverter()
+  DateTime get serverTime;
+  @SeqConverter()
+  Seq get seq;
+  bool get ok;
+  String? get goalId;
+
+  /// Create a copy of CommandAck
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $CommandAckCopyWith<CommandAck> get copyWith => _$CommandAckCopyWithImpl<CommandAck>(this as CommandAck, _$identity);
+
+  /// Serializes this CommandAck to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as CommandAck;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is CommandAck &&
+            (identical(other.serverTime, _this.serverTime) || other.serverTime == _this.serverTime) &&
+            (identical(other.seq, _this.seq) || other.seq == _this.seq) &&
+            (identical(other.ok, _this.ok) || other.ok == _this.ok) &&
+            (identical(other.goalId, _this.goalId) || other.goalId == _this.goalId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as CommandAck;
+    return Object.hash(runtimeType, _this.serverTime, _this.seq, _this.ok, _this.goalId);
+  }
+
+  @override
+  String toString() {
+    final _this = this as CommandAck;
+    return 'CommandAck(serverTime: ${_this.serverTime}, seq: ${_this.seq}, ok: ${_this.ok}, goalId: ${_this.goalId})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $CommandAckCopyWith<$Res> {
+  factory $CommandAckCopyWith(CommandAck value, $Res Function(CommandAck) _then) = _$CommandAckCopyWithImpl;
+  @useResult
+  $Res call({@TimestampConverter() DateTime serverTime, @SeqConverter() Seq seq, bool ok, String? goalId});
+}
+
+/// @nodoc
+class _$CommandAckCopyWithImpl<$Res> implements $CommandAckCopyWith<$Res> {
+  _$CommandAckCopyWithImpl(this._self, this._then);
+
+  final CommandAck _self;
+  final $Res Function(CommandAck) _then;
+
+  /// Create a copy of CommandAck
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? serverTime = null, Object? seq = null, Object? ok = null, Object? goalId = freezed}) {
+    return _then(
+      CommandAck(
+        serverTime: null == serverTime
+            ? _self.serverTime
+            : serverTime // ignore: cast_nullable_to_non_nullable
+                  as DateTime,
+        seq: null == seq
+            ? _self.seq
+            : seq // ignore: cast_nullable_to_non_nullable
+                  as Seq,
+        ok: null == ok
+            ? _self.ok
+            : ok // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        goalId: freezed == goalId
+            ? _self.goalId
+            : goalId // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [CommandAck].
+extension CommandAckPatterns on CommandAck {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_CommandAck value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _CommandAck() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_CommandAck value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _CommandAck():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_CommandAck value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _CommandAck() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(@TimestampConverter() DateTime serverTime, @SeqConverter() Seq seq, bool ok, String? goalId)?
+    $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _CommandAck() when $default != null:
+        return $default(_that.serverTime, _that.seq, _that.ok, _that.goalId);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(@TimestampConverter() DateTime serverTime, @SeqConverter() Seq seq, bool ok, String? goalId)
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _CommandAck():
+        return $default(_that.serverTime, _that.seq, _that.ok, _that.goalId);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(@TimestampConverter() DateTime serverTime, @SeqConverter() Seq seq, bool ok, String? goalId)?
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _CommandAck() when $default != null:
+        return $default(_that.serverTime, _that.seq, _that.ok, _that.goalId);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _CommandAck implements CommandAck {
+  const _CommandAck({
+    @TimestampConverter() required this.serverTime,
+    @SeqConverter() required this.seq,
+    required this.ok,
+    this.goalId,
+  });
+  factory _CommandAck.fromJson(Map<String, dynamic> json) => _$CommandAckFromJson(json);
+
+  @override
+  @TimestampConverter()
+  final DateTime serverTime;
+  @override
+  @SeqConverter()
+  final Seq seq;
+  @override
+  final bool ok;
+  @override
+  final String? goalId;
+
+  /// Create a copy of CommandAck
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$CommandAckCopyWith<_CommandAck> get copyWith => __$CommandAckCopyWithImpl<_CommandAck>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$CommandAckToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _CommandAck &&
+            (identical(other.serverTime, serverTime) || other.serverTime == serverTime) &&
+            (identical(other.seq, seq) || other.seq == seq) &&
+            (identical(other.ok, ok) || other.ok == ok) &&
+            (identical(other.goalId, goalId) || other.goalId == goalId));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, serverTime, seq, ok, goalId);
+  }
+
+  @override
+  String toString() {
+    return 'CommandAck(serverTime: $serverTime, seq: $seq, ok: $ok, goalId: $goalId)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$CommandAckCopyWith<$Res> implements $CommandAckCopyWith<$Res> {
+  factory _$CommandAckCopyWith(_CommandAck value, $Res Function(_CommandAck) _then) = __$CommandAckCopyWithImpl;
+  @override
+  @useResult
+  $Res call({@TimestampConverter() DateTime serverTime, @SeqConverter() Seq seq, bool ok, String? goalId});
+}
+
+/// @nodoc
+class __$CommandAckCopyWithImpl<$Res> implements _$CommandAckCopyWith<$Res> {
+  __$CommandAckCopyWithImpl(this._self, this._then);
+
+  final _CommandAck _self;
+  final $Res Function(_CommandAck) _then;
+
+  /// Create a copy of CommandAck
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? serverTime = null, Object? seq = null, Object? ok = null, Object? goalId = freezed}) {
+    return _then(
+      _CommandAck(
+        serverTime: null == serverTime
+            ? _self.serverTime
+            : serverTime // ignore: cast_nullable_to_non_nullable
+                  as DateTime,
+        seq: null == seq
+            ? _self.seq
+            : seq // ignore: cast_nullable_to_non_nullable
+                  as Seq,
+        ok: null == ok
+            ? _self.ok
+            : ok // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        goalId: freezed == goalId
+            ? _self.goalId
+            : goalId // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$VoiceResult {
+  @TimestampConverter()
+  DateTime get serverTime;
+  @SeqConverter()
+  Seq get seq;
+  bool get ok;
+  @JsonKey(unknownEnumValue: VoiceState.unknown)
+  VoiceState get state;
+  String? get message;
+
+  /// Create a copy of VoiceResult
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $VoiceResultCopyWith<VoiceResult> get copyWith =>
+      _$VoiceResultCopyWithImpl<VoiceResult>(this as VoiceResult, _$identity);
+
+  /// Serializes this VoiceResult to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as VoiceResult;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is VoiceResult &&
+            (identical(other.serverTime, _this.serverTime) || other.serverTime == _this.serverTime) &&
+            (identical(other.seq, _this.seq) || other.seq == _this.seq) &&
+            (identical(other.ok, _this.ok) || other.ok == _this.ok) &&
+            (identical(other.state, _this.state) || other.state == _this.state) &&
+            (identical(other.message, _this.message) || other.message == _this.message));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as VoiceResult;
+    return Object.hash(runtimeType, _this.serverTime, _this.seq, _this.ok, _this.state, _this.message);
+  }
+
+  @override
+  String toString() {
+    final _this = this as VoiceResult;
+    return 'VoiceResult(serverTime: ${_this.serverTime}, seq: ${_this.seq}, ok: ${_this.ok}, state: ${_this.state}, message: ${_this.message})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $VoiceResultCopyWith<$Res> {
+  factory $VoiceResultCopyWith(VoiceResult value, $Res Function(VoiceResult) _then) = _$VoiceResultCopyWithImpl;
+  @useResult
+  $Res call({
+    @TimestampConverter() DateTime serverTime,
+    @SeqConverter() Seq seq,
+    bool ok,
+    @JsonKey(unknownEnumValue: VoiceState.unknown) VoiceState state,
+    String? message,
+  });
+}
+
+/// @nodoc
+class _$VoiceResultCopyWithImpl<$Res> implements $VoiceResultCopyWith<$Res> {
+  _$VoiceResultCopyWithImpl(this._self, this._then);
+
+  final VoiceResult _self;
+  final $Res Function(VoiceResult) _then;
+
+  /// Create a copy of VoiceResult
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({
+    Object? serverTime = null,
+    Object? seq = null,
+    Object? ok = null,
+    Object? state = null,
+    Object? message = freezed,
+  }) {
+    return _then(
+      VoiceResult(
+        serverTime: null == serverTime
+            ? _self.serverTime
+            : serverTime // ignore: cast_nullable_to_non_nullable
+                  as DateTime,
+        seq: null == seq
+            ? _self.seq
+            : seq // ignore: cast_nullable_to_non_nullable
+                  as Seq,
+        ok: null == ok
+            ? _self.ok
+            : ok // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        state: null == state
+            ? _self.state
+            : state // ignore: cast_nullable_to_non_nullable
+                  as VoiceState,
+        message: freezed == message
+            ? _self.message
+            : message // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [VoiceResult].
+extension VoiceResultPatterns on VoiceResult {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_VoiceResult value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _VoiceResult() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_VoiceResult value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _VoiceResult():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_VoiceResult value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _VoiceResult() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(
+      @TimestampConverter() DateTime serverTime,
+      @SeqConverter() Seq seq,
+      bool ok,
+      @JsonKey(unknownEnumValue: VoiceState.unknown) VoiceState state,
+      String? message,
+    )?
+    $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _VoiceResult() when $default != null:
+        return $default(_that.serverTime, _that.seq, _that.ok, _that.state, _that.message);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(
+      @TimestampConverter() DateTime serverTime,
+      @SeqConverter() Seq seq,
+      bool ok,
+      @JsonKey(unknownEnumValue: VoiceState.unknown) VoiceState state,
+      String? message,
+    )
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _VoiceResult():
+        return $default(_that.serverTime, _that.seq, _that.ok, _that.state, _that.message);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(
+      @TimestampConverter() DateTime serverTime,
+      @SeqConverter() Seq seq,
+      bool ok,
+      @JsonKey(unknownEnumValue: VoiceState.unknown) VoiceState state,
+      String? message,
+    )?
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _VoiceResult() when $default != null:
+        return $default(_that.serverTime, _that.seq, _that.ok, _that.state, _that.message);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _VoiceResult implements VoiceResult {
+  const _VoiceResult({
+    @TimestampConverter() required this.serverTime,
+    @SeqConverter() required this.seq,
+    required this.ok,
+    @JsonKey(unknownEnumValue: VoiceState.unknown) required this.state,
+    this.message,
+  });
+  factory _VoiceResult.fromJson(Map<String, dynamic> json) => _$VoiceResultFromJson(json);
+
+  @override
+  @TimestampConverter()
+  final DateTime serverTime;
+  @override
+  @SeqConverter()
+  final Seq seq;
+  @override
+  final bool ok;
+  @override
+  @JsonKey(unknownEnumValue: VoiceState.unknown)
+  final VoiceState state;
+  @override
+  final String? message;
+
+  /// Create a copy of VoiceResult
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$VoiceResultCopyWith<_VoiceResult> get copyWith => __$VoiceResultCopyWithImpl<_VoiceResult>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$VoiceResultToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _VoiceResult &&
+            (identical(other.serverTime, serverTime) || other.serverTime == serverTime) &&
+            (identical(other.seq, seq) || other.seq == seq) &&
+            (identical(other.ok, ok) || other.ok == ok) &&
+            (identical(other.state, state) || other.state == state) &&
+            (identical(other.message, message) || other.message == message));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, serverTime, seq, ok, state, message);
+  }
+
+  @override
+  String toString() {
+    return 'VoiceResult(serverTime: $serverTime, seq: $seq, ok: $ok, state: $state, message: $message)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$VoiceResultCopyWith<$Res> implements $VoiceResultCopyWith<$Res> {
+  factory _$VoiceResultCopyWith(_VoiceResult value, $Res Function(_VoiceResult) _then) = __$VoiceResultCopyWithImpl;
+  @override
+  @useResult
+  $Res call({
+    @TimestampConverter() DateTime serverTime,
+    @SeqConverter() Seq seq,
+    bool ok,
+    @JsonKey(unknownEnumValue: VoiceState.unknown) VoiceState state,
+    String? message,
+  });
+}
+
+/// @nodoc
+class __$VoiceResultCopyWithImpl<$Res> implements _$VoiceResultCopyWith<$Res> {
+  __$VoiceResultCopyWithImpl(this._self, this._then);
+
+  final _VoiceResult _self;
+  final $Res Function(_VoiceResult) _then;
+
+  /// Create a copy of VoiceResult
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({
+    Object? serverTime = null,
+    Object? seq = null,
+    Object? ok = null,
+    Object? state = null,
+    Object? message = freezed,
+  }) {
+    return _then(
+      _VoiceResult(
+        serverTime: null == serverTime
+            ? _self.serverTime
+            : serverTime // ignore: cast_nullable_to_non_nullable
+                  as DateTime,
+        seq: null == seq
+            ? _self.seq
+            : seq // ignore: cast_nullable_to_non_nullable
+                  as Seq,
+        ok: null == ok
+            ? _self.ok
+            : ok // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        state: null == state
+            ? _self.state
+            : state // ignore: cast_nullable_to_non_nullable
+                  as VoiceState,
+        message: freezed == message
+            ? _self.message
+            : message // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}

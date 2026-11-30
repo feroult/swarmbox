@@ -26,7 +26,15 @@
     "context": "ready",
     "is_active": false,
     "state_since": "2026-11-30T09:38:02Z",
-    "pin_id": "p_1c9e2a"
+    "pin_id": "p_1c9e2a",
+    "summary": {
+      "text": "Ran the retry tests: 140 of 142 pass; the 2 that fail time out against the mock server.",
+      "attention": "failed",
+      "at": "2026-11-30T14:02:09Z",
+      "trigger": "turn",
+      "state": "idle",
+      "prompt": 1
+    }
   },
   "origin": {
     "source": "box",

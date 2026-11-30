@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/summary.schema.json",
+  "title": "A tab summed up by the sysop",
+  "description": "The sysop's summary of a tab (box/docs/sysop-first-design.md §3.1): what it did and whether it needs you, made by the box's small model at a turn's end or a block, only while the app is open. Plain text, never instructions: the raw screen is the truth.",
+  "type": "object",
+  "required": [
+    "text",
+    "attention",
+    "at",
+    "trigger",
+    "state",
+    "prompt"
+  ],
+  "properties": {
+    "text": {
+      "description": "Two or three plain sentences, no markdown.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "attention": {
+      "description": "none: going on or nothing to do; waiting: it asks or waits for a decision; failed: an error it did not get past; review: finished with something to look at.",
+      "enum": [
+        "none",
+        "waiting",
+        "failed",
+        "review"
+      ]
+    },
+    "at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "trigger": {
+      "description": "What made it: the end of a turn, the work done, a block, a new folder, the app asking, or the app opening after changes nobody watched.",
+      "enum": [
+        "turn",
+        "done",
+        "blocked",
+        "cwd",
+        "asked",
+        "catchup"
+      ]
+    },
+    "state": {
+      "description": "The agent's state the summary read.",
+      "$ref": "agent.schema.json#/$defs/state"
+    },
+    "prompt": {
+      "description": "The version of the summarizer's prompt.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false
+}
