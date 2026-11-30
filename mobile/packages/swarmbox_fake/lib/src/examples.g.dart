@@ -3,6 +3,36 @@
 
 /// The valid examples of the contract, by their path under contracts/m-v1/examples.
 const Map<String, String> contractExamples = {
+  'auth-challenge-request/a-device.json': r'''{
+  "device_id": "d_7c1f09a2"
+}''',
+  'auth-challenge/a-nonce.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "nonce": "Zq3Tn0m3rY4b8sJxW2pQ1A",
+  "expires_in": 60
+}''',
+  'auth-token-request/the-signed-nonce.json': r'''{
+  "device_id": "d_7c1f09a2",
+  "nonce": "Zq3Tn0m3rY4b8sJxW2pQ1A",
+  "signature": "5FauPeV-TK3LAKclEYHcLa3zVYBVXqe4xub34dE3qOvlefHwzZmZl81XPT98bVGiRN4iY01nC-bLM9td9fiFVQ"
+}''',
+  'auth-token/a-token.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "access_token": "q8VbL0tS3nWm6rYx9Ze2Hc4Ju7Kp1Aa5Dg8Ff0Ih3Lk",
+  "expires_in": 900,
+  "scopes": [
+    "read",
+    "goal",
+    "approve",
+    "approve.high",
+    "terminal.read",
+    "terminal.write",
+    "agents.manage",
+    "files.read"
+  ]
+}''',
   'error/approval-expired.json': r'''{
   "error": {
     "code": "approval_expired",
@@ -395,6 +425,39 @@ const Map<String, String> contractExamples = {
   "capabilities": ["terminal", "worktrees"],
   "min_app_version": "0.1.0",
   "deprecations": []
+}''',
+  'pair-offer/lan-and-remote.json': r'''{
+  "v": 1,
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "urls": [
+    "http://192.168.1.20:7681/m/v1",
+    "https://devbox.example.com/m/v1"
+  ],
+  "code": "k2Jf8QxM1pZ7vT0aYb3RcA",
+  "expires_at": "2026-11-30T14:07:11Z"
+}''',
+  'pair-request/an-iphone.json': r'''{
+  "code": "k2Jf8QxM1pZ7vT0aYb3RcA",
+  "device_public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErposCAjd-ZYCC2aKT4k-NYtPM6oNWqtYYUIw7BQilbLDpd-llANtF5iS4xOw10A8XBxjEkeJw6EzVS_G75fNTg",
+  "device_name": "Fer's iPhone",
+  "platform": "ios"
+}''',
+  'pair-response/paired.json': r'''{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "device_id": "d_7c1f09a2",
+  "box_id": "bx_7f3a9c",
+  "scopes": [
+    "read",
+    "goal",
+    "approve",
+    "approve.high",
+    "terminal.read",
+    "terminal.write",
+    "agents.manage",
+    "files.read"
+  ]
 }''',
   'snapshot/a-new-box-without-sysop.json': r'''{
   "server_time": "2026-11-30T09:00:00Z",

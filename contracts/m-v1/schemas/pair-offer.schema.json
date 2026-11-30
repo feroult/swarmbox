@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/pair-offer.schema.json",
+  "title": "The pairing QR",
+  "description": "What `swarmbox mobile pair` shows as a QR (06 §6.2): enough for the app to reach the box and pair once. It travels on a screen next to you.",
+  "type": "object",
+  "required": [
+    "v",
+    "box_id",
+    "name",
+    "urls",
+    "code",
+    "expires_at"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "box_id": {
+      "$ref": "common.schema.json#/$defs/box_id"
+    },
+    "name": {
+      "description": "What the screens call the box.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "urls": {
+      "description": "Where the app may reach /m/v1 (the box's LAN address, its remote host), in order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^https?://[^\\s/]+(/[^\\s]*)?/m/v1$"
+      }
+    },
+    "code": {
+      "$ref": "common.schema.json#/$defs/code"
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false
+}

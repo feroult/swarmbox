@@ -1,0 +1,7 @@
+{
+  "description": "A signature both sides must verify (contracts/README.md, signing): ECDSA P-256 / SHA-256 over the UTF-8 message, IEEE P1363 r \u2016 s, base64url; and one they must refuse (the message changed).",
+  "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErposCAjd-ZYCC2aKT4k-NYtPM6oNWqtYYUIw7BQilbLDpd-llANtF5iS4xOw10A8XBxjEkeJw6EzVS_G75fNTg",
+  "message": "Zq3Tn0m3rY4b8sJxW2pQ1A.d_7c1f09a2.bx_7f3a9c",
+  "signature": "5FauPeV-TK3LAKclEYHcLa3zVYBVXqe4xub34dE3qOvlefHwzZmZl81XPT98bVGiRN4iY01nC-bLM9td9fiFVQ",
+  "refused_message": "Zq3Tn0m3rY4b8sJxW2pQ1A.d_7c1f09a2.bx_7f3a9cx"
+}
