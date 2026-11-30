@@ -128,16 +128,19 @@ with the device key (`X-SB-Signature` over the method, path, body hash and a non
 journal, local notifications (`flutter_local_notifications`, channels info, warn, urgent), the offline home (the last state
 and its age). **Exit:** the owner uses it for approvals for a week; the [06](implementation/06-quality.md) budgets hold.
 
-**App side done (2026-11-30), first version:** the signed commands (m-v1 1.3) in the client and every link, the
-decision block wired (Allow with step-up for a high risk, Cancel), the sysop's questions answered by option or in words,
-the dock's goal, Stop, controls disabled with why while the link is not live (09-skeleton, decisions 32–34). Left in this
-wave: "while you were away", local notifications, the offline home's age, a week of use on the owner's box (the box's
-routes are another step).
+**Done (2026-11-30), first version, box and app:** the signed commands (m-v1 1.3: `X-SB-Signature`, goals, stop,
+approvals, answers, send to a tab, a recording, a summary asked for) in the gateway (`mobile-commands.mjs`), the client and
+every link; the decision block wired (Allow with step-up for a high risk: `local_auth` on a phone, a confirmation of the
+exact action on the web; Cancel), the sysop's questions answered by option or in words, the dock's goal, Stop, controls
+disabled with why while the link is not live (09-skeleton, decisions 32–37). Checked end to end in a test box of this
+checkout (`scripts/dev-box.sh`) with a real sysop, Claude Code and Whisper, driving the web app in Chromium. Left in this
+wave: "while you were away", local notifications, the offline home's age, step-up with a hardware key (3.8), a week of use
+on the owner's box (after its image is updated).
 
-**Next: the sysop-first reading** (decided 2026-11-30, before wave 4's commands): each tab gets the sysop's reading (what
-it did, whether it needs you) on the tiles, the rows, the conversation and the Lens, and the Lens gets the redacted screen
-below it, for debugging. The design and its steps: [box/docs/sysop-first-design.md](../../box/docs/sysop-first-design.md)
-(B11, rewritten). The Web Studio does not change.
+**Done (2026-11-30): sysop-first** ([box/docs/sysop-first-design.md](../../box/docs/sysop-first-design.md), B11
+rewritten): each tab's summary (what it did, whether it needs you), made by the sysop only while the app is open, on the
+tiles, the rows, the conversation and the Lens; the Lens's redacted screen and the keys to answer an agent's own dialog.
+The Web Studio does not change.
 
 ### Wave 5 · Control through the sysop (P1)
 

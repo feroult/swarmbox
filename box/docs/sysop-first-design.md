@@ -1,6 +1,7 @@
 # Sysop-First: the App Talks to the Sysop, and the Sysop Sums Up Each Tab (Design)
 
-Status: **decided (2026-11-30)**, being implemented as the app's first full version. For the native app's sysop-first experience
+Status: **implemented (2026-11-30)**, the app's first full version: checked end to end in a test box of this checkout
+(`mobile/scripts/dev-box.sh`) with a real sysop, Claude Code and Whisper, the web app driven in Chromium. For the native app's sysop-first experience
 ([../../mobile/docs/ux/README.md](../../mobile/docs/ux/README.md)); it replaces B11 "explain" of
 [../../mobile/docs/architecture/10-box-changes.md](../../mobile/docs/architecture/10-box-changes.md). The Web Studio does not change.
 
