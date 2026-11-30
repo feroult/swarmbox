@@ -143,15 +143,17 @@ def _paired(found):
 def devices(as_json):
     found = _paired(_read("devices.json", {}).get("devices", []))
     if as_json:
-        print(json.dumps([{k: d.get(k) for k in ("device_id", "name", "platform", "paired_at", "last_seen", "scopes")} for d in found]))
+        print(json.dumps([{k: d.get(k) for k in ("device_id", "name", "platform", "paired_at", "paired_by", "email", "last_seen", "scopes")} for d in found]))
         return 0
     if not found:
         print("No phone is paired: swarmbox mobile pair")
         return 0
     for d in found:
         seen = d.get("last_seen") or "never"
+        # A device paired through the e-mail login (Access, plan D-n) says whose it is
+        who = f" by {_shown(d.get('email'))}" if d.get("paired_by") == "access" and d.get("email") else ""
         print(f"{_shown(d.get('device_id'))}  {_shown(d.get('name'))}  {_shown(d.get('platform'))}  "
-              f"paired {_shown(d.get('paired_at'))}  seen {_shown(seen)}")
+              f"paired {_shown(d.get('paired_at'))}{who}  seen {_shown(seen)}")
     return 0
 
 

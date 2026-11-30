@@ -124,7 +124,7 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
     },
 
     /** Registers a paired phone and answers its record. */
-    addDevice({ name, platform, publicKey, scopes }) {
+    addDevice({ name, platform, publicKey, scopes, pairedBy = 'code', email = null }) {
       const record = {
         device_id: `d_${randomBytes(8).toString('hex')}`,
         name,
@@ -132,6 +132,8 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
         public_key: publicKey,
         scopes,
         paired_at: iso(now()),
+        paired_by: pairedBy, // 'code', or 'access' (the e-mail login, plan D-n)
+        email, // who Access let through, for a device paired that way
         last_seen: null,
       };
       locked(() => {

@@ -1,6 +1,8 @@
 // The mobile API /m/v1 (mobile/docs/architecture/04-contracts.md; the contract in contracts/m-v1): the façade the app talks
-// to, beside the Studio's /api/* and never through it. It is inert until a phone is paired or a pairing code is open
-// (swarmbox mobile pair), and off with mobile.enabled=0: then /m/v1 is not there, as on a box without it. Every route but
+// to, beside the Studio's /api/* and never through it. It is inert until a phone is paired, a pairing code is open
+// (swarmbox mobile pair) or the host told the box about its Access application for /m/* (mobile-access.mjs: a phone then
+// pairs through the e-mail login, without a code), and off with mobile.enabled=0: then /m/v1 is not there, as on a box
+// without it. Every route but
 // meta, pair and the two of /auth needs a device's access token; a browser is refused (an Origin or any Sec-Fetch-* header:
 // native apps send neither, so this keeps the Studio's pages, any other site and a DNS-rebound page out); answers carry the
 // contract's envelope and error body. The router hands every raw path under /m/ here and nowhere else (http-routes.mjs).
@@ -8,12 +10,13 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 
 import { SECURITY_HEADERS } from './http-utils.mjs';
+import { accessConfigFile, createAccessVerifier } from './mobile-access.mjs';
 import { AuthError, createMobileAuth } from './mobile-auth.mjs';
 import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
 import { createJournal } from './mobile-journal.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 
-export const API_VERSION = '1.1';
+export const API_VERSION = '1.2';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
@@ -24,6 +27,7 @@ const PREFIX = '/m/v1/';
 export function createMobileSide({
   env = process.env,
   store,
+  access,
   now = () => Date.now(),
   version,
   log = console.log,
@@ -40,6 +44,10 @@ export function createMobileSide({
     version: version || readVersion(),
     store: box,
     auth: createMobileAuth({ store: box, now, log }),
+    // Who Access let through (Cf-Access-Jwt-Assertion), for a pairing without a code (plan D-n)
+    access: access || createAccessVerifier({ file: accessConfigFile(env), now, log }),
+    /** Whether /m/v1 is there: a phone paired, a code open, or Access's application set up for a phone to pair through. */
+    open: () => box.active() || side.access.configured(),
     log,
     // The journal's epoch: one per gateway process (the journal lives in memory), so a restart tells the app to reload.
     epoch: `g${randomBytes(4).toString('hex')}`,
@@ -64,7 +72,7 @@ export function createMobileSide({
 
     /** The hub broadcast a change: journal it soon (one update for a burst), only while the mobile side is in use. */
     changed() {
-      if (!journal || pending || !side.enabled || !box.active()) return;
+      if (!journal || pending || !side.enabled || !side.open()) return;
       pending = setTimeout(() => {
         pending = null;
         journal.update();
@@ -145,7 +153,7 @@ function readObject(req, limit) {
 
 export async function handleMobileRoutes(req, res, url, pathname, ctx) {
   const m = ctx.mobile;
-  if (!m || !m.enabled || !pathname.startsWith(PREFIX) || !m.store.active()) return false;
+  if (!m || !m.enabled || !pathname.startsWith(PREFIX) || !m.open()) return false;
   // Only plain paths: an escaped dot, slash or backslash never reaches a route (no /m/v1/%2e%2e/api/...).
   if (/%2e|%2f|%5c|\\/i.test(req.url)) return false;
   const seq = m.head();
@@ -179,11 +187,17 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
       }
       case 'POST /pair': {
         const body = await readObject(req, 8 * 1024);
-        if (typeof body.code !== 'string' || !B64U22.test(body.code) || typeof body.device_name !== 'string' ||
-          !body.device_name.trim() || !SHOWN_NAME.test(body.device_name) || !PLATFORMS.has(body.platform)) {
-          return fail(400, 'bad_body', 'pair takes code, device_public_key, device_name and platform');
+        if ((body.code !== undefined && (typeof body.code !== 'string' || !B64U22.test(body.code))) ||
+          typeof body.device_name !== 'string' || !body.device_name.trim() || !SHOWN_NAME.test(body.device_name) ||
+          !PLATFORMS.has(body.platform)) {
+          return fail(400, 'bad_body', 'pair takes device_public_key, device_name, platform and a code (or none through Access)');
         }
-        const device = await m.auth.pair(body);
+        // Without a code: only through the box's Access login, checked here (mobile-access.mjs); otherwise ask for one.
+        const person = body.code === undefined ? await m.access.person(req) : null;
+        if (body.code === undefined && !person) {
+          return fail(403, 'code_needed', 'this box pairs with a one-time code here: swarmbox mobile pair');
+        }
+        const device = await m.auth.pair(body, person);
         return send(200, { ...envelope(), device_id: device.device_id, box_id: m.store.boxId(), scopes: device.scopes });
       }
       case 'POST /auth/challenge': {
