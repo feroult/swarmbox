@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swarmbox_client/swarmbox_client.dart';
 
+import '../../../core/connection/access.dart';
 import '../../../core/connection/box_link.dart';
+import '../../../core/connection/known_boxes.dart';
 import '../../../core/connection/link_status.dart';
 import '../../../core/connection/paired_link.dart';
 import '../domain/connection_info.dart';
@@ -32,6 +35,7 @@ final connectionInfoProvider = Provider<ConnectionInfo?>((ref) {
     lastLive: status.lastLive,
     problem: status.problem,
     retryIn: status.retryIn,
+    canSignIn: paired != null && paired.canSignIn,
   );
 });
 
@@ -59,5 +63,34 @@ class ConnectionActions {
     } else {
       link.wake();
     }
+  }
+
+  /// "Sign in": the Cloudflare Access login in the browser (plan D-m), then the link again. A box that went behind
+  /// Access after its pairing gets its client first (discovery, registration), kept with the box. Throws
+  /// [AccessSignInNeeded] when the browser came back without a sign-in.
+  Future<void> signIn() async {
+    final link = _ref.read(boxLinkProvider);
+    if (link is! PairedLink || !link.canSignIn) return;
+    final known = _ref.read(knownBoxesProvider.notifier);
+    final boxId = link.meta.boxId;
+    final browser = _ref.read(browserLoginProvider);
+    final gate = link.gate;
+    if (gate != null) {
+      await gate.signIn(browser);
+      await link.retry();
+      return;
+    }
+    final client = await AccessClient.discover(
+      link.accessRequired!,
+      redirectUri: accessRedirect,
+      resource: link.base.toString(),
+    );
+    final fresh = AccessGate(client, onRefreshToken: (token) => known.keepAccessRefresh(boxId, token));
+    try {
+      await fresh.signIn(browser);
+    } finally {
+      fresh.close();
+    }
+    await known.setAccess(boxId, client); // the box changes: its link is made again, with its gate
   }
 }

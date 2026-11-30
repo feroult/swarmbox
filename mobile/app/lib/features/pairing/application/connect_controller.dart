@@ -60,6 +60,7 @@ class ConnectController extends Notifier<ConnectState> {
 
 /// What a pairing's error means to the person.
 PairFailure failureOf(Object error) => switch (error) {
+  AccessSignInNeeded() => PairFailure.signInUnfinished,
   BoxApiException(error: final e) when e.code == 'bad_code' => PairFailure.badCode,
   BoxApiException(error: final e) when e.code == 'rate_limited' => PairFailure.busy,
   BoxApiException(status: 404) => PairFailure.notABox,

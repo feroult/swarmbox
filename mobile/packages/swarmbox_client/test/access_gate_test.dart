@@ -164,6 +164,24 @@ void main() {
     expect(gate.signedIn, isFalse);
   });
 
+  test('a kept refresh token is read once, at the first call, and gives a token', () async {
+    final first = await signedIn();
+    final kept = server.refreshTokens.single;
+    var reads = 0;
+    final later = AccessGate(
+      first.client,
+      loadRefreshToken: () async {
+        reads += 1;
+        return kept;
+      },
+    );
+    addTearDown(later.close);
+    expect(later.signedIn, isTrue);
+    expect((await later.headers()).keys, [accessTokenHeader]);
+    await later.headers();
+    expect(reads, 1);
+  });
+
   test('sign-out revokes the refresh token at Access', () async {
     final gate = await signedIn();
     expect(server.refreshTokens, hasLength(1));

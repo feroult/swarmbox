@@ -57,6 +57,7 @@ class _State extends ConsumerWidget {
         info.boxName,
         (info.retryIn ?? Duration.zero).inSeconds,
       ),
+      (_, ConnectionHealth.needsLogin) when info.canSignIn => l10n.connectionSignInLine(info.boxName),
       (_, ConnectionHealth.needsLogin) => l10n.connectionNeedsLoginLine(info.boxName),
       (_, ConnectionHealth.incompatible) => l10n.connectionIncompatibleLine(info.boxName),
     };
@@ -82,11 +83,18 @@ class _State extends ConsumerWidget {
         ),
         if (canAct) ...[
           const SizedBox(height: 16),
-          FilledButton(
-            key: const Key('connection-try'),
-            onPressed: () => ref.read(connectionActionsProvider).tryAgain(),
-            child: Text(info.halted ? l10n.connectionTryAgain : l10n.connectionTryNow),
-          ),
+          if (info.health == ConnectionHealth.needsLogin && info.canSignIn)
+            FilledButton(
+              key: const Key('connection-sign-in'),
+              onPressed: () => ref.read(connectionActionsProvider).signIn().catchError((Object _) {}),
+              child: Text(l10n.connectionSignIn),
+            )
+          else
+            FilledButton(
+              key: const Key('connection-try'),
+              onPressed: () => ref.read(connectionActionsProvider).tryAgain(),
+              child: Text(info.halted ? l10n.connectionTryAgain : l10n.connectionTryNow),
+            ),
         ],
       ],
     );

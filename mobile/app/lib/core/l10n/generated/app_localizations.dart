@@ -834,6 +834,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connection'**
   String get settingsConnection;
+
+  /// The button that opens the Cloudflare sign-in of the box in the browser (the e-mail code, as for the Studio).
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get connectionSignIn;
+
+  /// Under the state, when the app can sign in to Cloudflare Access by itself. {box} is the box's name.
+  ///
+  /// In en, this message translates to:
+  /// **'{box} is behind your Cloudflare sign-in. Sign in with the e-mail code, as for the Studio.'**
+  String connectionSignInLine(String box);
+
+  /// Pairing failed: the Cloudflare Access sign-in in the browser was cancelled or refused.
+  ///
+  /// In en, this message translates to:
+  /// **'The Cloudflare sign-in did not finish. Try again, and enter the code from the e-mail.'**
+  String get pairSignInUnfinished;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

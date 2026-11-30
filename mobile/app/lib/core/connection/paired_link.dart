@@ -23,11 +23,12 @@ class PairedLink implements BoxLink {
     Pairing pairing, {
     BoxSession? session,
     EventSocketFactory? socket,
+    this.gate,
     this.onRevoked,
     this.appVersion = app.appVersion,
     this.firstRetry = const Duration(seconds: 2),
     DateTime Function()? clock,
-  }) : _session = session ?? BoxSession(pairing),
+  }) : _session = session ?? BoxSession(pairing, gate: gate?.headers),
        _pairing = pairing,
        _newSocket = socket ?? ((base, headers) => EventSocket(base, headers: headers)),
        _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -40,6 +41,19 @@ class PairedLink implements BoxLink {
   final EventSocketFactory _newSocket;
   final DateTime Function() _clock;
   final void Function()? onRevoked;
+
+  /// The Cloudflare Access in front of the box (plan D-m), when the app is its client: its token rides on every call and
+  /// the socket.
+  final AccessGate? gate;
+
+  AccessRequired? _accessRequired;
+
+  /// Access answered that it wants a sign-in (the box is behind it, and the app has no client of it yet).
+  AccessRequired? get accessRequired => _accessRequired;
+
+  /// Whether "sign-in needed" can be solved in the browser by the app (Managed OAuth), rather than by the person
+  /// elsewhere.
+  bool get canSignIn => gate != null || _accessRequired != null;
 
   /// This app's version, against the box's `min_app_version`.
   final String appVersion;
@@ -136,7 +150,10 @@ class PairedLink implements BoxLink {
     if (!stopped()) _again = Timer(firstRetry, () => unawaited(_firstRead(run)));
   }
 
-  Map<String, String> _headers() => {if (_session.token != null) 'Authorization': 'Bearer ${_session.token}'};
+  Future<Map<String, String>> _headers() async => {
+    ...?await gate?.headers(),
+    if (_session.token != null) 'Authorization': 'Bearer ${_session.token}',
+  };
 
   void _onSignal(int run, SocketSignal signal) {
     if (_closed || run != _run) return;
@@ -185,6 +202,18 @@ class PairedLink implements BoxLink {
         _halt(LinkHealth.needsLogin, '${e.status} ${e.error.code}: ${e.error.message}');
       } else {
         _note('${e.status} ${e.error.code}: ${e.error.message}');
+      }
+      return false;
+    } on AccessSignInNeeded catch (e) {
+      _halt(LinkHealth.needsLogin, 'Cloudflare Access: sign in again (${e.reason})');
+      return false;
+    } on AccessRequired catch (e) {
+      _accessRequired = e;
+      if (gate == null) {
+        _halt(LinkHealth.needsLogin, 'the box is behind Cloudflare Access: sign in');
+      } else {
+        gate!.dropAccessToken(); // refused before its end: the next read refreshes it
+        _note('Cloudflare Access refused the token');
       }
       return false;
     } on BoxProtocolError catch (e) {
@@ -282,6 +311,7 @@ class PairedLink implements BoxLink {
     await _signals?.cancel();
     await _socket?.close();
     _session.close();
+    gate?.close();
     await _changes.close();
     await _statuses.close();
   }

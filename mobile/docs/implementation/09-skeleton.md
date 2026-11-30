@@ -142,6 +142,15 @@ Each point below is missing from the design docs, or differs from them, and was 
     the box's name, and a tap on that line opens the connection's diagnostics (also Settings → Connection): the state,
     what to do, the box, address, device, versions, journal head, last live and the client's last problem, selectable
     for a bug report.
+30. **The Cloudflare sign-in (plan D-m)** is the client's `AccessGate`: from Access's 401 to its metadata and a dynamic
+    registration (a public client, redirect `dev.swarmbox.app:/oauth/callback`), the login in the system browser
+    (`flutter_web_auth_2`: ASWebAuthenticationSession, Custom Tabs; Android's callback activity is in the manifest),
+    PKCE S256 and a state, the access token in memory in `cf-access-token`, refreshed a minute before its end. The
+    `KnownBox` keeps the client; the refresh token, which rotates at each refresh, is kept apart in secure storage
+    (`swarmbox.access.<box>.v1`) so the link, which follows who the box is, is not made again every 15 minutes. Pairing
+    signs in first when the box answers Access's 401; a refresh Access refuses, or a box that went behind Access later,
+    is "sign-in needed" with **Sign in**, which opens the browser and links again. The box API never follows a redirect:
+    a redirect is a login page in front of the box (an Access application without Managed OAuth), a stop, not a retry.
 
 ## Try it
 

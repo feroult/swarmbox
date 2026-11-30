@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import 'known_boxes.dart';
@@ -72,11 +73,22 @@ abstract interface class BoxLink {
 /// The box the app is linked to: the current paired box, or null before one is paired (the demo and the Studio bridge
 /// override it at start: main.dart).
 final boxLinkProvider = Provider<BoxLink?>((ref) {
-  final box = ref.watch(knownBoxesProvider.select((k) => k.value?.current));
-  if (box == null) return null;
+  // The link follows who the box is, not what rotates (its Access refresh token is kept apart: known_boxes.dart).
+  final current = ref.watch(knownBoxesProvider.select((k) => k.value?.current));
+  if (current == null) return null;
+  final box = current;
+  final known = ref.read(knownBoxesProvider.notifier);
+  final access = box.access;
   final link = PairedLink(
     box.pairing,
-    onRevoked: () => unawaited(ref.read(knownBoxesProvider.notifier).markRevoked(box.boxId)),
+    gate: access == null
+        ? null
+        : AccessGate(
+            access,
+            loadRefreshToken: () => known.accessRefresh(box.boxId),
+            onRefreshToken: (token) => unawaited(known.keepAccessRefresh(box.boxId, token)),
+          ),
+    onRevoked: () => unawaited(known.markRevoked(box.boxId)),
   );
   ref.onDispose(link.close);
   return link;

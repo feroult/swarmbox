@@ -229,6 +229,7 @@ String _failureText(BuildContext context, PairFailure failure) {
     PairFailure.unreachable => l10n.pairUnreachable,
     PairFailure.notABox => l10n.pairNotABox,
     PairFailure.busy => l10n.pairBusy,
+    PairFailure.signInUnfinished => l10n.pairSignInUnfinished,
     PairFailure.refused => l10n.pairRefused,
   };
 }
