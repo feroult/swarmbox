@@ -1,6 +1,9 @@
 import '../../agents/domain/agent_card.dart';
 import 'turn.dart';
 
+/// Where the state on screen comes from, when it is not a paired box: the demo, or a read-only view of the Studio.
+enum SourceMark { none, demo, readOnly }
+
 /// Screen 04, as plain values: the box, its agents on the rail, the conversation, what you point at.
 final class SysopHome {
   const SysopHome({
@@ -8,7 +11,7 @@ final class SysopHome {
     required this.agents,
     required this.turns,
     required this.hasSysop,
-    this.isDemo = false,
+    this.mark = SourceMark.none,
     this.pointed,
   });
 
@@ -21,8 +24,8 @@ final class SysopHome {
   final List<Turn> turns;
   final bool hasSysop;
 
-  /// The demo box, not a real one: the head says so.
-  final bool isDemo;
+  /// Where the box's state comes from, when the head must say it.
+  final SourceMark mark;
 
   /// The agent you point at: the target of what you say next.
   final AgentCard? pointed;

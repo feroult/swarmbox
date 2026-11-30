@@ -47,6 +47,7 @@ class HeldActionBlock extends ConsumerWidget {
         CommandFailureKind.expired => l10n.failureExpired,
         CommandFailureKind.gone => l10n.failureGone,
         CommandFailureKind.refused => l10n.failureRefused,
+        CommandFailureKind.readOnly => l10n.failureReadOnly,
       });
     }
   }

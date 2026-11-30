@@ -13,16 +13,28 @@ final class LinkRefusal implements Exception {
   String toString() => 'LinkRefusal($code: $message)';
 }
 
+/// Where a link's box comes from, as the head of screen 04 marks it.
+enum LinkKind {
+  /// A paired box, through `/m/v1`: no mark.
+  box,
+
+  /// The demo box, in memory: DEMO.
+  demo,
+
+  /// The Web Studio's own state, read-only, before `/m/v1` (plan D-l): READ-ONLY.
+  studio,
+}
+
 /// The app's way to one box: its state, live, and the commands a person sends. Wave 3 brings the real link (the
 /// `/m/v1` client); until then, and in the demo mode for good, a [BoxLink] is the in-memory fake box.
 abstract interface class BoxLink {
-  /// Whether this is the demo box, not a real one: the screens say so.
-  bool get isDemo;
+  /// What the screens say about where the box's state comes from.
+  LinkKind get kind;
 
   BoxMeta get meta;
 
-  /// The state now.
-  Snapshot get snapshot;
+  /// The state now; null until the first one arrives.
+  Snapshot? get snapshot;
 
   /// Every new state, as events arrive.
   Stream<Snapshot> get changes;
@@ -49,6 +61,7 @@ final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) async* {
     yield null;
     return;
   }
-  yield link.snapshot;
+  final first = link.snapshot;
+  if (first != null) yield first;
   yield* link.changes;
 });

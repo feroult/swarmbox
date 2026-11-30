@@ -80,7 +80,8 @@ Each point below is missing from the design docs, or differs from them, and was 
     ignored, and the `flutter` stack recipe now ignores it too.
 
 14. **A phone frame for the web preview:** `app/web/phone.html` (the design's device, five sizes) runs the app in an iframe of
-    the screen's size, so the layout is the phone's. Safe areas are not simulated: Flutter on the web reports none. It ships in
+    the screen's size, so the layout is the phone's. The frame keeps the status bar (54 pt) and the home indicator (34 pt) for itself, so the app gets the safe area
+    between them, as on a device. It ships in
     the web build too, as one inert page.
 
 15. **Strings:** gen-l10n with English only (`app_en.arb`); Brazilian Portuguese is one more ARB file

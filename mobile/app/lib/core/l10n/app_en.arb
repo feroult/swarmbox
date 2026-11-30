@@ -259,5 +259,13 @@
   "feedNoSysop": "This box has no sysop: install it in the box with swarmbox-addon install sysop.",
   "@feedNoSysop": {
     "description": "Screen 04 on a box without the sysop addon."
+  },
+  "readOnlyBadge": "READ-ONLY",
+  "@readOnlyBadge": {
+    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono."
+  },
+  "failureReadOnly": "This view only reads the box: decide in the Studio",
+  "@failureReadOnly": {
+    "description": "Said when Allow or Cancel is used on the read-only view of a real box."
   }
 }
