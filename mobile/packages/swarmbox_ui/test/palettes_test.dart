@@ -1,0 +1,93 @@
+import 'dart:io';
+import 'package:material_ui/material_ui.dart' show Brightness, Color;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart';
+
+// The sources the palettes copy (paths from this package's folder).
+const _studioThemes = '../../../box/container/web/herdr/public/app/themes.js';
+const _studioCss = '../../../box/container/web/herdr/public/app.css';
+const _designCss = '../../docs/design/design.css';
+
+/// Reads `--name: value` pairs (CSS) or `'--name': 'value'` (themes.js) from
+/// the text between [start] and the next closing brace.
+Map<String, Color> _vars(String path, String start) {
+  final text = File(path).readAsStringSync();
+  final from = text.indexOf(start);
+  expect(from, isNot(-1), reason: '$start not found in $path');
+  final block = text.substring(from, text.indexOf('}', from));
+  final out = <String, Color>{};
+  final re = RegExp(r"""['"]?(--[a-z0-9-]+)['"]?\s*:\s*['"]?(#[0-9a-fA-F]{6}|rgba\([^)]*\))""");
+  for (final m in re.allMatches(block)) {
+    out[m.group(1)!] = _parse(m.group(2)!);
+  }
+  return out;
+}
+
+Color _parse(String v) {
+  if (v.startsWith('#')) return Color(0xFF000000 | int.parse(v.substring(1), radix: 16));
+  final n = v.substring(5, v.length - 1).split(',').map((s) => double.parse(s.trim())).toList();
+  return Color.fromARGB((n[3] * 255).round(), n[0].toInt(), n[1].toInt(), n[2].toInt());
+}
+
+Map<String, Color> _ours(SbPalette p) => {
+      '--bg': p.bg,
+      '--surface': p.surface,
+      '--sheet': p.sheet,
+      '--band': p.band,
+      '--surface-2': p.surface2,
+      '--surface-hover': p.surfaceHover,
+      '--border': p.border,
+      '--border-strong': p.borderStrong,
+      '--text': p.text,
+      '--text-muted': p.textMuted,
+      '--text-dim': p.textDim,
+      '--accent': p.accent,
+      '--accent-bright': p.accentBright,
+      '--accent-deep': p.accentDeep,
+      '--accent-bg': p.accentBg,
+      '--btn-grad-1': p.btn,
+      '--btn-text': p.btnText,
+      '--green': p.green,
+      '--amber': p.amber,
+      '--red': p.red,
+      '--peach': p.peach,
+      '--cyan': p.cyan,
+    };
+
+void _expectSame(SbPalette p, Map<String, Color> source, List<String> names) {
+  final ours = _ours(p);
+  for (final name in names) {
+    expect(source, contains(name), reason: '$name missing from the source');
+    expect(ours[name]!.toARGB32(), source[name]!.toARGB32(), reason: name);
+  }
+}
+
+void main() {
+  test('Mocha matches the Web Studio default theme (themes.js)', () {
+    final studio = _vars(_studioThemes, 'catppuccin:');
+    _expectSame(mochaPalette, studio, [
+      '--bg', '--surface', '--sheet', '--band', '--surface-2', '--surface-hover', '--border', //
+      '--border-strong', '--text', '--text-muted', '--text-dim', '--accent', '--accent-bright',
+      '--accent-deep', '--accent-bg', '--btn-grad-1', '--btn-text',
+    ]);
+  });
+
+  test('Mocha signal colours match the Web Studio (app.css :root)', () {
+    _expectSame(mochaPalette, _vars(_studioCss, ':root {'), ['--green', '--amber', '--red', '--peach']);
+  });
+
+  test('Latte matches the design (design.css .t-light)', () {
+    final design = _vars(_designCss, '.t-light {');
+    _expectSame(lattePalette, design, _ours(lattePalette).keys.toList());
+  });
+
+  test('the themes carry SbColors with the brightness of their flavour', () {
+    final dark = SbTheme.dark();
+    final light = SbTheme.light();
+    expect(dark.brightness, Brightness.dark);
+    expect(light.brightness, Brightness.light);
+    expect(dark.extension<SbColors>()!.background, mochaPalette.bg);
+    expect(light.extension<SbColors>()!.accent, lattePalette.accent);
+  });
+}

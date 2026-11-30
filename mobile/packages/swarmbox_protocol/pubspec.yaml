@@ -1,0 +1,11 @@
+name: swarmbox_protocol
+description: "The contract between the SwarmBox app and the box's Mobile API (/m/v1): models, pure Dart."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

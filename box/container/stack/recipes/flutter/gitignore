@@ -1,2 +1,4 @@
 # the Android SDK path of this machine, written by devenv's android:flutter:sync-properties task
 local.properties
+# the Android user home (debug keystore, caches): devenv sets ANDROID_USER_HOME to the project's .android
+.android/
