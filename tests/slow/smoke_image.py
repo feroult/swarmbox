@@ -209,11 +209,11 @@ def step_addon_validate(ctx):
 
 
 def step_box_commands(ctx):
-    """The bus and the tabs are commands of the box itself, not addons: both are executable files in the image and answer --help."""
+    """The bus, the tabs and the stacks are commands of the box itself, not addons: executable files in the image that answer --help."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "for c in swarmbox-bus swarmbox-tabs; do test -x /usr/local/bin/$c && echo \"EXEC:$c\"; /usr/local/bin/$c --help >/dev/null 2>&1 && echo \"HELP:$c\"; done; true")
+               "for c in swarmbox-bus swarmbox-tabs swarmbox-stack; do test -x /usr/local/bin/$c && echo \"EXEC:$c\"; /usr/local/bin/$c --help >/dev/null 2>&1 && echo \"HELP:$c\"; done; true")
     lines = r.stdout.split()
-    for c in ("swarmbox-bus", "swarmbox-tabs"):
+    for c in ("swarmbox-bus", "swarmbox-tabs", "swarmbox-stack"):
         assert "EXEC:" + c in lines, "/usr/local/bin/%s is missing or not executable in the image: %s %s" % (c, r.stdout, r.stderr)
         assert "HELP:" + c in lines, "%s --help does not work in the image: %s %s" % (c, r.stdout, r.stderr)
 
@@ -512,7 +512,7 @@ STEPS = [
     Step("tmpfs-restart", "stop is prompt (exit 143), start empties box:/tmp/swarmbox, workspace survives", False, step_tmpfs_restart),
     Step("page-built", "the Web Studio is in the image (no tmux, no ttyd) and the box serves it", False, step_page_built),
     Step("addon-validate", "swarmbox-addon validate passes on the shipped manifests (the real validate)", False, step_addon_validate),
-    Step("box-commands", "swarmbox-bus and swarmbox-tabs are executable in the image and answer --help", False, step_box_commands),
+    Step("box-commands", "swarmbox-bus, swarmbox-tabs and swarmbox-stack are executable in the image and answer --help", False, step_box_commands),
     Step("addon-shim", "the shims of all ten addons are links to swarmbox-shim found on PATH; nothing is installed", False, step_addon_shim),
     Step("addon-index-ports", "the index lists the commands of all ten addons and addon-ports is exactly clasp 43323", False, step_addon_index_ports),
     Step("mcp-generated", "swarmbox-mcp generates mcp-servers.json with chrome-devtools and no npx", False, step_mcp_generated),

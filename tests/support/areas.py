@@ -126,6 +126,11 @@ AREAS = {
         "test_release_version.py",
         "test_workflows.py",
     ),
+    "stack": (
+        "test_stack.py",
+        "test_stack_hook.py",
+        "test_bashrc_fragment.py",
+    ),
     "runner": (
         "test_runner.py",
         "test_layout.py",
@@ -164,6 +169,8 @@ PATH_RULES = (
     ("container/scripts/swarmbox-state.py", "areas", ("tabs",)),
     ("container/scripts/swarmbox-bus.py", "areas", ("bus",)),
     ("container/scripts/swarmbox-worktree.py", "areas", ("worktree",)),
+    ("container/scripts/swarmbox-stack.py", "areas", ("stack",)),
+    ("container/stack/", "areas", ("stack",)),
     ("container/scripts/swarmbox-addon.sh", "areas", ("addons",)),
     ("container/scripts/swarmbox-shim.sh", "areas", ("addons",)),
     ("container/scripts/swarmbox-install.sh", "areas", ("addons",)),

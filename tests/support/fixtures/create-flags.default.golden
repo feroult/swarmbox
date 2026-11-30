@@ -13,6 +13,8 @@
 unmask=/proc/*
 -v
 @NAME@-containers:/home/agent/.local/share/containers
+-v
+@NAME@-nix:/nix
 -p
 127.0.0.1:7681:7681
 -e
