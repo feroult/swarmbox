@@ -10,7 +10,7 @@ and versioning so the Studio can keep changing its own internal JSON.
 |---|---|
 | Base | `https://<host>/m/v1` (through Cloudflare Access or a private network); the app stores the base URL per box |
 | Auth | `Authorization: Bearer <access token>` on every call and on the WebSocket upgrade (or `Sec-WebSocket-Protocol: swarmbox.v1, bearer.<token>` where a header cannot be set); see [06](06-auth-and-security.md) |
-| Transport gate | Cloudflare Access service token headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`) when the box is behind Access |
+| Transport gate | behind Cloudflare Access: `cf-access-token: <Access OAuth token>` on every call and on the WebSocket upgrade (plan D-m; [06 §6.1a](06-auth-and-security.md)), never in `Authorization`, which is the box's |
 | Content | JSON, UTF-8; times RFC 3339 UTC; every response carries `server_time` and `seq` (the journal head when answered) |
 | Mutations | `POST`/`PATCH`/`DELETE` with `Idempotency-Key: <client_id>` (UUIDv7); a replay with the same key returns the first result |
 | Signed requests | risky commands carry `X-SB-Signature` over method, path, body hash, key and time (see [06](06-auth-and-security.md)) |

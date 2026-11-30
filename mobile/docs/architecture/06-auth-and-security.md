@@ -18,8 +18,39 @@ flowchart LR
 | 1 · Transport gate | anyone on the internet reaching the gateway at all | Behind Cloudflare: an Access policy on the path `/m/*` of the existing application, action **Service Auth**, with a service token for mobile; the browser paths keep the e-mail one-time code. On a private network (LAN, a tailnet): the gate is the network itself. |
 | 2 · Box auth | a leaked service token; a lost phone; one device acting as another | Per-device key pair created on the phone (Secure Enclave on iOS, StrongBox/TEE Keystore on Android; P-256 because the Secure Enclave has no Ed25519), registered at pairing; short-lived access tokens obtained by signing a challenge; signatures on risky commands. |
 
+> Amended by the [plan](../plan.md) (D-m, 2026-11-30): **layer 1 behind Cloudflare is the Studio's e-mail login, through
+> Access's Managed OAuth**, not a service token. See §6.1a; where this document says "service token", read that.
+
 Layer 2 is mandatory even on a LAN: the gateway has **no login today** ([web-terminal.md](../../../box/docs/web-terminal.md)), and the
 `/m/v1` prefix must never inherit that.
+
+## 6.1a The transport gate by Managed OAuth (D-m, proven 2026-11-30)
+
+The owner wants the app behind the same login as the Studio. Cloudflare Access does that for clients that are not a
+browser with **Managed OAuth**, per Access application. Proven on the owner's account with a temporary application for
+`web.<domain>/m/*` carrying the Studio's reusable policy (e-mail, one-time PIN):
+
+```
+app ── https://web.<domain>/m/v1/... ──> Access (the /m/* application: an OAuth token) ──> tunnel ──> 7681 ──> routes-mobile
+```
+
+| Asked | Found |
+|---|---|
+| A client without a token | `401` with `WWW-Authenticate: Bearer ... resource_metadata=".../.well-known/cloudflare-access-protected-resource/m/v1/meta"`, not the login page |
+| Discovery | the resource metadata names the team's authorization server; its RFC 8414 metadata: `authorization_code` and `refresh_token`, PKCE `S256`, token auth `none` (a public client), a registration endpoint |
+| Registration | dynamic: a public client with its redirect URI (the application allows localhost, loopback and `dev.swarmbox.app:/oauth/callback`) |
+| The login | the Studio's: the one-time PIN by e-mail, in a browser |
+| Tokens | an opaque access token (`oauth:...`, 15 minutes) and a refresh token, rotated at each use; revocation works |
+| The header | `cf-access-token: <token>` passes Access (so does `Authorization: Bearer`); with `cf-access-token`, an `Authorization: Bearer` of the box's own passes untouched, so the device's token keeps its header |
+| Calls | `GET`, `POST` and the WebSocket upgrade of `/m/*` pass; without a token, `401` |
+| The Studio | unchanged: `/` keeps the browser's e-mail login, and the app's token does **not** open `/api/*` (Access answers it with the login): the token is worth `/m/*` only |
+
+So: no service token, nothing secret in the QR, nothing new in the tunnel (the Studio's route already reaches the web
+port), and the gate re-checks the person against the policy at each refresh. The device key (layer 2) is unchanged: it
+revokes one phone and signs commands. The gateway may also check `Cf-Access-Jwt-Assertion` (Access's assertion of the
+person) as a third lock. Limits: on the web (the dev preview only) a WebSocket cannot carry `cf-access-token`, so the
+preview reaches a box through the dev proxy, not through Access; a refresh token lasts the application's grant session,
+after which the app asks for the e-mail code again.
 
 ## 6.2 Pairing
 
