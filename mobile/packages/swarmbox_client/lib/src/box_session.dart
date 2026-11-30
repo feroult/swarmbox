@@ -1,0 +1,102 @@
+import 'dart:async';
+
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+
+import 'box_api.dart';
+import 'device_key.dart';
+import 'errors.dart';
+
+/// A paired device's way into its box: what it keeps after pairing.
+final class Pairing {
+  const Pairing({
+    required this.base,
+    required this.boxId,
+    required this.deviceId,
+    required this.key,
+    required this.name,
+  });
+
+  /// `https://<host>/m/v1`.
+  final Uri base;
+  final String boxId;
+  final String deviceId;
+  final DeviceKey key;
+
+  /// What the screens call the box.
+  final String name;
+}
+
+/// Pairs a device with a box: a new key, the code once (06 §6.2).
+Future<Pairing> pairDevice(
+  Uri base, {
+  required String code,
+  required String deviceName,
+  required String platform,
+  DeviceKey? key,
+  BoxApi Function(Uri base)? api,
+}) async {
+  final device = key ?? DeviceKey.generate();
+  final client = (api ?? BoxApi.new)(base);
+  try {
+    final meta = await client.meta();
+    final paired = await client.pair(
+      PairRequest(code: code, devicePublicKey: device.publicKeySpki, deviceName: deviceName, platform: platform),
+    );
+    return Pairing(base: base, boxId: paired.boxId, deviceId: paired.deviceId, key: device, name: meta.name);
+  } finally {
+    client.close();
+  }
+}
+
+/// The paired device's calls (06 §6.3): it logs in by signing a challenge, holds the access token in memory, and logs in
+/// again when the box says the token ended. A refused device (`device_revoked`) is the box's answer, for the app to say.
+class BoxSession {
+  BoxSession(this.pairing, {BoxApi? api}) : api = api ?? BoxApi(pairing.base, headers: () => const {}) {
+    _authed = BoxApi(pairing.base, headers: () => {if (_token != null) 'Authorization': 'Bearer $_token'});
+  }
+
+  final Pairing pairing;
+
+  /// The calls without a token (meta, the login).
+  final BoxApi api;
+  late final BoxApi _authed;
+  String? _token;
+  Future<void>? _login;
+
+  /// The access token now, if logged in.
+  String? get token => _token;
+
+  /// Logs in (once at a time): a challenge, signed, for a token.
+  Future<void> login() => _login ??= () async {
+    try {
+      final challenge = await api.challenge(pairing.deviceId);
+      final signature = pairing.key.sign(challenge.message(deviceId: pairing.deviceId, boxId: pairing.boxId));
+      final token = await api.token(
+        AuthTokenRequest(deviceId: pairing.deviceId, nonce: challenge.nonce, signature: signature),
+      );
+      _token = token.accessToken;
+    } finally {
+      _login = null;
+    }
+  }();
+
+  /// `GET /snapshot`, logged in (again when the token ended).
+  Future<Snapshot> snapshot() => _withToken(_authed.snapshot);
+
+  Future<T> _withToken<T>(Future<T> Function() call) async {
+    if (_token == null) await login();
+    try {
+      return await call();
+    } on BoxApiException catch (e) {
+      if (e.status != 401) rethrow;
+      _token = null;
+      await login();
+      return call();
+    }
+  }
+
+  void close() {
+    api.close();
+    _authed.close();
+  }
+}

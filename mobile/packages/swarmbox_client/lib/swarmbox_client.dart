@@ -4,7 +4,9 @@ library;
 
 export 'src/backoff.dart';
 export 'src/box_api.dart';
+export 'src/box_session.dart';
 export 'src/connect.dart' show SocketConnector, bearerProtocols, connectSocket;
+export 'src/device_key.dart';
 export 'src/errors.dart';
 export 'src/event_socket.dart';
 export 'src/studio/studio_feed.dart';
