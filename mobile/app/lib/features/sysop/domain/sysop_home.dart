@@ -1,0 +1,37 @@
+import '../../agents/domain/agent_card.dart';
+import 'turn.dart';
+
+/// Screen 04, as plain values: the box, its agents on the rail, the conversation, what you point at.
+final class SysopHome {
+  const SysopHome({
+    required this.boxName,
+    required this.agents,
+    required this.turns,
+    required this.hasSysop,
+    this.pointed,
+  });
+
+  final String boxName;
+
+  /// The rail: the agents, not the shells, in tab order.
+  final List<AgentCard> agents;
+
+  /// The conversation, oldest first.
+  final List<Turn> turns;
+  final bool hasSysop;
+
+  /// The agent you point at: the target of what you say next.
+  final AgentCard? pointed;
+
+  int get busy => agents.where((a) => a.isBusy).length;
+
+  /// An action waits for Allow (the head says `allow?`).
+  bool get allowPending => turns.any((t) => t.held != null);
+
+  /// Something waits for you: an action, a question, a blocked agent (the bell's dot; 03 §3.5).
+  bool get needsYou =>
+      allowPending || turns.any((t) => t.question != null) || agents.any((a) => a.status == AgentStatus.blocked);
+
+  /// A goal is queued, running or held: Stop shows, and the capsule steers it.
+  bool get goalLive => turns.any((t) => t.live);
+}
