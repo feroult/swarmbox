@@ -64,4 +64,33 @@ void main() {
     expect(confirmed, 1);
     semantics.dispose();
   });
+
+  testWidgets('its own semantics node: the text around it never merges into the button', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SbTheme.dark(),
+        home: Scaffold(
+          body: Semantics(
+            label: 'the turn around it',
+            child: Column(
+              children: [
+                const Text('rm -rf ~/demo2/fib.py'),
+                SizedBox(
+                  width: 160,
+                  child: SbHoldButton(
+                    label: 'Allow',
+                    hint: 'Hold to allow',
+                    background: const Color(0xFF9C6ADE),
+                    foreground: const Color(0xFFFFFFFF),
+                    onConfirmed: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSemantics(find.byType(SbHoldButton)), containsSemantics(label: 'Allow', isButton: true));
+  });
 }

@@ -60,6 +60,9 @@ class _SbHoldButtonState extends State<SbHoldButton> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final fg = _enabled ? widget.foreground : widget.foreground.withValues(alpha: 0.5);
     return Semantics(
+      // Its own node: without it the label merged with the conversation around it (found on the web, where a screen
+      // reader read the whole turn as the button).
+      container: true,
       button: true,
       enabled: _enabled,
       label: widget.label,
