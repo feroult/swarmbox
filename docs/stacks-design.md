@@ -241,7 +241,7 @@ All in nested Podman containers (`swarmbox-test-nix-*`) on a `swarmbox-test-slow
 | S4 | devenv + Flutter + Android | SDK 36 + NDK + CMake + emulator + system image in 224 s; `flutter test` ✓; `flutter build apk --debug` ✓ in 114 s; Linux toolchain ✓; 23 GB store |
 | S5 | Flutter version | nixpkgs-unstable has 3.50.1 (`flutterPackages.v3_50`) |
 | E2E | the implemented code, real Nix, nested container | `setup` 16 s; `init flutter` 151 s (Flutter **3.50.1**, the SDK read-only in the store, Chromium set); agent commands: 3 ms each in the project, nothing outside it; `flutter test`, `build web` (25 s), `build apk --debug` (117 s), `build linux` (13 s) ✓; `add jq` ✓; an untrusted clone loads nothing, `trust` loads it, `untrust` stops it; `node`, `python` (with uv), `go`, `java` (Gradle, Maven), `rust` recipes ✓ |
-| Slow test | `tests/slow/test_stack_real.py` on a box from the built image | setup, init, `add hello`, an agent's command finds `hello` only inside the project, doctor passes (70 s) |
+| Slow test | `tests/slow/test_stack_real.py` on a box from the built image | setup, init, `add hello`, an agent's command finds `hello` only inside the project; `gc` after a `remove` deletes the package no project uses and keeps both projects working; doctor passes (69 s) |
 | mise (earlier) | the alternative | Flutter 3.50.0 + Java + cmdline-tools by checksum; APK in 182 s with Gradle fetching the SDK; no system libraries |
 
 The WSL2 VM froze twice during this work. The first time was the hook's recursion (section 7.2). The second came while
