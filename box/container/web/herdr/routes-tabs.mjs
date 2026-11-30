@@ -109,7 +109,8 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       if (worktreeChoice === 'new' || (collision && prefs.mode === 'auto')) {
         try {
           const wtRes = await runWt(['create', cwd]);
-          cwd = wtRes.path;
+          // a part of the repository (mobile/): the agent starts in the same folder of the new worktree
+          cwd = wtRes.start_path || wtRes.path;
           createdWorktree = wtRes;
           labels['swarmbox.worktree'] = wtRes.path;
           labels['swarmbox.branch'] = wtRes.branch;
@@ -550,7 +551,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
         if (worktreeChoice === 'new' || (collision && prefs.mode === 'auto')) {
           try {
             const wtRes = await runWt(['create', cwd]);
-            cwd = wtRes.path;
+            cwd = wtRes.start_path || wtRes.path;   // a pin of a part of the repository restarts in that part
             createdWorktree = wtRes;
             // A brand-new worktree path has no prior conversation for --continue
             resumeMode = 'fresh';

@@ -95,6 +95,38 @@ export function enrichTerminalsWithRepo(terminals) {
 
 const SKIP_SCAN_DIRS = new Set(['node_modules', '.git', 'venv', '.venv', 'dist', 'build', 'target', '__pycache__']);
 
+// The parts of a repository that bring their own programs (docs/stacks-design.md): the folders, up to two levels down, with an .envrc
+// and a devenv.nix. The New agent picker offers each one under its repository, so an agent can start in mobile/ of a new worktree.
+// summary is the recipe line of devenv.nix (`# recipe: ...`), else 'stack'.
+export function stackParts(root) {
+  const out = [];
+  const scan = (dir, rel, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const ent of entries) {
+      if (!ent.isDirectory() || ent.name.startsWith('.') || SKIP_SCAN_DIRS.has(ent.name)) continue;
+      const full = path.join(dir, ent.name);
+      const r = rel ? `${rel}/${ent.name}` : ent.name;
+      if (fs.existsSync(path.join(full, '.envrc')) && fs.existsSync(path.join(full, 'devenv.nix'))) {
+        out.push({ name: r, path: full, summary: recipeSummary(full) });
+      } else if (depth < 2) {
+        scan(full, r, depth + 1);
+      }
+    }
+  };
+  if (root) scan(root, '', 1);
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function recipeSummary(dir) {
+  try {
+    const first = fs.readFileSync(path.join(dir, 'devenv.nix'), 'utf8').split('\n', 1)[0];
+    const m = /^#\s*recipe:\s*(.+)$/.exec(first);
+    if (m) return m[1].trim().slice(0, 80);
+  } catch (_) {}
+  return 'stack';
+}
+
 export function discoverProjects(terminals = [], pins = [], homeDir = HOME) {
   const byReal = new Map();
   const activeCounts = new Map();
@@ -122,6 +154,7 @@ export function discoverProjects(terminals = [], pins = [], homeDir = HOME) {
       branch: info.branch || 'main',
       is_git: true,
       active_count: activeCounts.get(rootReal) || 0,
+      parts: stackParts(info.root),
     });
   };
 
@@ -172,7 +205,7 @@ export function describeDir(dir) {
   let hasGit = false;
   try { fs.statSync(path.join(dir, '.git')); hasGit = true; } catch (_) {}
   const info = hasGit ? resolveGitRepoInfo(dir) : null;
-  if (info) return { path: dir, name, is_git: true, is_worktree: Boolean(info.is_worktree), branch: info.branch || '' };
+  if (info) return { path: dir, name, is_git: true, is_worktree: Boolean(info.is_worktree), branch: info.branch || '', parts: stackParts(dir) };
   return { path: dir, name, is_git: false, is_worktree: false, branch: '' };
 }
 

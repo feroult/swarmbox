@@ -298,7 +298,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const makeRow = ({ kind, name, sub, branch, active, enter, onClick }) => {
       const row = document.createElement('button');
       row.type = 'button';
-      row.className = `proj-row${active ? ' active' : ''}${kind === 'use' ? ' is-use' : ''}`;
+      row.className = `proj-row${active ? ' active' : ''}${kind === 'use' ? ' is-use' : ''}${kind === 'part' ? ' is-part' : ''}`;
       const left = document.createElement('span');
       left.className = 'proj-row-left';
       const icon = kind === 'repo' ? ICO_BRANCH_SVG : (kind === 'use' ? ICO_CHECK_SVG : ICO_FOLDER_SVG);
@@ -373,9 +373,22 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       return bar;
     };
 
-    const rowFor = (d, sub) => (d.is_git
-      ? makeRow({ kind: 'repo', name: d.name, sub, branch: d.branch, active: selectedCwd === d.path, onClick: () => pick(d.path) })
-      : makeRow({ kind: 'folder', name: d.name, sub, active: selectedCwd === d.path, enter: true, onClick: () => enterDir(d.path) }));
+    // A repository row, then one row per part with its own programs (mobile/ with a Flutter stack): an agent can start there, and a
+    // new worktree keeps that folder (the gateway opens it in the same part of the worktree).
+    const rowFor = (d, sub) => {
+      if (!d.is_git) {
+        return makeRow({ kind: 'folder', name: d.name, sub, active: selectedCwd === d.path, enter: true, onClick: () => enterDir(d.path) });
+      }
+      const repoRow = makeRow({ kind: 'repo', name: d.name, sub, branch: d.branch, active: selectedCwd === d.path, onClick: () => pick(d.path) });
+      const parts = Array.isArray(d.parts) ? d.parts : [];
+      if (!parts.length) return repoRow;
+      const frag = document.createDocumentFragment();
+      frag.append(repoRow);
+      for (const p of parts) {
+        frag.append(makeRow({ kind: 'part', name: `${d.name} › ${p.name}`, sub: p.summary, active: selectedCwd === p.path, onClick: () => pick(p.path) }));
+      }
+      return frag;
+    };
 
     const renderProjectRows = () => {
       pList.innerHTML = '';
@@ -385,7 +398,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         const qLow = q.toLowerCase();
         const pool = new Map();
         for (const d of recent) pool.set(d.path, d);
-        for (const p of projects) if (!pool.has(p.path)) pool.set(p.path, { path: p.path, name: p.name, is_git: true, branch: p.branch });
+        for (const p of projects) if (!pool.has(p.path)) pool.set(p.path, { path: p.path, name: p.name, is_git: true, branch: p.branch, parts: p.parts });
         for (const d of browseEntries) if (!pool.has(d.path)) pool.set(d.path, d);
         const customPath = expandUserPath(q);
         for (const d of pool.values()) {

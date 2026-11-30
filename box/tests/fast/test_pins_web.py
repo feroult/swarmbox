@@ -147,6 +147,17 @@ try {
   assert.equal(delProactive.status, 200);
   assert.equal(delProactive.data.auto_cleaned_worktree, true);
 
+  // 0c. A part of the repository with its own stack (app/): the picker lists it, and an agent asked there with a new worktree
+  //     starts in the same part of the worktree, not at its root
+  const projs = await api('GET', '/api/projects');
+  const shop = projs.data.projects.find((p) => p.name === 'shop-api');
+  assert.deepEqual(shop.parts.map((x) => [x.name, x.summary]), [['app', 'a test stack']]);
+  const partWt = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: `${repo}/app`, worktree_choice: 'new', persist: false });
+  assert.equal(partWt.status, 201);
+  assert.equal(partWt.data.worktree.start_path, `${partWt.data.worktree.path}/app`);
+  assert.equal(hc.terminals.get(partWt.data.terminal.address).cwd, `${partWt.data.worktree.path}/app`);
+  assert.equal((await api('DELETE', `/api/tabs/${partWt.data.terminal.address}`)).status, 200);
+
   // 1. Create an agent tab in repo -> Option 1 auto-persists it with autostart=true by default
   const r1 = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: repo });
   assert.equal(r1.status, 201);
@@ -445,7 +456,12 @@ class PinsWebCase(unittest.TestCase):
         git(self.repo, "config", "user.email", "test@example.com")
         with open(os.path.join(self.repo, "README.md"), "w", encoding="utf-8") as f:
             f.write("# shop-api\n")
-        git(self.repo, "add", "README.md")
+        os.makedirs(os.path.join(self.repo, "app"))      # a part with its own stack (docs/stacks-design.md)
+        with open(os.path.join(self.repo, "app", ".envrc"), "w", encoding="utf-8") as f:
+            f.write("use devenv\n")
+        with open(os.path.join(self.repo, "app", "devenv.nix"), "w", encoding="utf-8") as f:
+            f.write("# recipe: a test stack\n{ }\n")
+        git(self.repo, "add", "README.md", "app")
         git(self.repo, "commit", "-m", "init")
 
     def run_part(self, part):
@@ -483,6 +499,7 @@ class PinsWebCase(unittest.TestCase):
             "XDG_STATE_HOME": os.path.join(self.home, ".local", "state"),
             "SB_RUN_DIR": os.path.join(self.tmp, "run"),
             "SWARMBOX_TEST_WORKTREE_BIN": wt_bin,
+            "SWARMBOX_WORKTREE_STACK_BIN": "/bin/false",   # hermetic: never the box's own swarmbox-stack
             "TEST_REPO": self.repo,
             "TEST_PROJ2": self.proj2,
         }
