@@ -99,9 +99,9 @@ gateway on `127.0.0.1`, a random port, a `mktemp -d` home):
 
 | Step | What | Done when |
 |---|---|---|
-| 3.1 | B1, native (D-k): the `swarmbox-mobile` command in the box (`pair`, `devices`, `revoke`; `swarmbox mobile` on the host forwards to it, as `swarmbox tabs` does) and the `mobile.*` settings (`mobile.enabled`, retention, push transport) | with no device paired and no pairing code open, every `/m/v1` path answers as if it did not exist; `mobile.enabled=0` turns it off; tests by box/AGENTS.md |
-| 3.2 | B3 + B4: `mobile-auth.mjs` (device registry 0600, pairing codes, challenge and token, P-256 signatures, scopes, rate limits) and the origin rule for `/m/v1` | negative tests first (wrong key, replay, expired code, an `Origin` header, a browser cookie); the second review |
-| 3.3 | B2 (read): `routes-mobile.mjs` with `GET /meta` and `GET /snapshot` on `hub.buildSnapshot()`, DTOs in one file | the responses validate against `contracts/` in a box test, the same examples the app parses |
+| ✅ 3.1 | B1, native (D-k): the `swarmbox-mobile` command in the box (`pair`, `devices`, `revoke`; `swarmbox mobile` on the host forwards to it, as `swarmbox tabs` does) and the `mobile.*` settings (`mobile.enabled`, retention, push transport) | with no device paired and no pairing code open, every `/m/v1` path answers as if it did not exist; `mobile.enabled=0` turns it off; tests by box/AGENTS.md |
+| ✅ 3.2 | B3 + B4: `mobile-auth.mjs` (device registry 0600, pairing codes, challenge and token, P-256 signatures, scopes, rate limits) and the origin rule for `/m/v1` | negative tests first (wrong key, replay, expired code, an `Origin` header, a browser cookie); the second review. Done: the review's findings fixed in the same step (one `.lock` for the command and the gateway; wrong guesses charged to a failures' budget and a paired device's logins to its own; every raw path under `/m/` routed to the mobile side only; any `Sec-Fetch-*` refused like an `Origin`; bodies and device names checked; `last_seen` and a log line at pairing) |
+| ✅ 3.3 | B2 (read): `routes-mobile.mjs` with `GET /meta` and `GET /snapshot` on `hub.buildSnapshot()`, DTOs in one file | the responses validate against `contracts/` in a box test, the same examples the app parses |
 | 3.4 | B5 + B6: the journal (`seq` per epoch, bounded retention) and `WS /m/v1/events/ws` with heartbeats | resume from a `seq`, `410` with `reset` from an old one, a journal write failure never breaks the Studio |
 | 3.5 | B14: `swarmbox remote setup --mobile` (Service Auth on `/m/*`, one service token) | tested against the fake Cloudflare API like today's `remote` |
 
@@ -119,7 +119,9 @@ sleep and a network change.
 ### Wave 4 · Companion: watch and approve (P0 complete)
 
 Approvals and questions from the phone, and notifications while connected. Box: the `approve`, `veto` and `answer` routes of
-B2 with `decided_by` (B8). App: the decision block wired to them (signed where 06 says), "while you were away" from the
+B2 with `decided_by` (B8). A write route never rests on the token's scope alone (the review of 3.2): each command is signed
+with the device key (`X-SB-Signature` over the method, path, body hash and a nonce) and a risky one carries a fresh step-up
+(3.8). App: the decision block wired to them (signed where 06 says), "while you were away" from the
 journal, local notifications (`flutter_local_notifications`, channels info, warn, urgent), the offline home (the last state
 and its age). **Exit:** the owner uses it for approvals for a week; the [06](implementation/06-quality.md) budgets hold.
 

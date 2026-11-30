@@ -1,0 +1,202 @@
+// The mobile side's authentication (mobile/docs/architecture/06-auth-and-security.md §6.2–6.3; the contract's pairing and
+// signing rules in contracts/README.md). A device holds an ECDSA P-256 key; it pairs once with a one-time code, then logs in
+// by signing a nonce, for an opaque access token of 15 minutes. Nonces and tokens live in this process only: a restart of
+// the gateway means one more challenge. Node's WebCrypto only, no package.
+import { randomBytes, timingSafeEqual, webcrypto } from 'node:crypto';
+
+const { subtle } = webcrypto;
+
+export const CHALLENGE_SECONDS = 60;
+export const TOKEN_SECONDS = 15 * 60;
+export const MAX_CHALLENGES = 1000;
+export const TOKENS_PER_DEVICE = 8;
+export const DEFAULT_SCOPES = ['read', 'goal', 'approve', 'approve.high', 'terminal.read', 'terminal.write', 'agents.manage', 'files.read'];
+
+const B64U = /^[A-Za-z0-9_-]+$/;
+
+/** A refusal with the contract's error code (04 §4.1) and its HTTP status. */
+export class AuthError extends Error {
+  constructor(status, code, message, { retryable = false, retryAfter = null } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryable = retryable;
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** Whether `signature` (P1363, base64url) is `message` signed by `publicKey` (SPKI DER, base64url): ECDSA P-256 / SHA-256. */
+export async function verifySignature(publicKey, message, signature) {
+  if (typeof publicKey !== 'string' || typeof signature !== 'string' || !B64U.test(publicKey) || !B64U.test(signature)) {
+    return false;
+  }
+  const sig = Buffer.from(signature, 'base64url');
+  if (sig.length !== 64) return false;
+  let key;
+  try {
+    key = await subtle.importKey('spki', Buffer.from(publicKey, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, [
+      'verify',
+    ]);
+  } catch (_) {
+    return false;
+  }
+  return subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, new TextEncoder().encode(message));
+}
+
+/** Whether `publicKey` is an ECDSA P-256 public key the gateway can use. */
+export async function isP256PublicKey(publicKey) {
+  if (typeof publicKey !== 'string' || !B64U.test(publicKey)) return false;
+  try {
+    await subtle.importKey('spki', Buffer.from(publicKey, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** A budget of `limit` uses per `windowMs`. */
+export function createRateLimit({ limit, windowMs, now = () => Date.now() }) {
+  let start = now();
+  let used = 0;
+  const roll = () => {
+    const t = now();
+    if (t - start >= windowMs) {
+      start = t;
+      used = 0;
+    }
+  };
+  return {
+    /** Uses one: whether it was still in the budget. */
+    take() {
+      roll();
+      used += 1;
+      return used <= limit;
+    },
+    /** Whether the budget is used up (without using it). */
+    spent() {
+      roll();
+      return used >= limit;
+    },
+    retryAfterSeconds() {
+      return Math.max(1, Math.ceil((start + windowMs - now()) / 1000));
+    },
+  };
+}
+
+/**
+ * Behind the voice front every call comes from 127.0.0.1, so no budget is an address's. A wrong guess (a code, a device, a
+ * challenge, a signature) is charged to one shared budget of failures, so a flood of them slows guessing without costing
+ * anything to calls that succeed; a paired device's own logins have a budget of their own, which a stranger's flood never
+ * touches. The maps a stranger can grow (challenges) are capped; a device keeps its last TOKENS_PER_DEVICE tokens.
+ */
+export function createMobileAuth({ store, now = () => Date.now(), log = () => {} }) {
+  const challenges = new Map(); // nonce -> { deviceId, expires }
+  const tokens = new Map(); // token -> { deviceId, scopes, expires }
+  const failures = createRateLimit({ limit: 30, windowMs: 60_000, now });
+  const perDevice = new Map(); // deviceId -> budget of its challenges and logins
+  const PER_DEVICE = { limit: 30, windowMs: 60_000, now };
+
+  function sweep() {
+    const t = now();
+    for (const [k, v] of challenges) if (v.expires <= t) challenges.delete(k);
+    for (const [k, v] of tokens) if (v.expires <= t) tokens.delete(k);
+    for (const id of perDevice.keys()) if (!store.device(id)) perDevice.delete(id);
+  }
+
+  const busy = (budget, why) =>
+    new AuthError(429, 'rate_limited', why, { retryable: true, retryAfter: budget.retryAfterSeconds() });
+
+  /** A refusal for a wrong guess: charged to the failures' budget. */
+  function failed(err) {
+    failures.take();
+    return err;
+  }
+
+  /** The guesser's gate: refuses at once while the failures' budget is spent. */
+  function gate() {
+    if (failures.spent()) throw busy(failures, 'too many failed calls: wait');
+  }
+
+  function deviceBudget(deviceId) {
+    let budget = perDevice.get(deviceId);
+    if (!budget) perDevice.set(deviceId, (budget = createRateLimit(PER_DEVICE)));
+    if (!budget.take()) throw busy(budget, 'too many logins for this device: wait');
+  }
+
+  return {
+    /** POST /pair: a code used once, a P-256 key; the device record. */
+    async pair({ code, device_public_key: publicKey, device_name: name, platform }) {
+      gate();
+      if (!(await isP256PublicKey(publicKey))) {
+        throw failed(new AuthError(400, 'bad_body', 'device_public_key is not a P-256 SPKI key'));
+      }
+      if (!store.consumeCode(code)) throw failed(new AuthError(403, 'bad_code', 'the pairing code is wrong, used or ended'));
+      const device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES });
+      log(`mobile: paired ${device.device_id} (${JSON.stringify(name)}, ${platform}); unpair: swarmbox mobile revoke ${device.device_id}`);
+      return device;
+    },
+
+    /** POST /auth/challenge: a nonce for a paired device, once, for CHALLENGE_SECONDS. */
+    challenge(deviceId) {
+      sweep();
+      if (!store.device(deviceId)) {
+        gate();
+        throw failed(new AuthError(403, 'device_revoked', 'this device is not paired with the box'));
+      }
+      deviceBudget(deviceId);
+      if (challenges.size >= MAX_CHALLENGES) throw busy(failures, 'too many open challenges: wait');
+      const nonce = randomBytes(16).toString('base64url');
+      challenges.set(nonce, { deviceId, expires: now() + CHALLENGE_SECONDS * 1000 });
+      return { nonce, expires_in: CHALLENGE_SECONDS };
+    },
+
+    /** POST /auth/token: the nonce signed with the device key, for an access token. */
+    async token({ device_id: deviceId, nonce, signature }) {
+      sweep();
+      const pending = challenges.get(nonce);
+      challenges.delete(nonce); // once, whatever happens next
+      if (!pending || pending.deviceId !== deviceId) {
+        gate();
+        throw failed(new AuthError(401, 'bad_challenge', 'no such challenge: ask for a new one'));
+      }
+      const device = store.device(deviceId);
+      if (!device) throw new AuthError(403, 'device_revoked', 'this device is not paired with the box');
+      deviceBudget(deviceId);
+      const message = `${nonce}.${deviceId}.${store.boxId()}`;
+      if (!(await verifySignature(device.public_key, message, signature))) {
+        throw failed(new AuthError(403, 'bad_signature', 'the signature is not this device key\'s'));
+      }
+      const token = randomBytes(32).toString('base64url');
+      tokens.set(token, { deviceId, scopes: device.scopes, expires: now() + TOKEN_SECONDS * 1000 });
+      const mine = [...tokens].filter(([, v]) => v.deviceId === deviceId);
+      for (const [old] of mine.slice(0, Math.max(0, mine.length - TOKENS_PER_DEVICE))) tokens.delete(old);
+      try {
+        store.touch(deviceId);
+      } catch (_) {
+        // last_seen is a convenience: a busy state file never refuses a login.
+      }
+      return { access_token: token, expires_in: TOKEN_SECONDS, scopes: device.scopes };
+    },
+
+    /** The device a request is from (Authorization: Bearer), still paired, with the scope it needs; or an AuthError. */
+    authenticate(req, scope = 'read') {
+      const header = req.headers.authorization || '';
+      const given = header.startsWith('Bearer ') ? header.slice(7) : '';
+      if (!given) throw new AuthError(401, 'bad_token', 'an access token is needed (POST /m/v1/auth/token)');
+      sweep();
+      let found = null;
+      const candidate = Buffer.from(given);
+      for (const [token, value] of tokens) {
+        const known = Buffer.from(token);
+        if (known.length === candidate.length && timingSafeEqual(known, candidate)) found = value;
+      }
+      if (!found) throw new AuthError(401, 'token_expired', 'the access token is unknown or ended: log in again');
+      if (!store.device(found.deviceId)) {
+        for (const [token, value] of tokens) if (value.deviceId === found.deviceId) tokens.delete(token);
+        throw new AuthError(403, 'device_revoked', 'this device was unpaired');
+      }
+      if (!found.scopes.includes(scope)) throw new AuthError(403, 'scope_denied', `this device may not ${scope}`);
+      return { deviceId: found.deviceId, scopes: found.scopes };
+    },
+  };
+}
