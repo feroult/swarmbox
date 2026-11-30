@@ -1,0 +1,189 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'payloads.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+_AgentStatus _$AgentStatusFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_AgentStatus', json, ($checkedConvert) {
+      final val = _AgentStatus(
+        agentId: $checkedConvert('agent_id', (v) => v as String),
+        state: $checkedConvert('state', (v) => $enumDecode(_$AgentStateEnumMap, v, unknownValue: AgentState.unknown)),
+        progress: $checkedConvert('progress', (v) => (v as num?)?.toInt()),
+        message: $checkedConvert('message', (v) => v as String?),
+        blockedKind: $checkedConvert('blocked_kind', (v) => v as String?),
+        since: $checkedConvert('since', (v) => const NullableTimestampConverter().fromJson(v as String?)),
+      );
+      return val;
+    }, fieldKeyMap: const {'agentId': 'agent_id', 'blockedKind': 'blocked_kind'});
+
+Map<String, dynamic> _$AgentStatusToJson(_AgentStatus instance) => <String, dynamic>{
+  'agent_id': instance.agentId,
+  'state': _$AgentStateEnumMap[instance.state]!,
+  'progress': instance.progress,
+  'message': instance.message,
+  'blocked_kind': instance.blockedKind,
+  'since': const NullableTimestampConverter().toJson(instance.since),
+};
+
+const _$AgentStateEnumMap = {
+  AgentState.idle: 'idle',
+  AgentState.working: 'working',
+  AgentState.blocked: 'blocked',
+  AgentState.done: 'done',
+  AgentState.error: 'error',
+  AgentState.unknown: 'unknown',
+};
+
+_AgentRef _$AgentRefFromJson(Map<String, dynamic> json) => $checkedCreate('_AgentRef', json, ($checkedConvert) {
+  final val = _AgentRef(agentId: $checkedConvert('agent_id', (v) => v as String));
+  return val;
+}, fieldKeyMap: const {'agentId': 'agent_id'});
+
+Map<String, dynamic> _$AgentRefToJson(_AgentRef instance) => <String, dynamic>{'agent_id': instance.agentId};
+
+_SysopStatus _$SysopStatusFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_SysopStatus', json, ($checkedConvert) {
+      final val = _SysopStatus(
+        up: $checkedConvert('up', (v) => v as bool),
+        bus: $checkedConvert('bus', (v) => $enumDecode(_$BusStateEnumMap, v, unknownValue: BusState.unknown)),
+        state: $checkedConvert('state', (v) => $enumDecode(_$SysopStateEnumMap, v, unknownValue: SysopState.unknown)),
+        sentence: $checkedConvert('sentence', (v) => v as String),
+        autonomy: $checkedConvert('autonomy', (v) => $enumDecode(_$AutonomyEnumMap, v, unknownValue: Autonomy.unknown)),
+        queueLen: $checkedConvert('queue_len', (v) => (v as num).toInt()),
+      );
+      return val;
+    }, fieldKeyMap: const {'queueLen': 'queue_len'});
+
+Map<String, dynamic> _$SysopStatusToJson(_SysopStatus instance) => <String, dynamic>{
+  'up': instance.up,
+  'bus': _$BusStateEnumMap[instance.bus]!,
+  'state': _$SysopStateEnumMap[instance.state]!,
+  'sentence': instance.sentence,
+  'autonomy': _$AutonomyEnumMap[instance.autonomy]!,
+  'queue_len': instance.queueLen,
+};
+
+const _$BusStateEnumMap = {
+  BusState.connected: 'connected',
+  BusState.down: 'down',
+  BusState.stopped: 'stopped',
+  BusState.unknown: 'unknown',
+};
+
+const _$SysopStateEnumMap = {
+  SysopState.off: 'off',
+  SysopState.idle: 'idle',
+  SysopState.queued: 'queued',
+  SysopState.working: 'working',
+  SysopState.approval: 'approval',
+  SysopState.countdown: 'countdown',
+  SysopState.done: 'done',
+  SysopState.stopped: 'stopped',
+  SysopState.failed: 'failed',
+  SysopState.unknown: 'unknown',
+};
+
+const _$AutonomyEnumMap = {
+  Autonomy.confirmAll: 'confirm-all',
+  Autonomy.confirmRisky: 'confirm-risky',
+  Autonomy.auto: 'auto',
+  Autonomy.fullAuto: 'full-auto',
+  Autonomy.unknown: 'unknown',
+};
+
+_GoalRef _$GoalRefFromJson(Map<String, dynamic> json) => $checkedCreate('_GoalRef', json, ($checkedConvert) {
+  final val = _GoalRef(goalId: $checkedConvert('goal_id', (v) => v as String));
+  return val;
+}, fieldKeyMap: const {'goalId': 'goal_id'});
+
+Map<String, dynamic> _$GoalRefToJson(_GoalRef instance) => <String, dynamic>{'goal_id': instance.goalId};
+
+_GoalSaid _$GoalSaidFromJson(Map<String, dynamic> json) => $checkedCreate('_GoalSaid', json, ($checkedConvert) {
+  final val = _GoalSaid(
+    goalId: $checkedConvert('goal_id', (v) => v as String),
+    text: $checkedConvert('text', (v) => v as String),
+  );
+  return val;
+}, fieldKeyMap: const {'goalId': 'goal_id'});
+
+Map<String, dynamic> _$GoalSaidToJson(_GoalSaid instance) => <String, dynamic>{
+  'goal_id': instance.goalId,
+  'text': instance.text,
+};
+
+_GoalEnded _$GoalEndedFromJson(Map<String, dynamic> json) => $checkedCreate('_GoalEnded', json, ($checkedConvert) {
+  final val = _GoalEnded(
+    goalId: $checkedConvert('goal_id', (v) => v as String),
+    state: $checkedConvert('state', (v) => $enumDecode(_$GoalStateEnumMap, v, unknownValue: GoalState.unknown)),
+    reply: $checkedConvert('reply', (v) => v as String?),
+  );
+  return val;
+}, fieldKeyMap: const {'goalId': 'goal_id'});
+
+Map<String, dynamic> _$GoalEndedToJson(_GoalEnded instance) => <String, dynamic>{
+  'goal_id': instance.goalId,
+  'state': _$GoalStateEnumMap[instance.state]!,
+  'reply': instance.reply,
+};
+
+const _$GoalStateEnumMap = {
+  GoalState.queued: 'queued',
+  GoalState.running: 'running',
+  GoalState.waiting: 'waiting',
+  GoalState.done: 'done',
+  GoalState.failed: 'failed',
+  GoalState.stopped: 'stopped',
+  GoalState.unknown: 'unknown',
+};
+
+_ApprovalResolved _$ApprovalResolvedFromJson(Map<String, dynamic> json) => $checkedCreate('_ApprovalResolved', json, (
+  $checkedConvert,
+) {
+  final val = _ApprovalResolved(
+    approvalId: $checkedConvert('approval_id', (v) => v as String),
+    state: $checkedConvert('state', (v) => $enumDecode(_$ApprovalStateEnumMap, v, unknownValue: ApprovalState.unknown)),
+    decidedBy: $checkedConvert('decided_by', (v) => v as String?),
+  );
+  return val;
+}, fieldKeyMap: const {'approvalId': 'approval_id', 'decidedBy': 'decided_by'});
+
+Map<String, dynamic> _$ApprovalResolvedToJson(_ApprovalResolved instance) => <String, dynamic>{
+  'approval_id': instance.approvalId,
+  'state': _$ApprovalStateEnumMap[instance.state]!,
+  'decided_by': instance.decidedBy,
+};
+
+const _$ApprovalStateEnumMap = {
+  ApprovalState.pending: 'pending',
+  ApprovalState.allowed: 'allowed',
+  ApprovalState.cancelled: 'cancelled',
+  ApprovalState.expired: 'expired',
+  ApprovalState.unknown: 'unknown',
+};
+
+_QuestionResolved _$QuestionResolvedFromJson(Map<String, dynamic> json) => $checkedCreate('_QuestionResolved', json, (
+  $checkedConvert,
+) {
+  final val = _QuestionResolved(
+    questionId: $checkedConvert('question_id', (v) => v as String),
+    state: $checkedConvert('state', (v) => $enumDecode(_$QuestionStateEnumMap, v, unknownValue: QuestionState.unknown)),
+    answer: $checkedConvert('answer', (v) => v as String?),
+  );
+  return val;
+}, fieldKeyMap: const {'questionId': 'question_id'});
+
+Map<String, dynamic> _$QuestionResolvedToJson(_QuestionResolved instance) => <String, dynamic>{
+  'question_id': instance.questionId,
+  'state': _$QuestionStateEnumMap[instance.state]!,
+  'answer': instance.answer,
+};
+
+const _$QuestionStateEnumMap = {
+  QuestionState.pending: 'pending',
+  QuestionState.answered: 'answered',
+  QuestionState.expired: 'expired',
+  QuestionState.unknown: 'unknown',
+};

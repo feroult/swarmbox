@@ -9,7 +9,9 @@
     "goal_id",
     "text",
     "options",
-    "state"
+    "state",
+    "deadline",
+    "answer"
   ],
   "properties": {
     "question_id": {

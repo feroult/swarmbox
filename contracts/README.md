@@ -20,7 +20,7 @@ contracts/
 | Side | Checks | Where |
 |---|---|---|
 | The contract itself | every example is valid against its schema, every `invalid/` example is refused, every message schema has examples, every schema has its `$id` | `mobile/packages/swarmbox_protocol/test/contracts_test.dart`, run by `sh mobile/scripts/check.sh` and CI |
-| The app | every example parses into its model; unknown fields and values never crash it | `swarmbox_protocol`'s model tests |
+| The app | every example reads into its model and writes back unchanged; unknown fields, values and event types never crash it | `mobile/packages/swarmbox_protocol/test/models_test.dart` |
 | The box | every `/m/v1` response and event the gateway produces is valid against its schema | the gateway's tests, from wave 3 ([plan](../mobile/docs/plan.md)) |
 
 A change here fails both sides in the same commit when one of them no longer agrees.
@@ -29,9 +29,12 @@ A change here fails both sides in the same commit when one of them no longer agr
 
 - **The schemas are the producer's contract, strict.** Objects are closed (`additionalProperties: false`), enums are closed,
   required fields are required: the box may send only what is written here. A box test catches a field nobody wrote down.
-- **The app reads tolerantly anyway** (03 §3.3): a field it does not know is ignored, an enum value it does not know is kept
-  as `unknown` with its raw text, an event type it does not know is kept and not shown. That is what lets an older app talk
-  to a newer box.
+- **The app reads tolerantly anyway** (03 §3.3): a field it does not know is ignored, an enum value it does not know reads
+  as `unknown`, an event type it does not know is kept whole (its type and data) and not shown. That is what lets an older
+  app talk to a newer box.
+- **Nothing has two spellings.** A field that may be null is required: it is always sent, `null` when there is no value. A
+  field that may be missing (`meta.sysop`, `error.details`, the keys of an event's `subject`) is never `null`. So every
+  message reads and writes back to the same text, which the app's round-trip test checks.
 - **A minor version only adds** (04 §4.5): a new optional field, a new enum value, a new event type, a new endpoint. Each
   addition updates the schema here and `api_version`'s minor. A field is never repurposed; a removal is announced in
   `/meta` `deprecations` first and happens only in a new major (`/m/v2`).

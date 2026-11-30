@@ -10,7 +10,9 @@
     "kind",
     "cwd",
     "resume",
-    "missing_cwd"
+    "missing_cwd",
+    "folder_id",
+    "worktree"
   ],
   "properties": {
     "pin_id": {

@@ -39,8 +39,10 @@ Each point below is missing from the design docs, or differs from them, and was 
 
 1. **One pub workspace** at `mobile/`, as 02 proposes (one lockfile). The app still names the packages with `path:`, which
    the workspace resolves to its members. No `melos`.
-2. **No code generation yet.** `BoxMeta.fromJson`, the providers and the route are written by hand (01 proposes freezed,
-   json_serializable, riverpod_generator, go_router_builder). Three small classes do not pay for `build_runner` yet.
+2. **Code generation for the models only.** `swarmbox_protocol` uses freezed and json_serializable (plan D-f, from step
+   1.2); `scripts/gen.sh` regenerates them with the strings, and the generated files are committed. The providers and the
+   routes stay hand-written (01 also proposes riverpod_generator and go_router_builder): they are few, and plain Riverpod
+   and go_router read well without a build step.
 3. **Lints:** one `analysis_options.yaml` for the workspace: `lints` (and `flutter_lints` for the Flutter members) with strict
    casts, inference and raw types, and the rules 01 names (no `print`, no dynamic calls, as errors) plus a few more, clean
    with infos. Not `very_good_analysis`: it also wants a doc comment on every public member, too much for now.

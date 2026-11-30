@@ -10,7 +10,12 @@
     "source",
     "state",
     "created_at",
-    "steps"
+    "steps",
+    "client_id",
+    "target_agent_id",
+    "automation_id",
+    "ended_at",
+    "reply"
   ],
   "properties": {
     "goal_id": {

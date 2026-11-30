@@ -1,0 +1,142 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:json_annotation/json_annotation.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+import 'package:test/test.dart';
+
+const _examples = '../../../contracts/m-v1/examples';
+
+Map<String, Object?> _read(File f) => jsonDecode(f.readAsStringSync()) as Map<String, Object?>;
+
+Map<String, Object?> _example(String path) => _read(File('$_examples/$path'));
+
+/// Each message of the contract, read and written back by its model.
+final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
+  'meta': (j) => BoxMeta.fromJson(j).toJson(),
+  'error': (j) => ErrorResponse.fromJson(j).toJson(),
+  'snapshot': (j) => Snapshot.fromJson(j).toJson(),
+  'event': (j) => BoxEvent.fromJson(j).toJson(),
+  'frame': (j) => ControlFrame.fromJson(j).toJson(),
+};
+
+/// A JSON value through an encode and decode, so maps and lists compare by value.
+Object? _plain(Object? json) => jsonDecode(jsonEncode(json));
+
+void main() {
+  group('every example of the contract reads and writes back unchanged', () {
+    for (final MapEntry(key: name, value: roundTrip) in _models.entries) {
+      final files = Directory('$_examples/$name').listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
+      for (final file in files) {
+        test('$name/${file.uri.pathSegments.last}', () {
+          final json = _read(file);
+          expect(_plain(roundTrip(json)), _plain(json));
+        });
+      }
+    }
+  });
+
+  group('a newer box does not break the app', () {
+    Map<String, Object?> agent() =>
+        (_example('snapshot/the-design-box.json')['agents']! as List<Object?>).first! as Map<String, Object?>;
+
+    test('a state, a kind or a context it does not know reads as unknown', () {
+      final read = Agent.fromJson({...agent(), 'state': 'sleeping', 'kind': 'gemini', 'context': 'cached'});
+      expect(read.state, AgentState.unknown);
+      expect(read.kind, AgentKind.unknown);
+      expect(read.context, SessionContext.unknown);
+    });
+
+    test('a field it does not know is ignored', () {
+      expect(Agent.fromJson({...agent(), 'mood': 'cheerful'}), Agent.fromJson(agent()));
+    });
+
+    test('an event type it does not know is kept whole, and written back as it came', () {
+      final json = {
+        'v': 1,
+        'seq': 'e7:20001',
+        'ts': '2026-11-30T10:00:00Z',
+        'type': 'hologram.shown',
+        'subject': {'agent_id': 't1'},
+        'data': {'colour': 'violet', 'depth': 3},
+        'origin': {'source': 'box', 'device_id': null, 'client_id': null},
+      };
+      final event = BoxEvent.fromJson(json);
+      expect(event.data, const EventData.unknown('hologram.shown', {'colour': 'violet', 'depth': 3}));
+      expect(_plain(event.toJson()), _plain(json));
+    });
+
+    test('a frame type it does not know reads as unknown', () {
+      expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
+    });
+
+    test('a capability it does not know is kept as text', () {
+      final meta = BoxMeta.fromJson({
+        ..._example('meta/box-with-sysop.json'),
+        'capabilities': ['sysop', 'hologram.future'],
+      });
+      expect(meta.has('hologram.future'), isTrue);
+      expect(meta.has('terminal'), isFalse);
+    });
+  });
+
+  group('a message that breaks the contract is an error, naming the field', () {
+    test('a known event without a required field', () {
+      final json = _example('event/03-agent.status.json');
+      final broken = {
+        ...json,
+        'data': {'agent_id': 't1', 'progress': 10},
+      };
+      expect(
+        () => BoxEvent.fromJson(broken),
+        throwsA(isA<CheckedFromJsonException>().having((e) => e.key, 'key', 'state')),
+      );
+    });
+
+    test('an event without data', () {
+      final json = _example('event/07-goal.started.json')..remove('data');
+      expect(() => BoxEvent.fromJson(json), throwsFormatException);
+    });
+
+    test('a time that is not UTC', () {
+      final json = {..._example('meta/box-with-sysop.json'), 'server_time': '2026-11-30T11:02:11-03:00'};
+      expect(() => BoxMeta.fromJson(json), throwsA(isA<CheckedFromJsonException>()));
+    });
+  });
+
+  group('Seq', () {
+    test('reads and writes <epoch>:<n>', () {
+      final seq = Seq.parse('e7:10452');
+      expect((seq.epoch, seq.n), ('e7', 10452));
+      expect(seq.toString(), 'e7:10452');
+    });
+
+    test('refuses what is not a seq', () {
+      for (final text in ['10452', 'e7:', 'e7:-1', 'e7:01', 'E7:1', 'e7:1:2']) {
+        expect(() => Seq.parse(text), throwsFormatException, reason: text);
+      }
+    });
+
+    test('the next of a seq follows it; another epoch never does', () {
+      final seq = Seq.parse('e7:10452');
+      expect(seq.isFollowedBy(seq.next), isTrue);
+      expect(seq.isFollowedBy(Seq.parse('e7:10454')), isFalse);
+      expect(seq.isFollowedBy(Seq.parse('e8:10453')), isFalse);
+    });
+
+    test('orders inside an epoch and refuses to compare across epochs', () {
+      expect(Seq.parse('e7:2').compareTo(Seq.parse('e7:10')), lessThan(0));
+      expect(() => Seq.parse('e7:2').compareTo(Seq.parse('e8:2')), throwsArgumentError);
+    });
+  });
+
+  test('a goal is live while queued, running or held', () {
+    final goal = Snapshot.fromJson(_example('snapshot/the-design-box.json')).sysop!.goals.single;
+    expect(goal.isLive, isTrue);
+    expect(goal.copyWith(state: GoalState.done).isLive, isFalse);
+  });
+
+  test('the app speaks the v1 major of the path', () {
+    expect(apiBasePath, '/m/v${protocolVersion.split('.').first}');
+  });
+}

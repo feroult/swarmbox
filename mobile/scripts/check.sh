@@ -1,7 +1,7 @@
 #!/bin/sh
 # Everything the app's CI checks, from any folder: sh scripts/check.sh   (run before a commit to mobile/)
 #
-#   the lockfile is respected, the generated strings are up to date, the code is formatted, the dependency rules of
+#   the lockfile is respected, the generated code (strings, models) is up to date, the code is formatted, the dependency rules of
 #   02-project-structure.md hold (scripts/check_imports.dart), and every member of the workspace analyzes clean (infos
 #   too) and passes its tests.
 set -eu
@@ -15,17 +15,16 @@ fail() { echo "check: $*" >&2; exit 1; }
 
 command -v flutter >/dev/null 2>&1 || fail "no flutter here; run it from mobile/ (its stack loads by itself), see swarmbox-stack doctor"
 
-# The generated strings as they are now, before anything regenerates them (with generate: true, pub get does too).
-generated=app/lib/core/l10n/generated
-snapshot() { find "$generated" -type f -name '*.dart' 2>/dev/null | sort | xargs cat 2>/dev/null | cksum; }
+# The generated files as they are now, before anything regenerates them (with generate: true, pub get does too).
+snapshot() { sh scripts/generated.sh | while read -r f; do printf '%s\n' "$f"; cat "$f"; done | cksum; }
 before=$(snapshot)
 
 step "dependencies (the workspace, as pubspec.lock says)"
 flutter pub get --enforce-lockfile
 
-step "strings (the generated code matches the ARB files)"
-(cd app && flutter gen-l10n)
-[ "$before" = "$(snapshot)" ] || fail "$generated was stale or missing: flutter gen-l10n has rewritten it; review and commit it"
+step "generated code (strings, models) matches its sources"
+sh scripts/gen.sh
+[ "$before" = "$(snapshot)" ] || fail "a generated file was stale or missing: scripts/gen.sh has rewritten it; review and commit it"
 
 step "format (page width 120, analysis_options.yaml)"
 dart format --output=none --set-exit-if-changed app/lib app/test packages scripts

@@ -10,7 +10,8 @@
     "fn",
     "label",
     "state",
-    "at"
+    "at",
+    "agent_id"
   ],
   "properties": {
     "step_id": {

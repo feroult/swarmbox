@@ -42,29 +42,15 @@
       ]
     },
     "subject": {
-      "description": "What it is about, for routing and push collapse.",
+      "description": "What it is about, for routing and push collapse: each key only when it applies.",
       "type": "object",
       "required": [],
       "properties": {
         "goal_id": {
-          "anyOf": [
-            {
-              "$ref": "common.schema.json#/$defs/id"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "common.schema.json#/$defs/id"
         },
         "agent_id": {
-          "anyOf": [
-            {
-              "$ref": "common.schema.json#/$defs/agent_id"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "common.schema.json#/$defs/agent_id"
         }
       },
       "additionalProperties": false
@@ -76,7 +62,9 @@
       "description": "origin.client_id lets the app match its own optimistic record.",
       "type": "object",
       "required": [
-        "source"
+        "source",
+        "device_id",
+        "client_id"
       ],
       "properties": {
         "source": {
@@ -171,7 +159,11 @@
             "type": "object",
             "required": [
               "agent_id",
-              "state"
+              "state",
+              "progress",
+              "message",
+              "blocked_kind",
+              "since"
             ],
             "properties": {
               "agent_id": {
@@ -434,7 +426,8 @@
             "type": "object",
             "required": [
               "goal_id",
-              "state"
+              "state",
+              "reply"
             ],
             "properties": {
               "goal_id": {
@@ -501,7 +494,8 @@
             "type": "object",
             "required": [
               "approval_id",
-              "state"
+              "state",
+              "decided_by"
             ],
             "properties": {
               "approval_id": {
@@ -570,7 +564,8 @@
             "type": "object",
             "required": [
               "question_id",
-              "state"
+              "state",
+              "answer"
             ],
             "properties": {
               "question_id": {
