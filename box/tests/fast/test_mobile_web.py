@@ -197,9 +197,13 @@ try {
     'a minute later guessing is answered again');
   clock = Date.now() + 61 * 1000;
 
-  // The last phone unpaired, and no code open: /m/v1 is not there again.
+  // The last phone unpaired, and no code open: for 30 days /m/v1 tells that phone so; then it is not there again.
   cli('revoke', tabletId);
   fs.writeFileSync(path.join(home, '.local', 'state', 'swarmbox', 'mobile', 'pairing.json'), '{"schema":1,"codes":[]}');
+  clock = Date.now();
+  assert.equal((await call('GET', '/meta')).status, 200);
+  assert.equal((await call('POST', '/auth/challenge', { body: { device_id: tabletId } })).data.error.code, 'device_revoked');
+  clock = Date.now() + 31 * 24 * 3600 * 1000;
   assert.equal((await call('GET', '/meta')).status, 404);
 
   // The contract's vector: both sides verify it, and refuse the changed message.

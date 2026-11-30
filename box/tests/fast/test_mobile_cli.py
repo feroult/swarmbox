@@ -83,8 +83,21 @@ class MobileCliTests(unittest.TestCase):
         self.assertEqual([d["device_id"] for d in listed], ["d_1a2b3c4d", "d_5e6f7a8b"])
         self.assertNotIn("public_key", listed[0])
         self.assertEqual(self.run_cli("revoke", "d_1a2b3c4d").returncode, 0)
-        self.assertEqual([d["device_id"] for d in self.read("devices.json")["devices"]], ["d_5e6f7a8b"])
+        self.assertEqual([d["device_id"] for d in json.loads(self.run_cli("devices", "--json").stdout)], ["d_5e6f7a8b"])
         self.assertEqual(self.run_cli("revoke", "d_1a2b3c4d").returncode, 1)
+
+    def test_a_revoked_device_is_kept_as_a_marker_without_its_key_for_30_days(self):
+        os.makedirs(self.state, mode=0o700)
+        with open(os.path.join(self.state, "devices.json"), "w", encoding="utf-8") as f:
+            json.dump({"schema": 1, "devices": [
+                {"device_id": "d_00000001", "revoked": True, "revoked_at": "2020-01-01T00:00:00Z"},
+                {"device_id": "d_1a2b3c4d", "name": "Phone", "platform": "ios", "public_key": "k", "scopes": ["read"]},
+            ]}, f)
+        self.assertEqual(self.run_cli("revoke", "d_1a2b3c4d").returncode, 0)
+        [marker] = self.read("devices.json")["devices"]
+        self.assertEqual(marker["device_id"], "d_1a2b3c4d", "the old marker is gone, the new one kept")
+        self.assertTrue(marker["revoked"])
+        self.assertNotIn("public_key", marker)
 
     def test_a_held_lock_makes_it_wait_then_give_up_and_a_stale_one_is_broken(self):
         os.makedirs(self.state, mode=0o700)

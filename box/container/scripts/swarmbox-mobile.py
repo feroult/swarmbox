@@ -25,6 +25,7 @@ import tempfile
 import time
 
 PAIR_SECONDS = 300
+REVOKED_KEPT_DAYS = 30  # a revoked device's marker: the box tells that phone so, then forgets it (as mobile-store.mjs)
 LOCK_STALE_SECONDS = 10  # as the gateway's mobile-store.mjs
 LOCK_WAIT_SECONDS = float(os.environ.get("SWARMBOX_TEST_MOBILE_LOCK_WAIT", "2"))
 
@@ -135,8 +136,12 @@ def pair(name, urls, as_json):
     return 0
 
 
+def _paired(found):
+    return [d for d in found if isinstance(d, dict) and not d.get("revoked")]
+
+
 def devices(as_json):
-    found = _read("devices.json", {}).get("devices", [])
+    found = _paired(_read("devices.json", {}).get("devices", []))
     if as_json:
         print(json.dumps([{k: d.get(k) for k in ("device_id", "name", "platform", "paired_at", "last_seen", "scopes")} for d in found]))
         return 0
@@ -158,10 +163,19 @@ def _shown(value):
 def revoke(device_id):
     with _locked():
         found = _read("devices.json", {}).get("devices", [])
-        kept = [d for d in found if d.get("device_id") != device_id]
-        if len(kept) == len(found):
+        if not any(d.get("device_id") == device_id for d in _paired(found)):
             print(f"swarmbox-mobile: no paired device {_shown(device_id)}", file=sys.stderr)
             return 1
+        # Kept as a marker for REVOKED_KEPT_DAYS, without its key: the gateway answers that phone device_revoked (it
+        # learns it was unpaired) instead of a box with nothing to say; older markers go.
+        now = _now()
+        oldest = _iso(now - datetime.timedelta(days=REVOKED_KEPT_DAYS))
+        kept = []
+        for d in found:
+            if d.get("device_id") == device_id:
+                kept.append({"device_id": device_id, "revoked": True, "revoked_at": _iso(now)})
+            elif not d.get("revoked") or d.get("revoked_at", "") > oldest:
+                kept.append(d)
         _write("devices.json", {"schema": 1, "devices": kept})
     print(f"{device_id} is unpaired.")
     return 0
