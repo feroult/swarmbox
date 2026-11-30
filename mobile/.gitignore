@@ -8,3 +8,6 @@ local.properties
 # the Dart pub workspace (pubspec.yaml here): its tool folder and build output
 .dart_tool/
 build/
+
+# flutter test writes the diff of a failing golden here
+**/test/**/failures/
