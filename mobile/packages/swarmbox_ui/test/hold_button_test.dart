@@ -91,6 +91,6 @@ void main() {
         ),
       ),
     );
-    expect(tester.getSemantics(find.byType(SbHoldButton)), containsSemantics(label: 'Allow', isButton: true));
+    expect(tester.getSemantics(find.byType(SbHoldButton)), isSemantics(label: 'Allow', isButton: true));
   });
 }
