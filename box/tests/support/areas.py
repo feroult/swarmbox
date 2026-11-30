@@ -21,6 +21,7 @@ AREAS = {
         "test_mobile_web.py",
         "test_mobile_journal.py",
         "test_mobile_events.py",
+        "test_mobile_commands.py",
     ),
     "herdr": (
         "test_herdr_backend.py",
@@ -56,6 +57,7 @@ AREAS = {
         "test_sysop_policy.py",
         "test_sysop_service.py",
         "test_sysop_soak.py",
+        "test_sysop_summary.py",
         "test_sysop_usermsgs.py",
         "test_sysop_watch.py",
     ),
@@ -177,6 +179,7 @@ PATH_RULES = (
     ("container/web/herdr/mobile-store.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-journal.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-events.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/mobile-commands.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/", "areas", ("herdr",)),
     ("container/host/", "areas", ("host",)),
     ("install.sh", "areas", ("host",)),

@@ -1,0 +1,598 @@
+"""The mobile API's commands and the sysop-first parts of the gateway (box/docs/sysop-first-design.md §3, §11; contracts/m-v1
+1.3), through the real gateway: the signed commands (goal, stop, approvals, questions, summary, send, voice) with each
+refusal of the token, the scope, the signature (missing, garbled, stale, replayed, another key's, a changed body) and the
+step-up; the Lens's screen (redacted text from swarmbox-tabs, capped, 304 on the same sig); watching.json while a phone
+watches; the sysop's summaries in the snapshot and as one agent.updated; the `blocked` tab event beside the old ones, which
+autoname ignores; the contract's command vector. Every /m/v1 answer is checked against the contract.
+
+The real createGateway() on 127.0.0.1:0 with a fake HerdrClient, fake swarmbox-sysop / swarmbox-tabs / swarmbox-bus
+programs that log what they were asked, a fake voice service (node http on 127.0.0.1:0), a hermetic HOME and run folder,
+and the real swarmbox-mobile for the pairing code.
+
+Run: python3 tests/fast/test_mobile_commands.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import contract  # noqa: E402
+from helpers import ROOT, stage_herdr_web  # noqa: E402
+
+CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-mobile.py")
+WEB = os.path.join(ROOT, "container", "web", "herdr")
+MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB, "node_modules"))
+           if os.path.isdir(os.path.join(p, "ws"))]
+SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
+
+# A fake program: logs {"name", "argv", "stdin"} as one JSON line, then answers what <fake>/<name>.json says for its first
+# argument ({"rc", "out", "err"}), else rc 0 and a default answer.
+FAKE = r"""#!/usr/bin/env python3
+import json, os, sys
+name = os.path.basename(sys.argv[0])
+fake = os.environ["FAKE_DIR"]
+stdin = sys.stdin.read()
+with open(os.path.join(fake, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"name": name, "argv": sys.argv[1:], "stdin": stdin}) + "\n")
+plan = {}
+try:
+    with open(os.path.join(fake, name + ".json")) as f:
+        plan = json.load(f).get(sys.argv[1] if len(sys.argv) > 1 else "", {})
+except (OSError, ValueError):
+    pass
+default = {"goal": "g_42", "summarize": '{"ok": true}', "send": '{"ok": true, "tab": "t1k", "pane": "t1k", "submitted": true}'}
+out = plan.get("out")
+if out is None and name == "tabs" and sys.argv[1:2] == ["screen"]:
+    with open(os.path.join(fake, "screen.json")) as f:
+        out = f.read()
+if out is None:
+    out = default.get(sys.argv[1] if len(sys.argv) > 1 else "", "")
+sys.stdout.write(out)
+sys.stderr.write(plan.get("err", ""))
+sys.exit(plan.get("rc", 0))
+"""
+
+HARNESS = r"""
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import WebSocket from 'ws';
+import { createGateway } from './server.mjs';
+import { commandSignedText, parseSignatureHeader, verifySignature } from './mobile-auth.mjs';
+import { createMobileSide } from './routes-mobile.mjs';
+
+const { subtle } = globalThis.crypto;
+const home = process.env.HOME;
+const fake = process.env.FAKE_DIR;
+const run = process.env.SB_RUN_DIR;
+const state = path.join(home, '.local', 'state', 'swarmbox');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const out = (schema, data) => console.log(`RESP ${schema} ${JSON.stringify(data)}`);
+const nowS = () => Math.floor(Date.now() / 1000);
+
+// The sysop is up (its status names this process, alive) with a goal that holds a high-risk action and asks a question.
+const sysopRun = path.join(run, 'sysop');
+fs.mkdirSync(sysopRun, { recursive: true });
+fs.writeFileSync(path.join(sysopRun, 'status.json'), JSON.stringify({ pid: process.pid, current: 'g_7', bus: 'connected', queue: [], settings: { autonomy: 'confirm-risky' } }));
+const goalDir = path.join(state, 'sysop', 'goals', 'g_7');
+fs.mkdirSync(goalDir, { recursive: true });
+fs.writeFileSync(path.join(goalDir, 'state.json'), JSON.stringify({ state: 'running', text: 'clean the build', created: nowS(), started: nowS() }));
+fs.writeFileSync(path.join(goalDir, 'pending_action.json'), JSON.stringify({ id: 'ap_1', mode: 'approve', risk: 'high', tab: 't1k', text: 'rm -rf build/', deadline: nowS() + 600, reasons: ['rm'] }));
+fs.writeFileSync(path.join(goalDir, 'pending_question.json'), JSON.stringify({ id: 'q3', goal: 'g_7', question: 'Which branch?', options: ['main', 'dev'], deadline: nowS() + 600 }));
+const summariesFile = path.join(state, 'sysop', 'summaries.json');
+const summary = (text) => ({ text, attention: 'waiting', at: '2026-11-30T14:02:11Z', trigger: 'turn', state: 'working', prompt: 1 });
+fs.writeFileSync(summariesFile, JSON.stringify({ schema: 1, tabs: {
+  t1k: summary('Ran the retry tests: 140 of 142 pass. It asks whether to raise the limit.'),
+  t1m: { ...summary('x'), attention: 'maybe' },
+} }));
+
+const terminals = [
+  { address: 't1k', name: 'claude', title: 'x', cwd: `${home}/shop-api`, state: 'live', argv: ['claude'],
+    foreground: { name: '2.1.332', cwd: `${home}/shop-api` }, labels: { 'swarmbox.title': 'Auth Retry Fix' },
+    status: { app: 'claude-code', state: 'working', progress: 83, msg: 'pytest -q' }, status_ms: 1796032682000, created_ms: 1 },
+  { address: 't1m', name: 'codex', title: 'codex', cwd: `${home}/notes`, state: 'live', argv: ['codex'],
+    foreground: { name: 'codex', cwd: `${home}/notes` }, labels: {}, status: { state: 'blocked', kind: 'permission', msg: 'Allow?' }, created_ms: 2 },
+  { address: 't1p', name: 'shell', title: 'bash', cwd: `${home}/notes`, state: 'live', argv: ['bash', '-l'],
+    foreground: { name: 'bash', cwd: `${home}/notes` }, labels: { 'swarmbox.title': 'Notes' }, status: null, created_ms: 3 },
+];
+class FakeHc extends EventEmitter {
+  constructor() { super(); this.proc = {}; }
+  listSnapshot() { return terminals; }
+  async call() { return { terminals }; }
+  close() {}
+}
+
+// The voice service: health, and /voice/audio answering what `voiceAnswer` says; it keeps what it was sent.
+let voiceAnswer = { status: 200, body: { ok: true, state: 'sent' } };
+const heard = [];
+const voice = http.createServer((req, res) => {
+  const chunks = [];
+  req.on('data', (c) => chunks.push(c));
+  req.on('end', () => {
+    if (req.url === '/voice/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end('{"ok":true,"language":"en","model":"small"}');
+    }
+    heard.push({ method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks) });
+    res.writeHead(voiceAnswer.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(voiceAnswer.body));
+  });
+});
+await new Promise((resolve) => voice.listen(0, '127.0.0.1', resolve));
+const voicePort = voice.address().port;
+
+const hc = new FakeHc();
+const mobile = createMobileSide({ env: { ...process.env, SWARMBOX_TEST_VOICE_PORT: String(voicePort) }, version: '0.9.0', log: () => {}, watchRenewMs: 300 });
+const gw = createGateway({ hc, mobile, sysopPollMs: 100 });
+await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
+const port = gw.server.address().port;
+
+function raw(method, p, { headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let data = null;
+        try { data = JSON.parse(text); } catch (_) {}
+        if (data && data.error) out('error', data);
+        resolve({ status: res.statusCode, data, text });
+      });
+    });
+    r.on('error', reject);
+    r.end(body);
+  });
+}
+const cli = (...args) => execFileSync(process.env.PYTHON, [process.env.CLI, ...args], { env: process.env, encoding: 'utf8' });
+async function key() {
+  const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const spki = Buffer.from(await subtle.exportKey('spki', pair.publicKey)).toString('base64url');
+  const sign = async (m) => Buffer.from(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(m))).toString('base64url');
+  return { spki, sign };
+}
+const b64key = () => Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
+
+/** A paired, logged-in device: its id, key and token (with `scopes` when given: written in devices.json before the login). */
+async function device(scopes) {
+  const offer = JSON.parse(cli('pair', '--json'));
+  const k = await key();
+  const p = await raw('POST', '/m/v1/pair', { headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: offer.code, device_public_key: k.spki, device_name: 'Phone', platform: 'ios' }) });
+  assert.equal(p.status, 200, p.text);
+  const id = p.data.device_id;
+  if (scopes) {
+    const file = path.join(state, 'mobile', 'devices.json');
+    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+    d.devices.find((x) => x.device_id === id).scopes = scopes;
+    fs.writeFileSync(file, JSON.stringify(d));
+  }
+  const ch = await raw('POST', '/m/v1/auth/challenge', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: id }) });
+  const sig = await k.sign(`${ch.data.nonce}.${id}.${offer.box_id}`);
+  const t = await raw('POST', '/m/v1/auth/token', { headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device_id: id, nonce: ch.data.nonce, signature: sig }) });
+  assert.equal(t.status, 200, t.text);
+  return { id, key: k, token: t.data.access_token, boxId: offer.box_id };
+}
+
+/** A command as the app sends it: the token and X-SB-Signature over the method, the path as sent, the body and the rest. */
+async function cmd(dev, method, p, body, o = {}) {
+  const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body));
+  const ts = o.ts ?? nowS();
+  const k = o.key ?? b64key();
+  const signer = o.signer ?? dev.key;
+  const signed = commandSignedText({ method, path: p, body: o.signedBody ?? bytes, key: k, ts, deviceId: dev.id, boxId: dev.boxId });
+  const sig = await signer.sign(signed);
+  const headers = { 'Content-Type': o.type ?? 'application/json' };
+  if (o.token !== false) headers.Authorization = `Bearer ${o.token ?? dev.token}`;
+  if (o.header !== false) headers['X-SB-Signature'] = o.header ?? `v1 ts=${ts} key=${k}${o.stepUp ? ' step_up=1' : ''} sig=${sig}`;
+  return raw(method, p, { headers, body: bytes });
+}
+const calls = () => {
+  try { return fs.readFileSync(path.join(fake, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (_) { return []; }
+};
+const lastCall = (name) => calls().filter((c) => c.name === name).pop();
+const plan = (name, p) => fs.writeFileSync(path.join(fake, `${name}.json`), JSON.stringify(p));
+const activeTab = () => { try { return fs.readFileSync(path.join(run, 'herdr-active-tab'), 'utf8').trim(); } catch (_) { return null; } };
+const code = (r) => r.data && r.data.error && r.data.error.code;
+const ack = (r, status = 200) => { assert.equal(r.status, status, r.text); out('ack', r.data); };
+
+try {
+  // ---- The contract's vector: the signed text, the header, the signature; the changed body is refused.
+  const vector = JSON.parse(fs.readFileSync(process.env.VECTOR, 'utf8'));
+  const text = commandSignedText({ method: vector.method, path: vector.path, body: Buffer.from(vector.body), key: vector.key,
+    ts: vector.ts, deviceId: vector.device_id, boxId: vector.box_id });
+  assert.equal(text, vector.signed_text);
+  assert.deepEqual(parseSignatureHeader(vector.header), { ts: vector.ts, key: vector.key, stepUp: false, sig: vector.signature });
+  assert.equal(await verifySignature(vector.public_key, text, vector.signature), true);
+  const refused = commandSignedText({ method: vector.method, path: vector.path, body: Buffer.from(vector.refused_body), key: vector.key,
+    ts: vector.ts, deviceId: vector.device_id, boxId: vector.box_id });
+  assert.equal(await verifySignature(vector.public_key, refused, vector.signature), false);
+  for (const bad of ['v1 ts=1 key=short sig=x', `v2 ts=1 key=${vector.key} sig=${vector.signature}`, `v1 ts=1 key=${vector.key} step_up=0 sig=${vector.signature}`,
+    `v1  ts=1 key=${vector.key} sig=${vector.signature}`, '', undefined]) assert.equal(parseSignatureHeader(bad), null, String(bad));
+  assert.equal(parseSignatureHeader(`v1 ts=5 key=${vector.key} step_up=1 sig=${vector.signature}`).stepUp, true);
+
+  const phone = await device();
+  const reader = await device(['read']);
+  const lowly = await device(['read', 'goal', 'approve']);
+
+  // ---- meta: the sysop is up, its summaries, the box's speech (the voice service answers its health).
+  let r = await raw('GET', '/m/v1/meta');
+  out('meta', r.data);
+  assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'voice.box_stt']);
+
+  // ---- Refusals before anything runs.
+  const goal = { text: 'run the tests here and tell me what fails', agent_hint: 't1k' };
+  assert.equal(code(await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { token: false })), 'bad_token');
+  r = await cmd(reader, 'POST', '/m/v1/sysop/goals', goal);
+  assert.equal(r.status, 403); assert.equal(code(r), 'scope_denied');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { header: false });
+  assert.equal(r.status, 403); assert.equal(code(r), 'bad_signature');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { header: 'v1 ts=12 key=nope sig=nope' });
+  assert.equal(r.status, 403); assert.equal(code(r), 'bad_signature');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { ts: nowS() - 120 });
+  assert.equal(r.status, 401); assert.equal(code(r), 'stale_signature');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { ts: nowS() + 120 });
+  assert.equal(code(r), 'stale_signature');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { signer: reader.key });
+  assert.equal(r.status, 403); assert.equal(code(r), 'bad_signature', 'another device\'s key');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { signedBody: Buffer.from(JSON.stringify({ ...goal, text: 'push it' })) });
+  assert.equal(code(r), 'bad_signature', 'a changed body');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals?x=1', goal, { signedBody: undefined, header: undefined });
+  assert.equal(r.status, 200, 'the query is part of what is signed, as sent');
+  assert.equal(calls().filter((c) => c.name === 'sysop').length, 1, 'no refused command ran');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', 'x'.repeat(9000));
+  assert.equal(r.status, 413); assert.equal(code(r), 'too_large');
+  for (const body of [{ text: '' , agent_hint: null }, { text: 'x' }, { text: 'x', agent_hint: 'bad id' }, { text: 'x', agent_hint: null, extra: 1 }, '[1]', '{']) {
+    r = await cmd(phone, 'POST', '/m/v1/sysop/goals', body);
+    assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(code(r), 'bad_body');
+  }
+
+  // ---- A goal: the hint becomes the active tab, the text goes on stdin, the sysop's goal id comes back; a key once.
+  const once = b64key();
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { key: once });
+  ack(r);
+  assert.equal(r.data.goal_id, 'g_42');
+  assert.deepEqual(lastCall('sysop').argv, ['goal', '--source', 'app', '--', '-']);
+  assert.equal(lastCall('sysop').stdin, `${goal.text}\n`);
+  assert.equal(activeTab(), 't1k');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { key: once });
+  assert.equal(r.status, 409); assert.equal(code(r), 'idempotency_conflict');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', { text: 'what is going on', agent_hint: 't9z' });
+  ack(r);
+  assert.equal(activeTab(), 't1k', 'an agent the box does not have is no hint');
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', { text: 'and now', agent_hint: null });
+  ack(r);
+  plan('sysop', { goal: { rc: 3, out: '', err: 'swarmbox-sysop: no subscriber' } });
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', { text: 'again', agent_hint: null });
+  assert.equal(r.status, 503); assert.equal(code(r), 'sysop_down');
+  plan('sysop', { goal: { rc: 7, out: '' } });
+  r = await cmd(phone, 'POST', '/m/v1/sysop/goals', { text: 'again', agent_hint: null });
+  assert.equal(r.status, 423); assert.equal(code(r), 'sysop_busy_queue_full');
+  plan('sysop', {});
+
+  // ---- Stop.
+  r = await cmd(phone, 'POST', '/m/v1/sysop/stop', {});
+  ack(r);
+  assert.equal(r.data.goal_id, null);
+  assert.deepEqual(lastCall('sysop').argv, ['stop']);
+  ack(await cmd(phone, 'POST', '/m/v1/sysop/stop'), 200);
+
+  // ---- Approvals: only the held one; allow of a high risk needs approve.high and step-up.
+  r = await cmd(phone, 'POST', '/m/v1/approvals/ap_0', { decision: 'allow' });
+  assert.equal(r.status, 409); assert.equal(code(r), 'approval_expired');
+  r = await cmd(phone, 'POST', '/m/v1/approvals/ap_1', { decision: 'maybe' });
+  assert.equal(code(r), 'bad_body');
+  r = await cmd(phone, 'POST', '/m/v1/approvals/ap_1', { decision: 'allow' });
+  assert.equal(r.status, 403); assert.equal(code(r), 'step_up_required');
+  r = await cmd(lowly, 'POST', '/m/v1/approvals/ap_1', { decision: 'allow' }, { stepUp: true });
+  assert.equal(r.status, 403); assert.equal(code(r), 'scope_denied');
+  r = await cmd(reader, 'POST', '/m/v1/approvals/ap_1', { decision: 'cancel' });
+  assert.equal(code(r), 'scope_denied');
+  const before = calls().length;
+  ack(await cmd(phone, 'POST', '/m/v1/approvals/ap_1', { decision: 'allow' }, { stepUp: true }));
+  assert.equal(calls().length, before + 1);
+  assert.deepEqual(lastCall('sysop').argv, ['approve']);
+  ack(await cmd(lowly, 'POST', '/m/v1/approvals/ap_1', { decision: 'cancel' }));
+  assert.deepEqual(lastCall('sysop').argv, ['veto']);
+
+  // ---- Questions: only the open one.
+  r = await cmd(phone, 'POST', '/m/v1/questions/q9', { answer: 'main' });
+  assert.equal(r.status, 409); assert.equal(code(r), 'already_decided');
+  r = await cmd(phone, 'POST', '/m/v1/questions/q3', { answer: '' });
+  assert.equal(code(r), 'bad_body');
+  ack(await cmd(phone, 'POST', '/m/v1/questions/q3', { answer: 'main' }));
+  assert.deepEqual(lastCall('sysop').argv, ['answer', '--id', 'q3', '--', 'main']);
+
+  // ---- A summary now: 202, the sysop's summarize; its refusals.
+  r = await cmd(reader, 'POST', '/m/v1/agents/t1k/summary', {});
+  ack(r, 202);
+  assert.deepEqual(lastCall('sysop').argv, ['summarize', 't1k']);
+  r = await cmd(phone, 'POST', '/m/v1/agents/t9z/summary', {});
+  assert.equal(r.status, 404); assert.equal(code(r), 'no_such_agent');
+  plan('sysop', { summarize: { rc: 2, out: '{"ok": false, "err": "off", "msg": "sysop.summaries is off"}' } });
+  r = await cmd(phone, 'POST', '/m/v1/agents/t1k/summary', {});
+  assert.equal(r.status, 409); assert.equal(code(r), 'summaries_off');
+  plan('sysop', { summarize: { rc: 3, out: '{"ok": false, "err": "not_running", "msg": "nobody makes summaries"}' } });
+  r = await cmd(phone, 'POST', '/m/v1/agents/t1k/summary', {});
+  assert.equal(r.status, 503); assert.equal(code(r), 'sysop_down');
+  plan('sysop', {});
+
+  // ---- Send straight to a tab: swarmbox-tabs send, the text on stdin; into a blocked agent, step-up; its refusals pass through.
+  ack(await cmd(phone, 'POST', '/m/v1/agents/t1k/send', { mode: 'run', text: '-rf not an option' }));
+  assert.deepEqual(lastCall('tabs').argv, ['send', 't1k', '--run', '-']);
+  assert.equal(lastCall('tabs').stdin, '-rf not an option\n');
+  r = await cmd(phone, 'POST', '/m/v1/agents/t1m/send', { mode: 'input', text: '{Enter}' });
+  assert.equal(r.status, 403); assert.equal(code(r), 'step_up_required');
+  ack(await cmd(phone, 'POST', '/m/v1/agents/t1m/send', { mode: 'input', text: '{Enter}' }, { stepUp: true }));
+  assert.deepEqual(lastCall('tabs').argv, ['send', 't1m', '--input', '-']);
+  r = await cmd(lowly, 'POST', '/m/v1/agents/t1k/send', { mode: 'run', text: 'hi' });
+  assert.equal(code(r), 'scope_denied');
+  r = await cmd(phone, 'POST', '/m/v1/agents/t9z/send', { mode: 'run', text: 'hi' });
+  assert.equal(code(r), 'no_such_agent');
+  r = await cmd(phone, 'POST', '/m/v1/agents/t1k/send', { mode: 'type', text: 'hi' });
+  assert.equal(code(r), 'bad_body');
+  for (const [err, status] of [['busy_tab', 409], ['dialog_open', 409], ['slash_refused', 422], ['no_session', 503]]) {
+    plan('tabs', { send: { rc: err === 'no_session' ? 4 : 1, out: JSON.stringify({ err, msg: `the tabs say ${err}` }) } });
+    r = await cmd(phone, 'POST', '/m/v1/agents/t1k/send', { mode: 'run', text: '/compact' });
+    assert.equal(r.status, status, err); assert.equal(code(r), err);
+  }
+  plan('tabs', {});
+
+  // ---- The Lens's screen: swarmbox-tabs screen (already redacted), no escapes, capped, 304 on the same sig.
+  const long = 'y'.repeat(2500);
+  const rows = Array.from({ length: 250 }, (_, i) => `row ${i}`);
+  rows[240] = '\u001b[31mFAILED\u001b[0m tests/test_retry.py';
+  rows[241] = 'API_KEY=[REDACTED]';
+  rows[242] = long;
+  fs.writeFileSync(path.join(fake, 'screen.json'), JSON.stringify({ tab: 't1k', pane: 't1k', text: rows.join('\n'), alternate: false }));
+  const screenGet = (dev, q) => raw('GET', `/m/v1/agents/t1k/screen${q}`, { headers: { Authorization: `Bearer ${dev.token}` } });
+  r = await screenGet(phone, '');
+  assert.equal(r.status, 200, r.text);
+  out('screen', r.data);
+  assert.deepEqual(lastCall('tabs').argv, ['screen', 't1k', '--lines', '80']);
+  assert.equal(r.data.lines.length, 80);
+  r = await screenGet(phone, '?lines=200');
+  out('screen', r.data);
+  assert.equal(r.data.lines.length, 200);
+  assert.equal(r.data.lines[190], 'FAILED tests/test_retry.py');
+  assert.equal(r.data.lines[191], 'API_KEY=[REDACTED]');
+  assert.equal(r.data.lines[192].length, 2000);
+  assert.equal(r.data.alt_screen, false);
+  const sig = r.data.sig;
+  r = await screenGet(phone, `?lines=200&since=${sig}`);
+  assert.equal(r.status, 304);
+  assert.equal(r.text, '');
+  r = await screenGet(phone, `?lines=200&since=0000000000000000`);
+  assert.equal(r.status, 200);
+  for (const q of ['?lines=0', '?lines=201', '?lines=x']) assert.equal(code(await screenGet(phone, q)), 'bad_request', q);
+  assert.equal(code(await screenGet(reader, '')), 'scope_denied');
+  r = await raw('GET', '/m/v1/agents/t9z/screen', { headers: { Authorization: `Bearer ${phone.token}` } });
+  assert.equal(r.status, 404); assert.equal(code(r), 'no_such_agent');
+  assert.equal(code(await raw('GET', '/m/v1/agents/t1k/screen')), 'bad_token');
+
+  // ---- Voice: the WAV to the voice service as the front forwards it; its answer as a voice-result.
+  const wav = Buffer.concat([Buffer.from('RIFF$\u0000\u0000\u0000WAVEfmt '), Buffer.alloc(4000, 7)]);
+  const voicePath = '/m/v1/voice/audio?agent_hint=t1m';
+  r = await cmd(phone, 'POST', voicePath, wav, { type: 'audio/wav' });
+  assert.equal(r.status, 200, r.text);
+  out('voice-result', r.data);
+  assert.deepEqual([r.data.ok, r.data.state, r.data.message], [true, 'sent', null]);
+  const got = heard.pop();
+  assert.equal(got.url, '/voice/audio');
+  assert.equal(got.headers.host, `127.0.0.1:${voicePort}`);
+  assert.equal(got.headers['content-type'], 'audio/wav');
+  assert.equal(got.headers.origin, undefined);
+  assert.ok(got.body.equals(wav), 'the recording byte for byte');
+  assert.equal(activeTab(), 't1m', 'the hint is the active tab');
+  voiceAnswer = { status: 503, body: { ok: false, state: 'no_listener', message: 'Nobody is listening.' } };
+  r = await cmd(phone, 'POST', '/m/v1/voice/audio', wav, { type: 'audio/wav' });
+  out('voice-result', r.data);
+  assert.deepEqual([r.status, r.data.ok, r.data.state, r.data.message], [200, false, 'no_listener', 'Nobody is listening.']);
+  voiceAnswer = { status: 400, body: { error: 'stt_bad_audio', message: 'The audio could not be read.' } };
+  r = await cmd(phone, 'POST', '/m/v1/voice/audio', wav, { type: 'audio/wav' });
+  assert.equal(r.status, 400); assert.equal(code(r), 'stt_bad_audio');
+  r = await cmd(phone, 'POST', '/m/v1/voice/audio', wav, { type: 'application/json' });
+  assert.equal(r.status, 415);
+  r = await cmd(phone, 'POST', '/m/v1/voice/audio', Buffer.alloc(2 * 1024 * 1024 + 1), { type: 'audio/wav' });
+  assert.equal(r.status, 413); assert.equal(code(r), 'too_large');
+  r = await cmd(phone, 'POST', '/m/v1/voice/audio', wav, { type: 'audio/wav', signedBody: Buffer.alloc(10) });
+  assert.equal(code(r), 'bad_signature', 'the hash is over the raw bytes');
+  r = await cmd(reader, 'POST', '/m/v1/voice/audio', wav, { type: 'audio/wav' });
+  assert.equal(code(r), 'scope_denied');
+  await new Promise((resolve) => voice.close(resolve));
+  r = await cmd(phone, 'POST', '/m/v1/voice/audio', wav, { type: 'audio/wav' });
+  assert.equal(r.status, 503); assert.equal(code(r), 'voice_unavailable');
+
+  // ---- Summaries in the snapshot: a valid entry as the contract's, an invalid one dropped.
+  r = await raw('GET', '/m/v1/snapshot', { headers: { Authorization: `Bearer ${phone.token}` } });
+  out('snapshot', r.data);
+  const byId = Object.fromEntries(r.data.agents.map((a) => [a.agent_id, a]));
+  assert.deepEqual(byId.t1k.summary, summary('Ran the retry tests: 140 of 142 pass. It asks whether to raise the limit.'));
+  assert.equal(byId.t1m.summary, null);
+  assert.equal(byId.t1p.summary, null);
+
+  // ---- watching.json while a phone watches; a new summary is one agent.updated.
+  const watching = path.join(run, 'mobile', 'watching.json');
+  assert.equal(fs.existsSync(watching), false);
+  const socket = (token) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/m/v1/events/ws`, { headers: { Authorization: `Bearer ${token}` } });
+    ws.frames = [];
+    ws.on('message', (raw) => {
+      const f = JSON.parse(String(raw));
+      ws.frames.push(f);
+      if (f.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
+    });
+    ws.closed = new Promise((resolve) => ws.on('close', resolve));
+    ws.hello = new Promise((resolve) => ws.on('message', (raw) => { if (JSON.parse(String(raw)).type === 'hello') resolve(); }));
+    return ws;
+  };
+  const a = socket(phone.token);
+  await a.hello;
+  assert.equal(fs.statSync(watching).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(path.dirname(watching)).mode & 0o777, 0o700);
+  const first = JSON.parse(fs.readFileSync(watching, 'utf8'));
+  assert.deepEqual(Object.keys(first), ['until']);
+  assert.ok(Math.abs(first.until - (nowS() + 30)) <= 2, JSON.stringify(first));
+  await sleep(1500);
+  assert.ok(JSON.parse(fs.readFileSync(watching, 'utf8')).until > first.until, 'renewed');
+  const b = socket(reader.token);
+  await b.hello;
+  await sleep(400);
+  a.frames.length = 0;
+  fs.writeFileSync(summariesFile, JSON.stringify({ schema: 1, tabs: { t1k: summary('Tests pass now: 142 of 142. Nothing waits.') } }));
+  let updated = [];
+  for (let i = 0; i < 40 && updated.length === 0; i += 1) {
+    await sleep(100);
+    updated = a.frames.filter((f) => f.type === 'agent.updated');
+  }
+  await sleep(500);
+  updated = a.frames.filter((f) => f.type === 'agent.updated');
+  for (const f of a.frames.filter((x) => x.seq)) out('event', f);
+  assert.equal(updated.length, 1, JSON.stringify(a.frames));
+  assert.equal(updated[0].data.agent_id, 't1k');
+  assert.equal(updated[0].data.summary.text, 'Tests pass now: 142 of 142. Nothing waits.');
+  a.close();
+  await a.closed;
+  await sleep(100);
+  assert.equal(fs.existsSync(watching), true, 'another phone still watches');
+  b.close();
+  await b.closed;
+  await sleep(100);
+  assert.equal(fs.existsSync(watching), false, 'the last one closed');
+
+  // ---- The blocked tab event: once per transition, beside the old ones (unchanged).
+  const t1p = terminals[2];
+  const busCalls = () => calls().filter((c) => c.name === 'bus');
+  const step = async (st) => {
+    t1p.status = st ? { state: st } : null;
+    hc.emit('hc-event', { event: { type: 'status', terminal: 't1p' } });
+    await sleep(50);
+  };
+  await step('working');
+  await step('blocked');
+  await step('blocked');
+  await step('working');
+  await step('done');
+  await step('blocked');
+  await sleep(600);
+  const events = busCalls().map((c) => ({ argv: c.argv, body: JSON.parse(c.stdin) })).filter((e) => e.body.tab === 't1p');
+  for (const e of events) {
+    assert.deepEqual(e.argv, ['pub', '--allow-none', '--source', 'gateway', 'tab.events', '-']);
+    assert.deepEqual(Object.keys(e.body), ['event', 'tab', 'cwd', 'agent', 'state', 'title', 'title_source']);
+    assert.equal(e.body.title, 'Notes');
+  }
+  assert.deepEqual(events.map((e) => [e.body.event, e.body.state]),
+    [['start', 'working'], ['blocked', 'blocked'], ['start', 'working'], ['status', 'done'], ['blocked', 'blocked']]);
+
+  // ---- On shutdown watching.json goes.
+  const c = socket(phone.token);
+  await c.hello;
+  assert.equal(fs.existsSync(watching), true);
+  mobile.stop();
+  await c.closed;
+  assert.equal(fs.existsSync(watching), false);
+
+  // ---- mobile.enabled=0: no command is there.
+  const off = createGateway({ hc: new FakeHc(), mobile: createMobileSide({ env: { SWARMBOX_MOBILE_ENABLED: '0' } }) });
+  await new Promise((resolve) => off.server.listen(0, '127.0.0.1', resolve));
+  const offR = await new Promise((resolve) => {
+    const q = http.request({ host: '127.0.0.1', port: off.server.address().port, method: 'POST', path: '/m/v1/sysop/goals' }, resolve);
+    q.end('{}');
+  });
+  assert.equal(offR.statusCode, 404);
+  offR.resume();
+  off.shutdown();
+  console.log('MOBILE_COMMANDS_OK');
+} catch (err) {
+  console.error(err);
+  process.exitCode = 1;
+} finally {
+  gw.shutdown();
+  try { voice.close(); } catch (_) {}
+  process.exit(process.exitCode || 0);
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("node") and MODULES, "needs node and the ws module (the image's herdr-web)")
+class MobileCommandsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-mobile-commands-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_commands_screen_watching_summaries_and_the_blocked_event(self):
+        web = os.path.join(self.tmp, "web")
+        stage_herdr_web(web)
+        os.symlink(MODULES[0], os.path.join(web, "node_modules"))
+        with open(os.path.join(web, "run.mjs"), "w", encoding="utf-8") as f:
+            f.write(HARNESS)
+        fake = os.path.join(self.tmp, "fake")
+        os.makedirs(fake)
+        bins = {}
+        for name in ("sysop", "tabs", "bus"):
+            bins[name] = os.path.join(fake, name)
+            with open(bins[name], "w", encoding="utf-8") as f:
+                f.write(FAKE)
+            os.chmod(bins[name], 0o755)
+        home = os.path.join(self.tmp, "home")
+        os.makedirs(home)
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": home,
+            "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+            "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
+            "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
+            "SB_RUN_DIR": os.path.join(self.tmp, "run"),
+            "SWARMBOX_TEST_SYSOP_BIN": bins["sysop"],
+            "SWARMBOX_TEST_TABS_BIN": bins["tabs"],
+            "SWARMBOX_TEST_BUS_BIN": bins["bus"],
+            "SWARMBOX_TEST_VOICE_PORT": "1",
+            "FAKE_DIR": fake,
+            "PYTHON": sys.executable,
+            "CLI": CLI,
+            "VECTOR": os.path.join(contract.VECTORS, "command-signature.json"),
+            "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),
+        }
+        p = subprocess.run(["node", "--preserve-symlinks", "run.mjs"], cwd=web, env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout[-6000:], p.stderr[-6000:]))
+        self.assertIn("MOBILE_COMMANDS_OK", p.stdout)
+        answers = [line.split(" ", 2) for line in p.stdout.splitlines() if line.startswith("RESP ")]
+        self.assertEqual({name for _, name, _ in answers}, {"meta", "error", "ack", "screen", "voice-result", "snapshot", "event"})
+        for _, name, body in answers:
+            self.assertEqual(contract.errors(name, json.loads(body)), [], f"{name}: {body}")
+
+
+@unittest.skipUnless(os.path.isdir(SYSOP_LIB), "needs the sysop addon")
+class AutonameIgnoresBlockedTests(unittest.TestCase):
+    """The gateway's new `blocked` tab event is not one autoname acts on (it takes start, turn, status and cwd)."""
+
+    def test_blocked_is_ignored(self):
+        if SYSOP_LIB not in sys.path:
+            sys.path.insert(0, SYSOP_LIB)
+        from swarmbox_sysop import autoname  # noqa: E402
+
+        class Tabs:
+            def __getattr__(self, name):
+                raise AssertionError("autoname read the tabs for a blocked event: %s" % name)
+
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-autoname-blocked-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        named = []
+        namer = autoname.AutoNamer(bus=None, paths=None, tabs=Tabs(), namer=lambda *a, **k: named.append(a) or "X",
+                                   clock=lambda: 1000.0, requests=lambda agent, cwd: [])
+        body = {"event": "blocked", "tab": "t1", "cwd": tmp, "agent": "claude", "state": "blocked", "title": "", "title_source": ""}
+        self.assertIsNone(namer.handle_event({"body": body}))
+        self.assertEqual(named, [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

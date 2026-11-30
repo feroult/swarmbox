@@ -101,6 +101,20 @@ async function stackStatus(terminals) {
   return { available: true, ...data };
 }
 
+/** A goal for the sysop, as the Studio sends it (also the mobile API's): `terminal` first becomes the active tab. */
+export function runSysopGoal(text, source, terminal = '') {
+  if (terminal) writeActiveTab(terminal);
+  return runCommand(SYSOP_BIN, ['goal', '--source', source, '--', '-'], text + '\n');
+}
+
+/** The answer to the sysop's question `qid` (q<N>; another id answers the open question), as the Studio sends it. */
+export function runSysopAnswer(answer, qid) {
+  const args = ['answer'];
+  if (/^q\d{1,6}$/.test(qid)) args.push('--id', qid);
+  args.push('--', answer);
+  return runCommand(SYSOP_BIN, args);
+}
+
 export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
   // Health & state
   if (pathname === '/api/health' && req.method === 'GET') {
@@ -350,8 +364,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
     const body = await readBody(req);
     const { goal, source, text } = formatSysopGoalPayload(body);
     if (!goal) { sendJson(res, 400, { error: 'empty_goal', message: 'goal cannot be empty' }); return true; }
-    if (body.terminal) writeActiveTab(String(body.terminal));
-    const r = await runCommand(SYSOP_BIN, ['goal', '--source', source, '--', '-'], text + '\n');
+    const r = await runSysopGoal(text, source, body.terminal ? String(body.terminal) : '');
     if (!r.ok) {
       sendJson(res, r.code === 127 ? 503 : 502, {
         error: 'sysop_goal_failed',
@@ -425,10 +438,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
     const answer = String((body && body.answer) || '').trim().slice(0, 1000);
     const qid = String((body && body.id) || '');
     if (!answer) { sendJson(res, 400, { error: 'empty_answer', message: 'the answer is empty' }); return true; }
-    const args = ['answer'];
-    if (/^q\d{1,6}$/.test(qid)) args.push('--id', qid);
-    args.push('--', answer);
-    const r = await runCommand(SYSOP_BIN, args);
+    const r = await runSysopAnswer(answer, qid);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) { sendJson(res, 409, { error: 'answer_failed', message: r.stderr || r.stdout || 'no question is waiting' }); return true; }
     sendJson(res, 200, { ok: true });

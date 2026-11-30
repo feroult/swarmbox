@@ -771,6 +771,27 @@ export function readSysopSnapshot(terminals) {
   };
 }
 
+// The sysop's summary of each tab (box/docs/sysop-first-design.md §3.6): <state>/sysop/summaries.json, written by the sysop
+// while a phone watches. Read as it is (mobile-dto.mjs checks each entry against the contract), cached by its mtime and size;
+// a missing or broken file is no summaries.
+let summariesCache = { key: '', tabs: {} };
+
+export function readSummaries(file = path.join(SB_STATE_DIR, 'sysop', 'summaries.json')) {
+  let st;
+  try {
+    st = fs.statSync(file);
+  } catch (_) {
+    summariesCache = { key: '', tabs: {} };
+    return summariesCache.tabs;
+  }
+  const key = `${file}:${st.mtimeMs}:${st.size}:${st.ino}`;
+  if (key === summariesCache.key) return summariesCache.tabs;
+  const d = st.size <= 4 * 1024 * 1024 ? readJsonSafe(file) : null;
+  const tabs = d && typeof d === 'object' && d.schema === 1 && d.tabs && typeof d.tabs === 'object' && !Array.isArray(d.tabs) ? d.tabs : {};
+  summariesCache = { key, tabs };
+  return tabs;
+}
+
 export function runCommand(bin, args, stdinText = null, timeoutMs = 15000) {
   return runCommandEnv(bin, args, process.env, timeoutMs, stdinText);
 }

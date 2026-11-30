@@ -259,6 +259,7 @@ class MobileWebTests(unittest.TestCase):
             "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
             "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
             "SB_RUN_DIR": os.path.join(self.tmp, "run"),
+            "SWARMBOX_TEST_VOICE_PORT": "1",  # no voice service: never the live box's
             "PYTHON": sys.executable,
             "CLI": CLI,
             "VECTOR": os.path.join(contract.VECTORS, "auth-signature.json"),
