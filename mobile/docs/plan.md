@@ -1,0 +1,165 @@
+# The build plan, wave by wave
+
+Status: **the plan of record** (2026-11-30). It says *what comes next and when it is done*. The study says *why*, and this file
+points to it instead of repeating it:
+
+| For | Read |
+|---|---|
+| The screens, pixel by pixel | [design/index.html](design/index.html) (01 Connect … 10 Settings) and [ux/README.md](ux/README.md) |
+| The contracts, auth, real time, push | [architecture/](architecture/README.md), above all [04](architecture/04-contracts.md), [05](architecture/05-realtime-and-offline.md), [06](architecture/06-auth-and-security.md) |
+| What changes in the box | [architecture/10-box-changes.md](architecture/10-box-changes.md) (B1 … B16) |
+| Packages, structure, tests | [implementation/01](implementation/01-stack.md), [02](implementation/02-project-structure.md), [05](implementation/05-design-system.md), [06](implementation/06-quality.md) |
+| Phases, estimates, risks (R1 … R12) | [implementation/08-roadmap.md](implementation/08-roadmap.md), [swarm-plan.md](swarm-plan.md) |
+| What is built, and its decisions | [implementation/09-skeleton.md](implementation/09-skeleton.md) |
+
+Where this plan and an older document disagree on order or scope, this plan wins; on a design or architecture question, the
+study wins until a decision below changes it.
+
+## How the work is done
+
+- **One step, one commit, one review.** A step is small enough to review in one sitting: the files it touches, its tests, and
+  for a screen a screenshot next to the design's (Mocha and Latte, `phone.html` at 390 × 844). The owner reviews each step.
+- **Two tracks.** *App* (`mobile/`) and *Box* (`box/`) steps are independent until the app needs the real box (wave 3). One
+  agent works one step at a time; an app step and a box step can run side by side when the owner wants speed, because they
+  meet only at the contracts.
+- **The contracts are the meeting point.** `contracts/` at the repository root (wave 1) is what both sides test against. A
+  change to it is its own step, reviewed before the code that uses it.
+- **Done means:** `sh mobile/scripts/check.sh` green for an app step; `cd box && sh tests/run.sh commit` green and a
+  `changelog.d/` fragment for a box step (box/AGENTS.md); the step's own acceptance below met; docs updated where the step
+  changes what they say.
+- **Security code** (wave 3 auth, the signatures, push encryption) gets a second review that reads the code, not its summary,
+  then the owner's.
+
+## Where we are
+
+**Wave 0 · Skeleton: done** (commits `1ffdcd2`, `3d61845`, `4177758`). The workspace, `swarmbox_ui` (Catppuccin tokens,
+themes, Inter, JetBrains Mono), `swarmbox_protocol` (`BoxMeta`), the app with Riverpod, go_router and gen-l10n, strict
+analysis, `scripts/check.sh` and its CI job, the phone-frame preview. Details: [09-skeleton.md](implementation/09-skeleton.md).
+
+The box has nothing for the app yet: no `/m/v1` and no auth in the gateway. What exists to build on: the
+Studio's `/api/*`, `/ws/events`, `/ws/pty/`, and `hub.buildSnapshot()` in `box/container/web/herdr/session-hub.mjs`.
+
+## Decisions
+
+The study's recommendations are the defaults. A wave does not start while a decision it needs is open.
+
+| # | Decision | Default (recommended) | Needed by | Status |
+|---|---|---|---|---|
+| D-a | Repository layout | `mobile/` in this repository | — | **done** |
+| D-b | Bundle id | `dev.swarmbox.app` | — | **done**; confirm the owner controls `swarmbox.dev` before a store upload (wave 7) |
+| D-c | State, navigation, strings, fonts | Riverpod 3, go_router, gen-l10n (English first), Inter + JetBrains Mono | — | **done** |
+| D-k | The box side: an addon or native | **native**: the modules in the gateway and a `swarmbox-mobile` command in the box (`swarmbox mobile` on the host), inert until a phone is paired, `mobile.enabled` to turn it off. The study's `mobile` addon (B1) would only have been the switch, the CLI and the settings of code that lives in the gateway anyway (D2); the app is a client of the box like the Studio and the cockpit | wave 3 | **done** (2026-11-30) |
+| D-d | What the app talks to | the `/m/v1` façade in the gateway ([D1, D2](architecture/11-decisions.md)) | wave 1 | open |
+| D-e | Navigation shape | **the UX's**: no tab bar, the sysop is home, everything opens from it and Back returns to it ([ux §4](ux/README.md)). [01](implementation/01-stack.md) proposed three top tabs (`StatefulShellRoute`); the design is the reference for screens | wave 2 | open |
+| D-f | Models | hand-written, tolerant `fromJson` while they are few; `freezed` + `json_serializable` when `swarmbox_protocol` passes about ten models (01) | wave 1 | open |
+| D-g | Pairing | a QR from the box + a per-device key; one Cloudflare service token per box; a manual address and code first ([06 §6.2](architecture/06-auth-and-security.md)) | wave 3 | open |
+| D-h | Speech to text | hybrid: on-device by default, the box's Whisper on request (D9) | wave 6 | open |
+| D-i | Push | the E2E relay of D6, a Worker in the owner's Cloudflare account; APNs on iOS, FCM only on Android (no other Firebase); UnifiedPush as the alternative | wave 7 | open |
+| D-j | Accounts and release | Apple Developer Program, Play Console, iOS push in the first public release or not (R3) | wave 7 | open |
+
+## Waves
+
+Each wave ends with something the owner can see. Waves 1 and 2 need no real box: the app runs on a **demo box**, an
+in-memory fake fed by the contract examples, so `phone.html` shows the real screens with realistic data before the box side
+exists.
+
+### Wave 1 · Contracts and the demo box (app and contracts; no box change)
+
+The contract of [04](architecture/04-contracts.md) and [05](architecture/05-realtime-and-offline.md) as files the tests
+read, and the app's side of it, tested against fakes. Needs D-d, D-f.
+
+| Step | What | Done when |
+|---|---|---|
+| 1.1 | `contracts/` at the root: `README.md` (who owns it, how it changes), `m-v1/` JSON Schemas with examples for `GET /meta`, the error body, `GET /snapshot` (agents, folders, worktrees, sysop with the live goal, pending approvals and questions) and the event envelope (`seq`, epoch, the types P0 needs: snapshot, `agent.status`, `sysop.*`, `approval.*`, `question.*`) | every example validates against its schema in a test; the shapes match 04 or the differences are written in 04 |
+| 1.2 | `swarmbox_protocol`: the models of 1.1, the sealed event type with an `unknown` case, unknown enum values as `unknown` | each example of `contracts/` parses; a field or event the app does not know is kept or ignored, never a crash |
+| 1.3 | `swarmbox_testing` (new package): `FakeBox`, an in-memory box built from the examples and scriptable (an agent changes state, an approval arrives and expires, the sysop answers) | the app's tests drive it; it runs on the web too (no `dart:io`) |
+| 1.4 | The demo box in the app: `--dart-define=SB_DEMO=true` (and `?demo` on the web preview) puts `FakeBox` behind the providers | `sh scripts/dev-web.sh`, then `phone.html?demo` shows data from the fake |
+| 1.5 | `swarmbox_client` (new package, pure Dart): REST with dio, the events socket behind a reconnecting wrapper (backoff with jitter, resume from `seq`, replay merged by id), typed errors from 04 §4.1 | tested against a `FakeBoxServer` on `127.0.0.1` with a random port (`dart:io`, tests only), including a dropped socket and a stale `seq` |
+
+### Wave 2 · The frame and the first screens (app; no box change)
+
+The app's shape and its components, screen by screen against the design, on the demo box. Needs D-e.
+
+| Step | What | Done when |
+|---|---|---|
+| 2.1 | Navigation of [ux §4](ux/README.md): home = Sysop; routes for Sessions, Lens, Activity, Settings, Connect; Back towards the sysop; deep-link paths reserved for notifications | a widget test walks every route and back |
+| 2.2 | `swarmbox_ui` components: state dot (with the pulse only while `working`, off under reduced motion), agent tile (tap to point, double tap to open, long press menu, the semantics of [05](implementation/05-design-system.md)), decision block, composer capsule with the target chip and Speak | each component in Mocha and Latte, with widget tests of its gestures and semantics; the bundled fonts load in golden tests |
+| 2.3 | Screen 04, Sysop home: the agents' tiles, your goal, the sysop's folded actions, a held approval | the screenshot matches the design's 04 in both themes; text scales to 200 % without overflow |
+| 2.4 | Screen 05, Sessions: repo groups, agents in three lines, worktrees with `merge`, shells, parked sessions | as 2.3, for 05 |
+| 2.5 | Screens 03 (the sysop asks) and 07 (blocked) as the decision block in place | as 2.3; Allow is a hold or a confirm, never a light tap |
+| 2.6 | Screens 09 (Activity) and 10 (Settings) with what the demo box has | as 2.3; the theme setting replaces the hello screen's toggle, and the hello screen goes |
+
+### Wave 3 · The first real box: auth, pairing, read-only `/m/v1` (box and app)
+
+The phone connects to a real box and reads it. This is the wave with the risk (R2, R7) and the security review. Needs D-g.
+
+**Box** ([10](architecture/10-box-changes.md) B1–B6, B14; B1 native by D-k), each step with its tests by box/AGENTS.md (a `swarmbox-test-*`
+gateway on `127.0.0.1`, a random port, a `mktemp -d` home):
+
+| Step | What | Done when |
+|---|---|---|
+| 3.1 | B1, native (D-k): the `swarmbox-mobile` command in the box (`pair`, `devices`, `revoke`; `swarmbox mobile` on the host forwards to it, as `swarmbox tabs` does) and the `mobile.*` settings (`mobile.enabled`, retention, push transport) | with no device paired and no pairing code open, every `/m/v1` path answers as if it did not exist; `mobile.enabled=0` turns it off; tests by box/AGENTS.md |
+| 3.2 | B3 + B4: `mobile-auth.mjs` (device registry 0600, pairing codes, challenge and token, P-256 signatures, scopes, rate limits) and the origin rule for `/m/v1` | negative tests first (wrong key, replay, expired code, an `Origin` header, a browser cookie); the second review |
+| 3.3 | B2 (read): `routes-mobile.mjs` with `GET /meta` and `GET /snapshot` on `hub.buildSnapshot()`, DTOs in one file | the responses validate against `contracts/` in a box test, the same examples the app parses |
+| 3.4 | B5 + B6: the journal (`seq` per epoch, bounded retention) and `WS /m/v1/events/ws` with heartbeats | resume from a `seq`, `410` with `reset` from an old one, a journal write failure never breaks the Studio |
+| 3.5 | B14: `swarmbox remote setup --mobile` (Service Auth on `/m/*`, one service token) | tested against the fake Cloudflare API like today's `remote` |
+
+**App**:
+
+| Step | What | Done when |
+|---|---|---|
+| 3.6 | The connection state machine of [02](implementation/02-project-structure.md) (disconnected → … → live ⇄ degraded, needsLogin, incompatible) and its diagnostics view | every transition in a unit test against `FakeBoxServer` |
+| 3.7 | Screen 01, Connect: a manual address and pairing code (the QR when 3.1 prints one), the device key in secure storage, the list of known boxes | pairs with a real box in a test container (`swarmbox-test-*`); a revoked device lands in needsLogin |
+| 3.8 | The app lock and step-up for risky actions (`local_auth`) | widget tests with the platform faked; the threat model of [03](implementation/03-connectivity-and-security.md) re-checked |
+
+**Exit:** the owner's phone (the debug APK) pairs with their own box, shows the real agents and the sysop live, and survives
+sleep and a network change.
+
+### Wave 4 · Companion: watch and approve (P0 complete)
+
+Approvals and questions from the phone, and notifications while connected. Box: the `approve`, `veto` and `answer` routes of
+B2 with `decided_by` (B8). App: the decision block wired to them (signed where 06 says), "while you were away" from the
+journal, local notifications (`flutter_local_notifications`, channels info, warn, urgent), the offline home (the last state
+and its age). **Exit:** the owner uses it for approvals for a week; the [06](implementation/06-quality.md) budgets hold.
+
+### Wave 5 · Control through the sysop (P1)
+
+Goals by text with an explicit target (ux §10.3), stop, new conversation, explain an agent (B11), automations and notes,
+the Studio's Devices settings (B15). Box: B2 (commands), B8, B11, B15. **Exit:** everything the sysop panel of the Studio
+does, from the phone.
+
+### Wave 6 · Lens, terminal, voice (P2)
+
+Starts with the terminal spike of [implementation/04](implementation/04-terminal-voice-notifications.md) (Dart `xterm` against
+recorded sessions, WebView fallback; R1). Then screen 06 (Lens) with the screen text, the live terminal in viewer mode,
+take over on demand (B12, R4), answering an agent's dialog (screen 07, ux §10.4), and voice (screen 02) by D-h with B13 for
+Whisper. **Exit:** the owner unblocks an agent and runs a command from the phone without touching the desktop.
+
+### Wave 7 · Push and the stores (P3)
+
+The relay (S3 of the swarm plan, by D-i), the push dispatcher (B7), screen 08 on the lock screen, the iOS notification
+service extension and FCM on Android, then signing, fastlane, TestFlight and Play internal, a demo mode for store review
+(R6), store listings, and Brazilian Portuguese (`app_pt.arb`). Needs D-i, D-j. **Exit:** a public beta.
+
+Later, as in [08](implementation/08-roadmap.md) phase 4: the box waking the sysop on CI, worktrees and webhooks (B9, B10),
+Live Activities, widgets, tablet layouts.
+
+## What the box gains, in one place
+
+| Wave | Box changes | Where |
+|---|---|---|
+| 1 | none (`contracts/` is shared, not box code) | `contracts/` |
+| 3 | B1 `swarmbox-mobile` and the `mobile.*` settings, B3 auth, B4 origin rule, B2 read routes, B5 journal, B6 event socket, B14 `remote setup --mobile` | `box/container/scripts/swarmbox-mobile`, `box/container/host/swarmbox-host` (forwarding), `box/container/web/herdr/` (`routes-mobile.mjs`, `mobile-auth.mjs`, `journal.mjs`), `box/cloudflare-setup.py` |
+| 4 | B2 approve, veto, answer; B8 attribution | gateway, sysop |
+| 5 | B2 commands, B11 explain, B15 Studio devices | gateway, sysop, Studio front end |
+| 6 | B12 PTY for mobile, B13 voice route | `pty-bridge.mjs`, gateway |
+| 7 | B7 push dispatcher, the relay Worker | gateway, a Worker in the repository |
+| later | B9 triggers on `box.events`, B10 event producers | sysop, gateway |
+
+The box side is native (D-k) and **inert until the first pairing**: with no phone paired, `/m/v1` is not there, nothing is
+journalled for it and nothing calls out; `mobile.enabled=0` keeps it off for good. The Studio's routes are untouched (B3).
+
+## Keeping this file true
+
+Each step that finishes ticks itself here (a ✅ before its number and the commit) in the same commit. A decision taken moves
+to "done" with its date. A step that turns out too big is split here first.
