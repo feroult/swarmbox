@@ -13,8 +13,7 @@ class BackToSysop extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     key: const Key('back'),
     tooltip: context.l10n.back,
-    color: SbColors.of(context).textMuted,
-    icon: const Icon(Icons.arrow_back_ios_new, size: 16),
+    icon: SbIcon('back', color: SbColors.of(context).textMuted), // the design's back, on its 16 grid
     onPressed: () => context.canPop() ? context.pop() : context.go('/'),
   );
 }

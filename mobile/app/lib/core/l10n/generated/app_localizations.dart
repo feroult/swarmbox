@@ -157,12 +157,6 @@ abstract class AppLocalizations {
   /// **'Nothing here'**
   String get notFoundTitle;
 
-  /// The Lens's title until it shows the agent's own name: its tab address.
-  ///
-  /// In en, this message translates to:
-  /// **'Agent {agentId}'**
-  String lensTitle(String agentId);
-
   /// Screen 04's word mark, top left: the sysop. Upper case, mono.
   ///
   /// In en, this message translates to:
@@ -360,6 +354,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This view only reads the box: decide in the Studio'**
   String get failureReadOnly;
+
+  /// Next to the agent's name in its Lens: which agent and which tab.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind} · tab {index}'**
+  String lensKind(String kind, int index);
+
+  /// The agent's state, large, at the top of its Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
+  String lensState(String status);
+
+  /// After the state in the Lens: how far it is and for how long.
+  ///
+  /// In en, this message translates to:
+  /// **'{progress}% · {elapsed}'**
+  String lensProgressElapsed(int progress, String elapsed);
+
+  /// A short duration under a minute.
+  ///
+  /// In en, this message translates to:
+  /// **'{s}s'**
+  String durationSeconds(int s);
+
+  /// A short duration under an hour.
+  ///
+  /// In en, this message translates to:
+  /// **'{m}m {s}s'**
+  String durationMinutes(int m, int s);
+
+  /// A duration of an hour or more.
+  ///
+  /// In en, this message translates to:
+  /// **'{h}h {m}m'**
+  String durationHours(int h, int m);
+
+  /// A worktree's branch and the branch it merges into.
+  ///
+  /// In en, this message translates to:
+  /// **'{branch} → {base}'**
+  String branchToBase(String branch, String base);
+
+  /// The sysop's context of this session, in the Lens's facts.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, ready{context} preparing{preparing context…} off{context off} other{no context}}'**
+  String contextState(String state);
+
+  /// The section of the Lens with what the sysop did in this tab. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'THE SYSOP HERE'**
+  String get lensSysopHere;
+
+  /// The row at the end of the Lens: how many actions the sysop took in this tab today.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{no sysop action} =1{1 sysop action} other{{count} sysop actions}}'**
+  String lensSysopActions(int count);
+
+  /// Right of the Lens's last row: the count is for today.
+  ///
+  /// In en, this message translates to:
+  /// **'today'**
+  String get today;
+
+  /// The empty capsule of the Lens: a goal about this agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about {agent}…'**
+  String askAbout(String agent);
+
+  /// The Lens of an agent whose tab closed while it was open.
+  ///
+  /// In en, this message translates to:
+  /// **'This tab is closed.'**
+  String get tabClosed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

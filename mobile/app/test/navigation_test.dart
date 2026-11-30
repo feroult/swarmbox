@@ -25,7 +25,7 @@ void main() {
     Routes.connect: 'Connect',
   };
 
-  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'Agent t1'}.entries) {
+  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This tab is closed.'}.entries) {
     testWidgets('$path opens from the sysop, and Back returns to it', (tester) async {
       final container = await _pumpApp(tester);
       unawaited(container.read(routerProvider).push(path));
@@ -56,7 +56,7 @@ void main() {
     final router = (await _pumpApp(tester)).read(routerProvider);
     router.go(Routes.lens('t3'));
     await tester.pumpAndSettle();
-    expect(find.text('Agent t3'), findsOneWidget);
+    expect(find.text('t3', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);

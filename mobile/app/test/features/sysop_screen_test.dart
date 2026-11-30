@@ -61,7 +61,7 @@ void main() {
     await tester.pump(kDoubleTapMinTime);
     await tester.tap(find.byKey(const Key('tile-t2')));
     await tester.pumpAndSettle();
-    expect(find.text('Agent t2'), findsOneWidget);
+    expect(find.text('Backoff Cap  agy · tab 2', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(find.text('SYSOP'), findsOneWidget);
@@ -73,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('quick-open')));
     await tester.pumpAndSettle();
-    expect(find.text('Agent t1'), findsOneWidget);
+    expect(find.text('Auth Retry Fix  claude · tab 1', findRichText: true), findsOneWidget);
   });
 
   testWidgets('Allow, held, lets it happen: the block goes, and nothing waits for Allow', (tester) async {
