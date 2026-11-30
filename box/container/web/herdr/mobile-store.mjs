@@ -15,6 +15,8 @@ export function mobileStateDir(env = process.env) {
 }
 
 export const LOCK_STALE_MS = 10_000;
+/** How long a revoked device's marker keeps /m/v1 there, to tell that phone it was unpaired (as swarmbox-mobile). */
+export const REVOKED_KEPT_MS = 30 * 24 * 3600 * 1000;
 const LOCK_WAIT_MS = 2_000;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
@@ -98,9 +100,15 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
       return devices().find((d) => d.device_id === deviceId) || null;
     },
 
-    /** Whether the mobile side is in use: a phone is paired, or a code is open. Until then /m/v1 is not there. */
+    /**
+     * Whether the mobile side is in use: a phone is paired, a code is open, or a phone was unpaired in the last
+     * REVOKED_KEPT_MS (so it hears device_revoked). Otherwise /m/v1 is not there.
+     */
     active() {
-      return devices().length > 0 || openCodes().length > 0;
+      if (devices().length > 0 || openCodes().length > 0) return true;
+      const list = read('devices.json', {}).devices;
+      const since = iso(now() - REVOKED_KEPT_MS);
+      return Array.isArray(list) && list.some((d) => d && d.revoked === true && typeof d.revoked_at === 'string' && d.revoked_at > since);
     },
 
     /** Uses a pairing code once: true when it was open, and it is closed from now on. */
