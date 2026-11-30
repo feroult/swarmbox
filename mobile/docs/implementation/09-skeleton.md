@@ -71,7 +71,7 @@ Each point below is missing from the design docs, or differs from them, and was 
      load. Symbols Nerd Font is not bundled yet.
 
    The hello screen follows the design's TYPE table: word mark mono 12 · 700, title sans 22/28, prose sans 14/21, chip mono 11.5.
-10. **The theme is not remembered** across launches and does not follow the box yet: Mocha at start, the button toggles.
+10. **The theme is not remembered** across launches and does not follow the box yet: Mocha at start, Settings' Theme row toggles.
 11. **The web build is fully local:** `flutter build web --no-web-resources-cdn`, so CanvasKit and the fallback font come from
     the app itself, not Google's CDN.
 12. **Android's minimum is not raised yet:** `minSdk` is Flutter's default (01 asks for API 26, Android 8.0); set it with the
@@ -89,7 +89,7 @@ Each point below is missing from the design docs, or differs from them, and was 
     when it is stale. Brand and theme names (SwarmBox, Mocha, Latte) and the protocol path are not translated.
 16. **One theme at a time:** `MaterialApp.theme` is the current flavour's (`SbTheme.of`), not a light/dark pair with a
     `ThemeMode`: that scales to the box's five palettes and to following the box's theme.
-17. **The layers are checked:** a screen reaches the protocol through a provider (`protocolInfoProvider`), and
+17. **The layers are checked:** a screen reaches the protocol through a provider (`sysopHomeProvider`, `boxEntriesProvider`), and
     `scripts/check_imports.dart` fails on an import that breaks 02's rules. The theme state lives in
     `features/settings/application/` (the settings feature will own it), not in `core/`.
 18. **CI:** the `mobile` job runs `scripts/check.sh` on every push and pull request, with Flutter 3.50.1 from the official
@@ -111,6 +111,22 @@ Each point below is missing from the design docs, or differs from them, and was 
     Claude's flag only); merge, wake, + and New agent are drawn as in the design and say "Not in this version yet" until
     the commands of wave 5. The repositories' accents are the Studio's six, by the group's position. Compared:
     `docs/img/05-sessions.design.png` and `app/test/features/goldens/sessions.{mocha,latte}.png`.
+24. **The pairings are kept in the platform's secure storage** (`flutter_secure_storage`: the Keychain, the Android
+    Keystore's encryption; an encrypted local storage on the web, for the preview only), as one list of known boxes
+    with the current one. The device key is a software P-256 key (`DeviceKey`, pure Dart), its private scalar in that
+    list: the hardware-bound key of 06 (Secure Enclave, StrongBox, non-exportable) needs a platform package and comes
+    later, with the same public key format, so a box sees no difference.
+25. **Screen 01 without the QR yet:** "Pair with a code" opens the form (the address, the one-time code, the phone's
+    name); the design's "Scan pairing code" comes when the box prints a QR. An address without a scheme is `https`,
+    except a local one (localhost, an IP, `.local`), which a box serves on http. Without a box, 01 is home (no Back);
+    the hello screen of the skeleton is gone (its theme button is Settings' Theme row).
+26. **The paired link polls** `GET /snapshot` every 2 s until the events socket (plan 3.4); its commands are refused
+    (`read_only`) until wave 4 signs them. A box that answers `device_revoked` marks the box "unpaired by the box" and
+    the app returns to 01. For that answer to reach the phone, the box keeps a revoked device's marker (no key) for 30
+    days, so `/m/v1` stays there for it; after that, a box without phones is inert again.
+27. **The web preview pairs through the dev proxy:** a box refuses a browser (`Origin`, `Sec-Fetch-*`), so
+    `node scripts/dev-studio.mjs --box http://127.0.0.1:<port>` forwards `/m/v1` from its own page without those
+    headers, and the address to type is the preview's own (`localhost:9898`).
 
 ## Try it
 

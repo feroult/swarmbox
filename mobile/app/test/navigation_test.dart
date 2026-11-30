@@ -4,25 +4,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/app.dart';
+import 'package:swarmbox/core/connection/known_boxes.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 
-/// The app, with its router at hand.
+/// The app without a box (home is Connect), with its router at hand.
 Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
-  final container = ProviderContainer();
+  final container = ProviderContainer(overrides: [pairingStoreProvider.overrideWithValue(MemoryPairingStore())]);
   addTearDown(container.dispose);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const SwarmBoxApp()));
   return container;
 }
 
-Finder get _home => find.text('Hello from the box');
+/// Home without a box: Connect, with no Back.
+Finder get _home => find.byWidgetPredicate(
+  (w) => w.key == const Key('connect-with-code') && find.byKey(const Key('back')).evaluate().isEmpty,
+);
 
 void main() {
   const screens = {
     Routes.sessions: 'Sessions',
     Routes.activity: 'Activity',
     Routes.settings: 'Settings',
-    Routes.connect: 'Connect',
+    Routes.connect: 'Your sysop',
   };
 
   for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This tab is closed.'}.entries) {
@@ -30,7 +34,7 @@ void main() {
       final container = await _pumpApp(tester);
       unawaited(container.read(routerProvider).push(path));
       await tester.pumpAndSettle();
-      expect(find.textContaining(title, findRichText: true), findsOneWidget);
+      expect(find.textContaining(title, findRichText: true), findsWidgets);
       expect(_home, findsNothing);
       await tester.tap(find.byKey(const Key('back')));
       await tester.pumpAndSettle();

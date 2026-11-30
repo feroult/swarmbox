@@ -2,25 +2,11 @@
   "@@locale": "en",
   "appTitle": "SwarmBox",
   "@appTitle": {
-    "description": "The app's name: the window and task switcher title, and the hello screen's title. A brand: keep it as is."
-  },
-  "helloGreeting": "Hello from the box",
-  "@helloGreeting": {
-    "description": "The hello screen's line under the title."
-  },
-  "protocolVersion": "protocol {version}",
-  "@protocolVersion": {
-    "description": "The chip with the Mobile API version the app speaks, in mono. 'protocol' is a technical word.",
-    "placeholders": {
-      "version": {
-        "type": "String",
-        "example": "1.0"
-      }
-    }
+    "description": "The app's name: the window and task switcher title. A brand: keep it as is."
   },
   "switchTheme": "Switch to {theme}",
   "@switchTheme": {
-    "description": "The button that toggles the theme. {theme} is the other theme's name, Mocha or Latte (Catppuccin flavours: not translated).",
+    "description": "The theme row's label for screen readers. {theme} is the other theme's name, Mocha or Latte (Catppuccin flavours: not translated).",
     "placeholders": {
       "theme": {
         "type": "String",
@@ -47,10 +33,6 @@
   "settingsTitle": "Settings",
   "@settingsTitle": {
     "description": "Screen 10's title."
-  },
-  "connectTitle": "Connect",
-  "@connectTitle": {
-    "description": "Screen 01's title: pair the phone with a box."
   },
   "notFoundTitle": "Nothing here",
   "@notFoundTitle": {
@@ -513,5 +495,122 @@
   "sessionsEmpty": "No tabs yet.",
   "@sessionsEmpty": {
     "description": "Sessions on a box without tabs."
+  },
+  "connectHero": "Your sysop,\nin your pocket",
+  "@connectHero": {
+    "description": "Screen 01's title on first run, on two lines: the sysop (the box's assistant) is reachable from the phone."
+  },
+  "connectLead": "Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.",
+  "@connectLead": {
+    "description": "Screen 01's line under the title."
+  },
+  "connectWithCode": "Pair with a code",
+  "@connectWithCode": {
+    "description": "Screen 01's main button: opens the form with the box's address and the pairing code."
+  },
+  "connectAddress": "Box address",
+  "@connectAddress": {
+    "description": "The form's first field: where the box is (a host name or an IP and port)."
+  },
+  "connectAddressHint": "devbox.example.com",
+  "@connectAddressHint": {
+    "description": "The address field's example. A host name: not translated."
+  },
+  "connectCode": "Pairing code",
+  "@connectCode": {
+    "description": "The form's second field: the one-time code the box shows."
+  },
+  "connectDeviceName": "This phone's name",
+  "@connectDeviceName": {
+    "description": "The form's third field: how the box lists this phone (swarmbox mobile devices)."
+  },
+  "connectPair": "Pair",
+  "@connectPair": {
+    "description": "The form's button: pairs with the box."
+  },
+  "connectPairing": "Pairing…",
+  "@connectPairing": {
+    "description": "The form's button while the pairing is on its way."
+  },
+  "connectCancel": "Cancel",
+  "@connectCancel": {
+    "description": "Closes the form."
+  },
+  "connectFine": "swarmbox mobile pair  shows the code on the box",
+  "@connectFine": {
+    "description": "Screen 01's fine print, mono: the command (not translated) and what it does. Two spaces after the command."
+  },
+  "connectPairedOn": "paired {date}",
+  "@connectPairedOn": {
+    "description": "A known box's line on screen 01: when it was paired. {date} is a short date.",
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "MMMd"
+      }
+    }
+  },
+  "connectRevoked": "unpaired by the box",
+  "@connectRevoked": {
+    "description": "A known box's line on screen 01 when the box unpaired this phone."
+  },
+  "connectCurrent": "linked",
+  "@connectCurrent": {
+    "description": "A known box's line on screen 01: the app shows this box now."
+  },
+  "pairBadAddress": "That is not an address. Type the box's host name, or its IP and port.",
+  "@pairBadAddress": {
+    "description": "Pairing failed: the address field is not an address."
+  },
+  "pairBadCode": "The code is wrong, used or ended. Make a new one on the box.",
+  "@pairBadCode": {
+    "description": "Pairing failed: the box refused the code (it works once, for 5 minutes)."
+  },
+  "pairUnreachable": "Nothing answered at that address. Is the box on, and this phone on its network?",
+  "@pairUnreachable": {
+    "description": "Pairing failed: no answer."
+  },
+  "pairNotABox": "That is not a box ready to pair. Run swarmbox mobile pair on it first.",
+  "@pairNotABox": {
+    "description": "Pairing failed: something answered, but no box's mobile API, or no code open. The command is not translated."
+  },
+  "pairBusy": "Too many tries. Wait a minute, then try again.",
+  "@pairBusy": {
+    "description": "Pairing failed: the box asks to wait."
+  },
+  "pairRefused": "The box refused to pair this phone.",
+  "@pairRefused": {
+    "description": "Pairing failed for another reason."
+  },
+  "devicePhone": "{platform} phone",
+  "@devicePhone": {
+    "description": "The phone's default name for the box, as 'Android phone'. {platform} is the platform's name (not translated).",
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceBrowser": "Browser",
+  "@deviceBrowser": {
+    "description": "The default name for the box when the app runs in a browser."
+  },
+  "deviceComputer": "Computer",
+  "@deviceComputer": {
+    "description": "The default name for the box when the app runs on a computer."
+  },
+  "settingsTheme": "Theme",
+  "@settingsTheme": {
+    "description": "Screen 10's row that switches the theme."
+  },
+  "reachingBox": "Reaching {name}…",
+  "@reachingBox": {
+    "description": "Screen 04 while a paired box has not answered yet. {name} is the box's name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
   }
 }

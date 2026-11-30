@@ -91,25 +91,13 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en')];
 
-  /// The app's name: the window and task switcher title, and the hello screen's title. A brand: keep it as is.
+  /// The app's name: the window and task switcher title. A brand: keep it as is.
   ///
   /// In en, this message translates to:
   /// **'SwarmBox'**
   String get appTitle;
 
-  /// The hello screen's line under the title.
-  ///
-  /// In en, this message translates to:
-  /// **'Hello from the box'**
-  String get helloGreeting;
-
-  /// The chip with the Mobile API version the app speaks, in mono. 'protocol' is a technical word.
-  ///
-  /// In en, this message translates to:
-  /// **'protocol {version}'**
-  String protocolVersion(String version);
-
-  /// The button that toggles the theme. {theme} is the other theme's name, Mocha or Latte (Catppuccin flavours: not translated).
+  /// The theme row's label for screen readers. {theme} is the other theme's name, Mocha or Latte (Catppuccin flavours: not translated).
   ///
   /// In en, this message translates to:
   /// **'Switch to {theme}'**
@@ -144,12 +132,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Settings'**
   String get settingsTitle;
-
-  /// Screen 01's title: pair the phone with a box.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect'**
-  String get connectTitle;
 
   /// The title of the screen for a link the app does not know.
   ///
@@ -522,6 +504,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No tabs yet.'**
   String get sessionsEmpty;
+
+  /// Screen 01's title on first run, on two lines: the sysop (the box's assistant) is reachable from the phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sysop,\nin your pocket'**
+  String get connectHero;
+
+  /// Screen 01's line under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.'**
+  String get connectLead;
+
+  /// Screen 01's main button: opens the form with the box's address and the pairing code.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair with a code'**
+  String get connectWithCode;
+
+  /// The form's first field: where the box is (a host name or an IP and port).
+  ///
+  /// In en, this message translates to:
+  /// **'Box address'**
+  String get connectAddress;
+
+  /// The address field's example. A host name: not translated.
+  ///
+  /// In en, this message translates to:
+  /// **'devbox.example.com'**
+  String get connectAddressHint;
+
+  /// The form's second field: the one-time code the box shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing code'**
+  String get connectCode;
+
+  /// The form's third field: how the box lists this phone (swarmbox mobile devices).
+  ///
+  /// In en, this message translates to:
+  /// **'This phone\'s name'**
+  String get connectDeviceName;
+
+  /// The form's button: pairs with the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair'**
+  String get connectPair;
+
+  /// The form's button while the pairing is on its way.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing…'**
+  String get connectPairing;
+
+  /// Closes the form.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get connectCancel;
+
+  /// Screen 01's fine print, mono: the command (not translated) and what it does. Two spaces after the command.
+  ///
+  /// In en, this message translates to:
+  /// **'swarmbox mobile pair  shows the code on the box'**
+  String get connectFine;
+
+  /// A known box's line on screen 01: when it was paired. {date} is a short date.
+  ///
+  /// In en, this message translates to:
+  /// **'paired {date}'**
+  String connectPairedOn(DateTime date);
+
+  /// A known box's line on screen 01 when the box unpaired this phone.
+  ///
+  /// In en, this message translates to:
+  /// **'unpaired by the box'**
+  String get connectRevoked;
+
+  /// A known box's line on screen 01: the app shows this box now.
+  ///
+  /// In en, this message translates to:
+  /// **'linked'**
+  String get connectCurrent;
+
+  /// Pairing failed: the address field is not an address.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not an address. Type the box\'s host name, or its IP and port.'**
+  String get pairBadAddress;
+
+  /// Pairing failed: the box refused the code (it works once, for 5 minutes).
+  ///
+  /// In en, this message translates to:
+  /// **'The code is wrong, used or ended. Make a new one on the box.'**
+  String get pairBadCode;
+
+  /// Pairing failed: no answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing answered at that address. Is the box on, and this phone on its network?'**
+  String get pairUnreachable;
+
+  /// Pairing failed: something answered, but no box's mobile API, or no code open. The command is not translated.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a box ready to pair. Run swarmbox mobile pair on it first.'**
+  String get pairNotABox;
+
+  /// Pairing failed: the box asks to wait.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a minute, then try again.'**
+  String get pairBusy;
+
+  /// Pairing failed for another reason.
+  ///
+  /// In en, this message translates to:
+  /// **'The box refused to pair this phone.'**
+  String get pairRefused;
+
+  /// The phone's default name for the box, as 'Android phone'. {platform} is the platform's name (not translated).
+  ///
+  /// In en, this message translates to:
+  /// **'{platform} phone'**
+  String devicePhone(String platform);
+
+  /// The default name for the box when the app runs in a browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get deviceBrowser;
+
+  /// The default name for the box when the app runs on a computer.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer'**
+  String get deviceComputer;
+
+  /// Screen 10's row that switches the theme.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsTheme;
+
+  /// Screen 04 while a paired box has not answered yet. {name} is the box's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Reaching {name}…'**
+  String reachingBox(String name);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -2,14 +2,20 @@
 // (mobile/docs/plan.md, D-l). Node only, no package.
 //
 //   node scripts/dev-studio.mjs [--port 9898] [--host 0.0.0.0] [--studio http://127.0.0.1:7681] [--root app/build/web]
-//   then http://localhost:9898/phone.html?studio
+//                               [--box http://127.0.0.1:<port>]
+//   then http://localhost:9898/phone.html?studio, or with --box: http://localhost:9898/phone.html and pair with the
+//   address localhost:9898
+//
+// With --box it also forwards /m/v1 to that box, as the native app would call it: a box refuses a browser (an Origin,
+// any Sec-Fetch-* header), so the page's own calls go through without those headers, the cookie or the referer; a call
+// from another site (its Sec-Fetch-Site is not same-origin, or a foreign Origin) is refused here.
 //
 // It forwards one thing to the Studio: the read-only state socket, GET /ws/events, without the browser's Origin (the
 // Studio refuses a foreign one). Nothing else reaches the Studio, and only the app's own page may open the socket, so
 // another site in the same browser cannot use this to act on the box. 0.0.0.0 inside the box so the published port
 // reaches it; the host publishes it on its own 127.0.0.1 only.
 import { createReadStream, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +28,8 @@ const port = Number(args.port ?? 9898);
 const host = args.host ?? '0.0.0.0';
 const studio = new URL(args.studio ?? 'http://127.0.0.1:7681');
 const root = resolve(args.root ?? join(here, '..', 'app', 'build', 'web'));
+const box = args.box ? new URL(args.box) : null;
+const BROWSER_HEADERS = /^(origin|referer|cookie|sec-fetch-.*|host)$/i;
 
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json',
@@ -31,6 +39,8 @@ const types = {
 
 /// Whether a request comes from the app's own page (or from no page at all, like a native client).
 function ownPage(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return false;
   const origin = req.headers.origin;
   if (!origin) return true;
   try {
@@ -40,7 +50,23 @@ function ownPage(req) {
   }
 }
 
+/** /m/v1 to the box, without the browser's headers. */
+function forwardToBox(req, res) {
+  if (!ownPage(req)) return refuse(res, 403, 'only the app\'s own page');
+  const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !BROWSER_HEADERS.test(k)));
+  const upstream = request(
+    { host: box.hostname, port: Number(box.port || 80), method: req.method, path: req.url, headers },
+    (answer) => {
+      res.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.pipe(res);
+    },
+  );
+  upstream.on('error', () => refuse(res, 502, 'the box did not answer'));
+  req.pipe(upstream);
+}
+
 const server = createServer((req, res) => {
+  if (box && /^\/m\/v1\//.test(req.url)) return forwardToBox(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') return refuse(res, 405, 'read-only');
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (path.startsWith('/ws/') || path.startsWith('/api/')) return refuse(res, 403, 'only the state socket is forwarded');
@@ -84,4 +110,5 @@ function refuse(res, status, why) {
 
 server.listen(port, host, () => {
   console.log(`dev-studio: http://localhost:${port}/phone.html?studio  (the app from ${root}, the state of ${studio.origin})`);
+  if (box) console.log(`dev-studio: /m/v1 goes to ${box.origin}: pair with the address localhost:${port}`);
 });
