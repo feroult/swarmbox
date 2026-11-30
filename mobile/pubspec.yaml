@@ -11,4 +11,5 @@ workspace:
   - packages/swarmbox_client
   - packages/swarmbox_fake
   - packages/swarmbox_protocol
+  - packages/swarmbox_testing
   - packages/swarmbox_ui

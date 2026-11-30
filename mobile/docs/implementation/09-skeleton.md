@@ -120,13 +120,20 @@ Each point below is missing from the design docs, or differs from them, and was 
     name); the design's "Scan pairing code" comes when the box prints a QR. An address without a scheme is `https`,
     except a local one (localhost, an IP, `.local`), which a box serves on http. Without a box, 01 is home (no Back);
     the hello screen of the skeleton is gone (its theme button is Settings' Theme row).
-26. **The paired link polls** `GET /snapshot` every 2 s until the events socket (plan 3.4); its commands are refused
-    (`read_only`) until wave 4 signs them. A box that answers `device_revoked` marks the box "unpaired by the box" and
-    the app returns to 01. For that answer to reach the phone, the box keeps a revoked device's marker (no key) for 30
-    days, so `/m/v1` stays there for it; after that, a box without phones is inert again.
+26. **The paired link follows the events socket:** it loads `GET /snapshot`, then `WS /m/v1/events/ws` from its head,
+    applying each event with `snapshot.apply` (as the fake box does); a `reset` reloads the snapshot. Each time the socket
+    goes down it reads the snapshot again: that logs in again when the token ended (the box closes the socket at the
+    token's end) and learns that the device was unpaired, which marks the box "unpaired by the box" and returns to 01.
+    Its commands are refused (`read_only`) until wave 4 signs them. For the unpaired answer to reach the phone, the box
+    keeps a revoked device's marker (no key) for 30 days, so `/m/v1` stays there for it; after that, a box without
+    phones is inert again.
 27. **The web preview pairs through the dev proxy:** a box refuses a browser (`Origin`, `Sec-Fetch-*`), so
     `node scripts/dev-studio.mjs --box http://127.0.0.1:<port>` forwards `/m/v1` from its own page without those
-    headers, and the address to type is the preview's own (`localhost:9898`).
+    headers, and the address to type is the preview's own (`localhost:9898`); it forwards the events socket the same way.
+28. **`swarmbox_testing`** (02's package of fakes) holds `FakeBoxServer`: a FakeBox behind `/m/v1` on 127.0.0.1 with the
+    box's pairing, login and events socket (which refuses a missing token and an unpaired device, as the box does). A dev
+    dependency of the client and the app; it uses dart:io, so it never ships. The app's tests that talk to it lift
+    `flutter test`'s HTTP mock (every call 400 by default).
 
 ## Try it
 

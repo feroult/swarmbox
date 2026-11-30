@@ -9,7 +9,8 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
   `dev.swarmbox.app`), `packages/swarmbox_protocol/` (pure Dart: the `/m/v1` models and what each event changes),
   `packages/swarmbox_client/` (pure Dart: REST and the events socket, reconnecting), `packages/swarmbox_ui/` (tokens,
   themes, fonts), `packages/swarmbox_fake/` (an in-memory box
-  for the demo mode and the tests, pure Dart). A new package goes in `packages/` and in the `workspace:` list.
+  for the demo mode and the tests, pure Dart), `packages/swarmbox_testing/` (the tests' `FakeBoxServer`: the fake box
+  behind `/m/v1` on 127.0.0.1; a dev dependency only). A new package goes in `packages/` and in the `workspace:` list.
 - The app is feature-first: `app/lib/features/<feature>/{data,domain,application,presentation}/`, app-wide pieces in
   `app/lib/core/`, routes in `app/lib/router/`.
 

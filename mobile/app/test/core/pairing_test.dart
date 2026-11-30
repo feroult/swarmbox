@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:swarmbox/features/pairing/domain/pairing.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+import 'package:swarmbox_testing/swarmbox_testing.dart';
 
 final _key = DeviceKey.generate();
 
@@ -135,77 +137,73 @@ void main() {
     });
   });
 
-  group('the paired link', () {
-    test('reads the box, says each new state, and refuses commands until wave 4', () async {
-      final session = _FakeSession([FakeBox.design().snapshot, FakeBox.design().snapshot]);
-      final link = PairedLink(session.pairing, session: session, poll: const Duration(milliseconds: 1));
-      addTearDown(link.close);
-      final states = await link.changes.take(2).toList();
-      expect(states, hasLength(2));
-      expect(link.snapshot, states.last);
-      expect(link.meta.name, 'devbox');
-      await expectLater(link.decide('a', allow: true), throwsA(isA<LinkRefusal>()));
-      await expectLater(link.sendGoal('x'), throwsA(isA<LinkRefusal>()));
+  group('the paired link, against a fake box with its pairing, login and events socket', () {
+    late FakeBoxServer server;
+    late Pairing pairing;
+
+    // flutter test answers every HTTP call 400 by default; these talk to a real server on 127.0.0.1.
+    setUpAll(() {
+      final mocked = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = mocked);
     });
 
-    test('a box that is away is tried again; device_revoked stops it and says so', () async {
-      final revoked = Completer<void>();
-      final session = _FakeSession([
-        const BoxUnreachable('asleep'),
-        FakeBox.design().snapshot,
-        BoxApiException(403, _error('device_revoked')),
-      ]);
-      final link = PairedLink(
-        session.pairing,
-        session: session,
-        poll: const Duration(milliseconds: 1),
-        onRevoked: revoked.complete,
-      );
+    setUp(() async {
+      server = await FakeBoxServer.start(FakeBox.design())
+        ..auth = true
+        ..codes.add('AAAAAAAAAAAAAAAAAAAAAA');
+      addTearDown(server.close);
+      pairing = await pairDevice(server.base, code: 'AAAAAAAAAAAAAAAAAAAAAA', deviceName: 'Phone', platform: 'android');
+    });
+
+    /// The link's next state that [test] accepts.
+    Future<Snapshot> next(PairedLink link, bool Function(Snapshot) test) =>
+        link.changes.firstWhere(test).timeout(const Duration(seconds: 5));
+
+    test('loads the snapshot, then follows the box live over the socket', () async {
+      final link = PairedLink(pairing);
       addTearDown(link.close);
-      await revoked.future;
-      expect(link.snapshot, isNotNull, reason: 'the state before the refusal stays');
-      final reads = session.reads;
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(session.reads, reads, reason: 'nothing more is asked');
+      final first = await next(link, (_) => true);
+      expect(first.agents, isNotEmpty);
+      expect(link.meta.name, 'devbox');
+      await _until(() => link.live);
+      server.box.setStatus('t1', AgentState.blocked, message: 'allow?');
+      final after = await next(link, (s) => s.agents.first.state == AgentState.blocked);
+      expect(after.headSeq.n, greaterThan(first.headSeq.n));
+      await expectLater(link.decide('ap_9', allow: true), throwsA(isA<LinkRefusal>()));
+    });
+
+    test('a token that ended means a new login, and the box is followed again', () async {
+      final link = PairedLink(pairing);
+      addTearDown(link.close);
+      await next(link, (_) => true);
+      await _until(() => link.live);
+      server.expireTokens();
+      await server.dropSockets();
+      await _until(() => link.live);
+      server.box.setStatus('t1', AgentState.done);
+      await next(link, (s) => s.agents.first.state == AgentState.done);
+    });
+
+    test('a device the box unpaired stops, and says so', () async {
+      final revoked = Completer<void>();
+      final link = PairedLink(pairing, onRevoked: revoked.complete);
+      addTearDown(link.close);
+      await next(link, (_) => true);
+      await _until(() => link.live);
+      server.devices.remove(pairing.deviceId);
+      await server.dropSockets();
+      await revoked.future.timeout(const Duration(seconds: 5));
+      expect(link.snapshot, isNotNull, reason: 'the last state stays on screen');
     });
   });
 }
 
-/// A session whose reads answer [answers] in turn (a snapshot, or an error thrown).
-class _FakeSession implements BoxSession {
-  _FakeSession(this.answers);
-
-  final List<Object> answers;
-  int reads = 0;
-
-  @override
-  Pairing get pairing => _pairing(Uri.parse('http://127.0.0.1:9/m/v1'));
-
-  @override
-  BoxApi get api => _FakeApi();
-
-  @override
-  Future<Snapshot> snapshot() async {
-    final next = answers[reads < answers.length ? reads : answers.length - 1];
-    reads += 1;
-    if (next is Snapshot) return next;
-    throw next as Exception;
+/// Waits until [done] holds (5 s at most).
+Future<void> _until(bool Function() done) async {
+  final until = DateTime.now().add(const Duration(seconds: 5));
+  while (!done()) {
+    if (DateTime.now().isAfter(until)) throw TimeoutException('never');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-
-  @override
-  void close() {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeApi implements BoxApi {
-  @override
-  Future<BoxMeta> meta() async => FakeBox.design().meta;
-
-  @override
-  void close() {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

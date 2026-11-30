@@ -8,7 +8,7 @@ set -eu
 
 mobile=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$mobile"
-members="app packages/swarmbox_client packages/swarmbox_fake packages/swarmbox_protocol packages/swarmbox_ui"
+members="app packages/swarmbox_client packages/swarmbox_fake packages/swarmbox_protocol packages/swarmbox_testing packages/swarmbox_ui"
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "check: $*" >&2; exit 1; }
@@ -37,6 +37,6 @@ dart analyze --fatal-infos scripts
 for m in $members; do (cd "$m" && flutter analyze --fatal-infos); done
 
 step "tests (in UTC: goldens show times, and CI runs in UTC)"
-for m in $members; do (cd "$m" && TZ=UTC flutter test); done
+for m in $members; do [ -d "$m/test" ] || continue; (cd "$m" && TZ=UTC flutter test); done
 
 printf '\ncheck: all good\n'
