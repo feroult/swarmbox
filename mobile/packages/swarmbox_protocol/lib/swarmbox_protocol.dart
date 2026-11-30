@@ -8,6 +8,7 @@ export 'src/events/event_data.dart';
 export 'src/events/frame.dart';
 export 'src/events/payloads.dart';
 export 'src/models/agent.dart';
+export 'src/models/auth.dart';
 export 'src/models/enums.dart';
 export 'src/models/error.dart';
 export 'src/models/folder.dart';

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
@@ -39,6 +40,23 @@ class FakeBoxServer {
 
   /// Nothing more is sent on the sockets, pongs included.
   bool silent = false;
+
+  /// With it, the box's pairing and login (contracts/README.md, "Pairing and signing"): a code works once, a challenge
+  /// once, a signature is checked with the device's key, and `GET /snapshot` needs a token it gave.
+  bool auth = false;
+
+  /// The pairing codes still open.
+  final Set<String> codes = {};
+
+  /// The paired devices: id → public key (SPKI, base64url).
+  final Map<String, String> devices = {};
+
+  final Map<String, String> _challenges = {};
+  final Map<String, String> _tokens = {};
+  var _issued = 0;
+
+  /// Every access token given ends now, as 15 minutes would.
+  void expireTokens() => _tokens.clear();
 
   /// `https://…/m/v1` of this server.
   Uri get base => Uri.parse('http://127.0.0.1:${_server.port}/m/v1');
@@ -79,10 +97,17 @@ class FakeBoxServer {
         'seq': box.snapshot.headSeq.toString(),
       });
     }
+    if (auth && request.method == 'POST') return _authRoute(request, path);
     switch (path) {
       case '/m/v1/meta':
         return _json(request, 200, box.meta.toJson());
       case '/m/v1/snapshot':
+        if (auth) {
+          final given = (request.headers.value('authorization') ?? '').replaceFirst('Bearer ', '');
+          final device = _tokens[given];
+          if (device == null) return _error(request, 401, 'token_expired');
+          if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
+        }
         return _json(request, 200, box.snapshot.toJson());
       default:
         return _json(request, 404, {
@@ -92,6 +117,54 @@ class FakeBoxServer {
         });
     }
   }
+
+  Future<void> _authRoute(HttpRequest request, String path) async {
+    final body = jsonDecode(await utf8.decodeStream(request)) as Map<String, Object?>;
+    final envelope = {'server_time': '2026-11-30T09:43:54Z', 'seq': box.snapshot.headSeq.toString()};
+    switch (path) {
+      case '/m/v1/pair':
+        if (!codes.remove(body['code'])) return _error(request, 403, 'bad_code');
+        final id = 'd_${(devices.length + 1).toRadixString(16).padLeft(8, '0')}';
+        devices[id] = body['device_public_key']! as String;
+        return _json(request, 200, {
+          ...envelope,
+          'device_id': id,
+          'box_id': box.meta.boxId,
+          'scopes': ['read'],
+        });
+      case '/m/v1/auth/challenge':
+        final id = body['device_id']! as String;
+        if (!devices.containsKey(id)) return _error(request, 403, 'device_revoked');
+        final nonce = 'n${(_issued++).toString().padLeft(21, '0')}';
+        _challenges[nonce] = id;
+        return _json(request, 200, {...envelope, 'nonce': nonce, 'expires_in': 60});
+      case '/m/v1/auth/token':
+        final id = body['device_id']! as String;
+        final nonce = body['nonce']! as String;
+        if (_challenges.remove(nonce) != id) return _error(request, 401, 'bad_challenge');
+        final key = devices[id];
+        if (key == null) return _error(request, 403, 'device_revoked');
+        if (!verifyDeviceSignature(key, '$nonce.$id.${box.meta.boxId}', body['signature']! as String)) {
+          return _error(request, 403, 'bad_signature');
+        }
+        final token = 'tok${_issued++}';
+        _tokens[token] = id;
+        return _json(request, 200, {
+          ...envelope,
+          'access_token': token,
+          'expires_in': 900,
+          'scopes': ['read'],
+        });
+      default:
+        return _error(request, 404, 'not_found');
+    }
+  }
+
+  Future<void> _error(HttpRequest request, int status, String code) => _json(request, status, {
+    'error': {'code': code, 'message': 'refused', 'retryable': false},
+    'server_time': '2026-11-30T09:43:54Z',
+    'seq': box.snapshot.headSeq.toString(),
+  });
 
   Future<void> _socket(HttpRequest request) async {
     final since = request.uri.queryParameters['since'];

@@ -42,6 +42,31 @@ class BoxApi {
   /// `GET /snapshot`.
   Future<Snapshot> snapshot() => _get('snapshot', Snapshot.fromJson);
 
+  /// `POST /pair`: pairs this device with a one-time code, once. Never retried (a code works once).
+  Future<PairResponse> pair(PairRequest request) => _post('pair', request.toJson(), PairResponse.fromJson);
+
+  /// `POST /auth/challenge`: a nonce to sign.
+  Future<AuthChallenge> challenge(String deviceId) =>
+      _post('auth/challenge', AuthChallengeRequest(deviceId: deviceId).toJson(), AuthChallenge.fromJson);
+
+  /// `POST /auth/token`: the signed nonce, for an access token.
+  Future<AuthToken> token(AuthTokenRequest request) => _post('auth/token', request.toJson(), AuthToken.fromJson);
+
+  Future<T> _post<T>(String path, Map<String, Object?> body, T Function(Map<String, Object?>) read) async {
+    final Response<Object?> response;
+    try {
+      response = await _dio.postUri<Object?>(
+        base.replace(path: '${base.path}/$path'),
+        data: body,
+        options: Options(headers: await _headers(), validateStatus: (_) => true, contentType: 'application/json'),
+      );
+    } on DioException catch (e) {
+      throw BoxUnreachable(e.error ?? e.type);
+    }
+    final T value = _read(response, read);
+    return value;
+  }
+
   void close() => _dio.close(force: true);
 
   Future<T> _get<T>(String path, T Function(Map<String, Object?>) read) async {

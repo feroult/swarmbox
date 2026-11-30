@@ -10,6 +10,7 @@ resolution: workspace
 
 dependencies:
   dio: ^5.11.1
+  pointycastle: ^4.0.0
   swarmbox_protocol:
     path: ../swarmbox_protocol
   web_socket_channel: ^3.0.3
