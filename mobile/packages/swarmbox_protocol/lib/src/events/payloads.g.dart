@@ -44,6 +44,30 @@ _AgentRef _$AgentRefFromJson(Map<String, dynamic> json) => $checkedCreate('_Agen
 
 Map<String, dynamic> _$AgentRefToJson(_AgentRef instance) => <String, dynamic>{'agent_id': instance.agentId};
 
+_FolderRef _$FolderRefFromJson(Map<String, dynamic> json) => $checkedCreate('_FolderRef', json, ($checkedConvert) {
+  final val = _FolderRef(folderId: $checkedConvert('folder_id', (v) => v as String));
+  return val;
+}, fieldKeyMap: const {'folderId': 'folder_id'});
+
+Map<String, dynamic> _$FolderRefToJson(_FolderRef instance) => <String, dynamic>{'folder_id': instance.folderId};
+
+_WorktreeRef _$WorktreeRefFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_WorktreeRef', json, ($checkedConvert) {
+      final val = _WorktreeRef(worktreeId: $checkedConvert('worktree_id', (v) => v as String));
+      return val;
+    }, fieldKeyMap: const {'worktreeId': 'worktree_id'});
+
+Map<String, dynamic> _$WorktreeRefToJson(_WorktreeRef instance) => <String, dynamic>{
+  'worktree_id': instance.worktreeId,
+};
+
+_ParkedRef _$ParkedRefFromJson(Map<String, dynamic> json) => $checkedCreate('_ParkedRef', json, ($checkedConvert) {
+  final val = _ParkedRef(pinId: $checkedConvert('pin_id', (v) => v as String));
+  return val;
+}, fieldKeyMap: const {'pinId': 'pin_id'});
+
+Map<String, dynamic> _$ParkedRefToJson(_ParkedRef instance) => <String, dynamic>{'pin_id': instance.pinId};
+
 _SysopStatus _$SysopStatusFromJson(Map<String, dynamic> json) =>
     $checkedCreate('_SysopStatus', json, ($checkedConvert) {
       final val = _SysopStatus(
