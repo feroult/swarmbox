@@ -8,7 +8,13 @@
     "folder_id",
     "name",
     "path",
-    "git"
+    "git",
+    "branch",
+    "uncommitted",
+    "ahead",
+    "behind",
+    "upstream",
+    "context"
   ],
   "properties": {
     "folder_id": {
@@ -93,7 +99,8 @@
         {
           "type": "object",
           "required": [
-            "state"
+            "state",
+            "written_at"
           ],
           "properties": {
             "state": {

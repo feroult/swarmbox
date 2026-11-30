@@ -12,7 +12,16 @@
     "state",
     "cwd",
     "folder_id",
-    "is_active"
+    "is_active",
+    "progress",
+    "message",
+    "blocked_kind",
+    "program",
+    "branch",
+    "worktree",
+    "context",
+    "state_since",
+    "pin_id"
   ],
   "properties": {
     "agent_id": {

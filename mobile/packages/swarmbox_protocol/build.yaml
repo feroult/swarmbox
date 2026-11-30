@@ -1,0 +1,15 @@
+# Code generation (freezed + json_serializable). The generated *.freezed.dart and *.g.dart are committed;
+# scripts/check.sh regenerates them and fails when they are stale.
+targets:
+  $default:
+    builders:
+      json_serializable:
+        options:
+          field_rename: snake # the wire is snake_case (contracts/README.md)
+          explicit_to_json: true
+          include_if_null: true # the schemas name every optional field with null, so the box and the fakes send it
+          disallow_unrecognized_keys: false # tolerant reader: a field the app does not know is ignored
+          checked: true # a broken message says which field, in a CheckedFromJsonException
+      freezed:
+        options:
+          format: true

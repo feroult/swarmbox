@@ -17,6 +17,9 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
   reaches it through Riverpod providers in `application/`. `swarmbox_protocol` stays pure Dart.
 - Colours, type and spacing come from `swarmbox_ui` (`SbColors.of(context)`, `SbTheme.sans` / `SbTheme.mono`), never raw
   values in a widget; sizes follow the design's TYPE table (`docs/design/index.html`).
+- The wire models live in `packages/swarmbox_protocol` (freezed + json_serializable) and follow `../contracts/m-v1`: a
+  change to the contract comes first, then the model, and every contract example must read and write back unchanged.
+- Generated code (models, strings) is committed: after changing a model or an ARB file, run `sh scripts/gen.sh`.
 - Every string a person reads is in `app/lib/core/l10n/app_en.arb` (English only for now; Portuguese is planned, see
   `app/lib/core/l10n/README.md`) and is read with `context.l10n`. The generated code is committed.
 - Analysis is strict (`analysis_options.yaml`: strict casts, inference and raw types, no `print`, no dynamic calls) and must

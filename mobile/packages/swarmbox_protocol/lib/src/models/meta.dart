@@ -1,0 +1,63 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+import '../wire/converters.dart';
+import '../wire/seq.dart';
+import 'enums.dart';
+
+part 'meta.freezed.dart';
+part 'meta.g.dart';
+
+/// `GET /m/v1/meta`: what the box is and can do (meta.schema.json). The app reads it first, to decide whether it can
+/// talk to this box.
+@freezed
+abstract class BoxMeta with _$BoxMeta {
+  const factory BoxMeta({
+    @TimestampConverter() required DateTime serverTime,
+    @SeqConverter() required Seq seq,
+
+    /// `major.minor` of the API the box serves; the major is the path's.
+    required String apiVersion,
+    required String boxVersion,
+    required String boxId,
+
+    /// SWARMBOX_NAME: what the screens call the box.
+    required String name,
+    required String epoch,
+    @SeqConverter() required Seq headSeq,
+
+    /// Kept as text: a capability of a newer box is still a capability.
+    @Default(<String>{}) Set<String> capabilities,
+    required String minAppVersion,
+
+    /// Absent when the box has no sysop.
+    @JsonKey(includeIfNull: false) MetaSysop? sysop,
+
+    /// Absent when nothing is deprecated.
+    @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
+  }) = _BoxMeta;
+
+  const BoxMeta._();
+
+  factory BoxMeta.fromJson(Map<String, Object?> json) => _$BoxMetaFromJson(json);
+
+  bool has(String capability) => capabilities.contains(capability);
+}
+
+@freezed
+abstract class MetaSysop with _$MetaSysop {
+  const factory MetaSysop({@JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy}) = _MetaSysop;
+
+  factory MetaSysop.fromJson(Map<String, Object?> json) => _$MetaSysopFromJson(json);
+}
+
+/// A field on its way out (04 §4.5).
+@freezed
+abstract class Deprecation with _$Deprecation {
+  const factory Deprecation({
+    required String field,
+    required String since,
+    @JsonKey(includeIfNull: false) String? note,
+  }) = _Deprecation;
+
+  factory Deprecation.fromJson(Map<String, Object?> json) => _$DeprecationFromJson(json);
+}

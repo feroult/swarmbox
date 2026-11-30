@@ -12,7 +12,9 @@
     "reasons",
     "action",
     "text",
-    "state"
+    "state",
+    "agent_id",
+    "deadline"
   ],
   "properties": {
     "approval_id": {

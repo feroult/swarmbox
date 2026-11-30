@@ -1,0 +1,93 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'meta.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+_BoxMeta _$BoxMetaFromJson(Map<String, dynamic> json) => $checkedCreate(
+  '_BoxMeta',
+  json,
+  ($checkedConvert) {
+    final val = _BoxMeta(
+      serverTime: $checkedConvert('server_time', (v) => const TimestampConverter().fromJson(v as String)),
+      seq: $checkedConvert('seq', (v) => const SeqConverter().fromJson(v as String)),
+      apiVersion: $checkedConvert('api_version', (v) => v as String),
+      boxVersion: $checkedConvert('box_version', (v) => v as String),
+      boxId: $checkedConvert('box_id', (v) => v as String),
+      name: $checkedConvert('name', (v) => v as String),
+      epoch: $checkedConvert('epoch', (v) => v as String),
+      headSeq: $checkedConvert('head_seq', (v) => const SeqConverter().fromJson(v as String)),
+      capabilities: $checkedConvert(
+        'capabilities',
+        (v) => (v as List<dynamic>?)?.map((e) => e as String).toSet() ?? const <String>{},
+      ),
+      minAppVersion: $checkedConvert('min_app_version', (v) => v as String),
+      sysop: $checkedConvert('sysop', (v) => v == null ? null : MetaSysop.fromJson(v as Map<String, dynamic>)),
+      deprecations: $checkedConvert(
+        'deprecations',
+        (v) => (v as List<dynamic>?)?.map((e) => Deprecation.fromJson(e as Map<String, dynamic>)).toList(),
+      ),
+    );
+    return val;
+  },
+  fieldKeyMap: const {
+    'serverTime': 'server_time',
+    'apiVersion': 'api_version',
+    'boxVersion': 'box_version',
+    'boxId': 'box_id',
+    'headSeq': 'head_seq',
+    'minAppVersion': 'min_app_version',
+  },
+);
+
+Map<String, dynamic> _$BoxMetaToJson(_BoxMeta instance) => <String, dynamic>{
+  'server_time': const TimestampConverter().toJson(instance.serverTime),
+  'seq': const SeqConverter().toJson(instance.seq),
+  'api_version': instance.apiVersion,
+  'box_version': instance.boxVersion,
+  'box_id': instance.boxId,
+  'name': instance.name,
+  'epoch': instance.epoch,
+  'head_seq': const SeqConverter().toJson(instance.headSeq),
+  'capabilities': instance.capabilities.toList(),
+  'min_app_version': instance.minAppVersion,
+  'sysop': ?instance.sysop?.toJson(),
+  'deprecations': ?instance.deprecations?.map((e) => e.toJson()).toList(),
+};
+
+_MetaSysop _$MetaSysopFromJson(Map<String, dynamic> json) => $checkedCreate('_MetaSysop', json, ($checkedConvert) {
+  final val = _MetaSysop(
+    autonomy: $checkedConvert('autonomy', (v) => $enumDecode(_$AutonomyEnumMap, v, unknownValue: Autonomy.unknown)),
+  );
+  return val;
+});
+
+Map<String, dynamic> _$MetaSysopToJson(_MetaSysop instance) => <String, dynamic>{
+  'autonomy': _$AutonomyEnumMap[instance.autonomy]!,
+};
+
+const _$AutonomyEnumMap = {
+  Autonomy.confirmAll: 'confirm-all',
+  Autonomy.confirmRisky: 'confirm-risky',
+  Autonomy.auto: 'auto',
+  Autonomy.fullAuto: 'full-auto',
+  Autonomy.unknown: 'unknown',
+};
+
+_Deprecation _$DeprecationFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_Deprecation', json, ($checkedConvert) {
+      final val = _Deprecation(
+        field: $checkedConvert('field', (v) => v as String),
+        since: $checkedConvert('since', (v) => v as String),
+        note: $checkedConvert('note', (v) => v as String?),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$DeprecationToJson(_Deprecation instance) => <String, dynamic>{
+  'field': instance.field,
+  'since': instance.since,
+  'note': ?instance.note,
+};

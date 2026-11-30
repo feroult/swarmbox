@@ -1,6 +1,21 @@
-/// The contract between the SwarmBox app and the box's Mobile API `/m/v1`
-/// (`mobile/docs/architecture/04-contracts.md`). Pure Dart: no Flutter.
+/// The contract between the SwarmBox app and the box's Mobile API `/m/v1` (contracts/m-v1 at the repository root,
+/// explained in mobile/docs/architecture/04-contracts.md). Pure Dart: no Flutter.
 library;
 
-export 'src/meta.dart';
+export 'src/events/box_event.dart';
+export 'src/events/event_data.dart';
+export 'src/events/frame.dart';
+export 'src/events/payloads.dart';
+export 'src/models/agent.dart';
+export 'src/models/enums.dart';
+export 'src/models/error.dart';
+export 'src/models/folder.dart';
+export 'src/models/goal.dart';
+export 'src/models/meta.dart';
+export 'src/models/parked.dart';
+export 'src/models/pending.dart';
+export 'src/models/snapshot.dart';
+export 'src/models/sysop.dart';
+export 'src/models/worktree.dart';
 export 'src/version.dart';
+export 'src/wire/seq.dart';

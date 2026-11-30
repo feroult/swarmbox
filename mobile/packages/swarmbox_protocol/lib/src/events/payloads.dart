@@ -1,0 +1,101 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+import '../models/enums.dart';
+import '../wire/converters.dart';
+
+part 'payloads.freezed.dart';
+part 'payloads.g.dart';
+
+// The `data` of the events that do not carry a whole model (event.schema.json).
+
+/// `agent.status`: the OSC 7501 status changed.
+@freezed
+abstract class AgentStatus with _$AgentStatus {
+  const factory AgentStatus({
+    required String agentId,
+    @JsonKey(unknownEnumValue: AgentState.unknown) required AgentState state,
+    int? progress,
+    String? message,
+    String? blockedKind,
+    @NullableTimestampConverter() DateTime? since,
+  }) = _AgentStatus;
+
+  factory AgentStatus.fromJson(Map<String, Object?> json) => _$AgentStatusFromJson(json);
+}
+
+/// `agent.removed`: a tab closed.
+@freezed
+abstract class AgentRef with _$AgentRef {
+  const factory AgentRef({required String agentId}) = _AgentRef;
+
+  factory AgentRef.fromJson(Map<String, Object?> json) => _$AgentRefFromJson(json);
+}
+
+/// `sysop.state`: the sysop's state changed (its goals come as goal events).
+@freezed
+abstract class SysopStatus with _$SysopStatus {
+  const factory SysopStatus({
+    required bool up,
+    @JsonKey(unknownEnumValue: BusState.unknown) required BusState bus,
+    @JsonKey(unknownEnumValue: SysopState.unknown) required SysopState state,
+    required String sentence,
+    @JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy,
+    required int queueLen,
+  }) = _SysopStatus;
+
+  factory SysopStatus.fromJson(Map<String, Object?> json) => _$SysopStatusFromJson(json);
+}
+
+/// `goal.started`.
+@freezed
+abstract class GoalRef with _$GoalRef {
+  const factory GoalRef({required String goalId}) = _GoalRef;
+
+  factory GoalRef.fromJson(Map<String, Object?> json) => _$GoalRefFromJson(json);
+}
+
+/// `goal.say`: the sysop said something.
+@freezed
+abstract class GoalSaid with _$GoalSaid {
+  const factory GoalSaid({required String goalId, required String text}) = _GoalSaid;
+
+  factory GoalSaid.fromJson(Map<String, Object?> json) => _$GoalSaidFromJson(json);
+}
+
+/// `goal.ended`.
+@freezed
+abstract class GoalEnded with _$GoalEnded {
+  const factory GoalEnded({
+    required String goalId,
+    @JsonKey(unknownEnumValue: GoalState.unknown) required GoalState state,
+    String? reply,
+  }) = _GoalEnded;
+
+  factory GoalEnded.fromJson(Map<String, Object?> json) => _$GoalEndedFromJson(json);
+}
+
+/// `approval.resolved`: decided, or expired.
+@freezed
+abstract class ApprovalResolved with _$ApprovalResolved {
+  const factory ApprovalResolved({
+    required String approvalId,
+    @JsonKey(unknownEnumValue: ApprovalState.unknown) required ApprovalState state,
+
+    /// A device id, or `panel` for the Studio.
+    String? decidedBy,
+  }) = _ApprovalResolved;
+
+  factory ApprovalResolved.fromJson(Map<String, Object?> json) => _$ApprovalResolvedFromJson(json);
+}
+
+/// `question.resolved`: answered, or expired.
+@freezed
+abstract class QuestionResolved with _$QuestionResolved {
+  const factory QuestionResolved({
+    required String questionId,
+    @JsonKey(unknownEnumValue: QuestionState.unknown) required QuestionState state,
+    String? answer,
+  }) = _QuestionResolved;
+
+  factory QuestionResolved.fromJson(Map<String, Object?> json) => _$QuestionResolvedFromJson(json);
+}
