@@ -67,7 +67,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { cwd: selectedCwd || undefined });
     return;
   }
-  if (!includeShell && !showProjectPicker && list.length === 1 && (!hasCollision || prefs.mode !== 'ask')) {
+  // a checkout with parts (mobile/ with its own stack) asks where to start, even with a single agent installed
+  const hasParts = Boolean(wtInfo && Array.isArray(wtInfo.parts) && wtInfo.parts.length);
+  if (!includeShell && !showProjectPicker && list.length === 1 && !hasParts && (!hasCollision || prefs.mode !== 'ask')) {
     if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { agent: list[0].id, cwd: selectedCwd || undefined });
     return;
   }
@@ -112,6 +114,39 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       targetBar.appendChild(brBadge);
     }
     frag.appendChild(targetBar);
+
+    // The parts of this checkout with their own stack (`swarmbox` · `mobile`): the "+" of a repository group starts the agent in one
+    // of them without the whole folder picker; a new worktree keeps the part (the gateway opens it in the same folder).
+    const parts = hasParts ? wtInfo.parts : [];
+    if (parts.length) {
+      const top = wtInfo.worktree_path || selectedCwd;
+      const partBar = document.createElement('div');
+      partBar.className = 'proj-part-bar';
+      const lbl = document.createElement('span');
+      lbl.className = 'proj-part-label';
+      lbl.textContent = 'Start in';
+      partBar.appendChild(lbl);
+      const chips = [];
+      const options = [{ label: wtInfo.repo_name || shortDisplayPath(top), path: top, title: 'The root of the checkout' }]
+        .concat(parts.map((p) => ({ label: p.name, path: p.path, title: p.summary })));
+      for (const opt of options) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'proj-part-chip';
+        chip.textContent = opt.label;
+        chip.title = opt.title || opt.path;
+        chip.dataset.path = opt.path;
+        chip.addEventListener('click', async () => {
+          await selectProjectPath(opt.path);
+          cwdBtn.textContent = `${shortDisplayPath(selectedCwd) || '~'} ▾`;
+          for (const c of chips) c.classList.toggle('active', c.dataset.path === selectedCwd);
+        });
+        chip.classList.toggle('active', opt.path === selectedCwd);
+        chips.push(chip);
+        partBar.appendChild(chip);
+      }
+      frag.appendChild(partBar);
+    }
   }
 
   // Dynamic Workspace container (re-rendered whenever the selected project changes)
