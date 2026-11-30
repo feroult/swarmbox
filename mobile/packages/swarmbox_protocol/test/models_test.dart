@@ -36,6 +36,16 @@ void main() {
     }
   });
 
+  test('a frame is told from an event by the envelope version only events carry', () {
+    for (final name in ['frame', 'event']) {
+      for (final f in Directory(
+        '$_examples/$name',
+      ).listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
+        expect(ControlFrame.isFrame(_read(f)), name == 'frame', reason: f.path);
+      }
+    }
+  });
+
   group('a newer box does not break the app', () {
     Map<String, Object?> agent() =>
         (_example('snapshot/the-design-box.json')['agents']! as List<Object?>).first! as Map<String, Object?>;
