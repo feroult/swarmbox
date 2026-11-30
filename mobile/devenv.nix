@@ -12,8 +12,9 @@ in {
     enable = true;
     flutter.enable = true;
     flutter.package = unstable.flutterPackages.v3_50;
-    # What Flutter 3.50's Gradle build asks for, so Gradle never tries to download into the read-only SDK.
-    platforms.version = [ "36" ];
+    # What Flutter 3.50's Gradle build asks for, so Gradle never tries to download into the read-only SDK; 35 for the
+    # plugins that still compile against it (jni, under path_provider_android).
+    platforms.version = [ "35" "36" ];
     buildTools.version = [ "36.0.0" ];
     ndk.version = [ "28.2.13676358" ];
     cmake.version = [ "3.22.1" ];
