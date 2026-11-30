@@ -1,0 +1,9 @@
+/// The app's client of the box's Mobile API `/m/v1`: REST ([BoxApi]) and the events socket ([EventSocket]),
+/// reconnecting with backoff and resuming from the last seq. Pure Dart: no Flutter; the socket works on the web too.
+library;
+
+export 'src/backoff.dart';
+export 'src/box_api.dart';
+export 'src/connect.dart' show SocketConnector, bearerProtocols, connectSocket;
+export 'src/errors.dart';
+export 'src/event_socket.dart';

@@ -6,7 +6,8 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 
 ## Layout
 - One Dart pub workspace: `pubspec.yaml` here, one `pubspec.lock`, one `flutter pub get`. Members: `app/` (the application,
-  `dev.swarmbox.app`), `packages/swarmbox_protocol/` (pure Dart: the `/m/v1` models), `packages/swarmbox_ui/` (tokens,
+  `dev.swarmbox.app`), `packages/swarmbox_protocol/` (pure Dart: the `/m/v1` models and what each event changes),
+  `packages/swarmbox_client/` (pure Dart: REST and the events socket, reconnecting), `packages/swarmbox_ui/` (tokens,
   themes, fonts), `packages/swarmbox_fake/` (an in-memory box
   for the demo mode and the tests, pure Dart). A new package goes in `packages/` and in the `workspace:` list.
 - The app is feature-first: `app/lib/features/<feature>/{data,domain,application,presentation}/`, app-wide pieces in
@@ -31,7 +32,8 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - Everything CI checks: `sh scripts/check.sh` (run it before a commit to `mobile/`)
 - One member: `cd app && flutter test` / `flutter analyze --fatal-infos`
 - The app live with hot reload: `sh scripts/dev-web.sh` (port 9898, published by the box), `http://localhost:9898/phone.html`
-  in a phone frame, `?demo` for the demo box (the design's box in memory, alive), `?theme=latte`; `flutter build apk --debug` for Android
+  in a phone frame, `?demo` for the demo box (the design's box in memory, alive), `?theme=latte`;
+  `flutter build apk --debug` for Android
 
 <!-- swarmbox-stack: environment -->
 ## Environment (SwarmBox stack)

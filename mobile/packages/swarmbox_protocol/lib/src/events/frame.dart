@@ -45,6 +45,7 @@ sealed class ControlFrame with _$ControlFrame {
 
   factory ControlFrame.fromJson(Map<String, Object?> json) => _$ControlFrameFromJson(json);
 
-  /// Whether [type] is a control frame's rather than an event's: events carry a seq, frames do not.
-  static bool isFrame(Map<String, Object?> json) => !json.containsKey('seq') || json['type'] == 'ack';
+  /// Whether a message of the events socket is a control frame rather than an event: every event carries its
+  /// envelope's version `v` (event.schema.json), no frame does (frame.schema.json).
+  static bool isFrame(Map<String, Object?> json) => !json.containsKey('v');
 }

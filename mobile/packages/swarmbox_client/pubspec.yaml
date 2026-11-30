@@ -1,0 +1,19 @@
+name: swarmbox_client
+description: "The SwarmBox app's client of /m/v1: REST and the events socket, reconnecting and resuming. Pure Dart."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  dio: ^5.11.1
+  swarmbox_protocol:
+    path: ../swarmbox_protocol
+  web_socket_channel: ^3.0.3
+dev_dependencies:
+  swarmbox_fake:
+    path: ../swarmbox_fake
+  test: ^1.32.0
