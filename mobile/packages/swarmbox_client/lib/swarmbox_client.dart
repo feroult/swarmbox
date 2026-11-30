@@ -2,6 +2,7 @@
 /// reconnecting with backoff and resuming from the last seq. Pure Dart: no Flutter; the socket works on the web too.
 library;
 
+export 'src/access_gate.dart';
 export 'src/backoff.dart';
 export 'src/box_api.dart';
 export 'src/box_session.dart';

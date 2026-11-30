@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
+import 'access_gate.dart';
 import 'backoff.dart';
 import 'errors.dart';
 
@@ -89,6 +90,8 @@ class BoxApi {
 
   static T _read<T>(Response<Object?> response, T Function(Map<String, Object?>) read) {
     final status = response.statusCode ?? 0;
+    final access = accessRequiredOf(status, response.headers.value('www-authenticate'));
+    if (access != null) throw access; // Access in front of the box, before the box
     final body = response.data;
     if (body is! Map<String, Object?>) {
       throw BoxProtocolError('HTTP $status without a JSON object body', body, status);
