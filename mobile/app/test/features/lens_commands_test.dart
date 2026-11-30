@@ -28,9 +28,9 @@ void main() {
       expect(find.text('sysop · 3m · blocked'), findsOneWidget);
     });
 
-    testWidgets('a stale one is dimmed, before your last request', (tester) async {
+    testWidgets('a stale one is dimmed: the tab has moved on since', (tester) async {
       await _openLens(tester, 't1');
-      expect(_plain(tester, const Key('lens-summary-text')), endsWith('before your last request'));
+      expect(_plain(tester, const Key('lens-summary-text')), endsWith('the tab has moved on since'));
     });
 
     testWidgets('Refresh asks for one now, and it comes', (tester) async {

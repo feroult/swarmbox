@@ -129,11 +129,11 @@ void main() {
       expect(colour(tester, 't4'), c.accent, reason: 'review: the accent');
     });
 
-    testWidgets('a stale summary is dimmed and says it is from before your last request', (tester) async {
+    testWidgets('a stale summary is dimmed and says the tab has moved on since', (tester) async {
       await _openSessions(tester);
       expect(
         line(tester, 't1'),
-        'Found the failing test: the expiry check uses < where it needs <=. · before your last request',
+        'Found the failing test: the expiry check uses < where it needs <=. · the tab has moved on since',
       );
       final dim = tester.widget<Opacity>(
         find.ancestor(of: find.byKey(const Key('row-line-t1')), matching: find.byType(Opacity)).first,
