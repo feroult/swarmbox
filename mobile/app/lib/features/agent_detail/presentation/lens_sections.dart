@@ -259,13 +259,16 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
   }
 }
 
-/// The keys a blocked agent's dialog is answered with (screen 07): what is shown, what is typed.
+/// The keys an agent's dialog is answered with (screen 07): what is shown, what is typed. A picker without numbers (Claude
+/// Code's "trust this folder") is answered with the arrows and Enter.
 const _dialogKeys = <(String, String)>[
   ('1', '1'),
   ('2', '2'),
   ('3', '3'),
   ('y', 'y'),
   ('n', 'n'),
+  ('up', '{Up}'),
+  ('down', '{Down}'),
   ('enter', '{Enter}'),
   ('esc', '{Esc}'),
 ];
@@ -359,6 +362,8 @@ class _LensDialogState extends ConsumerState<LensDialog> {
                   label: switch (name) {
                     'enter' => l10n.keyEnter,
                     'esc' => l10n.keyEsc,
+                    'up' => '↑',
+                    'down' => '↓',
                     _ => name,
                   },
                   onPressed: can ? () => _send(keys) : null,
@@ -524,6 +529,8 @@ class _LensRunState extends ConsumerState<LensRun> {
                 label: switch (name) {
                   'enter' => l10n.keyEnter,
                   'esc' => l10n.keyEsc,
+                  'up' => '↑',
+                  'down' => '↓',
                   _ => name,
                 },
                 onPressed: unable == null && !_busy ? () => unawaited(_run(keys, keys: true)) : null,
