@@ -92,7 +92,7 @@ class RealStack(unittest.TestCase):
 
     def test_doctor_passes_in_a_set_up_box(self):
         r = self.sh("swarmbox-stack doctor --json")
-        self.assertIn('"ok": true', r.stdout, r.stdout)
+        self.assertIn('"state": "ready"', r.stdout, r.stdout)
 
 
 if __name__ == "__main__":

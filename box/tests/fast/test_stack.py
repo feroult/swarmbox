@@ -306,33 +306,67 @@ class Info(Base):
 
 
 class Doctor(Base):
-    def test_a_set_up_box_passes_and_kvm_is_only_information(self):
+    HOOK = os.path.join(ROOT, "container", "config", "stack-env.sh")
+
+    def doctor(self, **extra):
+        r = self.stack("doctor", "--json", **extra)
+        out = json.loads(r.stdout)
+        return r, out, {c["check"]: c for c in out["checks"]}
+
+    def configured(self):
         self.set_up_fakes()
         write(os.path.join(self.home, ".config", "direnv", "lib", "swarmbox-nix-direnv.sh"), "")
-        hook = os.path.join(ROOT, "container", "config", "stack-env.sh")
-        r = self.stack("doctor", "--json", BASH_ENV=hook)
-        out = json.loads(r.stdout)
-        self.assertTrue(out["ok"], [c for c in out["checks"] if c["ok"] is False])
+
+    def test_a_box_where_stacks_were_never_used_is_not_broken(self):
+        r, out, by = self.doctor()
+        self.assertEqual(r.returncode, 0, "nothing is wrong before the first use")
+        self.assertEqual(out["state"], "not-set-up")
+        self.assertFalse([c for c in out["checks"] if c["status"] == "fail"])
+        self.assertEqual(by["set up"]["status"], "info")
+        self.assertIn("swarmbox-stack init", by["set up"]["fix"])
+        for after in ("agent hook active", "direnv configured", "this project trusted"):
+            self.assertNotIn(after, by, "a check that needs the setup is not run before it")
+        text = self.stack("doctor").stdout
+        self.assertNotIn("fail", text.split())
+        self.assertIn("nothing is wrong", text)
+
+    def test_a_set_up_box_is_ready_and_kvm_is_only_information(self):
+        self.configured()
+        r, out, by = self.doctor(BASH_ENV=self.HOOK)
         self.assertEqual(r.returncode, 0)
-        kvm = [c for c in out["checks"] if c["check"].startswith("kvm")][0]
-        self.assertIsNone(kvm["ok"])
+        self.assertEqual(out["state"], "ready", [c for c in out["checks"] if c["status"] != "ok"])
+        self.assertEqual(by["kvm (Android emulator)"]["status"], "info")
+        self.assertIn("stacks are ready", self.stack("doctor", BASH_ENV=self.HOOK).stdout)
+
+    def test_a_shell_opened_before_the_setup_is_a_warning_with_the_way_out(self):
+        self.configured()
+        r, out, by = self.doctor(BASH_ENV=None)
+        self.assertEqual(r.returncode, 0, "the box works; only this shell lacks the hook")
+        self.assertEqual(by["agent hook active"]["status"], "warn")
+        self.assertIn("exec bash", by["agent hook active"]["fix"])
+
+    def test_a_missing_direnv_link_after_the_setup_is_a_problem(self):
+        self.set_up_fakes()
+        r, out, by = self.doctor(BASH_ENV=self.HOOK)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(out["state"], "problems")
+        self.assertEqual(by["direnv configured"]["status"], "fail")
+        self.assertIn("setup --force", by["direnv configured"]["fix"])
 
     def test_too_little_free_space_fails_with_the_fix(self):
-        self.set_up_fakes()
-        r = self.stack("doctor", "--json", SWARMBOX_STACK_MIN_FREE_GB="1000000")
+        self.configured()
+        r, out, by = self.doctor(BASH_ENV=self.HOOK, SWARMBOX_STACK_MIN_FREE_GB="1000000")
         self.assertEqual(r.returncode, 1)
-        disk = [c for c in json.loads(r.stdout)["checks"] if c["check"] == "disk"][0]
-        self.assertFalse(disk["ok"])
-        self.assertIn("swarmbox-stack gc", disk["fix"])
+        self.assertEqual(by["disk"]["status"], "fail")
+        self.assertIn("swarmbox-stack gc", by["disk"]["fix"])
 
     def test_a_box_without_the_volume_fails_with_the_fix(self):
         mi = os.path.join(self.tmp, "mountinfo")
         write(mi, "22 1 0:21 / / rw - overlay overlay rw\n")
-        r = self.stack("doctor", "--json", SWARMBOX_STACK_ALLOW_EPHEMERAL=None, SWARMBOX_STACK_MOUNTINFO=mi)
+        r, out, by = self.doctor(SWARMBOX_STACK_ALLOW_EPHEMERAL=None, SWARMBOX_STACK_MOUNTINFO=mi)
         self.assertEqual(r.returncode, 1)
-        bad = {c["check"]: c["fix"] for c in json.loads(r.stdout)["checks"] if c["ok"] is False}
-        self.assertIn("swarmbox reset", bad["/nix is a volume"])
-        self.assertIn("swarmbox-stack setup", bad["set up"])
+        self.assertEqual(by["/nix is a volume"]["status"], "fail")
+        self.assertIn("swarmbox reset", by["/nix is a volume"]["fix"])
 
 
 class Setup(Base):
@@ -360,7 +394,7 @@ class Setup(Base):
         self.set_up_fakes(marker=False)
         write(os.path.join(self.nix, "var", "swarmbox", "pins"), "0" * 64 + "\n")
         r = self.stack("doctor", "--json")
-        self.assertFalse([c for c in json.loads(r.stdout)["checks"] if c["check"] == "set up"][0]["ok"])
+        self.assertEqual(json.loads(r.stdout)["state"], "not-set-up", "a new pin is installed again on first use")
 
     def test_a_download_with_the_wrong_checksum_installs_nothing(self):
         lib = os.path.join(self.tmp, "lib")

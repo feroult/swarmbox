@@ -601,10 +601,15 @@ def cmd_doctor(args):
     as_json = "--json" in args
     if [a for a in args if a != "--json"]:
         raise Fail("usage: swarmbox-stack doctor [--json]", 2)
+    # Every check has a status: ok, fail (something is wrong: the exit code is 1), warn (works, but not in this shell) or info. A box
+    # where stacks were never used is not broken: Nix is installed on first use, so the checks that need it are not run and one info
+    # line says how to start ("ok" in JSON stays the old boolean view: true, false, or null for warn and info).
     checks = []
 
-    def add(name, ok, detail, fix=""):
-        checks.append({"check": name, "ok": ok, "detail": detail, "fix": fix if not ok else ""})
+    def add(name, good, detail, fix="", bad_status="fail"):
+        status = "ok" if good else bad_status
+        checks.append({"check": name, "status": status, "ok": {"ok": True, "fail": False}.get(status), "detail": detail,
+                       "fix": fix if status != "ok" else ""})
 
     a = arch()
     add("architecture", bool(a), platform.machine(), "stacks need an x86_64 or aarch64 box")
@@ -612,38 +617,50 @@ def cmd_doctor(args):
     add("/nix writable", writable, NIX_ROOT, "run `swarmbox reset` on the host (a new box gets the volume)")
     add("/nix is a volume", writable and nix_is_volume(), "the store outlives the box" if nix_is_volume() else "not a mount point",
         "run `swarmbox reset` on the host (the workspace is kept)")
+    hook_ok = os.path.isfile(HOOK)
+    add("agent hook installed", hook_ok, HOOK, "the image is incomplete: update SwarmBox")
+    up = False
     try:
         pins = read_pins()
         up = is_set_up(pins)
-        add("set up", up, "Nix %s, %s" % (pins["NIX_VERSION"], pins["PROGRAMS"]), "run `swarmbox-stack setup`")
+        programs = "Nix %s, %s" % (pins["NIX_VERSION"], pins["PROGRAMS"])
     except Fail as e:
-        add("set up", False, str(e), "the image is incomplete: update SwarmBox")
-    hook_ok = os.path.isfile(HOOK)
-    add("agent hook installed", hook_ok, HOOK, "the image is incomplete: update SwarmBox")
-    add("agent hook active", os.environ.get("BASH_ENV") == HOOK, "BASH_ENV=%s" % (os.environ.get("BASH_ENV") or ""),
-        "open a new shell (the shell fragment exports BASH_ENV once stacks are set up)")
-    link = os.path.join(config_home(), "direnv", "lib", "swarmbox-nix-direnv.sh")
-    add("direnv configured", os.path.exists(link), link, "run `swarmbox-stack setup --force`")
+        add("pins", False, str(e), "the image is incomplete: update SwarmBox")
+        programs = None
+    state = "ready" if up else "not-set-up"
+    if programs and up:
+        add("set up", True, programs)
+        add("agent hook active", os.environ.get("BASH_ENV") == HOOK, "BASH_ENV=%s" % (os.environ.get("BASH_ENV") or ""),
+            "open a new shell (`exec bash`): this one started before the setup", bad_status="warn")
+        link = os.path.join(config_home(), "direnv", "lib", "swarmbox-nix-direnv.sh")
+        add("direnv configured", os.path.exists(link), link, "run `swarmbox-stack setup --force`")
+    elif programs:
+        add("set up", False, "not yet: %s are installed on first use" % programs,
+            "`swarmbox-stack setup`, or just `swarmbox-stack init` in a project", bad_status="info")
     free = disk_free(NIX_ROOT if os.path.isdir(NIX_ROOT) else "/")
     min_free = int(os.environ.get("SWARMBOX_STACK_MIN_FREE_GB", "10"))
     add("disk", free is None or free >= min_free << 30, "%s free" % ("%.1f GB" % (free / (1 << 30)) if free is not None else "unknown"),
         "free space, then `swarmbox-stack gc`")
     kvm = os.environ.get("SWARMBOX_STACK_KVM", "/dev/kvm")
-    checks.append({"check": "kvm (Android emulator)", "ok": None, "detail": "present" if os.path.exists(kvm) else "absent",
-                   "fix": "" if os.path.exists(kvm) else "only needed for emulators: phase 3 of docs/stacks-design.md"})
-    try:
-        pdir = project_dir(None)
-        t = trusted(pdir) if prog("direnv") else None
-        add("this project trusted", bool(t), pdir, "`swarmbox-stack info`, then `swarmbox-stack trust`")
-    except Fail:
-        pass
-    bad = [c for c in checks if c["ok"] is False]
+    add("kvm (Android emulator)", os.path.exists(kvm), "present" if os.path.exists(kvm) else "absent",
+        "only needed for emulators: phase 3 of docs/stacks-design.md", bad_status="info")
+    if up:
+        try:
+            pdir = project_dir(None)
+            add("this project trusted", trusted(pdir), pdir, "`swarmbox-stack info`, then `swarmbox-stack trust`", bad_status="warn")
+        except Fail:
+            pass
+    bad = [c for c in checks if c["status"] == "fail"]
+    if bad:
+        state = "problems"
     if as_json:
-        print(json.dumps({"ok": not bad, "checks": checks}, indent=2))
+        print(json.dumps({"ok": not bad, "state": state, "checks": checks}, indent=2))
     else:
         for c in checks:
-            mark = {True: "ok  ", False: "FAIL", None: "info"}[c["ok"]]
-            print("%s %-24s %s%s" % (mark, c["check"], c["detail"], ("\n     fix: " + c["fix"]) if c["fix"] and c["ok"] is False else ""))
+            label = "note" if c["status"] == "info" else "fix"
+            print("%-4s %-24s %s%s" % (c["status"], c["check"], c["detail"], ("\n     %s: %s" % (label, c["fix"])) if c["fix"] else ""))
+        print({"ready": "stacks are ready.", "not-set-up": "nothing is wrong: stacks are not set up yet (see the fix above).",
+               "problems": "%d problem(s): see the fix under each fail." % len(bad)}[state])
     return 1 if bad else 0
 
 
