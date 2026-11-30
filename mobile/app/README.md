@@ -9,4 +9,6 @@ screen in the Studio's theme (Mocha / Latte), wired through Riverpod and go_rout
 - Live on the web with hot reload: `sh ../scripts/dev-web.sh [PORT]` (default 9898; the box must publish the port:
   `swarmbox config set PORTS 9898` and `swarmbox reset` on the host), then http://localhost:9898/phone.html (in a phone frame:
   iPhone and Android sizes) or http://localhost:9898
+- Demo mode: the design's box in memory, alive: `?demo` on the web (`phone.html?demo`), `--dart-define=SB_DEMO=true`
+  elsewhere
 - Web: `flutter build web` (`?theme=latte` opens in Latte) · Android: `flutter build apk --debug`

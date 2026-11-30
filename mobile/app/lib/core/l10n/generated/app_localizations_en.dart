@@ -24,4 +24,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String switchTheme(String theme) {
     return 'Switch to $theme';
   }
+
+  @override
+  String helloBoxSummary(String name, int tabs, int busy) {
+    String _temp0 = intl.Intl.pluralLogic(tabs, locale: localeName, other: '$tabs tabs', one: '1 tab');
+    return '$name · $_temp0 · $busy busy';
+  }
+
+  @override
+  String helloWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count things wait for you',
+      one: '1 thing waits for you',
+      zero: 'nothing waits for you',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get demoBadge => 'DEMO';
 }

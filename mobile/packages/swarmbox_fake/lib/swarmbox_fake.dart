@@ -2,5 +2,6 @@
 /// script for what the box does and the commands a person sends. Pure Dart: it runs on the web too.
 library;
 
+export 'src/demo_script.dart';
 export 'src/examples.g.dart' show contractExamples;
 export 'src/fake_box.dart';

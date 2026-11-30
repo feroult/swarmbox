@@ -56,6 +56,15 @@ void main() {
     expect(jsonDecode(jsonEncode(box.snapshot.toJson())), example);
   });
 
+  test('on another day, the design box is moved to now: its approval still has its 47 seconds', () {
+    final now = DateTime.utc(2027, 3, 1, 12);
+    final box = FakeBox.design(clock: () => now);
+    expect(box.snapshot.pending.approvals.single.deadline, now.add(const Duration(seconds: 47)));
+    expect(box.meta.serverTime, now);
+    expect(contractErrors('snapshot', box.snapshot.toJson()), isEmpty);
+    expect(box.decide('ap_9', allow: true).seq, box.snapshot.headSeq);
+  });
+
   test('every example of the contract is embedded, and as it is on disk', () {
     final dir = Directory('../../../contracts/m-v1/examples');
     final onDisk = {
@@ -148,8 +157,9 @@ void main() {
     });
 
     test('deciding after the deadline expires it and is refused', () {
-      final clock = _Clock()..now = DateTime.utc(2026, 11, 30, 9, 45);
+      final clock = _Clock();
       final box = _box(clock);
+      clock.now = DateTime.utc(2026, 11, 30, 9, 45);
       expect(
         () => box.decide('ap_9', allow: true),
         throwsA(isA<FakeBoxRefusal>().having((r) => r.error.code, 'code', 'approval_expired')),
@@ -205,7 +215,7 @@ void main() {
     final seen = <int>[];
     final done = box.events.listen((e) => seen.add(e.seq.n)).asFuture<void>();
     _minute(box);
-    await box.close();
+    box.close();
     await done;
     final head = FakeBox.design().snapshot.headSeq.n;
     expect(seen, [for (var i = 1; i <= 9; i++) head + i]);
