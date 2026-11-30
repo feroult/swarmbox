@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/sysop.schema.json",
+  "title": "Sysop",
+  "description": "The sysop as the app sees it: its state, its autonomy, its recent goals.",
+  "type": "object",
+  "required": [
+    "up",
+    "bus",
+    "state",
+    "sentence",
+    "autonomy",
+    "queue_len",
+    "goals"
+  ],
+  "properties": {
+    "up": {
+      "description": "Its process is running.",
+      "type": "boolean"
+    },
+    "bus": {
+      "enum": [
+        "connected",
+        "down",
+        "stopped"
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/state"
+    },
+    "sentence": {
+      "description": "One line of what it is doing, at most 160 characters.",
+      "type": "string",
+      "maxLength": 160
+    },
+    "autonomy": {
+      "$ref": "#/$defs/autonomy"
+    },
+    "queue_len": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "goals": {
+      "description": "The last goals of the conversation, oldest first, at most 15; older ones are paged by GET /sysop/conversation.",
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "$ref": "goal.schema.json"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "state": {
+      "description": "off (not running), idle, queued, working, approval (an action waits for Allow: the Studio's allow?), countdown (an action runs when its time is up unless cancelled: the Studio's sending), done, stopped, failed (an ended goal shows for 10 s, then idle).",
+      "enum": [
+        "off",
+        "idle",
+        "queued",
+        "working",
+        "approval",
+        "countdown",
+        "done",
+        "stopped",
+        "failed"
+      ]
+    },
+    "autonomy": {
+      "description": "What the sysop may do alone: confirm-all (asks for every action), confirm-risky, auto, full-auto (the default).",
+      "enum": [
+        "confirm-all",
+        "confirm-risky",
+        "auto",
+        "full-auto"
+      ]
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/question.schema.json",
+  "title": "Question",
+  "description": "The sysop asks you (screen 03): with options to pick, or none for an answer in your words.",
+  "type": "object",
+  "required": [
+    "question_id",
+    "goal_id",
+    "text",
+    "options",
+    "state"
+  ],
+  "properties": {
+    "question_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "goal_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "options": {
+      "description": "None (answer in words) or two to four.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "not": {
+        "minItems": 1,
+        "maxItems": 1
+      }
+    },
+    "deadline": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "answered",
+        "expired"
+      ]
+    },
+    "answer": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

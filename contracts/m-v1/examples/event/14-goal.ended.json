@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "seq": "e7:10474",
+  "ts": "2026-11-30T09:43:34Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g42"
+  },
+  "data": {
+    "goal_id": "g42",
+    "state": "done",
+    "reply": "The build is green: 142 of 142 tests pass."
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

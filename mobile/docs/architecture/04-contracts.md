@@ -183,3 +183,26 @@ sequenceDiagram
 - A field is never repurposed; a removed field is first deprecated in `/meta` (`deprecations`).
 - The Studio may move to `/m/v1` too over time; until then the two surfaces coexist and are tested against the same
   sysop and herdr fixtures.
+
+## 4.6 What the contract files settled (2026-11-30)
+
+The schemas in [contracts/m-v1](../../../contracts/README.md) are the contract; this chapter is its explanation. Writing them
+against what the gateway and the sysop really hold (`buildSnapshot()`, the sysop's state files and events) changed these
+points of the prose above and of [03](03-data-model.md):
+
+| Topic | The prose said | The contract says, and why |
+|---|---|---|
+| Agent kinds | `claude, codex, opencode, antigravity, shell, other` | the box's agent ids: `agy`, not `antigravity` (its `agent.conf`); `other` for one the contract does not name |
+| Agent state | includes `unknown` | `idle, working, blocked, done, error` only: a terminal that reported nothing is `idle`. `unknown` is the **app's** word for a value it does not know (03 §3.3), never sent |
+| Agent fields | `label` (`index:name`), `status_message` | `index` (the tab's position, which the box does not store but computes) and `title` (the `swarmbox.title` label, else the terminal title); `message` is OSC 7501 `msg`; added `program`, `blocked_kind`, `worktree`, `context`, `pin_id` for screens 04 and 05 |
+| Paths | absolute | `cwd` and `path` with the box user's home as `~`: what the screens show, and the home path does not leave the box |
+| Agent updates | `agent.updated` carries the changed fields | the whole Agent: small, and applying it needs no merge rules |
+| Folder | `path`, `git`, `branch` | plus the repository's facts of screen 05: `uncommitted`, `ahead`, `behind`, `upstream` and the sysop's `context` (`ready` with `written_at`, `writing`, `stuck`, `failed`). No colour: the Studio's accent is the group's position, so the order of `folders` carries it |
+| Parked sessions | not in the snapshot | `parked`: the session records (pins) with no live tab, for screen 05's PARKED and wake |
+| Sysop state | `state, health, queue_len, autonomy` | the sysop's own states, with the Studio's `allow?` named `approval` and `sending` named `countdown`; `up`, `bus` and `sentence` added; no `health` (box health is its own event, `box.health`, in a later minor). The snapshot carries the last 15 goals |
+| Goal states and sources | `waiting`; sources `app, app.voice, app.explain, panel, voice, cli, schedule, trigger` | `waiting` covers the sysop's `waiting_approval`; sources as the sysop records them (`web, panel, cockpit, voice, cli, agent, schedule, trigger`) plus the app's, and `other` |
+| Steps | `risk` and an `outcome` of seven values | `label` (the action in words, as the Studio shows it) and `state` `running, ok, failed`: what the sysop records per action today. Risk belongs to the approval |
+| Approval | `mode: countdown|approval`, states `pending, allowed, cancelled, expired` | the same, mapped from the sysop's `approve`/`veto` and `waiting, approved, allowed, vetoed, denied, timed_out, stopped`; plus `action`, the kind of action held (`run`, `input`, `close_tab`, …) |
+| Question | `options` | none (answer in words) or two to four, as the sysop allows |
+| Meta | no box name | `name` (SWARMBOX_NAME), which every screen shows; `capabilities` is a closed list |
+| Event types | the whole v1 list of 4.3 | the first wave's: `agent.*`, `sysop.state`, `goal.created, started, step, say, ended`, `approval.*`, `question.*`. The others of 4.3 (`notification`, `automation.*`, `note.*`, `worktree.updated`, `box.health`, `device.revoked`, `goal.steer`, `goal.delta`) and the snapshot's `automations` and `notes` arrive as minor additions with the waves that use them |

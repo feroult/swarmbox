@@ -1,0 +1,16 @@
+{
+  "server_time": "2026-11-30T09:00:00Z",
+  "seq": "e1:0",
+  "epoch": "e1",
+  "head_seq": "e1:0",
+  "active_agent_id": null,
+  "agents": [],
+  "folders": [],
+  "worktrees": [],
+  "parked": [],
+  "sysop": null,
+  "pending": {
+    "approvals": [],
+    "questions": []
+  }
+}

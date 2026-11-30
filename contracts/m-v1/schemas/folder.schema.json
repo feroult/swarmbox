@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/folder.schema.json",
+  "title": "Folder",
+  "description": "A folder the tabs run in, grouped as the Studio groups them: a repository (by its root) or a plain folder. The order of snapshot.folders is the Studio's order, so the app can give each group the same accent.",
+  "type": "object",
+  "required": [
+    "folder_id",
+    "name",
+    "path",
+    "git"
+  ],
+  "properties": {
+    "folder_id": {
+      "$ref": "#/$defs/folder_id"
+    },
+    "name": {
+      "description": "The repository's name, or the folder's.",
+      "type": "string",
+      "minLength": 1
+    },
+    "path": {
+      "description": "With the box user's home as ~.",
+      "type": "string",
+      "pattern": "^(~|/)"
+    },
+    "git": {
+      "type": "boolean"
+    },
+    "branch": {
+      "description": "The main checkout's branch.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "uncommitted": {
+      "description": "Changes not committed in the main checkout (● 3 on screen 05).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ahead": {
+      "description": "Commits of the main branch not on its upstream (↑2: commits to push).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "behind": {
+      "description": "Commits of the upstream not on the main branch.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "upstream": {
+      "description": "The upstream branch, if one is set (origin/main).",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "context": {
+      "description": "The sysop's context of this repository, when the box has a sysop.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "description": "ready (written), writing, stuck (writing for more than 5 minutes), failed. The Studio shows the age when ready.",
+              "enum": [
+                "ready",
+                "writing",
+                "stuck",
+                "failed"
+              ]
+            },
+            "written_at": {
+              "description": "When the context that is ready was written.",
+              "anyOf": [
+                {
+                  "$ref": "common.schema.json#/$defs/timestamp"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "folder_id": {
+      "description": "Opaque and stable for a path (03 §3.1).",
+      "type": "string",
+      "pattern": "^f_[0-9a-f]{8,32}$"
+    }
+  }
+}

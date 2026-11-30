@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/worktree.schema.json",
+  "title": "Worktree",
+  "description": "A worktree the box made that no tab and no parked session uses: work waiting to be merged or removed (screen 05's 'retry-jitter → main · 2 commits  merge').",
+  "type": "object",
+  "required": [
+    "worktree_id",
+    "folder_id",
+    "branch",
+    "base",
+    "ahead",
+    "uncommitted",
+    "can_merge",
+    "conflicts",
+    "created_at"
+  ],
+  "properties": {
+    "worktree_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "folder_id": {
+      "$ref": "folder.schema.json#/$defs/folder_id"
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "base": {
+      "description": "The branch it merges into.",
+      "type": "string",
+      "minLength": 1
+    },
+    "ahead": {
+      "description": "Its commits not on base.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "uncommitted": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "can_merge": {
+      "description": "A dry-run merge into base succeeds.",
+      "type": "boolean"
+    },
+    "conflicts": {
+      "description": "Files that would conflict.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false
+}

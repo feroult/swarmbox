@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "seq": "e7:10469",
+  "ts": "2026-11-30T09:43:29Z",
+  "type": "goal.say",
+  "subject": {
+    "goal_id": "g42"
+  },
+  "data": {
+    "goal_id": "g42",
+    "text": "The test fails on a missing pg_config; installing libpq-dev needs your OK."
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

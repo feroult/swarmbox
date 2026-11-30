@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/agent.schema.json",
+  "title": "Agent",
+  "description": "A tab of the box: an agent or a shell (03 §3.1). Made from a herdr-core terminal, its OSC 7501 status, its labels and its repository.",
+  "type": "object",
+  "required": [
+    "agent_id",
+    "index",
+    "title",
+    "kind",
+    "state",
+    "cwd",
+    "folder_id",
+    "is_active"
+  ],
+  "properties": {
+    "agent_id": {
+      "$ref": "common.schema.json#/$defs/agent_id"
+    },
+    "index": {
+      "description": "The tab's position, from 1, in the order the terminals were created: what the screens call tab 1, tab 2.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "description": "The tab's title: its swarmbox.title label, else its terminal title, else its name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "$ref": "#/$defs/kind"
+    },
+    "state": {
+      "$ref": "#/$defs/state"
+    },
+    "progress": {
+      "description": "0 to 100, when the program reports it.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "message": {
+      "description": "The status line the program reported (OSC 7501 msg), such as 'pytest -q · 118 of 142'.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "blocked_kind": {
+      "description": "While blocked: what it waits for, as the program says (permission).",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "program": {
+      "description": "The process in the foreground (podman, python3), when herdr-core knows it.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cwd": {
+      "description": "The folder the tab is in now, with the box user's home as ~ (~/shop-api).",
+      "type": "string",
+      "pattern": "^(~|/)"
+    },
+    "folder_id": {
+      "$ref": "folder.schema.json#/$defs/folder_id"
+    },
+    "branch": {
+      "description": "The git branch, when the folder is a repository.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "worktree": {
+      "description": "When the tab runs in a worktree the box made: its branch and the branch it came from.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "branch",
+            "base"
+          ],
+          "properties": {
+            "branch": {
+              "type": "string",
+              "minLength": 1
+            },
+            "base": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "context": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/context"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "is_active": {
+      "description": "The box's active tab: what 'the active tab' means for the sysop.",
+      "type": "boolean"
+    },
+    "state_since": {
+      "description": "When the state last changed, if the box saw it change.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pin_id": {
+      "description": "The session record that keeps this tab across restarts, if any (see parked.schema.json).",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^p_[0-9a-f]{6}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "state": {
+      "description": "The OSC 7501 state the program reported; a terminal that reported none is idle. The app maps a value it does not know to unknown (03 §3.3); the box sends only these.",
+      "enum": [
+        "idle",
+        "working",
+        "blocked",
+        "done",
+        "error"
+      ]
+    },
+    "kind": {
+      "description": "Which program runs in the tab, as the Studio detects it (detectAgent in agents.mjs: status.app, then the foreground process, then the swarmbox.agent label). The ids are the box's agent ids: agy is Antigravity. other: an agent the app does not know yet.",
+      "enum": [
+        "claude",
+        "codex",
+        "opencode",
+        "agy",
+        "shell",
+        "other"
+      ]
+    },
+    "context": {
+      "description": "The sysop's context for this session, as the Studio labels it: ready (context), preparing (preparing context…), off (context off), none (no context).",
+      "enum": [
+        "ready",
+        "preparing",
+        "off",
+        "none"
+      ]
+    }
+  }
+}

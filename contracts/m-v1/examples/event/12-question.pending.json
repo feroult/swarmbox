@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "seq": "e7:10472",
+  "ts": "2026-11-30T09:43:32Z",
+  "type": "question.pending",
+  "subject": {
+    "goal_id": "g43"
+  },
+  "data": {
+    "question_id": "q3",
+    "goal_id": "g43",
+    "text": "Which shell should run the migration?",
+    "options": [
+      "shop-api (tab 5)",
+      "podman (tab 6)",
+      "a new shell in ~/shop-api"
+    ],
+    "deadline": "2026-11-30T10:02:00Z",
+    "state": "pending",
+    "answer": null
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

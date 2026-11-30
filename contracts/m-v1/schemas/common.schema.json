@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/common.schema.json",
+  "title": "Shared definitions of /m/v1",
+  "description": "Types every other schema refers to. Names on the wire are snake_case; ids are strings (03-data-model §3.1).",
+  "$defs": {
+    "timestamp": {
+      "description": "RFC 3339, UTC, with a Z (04 §4.1).",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "epoch": {
+      "description": "The journal's epoch: it changes when the journal is reset, which means 'reload from the snapshot' (04 §4.3).",
+      "type": "string",
+      "pattern": "^[a-z0-9]{1,16}$"
+    },
+    "seq": {
+      "description": "<epoch>:<n>; n grows by one per event, with no gaps inside an epoch (04 §4.3).",
+      "type": "string",
+      "pattern": "^[a-z0-9]{1,16}:(0|[1-9][0-9]*)$"
+    },
+    "id": {
+      "description": "An opaque id made by the box.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "agent_id": {
+      "description": "The herdr-core terminal address (t3): stable while the daemon lives, never reused (03 §3.3).",
+      "type": "string",
+      "pattern": "^t[0-9]+$"
+    },
+    "client_id": {
+      "description": "Made on the phone for every command (UUIDv7, so it sorts by time) and kept by the box on the record it creates (03 §3.3).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "envelope": {
+      "description": "What every REST response carries besides its body (04 §4.1).",
+      "type": "object",
+      "required": ["server_time", "seq"],
+      "properties": {
+        "server_time": { "$ref": "#/$defs/timestamp" },
+        "seq": { "$ref": "#/$defs/seq", "description": "The journal's head when the box answered." }
+      }
+    }
+  }
+}

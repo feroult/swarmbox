@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "seq": "e7:10505",
+  "ts": "2026-11-30T09:43:05Z",
+  "type": "agent.removed",
+  "subject": {},
+  "data": {
+    "agent_id": "3"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

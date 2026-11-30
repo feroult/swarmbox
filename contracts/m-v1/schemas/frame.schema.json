@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/frame.schema.json",
+  "title": "Control frames of WS /m/v1/events/ws",
+  "description": "Frames that are not journalled and carry no seq (04 §4.3). Events are event.schema.json.",
+  "oneOf": [
+    {
+      "title": "hello (box to app, the first frame)",
+      "type": "object",
+      "required": ["type", "head_seq", "epoch", "server_time", "heartbeat_s"],
+      "properties": {
+        "type": { "const": "hello" },
+        "head_seq": { "$ref": "common.schema.json#/$defs/seq" },
+        "epoch": { "$ref": "common.schema.json#/$defs/epoch" },
+        "server_time": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "heartbeat_s": { "type": "integer", "minimum": 5, "maximum": 60 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "reset (box to app): load /snapshot, then resume from its head_seq",
+      "type": "object",
+      "required": ["type", "reason"],
+      "properties": {
+        "type": { "const": "reset" },
+        "reason": { "enum": ["too_old", "new_epoch"] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "ping and pong (both ways, every heartbeat_s)",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["ping", "pong"] } },
+      "additionalProperties": false
+    },
+    {
+      "title": "presence (app to box): the push dispatcher skips a device that is looking",
+      "type": "object",
+      "required": ["type", "state"],
+      "properties": {
+        "type": { "const": "presence" },
+        "state": { "enum": ["foreground", "background"] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "ack (app to box, optional): what this device has seen",
+      "type": "object",
+      "required": ["type", "seq"],
+      "properties": {
+        "type": { "const": "ack" },
+        "seq": { "$ref": "common.schema.json#/$defs/seq" }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

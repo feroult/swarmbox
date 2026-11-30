@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/error.schema.json",
+  "title": "The error body of /m/v1",
+  "description": "Every non-2xx answer (04 §4.1). The codes of swarmbox-tabs and swarmbox-sysop pass through unchanged, so the app and the box's docs share one vocabulary; the app treats an unknown code by its HTTP status.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["error"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": {
+          "description": "snake_case. 04 §4.1 lists the known ones by HTTP status.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "message": { "description": "For a person, in English; the app may show it.", "type": "string", "minLength": 1 },
+        "retryable": { "type": "boolean" },
+        "details": { "description": "Facts that depend on the code.", "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

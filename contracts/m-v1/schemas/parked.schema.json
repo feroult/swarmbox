@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/parked.schema.json",
+  "title": "Parked session",
+  "description": "A session record (a pin) with no live tab: an agent the box can wake with its conversation (screen 05's PARKED, wake).",
+  "type": "object",
+  "required": [
+    "pin_id",
+    "title",
+    "kind",
+    "cwd",
+    "resume",
+    "missing_cwd"
+  ],
+  "properties": {
+    "pin_id": {
+      "type": "string",
+      "pattern": "^p_[0-9a-f]{6}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "$ref": "agent.schema.json#/$defs/kind"
+    },
+    "cwd": {
+      "type": "string",
+      "pattern": "^(~|/)"
+    },
+    "folder_id": {
+      "anyOf": [
+        {
+          "$ref": "folder.schema.json#/$defs/folder_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "resume": {
+      "description": "continue: wake it with its conversation (the agent's resume flag, such as --continue); fresh: a new conversation.",
+      "enum": [
+        "continue",
+        "fresh"
+      ]
+    },
+    "missing_cwd": {
+      "description": "Its folder no longer exists, so waking it needs a new one.",
+      "type": "boolean"
+    },
+    "worktree": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "branch",
+            "base"
+          ],
+          "properties": {
+            "branch": {
+              "type": "string",
+              "minLength": 1
+            },
+            "base": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}
