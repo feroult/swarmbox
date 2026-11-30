@@ -39,6 +39,10 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 
+import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
+import { readPins } from './pins-store.mjs';
+import { discoverProjects, stackParts } from './repo-discovery.mjs';
+
 const SYSOP_SOURCE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
 const BCP47_LANG_RE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
@@ -62,6 +66,40 @@ export function formatSysopGoalPayload(body) {
 }
 
 const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
+const STACK_REVIEW_FILES = ['.envrc', 'devenv.nix', 'devenv.yaml', 'devenv.local.nix'];
+const STACK_REVIEW_MAX = 64 * 1024;
+
+// Every folder that may be a project with a stack, for `swarmbox-stack status --json DIR...`: the parts of the repositories the
+// Studio knows and of their managed worktrees. Projects direnv already allows are found by the stack itself; these add the ones
+// nobody trusted yet (a clone, a worktree whose environment files changed), so the page can offer to review them.
+function stackCandidateDirs(terminals) {
+  const out = new Set();
+  try {
+    for (const p of discoverProjects(terminals, readPins())) for (const part of p.parts || []) out.add(part.path);
+  } catch (_) {}
+  const wtRoot = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'swarmbox', 'worktrees');
+  let repos = [];
+  try { repos = fs.readdirSync(wtRoot, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (_) {}
+  for (const r of repos) {
+    let wts = [];
+    try { wts = fs.readdirSync(path.join(wtRoot, r.name), { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (_) {}
+    for (const w of wts) for (const part of stackParts(path.join(wtRoot, r.name, w.name))) out.add(part.path);
+  }
+  return [...out];
+}
+
+async function stackStatus(terminals) {
+  const r = await runCommand(STACK_BIN, ['status', '--json', ...stackCandidateDirs(terminals)], null, 30000);
+  if (r.code === 127) return { available: false };
+  const data = JSON.parse(r.stdout);
+  // a project whose checkout (the worktree, or the main folder) has a live agent: an action there shows up in that agent's git
+  const live = terminals.filter((t) => detectTerminalAgent(t)).map((t) => terminalCwd(t)).filter(Boolean);
+  for (const p of data.projects || []) {
+    const top = p.part && p.path.endsWith(`/${p.part}`) ? p.path.slice(0, -(p.part.length + 1)) : p.path;
+    p.agent_active = live.some((c) => c === top || c.startsWith(`${top}/`));
+  }
+  return { available: true, ...data };
+}
 
 export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
   // Health & state
@@ -171,15 +209,49 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
 
   // Settings > Stacks (docs/stacks-design.md): the state of `swarmbox-stack status --json` (doctor's state, the programs, the store,
   // the known projects), and the two actions that need no project: set up (install Nix and the stack programs) and gc (free the store
-  // of what no project uses). Trusting a project runs its code, so it stays a command the person types in that folder.
+  // of what no project uses). The actions on one project are below (/api/stacks/review and /api/stacks/project).
   if (pathname === '/api/stacks' && req.method === 'GET') {
-    const r = await runCommand(STACK_BIN, ['status', '--json'], null, 30000);
-    if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
     try {
-      sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
+      sendJson(res, 200, await stackStatus(hc.listSnapshot()));
     } catch (_) {
-      sendJson(res, 502, { error: 'stack_status_failed', message: r.stderr || 'swarmbox-stack status gave no JSON' });
+      sendJson(res, 502, { error: 'stack_status_failed', message: 'swarmbox-stack status gave no JSON' });
     }
+    return true;
+  }
+  // The actions on one project (a known one only: the path must be in the status list). Trusting runs the project's code when it
+  // loads, so the page shows what it declares first (GET review: its environment files, as text) and asks before it runs.
+  if ((pathname === '/api/stacks/review' && req.method === 'GET') || (pathname === '/api/stacks/project' && req.method === 'POST')) {
+    const body = req.method === 'POST' ? await readBody(req) : {};
+    const want = String((req.method === 'POST' ? body.path : url.searchParams.get('path')) || '');
+    let status;
+    try { status = await stackStatus(hc.listSnapshot()); } catch (_) { status = { projects: [] }; }
+    const proj = (status.projects || []).find((p) => p.path === want);
+    if (!proj) { sendJson(res, 404, { error: 'unknown_project', message: `Not a known project: ${want}` }); return true; }
+    if (req.method === 'GET') {
+      const files = [];
+      for (const name of STACK_REVIEW_FILES) {
+        try {
+          const st = fs.statSync(path.join(proj.path, name));
+          if (!st.isFile()) continue;
+          const fd = fs.openSync(path.join(proj.path, name), 'r');
+          const buf = Buffer.alloc(Math.min(st.size, STACK_REVIEW_MAX));
+          fs.readSync(fd, buf, 0, buf.length, 0);
+          fs.closeSync(fd);
+          files.push({ name, text: buf.toString('utf8'), truncated: st.size > STACK_REVIEW_MAX });
+        } catch (_) {}
+      }
+      sendJson(res, 200, { project: proj, files });
+      return true;
+    }
+    const action = String(body.action || '');
+    if (!['trust', 'untrust', 'build', 'upgrade'].includes(action)) {
+      sendJson(res, 400, { error: 'bad_action', message: `Unknown action: ${action}` });
+      return true;
+    }
+    const r = await runCommand(STACK_BIN, [action, proj.path], null, 15 * 60000);
+    const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n');
+    if (!r.ok) { sendJson(res, 502, { error: `stack_${action}_failed`, message: tail || `swarmbox-stack ${action} failed` }); return true; }
+    sendJson(res, 200, { ok: true, action, message: tail || `swarmbox-stack ${action}: done` });
     return true;
   }
   const stackMatch = pathname.match(/^\/api\/stacks\/(setup|gc)$/);

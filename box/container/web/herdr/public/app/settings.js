@@ -1060,6 +1060,79 @@ function armStacksGc() {
   renderSettingsBody();
 }
 
+const stacksArmed = new Map();   // `${action}:${path}` -> timer: Upgrade and Untrust ask for a second click
+
+function armedButton(p, action, label, armedLabel, title, quiet = false) {
+  const key = `${action}:${p.path}`;
+  const armed = stacksArmed.has(key);
+  return el('button', {
+    type: 'button',
+    class: armed ? 'sbtn-ghost sbtn-danger' : (quiet ? 'sbtn-ghost s-quiet' : 'sbtn-ghost'),
+    text: armed ? armedLabel : label,
+    title,
+    onClick: () => {
+      if (stacksArmed.has(key)) {
+        clearTimeout(stacksArmed.get(key));
+        stacksArmed.delete(key);
+        stackProjectAction(p, action);
+        return;
+      }
+      stacksArmed.set(key, setTimeout(() => { stacksArmed.delete(key); renderSettingsBody(); }, 4000));
+      renderSettingsBody();
+    },
+  });
+}
+
+async function stackProjectAction(p, action) {
+  if (state.stacksProjectBusy) return;
+  state.stacksProjectBusy = p.path;
+  state.stacksProjectMsg.delete(p.path);
+  renderSettingsBody();
+  try {
+    const r = await fetch('/api/stacks/project', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.path, action }),
+    });
+    const data = await r.json().catch(() => ({}));
+    const done = { trust: 'Trusted and built.', build: 'Built.', untrust: 'No longer loads its environment.', upgrade: '.envrc updated: commit it.' }[action];
+    state.stacksProjectMsg.set(p.path, r.ok ? { tone: 'ok', text: done } : { tone: 'warn', text: data.message || `HTTP ${r.status}` });
+  } catch (err) {
+    state.stacksProjectMsg.set(p.path, { tone: 'warn', text: err.message || String(err) });
+  }
+  state.stacksProjectBusy = '';
+  state.stacksReview = null;
+  await loadStacks();
+}
+
+async function openStackReview(projectPath) {
+  try {
+    const r = await fetch(`/api/stacks/review?path=${encodeURIComponent(projectPath)}`, { cache: 'no-store' });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+    state.stacksReview = data;
+  } catch (err) {
+    state.stacksProjectMsg.set(projectPath, { tone: 'warn', text: err.message || String(err) });
+  }
+  renderSettingsBody();
+}
+
+// What trusting a project runs: its environment files, whole, before the one button that allows and builds them.
+function renderStackReview(review) {
+  const p = review.project;
+  const declared = [p.recipe ? `recipe: ${p.recipe}` : null, p.packages && p.packages.length ? `packages: ${p.packages.join(', ')}` : null,
+    p.android ? 'Android SDK' : null].filter(Boolean).join(' · ');
+  return el('div', { class: 's-row s-row-col stack-review' }, [
+    el('div', { class: 's-row-desc', text: `Trusting lets this folder's .envrc and devenv.nix run when the folder is entered, for you and for every agent. ${declared ? `It declares ${declared}.` : ''}` }),
+    ...review.files.map((f) => el('div', { class: 'stack-review-file' }, [
+      el('div', { class: 's-row-title', text: f.truncated ? `${f.name} (first 64 KB)` : f.name }),
+      el('pre', { class: 'code-box', text: f.text }),
+    ])),
+    el('div', { class: 'addon-actions' }, [
+      el('button', { type: 'button', class: 'sbtn-ghost', text: 'Cancel', onClick: () => { state.stacksReview = null; renderSettingsBody(); } }),
+      el('button', { type: 'button', class: 'sbtn-primary', text: 'Trust and build', onClick: () => stackProjectAction(p, 'trust') }),
+    ]),
+  ]);
+}
+
 export function renderStacksSection() {
   const st = state.stacks;
   if (!st) {
@@ -1139,7 +1212,8 @@ export function renderStacksSection() {
     frag.appendChild(makeGroup('Store', null, store));
   }
 
-  // 3. The projects: every folder direnv was told to load. Trusting one runs its code, so it stays a command typed in that folder.
+  // 3. The projects: those direnv allows and the parts of the known repositories and worktrees. Trusting one runs its code, so its
+  // environment files are shown whole before the one button that allows and builds them.
   const projects = Array.isArray(st.projects) ? st.projects : [];
   const list = el('div', { class: 's-card' });
   if (!projects.length) {
@@ -1148,36 +1222,41 @@ export function renderStacksSection() {
     ]));
   }
   for (const p of projects) {
-    const trustCmd = `cd ${homeShort(p.path)} && swarmbox-stack trust`;
     // like the New agent picker: `swarmbox › mobile` and where it is (a worktree, else its branch); the full path in the tooltip
     const label = p.repo ? (p.part ? `${p.repo} › ${p.part}` : p.repo) : homeShort(p.path);
     const where = p.worktree || p.branch || '';
     const whereTip = p.worktree ? `worktree ${p.worktree} (branch ${p.branch || '?'}) · ${homeShort(p.path)}` : `branch ${p.branch || '?'} · ${homeShort(p.path)}`;
-    list.appendChild(el('div', { class: 's-row', title: homeShort(p.path) }, [
+    const running = state.stacksProjectBusy === p.path;
+    const msg = state.stacksProjectMsg.get(p.path);
+    const actionsEl = [];
+    if (running) {
+      actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: 'Working…', disabled: 'disabled' }));
+    } else if (!p.trusted) {
+      actionsEl.push(el('span', { class: 's-badge warn', text: 'not trusted' }));
+      actionsEl.push(el('button', { type: 'button', class: 'sbtn-primary', text: 'Review & trust', onClick: () => openStackReview(p.path) }));
+    } else {
+      actionsEl.push(el('span', { class: 's-badge ok', text: 'trusted' }));
+      actionsEl.push(p.built
+        ? el('span', { class: 's-badge ok', text: 'built' })
+        : el('button', { type: 'button', class: 'sbtn-ghost', text: 'Build', title: 'Build the environment now (a first build downloads it)', onClick: () => stackProjectAction(p, 'build') }));
+      // an .envrc of an older swarmbox-stack: replaced in place (only when it is exactly an older template); then it is yours to commit
+      if (p.envrc === 'outdated') actionsEl.push(armedButton(p, 'upgrade', 'Upgrade .envrc', p.agent_active ? 'Confirm: agent active' : 'Confirm',
+        `.envrc v${p.envrc_version} was made by an older swarmbox-stack: replace it with the current one, then commit it.`
+        + (p.agent_active ? ` A live agent works in ${p.worktree ? `worktree ${p.worktree}` : 'this checkout'}: the change shows up in its git.` : '')));
+      actionsEl.push(armedButton(p, 'untrust', 'Untrust', 'Confirm', 'Stop loading this environment (it runs no code until trusted again)', true));
+    }
+    const row = el('div', { class: 's-row', title: homeShort(p.path) }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { text: label }),
           where ? el('span', { class: 'proj-branch-pill', text: where, title: whereTip, style: { marginLeft: '8px', maxWidth: 'none' } }) : null,
         ]),
-        el('div', { class: 's-row-desc', text: p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : 'custom environment') }),
+        el('div', { class: 's-row-desc', text: msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : 'custom environment')) }),
       ]),
-      el('div', { class: 'addon-actions' }, [
-        p.trusted
-          ? el('span', { class: 's-badge ok', text: 'trusted' })
-          : el('button', { type: 'button', class: 'sbtn-ghost', text: 'Copy trust command', title: trustCmd, onClick: (e) => copyTextWithFeedback(trustCmd, e.currentTarget, 'Copy trust command') }),
-        el('span', { class: `s-badge ${p.built ? 'ok' : 'muted'}`, text: p.built ? 'built' : 'not built' }),
-        // an .envrc of an older swarmbox-stack: it is in git, so the page copies the command and the change is yours to commit
-        p.envrc === 'outdated'
-          ? el('button', {
-              type: 'button',
-              class: 'sbtn-ghost',
-              text: 'Copy upgrade command',
-              title: `.envrc v${p.envrc_version} was made by an older swarmbox-stack: cd ${homeShort(p.path)} && swarmbox-stack upgrade, then commit it`,
-              onClick: (e) => copyTextWithFeedback(`cd ${homeShort(p.path)} && swarmbox-stack upgrade`, e.currentTarget, 'Copy upgrade command'),
-            })
-          : null,
-      ]),
-    ]));
+      el('div', { class: 'addon-actions' }, actionsEl),
+    ]);
+    list.appendChild(row);
+    if (state.stacksReview && state.stacksReview.project.path === p.path) list.appendChild(renderStackReview(state.stacksReview));
   }
   frag.appendChild(makeGroup('Projects', el('span', { class: 's-badge muted', text: `${projects.length}` }), list));
   return frag;

@@ -1,5 +1,6 @@
 """Settings > Stacks through the real gateway (docs/stacks-design.md): GET /api/stacks hands over `swarmbox-stack status --json`,
-POST /api/stacks/setup and /api/stacks/gc run those two commands and carry their last lines, nothing else is runnable from the page.
+POST /api/stacks/setup and /api/stacks/gc run those two commands and carry their last lines; a known project (one of the status list,
+no other path) can be reviewed (its environment files as text) and trusted, built, upgraded or untrusted.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-stack (SWARMBOX_TEST_STACK_BIN) that logs its
 arguments; a second run points SWARMBOX_TEST_STACK_BIN at a program that does not exist (an image without stacks).
@@ -35,6 +36,10 @@ await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${gw.server.address().port}`;
 const log = process.env.FAKE_STACK_LOG;
 const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+async function post(p, body) {
+  const r = await fetch(`${base}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
 async function api(method, p) {
   const r = await fetch(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base }, body: method === 'POST' ? '{}' : undefined });
   return { status: r.status, data: await r.json().catch(() => ({})) };
@@ -49,16 +54,31 @@ try {
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.available, true);
     assert.equal(r.data.state, 'ready');
-    assert.equal(r.data.projects[0].path, '/w/mobile');
+    const proj = process.env.PROJ;
+    assert.equal(r.data.projects[0].path, proj);
+    assert.equal(r.data.projects[0].agent_active, false);
     r = await api('POST', '/api/stacks/setup');
     assert.equal(r.status, 200);
     assert.equal(r.data.message, 'swarmbox-stack: ready');
     r = await api('POST', '/api/stacks/gc');
     assert.equal(r.status, 200);
     for (const p of ['/api/stacks/trust', '/api/stacks/init', '/api/stacks/untrust']) {
-      assert.equal((await api('POST', p)).status, 404, `${p} is not runnable from the page`);
+      assert.equal((await api('POST', p)).status, 404, `${p} is not an action of the box (a project's are under /api/stacks/project)`);
     }
-    assert.deepEqual(calls(), ['status --json', 'setup', 'gc']);
+    assert.deepEqual(calls().map((c) => c.split(' ').slice(0, 2).join(' ')), ['status --json', 'setup', 'gc']);
+
+    // a project: its environment files to review before Trust, then the actions on it, on a known path only
+    r = await api('GET', `/api/stacks/review?path=${encodeURIComponent(proj)}`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.files.map((f) => [f.name, f.text]), [['.envrc', 'use devenv\n'], ['devenv.nix', '{ }\n']]);
+    for (const action of ['trust', 'build', 'upgrade', 'untrust']) {
+      r = await post('/api/stacks/project', { path: proj, action });
+      assert.equal(r.status, 200, `${action}: ${JSON.stringify(r.data)}`);
+    }
+    assert.deepEqual(calls().filter((c) => !c.startsWith('status')).slice(2), [`trust ${proj}`, `build ${proj}`, `upgrade ${proj}`, `untrust ${proj}`]);
+    assert.equal((await post('/api/stacks/project', { path: '/etc', action: 'trust' })).status, 404, 'only a known project');
+    assert.equal((await api('GET', '/api/stacks/review?path=%2Fetc')).status, 404);
+    assert.equal((await post('/api/stacks/project', { path: proj, action: 'init' })).status, 400);
     fs.writeFileSync(process.env.FAKE_STACK_FAIL, '1');
     r = await api('POST', '/api/stacks/gc');
     assert.equal(r.status, 502);
@@ -75,8 +95,8 @@ try {
 FAKE_STACK = """#!/bin/sh
 echo "$*" >> "$FAKE_STACK_LOG"
 if [ "$1" = status ]; then
-  echo '{"state": "ready", "nix": "2.35.6", "programs": "devenv direnv nix-direnv", "store": {"used": 1, "free": 2}, "problems": [],
-        "kvm": false, "projects": [{"path": "/w/mobile", "recipe": "Flutter", "trusted": true, "built": true}]}'
+  printf '{"state": "ready", "nix": "2.35.6", "programs": "devenv direnv nix-direnv", "store": {"used": 1, "free": 2}, "problems": [],
+        "kvm": false, "projects": [{"path": "%s", "repo": "shop", "part": "mobile", "recipe": "Flutter", "trusted": false, "built": false}]}' "$PROJ"
   exit 0
 fi
 if [ -f "$FAKE_STACK_FAIL" ]; then echo "swarmbox-stack: the store is busy" >&2; exit 1; fi
@@ -101,6 +121,11 @@ class StacksSettingsGateway(unittest.TestCase):
         self.run_mjs = os.path.join(web, "run.mjs")
         with open(self.run_mjs, "w") as f:
             f.write(HARNESS.replace("SERVER_PATH", json.dumps(os.path.join(web, "server.mjs"))))
+        self.proj = os.path.join(self.tmp, "home", "shop", "mobile")
+        os.makedirs(self.proj)
+        for name, text in ((".envrc", "use devenv\n"), ("devenv.nix", "{ }\n")):
+            with open(os.path.join(self.proj, name), "w") as f:
+                f.write(text)
         self.fake = os.path.join(self.tmp, "swarmbox-stack")
         with open(self.fake, "w") as f:
             f.write(FAKE_STACK)
@@ -111,7 +136,7 @@ class StacksSettingsGateway(unittest.TestCase):
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
                "XDG_DATA_HOME": os.path.join(home, ".local", "share"), "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
                "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_STACK_BIN": stack_bin, "MODE": mode,
-               "FAKE_STACK_LOG": os.path.join(self.tmp, "stack.log"), "FAKE_STACK_FAIL": os.path.join(self.tmp, "fail")}
+               "FAKE_STACK_LOG": os.path.join(self.tmp, "stack.log"), "FAKE_STACK_FAIL": os.path.join(self.tmp, "fail"), "PROJ": self.proj}
         p = subprocess.run(["node", self.run_mjs], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
         self.assertIn("STACKS_WEB_OK", p.stdout)

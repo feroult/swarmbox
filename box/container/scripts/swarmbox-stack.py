@@ -11,7 +11,7 @@
   swarmbox-stack build [DIR]               realise the environment now, with progress
   swarmbox-stack info [DIR] [--json]       what the project declares, trusted or not, built or not
   swarmbox-stack doctor [--json]           check everything, with one fix per problem
-  swarmbox-stack status --json             the state, the store and every known project, for the Web Studio
+  swarmbox-stack status --json [DIR...]    the state, the store and every known project (and DIRs), for the Web Studio
   swarmbox-stack upgrade [DIR]             replace a project's .envrc of an older swarmbox-stack (never one edited by hand)
   swarmbox-stack gc [--no-optimise]        remove store paths no project uses, then deduplicate
   swarmbox-stack adopt SRC DST             a new worktree DST of SRC: trust each project of DST that is trusted in SRC with the
@@ -837,7 +837,7 @@ def known_projects():
         except OSError:
             continue
         if p.endswith("/.envrc") and os.path.exists(p):
-            out.add(os.path.dirname(p))
+            out.add(os.path.realpath(os.path.dirname(p)))
     return sorted(out)
 
 
@@ -862,9 +862,12 @@ def project_place(d):
 
 
 def cmd_status(args):
-    """One JSON for the Web Studio's Settings: the state of doctor, the programs, the store, and every known project."""
-    if args != ["--json"]:
-        raise Fail("usage: swarmbox-stack status --json", 2)
+    """One JSON for the Web Studio's Settings: the state of doctor, the programs, the store, and every known project: those direnv
+    was told to allow, and the folders given after --json (the gateway passes the parts of the repositories and worktrees it knows,
+    so a project nobody trusted yet is listed too)."""
+    if not args or args[0] != "--json":
+        raise Fail("usage: swarmbox-stack status --json [DIR...]", 2)
+    extra = [os.path.realpath(a) for a in args[1:] if a.startswith("/") and os.path.exists(os.path.join(a, ".envrc"))]
     checks, state, bad = doctor_checks()
     used, free = store_usage()
     pins = {}
@@ -874,7 +877,7 @@ def cmd_status(args):
         pass
     projects = []
     if state != "not-set-up":
-        for d in known_projects():
+        for d in sorted(set(known_projects()) | set(extra)):
             dec = declared(d)
             es, ev = envrc_state(d)
             projects.append({"path": d, "recipe": dec["recipe"], "trusted": trusted(d), "built": os.path.exists(os.path.join(d, ".devenv", "profile")),

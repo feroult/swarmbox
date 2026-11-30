@@ -169,6 +169,9 @@ export const state = {
   stacksError: '',
   stacksBusy: '',        // 'setup' | 'gc' while one runs
   stacksMessage: null,   // { tone, text } of the last action
+  stacksProjectBusy: '', // the path of the project an action runs on
+  stacksProjectMsg: new Map(), // path -> { tone, text } of its last action
+  stacksReview: null,    // { project, files } of the project being reviewed before Trust
   fontOffset: 0,
   lineHeightPreset: '',
   cursorStyle: 'block',
