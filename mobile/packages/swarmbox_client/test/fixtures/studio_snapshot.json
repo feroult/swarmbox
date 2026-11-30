@@ -1,0 +1,287 @@
+{
+ "type": "snapshot",
+ "home": "/home/agent",
+ "active": "t1k",
+ "theme": "catppuccin",
+ "terminals": [
+  {
+   "address": "t1k",
+   "name": "claude",
+   "title": "✳ Auth",
+   "cwd": "/home/agent/shop-api/.worktrees/auth-retry",
+   "state": "live",
+   "argv": [
+    "claude",
+    "--continue"
+   ],
+   "foreground": {
+    "name": "2.1.332",
+    "cwd": "/home/agent/shop-api/.worktrees/auth-retry",
+    "pid": 101,
+    "argv": [
+     "claude"
+    ]
+   },
+   "labels": {
+    "swarmbox.title": "Auth Retry Fix",
+    "swarmbox.agent": "claude",
+    "swarmbox.pin_id": "p_1c9e2a",
+    "swarmbox.worktree": "/home/agent/shop-api/.worktrees/auth-retry",
+    "swarmbox.branch": "auth-retry",
+    "swarmbox.base": "main",
+    "swarmbox.repo": "/home/agent/shop-api"
+   },
+   "status": {
+    "app": "claude-code",
+    "state": "working",
+    "progress": 83,
+    "msg": "pytest -q · 118 of 142"
+   },
+   "status_ms": 1796032682000,
+   "repo": {
+    "root": "/home/agent/shop-api",
+    "name": "shop-api",
+    "branch": "auth-retry",
+    "is_worktree": true
+   },
+   "created_ms": 1796030000000,
+   "screen": "main"
+  },
+  {
+   "address": "t1m",
+   "name": "agy",
+   "title": "agy",
+   "cwd": "/home/agent/shop-api",
+   "state": "live",
+   "argv": [
+    "agy"
+   ],
+   "foreground": {
+    "name": "agy",
+    "cwd": "/home/agent/shop-api",
+    "pid": 102,
+    "argv": [
+     "agy"
+    ]
+   },
+   "labels": {
+    "swarmbox.agent": "agy"
+   },
+   "status": {
+    "app": "antigravity",
+    "state": "blocked",
+    "msg": "Bash(rm -rf dist)",
+    "kind": "permission"
+   },
+   "repo": {
+    "root": "/home/agent/shop-api",
+    "name": "shop-api",
+    "branch": "main",
+    "is_worktree": false
+   },
+   "created_ms": 1796030100000,
+   "screen": "alt"
+  },
+  {
+   "address": "t1n",
+   "name": "shell",
+   "title": "bash",
+   "cwd": "/home/agent/notes",
+   "state": "live",
+   "argv": [
+    "bash",
+    "-l"
+   ],
+   "foreground": {
+    "name": "bash",
+    "cwd": "/home/agent/notes",
+    "pid": 103,
+    "argv": [
+     "bash"
+    ]
+   },
+   "labels": {
+    "swarmbox.agent": "claude"
+   },
+   "status": null,
+   "created_ms": 1796030200000,
+   "screen": "main"
+  },
+  {
+   "address": "t1p",
+   "name": "podman",
+   "title": "podman",
+   "cwd": "/home/agent/shop-api",
+   "state": "live",
+   "argv": [
+    "bash",
+    "-l"
+   ],
+   "foreground": {
+    "name": "podman",
+    "cwd": "/home/agent/shop-api",
+    "pid": 104,
+    "argv": [
+     "podman",
+     "compose",
+     "up"
+    ]
+   },
+   "labels": {},
+   "repo": {
+    "root": "/home/agent/shop-api",
+    "name": "shop-api",
+    "branch": "main",
+    "is_worktree": false
+   },
+   "created_ms": 1796030300000,
+   "screen": "main"
+  }
+ ],
+ "sysop": {
+  "up": true,
+  "bus": "connected",
+  "state": "allow?",
+  "sentence": "waiting for you: allow in t1p?",
+  "goal_id": "g12",
+  "queue_len": 0,
+  "settings": {
+   "autonomy": "confirm-risky"
+  },
+  "pending": {
+   "id": "p3",
+   "mode": "approve",
+   "risk": "high",
+   "tab": "t1p",
+   "text": "sudo apt-get install -y libpq-dev",
+   "deadline": 1796032737.5,
+   "reasons": [
+    "sudo",
+    "system package"
+   ]
+  },
+  "question": {
+   "id": "q2",
+   "goal": "g12",
+   "question": "Which one?",
+   "options": [
+    "only one"
+   ],
+   "deadline": 1796032800
+  },
+  "turns": [
+   {
+    "id": "g12",
+    "source": "voice",
+    "prompt": "Fix the failing auth test",
+    "state": "waiting_approval",
+    "started": 1796032660000,
+    "ended": null,
+    "running": true,
+    "live_target": "t1k",
+    "reply": "",
+    "actions": [
+     {
+      "ts": 1796032665000,
+      "ok": true,
+      "fn": "read_tab",
+      "label": "read Auth Retry Fix · 1 failing test"
+     },
+     {
+      "ts": 1796032701000,
+      "ok": null,
+      "fn": "run",
+      "label": "run podman · waiting for you"
+     }
+    ]
+   }
+  ],
+  "context": {
+   "on": true,
+   "repos": [
+    {
+     "key": "0123456789abcdef",
+     "repo": "shop-api",
+     "state": "ready",
+     "at": 1796025000000
+    }
+   ],
+   "sessions": {
+    "t1k": {
+     "tab": "t1k",
+     "context": "ready",
+     "off": false,
+     "waiting": false
+    },
+    "t1m": {
+     "tab": "t1m",
+     "off": true
+    }
+   }
+  }
+ },
+ "pins": [
+  {
+   "id": "p_1c9e2a",
+   "title": "Auth Retry Fix",
+   "agent": "claude",
+   "cwd": "/home/agent/shop-api",
+   "resume": "continue",
+   "parked": false,
+   "live": true,
+   "missing_cwd": false,
+   "worktree": null
+  },
+  {
+   "id": "p_5f3a90",
+   "title": "Release 0.1.4",
+   "agent": "claude",
+   "cwd": "/home/agent/swarmbox",
+   "resume": "continue",
+   "parked": true,
+   "live": false,
+   "missing_cwd": true,
+   "worktree": {
+    "branch": "release",
+    "base": "main",
+    "path": "x",
+    "repo": "y"
+   }
+  }
+ ],
+ "worktrees": [
+  {
+   "id": "wt_retry",
+   "repo_root": "/home/agent/shop-api",
+   "repo_name": "shop-api",
+   "branch": "retry-jitter",
+   "base": "main",
+   "ahead": 2,
+   "uncommitted_count": 0,
+   "can_merge": true,
+   "conflict_files": [],
+   "created_at": 1796000000
+  }
+ ],
+ "repo_statuses": {
+  "/home/agent/shop-api": {
+   "repo_root": "/home/agent/shop-api",
+   "repo_name": "shop-api",
+   "branch": "main",
+   "uncommitted_count": 3,
+   "ahead_origin": 2,
+   "behind_origin": 0,
+   "upstream": "origin/main"
+  }
+ },
+ "worktree_prefs": {
+  "mode": "ask"
+ },
+ "session_prefs": {
+  "boot_mode": "parked"
+ },
+ "installed_agents": [
+  "claude",
+  "agy"
+ ]
+}

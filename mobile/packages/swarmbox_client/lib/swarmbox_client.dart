@@ -7,3 +7,5 @@ export 'src/box_api.dart';
 export 'src/connect.dart' show SocketConnector, bearerProtocols, connectSocket;
 export 'src/errors.dart';
 export 'src/event_socket.dart';
+export 'src/studio/studio_feed.dart';
+export 'src/studio/studio_snapshot.dart';
