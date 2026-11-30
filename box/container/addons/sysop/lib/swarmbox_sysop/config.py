@@ -17,6 +17,7 @@ default. A wrong value raises ConfigError with a line that names the variable: t
   SWARMBOX_SYSOP_MAX_STEPS         tool calls (not say/done) per goal (default 20)
   SWARMBOX_SYSOP_MAX_SECONDS       seconds per goal, the brain is killed after that (default 300)
   SWARMBOX_SYSOP_MAX_GOALS         goals that may wait in the queue (default 5)
+  SWARMBOX_SYSOP_SUMMARIES         auto (default: a summary of each tab only while a phone watches the box) | on (always) | off (never), see summary.py
 """
 import re
 from collections import namedtuple
@@ -29,6 +30,7 @@ DEFAULTS = {
     "autonomy": "full-auto",
     "autoname": "1",
     "autocontext": "1",
+    "summaries": "auto",
     "countdown": "4",
     "approval_timeout": "60",
     "max_steps": "0",
@@ -37,6 +39,7 @@ DEFAULTS = {
 }
 ENV = {k: "SWARMBOX_SYSOP_" + k.upper() for k in DEFAULTS}
 AUTONOMY = ("confirm-all", "confirm-risky", "auto", "full-auto")
+SUMMARIES = ("auto", "on", "off")
 MAX_BRAIN = 2000
 
 Config = namedtuple("Config", sorted(DEFAULTS))
@@ -105,6 +108,10 @@ def load(env):
     if ac not in ("0", "1", "true", "false"):
         raise ConfigError("%s: 0 or 1 expected, got %r" % (ENV["autocontext"], raw["autocontext"]))
     v["autocontext"] = ac in ("1", "true")
+    sm = raw["summaries"].strip().lower()
+    if sm not in SUMMARIES:
+        raise ConfigError("%s: one of %s, got %r" % (ENV["summaries"], ", ".join(SUMMARIES), raw["summaries"]))
+    v["summaries"] = sm
     v["countdown"] = _number(ENV["countdown"], raw["countdown"], 0, 60, False)
     v["approval_timeout"] = _number(ENV["approval_timeout"], raw["approval_timeout"], 1, 3600, False)
     v["max_steps"] = _number(ENV["max_steps"], raw["max_steps"], 0, 500, True)

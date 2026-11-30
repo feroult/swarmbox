@@ -1,0 +1,29 @@
+❯ add a --json flag to the export command
+
+● Read(cmd/export.go)
+  ⎿  Read 132 lines
+
+● Update(cmd/export.go)
+  ⎿  Updated cmd/export.go with 18 additions and 3 removals
+       41 +  if jsonOut {
+       42 +      enc := json.NewEncoder(os.Stdout)
+       43 +      enc.SetIndent("", "  ")
+       44 +      return enc.Encode(rows)
+       45 +  }
+
+● Update(cmd/export_test.go)
+  ⎿  Updated cmd/export_test.go with 24 additions
+
+● Bash(go test ./cmd/...)
+  ⎿  ok      example.com/exporter/cmd    0.412s
+
+● Added `--json` to `export`: it prints the rows as indented JSON instead of the table.
+  Two new tests cover the flag and an empty export; `go test ./cmd/...` passes. The
+  change is in cmd/export.go and cmd/export_test.go, not committed yet.
+
+✻ Worked for 48s · done 3:02 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

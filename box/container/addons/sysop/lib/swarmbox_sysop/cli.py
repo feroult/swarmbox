@@ -15,6 +15,8 @@
   swarmbox-sysop context [DIR] [--force]       write the repository digest of the commit of DIR (default: here) now, and print its file
                                                (what the service does by itself with sysop.autocontext 1; --force makes it again, as the
                                                Rewrite button of the Web Studio does; the panel shows the call)
+  swarmbox-sysop summarize TAB                 ask the service for the summary of TAB now (summary.py; it answers at once with {"ok": true}
+                                               and the summary lands in summaries.json); refused with sysop.summaries off
   swarmbox-sysop agent                         interactive OSC 7501 agent bridge for herdr-core / herdr-app (hidden from normal tabs)
   swarmbox-sysop --self-test                   checks the install without a model
 
@@ -29,7 +31,7 @@ import signal
 import sys
 import time
 
-from . import actions, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, service, state, ui_host, watch
+from . import actions, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, service, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -121,6 +123,10 @@ def cmd_serve(args):
             log=svc.log,
         )
         namer.start()
+    summarizer = None
+    if args.dock and getattr(cfg, "summaries", "auto") != "off":
+        summarizer = summary.Summarizer(svc.bus, pth, setting=cfg.summaries, audit=svc.audit, log=svc.log)
+        summarizer.start()
     context = None
     if not getattr(cfg, "autocontext", True):
         if digest.purge(pth):
@@ -137,6 +143,8 @@ def cmd_serve(args):
     finally:
         if namer is not None:
             namer.stop()
+        if summarizer is not None:
+            summarizer.stop()
         if context is not None:
             context.stop()
         ui.shutdown(unset=rc != 9)      # 9: another service is running and keeps the UI state
@@ -354,6 +362,26 @@ def cmd_context(args):
     return 0
 
 
+def cmd_summarize(args, bus=None):
+    """`summarize TAB`: ask the running service for a summary of TAB now (trigger asked: gates 1, 2 and 5 of summary.py). It publishes
+    on summary.ASK_TOPIC and returns at once: {"ok": true} (the summary comes in summaries.json), or {"ok": false, "err", "msg"}."""
+    def fail(err, msg, rc):
+        print(json.dumps({"ok": False, "err": err, "msg": msg}))
+        return rc
+    if not summary.TAB_RE.match(args.tab or ""):
+        return fail("bad_tab", "a tab address such as t3", 2)
+    if _cfg().summaries == "off":
+        return fail("off", "sysop.summaries is off", 2)
+    try:
+        (bus or busclient.Bus()).pub(summary.ASK_TOPIC, {"tab": args.tab, "source": "cli"}, source="cli")
+    except busclient.BusError as e:
+        if e.code == "no_subscriber":
+            return fail("not_running", "nobody makes summaries: the sysop is not running", EXIT[e.code])
+        return fail(e.code, busclient.words(e), EXIT.get(e.code, 1))
+    print(json.dumps({"ok": True}))
+    return 0
+
+
 def _cmd_agent(_args):
     from . import agent
     return agent.run_agent()
@@ -431,6 +459,9 @@ def main(argv=None):
     c.add_argument("--check", action="store_true", help="print, as JSON, how far the digest is from DIR's commit; write nothing")
     c.add_argument("--tab", default="", help=argparse.SUPPRESS)
     c.set_defaults(fn=cmd_context)
+    sm = sub.add_parser("summarize", help="a summary of TAB now (it lands in summaries.json)")
+    sm.add_argument("tab")
+    sm.set_defaults(fn=cmd_summarize)
     sub.add_parser("agent").set_defaults(fn=_cmd_agent)
     args = ap.parse_args(sys.argv[1:] if argv is None else list(argv))
     if args.self_test:

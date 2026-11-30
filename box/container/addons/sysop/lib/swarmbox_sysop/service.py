@@ -448,7 +448,8 @@ class Service:
                   "rejected": self.rejected,
                   "settings": {"topic": self.cfg.topic, "group": self.cfg.group, "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain.split()[0], "model": self.cfg.model,
                                "max_steps": self.cfg.max_steps, "max_seconds": self.cfg.max_seconds, "max_goals": self.cfg.max_goals,
-                               "autocontext": bool(getattr(self.cfg, "autocontext", True)), "sandbox": self.sandbox_state}}
+                               "autocontext": bool(getattr(self.cfg, "autocontext", True)),
+                               "summaries": getattr(self.cfg, "summaries", "auto"), "sandbox": self.sandbox_state}}
             key = json.dumps({k: v for k, v in st.items() if k != "updated"}, sort_keys=True)
             if key == self._last_status and not final:
                 return

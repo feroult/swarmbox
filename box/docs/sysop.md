@@ -210,6 +210,7 @@ The brain needs `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) in the box's 
 | `sysop.model` | `auto` | the model of the brain, `{model}` (`auto`: the `MODEL` its agent declares) |
 | `sysop.autonomy` | `full-auto` | `full-auto`, `auto`, `confirm-risky` or `confirm-all` |
 | `sysop.autocontext` | `1` | `1` writes a digest of each repository an agent works in and starts new sessions with it (below); `0` writes none and removes them |
+| `sysop.summaries` | `auto` | the summary of each tab (below): `auto` only while a phone watches the box, `on` always, `off` never |
 | `sysop.countdown` | `4` | seconds an action waits for your veto, 0 to 30 (`0` sends at once) |
 | `sysop.max_steps` | `0` | tool calls of one goal, `0` (unlimited) or `1` to `500` |
 | `sysop.max_seconds` | `0` | seconds of one goal, `0` (unlimited) or `10` to `3600` |
@@ -295,6 +296,29 @@ sysop           -> records the session (sessions/<tab>: the exact text) and a `s
   sysop` the next commit has none.
 - **Agents.** Claude Code, Antigravity, Codex and OpenCode get the digest (above); only Claude Code declares `DIGEST`, the call that writes
   it. An agent that declares neither starts as before.
+
+## Tab summaries
+
+For the app ([sysop-first-design.md](sysop-first-design.md)) the sysop keeps a **summary** of each tab: two or three plain sentences on
+what it did, where it is and whether it needs you, with an `attention` (`none`, `waiting`, `failed`, `review`). It is made by
+`summary.py` with the namer the agents declare (Claude Code: print mode, `haiku`, no tools, no MCP, no settings), its own system prompt,
+from the tab's state, its last three requests and its redacted screen (the last 60 lines, at most 3000 characters). A summary decides
+nothing: it never feeds the brain, an approval or an automation.
+
+- **When.** On `tab.events`: the end of a turn (`turn`, `status` working to done or idle), a `blocked` tab, a new folder (`cwd`) of a tab
+  that is not working. A new request (`start`) makes the summary stale; the app shows it dimmed until the next one.
+- **Cost gates**, cheapest first, each skip one `summary <tab>: skip on <trigger>, <why>` line in `serve.log`: (1) `sysop.summaries`:
+  with `auto`, only while a phone watches the box, that is while `$SB_RUN_DIR/mobile/watching.json` (written by the gateway) says
+  `{"until": E}` with `E` in the future; what changes while nobody watches is remembered, and when a phone comes the changed tabs are
+  summed up once, the blocked and failed ones first (`catchup`); (2) never the sysop's own tab, nor a quiet shell; (3) not twice for the
+  same input; (4) per tab, one summary every 20 s (a burst gives one, of the last) and 30 an hour; (5) per box, one call at a time and
+  120 an hour.
+- **On demand.** `swarmbox-sysop summarize TAB` asks the running service for one now (the bus topic `sysop.summary`; it answers
+  `{"ok": true}` at once). It passes gates 1, 2 and 5 only.
+- **The file.** `<state>/sysop/summaries.json` (mode 0600, written atomically, closed tabs pruned):
+  `{"schema": 1, "tabs": {"t3": {"text", "attention", "at", "trigger", "state", "prompt"}}}`. The gateway reads it and sends it to the
+  app with the agent. Each summary is also one `summary` line in the audit; nothing goes to the Studio's feed.
+- **Off.** `swarmbox config set sysop.summaries off` and `swarmbox reset`: no summary is made, and the screen goes to no model.
 
 ## The panel
 
