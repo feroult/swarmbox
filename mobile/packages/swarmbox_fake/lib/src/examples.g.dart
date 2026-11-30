@@ -348,6 +348,23 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/15-agent.removed-base36.json': r'''{
+  "v": 1,
+  "seq": "e7:10490",
+  "ts": "2026-11-30T09:43:24Z",
+  "type": "agent.removed",
+  "subject": {
+    "agent_id": "t1k"
+  },
+  "data": {
+    "agent_id": "t1k"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'frame/ack.json': r'''{ "type": "ack", "seq": "e7:10460" }''',
   'frame/hello.json': r'''{ "type": "hello", "head_seq": "e7:10452", "epoch": "e7", "server_time": "2026-11-30T14:02:11Z", "heartbeat_s": 25 }''',
   'frame/ping.json': r'''{ "type": "ping" }''',

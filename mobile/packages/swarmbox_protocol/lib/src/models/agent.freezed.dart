@@ -14,7 +14,7 @@ T _$identity<T>(T value) => value;
 
 /// @nodoc
 mixin _$Agent {
-  /// The herdr-core terminal address (`t3`): stable while the daemon lives, never reused.
+  /// The herdr-core terminal address (`t3`, `t1k`: base 36): stable while the daemon lives, never reused.
   String get agentId;
 
   /// The tab's position, from 1: what the screens call "tab 1".
@@ -545,7 +545,7 @@ class _Agent implements Agent {
   });
   factory _Agent.fromJson(Map<String, dynamic> json) => _$AgentFromJson(json);
 
-  /// The herdr-core terminal address (`t3`): stable while the daemon lives, never reused.
+  /// The herdr-core terminal address (`t3`, `t1k`: base 36): stable while the daemon lives, never reused.
   @override
   final String agentId;
 
