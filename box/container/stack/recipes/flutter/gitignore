@@ -1,0 +1,2 @@
+# the Android SDK path of this machine, written by devenv's android:flutter:sync-properties task
+local.properties

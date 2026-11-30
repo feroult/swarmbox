@@ -160,6 +160,7 @@ class Init(Base):
         self.assertEqual(self.read(self.proj, "devenv.nix"), self.read(LIB, "recipes", "flutter", "devenv.nix"))
         self.assertIn("use devenv", self.read(self.proj, ".envrc"))
         self.assertIn(".devenv/", self.read(self.proj, ".gitignore"))
+        self.assertIn("local.properties", self.read(self.proj, ".gitignore").splitlines(), "the recipe's own machine files")
         agents = self.read(self.proj, "AGENTS.md")
         self.assertIn("## Environment (SwarmBox stack)", agents)
         self.assertIn("flutter build apk --debug", agents, "the recipe's own hints are added")
