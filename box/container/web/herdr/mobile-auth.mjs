@@ -124,15 +124,20 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
   }
 
   return {
-    /** POST /pair: a code used once, a P-256 key; the device record. */
-    async pair({ code, device_public_key: publicKey, device_name: name, platform }) {
+    /**
+     * POST /pair: a P-256 key, with a code used once, or with the `person` Access let through (no code: plan D-n, checked
+     * by the caller, mobile-access.mjs); the device record.
+     */
+    async pair({ code, device_public_key: publicKey, device_name: name, platform }, person = null) {
       gate();
       if (!(await isP256PublicKey(publicKey))) {
         throw failed(new AuthError(400, 'bad_body', 'device_public_key is not a P-256 SPKI key'));
       }
-      if (!store.consumeCode(code)) throw failed(new AuthError(403, 'bad_code', 'the pairing code is wrong, used or ended'));
-      const device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES });
-      log(`mobile: paired ${device.device_id} (${JSON.stringify(name)}, ${platform}); unpair: swarmbox mobile revoke ${device.device_id}`);
+      if (!person && !store.consumeCode(code)) throw failed(new AuthError(403, 'bad_code', 'the pairing code is wrong, used or ended'));
+      const through = person ? { pairedBy: 'access', email: person.email || person.sub } : { pairedBy: 'code' };
+      const device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, ...through });
+      const who = person ? ` through Access as ${JSON.stringify(through.email)}` : '';
+      log(`mobile: paired ${device.device_id} (${JSON.stringify(name)}, ${platform})${who}; unpair: swarmbox mobile revoke ${device.device_id}`);
       return device;
     },
 
