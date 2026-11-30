@@ -1,12 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
-import 'package:swarmbox_ui/testing.dart';
 
-/// Draws [child] in both themes, still (no animation), with the real fonts, and compares each with its golden
+/// Draws [child] in both themes, still (no animation), with the real fonts (flutter_test_config.dart), and compares each with its golden
 /// `goldens/<name>.<mocha|latte>.png`. Goldens are made on Linux (`flutter test --update-goldens`), like CI's.
 Future<void> expectGoldens(WidgetTester tester, String name, Widget child, {Size size = const Size(390, 200)}) async {
-  await loadSbFonts();
   for (final flavor in SbFlavor.values) {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
