@@ -10,7 +10,8 @@
 # `up` prints the app's address: open it, Connect to a box, type that same address (no code: the dev proxy stands in for
 # the Access login). The test box's Studio is published too. Claude Code there signs in with the token of this box's
 # sysop (read from its process, passed by name, never printed). --build rebuilds the image first (one heavy job: run
-# nothing else heavy meanwhile).
+# nothing else heavy meanwhile). The sysop's autonomy is confirm-risky (SB_DEV_BOX_AUTONOMY), so the app's approvals
+# have something to decide.
 set -eu
 
 NAME=swarmbox-test-mobile
@@ -75,6 +76,7 @@ up() {
     -p "127.0.0.1:$web_port:7681" \
     -e CLAUDE_CODE_OAUTH_TOKEN -e SWARMBOX_NAME=mobile-test -e SWARMBOX_WEB=1 -e SWARMBOX_YOLO=1 \
     -e SWARMBOX_WITH=claude,sysop,voice -e "SWARMBOX_VOICE_LANGUAGE=${SWARMBOX_VOICE_LANGUAGE:-en}" \
+    -e "SWARMBOX_SYSOP_AUTONOMY=${SB_DEV_BOX_AUTONOMY:-confirm-risky}" \
     -e SWARMBOX_TEST_NO_NESTED=1 --label swarmbox.test=1 \
     "$IMAGE" >/dev/null
   printf 'dev-box: waiting for the test box (addons install on the first start)'
