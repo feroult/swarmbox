@@ -52,6 +52,9 @@ flowchart TB
 | B15 | **Studio** | Settings → Devices (list, pair with QR, revoke), Settings → Push; shows `decided_by` on approvals. | The user manages devices where they already manage the box | low |
 | B16 | **Docs, tests, changelog** | `docs/mobile.md` (user guide), `docs/design.md` sections 6/7/12 updated, fragments in `changelog.d/`; tests below. | Project conventions | — |
 
+> Amended by the [plan](../plan.md) (D-m, 2026-11-30): **B14 adds an Access application for `/m/*` with the Studio's policy
+> and Managed OAuth**, not a Service Auth policy and a service token ([06 §6.1a](06-auth-and-security.md)).
+
 > Amended by the [plan](../plan.md) (D-k, 2026-11-30): **B1 is native, not an addon.** The modules live in the gateway
 > (D2) and a `swarmbox-mobile` command in the box carries `pair`, `devices` and `revoke`; the side is inert until a phone is
 > paired, and `mobile.enabled=0` turns it off. Where this document says "the `mobile` addon", read that.
