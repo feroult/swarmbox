@@ -131,7 +131,9 @@ does, from the phone.
 
 ### Wave 6 · Lens, terminal, voice (P2)
 
-Starts with the terminal spike of [implementation/04](implementation/04-terminal-voice-notifications.md) (Dart `xterm` against
+✅ First version done ahead of the wave (2026-11-30, for the owner's first look at a real box): screen 06 from the
+snapshot (the state large with its progress and time, the message, branch → base, folder, the sysop's context, what
+the sysop did in this tab). Still to come in this wave: the sysop's reading, the live terminal, the actions. Starts with the terminal spike of [implementation/04](implementation/04-terminal-voice-notifications.md) (Dart `xterm` against
 recorded sessions, WebView fallback; R1). Then screen 06 (Lens) with the screen text, the live terminal in viewer mode,
 take over on demand (B12, R4), answering an agent's dialog (screen 07, ux §10.4), and voice (screen 02) by D-h with B13 for
 Whisper. **Exit:** the owner unblocks an agent and runs a command from the phone without touching the desktop.

@@ -56,16 +56,6 @@
   "@notFoundTitle": {
     "description": "The title of the screen for a link the app does not know."
   },
-  "lensTitle": "Agent {agentId}",
-  "@lensTitle": {
-    "description": "The Lens's title until it shows the agent's own name: its tab address.",
-    "placeholders": {
-      "agentId": {
-        "type": "String",
-        "example": "t3"
-      }
-    }
-  },
   "sysopWord": "SYSOP",
   "@sysopWord": {
     "description": "Screen 04's word mark, top left: the sysop. Upper case, mono."
@@ -267,5 +257,137 @@
   "failureReadOnly": "This view only reads the box: decide in the Studio",
   "@failureReadOnly": {
     "description": "Said when Allow or Cancel is used on the read-only view of a real box."
+  },
+  "lensKind": "{kind} · tab {index}",
+  "@lensKind": {
+    "description": "Next to the agent's name in its Lens: which agent and which tab.",
+    "placeholders": {
+      "kind": {
+        "type": "String",
+        "example": "claude"
+      },
+      "index": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "lensState": "{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}",
+  "@lensState": {
+    "description": "The agent's state, large, at the top of its Lens.",
+    "placeholders": {
+      "status": {
+        "type": "String",
+        "example": "working"
+      }
+    }
+  },
+  "lensProgressElapsed": "{progress}% · {elapsed}",
+  "@lensProgressElapsed": {
+    "description": "After the state in the Lens: how far it is and for how long.",
+    "placeholders": {
+      "progress": {
+        "type": "int",
+        "example": "83"
+      },
+      "elapsed": {
+        "type": "String",
+        "example": "3m 40s"
+      }
+    }
+  },
+  "durationSeconds": "{s}s",
+  "@durationSeconds": {
+    "description": "A short duration under a minute.",
+    "placeholders": {
+      "s": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "durationMinutes": "{m}m {s}s",
+  "@durationMinutes": {
+    "description": "A short duration under an hour.",
+    "placeholders": {
+      "m": {
+        "type": "int",
+        "example": "3"
+      },
+      "s": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "durationHours": "{h}h {m}m",
+  "@durationHours": {
+    "description": "A duration of an hour or more.",
+    "placeholders": {
+      "h": {
+        "type": "int",
+        "example": "2"
+      },
+      "m": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "branchToBase": "{branch} → {base}",
+  "@branchToBase": {
+    "description": "A worktree's branch and the branch it merges into.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "auth-retry"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
+    }
+  },
+  "contextState": "{state, select, ready{context} preparing{preparing context…} off{context off} other{no context}}",
+  "@contextState": {
+    "description": "The sysop's context of this session, in the Lens's facts.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "ready"
+      }
+    }
+  },
+  "lensSysopHere": "THE SYSOP HERE",
+  "@lensSysopHere": {
+    "description": "The section of the Lens with what the sysop did in this tab. Upper case, mono."
+  },
+  "lensSysopActions": "{count, plural, =0{no sysop action} =1{1 sysop action} other{{count} sysop actions}}",
+  "@lensSysopActions": {
+    "description": "The row at the end of the Lens: how many actions the sysop took in this tab today.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "today": "today",
+  "@today": {
+    "description": "Right of the Lens's last row: the count is for today."
+  },
+  "askAbout": "Ask about {agent}…",
+  "@askAbout": {
+    "description": "The empty capsule of the Lens: a goal about this agent.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Auth Retry Fix"
+      }
+    }
+  },
+  "tabClosed": "This tab is closed.",
+  "@tabClosed": {
+    "description": "The Lens of an agent whose tab closed while it was open."
   }
 }

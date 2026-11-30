@@ -47,11 +47,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notFoundTitle => 'Nothing here';
 
   @override
-  String lensTitle(String agentId) {
-    return 'Agent $agentId';
-  }
-
-  @override
   String get sysopWord => 'SYSOP';
 
   @override
@@ -192,4 +187,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failureReadOnly => 'This view only reads the box: decide in the Studio';
+
+  @override
+  String lensKind(String kind, int index) {
+    return '$kind · tab $index';
+  }
+
+  @override
+  String lensState(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'working': 'Working',
+      'blocked': 'Blocked',
+      'done': 'Done',
+      'idle': 'Idle',
+      'error': 'Error',
+      'other': 'Unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String lensProgressElapsed(int progress, String elapsed) {
+    return '$progress% · $elapsed';
+  }
+
+  @override
+  String durationSeconds(int s) {
+    return '${s}s';
+  }
+
+  @override
+  String durationMinutes(int m, int s) {
+    return '${m}m ${s}s';
+  }
+
+  @override
+  String durationHours(int h, int m) {
+    return '${h}h ${m}m';
+  }
+
+  @override
+  String branchToBase(String branch, String base) {
+    return '$branch → $base';
+  }
+
+  @override
+  String contextState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'ready': 'context',
+      'preparing': 'preparing context…',
+      'off': 'context off',
+      'other': 'no context',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get lensSysopHere => 'THE SYSOP HERE';
+
+  @override
+  String lensSysopActions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sysop actions',
+      one: '1 sysop action',
+      zero: 'no sysop action',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get today => 'today';
+
+  @override
+  String askAbout(String agent) {
+    return 'Ask about $agent…';
+  }
+
+  @override
+  String get tabClosed => 'This tab is closed.';
 }
