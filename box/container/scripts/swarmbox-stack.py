@@ -841,6 +841,26 @@ def known_projects():
     return sorted(out)
 
 
+def project_place(d):
+    """Where a project sits in git, for a short label (`swarmbox › mobile` on main, or in worktree sb-wt-9831): the repository's name
+    (the main checkout's, for a worktree), the part inside it, the branch, and the worktree's folder name when it is one."""
+    out = {"repo": None, "part": None, "branch": None, "worktree": None}
+
+    def g(*a):
+        r = subprocess.run(["git", "-C", d, *a], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    top = g("rev-parse", "--show-toplevel")
+    if not top:
+        return out
+    common = os.path.realpath(g("rev-parse", "--path-format=absolute", "--git-common-dir") or os.path.join(top, ".git"))
+    gitdir = os.path.realpath(g("rev-parse", "--path-format=absolute", "--git-dir") or os.path.join(top, ".git"))
+    main_top = os.path.dirname(common) if os.path.basename(common) == ".git" else top
+    rel = os.path.relpath(os.path.realpath(d), os.path.realpath(top))
+    out.update(repo=os.path.basename(main_top), part=None if rel == "." else rel, branch=g("rev-parse", "--abbrev-ref", "HEAD") or None,
+               worktree=os.path.basename(top) if gitdir != common else None)
+    return out
+
+
 def cmd_status(args):
     """One JSON for the Web Studio's Settings: the state of doctor, the programs, the store, and every known project."""
     if args != ["--json"]:
@@ -858,7 +878,7 @@ def cmd_status(args):
             dec = declared(d)
             es, ev = envrc_state(d)
             projects.append({"path": d, "recipe": dec["recipe"], "trusted": trusted(d), "built": os.path.exists(os.path.join(d, ".devenv", "profile")),
-                             "packages": dec["packages"], "android": dec["android"], "envrc": es, "envrc_version": ev})
+                             "packages": dec["packages"], "android": dec["android"], "envrc": es, "envrc_version": ev, **project_place(d)})
     print(json.dumps({"state": state, "nix": pins.get("NIX_VERSION"), "programs": pins.get("PROGRAMS"),
                       "store": {"used": used, "free": free}, "problems": bad,
                       "kvm": os.path.exists(os.environ.get("SWARMBOX_STACK_KVM", "/dev/kvm")), "projects": projects}, indent=2))

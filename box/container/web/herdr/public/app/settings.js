@@ -1149,9 +1149,16 @@ export function renderStacksSection() {
   }
   for (const p of projects) {
     const trustCmd = `cd ${homeShort(p.path)} && swarmbox-stack trust`;
-    list.appendChild(el('div', { class: 's-row' }, [
+    // like the New agent picker: `swarmbox › mobile` and where it is (a worktree, else its branch); the full path in the tooltip
+    const label = p.repo ? (p.part ? `${p.repo} › ${p.part}` : p.repo) : homeShort(p.path);
+    const where = p.worktree || p.branch || '';
+    const whereTip = p.worktree ? `worktree ${p.worktree} (branch ${p.branch || '?'}) · ${homeShort(p.path)}` : `branch ${p.branch || '?'} · ${homeShort(p.path)}`;
+    list.appendChild(el('div', { class: 's-row', title: homeShort(p.path) }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: homeShort(p.path) }),
+        el('div', { class: 's-row-title' }, [
+          el('span', { text: label }),
+          where ? el('span', { class: 'proj-branch-pill', text: where, title: whereTip, style: { marginLeft: '8px', maxWidth: 'none' } }) : null,
+        ]),
         el('div', { class: 's-row-desc', text: p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : 'custom environment') }),
       ]),
       el('div', { class: 'addon-actions' }, [
