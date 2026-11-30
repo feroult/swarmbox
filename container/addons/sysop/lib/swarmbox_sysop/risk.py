@@ -312,9 +312,6 @@ _CODE_READERS = ("python", "python3", "perl", "ruby", "node", "php", "awk", "gaw
 _GIT_PROGRAM = re.compile(r"(?i)^(core\.(pager|editor|sshcommand|fsmonitor|askpass|hookspath)|pager\.|sequence\.editor|credential\.helper|diff\.external|gpg\.program|alias\.)")
 
 
-_LIST_ONLY = ("-l", "-p", "-P", "-v", "-V", "-s", "-S", "-a", "-f", "-r")
-
-
 def _shell_state(cmd, rest, acc, depth):
     """Builtins that make the shell run text later or change what runs: an alias, a trap, a key binding, a completion command, a variable that
     is a hook. The text they hold is code that runs without another Enter, so it is high and it is analysed too."""

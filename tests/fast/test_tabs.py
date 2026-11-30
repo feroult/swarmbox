@@ -560,7 +560,7 @@ class TestErrors(Base):
 
 class TestAgentState(unittest.TestCase):
     def rows(self, name):
-        with open(os.path.join(ROOT, "dev", "spikes", "enter", "screens", name), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "tests", "support", "fixtures", "claude-screens", name), encoding="utf-8") as f:
             return [x.rstrip() for x in f.read().split("\n")]
 
     def test_the_real_screens_of_the_spike(self):

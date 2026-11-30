@@ -243,7 +243,7 @@ the voice front on the web port (`/voice/health`, the page files, 404 for anothe
 
 ### Decisions from the spikes
 
-Four spikes (reports in [spikes/](spikes/README.md), code in `dev/spikes/`) tested the unknowns, on tmux. Confirmed values, followed by the build of version 1; the herdr backend of version 2.3 keeps the rules (separate steps, the pause, the checks before and after the Enter, the keys in braces, the markers) and drops the tmux mechanics (window ids, `capture-pane`, copy mode, the panel):
+Four spikes (reports in [spikes/](spikes/README.md), their code was in `dev/spikes/` until commit `81f3cff`) tested the unknowns, on tmux. Confirmed values, followed by the build of version 1; the herdr backend of version 2.3 keeps the rules (separate steps, the pause, the checks before and after the Enter, the keys in braces, the markers) and drops the tmux mechanics (window ids, `capture-pane`, copy mode, the panel):
 
 **Enter into Claude Code.**
 - Text with `tmux send-keys -t %pane -l -- "$text"`, then `sleep 0.15`, then a separate `send-keys Enter`: two tmux processes, never one burst. A burst of 600

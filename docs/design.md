@@ -239,7 +239,7 @@ on a background `sleep infinity`), stops its children and exits, so `podman stop
 One supervisor function, `supervise_one`, serves the web server and the bus broker. It restarts the child with a backoff of 1, 2, 4 ... 30 s; after 5 exits within 60 s it records a health line and stays idle, so that
 `swarmbox-web restart` (or `swarmbox-bus restart`) can still restart it by hand; the box does not stop when the web server or the bus does. A broker that exits 8 (another one holds the lock) is not restarted. The box is created without `--restart`: after a host
 reboot it is stopped and the next `swarmbox` starts it (the connector, by contrast, is created with `--restart=always`).
-The entry banner shows the health lines. The test-only switches are `SWARMBOX_TEST_*` variables; they are not settings.
+An interactive shell of the box shows the health lines (the shell fragment, `bashrc.sh`). The test-only switches are `SWARMBOX_TEST_*` variables; they are not settings.
 
 ### The bus
 
@@ -499,17 +499,22 @@ An `IMAGE` with no `X.Y` series (a digest, `latest`, `dev`) needs `--to`.
 
 ```
 Dockerfile                  the image
-container/entrypoint.sh     serve, attach, install, pubkey, addon, bus, tabs, host-helper
-container/scripts/          dirs, banner, messages, ssh-key, starship-init, swarmbox-{attach,bus,tabs,install,mcp,shim,addon,web}, mux/ (mux.sh, herdr.sh)
+container/entrypoint.sh     serve, attach, install, pubkey, addon, bus, tabs, pins, worktree, state, host-helper
+container/scripts/          dirs, messages, ssh-key, starship-init, swarmbox-{addon,attach,install,mcp,shim,statusline,web}.sh,
+                            swarmbox-{agents,bus,open,pins,state,tabs,worktree}.py, swarmbox_agents.py, mux/ (mux.sh, herdr.sh)
 container/host/             swarmbox-host (the `swarmbox` script), VERSION, DEFAULTS   (the archive of `host-helper`)
 install.sh                  the release installer (downloads swarmbox, checks its sha256)
 container/config/           starship.toml, bashrc.sh (the shell fragment), ssh-swarmbox.conf
-container/addons/<name>/     addon manifests and installers;  container/mcp/<name>/  MCP server descriptions
-container/web/herdr/        the Web Studio (server.mjs, public/), the cockpit (cockpit.mjs), hc-client.mjs
+container/addons/<name>/     addon manifests and installers (agents in agent/, sysop and voice with a Python lib/);  container/mcp/<name>/  MCP server descriptions
+container/web/herdr/        the Web Studio (server.mjs, routes-*.mjs, public/), the cockpit (cockpit*.mjs), hc-client.mjs
 cloudflare-setup.py         the back end of `swarmbox remote`
-dev/                        dev-build, name-check, release-check, release-version, record-checksums, gen-notices, kata-probe
-tests/                      unittest scripts (stdlib only); run `sh tests/run.sh`
-docs/                       this file, security-review, release-checklist, microvm, web-terminal, cloudflare, nested-podman, uninstall, history/
+dev/                        check, dev-build, test-slow, release, release-check, release-version, local-up, local-watch, host-smoke,
+                            install-preview, mutate, name-check, record-checksums, gen-notices, kata-probe, hooks/, test-image/
+tests/                      unittest scripts (stdlib only) in fast/, slow/, e2e/, support/; run `sh tests/run.sh`
+changelog.d/                one fragment per user-visible change, merged into CHANGELOG.md by dev/release.sh
+docs/                       this file, the user pages (sysop, voice, web-terminal, cloudflare, nested-podman, uninstall, theme, microvm),
+                            the designs (*-design.md, mux-architecture), security-review, release-checklist, positioning, spikes/,
+                            flutter-app/ (a study, not built), history/
 .github/workflows/          ci.yml, release.yml
 ```
 

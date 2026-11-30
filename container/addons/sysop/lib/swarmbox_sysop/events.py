@@ -167,9 +167,6 @@ class Adapter:
     def feed(self, line):
         raise NotImplementedError
 
-    def finish(self):
-        return []
-
     def _keep(self, line):
         self.tail.append(line[:500])
         del self.tail[:-20]

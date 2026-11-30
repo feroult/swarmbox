@@ -1,6 +1,6 @@
 #!/bin/bash
 # Swarmbox messaging utilities
-# Simple, sober design to complement the banner
+# Simple, sober design
 
 # Minimal color palette - two grays of the box, in 256-colour numbers (the 16 colours of the terminal change with its scheme)
 GRAY='\033[38;5;243m'

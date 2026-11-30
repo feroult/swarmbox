@@ -178,7 +178,6 @@ PATH_RULES = (
     ("container/scripts/ssh-key.sh", "tests", ("test_ssh_key.py",)),
     ("container/scripts/starship-init.sh", "tests", ("test_starship.py",)),
     ("container/scripts/swarmbox-statusline.sh", "tests", ("test_statusline.py",)),
-    ("dev/spikes/", "areas", ("guards",)),
     ("dev/test-image/", "areas", ("guards",)),
     ("dev/", "areas", ("release",)),
     (".github/workflows/", "areas", ("release",)),

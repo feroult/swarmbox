@@ -499,11 +499,6 @@ version_ok() {
     [[ "$1" =~ $VERSION_RE ]] && [ "$1" != current ] && [ "$1" != self ]
 }
 
-addons_state_dir() {
-    dirs_values || return 1
-    printf '%s' "$D_ADDONS"
-}
-
 # arch_of: amd64 or arm64 (uname -m: x86_64 and amd64 are amd64; aarch64 and arm64 are arm64), or the test override.
 # (ARCH_V, set without a subshell; empty with status 1 for another architecture)
 arch_of() {

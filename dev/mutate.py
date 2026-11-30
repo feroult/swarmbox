@@ -75,7 +75,7 @@ TARGETS = [
     ("container/scripts/swarmbox-bus.py", 25), ("container/scripts/swarmbox-tabs.py", 35),
     ("container/host/swarmbox-host", 28), ("container/scripts/swarmbox-addon.sh", 25), ("container/entrypoint.sh", 22),
     ("container/scripts/swarmbox-web.sh", 7), ("container/scripts/swarmbox-attach.sh", 6), ("container/scripts/swarmbox-shim.sh", 2),
-    ("container/scripts/swarmbox-install.sh", 3), ("container/scripts/swarmbox-mcp.sh", 3), ("container/scripts/banner.sh", 2),
+    ("container/scripts/swarmbox-install.sh", 3), ("container/scripts/swarmbox-mcp.sh", 3),
     ("container/scripts/swarmbox-statusline.sh", 2),
     (VOICE + "front.py", 15), (VOICE + "server.py", 8), (VOICE + "stt.py", 5), (VOICE + "config.py", 2),
     ("dev/release.sh", 5), ("dev/release-check.sh", 4), ("dev/release-version.sh", 2), ("dev/record-checksums.sh", 2),
@@ -524,10 +524,9 @@ def reap_slot(tmpdir):
 def run_test_file(slot, rel, timeout, extra_env):
     repo, tmp = slot["repo"], slot["tmp"]
     reap = None
-    for cand in ("tests/support/reap_run.py", "tests/reap_run.py"):
-        if os.path.isfile(os.path.join(repo, cand)):
-            reap = os.path.join(repo, cand)
-            break
+    cand = os.path.join(repo, "tests", "support", "reap_run.py")
+    if os.path.isfile(cand):
+        reap = cand
     cmd = [sys.executable] + ([reap, sys.executable] if reap else []) + [os.path.join(repo, rel)]
     env = dict(os.environ, TMPDIR=tmp, HOME=slot["home"], PYTHONDONTWRITEBYTECODE="1", LANG=os.environ.get("LANG", "C.UTF-8"))
     env.update(extra_env)
