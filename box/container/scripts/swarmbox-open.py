@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""swarmbox-open: open an http(s) URL from inside the box on the user's side.
+"""swarmbox-open: open an http(s) URL, or a file of the box, from inside the box on the user's side.
+
+A file (an absolute or relative path of an existing file, or file:///path) opens in the Web Studio's file viewer, at home and
+through the tunnel alike; with no Web Studio connected the absolute path is printed for the user to click. A server of the box
+is not a file: share its port with swarmbox-preview and open the address that prints.
 
 Installed as /usr/local/bin/swarmbox-open, symlinked as /usr/local/bin/xdg-open,
 and set as $BROWSER so agents (Claude Code, Codex, OpenCode, Antigravity, gh,
@@ -67,10 +71,25 @@ def web_endpoint():
     return f"http://{host}:{port}/api/open-url"
 
 
-def post_to_web(url, timeout=1.5):
-    """POST url to the local Web Studio server. Returns count of delivered browsers."""
+def file_target(raw):
+    """The absolute path of an existing file named by raw (a path or a file:// URL), else None."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    p = raw.strip()
+    if p.lower().startswith("file://"):
+        parsed = urllib.parse.urlsplit(p)
+        if parsed.netloc not in ("", "localhost"):
+            return None
+        p = urllib.parse.unquote(parsed.path)
+        # file:///abs/x.md#L10 and friends: the fragment is a line, not part of the name
+    p = os.path.abspath(os.path.expanduser(p))
+    return p if os.path.isfile(p) else None
+
+
+def post_to_web(url, timeout=1.5, path=None):
+    """POST url (or a file path) to the local Web Studio server. Returns count of delivered browsers."""
     endpoint = web_endpoint()
-    data = json.dumps({"url": url}).encode("utf-8")
+    data = json.dumps({"path": path} if path else {"url": url}).encode("utf-8")
     req = urllib.request.Request(
         endpoint,
         data=data,
@@ -157,13 +176,20 @@ def main(argv=None):
     if args and args[0] == "--":
         args = args[1:]
     if len(args) != 1 or args[0] in ("-h", "--help"):
-        sys.stderr.write("usage: swarmbox-open <http(s)://url>\n")
+        sys.stderr.write("usage: swarmbox-open <http(s)://url | file>\n")
         return 0 if args and args[0] in ("-h", "--help") else 2
 
     url = validate_url(args[0])
     if not url:
-        sys.stderr.write("swarmbox-open: only valid http:// or https:// URLs are supported\n")
-        return 2
+        path = file_target(args[0])
+        if not path:
+            sys.stderr.write("swarmbox-open: not an http(s) URL nor an existing file: %s\n" % args[0])
+            return 2
+        if post_to_web(None, path=path) > 0:
+            return 0
+        # no Web Studio connected: the path is what the user clicks (the Studio and the cockpit make it a link)
+        print(path)
+        return 1
 
     delivered = post_to_web(url)
     rdir = run_dir()

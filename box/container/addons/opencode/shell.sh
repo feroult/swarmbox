@@ -16,6 +16,7 @@ _sb_opencode_session() {
     _sb_context_file=
     if [ -z "${OPENCODE_CONFIG_CONTENT:-}" ] && type _sb_context >/dev/null 2>&1; then
         _sb_context opencode
+        type _sb_with_notes >/dev/null 2>&1 && _sb_with_notes
     fi
     if [ -n "$_sb_context_file" ]; then
         _oc_f=${_sb_context_file//\\/\\\\}

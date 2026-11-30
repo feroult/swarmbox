@@ -161,6 +161,49 @@ class TestRemove(T):
         self.assertEqual([a["domain"] for a in FAKE.apps], [DEFAULT_NAME + ".talkr.run"])
         self.assertEqual(len(FAKE.dns), 1)
 
+class TestPreviews(T):
+    def ingress(self):
+        return [r.get("hostname") for r in FAKE.configs[FAKE.tunnels[0]["id"]]["ingress"]]
+
+    def test_previews_add_the_wildcard_behind_its_own_login_and_rerun_keeps_them(self):
+        code, out, err = self.apply("--previews")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", "*.talkr.run", None])
+        wild = FAKE.configs[FAKE.tunnels[0]["id"]]["ingress"][1]
+        app = next(a for a in FAKE.apps if a["domain"] == "*.talkr.run")
+        self.assertEqual(wild["service"], "http://localhost:7681")
+        self.assertEqual(wild["originRequest"]["access"]["audTag"], [app["aud"]])
+        self.assertIn("*.talkr.run", [r["name"] for r in FAKE.dns])
+        FAKE.log.clear()
+        code, _, err = self.apply()           # no flag: remembered
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.mutations(), [])
+
+    def test_a_name_added_after_the_wildcard_is_routed_before_it(self):
+        self.apply("--previews")
+        self.apply("--name", "second", "--port", "7682")
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", "second.talkr.run", "*.talkr.run", None])
+
+    def test_the_wildcard_of_another_box_is_refused(self):
+        self.apply("--previews")
+        FAKE.log.clear()
+        code, _, err = self.apply("--name", "second", "--port", "7682", "--previews")
+        self.assertNotEqual(code, 0)
+        self.assertIn("another box", err)
+
+    def test_remove_previews_keeps_the_studio_and_plain_remove_takes_both(self):
+        self.apply("--previews")
+        code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--previews", "--yes")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", None])
+        self.assertEqual([a["domain"] for a in FAKE.apps], [DEFAULT_NAME + ".talkr.run"])
+        self.apply("--previews")
+        code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--yes")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.apps, [])
+        self.assertEqual(FAKE.dns, [])
+
+
 class TestConnector(T):
     def setUp(self):
         super().setUp()

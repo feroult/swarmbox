@@ -219,7 +219,7 @@ def load_saved():
         return {}
 
 
-def save_config(domain, emails, tunnel, session=None, hostname=None, name=None):
+def save_config(domain, emails, tunnel, session=None, hostname=None, name=None, previews=False):
     """Writes cloudflare.json (mode 600) through a new file made by mkstemp and renamed over the old one: a symlink at the
     final name is replaced, never written through, and the file is not readable by other accounts (security review SR-04)."""
     path = config_path()
@@ -234,6 +234,8 @@ def save_config(domain, emails, tunnel, session=None, hostname=None, name=None):
             data["hostname"] = hostname
         if name:
             data["name"] = name
+        if previews:
+            data["previews"] = True
         fd, tmp = tempfile.mkstemp(prefix="cloudflare.json.", dir=os.path.dirname(path))
         with os.fdopen(fd, "w") as f:
             json.dump(data, f, indent=2)
@@ -388,6 +390,28 @@ def step_tunnel(api, account, tunnel_name):
     return created.get("id", "<new-tunnel>")
 
 
+def is_wildcard_rule(rule):
+    return str(rule.get("hostname") or "").startswith("*.")
+
+
+def preview_host(domain):
+    """The name the previews answer at: every name one level below the zone (port3030.example.com), routed to the same web
+    port as the Studio, which proxies a registered port of the box (docs/previews.md)."""
+    return "*.%s" % domain
+
+
+def check_wildcard_owner(api, account, tunnel_id, domain, port):
+    """Refuses previews when the wildcard of the zone already routes to another web port: one box per zone has them."""
+    if tunnel_id.startswith("<new"):
+        return
+    path = "/accounts/%s/cfd_tunnel/%s/configurations" % (account, tunnel_id)
+    cur = ((api.call("GET", path) or {}).get("config") or {}).get("ingress") or []
+    rule = next((r for r in cur if r.get("hostname") == preview_host(domain)), None)
+    if rule and rule.get("service") != "http://localhost:%d" % port:
+        die("%s already routes to %s (another box has the previews of this domain). Remove them there with "
+            "`remove --previews`, or use another domain." % (preview_host(domain), rule.get("service")))
+
+
 def step_route(api, account, tunnel_id, host, port, team, aud):
     path = "/accounts/%s/cfd_tunnel/%s/configurations" % (account, tunnel_id)
     current = {}
@@ -406,12 +430,16 @@ def step_route(api, account, tunnel_id, host, port, team, aud):
                and cur_rule.get("service") == rule["service"]
                and (cur_rule.get("originRequest") or {}).get("access") == rule["originRequest"]["access"])
     tail_ok = bool(cur) and "hostname" not in cur[-1]  # catch-all rule last
-    if rule_ok and tail_ok:
+    # cloudflared takes the first rule that matches: a wildcard (*.example.com, the previews) must come after every exact name,
+    # or it would take web.example.com too, with the wrong Access audience at the origin
+    named = [r for r in cur if r.get("hostname")]
+    order_ok = named == sorted(named, key=is_wildcard_rule)
+    if rule_ok and tail_ok and order_ok:
         ok("route %s -> localhost:%d (Access required at the origin)" % (host, port))
         return
     others = [r for r in cur if r.get("hostname") and r["hostname"] != host]
     new_config = dict(current)
-    new_config["ingress"] = others + [rule, {"service": "http_status:404"}]
+    new_config["ingress"] = sorted(others + [rule], key=is_wildcard_rule) + [{"service": "http_status:404"}]
     api.call("PUT", path, {"config": new_config})
     changed("route %s -> localhost:%d (Access required at the origin)" % (host, port), "updated" if cur_rule else "created")
 
@@ -595,13 +623,21 @@ def cmd_apply(args):
     if not emails:
         die("--email is required: the address(es) allowed to log in")
     host = hostname_for(args, domain, saved)
+    # --previews once is remembered: a rerun of the same box keeps them
+    previews = bool(args.previews or (saved.get("previews") and saved.get("name") == args.name
+                                       and saved.get("domain") == domain))
+    if previews and host.startswith("port") and host.split(".")[0][4:].isdigit():
+        die("'%s' looks like a preview name (port<N>.%s): pick another --hostname for the Studio." % (host, domain))
     if args.session is not None and not re.match(r"^\d+[mh]$", args.session):
         die("--session must look like 30m or 4h")
     global DRY
     DRY = args.dry_run or args.command == "status"
     api = Api(get_token(), dry_run=DRY)
 
-    say("\nSwarmBox web terminal → https://%s%s\n" % (host, "   (dry run: nothing is changed)" if api.dry_run else ""))
+    say("\nSwarmBox web terminal → https://%s%s" % (host, "   (dry run: nothing is changed)" if api.dry_run else ""))
+    if previews:
+        say("Previews             → https://port<N>.%s (a port of the box registered with swarmbox-preview)" % domain)
+    say()
     try:
         zone, account = step_zone(api, domain)
         team = step_org(api, account)
@@ -613,8 +649,16 @@ def cmd_apply(args):
         tunnel_id = step_tunnel(api, account, args.tunnel)
         step_route(api, account, tunnel_id, host, args.port, team, aud)
         step_dns(api, zone, host, tunnel_id)
+        if previews:
+            # the same steps for *.<domain>, in the same order (login before route), with a policy of its own
+            whost = preview_host(domain)
+            check_wildcard_owner(api, account, tunnel_id, domain, args.port)
+            wpolicy = step_policy(api, account, whost, emails)
+            waud, _ = step_app(api, account, whost, "%s previews" % args.name, session, idp_id, wpolicy)
+            step_route(api, account, tunnel_id, whost, args.port, team, waud)
+            step_dns(api, zone, whost, tunnel_id)
         if not api.dry_run:
-            save_config(domain, emails, args.tunnel, session, host, args.name)  # before the connector, so a retry needs no flags
+            save_config(domain, emails, args.tunnel, session, host, args.name, previews)  # before the connector, so a retry needs no flags
         connector_ok = True
         if not args.no_connector:
             image = args.connector_image or os.environ.get("SWARMBOX_CLOUDFLARED_IMAGE") or DEFAULT_CONNECTOR_IMAGE
@@ -635,6 +679,16 @@ def cmd_apply(args):
         else:
             warn("could not confirm yet (%s). DNS/certificates can take a minute: try "
                  "`%s status` shortly." % (detail, os.path.basename(sys.argv[0])))
+        if previews and exit_code == 0:
+            state, detail = check_protected("https://port1.%s/" % domain, timeout=args.verify_timeout)
+            if state == "protected":
+                ok("previews protected: https://port<N>.%s asks for the same login" % domain)
+            elif state == "exposed":
+                warn("EXPOSED: https://port1.%s answered %s. Remove the previews now: %s remove --previews --yes"
+                     % (domain, detail, os.path.basename(sys.argv[0])))
+                exit_code = 2
+            else:
+                warn("could not confirm the previews yet (%s)." % detail)
     if exit_code == 3 and not api.dry_run:
         say("\nCloudflare is configured and the hostname is protected by the login, but the connector is "
             "not running, so the page will not load yet. Fix the problem above and run this command "
@@ -650,7 +704,10 @@ def cmd_apply(args):
 
 def cmd_remove(args):
     domain, saved = resolve_domain(args)
-    host = hostname_for(args, domain, saved)
+    box_host = hostname_for(args, domain, saved)
+    # --previews removes only the wildcard; a plain remove takes the box's name and, when they route to its port, its previews
+    hosts = [preview_host(domain)] if args.previews else [box_host, preview_host(domain)]
+    host = hosts[0] if args.previews else box_host
     if not args.yes:
         answer = ask("Remove the SwarmBox web access for https://%s? [y/N]" % host)
         if not answer or answer.lower() not in ("y", "yes"):
@@ -662,36 +719,20 @@ def cmd_remove(args):
     tunnel_seen, remaining = False, []
     try:
         zone, account = step_zone(api, domain)
-        # Reverse order of apply: take the route away first, the login last.
-        records = api.call("GET", "/zones/%s/dns_records" % zone, params={"name": host}) or []
-        for r in records:
-            if r.get("type") == "CNAME" and str(r.get("content", "")).endswith(".cfargotunnel.com"):
-                api.call("DELETE", "/zones/%s/dns_records/%s" % (zone, r["id"]))
-                changed("DNS %s" % host, "removed")
-        for t in api.call("GET", "/accounts/%s/cfd_tunnel" % account,
-                          params={"name": args.tunnel, "is_deleted": "false"}) or []:
-            if t.get("name") != args.tunnel or t.get("config_src") == "local":
-                continue
-            path = "/accounts/%s/cfd_tunnel/%s/configurations" % (account, t["id"])
-            config = (api.call("GET", path) or {}).get("config") or {}
-            rest = [r for r in config.get("ingress") or [] if r.get("hostname") != host]
-            tunnel_seen = True
-            remaining += [r["hostname"] for r in rest if r.get("hostname")]
-            if len(rest) != len(config.get("ingress") or []):
-                config["ingress"] = rest if any(r.get("hostname") for r in rest) \
-                    else [{"service": "http_status:404"}]
-                api.call("PUT", path, {"config": config})
-                changed("route for %s" % host, "removed")
-        for a in api.paged("/accounts/%s/access/apps" % account, {"domain": host}):
-            if a.get("domain") == host:
-                api.call("DELETE", "/accounts/%s/access/apps/%s" % (account, a["id"]))
-                changed("Access application for %s" % host, "removed")
-        for p in api.paged("/accounts/%s/access/policies" % account):
-            if p.get("name") == "SwarmBox %s" % host:
-                api.call("DELETE", "/accounts/%s/access/policies/%s" % (account, p["id"]))
-                changed("policy for %s" % host, "removed")
+        if not args.previews and not wildcard_is_ours(api, account, args.tunnel, domain, args.port):
+            hosts = [box_host]
+        for host in hosts:
+            seen, remaining = remove_host(api, zone, account, args.tunnel, host)
+            tunnel_seen = tunnel_seen or seen
     except CFError as e:
         die(explain(e, api.token))
+    if args.previews:
+        saved_now = load_saved()
+        if saved_now.get("previews") and saved_now.get("domain") == domain and not DRY:
+            save_config(saved_now["domain"], saved_now.get("emails") or [], saved_now.get("tunnel") or args.tunnel,
+                        saved_now.get("session"), saved_now.get("hostname"), saved_now.get("name"), False)
+        say("\nDone. The previews of %s are gone; https://%s is untouched." % (domain, box_host))
+        return 0
     if tunnel_seen and not remaining:
         step_connector_off(DRY)
         say("\nDone. The tunnel itself was left in place (delete it in the Cloudflare dashboard if you want).")
@@ -700,6 +741,52 @@ def cmd_remove(args):
     else:
         say("\nDone. The tunnel and the '%s' connector were left in place (the tunnel was not found here)." % CONNECTOR_NAME)
     return 0
+
+
+def wildcard_is_ours(api, account, tunnel_name, domain, port):
+    for t in api.call("GET", "/accounts/%s/cfd_tunnel" % account,
+                      params={"name": tunnel_name, "is_deleted": "false"}) or []:
+        if t.get("name") != tunnel_name or t.get("config_src") == "local":
+            continue
+        path = "/accounts/%s/cfd_tunnel/%s/configurations" % (account, t["id"])
+        for r in ((api.call("GET", path) or {}).get("config") or {}).get("ingress") or []:
+            if r.get("hostname") == preview_host(domain):
+                return r.get("service") == "http://localhost:%d" % port
+    return False
+
+
+def remove_host(api, zone, account, tunnel_name, host):
+    """Takes one hostname away, route first and login last. Returns (tunnel seen, the hostnames still routed)."""
+    tunnel_seen, remaining = False, []
+    # Reverse order of apply: take the route away first, the login last.
+    records = api.call("GET", "/zones/%s/dns_records" % zone, params={"name": host}) or []
+    for r in records:
+        if r.get("type") == "CNAME" and str(r.get("content", "")).endswith(".cfargotunnel.com"):
+            api.call("DELETE", "/zones/%s/dns_records/%s" % (zone, r["id"]))
+            changed("DNS %s" % host, "removed")
+    for t in api.call("GET", "/accounts/%s/cfd_tunnel" % account,
+                      params={"name": tunnel_name, "is_deleted": "false"}) or []:
+        if t.get("name") != tunnel_name or t.get("config_src") == "local":
+            continue
+        path = "/accounts/%s/cfd_tunnel/%s/configurations" % (account, t["id"])
+        config = (api.call("GET", path) or {}).get("config") or {}
+        rest = [r for r in config.get("ingress") or [] if r.get("hostname") != host]
+        tunnel_seen = True
+        remaining += [r["hostname"] for r in rest if r.get("hostname")]
+        if len(rest) != len(config.get("ingress") or []):
+            config["ingress"] = rest if any(r.get("hostname") for r in rest) \
+                else [{"service": "http_status:404"}]
+            api.call("PUT", path, {"config": config})
+            changed("route for %s" % host, "removed")
+    for a in api.paged("/accounts/%s/access/apps" % account, {"domain": host}):
+        if a.get("domain") == host:
+            api.call("DELETE", "/accounts/%s/access/apps/%s" % (account, a["id"]))
+            changed("Access application for %s" % host, "removed")
+    for p in api.paged("/accounts/%s/access/policies" % account):
+        if p.get("name") == "SwarmBox %s" % host:
+            api.call("DELETE", "/accounts/%s/access/policies/%s" % (account, p["id"]))
+            changed("policy for %s" % host, "removed")
+    return tunnel_seen, remaining
 
 
 def cmd_token(args):
@@ -755,6 +842,9 @@ def build_parser():
                    help="cloudflared image (default: env SWARMBOX_CLOUDFLARED_IMAGE, else %s)" % DEFAULT_CONNECTOR_IMAGE)
     p.add_argument("--no-verify", action="store_true", help="skip the final login check")
     p.add_argument("--verify-timeout", type=int, default=60, help=argparse.SUPPRESS)
+    p.add_argument("--previews", action="store_true",
+                   help="also route *.<domain> to the web port, behind the same login: port3030.<domain> is port 3030 of "
+                        "the box once swarmbox-preview registers it (remembered); with remove: remove only the previews")
     p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation (remove)")
     return p
 
