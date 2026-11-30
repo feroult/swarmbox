@@ -30,7 +30,7 @@ void main() {
       final container = await _pumpApp(tester);
       unawaited(container.read(routerProvider).push(path));
       await tester.pumpAndSettle();
-      expect(find.text(title), findsOneWidget);
+      expect(find.textContaining(title, findRichText: true), findsOneWidget);
       expect(_home, findsNothing);
       await tester.tap(find.byKey(const Key('back')));
       await tester.pumpAndSettle();
@@ -46,7 +46,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
-    expect(find.text('Sessions'), findsOneWidget);
+    expect(find.textContaining('Sessions', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);

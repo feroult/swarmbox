@@ -432,6 +432,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This tab is closed.'**
   String get tabClosed;
+
+  /// In the head of Sessions, after the box's name: how many agents work or wait.
+  ///
+  /// In en, this message translates to:
+  /// **'{busy} busy'**
+  String sessionsBusy(int busy);
+
+  /// The filters above the list of Sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{which, select, agents{Agents} shells{Shells} other{All}}'**
+  String filter(String which);
+
+  /// The + button of Sessions' head, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'New agent'**
+  String get newAgent;
+
+  /// The group of plain shells in Sessions. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SHELLS'**
+  String get groupShells;
+
+  /// The group of parked sessions in Sessions: agents the box can wake. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'PARKED'**
+  String get groupParked;
+
+  /// How long ago, short: a repository's context written 2h ago.
+  ///
+  /// In en, this message translates to:
+  /// **'{unit, select, now{now} m{{n}m} h{{n}h} other{{n}d}}'**
+  String age(String unit, int n);
+
+  /// A repository's context while it is not ready, in its group's head.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, writing{writing} stuck{no answer} other{failed}}'**
+  String repoContext(String state);
+
+  /// An agent's context on the last line of its row in Sessions (nothing when ready: the icon says it).
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, none{no context} off{context off} preparing{preparing…} other{}}'**
+  String rowContext(String state);
+
+  /// Which tab an agent or shell is, right of its row.
+  ///
+  /// In en, this message translates to:
+  /// **'tab {index}'**
+  String tabIndex(int index);
+
+  /// A worktree that waits to be merged, in its repository's group.
+  ///
+  /// In en, this message translates to:
+  /// **'{branch} → {base} · {count, plural, =1{1 commit} other{{count} commits}}'**
+  String worktreeWaits(String branch, String base, int count);
+
+  /// The action of a worktree that waits: merge it into its base.
+  ///
+  /// In en, this message translates to:
+  /// **'merge'**
+  String get merge;
+
+  /// The action of a parked session: wake it with its conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'wake'**
+  String get wake;
+
+  /// Under a parked session's name: where it lives, and whether it wakes with its conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'{place} · {continues, select, yes{continues} other{fresh}}'**
+  String parkedPlace(String place, String continues);
+
+  /// Said when a control of a later version is tapped (merge, wake, a new agent).
+  ///
+  /// In en, this message translates to:
+  /// **'Not in this version yet'**
+  String get notYet;
+
+  /// Sessions on a box without tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'No tabs yet.'**
+  String get sessionsEmpty;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

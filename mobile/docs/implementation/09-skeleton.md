@@ -107,6 +107,11 @@ Each point below is missing from the design docs, or differs from them, and was 
 21. **The screens may import `router/routes.dart`** (the paths only) besides their layers: they navigate by them.
 22. **Tests run in UTC** (`TZ=UTC` in `check.sh`): screens show local times, and the goldens must match on any machine.
 
+23. **Screen 05's choices:** a parked session says "continues" or "fresh" (the design shows `--continue`, which is
+    Claude's flag only); merge, wake, + and New agent are drawn as in the design and say "Not in this version yet" until
+    the commands of wave 5. The repositories' accents are the Studio's six, by the group's position. Compared:
+    `docs/img/05-sessions.design.png` and `app/test/features/goldens/sessions.{mocha,latte}.png`.
+
 ## Try it
 
 ```sh

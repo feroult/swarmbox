@@ -389,5 +389,129 @@
   "tabClosed": "This tab is closed.",
   "@tabClosed": {
     "description": "The Lens of an agent whose tab closed while it was open."
+  },
+  "sessionsBusy": "{busy} busy",
+  "@sessionsBusy": {
+    "description": "In the head of Sessions, after the box's name: how many agents work or wait.",
+    "placeholders": {
+      "busy": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "filter": "{which, select, agents{Agents} shells{Shells} other{All}}",
+  "@filter": {
+    "description": "The filters above the list of Sessions.",
+    "placeholders": {
+      "which": {
+        "type": "String",
+        "example": "all"
+      }
+    }
+  },
+  "newAgent": "New agent",
+  "@newAgent": {
+    "description": "The + button of Sessions' head, for screen readers."
+  },
+  "groupShells": "SHELLS",
+  "@groupShells": {
+    "description": "The group of plain shells in Sessions. Upper case, mono."
+  },
+  "groupParked": "PARKED",
+  "@groupParked": {
+    "description": "The group of parked sessions in Sessions: agents the box can wake. Upper case, mono."
+  },
+  "age": "{unit, select, now{now} m{{n}m} h{{n}h} other{{n}d}}",
+  "@age": {
+    "description": "How long ago, short: a repository's context written 2h ago.",
+    "placeholders": {
+      "unit": {
+        "type": "String",
+        "example": "h"
+      },
+      "n": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "repoContext": "{state, select, writing{writing} stuck{no answer} other{failed}}",
+  "@repoContext": {
+    "description": "A repository's context while it is not ready, in its group's head.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "writing"
+      }
+    }
+  },
+  "rowContext": "{state, select, none{no context} off{context off} preparing{preparing…} other{}}",
+  "@rowContext": {
+    "description": "An agent's context on the last line of its row in Sessions (nothing when ready: the icon says it).",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "none"
+      }
+    }
+  },
+  "tabIndex": "tab {index}",
+  "@tabIndex": {
+    "description": "Which tab an agent or shell is, right of its row.",
+    "placeholders": {
+      "index": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "worktreeWaits": "{branch} → {base} · {count, plural, =1{1 commit} other{{count} commits}}",
+  "@worktreeWaits": {
+    "description": "A worktree that waits to be merged, in its repository's group.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      },
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "merge": "merge",
+  "@merge": {
+    "description": "The action of a worktree that waits: merge it into its base."
+  },
+  "wake": "wake",
+  "@wake": {
+    "description": "The action of a parked session: wake it with its conversation."
+  },
+  "parkedPlace": "{place} · {continues, select, yes{continues} other{fresh}}",
+  "@parkedPlace": {
+    "description": "Under a parked session's name: where it lives, and whether it wakes with its conversation.",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "swarmbox"
+      },
+      "continues": {
+        "type": "String",
+        "example": "yes"
+      }
+    }
+  },
+  "notYet": "Not in this version yet",
+  "@notYet": {
+    "description": "Said when a control of a later version is tapped (merge, wake, a new agent)."
+  },
+  "sessionsEmpty": "No tabs yet.",
+  "@sessionsEmpty": {
+    "description": "Sessions on a box without tabs."
   }
 }

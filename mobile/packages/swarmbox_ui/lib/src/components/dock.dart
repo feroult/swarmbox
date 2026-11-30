@@ -64,21 +64,28 @@ class SbDock extends StatelessWidget {
                   height: 48,
                   padding: EdgeInsets.fromLTRB(target == null ? 16 : 8, 0, 16, 0),
                   decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(14)),
-                  child: Row(
-                    children: [
-                      if (target != null) ...[
-                        _TargetChip(target: target!, onClear: onClearTarget),
-                        const SizedBox(width: 8),
-                      ],
-                      Expanded(
-                        child: Text(
-                          placeholder, // sans 15, dim
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: SbTheme.sans(fontSize: 15, color: c.textDim),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      children: [
+                        if (target != null) ...[
+                          // The chip keeps its size, up to 70 % of the capsule: with large text its name is ellipsed
+                          // and the placeholder keeps the rest.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: box.maxWidth * 0.7),
+                            child: _TargetChip(target: target!, onClear: onClearTarget),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Text(
+                            placeholder, // sans 15, dim
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SbTheme.sans(fontSize: 15, color: c.textDim),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -150,8 +157,7 @@ class _TargetChip extends StatelessWidget {
           children: [
             SbSprite(target.sprite, size: 16),
             const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
+            Flexible(
               child: Text(
                 target.name, // mono 12 · 700, the bright accent
                 maxLines: 1,
