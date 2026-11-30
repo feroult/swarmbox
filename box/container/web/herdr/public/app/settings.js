@@ -22,6 +22,7 @@ export const SECTION_META = {
   box: { title: 'SwarmBox', sub: 'Container runtime, multiplexer & host integration' },
   sysop: { title: 'Sysop', sub: 'Autonomous operator policy, model & safety guardrails' },
   voice: { title: 'Voice', sub: 'Local Whisper speech-to-text & microphone routing' },
+  stacks: { title: 'Stacks', sub: 'Per-project environments (Nix + devenv): state, store & projects' },
   system: { title: 'Addons & System', sub: 'Installed addons, MCP servers, SSH identity & shortcuts' },
 };
 
@@ -1012,6 +1013,159 @@ export function renderSystemSection() {
   return frag;
 }
 
+// ---- Settings > Stacks (docs/stacks-design.md) ---------------------------------------------------------------------------------------
+
+const GB = 1 << 30;
+const fmtGB = (b) => (typeof b === 'number' ? `${(b / GB).toFixed(1)} GB` : 'unknown');
+const homeShort = (p) => String(p || '').replace(/^\/home\/[^/]+(?=\/|$)/, '~');
+let stacksGcArmed = null;   // a timer: Free space asks for a second click before it runs
+
+export async function loadStacks() {
+  try {
+    const r = await fetch('/api/stacks', { cache: 'no-store' });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+    state.stacks = data;
+    state.stacksError = '';
+  } catch (err) {
+    state.stacksError = err.message || String(err);
+  }
+  if (state.settingsOpen && state.settingsSection === 'stacks') renderSettingsBody();
+}
+
+async function stacksAction(action) {
+  if (state.stacksBusy) return;
+  state.stacksBusy = action;
+  state.stacksMessage = null;
+  renderSettingsBody();
+  try {
+    const r = await fetch(`/api/stacks/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await r.json().catch(() => ({}));
+    state.stacksMessage = r.ok ? { tone: 'ok', text: data.message || 'Done' } : { tone: 'warn', text: data.message || `HTTP ${r.status}` };
+  } catch (err) {
+    state.stacksMessage = { tone: 'warn', text: err.message || String(err) };
+  }
+  state.stacksBusy = '';
+  await loadStacks();
+}
+
+function armStacksGc() {
+  if (stacksGcArmed) {
+    clearTimeout(stacksGcArmed);
+    stacksGcArmed = null;
+    stacksAction('gc');
+    return;
+  }
+  stacksGcArmed = setTimeout(() => { stacksGcArmed = null; renderSettingsBody(); }, 4000);
+  renderSettingsBody();
+}
+
+export function renderStacksSection() {
+  const st = state.stacks;
+  if (!st) {
+    if (state.stacksError) {
+      return el('div', { class: 's-note' }, [
+        el('span', { class: 'status-dot', 'data-state': 'error' }),
+        el('span', { text: `Could not read the stacks (${state.stacksError}).` }),
+        el('button', { type: 'button', class: 'sbtn-ghost', text: 'Retry', onClick: () => loadStacks() }),
+      ]);
+    }
+    return el('div', { class: 's-note', text: 'Reading the stacks of this box…' });
+  }
+  if (st.available === false) {
+    return el('div', { class: 's-note', text: 'This image has no swarmbox-stack: update SwarmBox to get stacks.' });
+  }
+  const frag = document.createDocumentFragment();
+  const busy = state.stacksBusy;
+  const ready = st.state === 'ready';
+  const [tone, label] = { ready: ['ok', 'ready'], 'not-set-up': ['muted', 'not set up yet'], problems: ['warn', 'problems'] }[st.state] || ['muted', st.state];
+
+  // 1. The environment: the programs, or how to start; the problems doctor found, each with its fix
+  const env = el('div', { class: 's-card' });
+  env.appendChild(el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: st.state === 'not-set-up' ? 'Not set up yet' : `Nix ${st.nix || '?'}` }),
+      el('div', {
+        class: 's-row-desc',
+        text: st.state === 'not-set-up'
+          ? 'Nothing is wrong: Nix and the stack programs are installed on first use (here, or by `swarmbox-stack init` in a project).'
+          : `With ${(st.programs || 'devenv direnv').split(/\s+/).join(', ').replace(/, ([^,]*)$/, ' and $1')}. A project's programs load by themselves in its folder, for shells and agents.`,
+      }),
+    ]),
+    st.state === 'not-set-up'
+      ? el('button', { type: 'button', class: 'sbtn-primary', text: busy === 'setup' ? 'Setting up…' : 'Set up', disabled: busy ? 'disabled' : null, onClick: () => stacksAction('setup') })
+      : null,
+  ]));
+  for (const p of Array.isArray(st.problems) ? st.problems : []) {
+    env.appendChild(el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', text: p.check }),
+        el('div', { class: 's-row-desc', text: `${p.detail}${p.fix ? ` · fix: ${p.fix}` : ''}` }),
+      ]),
+      el('span', { class: 's-badge warn', text: 'fail' }),
+    ]));
+  }
+  env.appendChild(el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: 'Android emulator' }),
+      el('div', { class: 's-row-desc', text: st.kvm ? '/dev/kvm is in the box.' : 'Needs /dev/kvm in the box (not passed in yet); builds, tests and a phone over adb work without it.' }),
+    ]),
+    el('span', { class: `s-badge ${st.kvm ? 'ok' : 'muted'}`, text: st.kvm ? 'available' : 'no kvm' }),
+  ]));
+  frag.appendChild(makeGroup('Environment', el('span', { class: `s-badge ${tone}`, text: label }), env));
+
+  // 2. The store: what it takes, what is free, and freeing what no project uses
+  if (st.state !== 'not-set-up') {
+    const armed = Boolean(stacksGcArmed);
+    const store = el('div', { class: 's-card' }, [
+      el('div', { class: 's-row' }, [
+        el('div', { class: 's-row-info' }, [
+          el('div', { class: 's-row-title', text: `${fmtGB(st.store && st.store.used)} in the store` }),
+          el('div', { class: 's-row-desc', text: `${fmtGB(st.store && st.store.free)} free on the disk. Every project and worktree shares it: one copy of each version.` }),
+        ]),
+        el('button', {
+          type: 'button',
+          class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+          text: busy === 'gc' ? 'Freeing…' : (armed ? 'Confirm' : 'Free space'),
+          title: 'Remove what no project uses, then deduplicate (swarmbox-stack gc). Run it on its own: it is disk-heavy.',
+          disabled: busy || !ready ? 'disabled' : null,
+          onClick: () => armStacksGc(),
+        }),
+      ]),
+    ]);
+    if (state.stacksMessage) {
+      store.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: state.stacksMessage.text })]));
+    }
+    frag.appendChild(makeGroup('Store', null, store));
+  }
+
+  // 3. The projects: every folder direnv was told to load. Trusting one runs its code, so it stays a command typed in that folder.
+  const projects = Array.isArray(st.projects) ? st.projects : [];
+  const list = el('div', { class: 's-card' });
+  if (!projects.length) {
+    list.appendChild(el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-desc', text: st.state === 'not-set-up' ? 'No project yet.' : 'No project yet: run `swarmbox-stack init` (or `init flutter`) in a folder.' }),
+    ]));
+  }
+  for (const p of projects) {
+    const trustCmd = `cd ${homeShort(p.path)} && swarmbox-stack trust`;
+    list.appendChild(el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', text: homeShort(p.path) }),
+        el('div', { class: 's-row-desc', text: p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : 'custom environment') }),
+      ]),
+      el('div', { class: 'addon-actions' }, [
+        p.trusted
+          ? el('span', { class: 's-badge ok', text: 'trusted' })
+          : el('button', { type: 'button', class: 'sbtn-ghost', text: 'Copy trust command', title: trustCmd, onClick: (e) => copyTextWithFeedback(trustCmd, e.currentTarget, 'Copy trust command') }),
+        el('span', { class: `s-badge ${p.built ? 'ok' : 'muted'}`, text: p.built ? 'built' : 'not built' }),
+      ]),
+    ]));
+  }
+  frag.appendChild(makeGroup('Projects', el('span', { class: 's-badge muted', text: `${projects.length}` }), list));
+  return frag;
+}
+
 export function renderSettingsBody() {
   if (!dom.settingsBodyEl) return;
   const meta = SECTION_META[state.settingsSection] || SECTION_META.appearance;
@@ -1027,6 +1181,7 @@ export function renderSettingsBody() {
   else if (state.settingsSection === 'box') dom.settingsBodyEl.appendChild(renderBoxSection());
   else if (state.settingsSection === 'sysop') dom.settingsBodyEl.appendChild(renderSysopSection());
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
+  else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
   syncHostBar();
 }
@@ -1041,6 +1196,7 @@ export function openSettings(section = null) {
   dom.settingsOverlayEl.setAttribute('aria-hidden', 'false');
   renderSettingsBody();
   loadBoxConfig(true);
+  if (state.settingsSection === 'stacks') loadStacks();
 }
 
 export function closeSettings() {
@@ -1080,7 +1236,8 @@ export function initSettings() {
       state.settingsSection = btn.dataset.section;
       dom.settingsBodyEl.scrollTop = 0;
       renderSettingsBody();
-      if (state.settingsSection !== 'appearance' && !state.boxConfig) loadBoxConfig(true);
+      if (state.settingsSection === 'stacks') loadStacks();
+      else if (state.settingsSection !== 'appearance' && !state.boxConfig) loadBoxConfig(true);
     });
   }
   if (dom.btnHostCopy) {

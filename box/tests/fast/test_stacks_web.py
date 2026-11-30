@@ -1,0 +1,127 @@
+"""Settings > Stacks through the real gateway (docs/stacks-design.md): GET /api/stacks hands over `swarmbox-stack status --json`,
+POST /api/stacks/setup and /api/stacks/gc run those two commands and carry their last lines, nothing else is runnable from the page.
+
+The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-stack (SWARMBOX_TEST_STACK_BIN) that logs its
+arguments; a second run points SWARMBOX_TEST_STACK_BIN at a program that does not exist (an image without stacks).
+
+Run: python3 tests/fast/test_stacks_web.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import stage_herdr_web  # noqa: E402
+
+HARNESS = r"""
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { createGateway } from SERVER_PATH;
+
+class FakeHc extends EventEmitter {
+  constructor() { super(); this.proc = {}; }
+  listSnapshot() { return []; }
+  async call() { return { terminals: [] }; }
+  close() {}
+}
+const gw = createGateway({ hc: new FakeHc() });
+await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
+const base = `http://127.0.0.1:${gw.server.address().port}`;
+const log = process.env.FAKE_STACK_LOG;
+const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+async function api(method, p) {
+  const r = await fetch(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base }, body: method === 'POST' ? '{}' : undefined });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+try {
+  if (process.env.MODE === 'absent') {
+    const r = await api('GET', '/api/stacks');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.available, false);
+  } else {
+    let r = await api('GET', '/api/stacks');
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.available, true);
+    assert.equal(r.data.state, 'ready');
+    assert.equal(r.data.projects[0].path, '/w/mobile');
+    r = await api('POST', '/api/stacks/setup');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.message, 'swarmbox-stack: ready');
+    r = await api('POST', '/api/stacks/gc');
+    assert.equal(r.status, 200);
+    for (const p of ['/api/stacks/trust', '/api/stacks/init', '/api/stacks/untrust']) {
+      assert.equal((await api('POST', p)).status, 404, `${p} is not runnable from the page`);
+    }
+    assert.deepEqual(calls(), ['status --json', 'setup', 'gc']);
+    fs.writeFileSync(process.env.FAKE_STACK_FAIL, '1');
+    r = await api('POST', '/api/stacks/gc');
+    assert.equal(r.status, 502);
+    assert.equal(r.data.error, 'stack_gc_failed');
+    assert.match(r.data.message, /store is busy/);
+  }
+  console.log('STACKS_WEB_OK');
+} finally {
+  gw.server.close();
+  process.exit(process.exitCode || 0);
+}
+"""
+
+FAKE_STACK = """#!/bin/sh
+echo "$*" >> "$FAKE_STACK_LOG"
+if [ "$1" = status ]; then
+  echo '{"state": "ready", "nix": "2.35.6", "programs": "devenv direnv nix-direnv", "store": {"used": 1, "free": 2}, "problems": [],
+        "kvm": false, "projects": [{"path": "/w/mobile", "recipe": "Flutter", "trusted": true, "built": true}]}'
+  exit 0
+fi
+if [ -f "$FAKE_STACK_FAIL" ]; then echo "swarmbox-stack: the store is busy" >&2; exit 1; fi
+echo "swarmbox-stack: ready" >&2
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class StacksSettingsGateway(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-stacksweb.")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        web = os.path.join(self.tmp, "web")
+        ws = os.path.join(web, "node_modules", "ws")
+        os.makedirs(ws)
+        stage_herdr_web(web)
+        with open(os.path.join(ws, "package.json"), "w") as f:
+            json.dump({"name": "ws", "type": "module", "main": "index.js"}, f)
+        with open(os.path.join(ws, "index.js"), "w") as f:
+            f.write("import { EventEmitter } from 'node:events';\n"
+                    "export class WebSocketServer extends EventEmitter { constructor() { super(); this.clients = new Set(); } close() {} }\n")
+        self.run_mjs = os.path.join(web, "run.mjs")
+        with open(self.run_mjs, "w") as f:
+            f.write(HARNESS.replace("SERVER_PATH", json.dumps(os.path.join(web, "server.mjs"))))
+        self.fake = os.path.join(self.tmp, "swarmbox-stack")
+        with open(self.fake, "w") as f:
+            f.write(FAKE_STACK)
+        os.chmod(self.fake, 0o755)
+
+    def gateway(self, stack_bin, mode):
+        home = os.path.join(self.tmp, "home")
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+               "XDG_DATA_HOME": os.path.join(home, ".local", "share"), "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
+               "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_STACK_BIN": stack_bin, "MODE": mode,
+               "FAKE_STACK_LOG": os.path.join(self.tmp, "stack.log"), "FAKE_STACK_FAIL": os.path.join(self.tmp, "fail")}
+        p = subprocess.run(["node", self.run_mjs], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
+        self.assertIn("STACKS_WEB_OK", p.stdout)
+
+    def test_status_setup_and_gc_and_nothing_else(self):
+        self.gateway(self.fake, "present")
+
+    def test_an_image_without_stacks_says_so(self):
+        self.gateway(os.path.join(self.tmp, "no-such-program"), "absent")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

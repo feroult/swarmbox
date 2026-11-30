@@ -32,6 +32,7 @@ KNOWN = "jq ripgrep hello python3Packages.requests"
 
 FAKE_NIX = r'''#!/bin/bash
 echo "nix $*" >> "$FAKE_LOG"
+if [ "$1" = path-info ]; then echo '{"/nix/store/a-x": {"narSize": 1073741824}, "/nix/store/b-y": {"narSize": 536870912}}'; exit 0; fi
 if [ "$1" = eval ]; then
     pkg=${3#*#}; pkg=${pkg%.name}
     for k in $FAKE_KNOWN; do [ "$k" = "$pkg" ] && { echo "$pkg-1.0"; exit 0; }; done
@@ -470,6 +471,38 @@ class Unpack(unittest.TestCase):
             self.mod.safe_extract(path, out)
         path, out = self.archive("nix-x/bin/nix", link="/nix/store/abc-nix/bin/nix")
         self.mod.safe_extract(path, out)
+
+
+class Status(Base):
+    """The one JSON of Settings > Stacks: doctor's state, the programs, the store from Nix's database, the known projects."""
+
+    def status(self, **extra):
+        r = self.stack("status", "--json", **extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_before_the_setup_it_says_so_and_lists_nothing(self):
+        out = self.status()
+        self.assertEqual(out["state"], "not-set-up")
+        self.assertEqual(out["projects"], [])
+        self.assertEqual(out["nix"], "2.35.6")
+
+    def test_a_set_up_box_reports_the_store_and_every_project_direnv_was_told_about(self):
+        self.init("flutter")
+        allow = os.path.join(self.home, ".local", "share", "direnv", "allow")
+        write(os.path.join(allow, "h1"), os.path.join(self.proj, ".envrc") + "\n")
+        write(os.path.join(allow, "h2"), os.path.join(self.home, "gone", ".envrc") + "\n")   # a project deleted since: left out
+        write(os.path.join(self.home, ".config", "direnv", "lib", "swarmbox-nix-direnv.sh"), "")
+        out = self.status(BASH_ENV=os.path.join(ROOT, "container", "config", "stack-env.sh"))
+        self.assertEqual(out["state"], "ready")
+        self.assertEqual(out["store"]["used"], 1610612736, "the sum of the paths' sizes, from Nix's database")
+        self.assertEqual([p["path"] for p in out["projects"]], [self.proj])
+        self.assertTrue(out["projects"][0]["trusted"])
+        self.assertTrue(out["projects"][0]["built"])
+        self.assertIn("Flutter 3.50", out["projects"][0]["recipe"])
+
+    def test_it_takes_only_json(self):
+        self.assertEqual(self.stack("status").returncode, 2)
 
 
 class Adopt(Base):

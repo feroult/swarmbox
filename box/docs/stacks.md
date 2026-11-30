@@ -56,6 +56,12 @@ A worktree of a project you trust is ready at once: its projects are trusted whe
 in the checkout it came from (a branch that changed them asks for `swarmbox-stack trust`). In the Web Studio, **New agent**
 lists the parts of a repository that have a stack (`swarmbox › mobile`): pick one, and a new worktree opens its agent there.
 
+## In the Web Studio
+
+**Settings › Stacks** shows whether stacks are set up (with a **Set up** button before the first use), the size of the store and
+the free disk (**Free space** runs `swarmbox-stack gc` after a second click), and every project with a stack: its recipe,
+whether it is trusted and built. Trusting runs a project's code, so the page only copies the command to type in its folder.
+
 ## When something is off
 
 ```bash
