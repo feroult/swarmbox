@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
+import 'hold_button.dart';
 
 /// One block for every decision that is yours (design.css `.decision`; ux §1): an action of the sysop held for you
 /// (screen 04) or its question (screen 03). The question in words, the time left, the exact text of the action, one
@@ -20,7 +21,16 @@ class SbDecisionBlock extends StatelessWidget {
     this.onPrimary,
     this.onSecondary,
     this.body,
+    this.primaryHoldHint,
+    this.onPrimaryTapHint,
   });
+
+  /// When set, the primary button acts only when held (an approval's Allow), and this is how it says so to a screen
+  /// reader (`Hold to allow`).
+  final String? primaryHoldHint;
+
+  /// A light tap on a held primary button: the screen says how to allow.
+  final VoidCallback? onPrimaryTapHint;
 
   /// `Allow in shop-api?`
   final String question;
@@ -114,13 +124,23 @@ class SbDecisionBlock extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _Button(
-                  key: const Key('decision-primary'),
-                  label: primaryLabel,
-                  background: c.accentStrong,
-                  foreground: c.onAccentStrong,
-                  onPressed: onPrimary,
-                ),
+                child: primaryHoldHint == null
+                    ? _Button(
+                        key: const Key('decision-primary'),
+                        label: primaryLabel,
+                        background: c.accentStrong,
+                        foreground: c.onAccentStrong,
+                        onPressed: onPrimary,
+                      )
+                    : SbHoldButton(
+                        key: const Key('decision-primary'),
+                        label: primaryLabel,
+                        hint: primaryHoldHint!,
+                        background: c.accentStrong,
+                        foreground: c.onAccentStrong,
+                        onConfirmed: onPrimary,
+                        onTapHint: onPrimaryTapHint,
+                      ),
               ),
               const SizedBox(width: 8),
               Expanded(
