@@ -587,6 +587,15 @@ class Status(Base):
         self.assertEqual((main_p["repo"], main_p["part"], main_p["branch"], main_p["worktree"]), ("shop", "mobile", "main", None))
         self.assertEqual((wt_p["repo"], wt_p["part"], wt_p["branch"], wt_p["worktree"]), ("shop", "mobile", "sb/wt-1234", "sb-wt-1234"))
 
+    def test_a_folder_given_after_json_is_listed_even_when_nobody_trusted_it(self):
+        self.set_up_fakes()
+        clone = os.path.join(self.home, "clone")
+        write(os.path.join(clone, ".envrc"), "use devenv\n")
+        out = self.stack("status", "--json", clone, "/nonexistent", "relative/dir")
+        projects = json.loads(out.stdout)["projects"]
+        self.assertEqual([p["path"] for p in projects], [os.path.realpath(clone)])
+        self.assertFalse(projects[0]["trusted"])
+
     def test_it_takes_only_json(self):
         self.assertEqual(self.stack("status").returncode, 2)
 

@@ -6022,3 +6022,8 @@ a.spop-link-btn { text-decoration: none; }
 .turn-ui-cmd-prompt { margin: 6px 0 0; padding: 7px 9px; border-radius: 7px; background: color-mix(in srgb, var(--bg) 70%, transparent);
   border: 1px solid var(--border); font-family: var(--mono); font-size: 11px; color: var(--text-dim); line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }
 .turn-ui-cmd + .turn-meta { text-align: right; }
+
+/* Settings > Stacks: the review of a project before Trust (its environment files, whole) */
+.stack-review { gap: 10px; background: rgba(255, 255, 255, 0.02); }
+.stack-review-file .code-box { max-height: 220px; overflow: auto; white-space: pre; }
+.sbtn-ghost.s-quiet { opacity: 0.7; }
