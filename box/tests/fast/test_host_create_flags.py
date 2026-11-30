@@ -144,8 +144,8 @@ class KeyTest(Base):
         self.assertEqual(self.agent_of(out), ["SWARMBOX_AGENT=gemini"])
 
     def test_without_an_agent_setting_no_agent_is_recorded_and_with_goes_as_it_is(self):
-        # the host cannot tell an agent from another addon (WITH=go,claude): the box picks the first agent of WITH from its registry
-        withs = ("claude", "go,claude")
+        # the host cannot tell an agent from another addon (WITH=clasp,claude): the box picks the first agent of WITH from its registry
+        withs = ("claude", "clasp,claude")
         outs = _par(lambda w: self.flags(env={"SWARMBOX_WITH": w}), withs)
         for with_, out in zip(withs, outs):
             with self.subTest(with_=with_):

@@ -50,6 +50,26 @@ swarmbox-stack trust               # allow it, and build it now
 swarmbox-stack untrust             # stop it from loading
 ```
 
+## Worktrees
+
+A worktree of a project you trust is ready at once: its projects are trusted when their environment files are the same as
+in the checkout it came from (a branch that changed them asks for `swarmbox-stack trust`). In the Web Studio, **New agent**
+lists the parts of a repository that have a stack (`swarmbox › mobile`): pick one, and a new worktree opens its agent there.
+
+## In the Web Studio
+
+**Settings › Stacks** shows whether stacks are set up (with a **Set up** button before the first use), the size of the store and
+the free disk (**Free space** runs `swarmbox-stack gc` after a second click), and every project with a stack: its recipe,
+whether it is trusted and built, with its actions: **Review & trust** shows the project's `.envrc` and `devenv.nix` whole before
+**Trust and build** (trusting lets them run), **Build**, **Upgrade .envrc** (an older template; the confirmation warns when an
+agent works in that worktree, since the change shows up in its git) and **Untrust**. A project nobody trusted yet (a clone, a
+worktree whose environment files changed) is listed too.
+
+## Updates
+
+A newer SwarmBox brings the box's own stack files up to date by itself. A project's `.envrc` is in git, so it is only reported
+(doctor, Settings › Stacks) when an older SwarmBox wrote it; `swarmbox-stack upgrade` in the project replaces it, then you commit it.
+
 ## When something is off
 
 ```bash

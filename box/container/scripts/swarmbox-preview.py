@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""swarmbox-preview: share a port of the box as a preview, reached through the web port by its own name (docs/previews.md).
+
+  swarmbox-preview 3030 [--name hello] [--open]   share port 3030 and print its addresses
+  swarmbox-preview url 3030                       print only the address to give the user (the public one when there is one)
+  swarmbox-preview ls                             the shared ports
+  swarmbox-preview rm 3030 | --all                stop sharing
+  swarmbox-preview domain [add NAME | rm NAME]    the public domains (`swarmbox remote setup --previews` on the host)
+
+The server listens on 127.0.0.1:<port> inside the box (0.0.0.0 works too); no --ports, no host port. The Web Studio answers
+port<port>.localhost:<web port> (at home) and port<port>.<domain> (through the tunnel) by proxying to it, for a registered port
+only. The registry is $XDG_STATE_HOME/swarmbox/previews.json.
+
+Test-only variables: SWARMBOX_TEST_WEB_PORT (the web port printed in the local address, else SWARMBOX_WEB_PORT, else 7681).
+"""
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+WEB_PORT_DEFAULT = 7681
+DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,40}$")
+
+
+def state_dir():
+    xdg = os.environ.get("XDG_STATE_HOME", "")
+    base = xdg.rstrip("/") if xdg.startswith("/") else os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "swarmbox")
+
+
+def registry_path():
+    return os.path.join(state_dir(), "previews.json")
+
+
+def web_port():
+    raw = os.environ.get("SWARMBOX_TEST_WEB_PORT") or os.environ.get("SWARMBOX_WEB_PORT") or str(WEB_PORT_DEFAULT)
+    try:
+        port = int(raw)
+        return port if 1 <= port <= 65535 else WEB_PORT_DEFAULT
+    except ValueError:
+        return WEB_PORT_DEFAULT
+
+
+def host_domains():
+    """The domains `swarmbox remote setup` told the box from the host (previews-host.json beside the registry)."""
+    try:
+        with open(os.path.join(state_dir(), "previews-host.json")) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [d for d in (data.get("domains") or []) if isinstance(d, str) and DOMAIN_RE.match(d)] if isinstance(data, dict) else []
+
+
+def all_domains(data):
+    out = []
+    for d in host_domains() + data["domains"]:
+        if d not in out:
+            out.append(d)
+    return out
+
+
+def empty():
+    return {"domains": [], "ports": {}}
+
+
+def read_registry():
+    try:
+        with open(registry_path()) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return empty()
+    if not isinstance(data, dict):
+        return empty()
+    domains = [d for d in data.get("domains") or [] if isinstance(d, str)]
+    ports = {k: v for k, v in (data.get("ports") or {}).items() if str(k).isdigit() and isinstance(v, dict)}
+    return {"domains": domains, "ports": ports}
+
+
+@contextlib.contextmanager
+def locked():
+    """Read, change and write the registry under a lock: two agents sharing ports at once keep both."""
+    os.makedirs(state_dir(), mode=0o700, exist_ok=True)
+    with open(registry_path() + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = read_registry()
+        yield data
+        fd, tmp = tempfile.mkstemp(prefix="previews.json.", dir=state_dir())
+        try:
+            with os.fdopen(fd, "w") as f:
+                json.dump(data, f, indent=2, sort_keys=True)
+                f.write("\n")
+            os.replace(tmp, registry_path())
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+
+
+def parse_port(raw):
+    try:
+        port = int(raw)
+    except (TypeError, ValueError):
+        port = 0
+    if not 1 <= port <= 65535 or str(port) != str(raw):
+        die("'%s' is not a port (1-65535)" % raw)
+    return port
+
+
+def die(msg, code=2):
+    print("swarmbox-preview: %s" % msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def listening(port):
+    for family, addr in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as s:
+                s.settimeout(0.5)
+                if s.connect_ex((addr, port)) == 0:
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def addresses(port, data):
+    """[(kind, url)]: the public ones first (they work everywhere), then the one at home."""
+    out = [("public", "https://port%d.%s/" % (port, d)) for d in all_domains(data)]
+    out.append(("local", "http://port%d.localhost:%d/" % (port, web_port())))
+    return out
+
+
+def open_url(url):
+    try:
+        subprocess.run(["swarmbox-open", url], check=False, timeout=10,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def cmd_add(args):
+    port = parse_port(args.port)
+    if port in (WEB_PORT_DEFAULT, web_port()):
+        die("port %d is the web port of the box itself: it is never shared as a preview" % port)
+    if args.name is not None and not NAME_RE.match(args.name):
+        die("--name: letters, digits, spaces and . _ - only, up to 40")
+    with locked() as data:
+        entry = data["ports"].get(str(port)) or {"added": int(time.time())}
+        if args.name is not None:
+            entry["name"] = args.name
+        data["ports"][str(port)] = entry
+        snapshot = json.loads(json.dumps(data))
+    label = " (%s)" % snapshot["ports"][str(port)]["name"] if snapshot["ports"][str(port)].get("name") else ""
+    print("Port %d shared%s:" % (port, label))
+    for kind, url in addresses(port, snapshot):
+        print("  %-7s %s" % (kind, url))
+    if not all_domains(snapshot):
+        print("  (no public domain yet: `swarmbox remote setup` on the host offers the previews and tells the box)")
+    if not listening(port):
+        print("warning: nothing listens on 127.0.0.1:%d yet; the address answers once the server is up" % port, file=sys.stderr)
+    if args.open:
+        open_url(addresses(port, snapshot)[0][1])
+    return 0
+
+
+def cmd_url(args):
+    port = parse_port(args.port)
+    data = read_registry()
+    if str(port) not in data["ports"]:
+        die("port %d is not shared: swarmbox-preview %d" % (port, port), 1)
+    print(addresses(port, data)[0][1])
+    return 0
+
+
+def cmd_ls(_args):
+    data = read_registry()
+    if not data["ports"]:
+        print("No shared ports. Share one: swarmbox-preview <port>")
+        return 0
+    for key in sorted(data["ports"], key=int):
+        port = int(key)
+        name = data["ports"][key].get("name") or ""
+        state = "up" if listening(port) else "down"
+        print("%-6d %-5s %-14s %s" % (port, state, name, "  ".join(u for _, u in addresses(port, data))))
+    return 0
+
+
+def cmd_rm(args):
+    if not args.all and not args.port:
+        die("rm needs a port or --all")
+    with locked() as data:
+        if args.all:
+            gone = sorted(data["ports"], key=int)
+            data["ports"] = {}
+        else:
+            port = parse_port(args.port)
+            gone = [str(port)] if data["ports"].pop(str(port), None) is not None else []
+    print("Stopped sharing: %s" % (", ".join(gone) if gone else "nothing"))
+    return 0
+
+
+def cmd_domain(args):
+    if args.action is None:
+        data = read_registry()
+        told = host_domains()
+        for d in all_domains(data):
+            print(d + ("   (from the host: swarmbox remote setup)" if d in told else ""))
+        if not all_domains(data):
+            print("No public domain (previews answer only at port<N>.localhost:%d)." % web_port())
+        return 0
+    if not args.name:
+        die("domain %s needs a name, e.g. example.com" % args.action)
+    name = args.name.strip().lower().rstrip(".")
+    if not DOMAIN_RE.match(name):
+        die("'%s' is not a domain name" % args.name)
+    with locked() as data:
+        if args.action == "add" and name not in data["domains"]:
+            data["domains"].append(name)
+        elif args.action == "rm":
+            data["domains"] = [d for d in data["domains"] if d != name]
+    print("Previews answer at https://port<N>.%s/" % name if args.action == "add" else "Removed %s" % name)
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="swarmbox-preview", description=__doc__.split("\n\n")[0],
+                                formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog="\n\n".join(__doc__.split("\n\n")[1:3]))
+    sub = p.add_subparsers(dest="cmd")
+    a = sub.add_parser("add", help="share a port (the default: swarmbox-preview 3030)")
+    a.add_argument("port")
+    a.add_argument("--name", help="a label for the list")
+    a.add_argument("--open", action="store_true", help="also open it in the browser of the user (swarmbox-open)")
+    u = sub.add_parser("url", help="print only the address to give the user")
+    u.add_argument("port")
+    sub.add_parser("ls", help="the shared ports")
+    r = sub.add_parser("rm", help="stop sharing a port")
+    r.add_argument("port", nargs="?")
+    r.add_argument("--all", action="store_true")
+    d = sub.add_parser("domain", help="the public domains")
+    d.add_argument("action", nargs="?", choices=["add", "rm"])
+    d.add_argument("name", nargs="?")
+    return p
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0].isdigit():
+        argv = ["add"] + argv
+    args = build_parser().parse_args(argv)
+    handlers = {"add": cmd_add, "url": cmd_url, "ls": cmd_ls, "rm": cmd_rm, "domain": cmd_domain}
+    if args.cmd is None:
+        return cmd_ls(args)
+    return handlers[args.cmd](args)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

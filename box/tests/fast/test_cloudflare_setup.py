@@ -100,7 +100,7 @@ class TestApply(T):
         with open(path) as f:
             saved = json.load(f)
         self.assertEqual(saved["session"], "168h")
-        self.assertEqual({"domain", "emails", "tunnel", "session", "hostname", "name"}, set(saved))
+        self.assertEqual({"domain", "emails", "tunnel", "session", "hostname", "name", "previews"}, set(saved))
         self.apply()
         with open(path) as f:
             self.assertEqual(json.load(f)["session"], "168h")
@@ -133,6 +133,60 @@ class TestSafetyAndErrors(T):
             self.assertNotIn(GOOD_TOKEN, f.read())
 
 
+class TestOneName(T):
+    """One name is enough: the zone of the address is found in the account."""
+    TAIL = ["--email", "me@example.com", "--no-connector", "--no-verify"]
+
+    def hosts(self):
+        return [r.get("hostname") for r in FAKE.configs[FAKE.tunnels[0]["id"]]["ingress"]]
+
+    def test_the_address_alone_finds_its_zone(self):
+        for argv in (["tty.talkr.run"], ["apply", "tty.talkr.run"], ["--domain", "tty.talkr.run"]):
+            with self.subTest(argv=argv):
+                FAKE.reset()
+                code, out, err = self.run_cli(*(argv + self.TAIL))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.hosts(), ["tty.talkr.run", None])
+                with open(os.path.join(self.tmp, "swarmbox", "cloudflare.json")) as f:
+                    self.assertEqual(json.load(f)["domain"], "talkr.run")
+
+    def test_an_address_outside_the_saved_domain_is_not_refused(self):
+        FAKE.zones.append({"id": "z2", "name": "other.app", "account": {"id": "acc1", "name": "acc"}})
+        self.run_cli("web.other.app", *self.TAIL)
+        code, _, err = self.run_cli("tty.talkr.run", *self.TAIL)
+        self.assertEqual(code, 0, err)
+        self.assertIn("tty.talkr.run", self.hosts())
+
+    def test_an_address_on_no_domain_of_the_account_says_so(self):
+        code, _, err = self.run_cli("web.nowhere.org", *self.TAIL)
+        self.assertNotEqual(code, 0)
+        self.assertIn("no domain of this Cloudflare account", err)
+        self.assertEqual(FAKE.mutations(), [])
+
+    def test_remove_takes_the_address_alone_too(self):
+        self.run_cli("tty.talkr.run", *self.TAIL)
+        code, _, err = self.run_cli("remove", "tty.talkr.run", "--yes")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.apps, [])
+
+
+class TestGuidance(T):
+    def test_the_token_link_ticks_the_five_permissions_of_the_table(self):
+        import urllib.parse
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(cs.TOKEN_URL).query)
+        keys = [k["key"] for k in json.loads(q["permissionGroupKeys"][0])]
+        self.assertEqual(keys, [g[0] for g in cs.PERMISSION_GROUPS])
+        self.assertIn(cs.TOKEN_URL, cs.TOKEN_HELP)
+
+    def test_a_zone_only_token_is_told_which_account_permission_it_lacks(self):
+        FAKE.zone_only = True
+        code, _, err = self.apply()
+        self.assertNotEqual(code, 0)
+        self.assertIn("Access: Organizations, Identity Providers, and Groups | Edit", err)
+        self.assertIn("ACCOUNT permission", err)
+        self.assertEqual(FAKE.mutations(), [])
+
+
 class TestTokenCommand(T):
     def test_prints_only_the_tunnel_token_on_stdout_and_never_writes(self):
         self.apply()
@@ -160,6 +214,73 @@ class TestRemove(T):
         self.assertEqual(hosts, [DEFAULT_NAME + ".talkr.run", None])
         self.assertEqual([a["domain"] for a in FAKE.apps], [DEFAULT_NAME + ".talkr.run"])
         self.assertEqual(len(FAKE.dns), 1)
+
+class TestPreviews(T):
+    def ingress(self):
+        return [r.get("hostname") for r in FAKE.configs[FAKE.tunnels[0]["id"]]["ingress"]]
+
+    def test_previews_add_the_wildcard_behind_its_own_login_and_rerun_keeps_them(self):
+        code, out, err = self.apply("--previews")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", "*.talkr.run", None])
+        wild = FAKE.configs[FAKE.tunnels[0]["id"]]["ingress"][1]
+        app = next(a for a in FAKE.apps if a["domain"] == "*.talkr.run")
+        self.assertEqual(wild["service"], "http://localhost:7681")
+        self.assertEqual(wild["originRequest"]["access"]["audTag"], [app["aud"]])
+        self.assertIn("*.talkr.run", [r["name"] for r in FAKE.dns])
+        FAKE.log.clear()
+        code, _, err = self.apply()           # no flag: remembered
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.mutations(), [])
+
+    def test_previews_are_off_without_a_terminal_and_the_answer_is_kept(self):
+        self.apply()
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", None])
+        self.apply("--previews")
+        self.apply()
+        self.assertIn("*.talkr.run", self.ingress(), "the saved answer is reused")
+        self.apply("--no-previews")       # declines without removing: `remove --previews` does that
+        with open(os.path.join(self.tmp, "swarmbox", "cloudflare.json")) as f:
+            self.assertFalse(json.load(f)["previews"])
+
+    def test_the_box_is_told_the_preview_domain_and_forgets_it_on_remove(self):
+        box = os.path.join(self.tmp, "ws", ".local", "state", "swarmbox")
+        told = os.path.join(box, "previews-host.json")
+        os.makedirs(box)
+        with open(told, "w") as f:
+            json.dump({"domains": ["other.app"]}, f)     # a domain of another setup of this box is kept
+        self.apply("--previews", "--box-state", box)
+        with open(told) as f:
+            self.assertEqual(json.load(f), {"domains": ["other.app", "talkr.run"]})
+        code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--previews", "--yes", "--box-state", box)
+        self.assertEqual(code, 0, err)
+        with open(told) as f:
+            self.assertEqual(json.load(f), {"domains": ["other.app"]})
+
+    def test_a_name_added_after_the_wildcard_is_routed_before_it(self):
+        self.apply("--previews")
+        self.apply("--name", "second", "--port", "7682")
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", "second.talkr.run", "*.talkr.run", None])
+
+    def test_the_wildcard_of_another_box_is_refused(self):
+        self.apply("--previews")
+        FAKE.log.clear()
+        code, _, err = self.apply("--name", "second", "--port", "7682", "--previews")
+        self.assertNotEqual(code, 0)
+        self.assertIn("another box", err)
+
+    def test_remove_previews_keeps_the_studio_and_plain_remove_takes_both(self):
+        self.apply("--previews")
+        code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--previews", "--yes")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.ingress(), [DEFAULT_NAME + ".talkr.run", None])
+        self.assertEqual([a["domain"] for a in FAKE.apps], [DEFAULT_NAME + ".talkr.run"])
+        self.apply("--previews")
+        code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--yes")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.apps, [])
+        self.assertEqual(FAKE.dns, [])
+
 
 class TestConnector(T):
     def setUp(self):

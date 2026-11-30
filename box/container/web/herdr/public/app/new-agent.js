@@ -1,620 +1,696 @@
-// New-agent picker, project/folder browser popover, and workspace isolation selector.
+// The New agent box: one question at a time. A, "Where": a palette of recent folders and repositories (a repository's parts
+// as tags, its › to go inside, any other folder by browsing or typing ~/path). B, "Launch": the place as a summary, the agents
+// (the default one selected), the workspace and context options, and one button that says what happens.
+// The + of a repository group opens B at once; the top button (and Alt+A) opens A.
 
 import { state, dom, actions, isAgentId, agentLabel } from './state.js';
 import {
   ICO_BRANCH_SVG,
   ICO_FOLDER_SVG,
-  ICO_CHECK_SVG,
   ICO_SEARCH_SVG,
   shortDisplayPath,
   pixelIconHtml,
 } from './icons.js';
 import { openPopover, closePopover } from './ui-chrome.js';
 
+const MAX_TAGS = 3;
+const MAX_RECENT = 5;
+
+const getJson = (url) => fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const checkCwd = (cwd) => getJson(cwd ? `/api/worktrees/check?cwd=${encodeURIComponent(cwd)}` : '/api/worktrees/check');
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const button = (cls, text) => {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  return b;
+};
+const baseName = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || '/';
+const parentOf = (p) => {
+  const s = String(p || '').replace(/\/+$/, '');
+  const i = s.lastIndexOf('/');
+  return i <= 0 ? '/' : s.slice(0, i);
+};
+
 export async function openNewAgentPopover(includeShell = false, targetCwd = '', opts = {}) {
-  const showProjectPicker = Boolean(opts && opts.showProjectPicker);
+  const startWhere = Boolean(opts && opts.showProjectPicker);
   const cur = state.terminals.find((t) => t.address === state.activeId);
   let selectedCwd = (typeof targetCwd === 'string' && targetCwd.startsWith('/'))
     ? targetCwd
     : ((cur && cur.foreground && cur.foreground.cwd) || (cur && cur.cwd) || '');
 
-  let list = Array.isArray(state.installedAgents) ? state.installedAgents : [];
-  const checkUrl = selectedCwd && selectedCwd.startsWith('/')
-    ? `/api/worktrees/check?cwd=${encodeURIComponent(selectedCwd)}`
-    : '/api/worktrees/check';
-
-  const [cfgData, initialWtInfo, projData] = await Promise.all([
-    list.length === 0
-      ? fetch('/api/config', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      : Promise.resolve(null),
-    fetch(checkUrl, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    showProjectPicker
-      ? fetch('/api/projects', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      : Promise.resolve(null),
+  let agents = Array.isArray(state.installedAgents) ? state.installedAgents : [];
+  const [cfgData, firstInfo, projData] = await Promise.all([
+    agents.length === 0 ? getJson('/api/config') : Promise.resolve(null),
+    checkCwd(selectedCwd),
+    startWhere ? getJson('/api/projects') : Promise.resolve(null),
   ]);
-
   if (cfgData && Array.isArray(cfgData.installed_agents)) {
     state.installedAgents = cfgData.installed_agents;
-    list = state.installedAgents;
+    agents = state.installedAgents;
   }
-  if (initialWtInfo && initialWtInfo.prefs) {
-    state.worktreePrefs = initialWtInfo.prefs;
-  }
+  if (firstInfo && firstInfo.prefs) state.worktreePrefs = firstInfo.prefs;
 
-  const projects = (projData && Array.isArray(projData.projects)) ? projData.projects : [];
-  const recent = (projData && Array.isArray(projData.recent)) ? projData.recent : [];
-  const homeDir = ((projData && projData.home) || '/home/agent').replace(/\/+$/, '') || '/';
+  let wtInfo = firstInfo;
+  const prefsOf = (info) => (info && info.prefs) || state.worktreePrefs || { mode: 'ask', copy_env: true };
 
-  if (showProjectPicker && !selectedCwd) {
-    if (recent.length > 0) selectedCwd = recent[0].path;
-    else if (projects.length > 0) selectedCwd = projects[0].path;
-  }
-
-  let wtInfo = initialWtInfo;
-  if (showProjectPicker && selectedCwd && (!initialWtInfo || initialWtInfo.cwd !== selectedCwd)) {
-    wtInfo = await fetch(`/api/worktrees/check?cwd=${encodeURIComponent(selectedCwd)}`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => initialWtInfo);
-  }
-
-  let isGit = Boolean(wtInfo && wtInfo.is_git);
-  let col = (wtInfo && wtInfo.collision) || null;
-  let hasCollision = Boolean(col);
-  let prefs = (wtInfo && wtInfo.prefs) || state.worktreePrefs || { mode: 'ask', copy_env: true };
-  let branch = (wtInfo && wtInfo.branch) || (col && col.branch) || 'HEAD';
-
-  if (!includeShell && !showProjectPicker && list.length === 0) {
-    if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { cwd: selectedCwd || undefined });
-    return;
-  }
-  if (!includeShell && !showProjectPicker && list.length === 1 && (!hasCollision || prefs.mode !== 'ask')) {
-    if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { agent: list[0].id, cwd: selectedCwd || undefined });
-    return;
-  }
-
-  let wtChoice = hasCollision ? (prefs.mode === 'off' ? 'same' : 'new') : 'same';
-  let wtCheckGen = 0;
-  // "Repository context": ticked for every new agent (the choice is not remembered); unticked, the session starts without it
-  let ctxChoice = true;
-  let updateCtxUi = null;
-
-  const frag = document.createDocumentFragment();
-  const head = document.createElement('div');
-  head.className = 'spop-head';
-  const titleSpan = document.createElement('span');
-  titleSpan.textContent = 'New agent';
-  const headRight = document.createElement('span');
-  headRight.className = 'spop-head-right';
-  const escBadge = document.createElement('span');
-  escBadge.className = 'wt-kbd desktop-only';
-  escBadge.textContent = 'Esc';
-  headRight.appendChild(escBadge);
-  head.append(titleSpan, headRight);
-  frag.appendChild(head);
-
-  if (!showProjectPicker) {
-    const targetBar = document.createElement('div');
-    targetBar.className = 'spop-target-bar';
-    const cwdBtn = document.createElement('button');
-    cwdBtn.type = 'button';
-    cwdBtn.className = 'spop-badge spop-badge-btn';
-    cwdBtn.textContent = `${shortDisplayPath(selectedCwd) || '~'} ▾`;
-    cwdBtn.title = 'Switch project or folder';
-    cwdBtn.addEventListener('click', () => {
-      openNewAgentPopover(includeShell, selectedCwd, { showProjectPicker: true });
-    });
-    targetBar.appendChild(cwdBtn);
-    if (isGit && branch) {
-      const brBadge = document.createElement('span');
-      brBadge.className = 'spop-badge branch';
-      brBadge.innerHTML = `${ICO_BRANCH_SVG}<span></span>`;
-      brBadge.querySelector('span').textContent = branch;
-      targetBar.appendChild(brBadge);
-    }
-    frag.appendChild(targetBar);
-  }
-
-  // Dynamic Workspace container (re-rendered whenever the selected project changes)
-  const wtContainer = document.createElement('div');
-  let updateWtUi = null;
-
-  function renderWorkspaceBox() {
-    wtContainer.innerHTML = '';
-    updateWtUi = null;
-    if (!isGit) {
-      if (!showProjectPicker) {
-        const sub = document.createElement('div');
-        sub.className = 'spop-sub';
-        sub.textContent = includeShell
-          ? 'Launch an installed coding agent or a fresh shell.'
-          : 'Pick an installed coding agent to launch in this folder.';
-        wtContainer.appendChild(sub);
-      }
+  // The + of a repository group with one agent, nothing to choose and nothing to warn about starts it at once.
+  if (!startWhere) {
+    const hasParts = Boolean(wtInfo && Array.isArray(wtInfo.parts) && wtInfo.parts.length);
+    const collision = Boolean(wtInfo && wtInfo.collision);
+    if (agents.length === 0 && !includeShell) {
+      if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { cwd: selectedCwd || undefined });
       return;
     }
-    const folderLabel = shortDisplayPath(selectedCwd) || '~';
-    const nActive = (col && col.active_tabs && col.active_tabs.length) || 0;
-    const wtBox = document.createElement('div');
-    wtBox.className = `wt-box${hasCollision ? ' is-collision' : ''}`;
-
-    const wtHead = document.createElement('div');
-    wtHead.className = 'wt-box-head';
-    if (hasCollision) {
-      const note = document.createElement('span');
-      note.className = 'wt-collision-note';
-      const dot = document.createElement('span');
-      dot.className = 'wt-collision-dot';
-      const txt = document.createElement('span');
-      txt.textContent = `${nActive} active agent${nActive === 1 ? '' : 's'} already on ${branch}`;
-      note.append(dot, txt);
-      wtHead.appendChild(note);
-    } else {
-      const note = document.createElement('span');
-      note.className = 'wt-clean-note';
-      note.textContent = 'Workspace';
-      wtHead.appendChild(note);
+    if (agents.length === 1 && !includeShell && !hasParts && (!collision || prefsOf(wtInfo).mode !== 'ask')) {
+      if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { agent: agents[0].id, cwd: selectedCwd || undefined });
+      return;
     }
-    const kbd = document.createElement('span');
-    kbd.className = 'wt-kbd desktop-only';
-    kbd.title = 'Press W to toggle workspace';
-    kbd.textContent = 'W';
-    wtHead.appendChild(kbd);
-
-    const seg = document.createElement('div');
-    seg.className = 'wt-seg';
-    seg.setAttribute('role', 'radiogroup');
-    seg.setAttribute('aria-label', 'Workspace isolation');
-
-    const btnNew = document.createElement('button');
-    btnNew.type = 'button';
-    btnNew.setAttribute('role', 'radio');
-    btnNew.className = 'wt-seg-btn';
-    btnNew.dataset.choice = 'new';
-    btnNew.innerHTML = `${ICO_BRANCH_SVG}<span>New worktree</span>`;
-
-    const btnSame = document.createElement('button');
-    btnSame.type = 'button';
-    btnSame.setAttribute('role', 'radio');
-    btnSame.className = 'wt-seg-btn';
-    btnSame.dataset.choice = 'same';
-    btnSame.textContent = 'Same folder';
-
-    seg.append(btnNew, btnSame);
-
-    const meta = document.createElement('div');
-    meta.className = 'wt-meta';
-
-    updateWtUi = () => {
-      const isNew = wtChoice === 'new';
-      btnNew.classList.toggle('active-wt', isNew);
-      btnNew.setAttribute('aria-checked', isNew ? 'true' : 'false');
-      btnSame.classList.toggle('active-same', !isNew);
-      btnSame.setAttribute('aria-checked', !isNew ? 'true' : 'false');
-      if (isNew) {
-        meta.innerHTML = '';
-        const sp = document.createElement('span');
-        sp.append('isolated branch from ');
-        const st = document.createElement('strong');
-        st.textContent = branch;
-        sp.append(st);
-        if (prefs.copy_env) sp.append(' · copies .env');
-        meta.appendChild(sp);
-      } else if (hasCollision) {
-        meta.textContent = `shares working tree with ${nActive} active agent${nActive === 1 ? '' : 's'}`;
-      } else {
-        meta.textContent = `opens directly in ${folderLabel} · no active collision`;
-      }
-    };
-
-    btnNew.addEventListener('click', () => {
-      wtChoice = 'new';
-      updateWtUi();
-    });
-    btnSame.addEventListener('click', () => {
-      wtChoice = 'same';
-      updateWtUi();
-    });
-
-    updateWtUi();
-    wtBox.append(wtHead, seg, meta);
-    const ctxRow = typeof actions.makeNewAgentCtxRow === 'function'
-      ? actions.makeNewAgentCtxRow(selectedCwd, () => ctxChoice, (v) => { ctxChoice = v; })
-      : null;
-    if (ctxRow) {
-      updateCtxUi = ctxRow.update;
-      wtBox.appendChild(ctxRow.el);
-    } else {
-      updateCtxUi = null;
-    }
-    wtContainer.appendChild(wtBox);
   }
 
-  async function selectProjectPath(nextPath) {
-    if (!nextPath || nextPath === selectedCwd) return;
-    selectedCwd = nextPath;
-    const myGen = ++wtCheckGen;
-    const nextInfo = await fetch(`/api/worktrees/check?cwd=${encodeURIComponent(nextPath)}`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    if (myGen !== wtCheckGen || !state.popoverOpen) return;
-    wtInfo = nextInfo;
-    isGit = Boolean(wtInfo && wtInfo.is_git);
-    col = (wtInfo && wtInfo.collision) || null;
-    hasCollision = Boolean(col);
-    prefs = (wtInfo && wtInfo.prefs) || state.worktreePrefs || { mode: 'ask', copy_env: true };
-    branch = (wtInfo && wtInfo.branch) || (col && col.branch) || 'HEAD';
-    wtChoice = hasCollision ? (prefs.mode === 'off' ? 'same' : 'new') : 'same';
-    renderWorkspaceBox();
+  // ---- shared state ----------------------------------------------------------------------------------------------
+  let projects = (projData && Array.isArray(projData.projects)) ? projData.projects : [];
+  let recent = (projData && Array.isArray(projData.recent)) ? projData.recent : [];
+  let homeDir = ((projData && projData.home) || state.serverHomeDir || '/home/agent').replace(/\/+$/, '') || '/';
+  let projectsLoaded = Boolean(projData);
+
+  let agentIdx = Math.max(0, agents.findIndex((a) => a.default));
+  let wtChoice = 'same';
+  let ctxChoice = true;
+  let stage = startWhere ? 'where' : 'launch';
+  let checkGen = 0;
+
+  const resetChoicesFor = (info) => {
+    const col = info && info.collision;
+    wtChoice = col ? (prefsOf(info).mode === 'off' ? 'same' : 'new') : 'same';
+    ctxChoice = true;
+  };
+  resetChoicesFor(wtInfo);
+
+  // Where state: the palette, or browsing a folder (browseDir), with the filter text and the selected row.
+  let browseDir = '';
+  let browseData = null;
+  let browseGen = 0;
+  let query = '';
+  let selRow = 0;
+  let rowsNow = [];
+  let inputEl = null;
+  let listEl = null;
+
+  if (opts && typeof opts.browseFrom === 'string' && opts.browseFrom.startsWith('/')) browseDir = opts.browseFrom;
+
+  const partPaths = () => {
+    const s = new Set();
+    for (const d of [...projects, ...recent]) for (const p of (d.parts || [])) s.add(p.path);
+    if (wtInfo && Array.isArray(wtInfo.parts)) for (const p of wtInfo.parts) s.add(p.path);
+    if (browseData && browseData.self && Array.isArray(browseData.self.parts)) for (const p of browseData.self.parts) s.add(p.path);
+    return s;
+  };
+
+  async function ensureProjects() {
+    if (projectsLoaded) return;
+    const d = await getJson('/api/projects');
+    projectsLoaded = true;
+    if (!d) return;
+    projects = Array.isArray(d.projects) ? d.projects : [];
+    recent = Array.isArray(d.recent) ? d.recent : [];
+    if (d.home) homeDir = String(d.home).replace(/\/+$/, '') || '/';
   }
 
-  let projInputEl = null;
-  if (showProjectPicker) {
-    const projSec = document.createElement('div');
-    projSec.className = 'proj-section';
+  // ---- the frame: the head (title, step) and a body each stage fills ----------------------------------------------
+  const root = el('div', 'nag');
+  const head = el('div', 'spop-head nag-head');
+  const title = el('span', 'nag-title', 'New agent');
+  const step = el('span', 'nag-step');
+  const headRight = el('span', 'spop-head-right');
+  head.append(title, step, headRight);
+  const body = el('div', 'nag-body');
+  root.append(head, body);
 
-    const pHead = document.createElement('div');
-    pHead.className = 'proj-head';
-    const pLbl = document.createElement('span');
-    pLbl.textContent = 'Folder';
-    const pCnt = document.createElement('span');
-    pCnt.textContent = `${projects.length} repo${projects.length === 1 ? '' : 's'}`;
-    pHead.append(pLbl, pCnt);
-
-    const pWrap = document.createElement('div');
-    pWrap.className = 'proj-input-wrap';
-    const pIco = document.createElement('span');
-    pIco.className = 'proj-input-ico';
-    pIco.innerHTML = ICO_SEARCH_SVG;
-    projInputEl = document.createElement('input');
-    projInputEl.type = 'text';
-    projInputEl.className = 'proj-input';
-    projInputEl.placeholder = 'Filter repos and folders…';
-    projInputEl.setAttribute('aria-label', 'Filter repos and folders, or enter a folder path');
-    pWrap.append(pIco, projInputEl);
-
-    const pList = document.createElement('div');
-    pList.className = 'proj-list proj-list-browse';
-
-    const expandUserPath = (raw) => {
-      const s = String(raw || '').trim();
-      if (!s) return '';
-      if (s === '~') return homeDir;
-      if (s.startsWith('~/')) return `${homeDir}/${s.slice(2)}`.replace(/\/+/g, '/').replace(/\/+$/, '');
-      if (s.startsWith('/')) return s.replace(/\/+$/, '') || '/';
-      return '';
-    };
-    const underHome = (p) => p === homeDir || String(p || '').startsWith(homeDir + '/');
-    const parentOf = (p) => {
-      const s = String(p || '').replace(/\/+$/, '');
-      const i = s.lastIndexOf('/');
-      return i <= 0 ? '/' : s.slice(0, i);
-    };
-
-    // Folder browser state: start beside the selected folder so its siblings are one click away.
-    let browseDir = (selectedCwd && underHome(selectedCwd) && selectedCwd !== homeDir) ? parentOf(selectedCwd) : homeDir;
-    let browseEntries = [];
-    let browseGen = 0;
-
-    const makeRow = ({ kind, name, sub, branch, active, enter, onClick }) => {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `proj-row${active ? ' active' : ''}${kind === 'use' ? ' is-use' : ''}`;
-      const left = document.createElement('span');
-      left.className = 'proj-row-left';
-      const icon = kind === 'repo' ? ICO_BRANCH_SVG : (kind === 'use' ? ICO_CHECK_SVG : ICO_FOLDER_SVG);
-      left.innerHTML = `${icon}<span class="proj-row-name"></span><span class="proj-row-path"></span>`;
-      left.querySelector('.proj-row-name').textContent = name;
-      left.querySelector('.proj-row-path').textContent = sub || '';
-      const right = document.createElement('span');
-      right.className = 'proj-row-right';
-      if (branch) {
-        const br = document.createElement('span');
-        br.className = 'proj-branch-pill';
-        br.textContent = branch;
-        right.appendChild(br);
+  function show() {
+    root.dataset.stage = stage;
+    step.textContent = stage === 'where' ? 'Where should it work?' : '';
+    body.innerHTML = '';
+    if (stage === 'where') renderWhere(); else renderLaunch();
+    if (!state.popoverOpen || !dom.popoverEl || !dom.popoverEl.contains(root)) openPopover(root, onKey);
+    requestAnimationFrame(() => {
+      if (stage === 'where' && inputEl) inputEl.focus();
+      else {
+        const cta = root.querySelector('.nag-cta');
+        if (cta) cta.focus();
       }
-      if (enter) {
-        const go = document.createElement('span');
-        go.className = 'proj-row-go';
-        go.setAttribute('aria-hidden', 'true');
-        go.textContent = '›';
-        right.appendChild(go);
-      }
-      row.append(left, right);
-      row.addEventListener('click', onClick);
-      return row;
-    };
+    });
+  }
 
-    const groupLabel = (text) => {
-      const el = document.createElement('div');
-      el.className = 'proj-group-label';
-      el.textContent = text;
-      return el;
-    };
+  // ---- A: Where ---------------------------------------------------------------------------------------------------
+  function renderWhere() {
+    const search = el('label', 'nag-search');
+    const ico = el('span', 'nag-search-ico');
+    ico.innerHTML = ICO_SEARCH_SVG;
+    inputEl = document.createElement('input');
+    inputEl.type = 'text';
+    inputEl.className = 'nag-input';
+    inputEl.value = query;
+    inputEl.autocomplete = 'off';
+    inputEl.spellcheck = false;
+    inputEl.placeholder = browseDir ? `Filter ${shortDisplayPath(browseDir) || '/'}` : 'Search a repository, or type ~/path';
+    inputEl.setAttribute('aria-label', 'Search repositories and folders, or type a folder path');
+    inputEl.addEventListener('input', () => { query = inputEl.value; selRow = 0; renderRows(); });
+    search.append(ico, inputEl);
 
-    const pick = (p) => {
-      selectProjectPath(p);
-      renderProjectRows();
-    };
-    // Entering a folder also selects it: the agent opens where you are browsing.
-    const enterDir = (p) => {
-      selectProjectPath(p);
-      loadBrowse(p);
-    };
+    listEl = el('div', 'nag-list');
+    listEl.setAttribute('role', 'listbox');
+    const foot = el('div', 'nag-keys desktop-only');
+    foot.innerHTML = browseDir
+      ? '<span><kbd>↑↓</kbd>move</span><span><kbd>↵</kbd>start here</span><span><kbd>→</kbd>go inside</span><span><kbd>←</kbd>back</span>'
+      : '<span><kbd>↑↓</kbd>move</span><span><kbd>↵</kbd>choose</span><span><kbd>→</kbd>its folders</span><span><kbd>Ctrl ↵</kbd>start at once</span>';
+    body.append(search, listEl, foot);
+    renderRows();
+    if (browseDir && (!browseData || browseData.path !== browseDir)) loadBrowse(browseDir);
+  }
 
-    const renderCrumbs = () => {
-      const bar = document.createElement('div');
-      bar.className = 'proj-crumbs';
-      const parts = [];
-      if (underHome(browseDir)) {
-        parts.push({ label: '~', path: homeDir });
-        const rest = browseDir.slice(homeDir.length).split('/').filter(Boolean);
-        let acc = homeDir;
-        for (const seg of rest) { acc = `${acc}/${seg}`; parts.push({ label: seg, path: acc }); }
-      } else {
-        parts.push({ label: '/', path: '/' });
-        let acc = '';
-        for (const seg of browseDir.split('/').filter(Boolean)) { acc = `${acc}/${seg}`; parts.push({ label: seg, path: acc }); }
-      }
-      parts.forEach((pt, i) => {
-        if (i > 0) {
-          const sep = document.createElement('span');
-          sep.className = 'proj-crumb-sep';
-          sep.textContent = '/';
-          bar.appendChild(sep);
-        }
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `proj-crumb${i === parts.length - 1 ? ' current' : ''}`;
-        b.textContent = pt.label;
-        b.addEventListener('click', () => enterDir(pt.path));
-        bar.appendChild(b);
+  const expandUserPath = (raw) => {
+    const s = String(raw || '').trim();
+    if (s === '~') return homeDir;
+    if (s.startsWith('~/')) return `${homeDir}/${s.slice(2)}`.replace(/\/+/g, '/').replace(/\/+$/, '');
+    if (s.startsWith('/')) return s.replace(/\/+$/, '') || '/';
+    return '';
+  };
+
+  // One row of the list: { kind: repo|folder|here|path|other, name, nameDim, sub, stack, tags, path, choose(), enter() }
+  function rowEl(r, idx) {
+    const row = button(`nag-row${idx === selRow ? ' is-sel' : ''}${r.kind === 'here' ? ' is-here' : ''}`);
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', idx === selRow ? 'true' : 'false');
+    const ico = el('span', `nag-row-ico${r.kind === 'repo' ? ' is-repo' : ''}${r.stack ? ' is-stack' : ''}`);
+    ico.innerHTML = r.kind === 'repo' ? ICO_BRANCH_SVG : ICO_FOLDER_SVG;
+    const nm = el('span', 'nag-row-name');
+    nm.textContent = r.name;
+    if (r.nameDim) nm.appendChild(el('i', '', r.nameDim));
+    row.append(ico, nm);
+    if (r.sub) row.appendChild(el('span', 'nag-row-sub', r.sub));
+    row.appendChild(el('span', 'nag-row-gap'));
+    if (r.stack) row.appendChild(el('span', 'nag-tag is-stack', 'stack'));
+    const tags = r.tags || [];
+    for (const t of tags.slice(0, MAX_TAGS)) {
+      const tag = el('span', 'nag-tag is-part', t.name);
+      tag.title = `Start in ${t.name}${t.summary ? ` · ${t.summary}` : ''}`;
+      tag.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); choose(t.path); });
+      row.appendChild(tag);
+    }
+    if (tags.length > MAX_TAGS) row.appendChild(el('span', 'nag-tag is-more', `+${tags.length - MAX_TAGS}`));
+    if (r.enter) {
+      const go = el('span', 'nag-go', '›');
+      go.title = 'Its folders (→)';
+      go.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); r.enter(); });
+      row.appendChild(go);
+    }
+    row.addEventListener('click', () => r.choose());
+    row.addEventListener('mousemove', () => {
+      if (selRow === idx) return;
+      selRow = idx;
+      Array.from(listEl.querySelectorAll('.nag-row')).forEach((c, i) => {
+        c.classList.toggle('is-sel', i === idx);
+        c.setAttribute('aria-selected', i === idx ? 'true' : 'false');
       });
-      return bar;
-    };
-
-    const rowFor = (d, sub) => (d.is_git
-      ? makeRow({ kind: 'repo', name: d.name, sub, branch: d.branch, active: selectedCwd === d.path, onClick: () => pick(d.path) })
-      : makeRow({ kind: 'folder', name: d.name, sub, active: selectedCwd === d.path, enter: true, onClick: () => enterDir(d.path) }));
-
-    const renderProjectRows = () => {
-      pList.innerHTML = '';
-      const q = projInputEl.value.trim();
-      if (q) {
-        // Filtering searches everything the picker knows: recent folders, every discovered repo, this folder.
-        const qLow = q.toLowerCase();
-        const pool = new Map();
-        for (const d of recent) pool.set(d.path, d);
-        for (const p of projects) if (!pool.has(p.path)) pool.set(p.path, { path: p.path, name: p.name, is_git: true, branch: p.branch });
-        for (const d of browseEntries) if (!pool.has(d.path)) pool.set(d.path, d);
-        const customPath = expandUserPath(q);
-        for (const d of pool.values()) {
-          if (!d.name.toLowerCase().includes(qLow) && !shortDisplayPath(d.path).toLowerCase().includes(qLow)) continue;
-          pList.appendChild(rowFor(d, shortDisplayPath(d.path)));
-        }
-        if (customPath && !pool.has(customPath)) {
-          pList.appendChild(makeRow({
-            kind: 'folder', name: 'Open folder', sub: shortDisplayPath(customPath), enter: true,
-            active: selectedCwd === customPath, onClick: () => { projInputEl.value = ''; enterDir(customPath); },
-          }));
-        }
-        if (pList.children.length === 0) {
-          const empty = document.createElement('div');
-          empty.className = 'spop-sub';
-          empty.textContent = 'No match — type a path like ~/my-folder';
-          pList.appendChild(empty);
-        }
-        return;
-      }
-
-      if (recent.length > 0) {
-        pList.appendChild(groupLabel('Recent'));
-        for (const d of recent) pList.appendChild(rowFor(d, shortDisplayPath(parentOf(d.path))));
-      }
-      pList.appendChild(renderCrumbs());
-      pList.appendChild(makeRow({
-        kind: 'use', name: 'Use this folder', sub: shortDisplayPath(browseDir) || '/',
-        active: selectedCwd === browseDir, onClick: () => pick(browseDir),
-      }));
-      for (const d of browseEntries) pList.appendChild(rowFor(d, ''));
-      if (browseEntries.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'proj-empty';
-        empty.textContent = 'No subfolders';
-        pList.appendChild(empty);
-      }
-    };
-
-    async function loadBrowse(dir) {
-      const myGen = ++browseGen;
-      const data = await fetch(`/api/dirs?path=${encodeURIComponent(dir)}`, { cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null);
-      if (myGen !== browseGen || !state.popoverOpen) return;
-      if (data && Array.isArray(data.entries)) {
-        browseDir = data.path;
-        browseEntries = data.entries;
-      }
-      renderProjectRows();
-      const crumbs = pList.querySelector('.proj-crumbs');
-      if (crumbs && dir !== homeDir) crumbs.scrollIntoView({ block: 'nearest' });
-    }
-
-    projInputEl.addEventListener('input', () => renderProjectRows());
-    projInputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const firstRow = pList.querySelector('.proj-row:not(.is-use)') || pList.querySelector('.proj-row');
-        if (firstRow) firstRow.click();
-        const primary = dom.popoverEl && dom.popoverEl.querySelector('.agent-pick-btn.is-default, .agent-pick-btn');
-        if (primary) primary.focus();
-      } else if (e.key === 'Backspace' && projInputEl.value === '' && browseDir !== '/') {
-        // Backspace on an empty filter walks up one folder, like a path bar.
-        e.preventDefault();
-        enterDir(parentOf(browseDir));
-      }
     });
-
-    renderProjectRows();
-    loadBrowse(browseDir);
-    projSec.append(pHead, pWrap, pList);
-    frag.appendChild(projSec);
+    return row;
   }
 
-  renderWorkspaceBox();
-  frag.appendChild(wtContainer);
+  const repoRow = (d, sub) => ({
+    kind: d.is_git === false ? 'folder' : 'repo',
+    name: d.name || baseName(d.path),
+    sub,
+    path: d.path,
+    tags: (d.parts || []).map((p) => ({ name: p.name, path: p.path, summary: p.summary })),
+    choose: () => choose(d.path),
+    enter: () => enterDir(d.path),
+  });
 
-  const secHead = document.createElement('div');
-  secHead.className = 'pick-section-head';
-  const secLeft = document.createElement('span');
-  secLeft.textContent = 'Launch agent';
-  const secRight = document.createElement('span');
-  secRight.className = 'desktop-only';
-  secRight.textContent = '1 click · Enter ↵';
-  secHead.append(secLeft, secRight);
-  frag.appendChild(secHead);
-
-  const pickList = document.createElement('div');
-  pickList.className = 'agent-pick-list';
-  const hasDefault = list.some((a) => a.default);
-  for (let i = 0; i < list.length; i += 1) {
-    const ag = list[i];
-    const isPrimary = ag.default || (!hasDefault && i === 0);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `agent-pick-btn${isPrimary ? ' is-default' : ''}`;
-    btn.dataset.agent = ag.id;
-    const ico = document.createElement('span');
-    ico.className = 'agent-pick-ico';
-    ico.innerHTML = pixelIconHtml(isAgentId(ag.id) ? ag.id : 'agent');
-    const info = document.createElement('span');
-    info.className = 'agent-pick-info';
-    const nm = document.createElement('span');
-    nm.className = 'agent-pick-name';
-    nm.textContent = ag.name || agentLabel(ag.id);
-    const cmd = document.createElement('span');
-    cmd.className = 'agent-pick-cmd';
-    cmd.textContent = ag.id;
-    info.append(nm, cmd);
-    btn.append(ico, info);
-    if (ag.default || isPrimary) {
-      const right = document.createElement('span');
-      right.className = 'agent-pick-right';
-      if (ag.default) {
-        const def = document.createElement('span');
-        def.className = 'agent-pick-def';
-        def.textContent = 'default';
-        right.appendChild(def);
+  function paletteRows() {
+    const groups = [];
+    const q = query.trim();
+    if (q) {
+      const qLow = q.toLowerCase();
+      const rows = [];
+      const seen = new Set();
+      const typed = expandUserPath(q);
+      for (const d of [...recent, ...projects]) {
+        if (seen.has(d.path)) continue;
+        seen.add(d.path);
+        const nm = d.name || baseName(d.path);
+        const hit = nm.toLowerCase().includes(qLow) || shortDisplayPath(d.path).toLowerCase().includes(qLow);
+        if (hit) rows.push(repoRow(d, shortDisplayPath(parentOf(d.path))));
+        // a part is found by its own name too: "mobile" finds swarmbox › mobile
+        for (const p of (d.parts || [])) {
+          if (seen.has(p.path) || !(hit || p.name.toLowerCase().includes(qLow))) continue;
+          seen.add(p.path);
+          rows.push({ kind: 'folder', stack: true, name: nm, nameDim: ` › ${p.name}`, sub: p.summary, path: p.path, choose: () => choose(p.path), enter: () => enterDir(p.path) });
+        }
       }
-      if (isPrimary) {
-        const ent = document.createElement('span');
-        ent.className = 'agent-pick-enter desktop-only';
-        ent.textContent = '↵';
-        right.appendChild(ent);
+      if (typed && !seen.has(typed)) {
+        rows.push({ kind: 'path', name: 'Open', nameDim: ` ${shortDisplayPath(typed) || typed}`, path: typed, choose: () => choose(typed), enter: () => enterDir(typed) });
       }
-      btn.appendChild(right);
+      groups.push({ rows });
+      return groups;
     }
-    btn.addEventListener('click', () => {
-      const chosenWt = isGit ? wtChoice : '';
-      const noCtx = Boolean(updateCtxUi) && !ctxChoice;
-      closePopover();
-      if (typeof actions.spawnTab === 'function') {
-        actions.spawnTab('agent', {
-          agent: ag.id,
-          cwd: selectedCwd || undefined,
-          worktree_choice: chosenWt || undefined,
-          context: noCtx ? false : undefined,
+    const rec = recent.slice(0, MAX_RECENT);
+    const recSet = new Set(rec.map((d) => d.path));
+    if (rec.length) groups.push({ label: 'Recent', rows: rec.map((d) => repoRow(d, shortDisplayPath(parentOf(d.path)))) });
+    const repos = projects.filter((p) => !recSet.has(p.path));
+    if (repos.length) groups.push({ label: `Repositories · ${projects.length}`, rows: repos.map((d) => repoRow({ ...d, is_git: true }, shortDisplayPath(parentOf(d.path)))) });
+    groups.push({
+      rows: [{ kind: 'other', name: 'Other folder…', sub: 'browse from ~', path: homeDir, choose: () => enterDir(homeDir), enter: () => enterDir(homeDir) }],
+    });
+    return groups;
+  }
+
+  function browseRows() {
+    const data = browseData && browseData.path === browseDir ? browseData : null;
+    const self = data && data.self;
+    const stackSet = partPaths();
+    // inside a repository a plain folder is a place to start (site/); elsewhere it is a folder to go into (~/clients)
+    const inRepo = Boolean((self && self.is_git) || projects.some((p) => browseDir === p.path || browseDir.startsWith(`${p.path}/`)));
+    const q = query.trim().toLowerCase();
+    const rows = [{
+      kind: 'here',
+      name: baseName(browseDir),
+      nameDim: self && self.is_git ? ' · the whole checkout' : ' · this folder',
+      stack: stackSet.has(browseDir),
+      path: browseDir,
+      choose: () => choose(browseDir),
+    }];
+    for (const d of (data ? data.entries : [])) {
+      if (q && !d.name.toLowerCase().includes(q)) continue;
+      const stack = stackSet.has(d.path);
+      if (d.is_git) {
+        rows.push(repoRow(d, ''));
+      } else {
+        rows.push({
+          kind: 'folder', name: d.name, stack, path: d.path,
+          choose: () => (inRepo || stack ? choose(d.path) : enterDir(d.path)),
+          enter: () => enterDir(d.path),
         });
       }
-    });
-    pickList.appendChild(btn);
+    }
+    const groups = [{ rows }];
+    if (!data) groups.push({ empty: 'Loading…' });
+    else if (data.entries.length === 0) groups.push({ empty: 'No subfolders' });
+    return groups;
   }
 
-  if (includeShell) {
-    const shBtn = document.createElement('button');
-    shBtn.type = 'button';
-    shBtn.className = `agent-pick-btn${isGit ? ' is-shell' : ''}`;
-    shBtn.dataset.agent = 'shell';
-    const ico = document.createElement('span');
-    ico.className = 'agent-pick-ico';
-    ico.innerHTML = pixelIconHtml('shell');
-    const info = document.createElement('span');
-    info.className = 'agent-pick-info';
-    const nm = document.createElement('span');
-    nm.className = 'agent-pick-name';
-    nm.textContent = 'Shell';
-    const cmd = document.createElement('span');
-    cmd.className = 'agent-pick-cmd';
-    cmd.textContent = 'bash';
-    info.append(nm, cmd);
-    shBtn.append(ico, info);
-    if (isGit) {
-      const tag = document.createElement('span');
-      tag.className = 'shell-tag';
-      tag.textContent = 'same folder';
-      shBtn.appendChild(tag);
+  function renderCrumbs() {
+    const bar = el('div', 'nag-crumbs');
+    const back = button('nag-crumb is-back', '‹');
+    back.title = 'Back (←)';
+    back.addEventListener('click', () => goUp());
+    bar.appendChild(back);
+    const segs = [];
+    if (browseDir === homeDir || browseDir.startsWith(`${homeDir}/`)) {
+      segs.push({ label: '~', path: homeDir });
+      let acc = homeDir;
+      for (const s of browseDir.slice(homeDir.length).split('/').filter(Boolean)) { acc = `${acc}/${s}`; segs.push({ label: s, path: acc }); }
+    } else {
+      segs.push({ label: '/', path: '/' });
+      let acc = '';
+      for (const s of browseDir.split('/').filter(Boolean)) { acc = `${acc}/${s}`; segs.push({ label: s, path: acc }); }
     }
-    shBtn.addEventListener('click', () => {
+    segs.forEach((s, i) => {
+      if (i > 0) bar.appendChild(el('span', 'nag-crumb-sep', '/'));
+      const b = button(`nag-crumb${i === segs.length - 1 ? ' is-cur' : ''}`, s.label);
+      b.addEventListener('click', () => enterDir(s.path));
+      bar.appendChild(b);
+    });
+    return bar;
+  }
+
+  function renderRows() {
+    if (!listEl) return;
+    const groups = browseDir ? browseRows() : paletteRows();
+    rowsNow = groups.flatMap((g) => g.rows || []);
+    if (selRow >= rowsNow.length) selRow = Math.max(0, rowsNow.length - 1);
+    listEl.innerHTML = '';
+    if (browseDir) listEl.appendChild(renderCrumbs());
+    let i = 0;
+    for (const g of groups) {
+      if (g.label) listEl.appendChild(el('div', 'nag-group', g.label));
+      for (const r of (g.rows || [])) { listEl.appendChild(rowEl(r, i)); i += 1; }
+      if (g.empty) listEl.appendChild(el('div', 'nag-empty', g.empty));
+    }
+    if (rowsNow.length === 0) listEl.appendChild(el('div', 'nag-empty', 'No match. Type a path like ~/my-folder'));
+    const sel = listEl.querySelectorAll('.nag-row')[selRow];
+    if (sel) sel.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function loadBrowse(dir) {
+    const my = ++browseGen;
+    const data = await getJson(`/api/dirs?path=${encodeURIComponent(dir)}`);
+    if (my !== browseGen || !state.popoverOpen || stage !== 'where') return;
+    if (data && Array.isArray(data.entries)) {
+      browseData = data;
+      browseDir = data.path;
+    } else {
+      browseData = { path: dir, entries: [], self: null };
+    }
+    renderRows();
+  }
+
+  function rerenderWhere() {
+    body.innerHTML = '';
+    renderWhere();
+    requestAnimationFrame(() => inputEl && inputEl.focus());
+  }
+
+  function enterDir(dir) {
+    browseDir = dir;
+    browseData = null;
+    query = '';
+    selRow = 0;
+    rerenderWhere();
+  }
+
+  function goUp() {
+    if (!browseDir) return;
+    // up from the home folder (or from /) goes back to the palette
+    if (browseDir === homeDir || browseDir === '/') {
+      browseDir = '';
+      browseData = null;
+      query = '';
+      selRow = 0;
+      ensureProjects().then(rerenderWhere);
+      return;
+    }
+    enterDir(parentOf(browseDir));
+  }
+
+  async function choose(dir, launchNow = false) {
+    const my = ++checkGen;
+    const info = await checkCwd(dir);
+    if (my !== checkGen || !state.popoverOpen) return;
+    selectedCwd = dir;
+    wtInfo = info;
+    resetChoicesFor(info);
+    if (launchNow && agents.length) { launch(); return; }
+    stage = 'launch';
+    show();
+  }
+
+  async function backToWhere(fromDir = '') {
+    await ensureProjects();
+    stage = 'where';
+    query = '';
+    selRow = 0;
+    browseDir = fromDir;
+    browseData = null;
+    show();
+  }
+
+  // ---- B: Launch --------------------------------------------------------------------------------------------------
+  let updateLaunch = () => {};
+  let ctxUpdate = null;
+
+  function placeLabel() {
+    const info = wtInfo;
+    if (info && info.is_git && info.worktree_path) {
+      const repo = info.repo_name || baseName(info.worktree_path);
+      const rel = selectedCwd.startsWith(`${info.worktree_path}/`) ? selectedCwd.slice(info.worktree_path.length + 1) : '';
+      return { name: repo, part: rel };
+    }
+    return { name: shortDisplayPath(selectedCwd) || '~', part: '' };
+  }
+
+  function renderLaunch() {
+    const info = wtInfo;
+    const isGit = Boolean(info && info.is_git);
+    const col = (info && info.collision) || null;
+    const prefs = prefsOf(info);
+    const branch = (info && info.branch) || (col && col.branch) || 'HEAD';
+    const parts = (info && Array.isArray(info.parts)) ? info.parts : [];
+    const top = (info && info.worktree_path) || selectedCwd;
+
+    // where: the summary, with Change back to A
+    const where = el('div', 'nag-where');
+    const wIco = el('span', `nag-where-ico${isGit ? ' is-repo' : ''}`);
+    wIco.innerHTML = isGit ? ICO_BRANCH_SVG : ICO_FOLDER_SVG;
+    const wText = el('div', 'nag-where-text');
+    const { name, part } = placeLabel();
+    const wName = el('span', 'nag-where-name', name);
+    if (part) {
+      wName.appendChild(el('i', '', ' › '));
+      wName.appendChild(document.createTextNode(part));
+    }
+    wName.title = shortDisplayPath(selectedCwd);
+    const partInfo = parts.find((p) => p.path === selectedCwd);
+    const wSub = el('span', 'nag-where-sub');
+    wSub.textContent = isGit ? [branch, partInfo && partInfo.summary].filter(Boolean).join(' · ') : (shortDisplayPath(selectedCwd) || '~');
+    wText.append(wName, wSub);
+    const change = button('nag-change', 'Change');
+    change.title = 'Another repository or folder';
+    change.addEventListener('click', () => backToWhere());
+    where.append(wIco, wText, change);
+    body.appendChild(where);
+
+    // a checkout with parts: where in it to start (the root, a part with a stack, or any other folder)
+    if (parts.length) {
+      const bar = el('div', 'nag-startin');
+      bar.appendChild(el('span', 'nag-startin-label', 'Start in'));
+      const options = [{ label: (info && info.repo_name) || baseName(top), path: top, title: 'The whole checkout' }]
+        .concat(parts.map((p) => ({ label: p.name, path: p.path, title: p.summary })));
+      // a folder picked through Other… (site/, no stack of its own) shows as the chosen one too
+      if (!options.some((o) => o.path === selectedCwd) && selectedCwd.startsWith(`${top}/`)) {
+        options.push({ label: selectedCwd.slice(top.length + 1), path: selectedCwd });
+      }
+      for (const o of options) {
+        const chip = button(`nag-chip${o.path === selectedCwd ? ' is-on' : ''}`, o.label);
+        chip.title = o.title || shortDisplayPath(o.path);
+        chip.addEventListener('click', () => { if (o.path !== selectedCwd) choose(o.path); });
+        bar.appendChild(chip);
+      }
+      const other = button('nag-chip is-other', 'Other…');
+      other.title = 'Another folder of this checkout';
+      other.addEventListener('click', () => backToWhere(top));
+      bar.appendChild(other);
+      body.appendChild(bar);
+    }
+
+    if (col) {
+      const n = (col.active_tabs && col.active_tabs.length) || 0;
+      const warn = el('div', 'nag-warn');
+      warn.appendChild(el('span', 'nag-warn-dot'));
+      const t = el('span');
+      t.append(`${n} agent${n === 1 ? ' is' : 's are'} already working on `);
+      t.appendChild(el('b', '', branch));
+      t.append(' here. A new worktree keeps them from editing the same files.');
+      warn.appendChild(t);
+      body.appendChild(warn);
+    }
+
+    // agents: their pixel icons, the default one selected; a click selects, a double click (or Enter) starts it
+    const tiles = [];
+    if (agents.length) {
+      const lbl = el('div', 'nag-label');
+      lbl.appendChild(el('span', '', 'Agent'));
+      if (agents.length > 1) lbl.appendChild(el('span', 'nag-label-keys desktop-only', `1–${Math.min(agents.length, 9)} · ←→`));
+      body.appendChild(lbl);
+      const grid = el('div', 'nag-agents');
+      grid.setAttribute('role', 'radiogroup');
+      grid.setAttribute('aria-label', 'Agent');
+      grid.style.setProperty('--n', String(Math.min(agents.length, 4)));
+      agents.forEach((ag, i) => {
+        const tile = button('nag-agent');
+        tile.setAttribute('role', 'radio');
+        tile.dataset.agent = ag.id;
+        const ico = el('span', 'nag-agent-ico');
+        ico.innerHTML = pixelIconHtml(isAgentId(ag.id) ? ag.id : 'agent');
+        const nm = el('span', 'nag-agent-name', ag.name || agentLabel(ag.id));
+        tile.append(ico, nm);
+        if (i < 9 && agents.length > 1) tile.appendChild(el('span', 'nag-agent-num desktop-only', String(i + 1)));
+        if (ag.default) {
+          tile.appendChild(el('span', 'nag-agent-def', 'default'));
+          tile.title = `${ag.name || agentLabel(ag.id)}, the default agent`;
+        }
+        tile.addEventListener('click', () => { agentIdx = i; updateLaunch(); });
+        tile.addEventListener('dblclick', () => { agentIdx = i; launch(); });
+        tiles.push(tile);
+        grid.appendChild(tile);
+      });
+      body.appendChild(grid);
+    } else {
+      body.appendChild(el('div', 'nag-empty', 'No coding agent is installed. Add one in Settings, or open a shell here.'));
+    }
+
+    // options: only for a Git folder
+    let seg = null;
+    let wtSub = null;
+    ctxUpdate = null;
+    if (isGit && agents.length) {
+      const optsBox = el('div', 'nag-opts');
+      const row = el('div', 'nag-opt');
+      row.appendChild(el('span', 'nag-opt-name', 'Workspace'));
+      seg = el('span', 'nag-seg');
+      seg.setAttribute('role', 'radiogroup');
+      seg.setAttribute('aria-label', 'Workspace');
+      for (const [val, label] of [['same', 'Same folder'], ['new', 'New worktree']]) {
+        const b = button('nag-seg-btn', label);
+        b.dataset.choice = val;
+        b.setAttribute('role', 'radio');
+        b.addEventListener('click', () => { wtChoice = val; updateLaunch(); });
+        seg.appendChild(b);
+      }
+      const kbd = el('span', 'nag-kbd desktop-only', 'W');
+      kbd.title = 'W switches the workspace';
+      row.append(el('span', 'nag-row-gap'), seg, kbd);
+      wtSub = el('div', 'nag-opt-sub');
+      optsBox.append(row, wtSub);
+      const ctx = typeof actions.makeNewAgentCtxRow === 'function'
+        ? actions.makeNewAgentCtxRow(selectedCwd, () => ctxChoice, (v) => { ctxChoice = v; })
+        : null;
+      if (ctx) {
+        ctxUpdate = ctx.update;
+        optsBox.appendChild(ctx.el);
+      }
+      body.appendChild(optsBox);
+    }
+
+    const cta = button('nag-cta');
+    const ctaText = el('span');
+    cta.append(ctaText, el('kbd', 'desktop-only', '↵'));
+    cta.addEventListener('click', () => launch());
+    body.appendChild(cta);
+
+    const alt = el('div', 'nag-alt');
+    const sh = button('nag-link', 'Shell here instead');
+    sh.addEventListener('click', () => {
       closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('shell', { cwd: selectedCwd || undefined });
     });
-    pickList.appendChild(shBtn);
-  }
-
-  frag.appendChild(pickList);
-
-  if (isGit) {
-    const links = document.createElement('div');
-    links.className = 'spop-links';
-    const modeSpan = document.createElement('span');
-    modeSpan.append('Mode: ');
-    const modeStrong = document.createElement('strong');
-    modeStrong.textContent = prefs.mode || 'ask';
-    modeSpan.appendChild(modeStrong);
-    const cfgLink = document.createElement('button');
-    cfgLink.type = 'button';
-    cfgLink.className = 'spop-link-btn';
-    cfgLink.textContent = 'Change in Settings';
-    cfgLink.addEventListener('click', () => {
+    const settings = button('nag-link', 'Settings');
+    settings.title = `The default agent and the worktree mode (now: ${prefs.mode || 'ask'})`;
+    settings.addEventListener('click', () => {
       closePopover();
       if (typeof actions.openSettings === 'function') actions.openSettings('box');
     });
-    links.append(modeSpan, cfgLink);
-    frag.appendChild(links);
+    alt.append(sh, settings);
+    body.appendChild(alt);
+
+    updateLaunch = () => {
+      tiles.forEach((t, i) => {
+        t.classList.toggle('is-on', i === agentIdx);
+        t.setAttribute('aria-checked', i === agentIdx ? 'true' : 'false');
+      });
+      if (seg) {
+        for (const b of seg.children) {
+          const on = b.dataset.choice === wtChoice;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        }
+      }
+      if (wtSub) {
+        const n = (col && col.active_tabs && col.active_tabs.length) || 0;
+        wtSub.textContent = wtChoice === 'new'
+          ? `a branch of its own from ${branch}${prefs.copy_env ? ' · copies .env' : ''}`
+          : (col ? `shares the files with ${n} active agent${n === 1 ? '' : 's'}` : `opens in ${shortDisplayPath(selectedCwd) || '~'}`);
+        wtSub.classList.toggle('is-warn', Boolean(col) && wtChoice === 'same');
+      }
+      const ag = agents[agentIdx];
+      ctaText.textContent = ag
+        ? `Start ${ag.name || agentLabel(ag.id)}${isGit && wtChoice === 'new' ? ' in a new worktree' : ''}`
+        : 'Open a shell here';
+    };
+    updateLaunch();
   }
 
-  openPopover(frag, (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const inInput = document.activeElement && document.activeElement.tagName === 'INPUT';
-    if (!inInput && isGit && updateWtUi && (e.key === 'w' || e.key === 'W')) {
+  function launch() {
+    const ag = agents[agentIdx];
+    const isGit = Boolean(wtInfo && wtInfo.is_git);
+    const noCtx = Boolean(ctxUpdate) && !ctxChoice;
+    closePopover();
+    if (typeof actions.spawnTab !== 'function') return;
+    if (!ag) { actions.spawnTab('shell', { cwd: selectedCwd || undefined }); return; }
+    actions.spawnTab('agent', {
+      agent: ag.id,
+      cwd: selectedCwd || undefined,
+      worktree_choice: isGit ? wtChoice : undefined,
+      context: noCtx ? false : undefined,
+    });
+  }
+
+  // ---- keys -------------------------------------------------------------------------------------------------------
+  function onKey(e) {
+    if (e.altKey) return false;
+    const mod = e.ctrlKey || e.metaKey;
+    if (stage === 'where') {
+      const inInput = document.activeElement === inputEl;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!rowsNow.length) return false;
+        e.preventDefault();
+        selRow = (selRow + (e.key === 'ArrowDown' ? 1 : -1) + rowsNow.length) % rowsNow.length;
+        renderRows();
+        return true;
+      }
+      if (e.key === 'Enter') {
+        const r = rowsNow[selRow];
+        if (!r) return false;
+        e.preventDefault();
+        if (mod && r.kind !== 'other') choose(r.path, true); else r.choose();
+        return true;
+      }
+      const caretAtEnd = !inInput || (inputEl.selectionStart === inputEl.value.length && inputEl.selectionEnd === inputEl.value.length);
+      if (e.key === 'ArrowRight' && !mod && caretAtEnd) {
+        const r = rowsNow[selRow];
+        if (!r || !r.enter) return false;
+        e.preventDefault();
+        r.enter();
+        return true;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && !mod && browseDir && (!inInput || inputEl.value === '')) {
+        e.preventDefault();
+        goUp();
+        return true;
+      }
+      return false;
+    }
+    // launch
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return false;
+    if (e.key === 'Enter') {
+      // Enter on another focused control (Change, a chip, a link) is that control's own click
+      if (a && a !== document.body && root.contains(a) && !a.classList.contains('nag-cta') && !a.classList.contains('nag-agent')) return false;
       e.preventDefault();
-      e.stopPropagation();
+      launch();
+      return true;
+    }
+    if (mod) return false;
+    if (/^[1-9]$/.test(e.key) && Number(e.key) <= agents.length) {
+      e.preventDefault();
+      agentIdx = Number(e.key) - 1;
+      updateLaunch();
+      return true;
+    }
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && agents.length > 1) {
+      e.preventDefault();
+      agentIdx = (agentIdx + (e.key === 'ArrowRight' ? 1 : -1) + agents.length) % agents.length;
+      updateLaunch();
+      return true;
+    }
+    if ((e.key === 'w' || e.key === 'W') && wtInfo && wtInfo.is_git && agents.length) {
+      e.preventDefault();
       wtChoice = wtChoice === 'new' ? 'same' : 'new';
-      updateWtUi();
+      updateLaunch();
       return true;
     }
-    if (!inInput && updateCtxUi && (e.key === 'c' || e.key === 'C')) {
+    if ((e.key === 'c' || e.key === 'C') && ctxUpdate) {
       e.preventDefault();
-      e.stopPropagation();
       ctxChoice = !ctxChoice;
-      updateCtxUi();
-      return true;
-    }
-    if (!inInput && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      const btns = dom.popoverEl ? Array.from(dom.popoverEl.querySelectorAll('.agent-pick-btn')) : [];
-      if (btns.length === 0) return false;
-      e.preventDefault();
-      e.stopPropagation();
-      const idx = btns.indexOf(document.activeElement);
-      const next = e.key === 'ArrowDown'
-        ? (idx < 0 ? 0 : (idx + 1) % btns.length)
-        : (idx <= 0 ? btns.length - 1 : idx - 1);
-      btns[next].focus();
+      ctxUpdate();
       return true;
     }
     return false;
-  });
-  if (showProjectPicker && projInputEl) {
-    requestAnimationFrame(() => projInputEl.focus());
   }
+
+  show();
 }

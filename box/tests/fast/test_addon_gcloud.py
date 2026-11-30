@@ -1,7 +1,7 @@
-"""The go and gcloud addons.
+"""The gcloud addon (a pinned tarball installer that checks a checksum before it extracts).
 
-install.sh runs against a FAKE curl serving tiny tarballs; the real downloads (about 75 MB and 95 MB) are in tests/slow/test_addon_real.py.
-Run with: python3 -W error tests/fast/test_addon_go_gcloud.py   (needs bash, tar; zsh is optional)
+install.sh runs against a FAKE curl serving tiny tarballs; the real download (about 95 MB) is in tests/slow/test_addon_real.py.
+Run with: python3 -W error tests/fast/test_addon_gcloud.py   (needs bash, tar; zsh is optional)
 """
 import hashlib
 import io
@@ -31,8 +31,6 @@ out=""; while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2 ;; *) shift ;; e
 cp "$FAKE_TARBALL" "$out"
 """
 SPECS = {
-    "go": dict(top="go", bins=("bin/go", "bin/gofmt"), names=("go", "gofmt"),
-               url="https://go.dev/dl/go%s.linux-%s.tar.gz", arch={"amd64": "amd64", "arm64": "arm64"}),
     "gcloud": dict(top="google-cloud-sdk", bins=("bin/gcloud", "bin/gsutil", "bin/bq"), names=("gcloud", "gsutil", "bq"),
                    url="https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-%s-linux-%s.tar.gz",
                    arch={"amd64": "x86_64", "arm64": "arm"}),
@@ -93,7 +91,7 @@ class InstallBase(unittest.TestCase):
             if root.startswith(self.prefix) or root.startswith(self.fakebin):
                 continue
             found += [os.path.relpath(os.path.join(root, f), self.base) for f in files + dirs]
-        return sorted(f for f in found if f not in ("home", "prefix", "fakebin", "calls.txt", "go.tgz", "gcloud.tgz"))
+        return sorted(f for f in found if f not in ("home", "prefix", "fakebin", "calls.txt", "gcloud.tgz"))
 
 
 class InstallTest(InstallBase):
@@ -124,11 +122,11 @@ class InstallTest(InstallBase):
                 self.assertEqual(self.outside(), [])
 
     def test_the_checksum_is_checked_before_anything_is_extracted(self):
-        tb, sha = self.make_tarball("go")
+        tb, sha = self.make_tarball("gcloud")
         # a tarball that is not even a tarball but has the right checksum fails at extract, one with a wrong checksum fails before it
         bad = os.path.join(self.base, "bad.tgz")
         write(bad, "not a tarball")
-        r = self.install("go", sha=sha, tarball=bad)
+        r = self.install("gcloud", sha=sha, tarball=bad)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("checksum", r.stderr)
 
@@ -189,27 +187,6 @@ class ThroughSwarmboxAddonTest(InstallBase):
                     self.assertTrue(os.access(os.path.join(self.home, ".local", "share", "swarmbox", "addons", addon, "current", "bin",
                                                            s["names"][0]), os.X_OK))
                     shutil.rmtree(os.path.join(self.home, ".local"))
-
-SHELLS = [s for s in ("bash", "zsh") if shutil.which(s)]
-
-
-class GoShellTest(unittest.TestCase):
-    SHSH = os.path.join(REAL_ADDONS, "go", "shell.sh")
-
-    def run_in(self, shell, script, env_extra=None):
-        d = tempfile.mkdtemp(prefix="gg-go-")
-        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
-        env = {"PATH": "/usr/bin:/bin", "HOME": d}
-        env.update(env_extra or {})
-        r = subprocess.run([shell, "-c", ". %s; %s" % (self.SHSH, script)], env=env, capture_output=True, text=True, timeout=30, cwd=d)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        return d, r.stdout.strip()
-
-    def test_gopath_gocache_and_path(self):
-        for sh in SHELLS:
-            with self.subTest(shell=sh):
-                d, out = self.run_in(sh, 'echo "$GOPATH|$GOCACHE|$PATH"')
-                self.assertEqual(out, "%s/go|%s/.cache/go-build|/usr/bin:/bin:%s/go/bin" % (d, d, d))
 
 class ManifestTest(unittest.TestCase):
     def validate(self, path):

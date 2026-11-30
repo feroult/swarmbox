@@ -36,6 +36,7 @@ import {
 } from './pty-bridge.mjs';
 import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
+import { createPreviewProxy } from './preview-proxy.mjs';
 
 export {
   HerdrClient,
@@ -105,7 +106,16 @@ export function createGateway(options = {}) {
 
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
   const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, mobile });
-  const server = http.createServer(httpHandler);
+  // Previews (port<N>.localhost, port<N>.<domain>): a port of the box by its own name, checked before any route of the Studio
+  const previews = options.previews || createPreviewProxy({
+    registryFile: options.previewRegistry,
+    reservedPorts: [7681, ...(options.reservedPorts || [])],
+  });
+  const server = http.createServer((req, res) => {
+    const m = previews.match(req);
+    if (m) return previews.handleRequest(req, res, m);
+    return httpHandler(req, res);
+  });
   const wss = new WebSocketServer({ noServer: true });
 
   // WebSocket ping/pong keepalive (prevents tunnels/proxies from dropping idle PTY connections)
@@ -122,14 +132,20 @@ export function createGateway(options = {}) {
   if (wsPingTimer.unref) wsPingTimer.unref();
 
   server.on('upgrade', (req, socket, head) => {
-    // The mobile events socket has its own rules (no browser at all, a device's token): routes-mobile.mjs.
-    if (isMobilePath(req.url)) {
+    // A preview is chosen by its name first, as for HTTP: its own /m/... paths are its app's, never the mobile side's.
+    const pm = previews.match(req);
+    if (!pm && isMobilePath(req.url)) {
+      // The mobile events socket has its own rules (no browser at all, a device's token): mobile-events.mjs.
       handleMobileUpgrade(req, socket, head, mobile);
       return;
     }
     if (!checkSameOrigin(req)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
+      return;
+    }
+    if (pm) {
+      previews.handleUpgrade(req, socket, head, pm);
       return;
     }
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -168,7 +184,7 @@ export function createGateway(options = {}) {
 // Direct CLI entry point
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { port, iface } = parseCliArgs(process.argv.slice(2));
-  const gw = createGateway();
+  const gw = createGateway({ reservedPorts: [port] });
 
   const onSignal = () => {
     gw.shutdown();

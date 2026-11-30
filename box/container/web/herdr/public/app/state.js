@@ -165,6 +165,13 @@ export const state = {
   stagedHostConfig: new Map(),
   installingAddons: new Set(),
   addonMessages: new Map(),
+  stacks: null,          // GET /api/stacks: the state, store and projects of Settings > Stacks
+  stacksError: '',
+  stacksBusy: '',        // 'setup' | 'gc' while one runs
+  stacksMessage: null,   // { tone, text } of the last action
+  stacksProjectBusy: '', // the path of the project an action runs on
+  stacksProjectMsg: new Map(), // path -> { tone, text } of its last action
+  stacksReview: null,    // { project, files } of the project being reviewed before Trust
   fontOffset: 0,
   lineHeightPreset: '',
   cursorStyle: 'block',

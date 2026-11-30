@@ -67,7 +67,7 @@ swarmbox addon install sysop      # autonomous operator, auto tab naming, approv
 swarmbox addon install voice      # local whisper.cpp speech-to-text microphone
 ```
 
-Available addons: **`claude`**, **`antigravity`** (`agy`), **`opencode`**, **`codex`**, **`sysop`**, **`voice`**, plus pinned runtimes **`go`**, **`gcloud`**, **`clasp`**, and **`poetry`**.
+Available addons: **`claude`**, **`antigravity`** (`agy`), **`opencode`**, **`codex`**, **`sysop`**, **`voice`**, plus the pinned CLIs **`gcloud`** and **`clasp`**. A project's own toolchain (Go, Python, Node, Flutter, any nixpkgs package) comes from its [stack](box/docs/stacks.md).
 
 ---
 
@@ -76,11 +76,11 @@ Available addons: **`claude`**, **`antigravity`** (`agy`), **`opencode`**, **`co
 Reach your Web Studio, Sysop approvals, and voice mic over HTTPS using **Cloudflare Tunnel + Access** (free Zero Trust email code):
 
 ```bash
-swarmbox remote setup --domain example.com --email you@example.com
+swarmbox remote setup web.example.com --email you@example.com
 swarmbox url
 ```
 
-`cloudflared` runs in a separate container on your host, keeping tunnel secrets out of the box and exposing zero host ports ([docs/cloudflare.md](box/docs/cloudflare.md)).
+`cloudflared` runs in a separate container on your host, keeping tunnel secrets out of the box and exposing zero host ports ([docs/cloudflare.md](box/docs/cloudflare.md)). Servers of the box (a dev server, Flutter web, a demo) are reached through the same web port at `port<N>.<domain>` ([previews](box/docs/previews.md)).
 
 <br>
 
@@ -118,6 +118,6 @@ Full guides live in `box/docs/`:
 
 - **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Theme](box/docs/theme.md)
 - **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Addons & Bus](box/docs/addons-design.md)
-- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Nested Podman](box/docs/nested-podman.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
+- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Nested Podman](box/docs/nested-podman.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
 
 [Changelog](box/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Third-party notices](box/THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)

@@ -4,26 +4,19 @@ First proposal for the SwarmBox website: static HTML, CSS and JS with no build s
 
 ## Open it
 
-**Through the Web Studio** (inside the box). A symlink keeps the URLs short: `ln -s "$PWD" ~/site` (run in this folder; this box
-already has one). Then, with the Studio's port:
-
-- The site, full page: `http://127.0.0.1:7681/api/files/raw/home/agent/site/index.html`
-- The same page in the file viewer: `http://127.0.0.1:7681/view?path=/home/agent/site/index.html`
-
-The raw route takes an absolute path (`~` does not work there). Keep the URL on one line: a URL copied from a wrapped terminal line
-picks up spaces, and Chrome then runs it as a search.
-
-You can also print the path in any Studio terminal (`realpath index.html`) and click it: a click opens the side drawer, and
-Ctrl/Cmd-click opens the full-page viewer in a new tab.
+**Through the Web Studio** (inside the box). Print the path in any Studio terminal (`realpath index.html`) and click it: a click
+opens the side drawer, and Ctrl/Cmd-click opens the full-page viewer in a new tab. `swarmbox-open "$PWD/index.html"` opens it for
+you. This works at home and through the tunnel alike; do not build `127.0.0.1:7681/api/files/...` URLs by hand.
 
 **With any static server:**
 
 ```sh
 cd site
 python3 -m http.server 8080 --bind 127.0.0.1
+swarmbox-preview 8080        # inside the box: prints the address to open (port8080.localhost:7681, or port8080.<domain>)
 ```
 
-Then open http://127.0.0.1:8080.
+Outside a box, open http://127.0.0.1:8080.
 
 ### Why it works in the viewer
 
@@ -47,8 +40,22 @@ reach the clipboard. Both work on a normal host.
 The pixel sprites are copied from the box (`container/addons/*/agent/icon.svg`, `app/icons.js`). The Studio and phone are drawn in HTML,
 not screenshots, so they stay sharp and match the theme.
 
-## Open points
+## Deploy
 
-- The install command shows `curl -fsSL swarmbox.dev/install.sh`. That needs `swarmbox.dev/install.sh` to serve or redirect to
-  `https://github.com/feroult/swarmbox/releases/latest/download/install.sh`. Until then, the long URL is the one that works.
+Cloudflare Pages (project `swarmbox`) serves this folder through its Git integration: no token lives in the repository or in
+GitHub. There is no build step (root `site`, output `.`), and only commits that change `site/` start a deployment.
+
+- **`https://swarmbox.dev` follows the branch `site`**, not `main`, so the website does not announce what the installer
+  (`releases/latest`) does not have yet. `box/dev/release.sh` moves `site` to each release tag.
+- **Publish between releases** (a fix that cannot wait): `git push origin main:site`.
+- **Preview**: every other branch gets `https://<branch>.swarmbox-ymw.pages.dev`, so `https://main.swarmbox-ymw.pages.dev` is the
+  site of the next release, and a pull request that changes `site/` gets a link in a comment.
+- **Roll back**: pick an earlier deployment in the Pages dashboard (it stays until the next deployment of `site`), or push an
+  older commit to `site`.
+- `www.swarmbox.dev` answers 301 to `swarmbox.dev` (a redirect rule of the zone).
+- `_redirects`: `swarmbox.dev/install.sh` answers 302 to `releases/latest/download/install.sh`, so the short install command always
+  gets the latest release's installer.
+
+## Notes
+
 - Respects `prefers-reduced-motion`.

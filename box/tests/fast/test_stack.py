@@ -30,8 +30,20 @@ LIB = os.path.join(ROOT, "container", "stack")
 TIMEOUT = 30
 KNOWN = "jq ripgrep hello python3Packages.requests"
 
+
+def _module():
+    spec = importlib.util.spec_from_file_location("swarmbox_stack_versions", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+MOD = _module()
+CONFIG_VERSION = MOD.CONFIG_VERSION
+
 FAKE_NIX = r'''#!/bin/bash
 echo "nix $*" >> "$FAKE_LOG"
+if [ "$1" = path-info ]; then echo '{"/nix/store/a-x": {"narSize": 1073741824}, "/nix/store/b-y": {"narSize": 536870912}}'; exit 0; fi
 if [ "$1" = eval ]; then
     pkg=${3#*#}; pkg=${pkg%.name}
     for k in $FAKE_KNOWN; do [ "$k" = "$pkg" ] && { echo "$pkg-1.0"; exit 0; }; done
@@ -90,8 +102,10 @@ class Base(unittest.TestCase):
         write(os.path.join(self.profile, "bin", "nix"), FAKE_NIX, 0o755)
         write(os.path.join(self.profile, "bin", "direnv"), FAKE_DIRENV, 0o755)
         write(os.path.join(self.profile, "bin", "devenv"), '#!/bin/sh\necho "devenv $*" >> "$FAKE_LOG"\n', 0o755)
+        write(os.path.join(self.profile, "share", "nix-direnv", "direnvrc"), "# nix-direnv\n")
         if marker:
             write(os.path.join(self.nix, "var", "swarmbox", "pins"), pins_hash() + "\n")
+            write(os.path.join(self.nix, "var", "swarmbox", "config-version"), "%d\n" % CONFIG_VERSION)   # as setup leaves it
 
     def env(self, **extra):
         e = {"HOME": self.home, "XDG_CONFIG_HOME": os.path.join(self.home, ".config"), "XDG_CACHE_HOME": os.path.join(self.home, ".cache"),
@@ -161,6 +175,7 @@ class Init(Base):
         self.assertIn("use devenv", self.read(self.proj, ".envrc"))
         self.assertIn(".devenv/", self.read(self.proj, ".gitignore"))
         self.assertIn("local.properties", self.read(self.proj, ".gitignore").splitlines(), "the recipe's own machine files")
+        self.assertIn(".android/", self.read(self.proj, ".gitignore").splitlines(), "adb's private key must never be committed")
         agents = self.read(self.proj, "AGENTS.md")
         self.assertIn("## Environment (SwarmBox stack)", agents)
         self.assertIn("flutter build apk --debug", agents, "the recipe's own hints are added")
@@ -470,6 +485,176 @@ class Unpack(unittest.TestCase):
             self.mod.safe_extract(path, out)
         path, out = self.archive("nix-x/bin/nix", link="/nix/store/abc-nix/bin/nix")
         self.mod.safe_extract(path, out)
+
+
+class Versions(Base):
+    """What swarmbox-stack writes carries a version: the box's own files are refreshed by the first command of a newer one; a
+    project's .envrc (in git) is reported and replaced only by `upgrade`, and only when it is exactly an older template."""
+
+    def test_the_first_command_of_a_newer_version_refreshes_the_box_files_once(self):
+        self.set_up_fakes()
+        os.unlink(os.path.join(self.nix, "var", "swarmbox", "config-version"))     # a box set up by an older swarmbox-stack
+        toml = os.path.join(self.home, ".config", "direnv", "direnv.toml")
+        write(toml, MOD.DIRENV_TOML_MARK + " old\n[global]\nwarn_timeout = \"30m\"\n")
+        r = self.stack("recipes")
+        self.assertIn("updated the box's stack configuration (v1 -> v%d)" % CONFIG_VERSION, r.stderr)
+        self.assertIn('warn_timeout = "20s"', self.read(toml))
+        self.assertTrue(os.path.islink(os.path.join(self.home, ".config", "direnv", "lib", "swarmbox-nix-direnv.sh")))
+        self.assertNotIn("updated", self.stack("recipes").stderr, "once only")
+        self.assertFalse(self.calls("nix"), "no reinstall: nothing but files")
+
+    def test_a_box_that_is_not_set_up_has_nothing_to_refresh(self):
+        self.assertNotIn("updated", self.stack("recipes").stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "direnv")))
+
+    def test_init_writes_the_current_stamped_envrc(self):
+        self.init()
+        text = self.read(self.proj, ".envrc")
+        self.assertIn("# swarmbox-stack envrc v%d" % MOD.ENVRC_VERSION, text)
+        self.assertEqual(json.loads(self.stack("info", "--json").stdout)["envrc"], "current")
+
+    def test_an_older_template_is_reported_and_upgrade_replaces_it_keeping_the_trust(self):
+        self.init()
+        write(os.path.join(self.proj, ".envrc"), MOD.ENVRC_OLD[1])
+        by = {c["check"]: c for c in json.loads(self.stack("doctor", "--json").stdout)["checks"]}
+        self.assertEqual(by[".envrc current"]["status"], "warn")
+        self.assertIn("swarmbox-stack upgrade", by[".envrc current"]["fix"])
+        open(self.log, "w").close()
+        r = self.stack("upgrade")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("v1 -> v%d" % MOD.ENVRC_VERSION, r.stderr)
+        self.assertEqual(self.read(self.proj, ".envrc"), MOD.ENVRC)
+        self.assertTrue(self.calls("direnv allow %s" % self.proj), "it was trusted, it stays trusted")
+        self.assertIn("is current", self.stack("upgrade").stderr)
+
+    def test_an_envrc_edited_by_hand_is_never_touched(self):
+        self.init()
+        mine = MOD.ENVRC_OLD[2] + "export MINE=1\n"
+        write(os.path.join(self.proj, ".envrc"), mine)
+        r = self.stack("upgrade")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("edited by hand", r.stderr)
+        self.assertEqual(self.read(self.proj, ".envrc"), mine)
+        self.assertEqual(json.loads(self.stack("info", "--json").stdout)["envrc"], "custom")
+
+
+class Status(Base):
+    """The one JSON of Settings > Stacks: doctor's state, the programs, the store from Nix's database, the known projects."""
+
+    def status(self, **extra):
+        r = self.stack("status", "--json", **extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_before_the_setup_it_says_so_and_lists_nothing(self):
+        out = self.status()
+        self.assertEqual(out["state"], "not-set-up")
+        self.assertEqual(out["projects"], [])
+        self.assertEqual(out["nix"], "2.35.6")
+
+    def test_a_set_up_box_reports_the_store_and_every_project_direnv_was_told_about(self):
+        self.init("flutter")
+        allow = os.path.join(self.home, ".local", "share", "direnv", "allow")
+        write(os.path.join(allow, "h1"), os.path.join(self.proj, ".envrc") + "\n")
+        write(os.path.join(allow, "h2"), os.path.join(self.home, "gone", ".envrc") + "\n")   # a project deleted since: left out
+        write(os.path.join(self.home, ".config", "direnv", "lib", "swarmbox-nix-direnv.sh"), "")
+        out = self.status(BASH_ENV=os.path.join(ROOT, "container", "config", "stack-env.sh"))
+        self.assertEqual(out["state"], "ready")
+        self.assertEqual(out["store"]["used"], 1610612736, "the sum of the paths' sizes, from Nix's database")
+        self.assertEqual([p["path"] for p in out["projects"]], [self.proj])
+        self.assertTrue(out["projects"][0]["trusted"])
+        self.assertTrue(out["projects"][0]["built"])
+        self.assertIn("Flutter 3.50", out["projects"][0]["recipe"])
+        self.assertEqual(out["projects"][0]["envrc"], "current")
+
+    def test_a_project_is_named_by_its_repository_part_and_worktree(self):
+        genv = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
+                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+        git = lambda cwd, *a: subprocess.run(["git", "-c", "gc.auto=0", "-c", "maintenance.auto=0", *a], cwd=cwd, env=genv, check=True, capture_output=True)
+        repo = os.path.join(self.home, "shop")
+        write(os.path.join(repo, "mobile", ".envrc"), MOD.ENVRC)
+        git(repo, "init", "-q", "--template=", "-b", "main")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "x")
+        wt = os.path.join(self.home, "wts", "sb-wt-1234")
+        git(repo, "worktree", "add", "-q", "-b", "sb/wt-1234", wt)
+        self.set_up_fakes()
+        allow = os.path.join(self.home, ".local", "share", "direnv", "allow")
+        write(os.path.join(allow, "a"), os.path.join(repo, "mobile", ".envrc") + "\n")
+        write(os.path.join(allow, "b"), os.path.join(wt, "mobile", ".envrc") + "\n")
+        by = {p["path"]: p for p in self.status()["projects"]}
+        main_p, wt_p = by[os.path.join(repo, "mobile")], by[os.path.join(wt, "mobile")]
+        self.assertEqual((main_p["repo"], main_p["part"], main_p["branch"], main_p["worktree"]), ("shop", "mobile", "main", None))
+        self.assertEqual((wt_p["repo"], wt_p["part"], wt_p["branch"], wt_p["worktree"]), ("shop", "mobile", "sb/wt-1234", "sb-wt-1234"))
+
+    def test_a_folder_given_after_json_is_listed_even_when_nobody_trusted_it(self):
+        self.set_up_fakes()
+        clone = os.path.join(self.home, "clone")
+        write(os.path.join(clone, ".envrc"), "use devenv\n")
+        out = self.stack("status", "--json", clone, "/nonexistent", "relative/dir")
+        projects = json.loads(out.stdout)["projects"]
+        self.assertEqual([p["path"] for p in projects], [os.path.realpath(clone)])
+        self.assertFalse(projects[0]["trusted"])
+
+    def test_it_takes_only_json(self):
+        self.assertEqual(self.stack("status").returncode, 2)
+
+
+class Adopt(Base):
+    """A new worktree: its projects are trusted when they are trusted in the source checkout with the same environment files."""
+
+    GENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-c", "gc.auto=0", "-c", "maintenance.auto=0", *args], cwd=cwd, env=dict(os.environ, **self.GENV),
+                       check=True, capture_output=True)
+
+    def setUp(self):
+        super().setUp()
+        self.set_up_fakes()
+        self.src = os.path.join(self.home, "repo")
+        for part in ("mobile", "site"):
+            write(os.path.join(self.src, part, ".envrc"), "use devenv\n")
+            write(os.path.join(self.src, part, "devenv.nix"), "{ %s }\n" % part)
+        self.git(self.src, "init", "-q", "--template=", "-b", "main")
+        self.git(self.src, "add", "-A")
+        self.git(self.src, "commit", "-q", "-m", "x")
+        self.dst = os.path.join(self.home, "wt")
+        self.git(self.src, "worktree", "add", "-q", "-b", "wt", self.dst)
+        with open(os.path.join(self.state, "allowed"), "w") as f:       # the fake direnv's allow list: mobile only
+            f.write(os.path.join(self.src, "mobile") + "\n")
+
+    def adopt(self):
+        r = self.stack("adopt", self.src, self.dst)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {p["project"]: p for p in json.loads(r.stdout)["projects"]}
+
+    def test_a_trusted_project_with_the_same_files_is_trusted_and_the_others_say_why(self):
+        got = self.adopt()
+        self.assertTrue(got["mobile"]["trusted"])
+        self.assertIn("direnv allow %s" % os.path.join(self.dst, "mobile"), "\n".join(self.calls("direnv allow")))
+        self.assertFalse(got["site"]["trusted"])
+        self.assertIn("not trusted", got["site"]["reason"])
+
+    def test_a_project_changed_in_the_branch_stays_untrusted(self):
+        write(os.path.join(self.dst, "mobile", "devenv.nix"), "{ changed }\n")
+        got = self.adopt()
+        self.assertFalse(got["mobile"]["trusted"])
+        self.assertIn("differ", got["mobile"]["reason"])
+        self.assertFalse(self.calls("direnv allow"))
+
+    def test_a_project_new_in_the_branch_stays_untrusted(self):
+        write(os.path.join(self.dst, "api", ".envrc"), "use devenv\n")
+        self.git(self.dst, "add", "-A")
+        self.git(self.dst, "commit", "-q", "-m", "api")
+        self.assertIn("new in this branch", self.adopt()["api"]["reason"])
+
+    def test_before_the_setup_nothing_is_trusted(self):
+        os.unlink(os.path.join(self.nix, "var", "swarmbox", "pins"))
+        r = self.stack("adopt", self.src, self.dst)
+        self.assertEqual(json.loads(r.stdout)["projects"], [])
+        self.assertFalse(self.calls("direnv allow"))
 
 
 class DirenvConfig(unittest.TestCase):
