@@ -41,6 +41,7 @@ void main() {
     expect(find.text('read Auth Retry Fix · 1 failing test'), findsOneWidget);
     expect(find.text('run Auth Retry Fix · fix tests/test_auth…'), findsOneWidget);
     expect(find.text('run shop-api · waiting for you'), findsNothing, reason: 'that one was in another tab');
+    await tester.scrollUntilVisible(find.text('2 sysop actions'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('2 sysop actions'), findsOneWidget);
   });
 

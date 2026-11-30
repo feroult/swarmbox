@@ -293,14 +293,17 @@ class _LensDialogState extends ConsumerState<LensDialog> {
     super.dispose();
   }
 
-  Future<void> _send(String keys) async {
+  /// Sends [keys]; typed words go as their text, then an Enter of its own: the box refuses text and Enter together while a
+  /// dialog is open (it would be a message, not an answer), so a typed answer is two sends under one step-up.
+  Future<void> _send(String keys, {bool words = false}) async {
     if (_busy) return;
     final l10n = context.l10n;
     final commands = ref.read(sysopCommandsProvider);
-    final question = l10n.stepUpSend(keys, widget.card.title);
+    final shown = words ? '$keys{Enter}' : keys;
+    final question = l10n.stepUpSend(shown, widget.card.title);
     final ok = await commands.attest(
       reason: question,
-      confirm: () async => mounted && await confirmExactly(context, question: question, action: keys),
+      confirm: () async => mounted && await confirmExactly(context, question: question, action: shown),
     );
     if (!mounted) return;
     if (!ok) {
@@ -316,6 +319,7 @@ class _LensDialogState extends ConsumerState<LensDialog> {
     });
     try {
       await commands.send(widget.card.agentId, input: true, text: keys, stepUp: true);
+      if (words) await commands.send(widget.card.agentId, input: true, text: '{Enter}', stepUp: true);
       _words.clear();
       if (mounted) {
         _line = l10n.sentToTab;
@@ -367,7 +371,7 @@ class _LensDialogState extends ConsumerState<LensDialog> {
             controller: _words,
             hint: l10n.blockedAnswerHint,
             enabled: can,
-            onSubmitted: (text) => text.trim().isEmpty ? null : _send('${text.trim()}{Enter}'),
+            onSubmitted: (text) => text.trim().isEmpty ? null : _send(text.trim(), words: true),
           ),
         ],
       ),
@@ -468,15 +472,15 @@ class _LensRunState extends ConsumerState<LensRun> {
     super.dispose();
   }
 
-  Future<void> _run(String text) async {
+  Future<void> _run(String text, {bool keys = false}) async {
     if (_busy || text.trim().isEmpty) return;
     setState(() {
       _busy = true;
       _said = null;
     });
     try {
-      await ref.read(sysopCommandsProvider).send(widget.agentId, input: false, text: text.trim());
-      _line.clear();
+      await ref.read(sysopCommandsProvider).send(widget.agentId, input: keys, text: keys ? text : text.trim());
+      if (!keys) _line.clear();
       if (mounted) {
         _said = context.l10n.sentToTab;
         _alarm = false;
@@ -507,6 +511,24 @@ class _LensRunState extends ConsumerState<LensRun> {
           hint: l10n.runHint,
           enabled: unable == null && !_busy,
           onSubmitted: (text) => unawaited(_run(text)),
+        ),
+        // The keys, for a dialog the agent does not report as blocked (a first-run question, a picker): sent as they are.
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (name, keys) in _dialogKeys)
+              _KeyButton(
+                key: Key('run-key-$name'),
+                label: switch (name) {
+                  'enter' => l10n.keyEnter,
+                  'esc' => l10n.keyEsc,
+                  _ => name,
+                },
+                onPressed: unable == null && !_busy ? () => unawaited(_run(keys, keys: true)) : null,
+              ),
+          ],
         ),
         if (line != null)
           Padding(

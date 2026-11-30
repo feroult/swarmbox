@@ -112,7 +112,8 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('step-up-action'))).data, 'yes{Enter}');
       await tester.tap(find.byKey(const Key('step-up-confirm')));
       await tester.pumpAndSettle();
-      expect(link.stepUps, [true]);
+      // The words, then an Enter of its own: the box refuses text and Enter together while a dialog is open.
+      expect(link.stepUps, [true, true]);
     });
   });
 
@@ -124,6 +125,15 @@ void main() {
     await tester.pumpAndSettle();
     expect((link.box.agent('t3').state, link.box.agent('t3').message), (AgentState.working, 'make test'));
     expect(link.stepUps, [false]);
+  });
+
+  testWidgets('keys for a dialog the agent does not report as blocked, with no step-up', (tester) async {
+    final link = await _openLens(tester, 't3');
+    await tester.ensureVisible(find.byKey(const Key('run-key-1')));
+    await tester.tap(find.byKey(const Key('run-key-1')));
+    await tester.pumpAndSettle();
+    expect(link.stepUps, [false]);
+    expect(find.text('Sent to the tab'), findsOneWidget);
   });
 
   testWidgets('the dock asks the sysop about this agent', (tester) async {
