@@ -48,11 +48,17 @@ Each point below is missing from the design docs, or differs from them, and was 
 8. **The palettes are copied by hand**, with a test against their sources, instead of 05's generator
    (`scripts/gen_tokens.dart`). The Studio has no Latte: its values come from `design/design.css` (`.t-light`). Only the
    Catppuccin pair is in; the other four palettes of the box come with the settings screen.
-9. **Fonts:** JetBrains Mono v2.304, Regular, SemiBold and Bold TTFs from the official release
-   (`github.com/JetBrains/JetBrainsMono`, tag `v2.304`), checked against the hash nixpkgs pins for that tag
-   (`sha256-SW9d5yVud2BWUJpDOlqYn1E1cqicIHdSZjbXjqOAQGw=`, the NAR hash of the unpacked source). The data URIs in
-   `design/fonts.css` are WOFF2, which Flutter cannot load. Symbols Nerd Font is not bundled yet. The UI text uses the
-   platform font (Roboto on Android and the web), as 05 says.
+9. **Fonts:** both bundled in `swarmbox_ui`, from their official releases, each checked against the hash nixpkgs pins for it
+   (the NAR hash of the unpacked download):
+   - **Inter v4.1**, the sans and the themes' default on every platform, as the design, the Web Studio and the site use it (05 said
+     the platform font before; changed on 2026-11-30). Static Regular, Medium, SemiBold and Bold from `Inter-4.1.zip`
+     (`sha256-5vdKKvHAeZi6igrfpbOdhZlDX2/5+UvzlnCQV6DdqoQ=`). The design's one 650 is drawn at 600; the variable font would give it,
+     but Flutter applies a variable weight only through `fontVariations`, so every style would have to set it.
+   - **JetBrains Mono v2.304**, the mono: Regular, SemiBold and Bold TTFs of the `v2.304` tag
+     (`sha256-SW9d5yVud2BWUJpDOlqYn1E1cqicIHdSZjbXjqOAQGw=`). The data URIs in `design/fonts.css` are WOFF2, which Flutter cannot
+     load. Symbols Nerd Font is not bundled yet.
+
+   The hello screen follows the design's TYPE table: word mark mono 12 · 700, title sans 22/28, prose sans 14/21, chip mono 11.5.
 10. **The theme is not remembered** across launches and does not follow the box yet: Mocha at start, the button toggles.
 11. **The web build is fully local:** `flutter build web --no-web-resources-cdn`, so CanvasKit and the fallback font come from
     the app itself, not Google's CDN.
@@ -61,6 +67,10 @@ Each point below is missing from the design docs, or differs from them, and was 
 13. **`mobile/.android/`** (the Android user home that devenv points `ANDROID_USER_HOME` to: the debug keystore, caches) is
     ignored, and the `flutter` stack recipe now ignores it too.
 
+14. **A phone frame for the web preview:** `app/web/phone.html` (the design's device, five sizes) runs the app in an iframe of
+    the screen's size, so the layout is the phone's. Safe areas are not simulated: Flutter on the web reports none. It ships in
+    the web build too, as one inert page.
+
 ## Try it
 
 ```sh
@@ -68,4 +78,5 @@ cd mobile/app
 flutter test && flutter analyze
 flutter build web --no-web-resources-cdn      # serve build/web on 127.0.0.1; add ?theme=latte
 flutter build apk --debug                     # build/app/outputs/flutter-apk/app-debug.apk
+sh ../scripts/dev-web.sh                      # hot reload on :9898, /phone.html in a phone frame
 ```

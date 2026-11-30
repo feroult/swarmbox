@@ -90,4 +90,14 @@ void main() {
     expect(dark.extension<SbColors>()!.background, mochaPalette.bg);
     expect(light.extension<SbColors>()!.accent, lattePalette.accent);
   });
+
+  test('the themes speak Inter by default, with JetBrains Mono at hand', () {
+    for (final theme in [SbTheme.dark(), SbTheme.light()]) {
+      expect(theme.textTheme.bodyMedium!.fontFamily, 'packages/swarmbox_ui/Inter');
+      expect(theme.textTheme.labelLarge!.fontFamily, 'packages/swarmbox_ui/Inter');
+    }
+    expect(SbTheme.mono().fontFamily, 'packages/swarmbox_ui/JetBrains Mono');
+    final button = SbTheme.dark().filledButtonTheme.style!.textStyle!.resolve({})!;
+    expect(button.fontFamily, 'packages/swarmbox_ui/Inter');
+  });
 }

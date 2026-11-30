@@ -5,9 +5,7 @@ import '../features/hello/presentation/hello_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
-    routes: [
-      GoRoute(path: '/', builder: (context, state) => const HelloScreen()),
-    ],
+    routes: [GoRoute(path: '/', builder: (context, state) => const HelloScreen())],
   );
   ref.onDispose(router.dispose);
   return router;

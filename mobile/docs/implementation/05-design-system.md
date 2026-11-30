@@ -41,7 +41,9 @@ The theme follows the box (`theme` in the snapshot) by default, with a per-devic
 
 ## Typography
 
-- UI: the platform font (SF Pro / Roboto) for legibility and Dynamic Type; sizes from the Material 3 type scale.
+- UI: **Inter**, bundled, on every platform, as in the design, the Web Studio and the site (decided 2026-11-30; this said the platform
+  font, SF Pro / Roboto, before). Sizes and weights from the design's TYPE table (`design/index.html`): Inter is what is said, mono is
+  the chrome. Dynamic Type still applies: Flutter scales any font with the system setting.
 - Mono: JetBrains Mono bundled, with Symbols Nerd Font as a fallback family for prompt glyphs; used in the terminal, commands inside
   approval cards, paths and branch names.
 - All text scales with the system setting (`MediaQuery.textScaler`), tested up to 200 % (06). The terminal has its own zoom.

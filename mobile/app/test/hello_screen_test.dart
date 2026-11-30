@@ -6,8 +6,7 @@ import 'package:swarmbox/core/theme/theme_flavor.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
-Color _background(WidgetTester tester) =>
-    Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor;
+Color _background(WidgetTester tester) => Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor;
 
 void main() {
   testWidgets('the screen shows the title, the greeting and the protocol version', (tester) async {
@@ -32,10 +31,14 @@ void main() {
   });
 
   testWidgets('?theme=latte opens in Latte', (tester) async {
-    await tester.pumpWidget(ProviderScope(
-      overrides: [initialFlavorProvider.overrideWithValue(flavorFromQuery({'theme': 'latte'})!)],
-      child: const SwarmBoxApp(),
-    ));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialFlavorProvider.overrideWithValue(flavorFromQuery({'theme': 'latte'})!),
+        ],
+        child: const SwarmBoxApp(),
+      ),
+    );
     expect(_background(tester), lattePalette.bg);
   });
 }

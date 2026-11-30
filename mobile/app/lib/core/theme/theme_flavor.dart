@@ -20,7 +20,7 @@ class ThemeFlavor extends Notifier<SbFlavor> {
 
 /// The flavour named by a `theme` query parameter, or null.
 SbFlavor? flavorFromQuery(Map<String, String> query) => switch (query['theme']) {
-      'latte' => SbFlavor.latte,
-      'mocha' => SbFlavor.mocha,
-      _ => null,
-    };
+  'latte' => SbFlavor.latte,
+  'mocha' => SbFlavor.mocha,
+  _ => null,
+};
