@@ -29,7 +29,7 @@ Then open http://127.0.0.1:8080.
 
 The viewer serves files at `/api/files/raw/<absolute path>` inside a `sandbox allow-scripts` frame with an opaque origin. Relative
 `style.css`, `main.js` and `favicon.svg` resolve next to `index.html` and load. Font files fetched by URL would be blocked by CORS there
-(origin `null`), so `fonts.css` embeds them as data: URIs, as `docs/flutter-app/design/fonts.css` does. The page uses no
+(origin `null`), so `fonts.css` embeds them as data: URIs, as `mobile/docs/design/fonts.css` does. The page uses no
 `localStorage`, `fetch` or cookies, which the sandbox blocks.
 
 In the viewer, links to GitHub do nothing useful (the sandbox allows no popups or top-level navigation) and the copy button may not

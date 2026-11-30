@@ -514,8 +514,8 @@ dev/                        check, dev-build, test-slow, release, release-check,
 tests/                      unittest scripts (stdlib only) in fast/, slow/, e2e/, support/; run `sh tests/run.sh`
 changelog.d/                one fragment per user-visible change, merged into CHANGELOG.md by dev/release.sh
 docs/                       this file, the user pages (sysop, voice, web-terminal, cloudflare, nested-podman, uninstall, theme, microvm),
-                            the designs (*-design.md, mux-architecture), security-review, release-checklist, positioning, spikes/,
-                            flutter-app/ (a study, not built), history/
+                            the designs (*-design.md, mux-architecture), security-review, release-checklist, positioning, spikes/, history/
+                            (the native app's design is in ../mobile/docs/)
 .github/workflows/          ci.yml, release.yml
 ```
 

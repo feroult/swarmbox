@@ -356,7 +356,7 @@ h3 { font-size: 17px; letter-spacing: -.01em; }
 .b-allow { background: linear-gradient(var(--btn-grad-1), var(--btn-grad-2)); color: #fff; box-shadow: 0 6px 16px -6px rgba(136, 57, 239, .8); }
 .b-cancel { background: var(--surface-hover); color: var(--text-muted); }
 
-/* ---------- 04 · Sysop phone (390 x 844 frame, as in docs/flutter-app/design) ---------- */
+/* ---------- 04 · Sysop phone (390 x 844 frame, as in mobile/docs/design) ---------- */
 .phone-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
 .phone-stage::before {
   content: ""; position: absolute; width: 520px; height: 520px; top: 50%; left: 50%; margin: -260px 0 0 -260px;
