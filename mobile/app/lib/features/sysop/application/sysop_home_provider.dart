@@ -38,6 +38,17 @@ class PointedAgent extends Notifier<PointChoice> {
   void clear() => state = const Chosen(null);
 }
 
+/// Before screen 04 has a box to show: the paired boxes still loading, no box (Connect), or a box not answered yet.
+enum SysopStart { loading, noBox, reaching }
+
+final sysopStartProvider = Provider<SysopStart>((ref) {
+  if (!ref.watch(boxLinkSettledProvider)) return SysopStart.loading;
+  return ref.watch(boxLinkProvider) == null ? SysopStart.noBox : SysopStart.reaching;
+});
+
+/// The linked box's name, while it has not answered yet.
+final linkedBoxNameProvider = Provider<String?>((ref) => ref.watch(boxLinkProvider)?.meta.name);
+
 /// Screen 04 from the linked box; null without one.
 final sysopHomeProvider = Provider<SysopHome?>((ref) {
   final link = ref.watch(boxLinkProvider);

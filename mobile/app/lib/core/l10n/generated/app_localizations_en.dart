@@ -13,14 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'SwarmBox';
 
   @override
-  String get helloGreeting => 'Hello from the box';
-
-  @override
-  String protocolVersion(String version) {
-    return 'protocol $version';
-  }
-
-  @override
   String switchTheme(String theme) {
     return 'Switch to $theme';
   }
@@ -39,9 +31,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTitle => 'Settings';
-
-  @override
-  String get connectTitle => 'Connect';
 
   @override
   String get notFoundTitle => 'Nothing here';
@@ -339,4 +328,89 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sessionsEmpty => 'No tabs yet.';
+
+  @override
+  String get connectHero => 'Your sysop,\nin your pocket';
+
+  @override
+  String get connectLead =>
+      'Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.';
+
+  @override
+  String get connectWithCode => 'Pair with a code';
+
+  @override
+  String get connectAddress => 'Box address';
+
+  @override
+  String get connectAddressHint => 'devbox.example.com';
+
+  @override
+  String get connectCode => 'Pairing code';
+
+  @override
+  String get connectDeviceName => 'This phone\'s name';
+
+  @override
+  String get connectPair => 'Pair';
+
+  @override
+  String get connectPairing => 'Pairing…';
+
+  @override
+  String get connectCancel => 'Cancel';
+
+  @override
+  String get connectFine => 'swarmbox mobile pair  shows the code on the box';
+
+  @override
+  String connectPairedOn(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'paired $dateString';
+  }
+
+  @override
+  String get connectRevoked => 'unpaired by the box';
+
+  @override
+  String get connectCurrent => 'linked';
+
+  @override
+  String get pairBadAddress => 'That is not an address. Type the box\'s host name, or its IP and port.';
+
+  @override
+  String get pairBadCode => 'The code is wrong, used or ended. Make a new one on the box.';
+
+  @override
+  String get pairUnreachable => 'Nothing answered at that address. Is the box on, and this phone on its network?';
+
+  @override
+  String get pairNotABox => 'That is not a box ready to pair. Run swarmbox mobile pair on it first.';
+
+  @override
+  String get pairBusy => 'Too many tries. Wait a minute, then try again.';
+
+  @override
+  String get pairRefused => 'The box refused to pair this phone.';
+
+  @override
+  String devicePhone(String platform) {
+    return '$platform phone';
+  }
+
+  @override
+  String get deviceBrowser => 'Browser';
+
+  @override
+  String get deviceComputer => 'Computer';
+
+  @override
+  String get settingsTheme => 'Theme';
+
+  @override
+  String reachingBox(String name) {
+    return 'Reaching $name…';
+  }
 }

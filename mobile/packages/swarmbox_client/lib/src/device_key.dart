@@ -9,7 +9,7 @@ import 'package:pointycastle/export.dart';
 /// reads them. Signing is deterministic (RFC 6979). Pure Dart, so it runs on every platform, the web included.
 ///
 /// This key lives in software (its private scalar is kept by the app in the platform's secure storage); the design's
-/// hardware-bound key (Secure Enclave, StrongBox) comes with a platform plugin later (09-skeleton).
+/// hardware-bound key (Secure Enclave, StrongBox) comes with a platform package later (09-skeleton).
 final class DeviceKey {
   DeviceKey._(this._private, this._public);
 

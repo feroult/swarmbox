@@ -1,5 +1,6 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/app.dart';
@@ -16,6 +17,19 @@ final designMoment = DateTime.utc(2026, 11, 30, 9, 43, 54);
 /// The whole app on the design's box, on an iPhone 15's screen (390 × 844 pt), still (no animation), at the design's
 /// moment. Returns the demo link, to script the box.
 Future<DemoLink> pumpDemoApp(WidgetTester tester, {SbFlavor flavor = SbFlavor.mocha, double textScale = 1}) async {
+  final link = DemoLink(box: FakeBox.design(clock: () => designMoment));
+  addTearDown(link.close);
+  await pumpApp(tester, flavor: flavor, textScale: textScale, overrides: [boxLinkProvider.overrideWithValue(link)]);
+  return link;
+}
+
+/// The whole app with [overrides], on an iPhone 15's screen, still, at the design's moment.
+Future<void> pumpApp(
+  WidgetTester tester, {
+  required List<Override> overrides,
+  SbFlavor flavor = SbFlavor.mocha,
+  double textScale = 1,
+}) async {
   tester.view
     ..physicalSize = const Size(390 * 3, 844 * 3)
     ..devicePixelRatio = 3;
@@ -28,12 +42,10 @@ Future<DemoLink> pumpDemoApp(WidgetTester tester, {SbFlavor flavor = SbFlavor.mo
       ..clearTextScaleFactorTestValue()
       ..clearAccessibilityFeaturesTestValue();
   });
-  final link = DemoLink(box: FakeBox.design(clock: () => designMoment));
-  addTearDown(link.close);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        boxLinkProvider.overrideWithValue(link),
+        ...overrides,
         phoneClockProvider.overrideWithValue(() => designMoment),
         initialFlavorProvider.overrideWithValue(flavor),
       ],
@@ -41,7 +53,6 @@ Future<DemoLink> pumpDemoApp(WidgetTester tester, {SbFlavor flavor = SbFlavor.mo
     ),
   );
   await tester.pumpAndSettle();
-  return link;
 }
 
 /// No animation (the pulse of a working dot never settles otherwise).
