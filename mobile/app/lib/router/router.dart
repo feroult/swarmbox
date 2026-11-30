@@ -5,9 +5,9 @@ import '../features/activity/presentation/activity_screen.dart';
 import '../features/agent_detail/presentation/lens_screen.dart';
 import '../features/agents/presentation/sessions_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
-import '../features/hello/presentation/hello_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/sysop/presentation/sysop_screen.dart';
 import 'routes.dart';
 
 /// The app's routes. Every screen is a child of the sysop's, so a deep link builds the way back to it.
@@ -20,7 +20,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: Routes.sysop,
-        builder: (context, state) => const HelloScreen(),
+        builder: (context, state) => const SysopScreen(),
         routes: [
           GoRoute(path: Routes.sessions.substring(1), builder: (context, state) => const SessionsScreen()),
           GoRoute(path: Routes.activity.substring(1), builder: (context, state) => const ActivityScreen()),

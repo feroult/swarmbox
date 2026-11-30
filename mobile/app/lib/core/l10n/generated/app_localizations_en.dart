@@ -26,24 +26,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String helloBoxSummary(String name, int tabs, int busy) {
-    String _temp0 = intl.Intl.pluralLogic(tabs, locale: localeName, other: '$tabs tabs', one: '1 tab');
-    return '$name · $_temp0 · $busy busy';
-  }
-
-  @override
-  String helloWaiting(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count things wait for you',
-      one: '1 thing waits for you',
-      zero: 'nothing waits for you',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get demoBadge => 'DEMO';
 
   @override
@@ -68,4 +50,140 @@ class AppLocalizationsEn extends AppLocalizations {
   String lensTitle(String agentId) {
     return 'Agent $agentId';
   }
+
+  @override
+  String get sysopWord => 'SYSOP';
+
+  @override
+  String get sysopAllowAsk => 'allow?';
+
+  @override
+  String get activityButton => 'Activity';
+
+  @override
+  String railLabel(int count, int busy) {
+    return 'AGENTS · $count · $busy busy';
+  }
+
+  @override
+  String get railAll => 'all';
+
+  @override
+  String agentStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'working': 'working',
+      'blocked': 'blocked',
+      'done': 'done',
+      'idle': 'idle',
+      'error': 'error',
+      'other': 'unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String agentWorkingProgress(int progress) {
+    return 'working $progress%';
+  }
+
+  @override
+  String goalOrigin(String origin) {
+    String _temp0 = intl.Intl.selectLogic(origin, {
+      'voice': 'voice',
+      'typed': 'typed',
+      'studio': 'Studio',
+      'cockpit': 'cockpit',
+      'cli': 'command line',
+      'agent': 'an agent',
+      'schedule': 'schedule',
+      'trigger': 'trigger',
+      'other': 'elsewhere',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goalMeta(String origin, String target, String time) {
+    return '$origin · $target · $time';
+  }
+
+  @override
+  String goalMetaNoTarget(String origin, String time) {
+    return '$origin · $time';
+  }
+
+  @override
+  String get turnSysop => 'Sysop';
+
+  @override
+  String heldAllowIn(String agent) {
+    return 'Allow in $agent?';
+  }
+
+  @override
+  String get heldAllowOnBox => 'Allow on the box?';
+
+  @override
+  String heldCountdownIn(String agent) {
+    return '$agent: runs when the time is up';
+  }
+
+  @override
+  String get heldCountdownOnBox => 'Runs on the box when the time is up';
+
+  @override
+  String risk(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'low': 'low risk',
+      'medium': 'medium risk',
+      'high': 'high risk',
+      'other': 'risk',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get allow => 'Allow';
+
+  @override
+  String get runNow => 'Run now';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get holdToAllow => 'Hold to allow';
+
+  @override
+  String get failureExpired => 'It ended before your answer';
+
+  @override
+  String get failureGone => 'It was already decided';
+
+  @override
+  String get failureRefused => 'The box refused it';
+
+  @override
+  String get dockSteer => 'Steer…';
+
+  @override
+  String get dockTell => 'Tell the sysop…';
+
+  @override
+  String get stop => 'Stop';
+
+  @override
+  String get speak => 'Speak';
+
+  @override
+  String get pointAt => 'Point at';
+
+  @override
+  String get open => 'Open';
+
+  @override
+  String get feedEmpty => 'Nothing yet. Tell the sysop what you want done.';
+
+  @override
+  String get feedNoSysop => 'This box has no sysop: install it in the box with swarmbox-addon install sysop.';
 }

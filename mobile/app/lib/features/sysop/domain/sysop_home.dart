@@ -8,6 +8,7 @@ final class SysopHome {
     required this.agents,
     required this.turns,
     required this.hasSysop,
+    this.isDemo = false,
     this.pointed,
   });
 
@@ -19,6 +20,9 @@ final class SysopHome {
   /// The conversation, oldest first.
   final List<Turn> turns;
   final bool hasSysop;
+
+  /// The demo box, not a real one: the head says so.
+  final bool isDemo;
 
   /// The agent you point at: the target of what you say next.
   final AgentCard? pointed;

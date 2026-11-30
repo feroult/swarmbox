@@ -8,17 +8,34 @@ import '../../agents/domain/agent_card.dart';
 import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
 
-/// The agent you point at (ux §4: a tap points, a tap again clears): its tab address, or null.
-final pointedAgentProvider = NotifierProvider<PointedAgent, String?>(PointedAgent.new);
+/// What you point at (ux §4). Until you choose, the target of the live goal is pointed at (screen 04: steering goes to
+/// it); a tap points at another agent, a tap on the pointed one clears it.
+sealed class PointChoice {
+  const PointChoice();
+}
 
-class PointedAgent extends Notifier<String?> {
+/// Not chosen: the live goal's target.
+final class FollowGoal extends PointChoice {
+  const FollowGoal();
+}
+
+/// Chosen: an agent, or nothing ([agentId] null).
+final class Chosen extends PointChoice {
+  const Chosen(this.agentId);
+
+  final String? agentId;
+}
+
+final pointedAgentProvider = NotifierProvider<PointedAgent, PointChoice>(PointedAgent.new);
+
+class PointedAgent extends Notifier<PointChoice> {
   @override
-  String? build() => null;
+  PointChoice build() => const FollowGoal();
 
-  /// Points at [agentId], or clears it when it is the one pointed at.
-  void toggle(String agentId) => state = state == agentId ? null : agentId;
+  /// Points at [agentId], or clears it when it is the one pointed at now ([current]).
+  void toggle(String agentId, {String? current}) => state = Chosen(current == agentId ? null : agentId);
 
-  void clear() => state = null;
+  void clear() => state = const Chosen(null);
 }
 
 /// Screen 04 from the linked box; null without one.
@@ -27,15 +44,25 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
   final snapshot = ref.watch(boxSnapshotProvider).value;
   if (link == null || snapshot == null) return null;
   final cards = {for (final a in snapshot.agents) a.agentId: agentCard(a)};
-  final pointedId = ref.watch(pointedAgentProvider);
+  // The rail keeps the Studio's grouping: by folder, in the folders' order, then by tab (the design's 04).
+  final folderOrder = {for (final (i, f) in snapshot.folders.indexed) f.folderId: i};
+  int folderOf(wire.Agent a) => folderOrder[a.folderId] ?? folderOrder.length;
+  final railAgents = [
+    for (final a in snapshot.agents)
+      if (a.kind != wire.AgentKind.shell) a,
+  ]..sort((a, b) => folderOf(a) != folderOf(b) ? folderOf(a).compareTo(folderOf(b)) : a.index.compareTo(b.index));
+  final goals = snapshot.sysop?.goals ?? const <wire.Goal>[];
+  final liveTarget = goals.where((g) => g.isLive).lastOrNull?.targetAgentId;
+  final pointedId = switch (ref.watch(pointedAgentProvider)) {
+    FollowGoal() => liveTarget,
+    Chosen(:final agentId) => agentId,
+  };
   return SysopHome(
     boxName: link.meta.name,
-    agents: [
-      for (final a in snapshot.agents)
-        if (a.kind != wire.AgentKind.shell) cards[a.agentId]!,
-    ],
-    turns: [for (final g in snapshot.sysop?.goals ?? const <wire.Goal>[]) _turn(g, snapshot, cards)],
+    agents: [for (final a in railAgents) cards[a.agentId]!],
+    turns: [for (final g in goals) _turn(g, snapshot, cards)],
     hasSysop: snapshot.sysop != null,
+    isDemo: link.isDemo,
     // An agent that is gone is no longer pointed at.
     pointed: pointedId == null ? null : cards[pointedId],
   );
@@ -58,8 +85,36 @@ class SysopCommands {
 
   BoxLink get _link => _ref.read(boxLinkProvider) ?? (throw StateError('no box'));
 
-  /// Allows or cancels a held action.
-  Future<void> decide(String approvalId, {required bool allow}) => _link.decide(approvalId, allow: allow);
+  /// Allows or cancels a held action. Throws a [CommandFailure] the screen can say.
+  Future<void> decide(String approvalId, {required bool allow}) async {
+    try {
+      await _link.decide(approvalId, allow: allow);
+    } on LinkRefusal catch (r) {
+      throw CommandFailure(switch (r.code) {
+        'approval_expired' => CommandFailureKind.expired,
+        'no_such_approval' || 'already_decided' => CommandFailureKind.gone,
+        _ => CommandFailureKind.refused,
+      });
+    }
+  }
+}
+
+enum CommandFailureKind {
+  /// Its time ran out before the decision.
+  expired,
+
+  /// It was decided elsewhere, or is no longer there.
+  gone,
+
+  /// The box said no.
+  refused,
+}
+
+/// A command that did not go through, as the screen says it.
+final class CommandFailure implements Exception {
+  const CommandFailure(this.kind);
+
+  final CommandFailureKind kind;
 }
 
 Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {

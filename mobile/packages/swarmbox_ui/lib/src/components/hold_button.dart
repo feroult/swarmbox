@@ -85,13 +85,14 @@ class _SbHoldButtonState extends State<SbHoldButton> with SingleTickerProviderSt
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ColoredBox(color: widget.background.withValues(alpha: _enabled ? 0.72 : 0.4)),
+                // The design's button as it is; the hold darkens it from the left.
+                ColoredBox(color: _enabled ? widget.background : widget.background.withValues(alpha: 0.4)),
                 AnimatedBuilder(
                   animation: _fill,
                   builder: (context, _) => FractionallySizedBox(
                     alignment: Alignment.centerLeft,
                     widthFactor: _fill.value,
-                    child: ColoredBox(color: widget.background),
+                    child: const ColoredBox(color: Color(0x40000000)),
                   ),
                 ),
                 Center(

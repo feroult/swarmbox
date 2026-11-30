@@ -28,37 +28,9 @@
       }
     }
   },
-  "helloBoxSummary": "{name} · {tabs, plural, =1{1 tab} other{{tabs} tabs}} · {busy} busy",
-  "@helloBoxSummary": {
-    "description": "The linked box in one line on the hello screen: its name, how many tabs it has, how many agents work or wait.",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "devbox"
-      },
-      "tabs": {
-        "type": "int",
-        "example": "6"
-      },
-      "busy": {
-        "type": "int",
-        "example": "2"
-      }
-    }
-  },
-  "helloWaiting": "{count, plural, =0{nothing waits for you} =1{1 thing waits for you} other{{count} things wait for you}}",
-  "@helloWaiting": {
-    "description": "Under the box line: how many approvals and questions wait for the person.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "1"
-      }
-    }
-  },
   "demoBadge": "DEMO",
   "@demoBadge": {
-    "description": "A small mark on screens fed by the demo box, not a real one. Upper case, a word mark in mono."
+    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono."
   },
   "back": "Back",
   "@back": {
@@ -93,5 +65,199 @@
         "example": "t3"
       }
     }
+  },
+  "sysopWord": "SYSOP",
+  "@sysopWord": {
+    "description": "Screen 04's word mark, top left: the sysop. Upper case, mono."
+  },
+  "sysopAllowAsk": "allow?",
+  "@sysopAllowAsk": {
+    "description": "Next to the box's name in the head of screen 04 when an action waits for Allow."
+  },
+  "activityButton": "Activity",
+  "@activityButton": {
+    "description": "The bell's label for screen readers: it opens Activity (09)."
+  },
+  "railLabel": "AGENTS · {count} · {busy} busy",
+  "@railLabel": {
+    "description": "Above the rail of agents on screen 04: how many agents (not shells) and how many work or wait. Upper case word, mono.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "4"
+      },
+      "busy": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "railAll": "all",
+  "@railAll": {
+    "description": "The link right of the rail's label: every tab, by repository (Sessions, 05)."
+  },
+  "agentStatus": "{status, select, working{working} blocked{blocked} done{done} idle{idle} error{error} other{unknown}}",
+  "@agentStatus": {
+    "description": "An agent's state in one word, on its tile and rows.",
+    "placeholders": {
+      "status": {
+        "type": "String",
+        "example": "working"
+      }
+    }
+  },
+  "agentWorkingProgress": "working {progress}%",
+  "@agentWorkingProgress": {
+    "description": "An agent's state while it works and reports how far it is.",
+    "placeholders": {
+      "progress": {
+        "type": "int",
+        "example": "83"
+      }
+    }
+  },
+  "goalOrigin": "{origin, select, voice{voice} typed{typed} studio{Studio} cockpit{cockpit} cli{command line} agent{an agent} schedule{schedule} trigger{trigger} other{elsewhere}}",
+  "@goalOrigin": {
+    "description": "Where a goal came from, first on the line under your words (voice · Auth Retry Fix · 09:41).",
+    "placeholders": {
+      "origin": {
+        "type": "String",
+        "example": "voice"
+      }
+    }
+  },
+  "goalMeta": "{origin} · {target} · {time}",
+  "@goalMeta": {
+    "description": "The line under your words: where the goal came from, the tab it names, when.",
+    "placeholders": {
+      "origin": {
+        "type": "String",
+        "example": "voice"
+      },
+      "target": {
+        "type": "String",
+        "example": "Auth Retry Fix"
+      },
+      "time": {
+        "type": "String",
+        "example": "09:41"
+      }
+    }
+  },
+  "goalMetaNoTarget": "{origin} · {time}",
+  "@goalMetaNoTarget": {
+    "description": "The line under your words when the goal names no tab.",
+    "placeholders": {
+      "origin": {
+        "type": "String",
+        "example": "voice"
+      },
+      "time": {
+        "type": "String",
+        "example": "09:41"
+      }
+    }
+  },
+  "turnSysop": "Sysop",
+  "@turnSysop": {
+    "description": "The head of the sysop's turn in the conversation."
+  },
+  "heldAllowIn": "Allow in {agent}?",
+  "@heldAllowIn": {
+    "description": "An action of the sysop held for Allow, in a tab.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "shop-api"
+      }
+    }
+  },
+  "heldAllowOnBox": "Allow on the box?",
+  "@heldAllowOnBox": {
+    "description": "An action of the sysop held for Allow, outside any tab."
+  },
+  "heldCountdownIn": "{agent}: runs when the time is up",
+  "@heldCountdownIn": {
+    "description": "An action of the sysop that runs unless cancelled, in a tab.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "shop-api"
+      }
+    }
+  },
+  "heldCountdownOnBox": "Runs on the box when the time is up",
+  "@heldCountdownOnBox": {
+    "description": "An action of the sysop that runs unless cancelled, outside any tab."
+  },
+  "risk": "{level, select, low{low risk} medium{medium risk} high{high risk} other{risk}}",
+  "@risk": {
+    "description": "How risky a held action is, before its reasons.",
+    "placeholders": {
+      "level": {
+        "type": "String",
+        "example": "high"
+      }
+    }
+  },
+  "allow": "Allow",
+  "@allow": {
+    "description": "The button that lets a held action happen."
+  },
+  "runNow": "Run now",
+  "@runNow": {
+    "description": "The button that runs a counting-down action at once."
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "The button that stops a held action."
+  },
+  "holdToAllow": "Hold to allow",
+  "@holdToAllow": {
+    "description": "How Allow works: it must be held, not tapped. Said to screen readers and shown after a light tap."
+  },
+  "failureExpired": "It ended before your answer",
+  "@failureExpired": {
+    "description": "The decision came after the held action's time ran out."
+  },
+  "failureGone": "It was already decided",
+  "@failureGone": {
+    "description": "The held action was decided elsewhere, or is gone."
+  },
+  "failureRefused": "The box refused it",
+  "@failureRefused": {
+    "description": "The box said no to a command."
+  },
+  "dockSteer": "Steer…",
+  "@dockSteer": {
+    "description": "The empty capsule while a goal runs: what you say steers it."
+  },
+  "dockTell": "Tell the sysop…",
+  "@dockTell": {
+    "description": "The empty capsule when no goal runs."
+  },
+  "stop": "Stop",
+  "@stop": {
+    "description": "The button that stops the running goal."
+  },
+  "speak": "Speak",
+  "@speak": {
+    "description": "The strongest control: hold to speak to the sysop."
+  },
+  "pointAt": "Point at",
+  "@pointAt": {
+    "description": "The screen reader's action on an agent: make it the target of what you say next."
+  },
+  "open": "Open",
+  "@open": {
+    "description": "The screen reader's action on an agent, and the first of its quick actions: open its Lens."
+  },
+  "feedEmpty": "Nothing yet. Tell the sysop what you want done.",
+  "@feedEmpty": {
+    "description": "The conversation before any goal."
+  },
+  "feedNoSysop": "This box has no sysop: install it in the box with swarmbox-addon install sysop.",
+  "@feedNoSysop": {
+    "description": "Screen 04 on a box without the sysop addon."
   }
 }

@@ -15,7 +15,7 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 
 ## Rules (`scripts/check.sh` enforces them)
 - Dependencies as in `docs/implementation/02-project-structure.md`: a screen (`presentation/`) imports only `application/`,
-  `domain/`, other `presentation/` widgets, `core/l10n` and `swarmbox_ui`, never `data/`, the protocol or a client: state
+  `domain/`, other `presentation/` widgets, `core/l10n`, `router/routes.dart` (the paths) and `swarmbox_ui`, never `data/`, the protocol or a client: state
   reaches it through Riverpod providers in `application/`. `swarmbox_protocol` stays pure Dart.
 - Colours, type and spacing come from `swarmbox_ui` (`SbColors.of(context)`, `SbTheme.sans` / `SbTheme.mono`), never raw
   values in a widget; sizes follow the design's TYPE table (`docs/design/index.html`).

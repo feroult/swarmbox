@@ -115,19 +115,7 @@ abstract class AppLocalizations {
   /// **'Switch to {theme}'**
   String switchTheme(String theme);
 
-  /// The linked box in one line on the hello screen: its name, how many tabs it has, how many agents work or wait.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} · {tabs, plural, =1{1 tab} other{{tabs} tabs}} · {busy} busy'**
-  String helloBoxSummary(String name, int tabs, int busy);
-
-  /// Under the box line: how many approvals and questions wait for the person.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{nothing waits for you} =1{1 thing waits for you} other{{count} things wait for you}}'**
-  String helloWaiting(int count);
-
-  /// A small mark on screens fed by the demo box, not a real one. Upper case, a word mark in mono.
+  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono.
   ///
   /// In en, this message translates to:
   /// **'DEMO'**
@@ -174,6 +162,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Agent {agentId}'**
   String lensTitle(String agentId);
+
+  /// Screen 04's word mark, top left: the sysop. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SYSOP'**
+  String get sysopWord;
+
+  /// Next to the box's name in the head of screen 04 when an action waits for Allow.
+  ///
+  /// In en, this message translates to:
+  /// **'allow?'**
+  String get sysopAllowAsk;
+
+  /// The bell's label for screen readers: it opens Activity (09).
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get activityButton;
+
+  /// Above the rail of agents on screen 04: how many agents (not shells) and how many work or wait. Upper case word, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'AGENTS · {count} · {busy} busy'**
+  String railLabel(int count, int busy);
+
+  /// The link right of the rail's label: every tab, by repository (Sessions, 05).
+  ///
+  /// In en, this message translates to:
+  /// **'all'**
+  String get railAll;
+
+  /// An agent's state in one word, on its tile and rows.
+  ///
+  /// In en, this message translates to:
+  /// **'{status, select, working{working} blocked{blocked} done{done} idle{idle} error{error} other{unknown}}'**
+  String agentStatus(String status);
+
+  /// An agent's state while it works and reports how far it is.
+  ///
+  /// In en, this message translates to:
+  /// **'working {progress}%'**
+  String agentWorkingProgress(int progress);
+
+  /// Where a goal came from, first on the line under your words (voice · Auth Retry Fix · 09:41).
+  ///
+  /// In en, this message translates to:
+  /// **'{origin, select, voice{voice} typed{typed} studio{Studio} cockpit{cockpit} cli{command line} agent{an agent} schedule{schedule} trigger{trigger} other{elsewhere}}'**
+  String goalOrigin(String origin);
+
+  /// The line under your words: where the goal came from, the tab it names, when.
+  ///
+  /// In en, this message translates to:
+  /// **'{origin} · {target} · {time}'**
+  String goalMeta(String origin, String target, String time);
+
+  /// The line under your words when the goal names no tab.
+  ///
+  /// In en, this message translates to:
+  /// **'{origin} · {time}'**
+  String goalMetaNoTarget(String origin, String time);
+
+  /// The head of the sysop's turn in the conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop'**
+  String get turnSysop;
+
+  /// An action of the sysop held for Allow, in a tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow in {agent}?'**
+  String heldAllowIn(String agent);
+
+  /// An action of the sysop held for Allow, outside any tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow on the box?'**
+  String get heldAllowOnBox;
+
+  /// An action of the sysop that runs unless cancelled, in a tab.
+  ///
+  /// In en, this message translates to:
+  /// **'{agent}: runs when the time is up'**
+  String heldCountdownIn(String agent);
+
+  /// An action of the sysop that runs unless cancelled, outside any tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs on the box when the time is up'**
+  String get heldCountdownOnBox;
+
+  /// How risky a held action is, before its reasons.
+  ///
+  /// In en, this message translates to:
+  /// **'{level, select, low{low risk} medium{medium risk} high{high risk} other{risk}}'**
+  String risk(String level);
+
+  /// The button that lets a held action happen.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get allow;
+
+  /// The button that runs a counting-down action at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Run now'**
+  String get runNow;
+
+  /// The button that stops a held action.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// How Allow works: it must be held, not tapped. Said to screen readers and shown after a light tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to allow'**
+  String get holdToAllow;
+
+  /// The decision came after the held action's time ran out.
+  ///
+  /// In en, this message translates to:
+  /// **'It ended before your answer'**
+  String get failureExpired;
+
+  /// The held action was decided elsewhere, or is gone.
+  ///
+  /// In en, this message translates to:
+  /// **'It was already decided'**
+  String get failureGone;
+
+  /// The box said no to a command.
+  ///
+  /// In en, this message translates to:
+  /// **'The box refused it'**
+  String get failureRefused;
+
+  /// The empty capsule while a goal runs: what you say steers it.
+  ///
+  /// In en, this message translates to:
+  /// **'Steer…'**
+  String get dockSteer;
+
+  /// The empty capsule when no goal runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop…'**
+  String get dockTell;
+
+  /// The button that stops the running goal.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get stop;
+
+  /// The strongest control: hold to speak to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak'**
+  String get speak;
+
+  /// The screen reader's action on an agent: make it the target of what you say next.
+  ///
+  /// In en, this message translates to:
+  /// **'Point at'**
+  String get pointAt;
+
+  /// The screen reader's action on an agent, and the first of its quick actions: open its Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get open;
+
+  /// The conversation before any goal.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet. Tell the sysop what you want done.'**
+  String get feedEmpty;
+
+  /// Screen 04 on a box without the sysop addon.
+  ///
+  /// In en, this message translates to:
+  /// **'This box has no sysop: install it in the box with swarmbox-addon install sysop.'**
+  String get feedNoSysop;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -39,7 +39,8 @@ void main() {
     final (c, _) = await _start();
     final home = _home(c);
     expect(home.boxName, 'devbox');
-    expect(home.agents.map((a) => a.title), ['Auth Retry Fix', 'Backoff Cap', 'App Flutter UX', 'Rate Limits']);
+    // by folder (shop-api, then swarmbox), then by tab: the design's rail
+    expect(home.agents.map((a) => a.title), ['Auth Retry Fix', 'Backoff Cap', 'Rate Limits', 'App Flutter UX']);
     expect(home.busy, 2);
     expect((home.allowPending, home.needsYou, home.goalLive, home.hasSysop), (true, true, true, true));
   });
@@ -58,16 +59,18 @@ void main() {
     expect(held.reasons, ['sudo', 'system package']);
   });
 
-  test('a tap points at an agent, a tap again clears it, and a closed tab is no longer pointed at', () async {
+  test('the live goal\'s target is pointed at until you choose; a tap points elsewhere, a tap again clears', () async {
     final (c, link) = await _start();
-    c.read(pointedAgentProvider.notifier).toggle('t2');
+    final point = c.read(pointedAgentProvider.notifier);
+    expect(_home(c).pointed?.title, 'Auth Retry Fix');
+    point.toggle('t2', current: _home(c).pointed?.agentId);
     expect(_home(c).pointed?.title, 'Backoff Cap');
-    c.read(pointedAgentProvider.notifier).toggle('t2');
+    point.toggle('t2', current: _home(c).pointed?.agentId);
     expect(_home(c).pointed, isNull);
-    c.read(pointedAgentProvider.notifier).toggle('t3');
+    point.toggle('t3', current: _home(c).pointed?.agentId);
     link.box.closeTab('t3');
     await _settle();
-    expect(_home(c).pointed, isNull);
+    expect(_home(c).pointed, isNull, reason: 'a closed tab is no longer pointed at');
   });
 
   test('the held action has its 47 seconds, in the box\'s time', () async {
@@ -91,12 +94,21 @@ void main() {
     link.box.setStatus('t4', wire.AgentState.working, message: 'writing');
     await _settle();
     expect(_home(c).busy, 3);
-    expect(_home(c).agents.last.status, AgentStatus.working);
+    expect(_home(c).agents.singleWhere((a) => a.title == 'Rate Limits').status, AgentStatus.working);
   });
 
   test('without a box there is no home', () {
     final c = ProviderContainer();
     addTearDown(c.dispose);
     expect(c.read(sysopHomeProvider), isNull);
+  });
+
+  test('a refusal of the box becomes a failure the screen can say', () async {
+    final (c, _) = await _start();
+    await c.read(sysopCommandsProvider).decide('ap_9', allow: true);
+    await expectLater(
+      c.read(sysopCommandsProvider).decide('ap_9', allow: true),
+      throwsA(isA<CommandFailure>().having((f) => f.kind, 'kind', CommandFailureKind.gone)),
+    );
   });
 }

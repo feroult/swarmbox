@@ -96,6 +96,16 @@ Each point below is missing from the design docs, or differs from them, and was 
     long. 02 says the job runs only when `mobile/**` or the Web Studio changes; it runs always for now (about 3 minutes),
     since GitHub filters paths per workflow, not per job.
 
+19. **Screen 04's rules the design shows but does not write:** the rail keeps the Studio's grouping (by folder, then
+    by tab: Rate Limits before App Flutter UX); until you point at something, the live goal's target is pointed at (the
+    dock's chip, where steering goes); a countdown action (the design shows only an approval) asks
+    "{agent}: runs when the time is up" with Run now and Cancel. Compared side by side: `docs/img/04-sysop.design.png`
+    and the goldens `app/test/features/goldens/sysop_home.{mocha,latte}.png`.
+20. **Allow is held** (0.7 s, the button darkens from the left); a tap only says "Hold to allow". A screen reader
+    confirms by its long-press action.
+21. **The screens may import `router/routes.dart`** (the paths only) besides their layers: they navigate by them.
+22. **Tests run in UTC** (`TZ=UTC` in `check.sh`): screens show local times, and the goldens must match on any machine.
+
 ## Try it
 
 ```sh
