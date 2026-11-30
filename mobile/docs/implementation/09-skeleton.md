@@ -134,6 +134,14 @@ Each point below is missing from the design docs, or differs from them, and was 
     box's pairing, login and events socket (which refuses a missing token and an unpaired device, as the box does). A dev
     dependency of the client and the app; it uses dart:io, so it never ships. The app's tests that talk to it lift
     `flutter test`'s HTTP mock (every call 400 by default).
+29. **The connection's state** is 02's machine, in `LinkStatus` (core/connection): connecting → live ⇄ degraded, and
+    two stops, needsLogin (a 401 or 403 without the contract's JSON: a Cloudflare Access page) and incompatible (another
+    major of `/m/v`, or a box whose `min_app_version` is newer than the app, `core/app_version.dart`, which a test keeps
+    equal to the pubspec's). A stop never retries by itself; "Try again" does. Back in the foreground the link tries at
+    once (`EventSocket.retryNow`). Screen 04's head says "offline since 09:41", "sign-in needed" or "update needed" after
+    the box's name, and a tap on that line opens the connection's diagnostics (also Settings → Connection): the state,
+    what to do, the box, address, device, versions, journal head, last live and the client's last problem, selectable
+    for a bug report.
 
 ## Try it
 

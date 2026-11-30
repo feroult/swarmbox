@@ -109,7 +109,7 @@ gateway on `127.0.0.1`, a random port, a `mktemp -d` home):
 
 | Step | What | Done when |
 |---|---|---|
-| 3.6 | The connection state machine of [02](implementation/02-project-structure.md) (disconnected → … → live ⇄ degraded, needsLogin, incompatible) and its diagnostics view | every transition in a unit test against `FakeBoxServer` |
+| ✅ 3.6 | The connection state machine of [02](implementation/02-project-structure.md) (disconnected → … → live ⇄ degraded, needsLogin, incompatible) and its diagnostics view | every transition in a unit test against `FakeBoxServer`. Done (09-skeleton, decision 29); the decision block disabled while the link is not live comes with wave 4's commands |
 | 3.7 | Screen 01, Connect: a manual address and pairing code (the QR when 3.1 prints one), the device key in secure storage, the list of known boxes | pairs with a real box in a test container (`swarmbox-test-*`); a revoked device lands in needsLogin First version (09-skeleton, decisions 24–27): the form, secure storage, the known boxes, the paired link polling the snapshot, "unpaired by the box"; checked in a browser against the worktree's gateway. Left: the QR, a `swarmbox-test-*` container test |
 | 3.8 | The app lock and step-up for risky actions (`local_auth`) | widget tests with the platform faked; the threat model of [03](implementation/03-connectivity-and-security.md) re-checked |
 

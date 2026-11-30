@@ -5,6 +5,7 @@ import '../features/activity/presentation/activity_screen.dart';
 import '../features/agent_detail/presentation/lens_screen.dart';
 import '../features/agents/presentation/sessions_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
+import '../features/connection/presentation/connection_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/sysop/presentation/sysop_screen.dart';
@@ -26,6 +27,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: Routes.activity.substring(1), builder: (context, state) => const ActivityScreen()),
           GoRoute(path: Routes.settings.substring(1), builder: (context, state) => const SettingsScreen()),
           GoRoute(path: Routes.connect.substring(1), builder: (context, state) => const ConnectScreen()),
+          GoRoute(path: Routes.connection.substring(1), builder: (context, state) => const ConnectionScreen()),
           GoRoute(
             path: Routes.lensPattern.substring(1),
             builder: (context, state) => LensScreen(agentId: state.pathParameters['agentId']!),

@@ -413,4 +413,116 @@ class AppLocalizationsEn extends AppLocalizations {
   String reachingBox(String name) {
     return 'Reaching $name…';
   }
+
+  @override
+  String get linkReconnecting => 'reconnecting';
+
+  @override
+  String linkOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'offline since $timeString';
+  }
+
+  @override
+  String get linkNeedsLogin => 'sign-in needed';
+
+  @override
+  String get linkIncompatible => 'update needed';
+
+  @override
+  String get connectionTitle => 'Connection';
+
+  @override
+  String get connectionLive => 'Live';
+
+  @override
+  String get connectionConnecting => 'Connecting';
+
+  @override
+  String get connectionReconnecting => 'Reconnecting';
+
+  @override
+  String get connectionNeedsLogin => 'Sign-in needed';
+
+  @override
+  String get connectionIncompatible => 'Not compatible';
+
+  @override
+  String connectionLiveLine(String box) {
+    return 'Following $box live.';
+  }
+
+  @override
+  String connectionReconnectingLine(String box, int seconds) {
+    return 'The screens show what $box said last. Trying again in $seconds s.';
+  }
+
+  @override
+  String connectionConnectingLine(String box) {
+    return 'Reaching $box…';
+  }
+
+  @override
+  String connectionNeedsLoginLine(String box) {
+    return 'Something in front of $box asks for a sign-in (Cloudflare Access?). Open the box\'s address in a browser, sign in, then try again.';
+  }
+
+  @override
+  String connectionIncompatibleLine(String box) {
+    return '$box and this app do not speak the same version. Update the app, or the box.';
+  }
+
+  @override
+  String get connectionDemoLine => 'The demo box lives in the app: nothing goes over the network.';
+
+  @override
+  String get connectionStudioLine => 'Read through the Web Studio, read-only.';
+
+  @override
+  String get connectionTryAgain => 'Try again';
+
+  @override
+  String get connectionTryNow => 'Try now';
+
+  @override
+  String get connectionBox => 'Box';
+
+  @override
+  String get connectionAddress => 'Address';
+
+  @override
+  String get connectionDevice => 'This phone';
+
+  @override
+  String get connectionApi => 'API';
+
+  @override
+  String get connectionBoxVersion => 'Box version';
+
+  @override
+  String get connectionJournal => 'Journal';
+
+  @override
+  String get connectionLastLive => 'Last live';
+
+  @override
+  String connectionLastLiveAt(DateTime date, DateTime time) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return '$dateString, $timeString';
+  }
+
+  @override
+  String get connectionProblem => 'Last problem';
+
+  @override
+  String get connectionOpen => 'Connection';
+
+  @override
+  String get settingsConnection => 'Connection';
 }

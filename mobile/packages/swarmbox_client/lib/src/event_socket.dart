@@ -101,6 +101,14 @@ class EventSocket {
     _open();
   }
 
+  /// Tries again now, without waiting for the backoff (the app came back to the foreground, the network changed).
+  void retryNow() {
+    if (_closed || _waitingResume || !_started || _channel != null) return;
+    _retry?.cancel();
+    _attempt = 0;
+    _open();
+  }
+
   /// Tells the box whether the app is looking (the push dispatcher skips a device that is).
   void presence(PresenceState state) => _send(ControlFrame.presence(state: state));
 

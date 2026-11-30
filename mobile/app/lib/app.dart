@@ -2,15 +2,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'router/router.dart';
 
-class SwarmBoxApp extends ConsumerWidget {
+class SwarmBoxApp extends ConsumerStatefulWidget {
   const SwarmBoxApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SwarmBoxApp> createState() => _SwarmBoxAppState();
+}
+
+class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Back in the foreground: the link tries again now, not at its backoff's time (02, "The connection layer").
+    _lifecycle = AppLifecycleListener(onResume: () => ref.read(boxLinkProvider)?.wake());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,

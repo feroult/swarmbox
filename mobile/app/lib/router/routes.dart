@@ -13,6 +13,9 @@ abstract final class Routes {
   /// 10 · the box, the sysop's autonomy, the phone's own settings.
   static const settings = '/settings';
 
+  /// The link to the box: its state and diagnostics (from Settings, or a tap on 04's head).
+  static const connection = '/connection';
+
   /// 01 · pair with a box.
   static const connect = '/connect';
 

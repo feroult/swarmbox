@@ -654,6 +654,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reaching {name}…'**
   String reachingBox(String name);
+
+  /// Screen 04's head, after the box's name, while the link tries again after it was lost. Lower case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'reconnecting'**
+  String get linkReconnecting;
+
+  /// Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.
+  ///
+  /// In en, this message translates to:
+  /// **'offline since {time}'**
+  String linkOfflineSince(DateTime time);
+
+  /// Screen 04's head when something in front of the box (Cloudflare Access) asks for a login.
+  ///
+  /// In en, this message translates to:
+  /// **'sign-in needed'**
+  String get linkNeedsLogin;
+
+  /// Screen 04's head when the box and this app do not speak the same API.
+  ///
+  /// In en, this message translates to:
+  /// **'update needed'**
+  String get linkIncompatible;
+
+  /// The connection screen's title: the link to the box and its diagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get connectionTitle;
+
+  /// The connection's state: the box is followed live.
+  ///
+  /// In en, this message translates to:
+  /// **'Live'**
+  String get connectionLive;
+
+  /// The connection's state: the first state is on its way.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get connectionConnecting;
+
+  /// The connection's state: the link was lost and tries again.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting'**
+  String get connectionReconnecting;
+
+  /// The connection's state: a login page answers instead of the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in needed'**
+  String get connectionNeedsLogin;
+
+  /// The connection's state: the box and this app do not speak the same API.
+  ///
+  /// In en, this message translates to:
+  /// **'Not compatible'**
+  String get connectionIncompatible;
+
+  /// Under the state, when live. {box} is the box's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Following {box} live.'**
+  String connectionLiveLine(String box);
+
+  /// Under the state, while reconnecting. {box} is the box's name; {seconds} until the next try.
+  ///
+  /// In en, this message translates to:
+  /// **'The screens show what {box} said last. Trying again in {seconds} s.'**
+  String connectionReconnectingLine(String box, int seconds);
+
+  /// Under the state, while connecting. {box} is the box's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Reaching {box}…'**
+  String connectionConnectingLine(String box);
+
+  /// Under the state, when a login page answers. {box} is the box's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Something in front of {box} asks for a sign-in (Cloudflare Access?). Open the box\'s address in a browser, sign in, then try again.'**
+  String connectionNeedsLoginLine(String box);
+
+  /// Under the state, when the versions do not match. {box} is the box's name.
+  ///
+  /// In en, this message translates to:
+  /// **'{box} and this app do not speak the same version. Update the app, or the box.'**
+  String connectionIncompatibleLine(String box);
+
+  /// Under the state, for the demo box.
+  ///
+  /// In en, this message translates to:
+  /// **'The demo box lives in the app: nothing goes over the network.'**
+  String get connectionDemoLine;
+
+  /// Under the state, for the Studio bridge (a preview before pairing).
+  ///
+  /// In en, this message translates to:
+  /// **'Read through the Web Studio, read-only.'**
+  String get connectionStudioLine;
+
+  /// The button that tries to reach the box again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get connectionTryAgain;
+
+  /// The button that tries to reach the box now, without waiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Try now'**
+  String get connectionTryNow;
+
+  /// A diagnostics row: the box's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Box'**
+  String get connectionBox;
+
+  /// A diagnostics row: where the box is.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get connectionAddress;
+
+  /// A diagnostics row: this phone's id for the box.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone'**
+  String get connectionDevice;
+
+  /// A diagnostics row: the box's API version.
+  ///
+  /// In en, this message translates to:
+  /// **'API'**
+  String get connectionApi;
+
+  /// A diagnostics row: the box's version.
+  ///
+  /// In en, this message translates to:
+  /// **'Box version'**
+  String get connectionBoxVersion;
+
+  /// A diagnostics row: the journal position the app is at (technical).
+  ///
+  /// In en, this message translates to:
+  /// **'Journal'**
+  String get connectionJournal;
+
+  /// A diagnostics row: when the box was last followed live.
+  ///
+  /// In en, this message translates to:
+  /// **'Last live'**
+  String get connectionLastLive;
+
+  /// The last-live value: the day and the time.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}, {time}'**
+  String connectionLastLiveAt(DateTime date, DateTime time);
+
+  /// A diagnostics row: what went wrong last (technical, in English).
+  ///
+  /// In en, this message translates to:
+  /// **'Last problem'**
+  String get connectionProblem;
+
+  /// The label for screen readers of 04's head line: it opens the connection's diagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get connectionOpen;
+
+  /// Screen 10's row that opens the connection's diagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get settingsConnection;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

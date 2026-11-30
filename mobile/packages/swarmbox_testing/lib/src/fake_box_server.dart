@@ -35,6 +35,12 @@ class FakeBoxServer {
   /// The next calls answer this instead (status, error code, retryable), one each.
   final List<(int, String, bool)> failures = [];
 
+  /// Something in front of the box answers instead of it, as a Cloudflare Access login page: every call is 403 HTML.
+  bool loginWall = false;
+
+  /// Fields of `GET /meta` changed from the box's own (another `api_version`, a newer `min_app_version`).
+  final Map<String, Object?> metaPatch = {};
+
   /// The next live event is not sent: a lost frame.
   bool loseNext = false;
 
@@ -85,6 +91,14 @@ class FakeBoxServer {
   Future<void> _handle(HttpRequest request) async {
     requestHeaders.add(request.headers);
     final path = request.uri.path;
+    if (loginWall) {
+      request.response
+        ..statusCode = 403
+        ..headers.contentType = ContentType.html
+        ..write('<html><body>Sign in with Cloudflare Access</body></html>');
+      await request.response.close();
+      return;
+    }
     if (path == '/m/v1/events/ws' && WebSocketTransformer.isUpgradeRequest(request)) {
       if (auth) {
         final device = _tokens[_bearer(request)];
@@ -105,7 +119,7 @@ class FakeBoxServer {
     if (auth && request.method == 'POST') return _authRoute(request, path);
     switch (path) {
       case '/m/v1/meta':
-        return _json(request, 200, box.meta.toJson());
+        return _json(request, 200, {...box.meta.toJson(), ...metaPatch});
       case '/m/v1/snapshot':
         if (auth) {
           final device = _tokens[_bearer(request)];

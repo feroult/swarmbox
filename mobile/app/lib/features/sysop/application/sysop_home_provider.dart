@@ -5,6 +5,7 @@ import '../../../core/connection/box_clock.dart';
 import '../../../core/connection/box_link.dart';
 import '../../agents/application/agent_cards.dart';
 import '../../agents/domain/agent_card.dart';
+import '../../connection/application/connection_provider.dart';
 import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
 
@@ -68,6 +69,7 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
     FollowGoal() => liveTarget,
     Chosen(:final agentId) => agentId,
   };
+  final status = ref.watch(boxLinkStatusProvider).value ?? link.status;
   return SysopHome(
     boxName: link.meta.name,
     agents: [for (final a in railAgents) cards[a.agentId]!],
@@ -80,6 +82,8 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
     },
     // An agent that is gone is no longer pointed at.
     pointed: pointedId == null ? null : cards[pointedId],
+    link: healthOf(status.health),
+    lastLive: status.lastLive,
   );
 });
 

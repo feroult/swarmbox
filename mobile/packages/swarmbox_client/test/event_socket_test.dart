@@ -54,11 +54,11 @@ void main() {
   late _Signals signals;
   late int head;
 
-  Future<void> open({Seq? since, Duration? silence, int heartbeatS = 25}) async {
+  Future<void> open({Seq? since, Duration? silence, int heartbeatS = 25, Backoff? backoff}) async {
     box = FakeBox.design();
     head = box.snapshot.headSeq.n;
     server = await FakeBoxServer.start(box, heartbeatS: heartbeatS);
-    socket = EventSocket(server.base, backoff: _quick(), silence: silence);
+    socket = EventSocket(server.base, backoff: backoff ?? _quick(), silence: silence);
     signals = _Signals(socket);
     addTearDown(() async {
       await signals.cancel();
@@ -210,6 +210,19 @@ void main() {
     await signals.upTo(head + 1);
     expect(signals.eventNs, [head + 1]);
     expect((signals.all.whereType<SocketEvent>().single.event.data as SysopStateChanged).status.queueLen, 1);
+  });
+
+  test('retryNow opens again at once, whatever the backoff says', () async {
+    await open(
+      backoff: Backoff(base: const Duration(seconds: 30), max: const Duration(seconds: 30), jitter: 0),
+    );
+    final down = signals.next((s) => s is SocketDown);
+    await server.dropSockets();
+    expect((await down as SocketDown).retryIn, const Duration(seconds: 30));
+    final back = signals.next((s) => s is SocketConnected);
+    socket.retryNow();
+    await back;
+    expect(socket.isOpen, isTrue);
   });
 
   test('closed, it says nothing more and opens nothing more', () async {

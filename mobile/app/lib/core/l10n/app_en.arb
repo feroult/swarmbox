@@ -612,5 +612,175 @@
         "example": "devbox"
       }
     }
+  },
+  "linkReconnecting": "reconnecting",
+  "@linkReconnecting": {
+    "description": "Screen 04's head, after the box's name, while the link tries again after it was lost. Lower case, mono."
+  },
+  "linkOfflineSince": "offline since {time}",
+  "@linkOfflineSince": {
+    "description": "Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.",
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "linkNeedsLogin": "sign-in needed",
+  "@linkNeedsLogin": {
+    "description": "Screen 04's head when something in front of the box (Cloudflare Access) asks for a login."
+  },
+  "linkIncompatible": "update needed",
+  "@linkIncompatible": {
+    "description": "Screen 04's head when the box and this app do not speak the same API."
+  },
+  "connectionTitle": "Connection",
+  "@connectionTitle": {
+    "description": "The connection screen's title: the link to the box and its diagnostics."
+  },
+  "connectionLive": "Live",
+  "@connectionLive": {
+    "description": "The connection's state: the box is followed live."
+  },
+  "connectionConnecting": "Connecting",
+  "@connectionConnecting": {
+    "description": "The connection's state: the first state is on its way."
+  },
+  "connectionReconnecting": "Reconnecting",
+  "@connectionReconnecting": {
+    "description": "The connection's state: the link was lost and tries again."
+  },
+  "connectionNeedsLogin": "Sign-in needed",
+  "@connectionNeedsLogin": {
+    "description": "The connection's state: a login page answers instead of the box."
+  },
+  "connectionIncompatible": "Not compatible",
+  "@connectionIncompatible": {
+    "description": "The connection's state: the box and this app do not speak the same API."
+  },
+  "connectionLiveLine": "Following {box} live.",
+  "@connectionLiveLine": {
+    "description": "Under the state, when live. {box} is the box's name.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
+  },
+  "connectionReconnectingLine": "The screens show what {box} said last. Trying again in {seconds} s.",
+  "@connectionReconnectingLine": {
+    "description": "Under the state, while reconnecting. {box} is the box's name; {seconds} until the next try.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      },
+      "seconds": {
+        "type": "int",
+        "example": "8"
+      }
+    }
+  },
+  "connectionConnectingLine": "Reaching {box}…",
+  "@connectionConnectingLine": {
+    "description": "Under the state, while connecting. {box} is the box's name.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
+  },
+  "connectionNeedsLoginLine": "Something in front of {box} asks for a sign-in (Cloudflare Access?). Open the box's address in a browser, sign in, then try again.",
+  "@connectionNeedsLoginLine": {
+    "description": "Under the state, when a login page answers. {box} is the box's name.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
+  },
+  "connectionIncompatibleLine": "{box} and this app do not speak the same version. Update the app, or the box.",
+  "@connectionIncompatibleLine": {
+    "description": "Under the state, when the versions do not match. {box} is the box's name.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
+  },
+  "connectionDemoLine": "The demo box lives in the app: nothing goes over the network.",
+  "@connectionDemoLine": {
+    "description": "Under the state, for the demo box."
+  },
+  "connectionStudioLine": "Read through the Web Studio, read-only.",
+  "@connectionStudioLine": {
+    "description": "Under the state, for the Studio bridge (a preview before pairing)."
+  },
+  "connectionTryAgain": "Try again",
+  "@connectionTryAgain": {
+    "description": "The button that tries to reach the box again."
+  },
+  "connectionTryNow": "Try now",
+  "@connectionTryNow": {
+    "description": "The button that tries to reach the box now, without waiting."
+  },
+  "connectionBox": "Box",
+  "@connectionBox": {
+    "description": "A diagnostics row: the box's name."
+  },
+  "connectionAddress": "Address",
+  "@connectionAddress": {
+    "description": "A diagnostics row: where the box is."
+  },
+  "connectionDevice": "This phone",
+  "@connectionDevice": {
+    "description": "A diagnostics row: this phone's id for the box."
+  },
+  "connectionApi": "API",
+  "@connectionApi": {
+    "description": "A diagnostics row: the box's API version."
+  },
+  "connectionBoxVersion": "Box version",
+  "@connectionBoxVersion": {
+    "description": "A diagnostics row: the box's version."
+  },
+  "connectionJournal": "Journal",
+  "@connectionJournal": {
+    "description": "A diagnostics row: the journal position the app is at (technical)."
+  },
+  "connectionLastLive": "Last live",
+  "@connectionLastLive": {
+    "description": "A diagnostics row: when the box was last followed live."
+  },
+  "connectionLastLiveAt": "{date}, {time}",
+  "@connectionLastLiveAt": {
+    "description": "The last-live value: the day and the time.",
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "MMMd"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "connectionProblem": "Last problem",
+  "@connectionProblem": {
+    "description": "A diagnostics row: what went wrong last (technical, in English)."
+  },
+  "connectionOpen": "Connection",
+  "@connectionOpen": {
+    "description": "The label for screen readers of 04's head line: it opens the connection's diagnostics."
+  },
+  "settingsConnection": "Connection",
+  "@settingsConnection": {
+    "description": "Screen 10's row that opens the connection's diagnostics."
   }
 }

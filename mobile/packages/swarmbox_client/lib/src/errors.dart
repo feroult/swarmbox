@@ -24,12 +24,19 @@ final class BoxUnreachable implements Exception {
 }
 
 /// The box answered with something the contract does not allow (a body that is not JSON, an error without its
-/// body): a bug on the box side, reported as is.
+/// body): a bug on the box side, reported as is; or something in front of the box answering instead of it (a Cloudflare
+/// Access login page: [status] 401 or 403 with HTML, 03 "Transport").
 final class BoxProtocolError implements Exception {
-  const BoxProtocolError(this.message, [this.cause]);
+  const BoxProtocolError(this.message, [this.cause, this.status]);
 
   final String message;
   final Object? cause;
+
+  /// The HTTP status of the answer, when there was one.
+  final int? status;
+
+  /// An answer that asks for a login the app cannot give by itself (Access in front of the box): not worth a retry.
+  bool get isLoginWall => status == 401 || status == 403;
 
   @override
   String toString() => 'BoxProtocolError($message${cause == null ? '' : ': $cause'})';

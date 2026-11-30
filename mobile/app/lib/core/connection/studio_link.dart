@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import 'box_link.dart';
+import 'link_status.dart';
 
 /// A real box read through its Web Studio, before `/m/v1` (plan D-l): its state, live, and no command. Allow,
 /// answers and goals are refused (`read_only`) until the paired link of wave 3, which acts with the device's key.
@@ -9,8 +12,35 @@ class StudioLink implements BoxLink {
   StudioLink(Uri events, {required this.name, DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc()),
       _feed = StudioFeed(events, clock: clock) {
+    _status = LinkStatus(LinkHealth.connecting, since: _clock());
+    _connected = _feed.connected.listen((up) {
+      final now = _clock();
+      final wasLive = _status.health == LinkHealth.live;
+      _status = LinkStatus(
+        up ? LinkHealth.live : (_status.lastLive == null ? LinkHealth.connecting : LinkHealth.degraded),
+        since: now,
+        lastLive: up || wasLive ? now : _status.lastLive,
+      );
+      _statuses.add(_status);
+    });
     _feed.start();
   }
+
+  late LinkStatus _status;
+  late final StreamSubscription<bool> _connected;
+  final _statuses = StreamController<LinkStatus>.broadcast();
+
+  @override
+  LinkStatus get status => _status;
+
+  @override
+  Stream<LinkStatus> get statusChanges => _statuses.stream;
+
+  @override
+  void wake() {}
+
+  @override
+  Future<void> retry() async {}
 
   /// What the screens call the box.
   final String name;
@@ -54,5 +84,9 @@ class StudioLink implements BoxLink {
   Future<Goal> sendGoal(String text, {String? targetAgentId}) async => _readOnly();
 
   @override
-  Future<void> close() => _feed.close();
+  Future<void> close() async {
+    await _connected.cancel();
+    await _statuses.close();
+    await _feed.close();
+  }
 }
