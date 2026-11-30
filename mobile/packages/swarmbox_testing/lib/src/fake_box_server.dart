@@ -295,7 +295,12 @@ class FakeBoxServer {
     final envelope = {'server_time': '2026-11-30T09:43:54Z', 'seq': box.snapshot.headSeq.toString()};
     switch (path) {
       case '/m/v1/pair':
-        if (!codes.remove(body['code'])) return _error(request, 403, 'bad_code');
+        // Without a code, only through Access (plan D-n: the box reads Access's assertion of the person).
+        if (body['code'] == null) {
+          if (!access) return _error(request, 403, 'code_needed');
+        } else if (!codes.remove(body['code'])) {
+          return _error(request, 403, 'bad_code');
+        }
         final id = 'd_${(devices.length + 1).toRadixString(16).padLeft(8, '0')}';
         devices[id] = body['device_public_key']! as String;
         return _json(request, 200, {

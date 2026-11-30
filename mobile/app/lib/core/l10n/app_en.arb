@@ -504,9 +504,9 @@
   "@connectLead": {
     "description": "Screen 01's line under the title."
   },
-  "connectWithCode": "Pair with a code",
+  "connectWithCode": "Connect to a box",
   "@connectWithCode": {
-    "description": "Screen 01's main button: opens the form with the box's address and the pairing code."
+    "description": "Screen 01's main button: opens the form with the box's address (the pairing code only when the box asks)."
   },
   "connectAddress": "Box address",
   "@connectAddress": {
@@ -536,9 +536,9 @@
   "@connectCancel": {
     "description": "Closes the form."
   },
-  "connectFine": "swarmbox mobile pair  shows the code on the box",
+  "connectFine": "No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere",
   "@connectFine": {
-    "description": "Screen 01's fine print, mono: the command (not translated) and what it does. Two spaces after the command."
+    "description": "Screen 01's fine print, mono: no code through the Cloudflare login, and the command (not translated) that gives one elsewhere. Two spaces around the command."
   },
   "connectPairedOn": "paired {date}",
   "@connectPairedOn": {
@@ -570,9 +570,13 @@
   "@pairUnreachable": {
     "description": "Pairing failed: no answer."
   },
-  "pairNotABox": "That is not a box ready to pair. Run swarmbox mobile pair on it first.",
+  "pairNotABox": "That is not a box ready to pair. Update the box, or run swarmbox mobile pair on it first.",
   "@pairNotABox": {
     "description": "Pairing failed: something answered, but no box's mobile API, or no code open. The command is not translated."
+  },
+  "pairCodeNeeded": "This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.",
+  "@pairCodeNeeded": {
+    "description": "Screen 01: the box was not reached through its Cloudflare login, so it wants a one-time code; the code field appears."
   },
   "pairBusy": "Too many tries. Wait a minute, then try again.",
   "@pairBusy": {

@@ -82,6 +82,28 @@ sequenceDiagram
   tunnel token.
 - `swarmbox mobile devices` and `swarmbox mobile revoke <id>` (and the Studio settings page) list and revoke devices.
 
+## 6.2a No code through Access (D-n, 2026-11-30)
+
+Behind the tunnel the person has already passed the Studio's own login (D-m), and that login opens the Studio and its
+terminals: a pairing code would ask again for what is already proven, and add no lock. So the box pairs a device key
+without a code when the request comes through Access:
+
+- Access hands the box `Cf-Access-Jwt-Assertion`, a JWT signed (RS256) by the team's keys. The gateway checks it
+  (`mobile-access.mjs`): the signature against `https://<team>/cdn-cgi/access/certs` (kept an hour, fetched again at most
+  once a minute for an unknown key id), `iss` the team, `aud` one the host wrote, `exp`, `nbf`, `iat`, and an e-mail or a
+  subject. A header alone is nothing: anything reaching the web port without Access (the host's loopback, a LAN) can send
+  one, so a forged, ended or foreign assertion is `403 code_needed`, never a device.
+- The host writes what the box trusts, `<state>/swarmbox/mobile-access.json` (`{"team_domain", "aud": [...]}`), with
+  `swarmbox remote setup --mobile` (plan 3.5). Without it, every pairing needs a code, as before; with it, `/m/v1` is
+  there for a phone to pair through the login.
+- The device record says how it was paired (`paired_by: access`, the e-mail), and `swarmbox mobile devices` shows whose
+  it is. The device key is unchanged: it signs risky commands, will carry the push's end-to-end key, and is revoked by
+  the box.
+- Elsewhere (a LAN, Tailscale) the code of §6.2 is the only way, and the app asks for it only when the box says
+  `code_needed`.
+- To check on the owner's box with 3.5: that Access adds the assertion on the Managed OAuth path (`cf-access-token`) as it
+  does for the browser's cookie.
+
 ## 6.3 Tokens and signatures
 
 ```mermaid

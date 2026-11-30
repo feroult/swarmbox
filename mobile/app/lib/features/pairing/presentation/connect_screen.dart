@@ -176,14 +176,17 @@ class _PairFormState extends ConsumerState<_PairForm> {
             keyboard: TextInputType.url,
             onChanged: typing,
           ),
-          const SizedBox(height: 12),
-          _Field(
-            key: const Key('connect-code'),
-            controller: _code,
-            label: l10n.connectCode,
-            mono: true,
-            onChanged: typing,
-          ),
+          // The code only when the box asks for one: through its Access login it pairs without (plan D-n).
+          if (state.askCode) ...[
+            const SizedBox(height: 12),
+            _Field(
+              key: const Key('connect-code'),
+              controller: _code,
+              label: l10n.connectCode,
+              mono: true,
+              onChanged: typing,
+            ),
+          ],
           const SizedBox(height: 12),
           _Field(key: const Key('connect-name'), controller: name, label: l10n.connectDeviceName, onChanged: typing),
           if (state.failure != null) ...[
@@ -226,6 +229,7 @@ String _failureText(BuildContext context, PairFailure failure) {
   return switch (failure) {
     PairFailure.badAddress => l10n.pairBadAddress,
     PairFailure.badCode => l10n.pairBadCode,
+    PairFailure.codeNeeded => l10n.pairCodeNeeded,
     PairFailure.unreachable => l10n.pairUnreachable,
     PairFailure.notABox => l10n.pairNotABox,
     PairFailure.busy => l10n.pairBusy,
