@@ -15,6 +15,10 @@ GUARDS = (
 
 AREAS = {
     "guards": GUARDS,
+    "mobile": (
+        "test_contracts.py",
+        "test_mobile_cli.py",
+    ),
     "herdr": (
         "test_herdr_backend.py",
         "test_herdr_file_preview.py",
@@ -169,6 +173,7 @@ PATH_RULES = (
     ("container/scripts/swarmbox-state.py", "areas", ("tabs",)),
     ("container/scripts/swarmbox-bus.py", "areas", ("bus",)),
     ("container/scripts/swarmbox-worktree.py", "areas", ("worktree",)),
+    ("container/scripts/swarmbox-mobile.py", "areas", ("mobile",)),
     ("container/scripts/swarmbox-stack.py", "areas", ("stack",)),
     ("container/stack/", "areas", ("stack",)),
     ("container/scripts/swarmbox-addon.sh", "areas", ("addons",)),
@@ -197,6 +202,7 @@ PATH_RULES = (
     ("README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("site/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("mobile/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("contracts/", "areas", ("mobile",)),
     (".swarmbox-check", "tests", ("test_worktree.py",)),
     (".gitignore", "areas", ("guards",)),
     ("CONTRIBUTING.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),

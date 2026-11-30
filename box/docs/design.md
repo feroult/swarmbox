@@ -126,6 +126,7 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `addon list\|install\|update\|use\|remove\|doctor\|new\|validate` | addons inside the box (section 8) |
 | `bus pub\|sub\|topics\|watch\|ping\|restart` | the message bus of the box (section 6); `swarmbox-bus --help` in the box |
 | `tabs list\|active\|screen\|send\|open\|rename\|focus\|close` | the tabs (herdr-core terminals) of the box, a capability of the host (section 6); `swarmbox-tabs --help` in the box |
+| `mobile pair\|devices\|revoke` | the phones paired with the box for the mobile app: a one-time pairing code, the paired devices, unpairing one (`swarmbox-mobile`; the API `/m/v1` stays shut until a phone is paired, and off with `mobile.enabled=0`) |
 | `state [--section workspace\|system\|all]` | canonical read-only JSON world model of the box: repo-grouped agents & live states, pending worktrees, shells, parked sessions, and system health/resources (`swarmbox-state`) |
 | `pins list\|add\|update\|rm\|restore` | persistent pinned sessions in `<workspace>/.config/swarmbox/pins.json` ([pins-design.md](pins-design.md)) |
 | `worktree inspect\|list\|create\|status\|merge\|remove\|prefs` | isolated Git worktrees under `<workspace>/.local/share/swarmbox/worktrees/` ([worktrees-design.md](worktrees-design.md)) |
@@ -401,6 +402,7 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `voice.language` | `auto` | Whisper language of the `voice` addon: `auto` or a code such as `pt` (no `pt-br`); passed as `SWARMBOX_VOICE_LANGUAGE` |
 | `voice.stt.model` | `small` | multilingual Whisper model (`tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`), never `.en`; `SWARMBOX_VOICE_STT_MODEL` |
 | `voice.stt.vocabulary` | empty | words given to Whisper as its initial prompt (at most 500 characters); `SWARMBOX_VOICE_STT_VOCABULARY` |
+| `mobile.enabled` | `1` | `0` turns the mobile API `/m/v1` off for good; with `1` it is still inert until a phone is paired (`swarmbox mobile pair`); `SWARMBOX_MOBILE_ENABLED` |
 | `voice.web` | `1` | `0` keeps the voice front off: the web terminal port then goes straight to the Web Studio, with no microphone; `SWARMBOX_VOICE_WEB` |
 | `voice.topic` | `goal` | the bus topic the voice addon publishes its goals to (a topic name: `[a-z0-9][a-z0-9._-]{0,62}`); passed as `SWARMBOX_VOICE_TOPIC` |
 | `sysop.brain` | `auto` | the brain of the `sysop` addon: `auto` (the one an agent of the box declares), an agent's name (its preset) or a command template (no line break; [sysop.md](sysop.md)); `SWARMBOX_SYSOP_BRAIN` |
@@ -502,7 +504,7 @@ An `IMAGE` with no `X.Y` series (a digest, `latest`, `dev`) needs `--to`.
 Dockerfile                  the image
 container/entrypoint.sh     serve, attach, install, pubkey, addon, bus, tabs, pins, worktree, state, host-helper
 container/scripts/          dirs, messages, ssh-key, starship-init, swarmbox-{addon,attach,install,mcp,shim,statusline,web}.sh,
-                            swarmbox-{agents,bus,open,pins,state,tabs,worktree}.py, swarmbox_agents.py, mux/ (mux.sh, herdr.sh)
+                            swarmbox-{agents,bus,mobile,open,pins,state,tabs,worktree}.py, swarmbox_agents.py, mux/ (mux.sh, herdr.sh)
 container/host/             swarmbox-host (the `swarmbox` script), VERSION, DEFAULTS   (the archive of `host-helper`)
 install.sh                  the release installer (downloads swarmbox, checks its sha256)
 container/config/           starship.toml, bashrc.sh (the shell fragment), ssh-swarmbox.conf
