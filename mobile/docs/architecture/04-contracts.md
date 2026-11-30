@@ -194,6 +194,7 @@ points of the prose above and of [03](03-data-model.md):
 |---|---|---|
 | Agent kinds | `claude, codex, opencode, antigravity, shell, other` | the box's agent ids: `agy`, not `antigravity` (its `agent.conf`); `other` for one the contract does not name |
 | Agent state | includes `unknown` | `idle, working, blocked, done, error` only: a terminal that reported nothing is `idle`. `unknown` is the **app's** word for a value it does not know (03 §3.3), never sent |
+| Agent ids | `t3` | `t` and a **base-36** number: herdr-core's addresses are `t3`, `t1k` (seen on a real box, 2026-11-30) |
 | Agent fields | `label` (`index:name`), `status_message` | `index` (the tab's position, which the box does not store but computes) and `title` (the `swarmbox.title` label, else the terminal title); `message` is OSC 7501 `msg`; added `program`, `blocked_kind`, `worktree`, `context`, `pin_id` for screens 04 and 05 |
 | Paths | absolute | `cwd` and `path` with the box user's home as `~`: what the screens show, and the home path does not leave the box |
 | Agent updates | `agent.updated` carries the changed fields | the whole Agent: small, and applying it needs no merge rules |

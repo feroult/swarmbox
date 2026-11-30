@@ -27,9 +27,9 @@
       "maxLength": 128
     },
     "agent_id": {
-      "description": "The herdr-core terminal address (t3): stable while the daemon lives, never reused (03 §3.3).",
+      "description": "The herdr-core terminal address: t and a base-36 number (t3, t1k), stable while the daemon lives, never reused (03 §3.3).",
       "type": "string",
-      "pattern": "^t[0-9]+$"
+      "pattern": "^t[0-9a-z]+$"
     },
     "client_id": {
       "description": "Made on the phone for every command (UUIDv7, so it sorts by time) and kept by the box on the record it creates (03 §3.3).",
@@ -39,10 +39,18 @@
     "envelope": {
       "description": "What every REST response carries besides its body (04 §4.1).",
       "type": "object",
-      "required": ["server_time", "seq"],
+      "required": [
+        "server_time",
+        "seq"
+      ],
       "properties": {
-        "server_time": { "$ref": "#/$defs/timestamp" },
-        "seq": { "$ref": "#/$defs/seq", "description": "The journal's head when the box answered." }
+        "server_time": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "seq": {
+          "$ref": "#/$defs/seq",
+          "description": "The journal's head when the box answered."
+        }
       }
     }
   }

@@ -10,7 +10,7 @@ part 'agent.g.dart';
 @freezed
 abstract class Agent with _$Agent {
   const factory Agent({
-    /// The herdr-core terminal address (`t3`): stable while the daemon lives, never reused.
+    /// The herdr-core terminal address (`t3`, `t1k`: base 36): stable while the daemon lives, never reused.
     required String agentId,
 
     /// The tab's position, from 1: what the screens call "tab 1".
