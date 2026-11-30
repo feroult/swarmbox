@@ -1,7 +1,7 @@
-"""The clasp and poetry addons.
+"""The clasp addon.
 
 install.sh runs against a FAKE npm and a FAKE curl serving a fake Poetry installer; the real npm, PyPI and network are NOT used here
-(real installs are in tests/slow/test_addon_real.py). Run with: python3 -W error tests/fast/test_addon_clasp_poetry.py   (needs bash, jq; zsh is optional)
+(real installs are in tests/slow/test_addon_real.py). Run with: python3 -W error tests/fast/test_addon_clasp.py   (needs bash, jq; zsh is optional)
 """
 import os
 import shutil
@@ -36,26 +36,6 @@ name=${pkg##*/}; name=${name%@*}; name=${name%-cli}
 mkdir -p "$prefix/bin" "$prefix/lib/node_modules/${pkg%@*}"
 printf '#!/bin/sh\necho "%s fake ${pkg##*@}"\n' "$name" > "$prefix/bin/$name"; chmod +x "$prefix/bin/$name"
 """
-# fake curl serves a python "installer" that, like the real one, installs below POETRY_HOME and (like a careless one) can write caches
-FAKE_CURL = r"""#!/bin/bash
-echo "curl $*" >> "$FAKE_CALLS"
-[ -z "${FAKE_CURL_FAIL:-}" ] || exit 22
-cat <<'PY'
-import os, sys
-args = sys.argv[1:]
-version = args[args.index("--version") + 1]
-home = os.environ["POETRY_HOME"]
-open(os.environ["FAKE_CALLS"], "a").write("installer args=%s POETRY_HOME=%s PIP_NO_CACHE_DIR=%s\n" % (args, home, os.environ.get("PIP_NO_CACHE_DIR")))
-os.makedirs(home + "/bin", exist_ok=True)
-p = home + "/bin/poetry"
-open(p, "w").write('#!/bin/sh\necho "Poetry (version %s)"\n' % version)
-os.chmod(p, 0o755)
-if os.environ.get("FAKE_WRITE_CACHE"):
-    for d in (os.environ["XDG_CACHE_HOME"], os.environ["XDG_CONFIG_HOME"]):
-        os.makedirs(d, exist_ok=True); open(d + "/x", "w").write("x")
-print("fake installer stdout")
-PY
-"""
 
 
 def write(path, text, mode=None):
@@ -89,7 +69,6 @@ class InstallBase(unittest.TestCase):
         os.makedirs(self.prefix)
         os.makedirs(self.home)
         write(os.path.join(self.fakebin, "npm"), FAKE_NPM, 0o755)
-        write(os.path.join(self.fakebin, "curl"), FAKE_CURL, 0o755)
 
     def install(self, addon, version, **extra):
         env = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "ADDON_PREFIX": self.prefix, "TMPDIR": self.base,
@@ -144,27 +123,10 @@ class NpmAddonInstallTest(InstallBase):
             with self.subTest(addon=addon):
                 self.assertNotEqual(self.install(addon, "1.2.3", FAKE_NPM_FAIL="1").returncode, 0)
 
-class PoetryInstallTest(InstallBase):
-    def test_runs_the_official_installer_with_the_version_and_poetry_home_under_the_prefix(self):
-        r = self.install("poetry", "2.5.1")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        calls = read(self.calls)
-        self.assertIn("curl -fsSL https://install.python-poetry.org", calls)
-        self.assertIn("installer args=['--version', '2.5.1'] POETRY_HOME=%s PIP_NO_CACHE_DIR=1" % self.prefix, calls)
-        self.assertIn("(version 2.5.1)", subprocess.run([os.path.join(self.prefix, "bin", "poetry")], capture_output=True, text=True).stdout)
-        self.assertNotIn("fake installer stdout", r.stdout)  # stdout is empty, progress goes to stderr
-        self.assertIn("fake installer stdout", r.stderr)
-
-    def test_a_failed_download_fails_and_runs_nothing(self):
-        r = self.install("poetry", "2.5.1", FAKE_CURL_FAIL="1")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertNotIn("installer args", read(self.calls))
-        self.assertEqual(os.listdir(self.prefix), [])
-
 class ThroughSwarmboxAddonTest(InstallBase):
     def run_addon(self, *args):
         image = os.path.join(self.base, "image")
-        for t in ("clasp", "poetry"):
+        for t in ("clasp",):
             if not os.path.isdir(os.path.join(image, t)):
                 shutil.copytree(os.path.join(REAL_ADDONS, t), os.path.join(image, t))
         env = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "SWARMBOX_TEST_LIB": LIB,
@@ -178,7 +140,7 @@ class ThroughSwarmboxAddonTest(InstallBase):
         return os.path.join(self.home, ".local", "share", "swarmbox", "addons", name)
 
     def test_versions_come_from_the_manifest(self):
-        expect = {a: manifest(a)[0] for a in ("clasp", "poetry")}
+        expect = {a: manifest(a)[0] for a in ("clasp",)}
         for addon, version in expect.items():
             with self.subTest(addon=addon):
                 r = self.run_addon("install", addon)
@@ -186,7 +148,6 @@ class ThroughSwarmboxAddonTest(InstallBase):
                 self.assertEqual(os.readlink(os.path.join(self.addons(addon), "current")), version)
                 self.assertTrue(os.access(os.path.join(self.addons(addon), "current", "bin", addon), os.X_OK))
         self.assertIn("@google/clasp@" + expect["clasp"], read(self.calls))
-        self.assertIn("['--version', '%s']" % expect["poetry"], read(self.calls))
 
 class ManifestTest(unittest.TestCase):
     def test_a_self_updating_addon_is_latest_and_a_pinned_one_is_managed(self):
@@ -220,7 +181,7 @@ class ClaspPortPublishedTest(CreateFlagsBase):
         self.make_helper(self.real_addon_ports())
         ps = values(self.flags(env={"SWARMBOX_WITH": "clasp"}), "-p")
         self.assertEqual(sorted(p for p in ps if not p.endswith(":7681")), ["127.0.0.1:43323:43323"])
-        ps = values(self.flags(env={"SWARMBOX_WITH": "opencode,poetry"}), "-p")
+        ps = values(self.flags(env={"SWARMBOX_WITH": "opencode,gcloud"}), "-p")
         self.assertEqual(ps, ["127.0.0.1:7681:7681"])
 
 

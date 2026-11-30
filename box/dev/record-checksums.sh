@@ -1,12 +1,10 @@
 #!/bin/bash
 # Maintainer script: records SHA256_amd64 and SHA256_arm64 of an addon's pinned download into its addon.conf.
-# Run it by hand when the pinned VERSION of go or gcloud is bumped, then commit the changed addon.conf. It is NOT run by any test against
+# Run it by hand when the pinned VERSION of gcloud is bumped, then commit the changed addon.conf. It is NOT run by any test against
 # the network (the tests use a fake curl) and it is not part of the image.
 #
-#   dev/record-checksums.sh go|gcloud [ADDON_CONF]     (default: container/addons/<addon>/addon.conf of this repository)
+#   dev/record-checksums.sh gcloud [ADDON_CONF]     (default: container/addons/<addon>/addon.conf of this repository)
 #
-#   go      copies the checksums of go.dev's JSON listing (https://go.dev/dl/?mode=json, then &include=all for an older release), after
-#           downloading both tarballs and checking that the computed checksum equals the listing's. A mismatch refuses.
 #   gcloud  downloads the version-pinned tarball for x86_64 and arm and records the checksum it computes (trust on first use:
 #           Google publishes a checksum only for the unversioned name, so there is nothing to compare with).
 #
@@ -15,11 +13,11 @@
 set -euo pipefail
 
 die() { echo "record-checksums: $*" >&2; exit 1; }
-usage() { echo "usage: dev/record-checksums.sh go|gcloud [ADDON_CONF]" >&2; exit 64; }
+usage() { echo "usage: dev/record-checksums.sh gcloud [ADDON_CONF]" >&2; exit 64; }
 
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then usage; fi
 addon=$1
-case "$addon" in go | gcloud) ;; *) usage ;; esac
+case "$addon" in gcloud) ;; *) usage ;; esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 conf=${2:-$root/container/addons/$addon/addon.conf}
 [ -f "$conf" ] || { echo "record-checksums: no such file: $conf" >&2; exit 64; }
@@ -40,28 +38,6 @@ sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 
 declare -A sums
 case "$addon" in
-    go)
-        listing_sha() { # JSON ARCH -> checksum of the linux tarball of $version
-            jq -r --arg v "go$version" --arg a "$2" \
-                '[.[] | select(.version == $v) | .files[] | select(.os == "linux" and .arch == $a and .kind == "archive"
-                  and (.filename | endswith(".tar.gz")))] | first | .sha256 // empty' "$1"
-        }
-        json="$work/listing.json"
-        curl -fsSL --retry 3 -o "$json" "https://go.dev/dl/?mode=json" || die "cannot read go.dev's listing"
-        if [ -z "$(listing_sha "$json" amd64 2>/dev/null)" ]; then
-            curl -fsSL --retry 3 -o "$json" "https://go.dev/dl/?mode=json&include=all" || die "cannot read go.dev's full listing"
-        fi
-        for arch in amd64 arm64; do
-            want=$(listing_sha "$json" "$arch" 2>/dev/null || true)
-            [ -n "$want" ] || die "go$version linux-$arch is not in go.dev's listing"
-            [[ "$want" =~ ^[0-9a-f]{64}$ ]] || die "go.dev's checksum for linux-$arch is not 64 lowercase hex digits: $want"
-            file="go$version.linux-$arch.tar.gz"
-            download "https://go.dev/dl/$file" "$work/$file"
-            got=$(sha_of "$work/$file")
-            [ "$got" = "$want" ] || die "the computed checksum of $file ($got) does not match go.dev's listing ($want) for $arch"
-            sums[$arch]=$got
-        done
-        ;;
     gcloud)
         for pair in amd64:x86_64 arm64:arm; do
             arch=${pair%%:*}

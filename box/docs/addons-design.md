@@ -22,7 +22,7 @@ Two addons connect by one thing only: the same topic name in their settings. `vo
 
 ## Vocabulary
 
-- **Addon:** anything installable on demand in the box: `claude`, `antigravity`, `opencode`, `gcloud`, `clasp`, `poetry`, `go`, `voice`, `sysop`.
+- **Addon:** anything installable on demand in the box: `claude`, `antigravity`, `opencode`, `gcloud`, `clasp`, `voice`, `sysop`. A project's language toolchain is not an addon: it comes from the project's stack ([stacks.md](stacks.md)).
   The command is `swarmbox-addon list | install | remove | update` in the box, and `swarmbox addon ...` on the host, which forwards it into the box
   as it does `swarmbox bus` and `swarmbox tabs`.
 - **Agent:** an AI CLI you work with (`claude`, `antigravity` with the command `agy`, and `opencode`). It is an addon like any other; the word only names what it does.
@@ -190,7 +190,7 @@ anything else that can write a line of text (the panel of the sysop, `swarmbox-s
 | `claude` | `latest`, `UPDATE=self` | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`, `screen.py`) | nothing |
 | `antigravity` | `latest`, `UPDATE=self` | `install.sh`, `statusline.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`) | nothing |
 | `opencode` | `latest`, managed | `install.sh`, `shell.sh`, `prepare.sh`, `agent/` (`agent.conf`, `icon.svg`, `history.py`) | nothing |
-| `gcloud`, `poetry`, `go`, `clasp` | pinned (`clasp` has `PORTS`) | `install.sh` (`go`, `clasp` also `shell.sh`) | nothing |
+| `gcloud`, `clasp` | pinned (`clasp` has `PORTS`) | `install.sh` (`clasp` also `shell.sh`) | nothing |
 | `voice` | pinned (whisper.cpp release) | `install.sh`, `prepare.sh`, the library | publishes on `voice.topic` |
 | `sysop` | pinned | `install.sh`, `prepare.sh`, the library, the panel | subscribes on `sysop.topic`; uses the `tabs` capability |
 

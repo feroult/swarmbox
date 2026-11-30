@@ -289,7 +289,7 @@ without cgroups, and under `timeout`.
 1. zsh: the box's default shell is bash; a zsh user needs `direnv hook zsh` (phase 2, with the zsh fragment).
 2. Garbage collection on a schedule (a `prepare` step) or only on demand?
 3. arm64 boxes: Nix and the stack programs are pinned for `aarch64-linux`; the Android emulator is x86_64-only in nixpkgs.
-4. Should the `go` and `poetry` addons be retired after a deprecation period, now that one line of `devenv.nix` gives a
-   project its own Go or Python?
+4. ~~Retire the `go` and `poetry` addons?~~ Done (2026-11-30): one line of `devenv.nix` gives a project its own Go or
+   Python, pinned by its lock.
 
 [Back to the README](../../README.md)
