@@ -68,6 +68,9 @@ A change here fails both sides in the same commit when one of them no longer agr
 - The box refuses a `ts` more than 60 s from its clock (`401 stale_signature`), a key it saw in the last 10 minutes
   (`409 idempotency_conflict`), a signature that is not the device's (`403 bad_signature`), and, for what needs it, no
   step-up (`403 step_up_required`).
+- Step-up is attested by the app in this version: on a phone, the platform's biometric or PIN; on the web, where there is
+  none, an explicit confirmation of the exact action. It is needed to allow a `high` risk and to `send` into a `blocked`
+  agent (its dialog).
 - `vectors/command-signature.json` is a command both sides must verify, and the same signature over a changed body they
   must refuse.
 

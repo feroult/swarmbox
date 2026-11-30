@@ -1332,6 +1332,307 @@ class __$AnswerRequestCopyWithImpl<$Res> implements _$AnswerRequestCopyWith<$Res
 }
 
 /// @nodoc
+mixin _$SendRequest {
+  String get mode;
+  String get text;
+
+  /// Create a copy of SendRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $SendRequestCopyWith<SendRequest> get copyWith =>
+      _$SendRequestCopyWithImpl<SendRequest>(this as SendRequest, _$identity);
+
+  /// Serializes this SendRequest to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as SendRequest;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is SendRequest &&
+            (identical(other.mode, _this.mode) || other.mode == _this.mode) &&
+            (identical(other.text, _this.text) || other.text == _this.text));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as SendRequest;
+    return Object.hash(runtimeType, _this.mode, _this.text);
+  }
+
+  @override
+  String toString() {
+    final _this = this as SendRequest;
+    return 'SendRequest(mode: ${_this.mode}, text: ${_this.text})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $SendRequestCopyWith<$Res> {
+  factory $SendRequestCopyWith(SendRequest value, $Res Function(SendRequest) _then) = _$SendRequestCopyWithImpl;
+  @useResult
+  $Res call({String mode, String text});
+}
+
+/// @nodoc
+class _$SendRequestCopyWithImpl<$Res> implements $SendRequestCopyWith<$Res> {
+  _$SendRequestCopyWithImpl(this._self, this._then);
+
+  final SendRequest _self;
+  final $Res Function(SendRequest) _then;
+
+  /// Create a copy of SendRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? mode = null, Object? text = null}) {
+    return _then(
+      SendRequest(
+        mode: null == mode
+            ? _self.mode
+            : mode // ignore: cast_nullable_to_non_nullable
+                  as String,
+        text: null == text
+            ? _self.text
+            : text // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [SendRequest].
+extension SendRequestPatterns on SendRequest {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_SendRequest value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _SendRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_SendRequest value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _SendRequest():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_SendRequest value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _SendRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(String mode, String text)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _SendRequest() when $default != null:
+        return $default(_that.mode, _that.text);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String mode, String text) $default) {
+    final _that = this;
+    switch (_that) {
+      case _SendRequest():
+        return $default(_that.mode, _that.text);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String mode, String text)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _SendRequest() when $default != null:
+        return $default(_that.mode, _that.text);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _SendRequest implements SendRequest {
+  const _SendRequest({required this.mode, required this.text});
+  factory _SendRequest.fromJson(Map<String, dynamic> json) => _$SendRequestFromJson(json);
+
+  @override
+  final String mode;
+  @override
+  final String text;
+
+  /// Create a copy of SendRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$SendRequestCopyWith<_SendRequest> get copyWith => __$SendRequestCopyWithImpl<_SendRequest>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$SendRequestToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _SendRequest &&
+            (identical(other.mode, mode) || other.mode == mode) &&
+            (identical(other.text, text) || other.text == text));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, mode, text);
+  }
+
+  @override
+  String toString() {
+    return 'SendRequest(mode: $mode, text: $text)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$SendRequestCopyWith<$Res> implements $SendRequestCopyWith<$Res> {
+  factory _$SendRequestCopyWith(_SendRequest value, $Res Function(_SendRequest) _then) = __$SendRequestCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String mode, String text});
+}
+
+/// @nodoc
+class __$SendRequestCopyWithImpl<$Res> implements _$SendRequestCopyWith<$Res> {
+  __$SendRequestCopyWithImpl(this._self, this._then);
+
+  final _SendRequest _self;
+  final $Res Function(_SendRequest) _then;
+
+  /// Create a copy of SendRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? mode = null, Object? text = null}) {
+    return _then(
+      _SendRequest(
+        mode: null == mode
+            ? _self.mode
+            : mode // ignore: cast_nullable_to_non_nullable
+                  as String,
+        text: null == text
+            ? _self.text
+            : text // ignore: cast_nullable_to_non_nullable
+                  as String,
+      ),
+    );
+  }
+}
+
+/// @nodoc
 mixin _$CommandAck {
   @TimestampConverter()
   DateTime get serverTime;

@@ -238,6 +238,7 @@ The routes of [04-contracts §4.2](../../mobile/docs/architecture/04-contracts.m
 | `POST /m/v1/questions/{id}` | `{answer}` (words, or one of the options' text) | `swarmbox-sysop answer --id {id}`, only while `{id}` is open (else `409 already_decided`) | yes |
 | `POST /m/v1/voice/audio?agent_hint=` | WAV, 16 kHz mono 16-bit, at most 2 MB | the hint as the active tab, then the voice service's `/audio` (what the voice front forwards for the Studio) | yes |
 | `POST /m/v1/agents/{id}/summary` | `{}` | a summary now (§3.8) | yes |
+| `POST /m/v1/agents/{id}/send` | `{mode: run\|input, text}` | `swarmbox-tabs send` (its lock, dialog and busy checks): `input` answers the agent's own dialog, which the sysop never answers | yes; into a `blocked` agent also step-up |
 
 Every command needs the device's access token with its scope (`goal`, `approve`, `approve.high`) **and** a signature. The
 signature is made with the device key over the command itself:
@@ -254,8 +255,9 @@ the journal, as for any change.
 
 **Step-up in this version** is attested by the app: the phone asks for the platform's biometric or PIN
 (`local_auth`) and adds `step_up=1` to the signed header. The box cannot check the biometric itself until the step-up key
-lives in the secure hardware (06 §6.3, plan 3.8). On the web there is no step-up, so the box refuses `allow` of a `high`
-risk with `403 step_up_required`, and the app says to allow it from the phone or the Studio.
+lives in the secure hardware (06 §6.3, plan 3.8). On the web there is no biometric: the step-up there is an explicit
+confirmation of the exact action ("Allow `sudo apt-get install libpq-dev` in shop-api?"), weaker and said so in the
+diagnostics. The box needs `step_up=1` to allow a `high` risk and to send into a `blocked` agent.
 
 **Voice.** The app records while Speak is held: WAV, 16 kHz mono, at most 60 s. It sends on release and discards on a swipe
 left. The voice service transcribes it with the box's Whisper and makes the goal, as for the Studio. Its answer
