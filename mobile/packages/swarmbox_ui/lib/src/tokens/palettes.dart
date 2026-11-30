@@ -30,6 +30,12 @@ class SbPalette {
     required this.red,
     required this.peach,
     required this.cyan,
+    required this.glass,
+    required this.glass2,
+    required this.well,
+    required this.redBg,
+    required this.peachBg,
+    required this.peachLine,
   });
 
   final Color bg;
@@ -56,6 +62,22 @@ class SbPalette {
   final Color red;
   final Color peach;
   final Color cyan;
+
+  /// A faint layer over the surface (the design's quiet surfaces).
+  final Color glass;
+
+  /// The quiet button's background (Cancel).
+  final Color glass2;
+
+  /// A sunken area (the terminal's well).
+  final Color well;
+
+  /// Stop's background: the red, faint.
+  final Color redBg;
+
+  /// What waits for you, faint (an approval's band).
+  final Color peachBg;
+  final Color peachLine;
 }
 
 /// Catppuccin Mocha, the dark theme.
@@ -82,6 +104,13 @@ const SbPalette mochaPalette = SbPalette(
   red: Color(0xFFFF6B78),
   peach: Color(0xFFF6A77A),
   cyan: Color(0xFF94E2D5),
+  // The design's own layers for Mocha (design.css .t-dark): the Studio has no such tokens.
+  glass: Color(0x0AFFFFFF), // rgba(255, 255, 255, 0.04)
+  glass2: Color(0x12FFFFFF), // rgba(255, 255, 255, 0.07)
+  well: Color(0x52000000), // rgba(0, 0, 0, 0.32)
+  redBg: Color(0x1AFF6B78), // rgba(255, 107, 120, 0.10)
+  peachBg: Color(0x1AF6A77A), // rgba(246, 167, 122, 0.10)
+  peachLine: Color(0x29F6A77A), // rgba(246, 167, 122, 0.16)
 );
 
 /// Catppuccin Latte, the light theme.
@@ -108,4 +137,10 @@ const SbPalette lattePalette = SbPalette(
   red: Color(0xFFD20F39),
   peach: Color(0xFFFE640B),
   cyan: Color(0xFF179299),
+  glass: Color(0x0D4C4F69), // rgba(76, 79, 105, 0.05)
+  glass2: Color(0x144C4F69), // rgba(76, 79, 105, 0.08)
+  well: Color(0xFFE6E9EF),
+  redBg: Color(0x14D20F39), // rgba(210, 15, 57, 0.08)
+  peachBg: Color(0x12FE640B), // rgba(254, 100, 11, 0.07)
+  peachLine: Color(0x33FE640B), // rgba(254, 100, 11, 0.20)
 );
