@@ -238,6 +238,18 @@ A stdlib Python script, like the other `swarmbox-*`. Every subcommand works on t
 
 Exit codes: 0 done, 1 failed, 2 usage, 3 not available here (no `/nix` volume, unsupported architecture).
 
+### Updates
+
+What `swarmbox-stack` writes carries a version, so an update of SwarmBox needs nobody to remember a command:
+
+- **The box's own files** (`direnv.toml`, the nix-direnv link) have `CONFIG_VERSION`, stamped in `<state>/config-version`. The
+  first command of a newer `swarmbox-stack` (any command, `doctor` and Settings › Stacks included) rewrites them when the stamp
+  is older: no reinstall, no question. A change to those files bumps the constant.
+- **A project's `.envrc`** is in git, so it is never rewritten behind anyone's back. It carries `# swarmbox-stack envrc vN`.
+  `doctor` (warn), `info` and Settings › Stacks say when it is an older template; `swarmbox-stack upgrade` replaces it only
+  when it is exactly one of the older templates (kept word for word in the CLI), keeps the project trusted when it was, and
+  leaves the commit to you. An `.envrc` edited by hand is shown, never touched.
+
 ## 13. Changes, by part
 
 | Part | Change |

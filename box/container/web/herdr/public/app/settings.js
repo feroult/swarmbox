@@ -1159,6 +1159,16 @@ export function renderStacksSection() {
           ? el('span', { class: 's-badge ok', text: 'trusted' })
           : el('button', { type: 'button', class: 'sbtn-ghost', text: 'Copy trust command', title: trustCmd, onClick: (e) => copyTextWithFeedback(trustCmd, e.currentTarget, 'Copy trust command') }),
         el('span', { class: `s-badge ${p.built ? 'ok' : 'muted'}`, text: p.built ? 'built' : 'not built' }),
+        // an .envrc of an older swarmbox-stack: it is in git, so the page copies the command and the change is yours to commit
+        p.envrc === 'outdated'
+          ? el('button', {
+              type: 'button',
+              class: 'sbtn-ghost',
+              text: 'Copy upgrade command',
+              title: `.envrc v${p.envrc_version} was made by an older swarmbox-stack: cd ${homeShort(p.path)} && swarmbox-stack upgrade, then commit it`,
+              onClick: (e) => copyTextWithFeedback(`cd ${homeShort(p.path)} && swarmbox-stack upgrade`, e.currentTarget, 'Copy upgrade command'),
+            })
+          : null,
       ]),
     ]));
   }

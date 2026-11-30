@@ -30,6 +30,17 @@ LIB = os.path.join(ROOT, "container", "stack")
 TIMEOUT = 30
 KNOWN = "jq ripgrep hello python3Packages.requests"
 
+
+def _module():
+    spec = importlib.util.spec_from_file_location("swarmbox_stack_versions", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+MOD = _module()
+CONFIG_VERSION = MOD.CONFIG_VERSION
+
 FAKE_NIX = r'''#!/bin/bash
 echo "nix $*" >> "$FAKE_LOG"
 if [ "$1" = path-info ]; then echo '{"/nix/store/a-x": {"narSize": 1073741824}, "/nix/store/b-y": {"narSize": 536870912}}'; exit 0; fi
@@ -91,8 +102,10 @@ class Base(unittest.TestCase):
         write(os.path.join(self.profile, "bin", "nix"), FAKE_NIX, 0o755)
         write(os.path.join(self.profile, "bin", "direnv"), FAKE_DIRENV, 0o755)
         write(os.path.join(self.profile, "bin", "devenv"), '#!/bin/sh\necho "devenv $*" >> "$FAKE_LOG"\n', 0o755)
+        write(os.path.join(self.profile, "share", "nix-direnv", "direnvrc"), "# nix-direnv\n")
         if marker:
             write(os.path.join(self.nix, "var", "swarmbox", "pins"), pins_hash() + "\n")
+            write(os.path.join(self.nix, "var", "swarmbox", "config-version"), "%d\n" % CONFIG_VERSION)   # as setup leaves it
 
     def env(self, **extra):
         e = {"HOME": self.home, "XDG_CONFIG_HOME": os.path.join(self.home, ".config"), "XDG_CACHE_HOME": os.path.join(self.home, ".cache"),
@@ -474,6 +487,57 @@ class Unpack(unittest.TestCase):
         self.mod.safe_extract(path, out)
 
 
+class Versions(Base):
+    """What swarmbox-stack writes carries a version: the box's own files are refreshed by the first command of a newer one; a
+    project's .envrc (in git) is reported and replaced only by `upgrade`, and only when it is exactly an older template."""
+
+    def test_the_first_command_of_a_newer_version_refreshes_the_box_files_once(self):
+        self.set_up_fakes()
+        os.unlink(os.path.join(self.nix, "var", "swarmbox", "config-version"))     # a box set up by an older swarmbox-stack
+        toml = os.path.join(self.home, ".config", "direnv", "direnv.toml")
+        write(toml, MOD.DIRENV_TOML_MARK + " old\n[global]\nwarn_timeout = \"30m\"\n")
+        r = self.stack("recipes")
+        self.assertIn("updated the box's stack configuration (v1 -> v%d)" % CONFIG_VERSION, r.stderr)
+        self.assertIn('warn_timeout = "20s"', self.read(toml))
+        self.assertTrue(os.path.islink(os.path.join(self.home, ".config", "direnv", "lib", "swarmbox-nix-direnv.sh")))
+        self.assertNotIn("updated", self.stack("recipes").stderr, "once only")
+        self.assertFalse(self.calls("nix"), "no reinstall: nothing but files")
+
+    def test_a_box_that_is_not_set_up_has_nothing_to_refresh(self):
+        self.assertNotIn("updated", self.stack("recipes").stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "direnv")))
+
+    def test_init_writes_the_current_stamped_envrc(self):
+        self.init()
+        text = self.read(self.proj, ".envrc")
+        self.assertIn("# swarmbox-stack envrc v%d" % MOD.ENVRC_VERSION, text)
+        self.assertEqual(json.loads(self.stack("info", "--json").stdout)["envrc"], "current")
+
+    def test_an_older_template_is_reported_and_upgrade_replaces_it_keeping_the_trust(self):
+        self.init()
+        write(os.path.join(self.proj, ".envrc"), MOD.ENVRC_OLD[1])
+        by = {c["check"]: c for c in json.loads(self.stack("doctor", "--json").stdout)["checks"]}
+        self.assertEqual(by[".envrc current"]["status"], "warn")
+        self.assertIn("swarmbox-stack upgrade", by[".envrc current"]["fix"])
+        open(self.log, "w").close()
+        r = self.stack("upgrade")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("v1 -> v%d" % MOD.ENVRC_VERSION, r.stderr)
+        self.assertEqual(self.read(self.proj, ".envrc"), MOD.ENVRC)
+        self.assertTrue(self.calls("direnv allow %s" % self.proj), "it was trusted, it stays trusted")
+        self.assertIn("is current", self.stack("upgrade").stderr)
+
+    def test_an_envrc_edited_by_hand_is_never_touched(self):
+        self.init()
+        mine = MOD.ENVRC_OLD[2] + "export MINE=1\n"
+        write(os.path.join(self.proj, ".envrc"), mine)
+        r = self.stack("upgrade")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("edited by hand", r.stderr)
+        self.assertEqual(self.read(self.proj, ".envrc"), mine)
+        self.assertEqual(json.loads(self.stack("info", "--json").stdout)["envrc"], "custom")
+
+
 class Status(Base):
     """The one JSON of Settings > Stacks: doctor's state, the programs, the store from Nix's database, the known projects."""
 
@@ -501,6 +565,7 @@ class Status(Base):
         self.assertTrue(out["projects"][0]["trusted"])
         self.assertTrue(out["projects"][0]["built"])
         self.assertIn("Flutter 3.50", out["projects"][0]["recipe"])
+        self.assertEqual(out["projects"][0]["envrc"], "current")
 
     def test_it_takes_only_json(self):
         self.assertEqual(self.stack("status").returncode, 2)

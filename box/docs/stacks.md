@@ -62,6 +62,11 @@ lists the parts of a repository that have a stack (`swarmbox › mobile`): pick 
 the free disk (**Free space** runs `swarmbox-stack gc` after a second click), and every project with a stack: its recipe,
 whether it is trusted and built. Trusting runs a project's code, so the page only copies the command to type in its folder.
 
+## Updates
+
+A newer SwarmBox brings the box's own stack files up to date by itself. A project's `.envrc` is in git, so it is only reported
+(doctor, Settings › Stacks) when an older SwarmBox wrote it; `swarmbox-stack upgrade` in the project replaces it, then you commit it.
+
 ## When something is off
 
 ```bash
