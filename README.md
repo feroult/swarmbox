@@ -76,7 +76,7 @@ Available addons: **`claude`**, **`antigravity`** (`agy`), **`opencode`**, **`co
 Reach your Web Studio, Sysop approvals, and voice mic over HTTPS using **Cloudflare Tunnel + Access** (free Zero Trust email code):
 
 ```bash
-swarmbox remote setup --domain example.com --email you@example.com
+swarmbox remote setup web.example.com --email you@example.com
 swarmbox url
 ```
 

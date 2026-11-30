@@ -117,6 +117,12 @@ class MappingTest(Base):
             self.assertEqual(argv[argv.index("--box-state") + 1], os.path.join(ws, ".local", "state", "swarmbox"))
         self.assertIn("SWARMBOX_REMOTE_WRAPPED", self.rec()["env_names"])
 
+    def test_the_address_is_passed_to_the_script_as_it_is(self):
+        r = self.run_h("setup", "tty.example.org")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        argv = self.rec()["argv"]
+        self.assertEqual((argv[0], argv[-1]), ("apply", "tty.example.org"))
+
     def test_a_real_setup_ends_with_where_to_delete_the_api_token(self):
         r = self.run_h("setup", "--domain", "example.org")
         self.assertIn("delete it now at https://dash.cloudflare.com/", r.stderr)
