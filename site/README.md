@@ -4,26 +4,19 @@ First proposal for the SwarmBox website: static HTML, CSS and JS with no build s
 
 ## Open it
 
-**Through the Web Studio** (inside the box). A symlink keeps the URLs short: `ln -s "$PWD" ~/site` (run in this folder; this box
-already has one). Then, with the Studio's port:
-
-- The site, full page: `http://127.0.0.1:7681/api/files/raw/home/agent/site/index.html`
-- The same page in the file viewer: `http://127.0.0.1:7681/view?path=/home/agent/site/index.html`
-
-The raw route takes an absolute path (`~` does not work there). Keep the URL on one line: a URL copied from a wrapped terminal line
-picks up spaces, and Chrome then runs it as a search.
-
-You can also print the path in any Studio terminal (`realpath index.html`) and click it: a click opens the side drawer, and
-Ctrl/Cmd-click opens the full-page viewer in a new tab.
+**Through the Web Studio** (inside the box). Print the path in any Studio terminal (`realpath index.html`) and click it: a click
+opens the side drawer, and Ctrl/Cmd-click opens the full-page viewer in a new tab. `swarmbox-open "$PWD/index.html"` opens it for
+you. This works at home and through the tunnel alike; do not build `127.0.0.1:7681/api/files/...` URLs by hand.
 
 **With any static server:**
 
 ```sh
 cd site
 python3 -m http.server 8080 --bind 127.0.0.1
+swarmbox-preview 8080        # inside the box: prints the address to open (port8080.localhost:7681, or port8080.<domain>)
 ```
 
-Then open http://127.0.0.1:8080.
+Outside a box, open http://127.0.0.1:8080.
 
 ### Why it works in the viewer
 

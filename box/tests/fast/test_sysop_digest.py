@@ -715,10 +715,11 @@ class _Launcher(Base):
                 os.chmod(bus_bin, 0o755)
         return fns
 
-    def run_claude(self, cwd, args="", shell="bash"):
+    def run_claude(self, cwd, args="", shell="bash", extra_env=None):
         fns = self._write_launcher_files()
         env = {"PATH": os.path.join(self.tmp, "bin") + ":/usr/bin:/bin", "HOME": self.tmp, "TERM": "dumb",
-               "SB_STATE_DIR": os.path.join(self.tmp, "state")}
+               "SB_STATE_DIR": os.path.join(self.tmp, "state"), "SWARMBOX_AGENT_NOTES": os.devnull}
+        env.update(extra_env or {})
         r = run_shell([shell, "-c", ". %s; claude %s" % (fns, args)], cwd=cwd, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.strip()
@@ -754,7 +755,8 @@ exit "${FAKE_BUS_RC:-0}"
         if os.path.exists(log):
             os.unlink(log)
         env = {"PATH": os.path.join(self.tmp, "bin") + ":/usr/bin:/bin", "HOME": self.tmp, "TERM": "dumb",
-               "SB_STATE_DIR": os.path.join(self.tmp, "state"), "FAKE_BUS_LOG": log, "HC_TERMINAL_ID": "t7"}
+               "SB_STATE_DIR": os.path.join(self.tmp, "state"), "FAKE_BUS_LOG": log, "HC_TERMINAL_ID": "t7",
+               "SWARMBOX_AGENT_NOTES": os.devnull}
         env.update(extra_env or {})
         t0 = time.monotonic()
         r = run_shell([shell, "-c", ". %s; claude" % fns], cwd=cwd, env=env)
@@ -960,7 +962,7 @@ class LauncherContractTest(_Launcher):
         if opencode:
             src += ". %s; " % os.path.join(REAL_ADDONS, "opencode", "shell.sh")
         env = {"PATH": os.path.join(self.tmp, "bin") + ":/usr/bin:/bin", "HOME": self.tmp, "TERM": "dumb",
-               "SB_STATE_DIR": os.path.join(self.tmp, "state")}
+               "SB_STATE_DIR": os.path.join(self.tmp, "state"), "SWARMBOX_AGENT_NOTES": os.devnull}
         env.update(env_extra or {})
         r = run_shell(["bash", "-c", src + "%s %s" % (cmd, args)], cwd=self.repo, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -993,6 +995,19 @@ class LauncherContractTest(_Launcher):
         self.assertIn("ENV=", words)
         words, _ = self.run_agent_with_digest("opencode", env_extra={"OPENCODE_CONFIG_CONTENT": "{}"}, opencode=True)
         self.assertNotIn("--standalone", words, "the user's own OPENCODE_CONFIG_CONTENT wins")
+
+    def test_the_box_notes_go_to_every_session_before_the_digest(self):
+        notes = os.path.join(self.tmp, "agent-notes.md")
+        write(notes, "# Notes of the box\n")
+        env = {"SWARMBOX_AGENT_NOTES": notes, "SB_RUN_DIR": os.path.join(self.tmp, "run")}
+        got = self.run_claude(self.repo, extra_env=env)
+        given = got.rsplit("[", 1)[1].rstrip("]")
+        self.assertIn("[--append-system-prompt-file]", got, "no digest: the notes alone")
+        self.assertEqual(slurp(given), "# Notes of the box\n")
+        self.refresh()
+        given = self.run_claude(self.repo, extra_env=env).rsplit("[", 1)[1].rstrip("]")
+        self.assertEqual(slurp(given), "# Notes of the box\n\n" + slurp(self.store.file(self.head())))
+        self.assertNotIn("[--append-system-prompt-file]", self.run_claude(self.repo, "-p hello", extra_env=env))
 
     def test_a_session_on_a_commit_with_a_digest_gets_the_file_the_sysop_wrote(self):
         flag = "[--append-system-prompt-file]"

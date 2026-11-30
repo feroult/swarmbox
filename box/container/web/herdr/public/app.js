@@ -281,6 +281,8 @@ function connectEvents() {
     try { msg = JSON.parse(ev.data); } catch (_) { return; }
     if (msg && msg.type === 'sysop_events') { onSysopEvents(msg); return; }
     if (msg && msg.type === 'open_url') { onOpenUrlEvent(msg.url); return; }
+    // swarmbox-open <file>: the file in the drawer of the Studio (the same viewer a click on a path opens)
+    if (msg && msg.type === 'open_file') { if (typeof msg.path === 'string' && msg.path.startsWith('/') && document.visibilityState !== 'hidden') openFilePreview(msg.path, {}); return; }
     if (msg.theme && THEMES[msg.theme] && msg.theme !== state.currentThemeKey) {
       applyTheme(msg.theme, false);
     }

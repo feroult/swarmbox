@@ -30,6 +30,9 @@ swarmbox remote status
 swarmbox url
 ```
 
+Servers of the box (a dev server, Flutter web, a demo) go through the same web port at `port<N>.<domain>` once
+`swarmbox remote setup --previews` has run, with no further change to the tunnel: see [previews.md](previews.md).
+
 ## API token
 
 You need a domain on Cloudflare and a one-time **API token**
@@ -81,6 +84,7 @@ Options go after the subcommand and are passed to the script unchanged. The wrap
 | `--no-connector` | do not run `cloudflared` with Podman (run it yourself, with `swarmbox remote token`) |
 | `--connector-image` | the `cloudflared` image; see "The connector image" |
 | `--no-verify` | skip the final login check |
+| `--previews` | also route `*.<domain>` to the web port behind the same login, for [previews](previews.md) (`port3030.<domain>`); remembered. With `off`: remove only the previews |
 | `-y`, `--yes` | do not ask for confirmation (`remote off`) |
 
 A second box on the same domain: `swarmbox remote setup --name second --port 7682` gives `second.example.com`.

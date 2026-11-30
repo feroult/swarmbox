@@ -140,6 +140,21 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
       return true;
     }
     const body = await readBody(req, 16 * 1024);
+    // swarmbox-open <file>: an absolute path of a file of the box opens in the Studio's viewer
+    if (body && typeof body.path === 'string') {
+      const info = resolveAndStat(body.path, { homeDir: HOME });
+      if (!body.path.startsWith('/') || !info.ok || info.kind !== 'file') {
+        sendJson(res, 400, { error: 'invalid_path', message: 'an absolute path of an existing file is required' });
+        return true;
+      }
+      let delivered = 0;
+      for (const ws of hub.eventClients) {
+        if (ws.readyState === 1) delivered += 1;
+      }
+      if (delivered > 0) hub.broadcast({ type: 'open_file', path: info.path, ts: Date.now() });
+      sendJson(res, 200, { ok: true, delivered });
+      return true;
+    }
     const targetUrl = validateOpenUrl(body && body.url);
     if (!targetUrl) {
       sendJson(res, 400, { error: 'invalid_url', message: 'only http:// and https:// URLs are supported' });
