@@ -47,8 +47,22 @@ reach the clipboard. Both work on a normal host.
 The pixel sprites are copied from the box (`container/addons/*/agent/icon.svg`, `app/icons.js`). The Studio and phone are drawn in HTML,
 not screenshots, so they stay sharp and match the theme.
 
-## Open points
+## Deploy
 
-- The install command shows `curl -fsSL swarmbox.dev/install.sh`. That needs `swarmbox.dev/install.sh` to serve or redirect to
-  `https://github.com/feroult/swarmbox/releases/latest/download/install.sh`. Until then, the long URL is the one that works.
+Cloudflare Pages (project `swarmbox`) serves this folder through its Git integration: no token lives in the repository or in
+GitHub. There is no build step (root `site`, output `.`), and only commits that change `site/` start a deployment.
+
+- **`https://swarmbox.dev` follows the branch `site`**, not `main`, so the website does not announce what the installer
+  (`releases/latest`) does not have yet. `box/dev/release.sh` moves `site` to each release tag.
+- **Publish between releases** (a fix that cannot wait): `git push origin main:site`.
+- **Preview**: every other branch gets `https://<branch>.swarmbox-ymw.pages.dev`, so `https://main.swarmbox-ymw.pages.dev` is the
+  site of the next release, and a pull request that changes `site/` gets a link in a comment.
+- **Roll back**: pick an earlier deployment in the Pages dashboard (it stays until the next deployment of `site`), or push an
+  older commit to `site`.
+- `www.swarmbox.dev` answers 301 to `swarmbox.dev` (a redirect rule of the zone).
+- `_redirects`: `swarmbox.dev/install.sh` answers 302 to `releases/latest/download/install.sh`, so the short install command always
+  gets the latest release's installer.
+
+## Notes
+
 - Respects `prefers-reduced-motion`.
