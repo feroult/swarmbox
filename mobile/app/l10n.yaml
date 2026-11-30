@@ -1,0 +1,9 @@
+# gen-l10n: the app's strings. The template is English; a language is one more ARB file next to it (see
+# lib/core/l10n/README.md). The generated Dart is committed and checked by scripts/check.sh.
+arb-dir: lib/core/l10n
+template-arb-file: app_en.arb
+output-dir: lib/core/l10n/generated
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+required-resource-attributes: true

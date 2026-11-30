@@ -6,12 +6,17 @@ version: 0.1.0+1
 environment:
   sdk: ^3.14.0
 
+resolution: workspace
+
 # Direct dependencies are pinned to exact versions; pubspec.lock pins the rest.
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   flutter_riverpod: 3.5.0
   go_router: 18.1.4
+  intl: 0.20.3 # the version flutter_localizations pins
   material_ui: 1.11.1
   swarmbox_protocol:
     path: ../packages/swarmbox_protocol
@@ -25,3 +30,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # gen-l10n (l10n.yaml) writes lib/core/l10n/generated/ from the ARB files of lib/core/l10n/.
+  generate: true

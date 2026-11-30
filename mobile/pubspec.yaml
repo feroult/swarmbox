@@ -1,0 +1,12 @@
+# The Dart pub workspace of the app (02-project-structure.md): one `flutter pub get` here resolves every member, with one
+# pubspec.lock for all of them. The root has no code; each member keeps its own dependencies.
+name: swarmbox_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - app
+  - packages/swarmbox_protocol
+  - packages/swarmbox_ui

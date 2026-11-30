@@ -26,22 +26,22 @@ class SbColors extends ThemeExtension<SbColors> {
   });
 
   factory SbColors.fromPalette(SbPalette p) => SbColors(
-        background: p.bg,
-        surface: p.surface,
-        surfaceRaised: p.surface2,
-        band: p.band,
-        separator: p.border,
-        text: p.text,
-        textMuted: p.textMuted,
-        textDim: p.textDim,
-        accent: p.accent,
-        accentStrong: p.btn,
-        accentBg: p.accentBg,
-        success: p.green,
-        warning: p.amber,
-        danger: p.red,
-        attention: p.peach,
-      );
+    background: p.bg,
+    surface: p.surface,
+    surfaceRaised: p.surface2,
+    band: p.band,
+    separator: p.border,
+    text: p.text,
+    textMuted: p.textMuted,
+    textDim: p.textDim,
+    accent: p.accent,
+    accentStrong: p.btn,
+    accentBg: p.accentBg,
+    success: p.green,
+    warning: p.amber,
+    danger: p.red,
+    attention: p.peach,
+  );
 
   final Color background;
   final Color surface;
@@ -59,8 +59,7 @@ class SbColors extends ThemeExtension<SbColors> {
   final Color danger;
   final Color attention;
 
-  static SbColors of(BuildContext context) =>
-      Theme.of(context).extension<SbColors>()!;
+  static SbColors of(BuildContext context) => Theme.of(context).extension<SbColors>()!;
 
   @override
   SbColors copyWith({
@@ -79,24 +78,23 @@ class SbColors extends ThemeExtension<SbColors> {
     Color? warning,
     Color? danger,
     Color? attention,
-  }) =>
-      SbColors(
-        background: background ?? this.background,
-        surface: surface ?? this.surface,
-        surfaceRaised: surfaceRaised ?? this.surfaceRaised,
-        band: band ?? this.band,
-        separator: separator ?? this.separator,
-        text: text ?? this.text,
-        textMuted: textMuted ?? this.textMuted,
-        textDim: textDim ?? this.textDim,
-        accent: accent ?? this.accent,
-        accentStrong: accentStrong ?? this.accentStrong,
-        accentBg: accentBg ?? this.accentBg,
-        success: success ?? this.success,
-        warning: warning ?? this.warning,
-        danger: danger ?? this.danger,
-        attention: attention ?? this.attention,
-      );
+  }) => SbColors(
+    background: background ?? this.background,
+    surface: surface ?? this.surface,
+    surfaceRaised: surfaceRaised ?? this.surfaceRaised,
+    band: band ?? this.band,
+    separator: separator ?? this.separator,
+    text: text ?? this.text,
+    textMuted: textMuted ?? this.textMuted,
+    textDim: textDim ?? this.textDim,
+    accent: accent ?? this.accent,
+    accentStrong: accentStrong ?? this.accentStrong,
+    accentBg: accentBg ?? this.accentBg,
+    success: success ?? this.success,
+    warning: warning ?? this.warning,
+    danger: danger ?? this.danger,
+    attention: attention ?? this.attention,
+  );
 
   @override
   SbColors lerp(SbColors? other, double t) {

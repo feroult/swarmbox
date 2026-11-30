@@ -9,19 +9,25 @@ enum SbFlavor {
   latte;
 
   SbPalette get palette => switch (this) {
-        SbFlavor.mocha => mochaPalette,
-        SbFlavor.latte => lattePalette,
-      };
+    SbFlavor.mocha => mochaPalette,
+    SbFlavor.latte => lattePalette,
+  };
 
   Brightness get brightness => switch (this) {
-        SbFlavor.mocha => Brightness.dark,
-        SbFlavor.latte => Brightness.light,
-      };
+    SbFlavor.mocha => Brightness.dark,
+    SbFlavor.latte => Brightness.light,
+  };
+
+  /// The flavour's name, as Catppuccin calls it (a name: not translated).
+  String get label => switch (this) {
+    SbFlavor.mocha => 'Mocha',
+    SbFlavor.latte => 'Latte',
+  };
 
   SbFlavor get other => switch (this) {
-        SbFlavor.mocha => SbFlavor.latte,
-        SbFlavor.latte => SbFlavor.mocha,
-      };
+    SbFlavor.mocha => SbFlavor.latte,
+    SbFlavor.latte => SbFlavor.mocha,
+  };
 }
 
 /// Builds the Material themes from the palettes.
@@ -39,26 +45,24 @@ abstract final class SbTheme {
   static const String fontPackage = 'swarmbox_ui';
 
   /// An Inter text style.
-  static TextStyle sans({double? fontSize, double? height, FontWeight? fontWeight, Color? color}) =>
-      TextStyle(
-        fontFamily: sansFamily,
-        package: fontPackage,
-        fontSize: fontSize,
-        height: height,
-        fontWeight: fontWeight,
-        color: color,
-      );
+  static TextStyle sans({double? fontSize, double? height, FontWeight? fontWeight, Color? color}) => TextStyle(
+    fontFamily: sansFamily,
+    package: fontPackage,
+    fontSize: fontSize,
+    height: height,
+    fontWeight: fontWeight,
+    color: color,
+  );
 
   /// A JetBrains Mono text style.
-  static TextStyle mono({double? fontSize, double? height, FontWeight? fontWeight, Color? color}) =>
-      TextStyle(
-        fontFamily: monoFamily,
-        package: fontPackage,
-        fontSize: fontSize,
-        height: height,
-        fontWeight: fontWeight,
-        color: color,
-      );
+  static TextStyle mono({double? fontSize, double? height, FontWeight? fontWeight, Color? color}) => TextStyle(
+    fontFamily: monoFamily,
+    package: fontPackage,
+    fontSize: fontSize,
+    height: height,
+    fontWeight: fontWeight,
+    color: color,
+  );
 
   static ThemeData dark() => of(SbFlavor.mocha);
 

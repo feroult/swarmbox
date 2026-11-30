@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'package:material_ui/material_ui.dart' show Brightness, Color;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Brightness, Color;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 // The sources the palettes copy (paths from this package's folder).
@@ -31,29 +31,29 @@ Color _parse(String v) {
 }
 
 Map<String, Color> _ours(SbPalette p) => {
-      '--bg': p.bg,
-      '--surface': p.surface,
-      '--sheet': p.sheet,
-      '--band': p.band,
-      '--surface-2': p.surface2,
-      '--surface-hover': p.surfaceHover,
-      '--border': p.border,
-      '--border-strong': p.borderStrong,
-      '--text': p.text,
-      '--text-muted': p.textMuted,
-      '--text-dim': p.textDim,
-      '--accent': p.accent,
-      '--accent-bright': p.accentBright,
-      '--accent-deep': p.accentDeep,
-      '--accent-bg': p.accentBg,
-      '--btn-grad-1': p.btn,
-      '--btn-text': p.btnText,
-      '--green': p.green,
-      '--amber': p.amber,
-      '--red': p.red,
-      '--peach': p.peach,
-      '--cyan': p.cyan,
-    };
+  '--bg': p.bg,
+  '--surface': p.surface,
+  '--sheet': p.sheet,
+  '--band': p.band,
+  '--surface-2': p.surface2,
+  '--surface-hover': p.surfaceHover,
+  '--border': p.border,
+  '--border-strong': p.borderStrong,
+  '--text': p.text,
+  '--text-muted': p.textMuted,
+  '--text-dim': p.textDim,
+  '--accent': p.accent,
+  '--accent-bright': p.accentBright,
+  '--accent-deep': p.accentDeep,
+  '--accent-bg': p.accentBg,
+  '--btn-grad-1': p.btn,
+  '--btn-text': p.btnText,
+  '--green': p.green,
+  '--amber': p.amber,
+  '--red': p.red,
+  '--peach': p.peach,
+  '--cyan': p.cyan,
+};
 
 void _expectSame(SbPalette p, Map<String, Color> source, List<String> names) {
   final ours = _ours(p);

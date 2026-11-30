@@ -4,3 +4,7 @@
 devenv.local.nix
 local.properties
 .android/
+
+# the Dart pub workspace (pubspec.yaml here): its tool folder and build output
+.dart_tool/
+build/
