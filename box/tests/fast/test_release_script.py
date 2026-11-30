@@ -447,6 +447,24 @@ class FullRelease(ReleaseCase):
         self.assertNotIn("RELEASED", r.stdout)
         self.assertEqual(self.g("rev-parse", "v2.0.7^{commit}", cwd=self.origin), self.head())
 
+    def test_the_branch_site_of_the_website_moves_to_the_release(self):
+        self.write_items()
+        r = self.run_release("--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.g("rev-parse", "site", cwd=self.origin), self.head())
+
+    def test_a_branch_site_that_cannot_move_does_not_fail_the_release(self):
+        self.g("push", "-q", "origin", "v2.0.6^{commit}:refs/heads/site")
+        self.g("commit", "-q", "--allow-empty", "-m", "only on site")
+        self.g("push", "-q", "origin", "HEAD:refs/heads/site")
+        self.g("reset", "-q", "--hard", "HEAD~1")
+        on_site = self.g("rev-parse", "site", cwd=self.origin)
+        self.write_items()
+        r = self.run_release("--no-wait")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("the branch site was NOT moved", r.stderr)
+        self.assertEqual(self.g("rev-parse", "site", cwd=self.origin), on_site)
+
     def test_a_ci_that_fails_leaves_no_tag_and_names_the_jobs_that_did_not_pass(self):
         self.write_items()
         r = self.run_release(FAKE_CI="fail")
