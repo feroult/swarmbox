@@ -133,4 +133,17 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sysop_home.${flavor.name}.png'));
     });
   }
+
+  testWidgets('the rail scrolls by dragging, with a mouse too (the web preview)', (tester) async {
+    await pumpDemoApp(tester);
+    final t4 = find.byKey(const Key('tile-t4'));
+    final before = tester.getTopLeft(t4).dx;
+    await tester.dragFrom(
+      tester.getCenter(find.byKey(const Key('tile-t2'))),
+      const Offset(-200, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(t4).dx, lessThan(before - 150));
+  });
 }

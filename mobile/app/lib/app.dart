@@ -20,6 +20,7 @@ class SwarmBoxApp extends ConsumerWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: ref.watch(routerProvider),
+      scrollBehavior: const SbScrollBehavior(),
     );
   }
 }
