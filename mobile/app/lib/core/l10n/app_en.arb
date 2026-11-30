@@ -895,9 +895,9 @@
   "@questionAnswered": {
     "description": "Said briefly after you answered the sysop's question."
   },
-  "summaryStale": "before your last request",
+  "summaryStale": "the tab has moved on since",
   "@summaryStale": {
-    "description": "Beside a summary written before the agent went back to work: it may be out of date."
+    "description": "Beside a summary written before the agent changed state (back to work, a new dialog): it may be out of date."
   },
   "summaryHeader": "WHAT'S HAPPENING",
   "@summaryHeader": {

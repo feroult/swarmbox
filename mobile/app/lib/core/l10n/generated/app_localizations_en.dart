@@ -618,7 +618,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get questionAnswered => 'Answered';
 
   @override
-  String get summaryStale => 'before your last request';
+  String get summaryStale => 'the tab has moved on since';
 
   @override
   String get summaryHeader => 'WHAT\'S HAPPENING';

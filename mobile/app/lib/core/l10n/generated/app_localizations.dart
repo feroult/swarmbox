@@ -937,10 +937,10 @@ abstract class AppLocalizations {
   /// **'Answered'**
   String get questionAnswered;
 
-  /// Beside a summary written before the agent went back to work: it may be out of date.
+  /// Beside a summary written before the agent changed state (back to work, a new dialog): it may be out of date.
   ///
   /// In en, this message translates to:
-  /// **'before your last request'**
+  /// **'the tab has moved on since'**
   String get summaryStale;
 
   /// The Lens's section with the sysop's summary of the tab. Upper case, mono.
