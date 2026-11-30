@@ -61,7 +61,7 @@ function followJournal(ws, m, who, since) {
   const send = (frame) => {
     if (ws.readyState === 1) ws.send(JSON.stringify(frame));
   };
-  m.sockets.add(ws);
+  m.watch(ws);
   journal.update();
   send({ type: 'hello', head_seq: journal.head(), epoch: m.epoch, server_time: isoTime(m.now()), heartbeat_s: m.heartbeatS });
   let stopListening = () => {};
@@ -100,7 +100,7 @@ function followJournal(ws, m, who, since) {
   ws.on('close', () => {
     clearInterval(beat);
     stopListening();
-    m.sockets.delete(ws);
+    m.unwatch(ws);
   });
   ws.on('error', () => {});
 }

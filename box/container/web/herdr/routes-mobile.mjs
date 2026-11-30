@@ -8,11 +8,13 @@
 // contract's envelope and error body. The router hands every raw path under /m/ here and nowhere else (http-routes.mjs).
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { SECURITY_HEADERS } from './http-utils.mjs';
 import { accessConfigFile, createAccessVerifier } from './mobile-access.mjs';
 import { AuthError, createMobileAuth } from './mobile-auth.mjs';
 import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
+import { createVoiceProbe, handleMobileCommand, voiceAddress } from './mobile-commands.mjs';
 import { createJournal } from './mobile-journal.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 
@@ -21,6 +23,9 @@ export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
 export const MIN_APP_VERSION = '0.1.0';
+/** While a phone watches, `watching.json` says so until this many seconds from now, renewed every WATCHING_RENEW_MS. */
+export const WATCHING_SECONDS = 30;
+export const WATCHING_RENEW_MS = 20_000;
 const PREFIX = '/m/v1/';
 
 /** The mobile side of a gateway: its state, its authentication, its journal's epoch, its budgets. */
@@ -33,11 +38,36 @@ export function createMobileSide({
   log = console.log,
   heartbeatS = HEARTBEAT_S,
   beatMs, // the heartbeat's real interval: heartbeatS's, shorter in the tests
+  watchRenewMs = WATCHING_RENEW_MS,
 } = {}) {
   const box = store || createMobileStore({ now });
   const sockets = new Set();
   let journal = null;
   let pending = null;
+  let renew = null;
+  // $SB_RUN_DIR/mobile/watching.json (box/docs/sysop-first-design.md §3.5 gate 1): the sysop makes summaries only while a
+  // phone watches; an `until` in the past is nobody, so a gateway that died stops the spending within WATCHING_SECONDS.
+  const runDir = env.SB_RUN_DIR || env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
+  const watchingFile = path.join(runDir, 'mobile', 'watching.json');
+  const writeWatching = () => {
+    try {
+      const dir = path.dirname(watchingFile);
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.chmodSync(dir, 0o700);
+      const tmp = `${watchingFile}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, `${JSON.stringify({ until: Math.floor(Date.now() / 1000) + WATCHING_SECONDS })}\n`, { mode: 0o600 });
+      fs.renameSync(tmp, watchingFile);
+    } catch (err) {
+      log(`mobile: watching.json not written: ${err && err.message ? err.message : err}`);
+    }
+  };
+  const clearWatching = () => {
+    if (renew) clearInterval(renew);
+    renew = null;
+    try {
+      fs.rmSync(watchingFile, { force: true });
+    } catch (_) {}
+  };
   const side = {
     enabled: env.SWARMBOX_MOBILE_ENABLED !== '0',
     name: (env.SWARMBOX_NAME || 'swarmbox').slice(0, 64),
@@ -46,6 +76,9 @@ export function createMobileSide({
     auth: createMobileAuth({ store: box, now, log }),
     // Who Access let through (Cf-Access-Jwt-Assertion), for a pairing without a code (plan D-n)
     access: access || createAccessVerifier({ file: accessConfigFile(env), now, log }),
+    // The voice service (the voice addon's, on loopback) for POST /voice/audio, and whether it answers, for meta.
+    voice: voiceAddress(env),
+    voiceUp: null,
     /** Whether /m/v1 is there: a phone paired, a code open, or Access's application set up for a phone to pair through. */
     open: () => box.active() || side.access.configured(),
     log,
@@ -82,9 +115,26 @@ export function createMobileSide({
 
     /** Whether a phone follows the box now (the hub keeps polling the sysop and the repositories for it). */
     watching: () => sockets.size > 0,
+    watchingFile,
+
+    /** An events socket opened: the first one writes watching.json and keeps renewing it. */
+    watch(ws) {
+      sockets.add(ws);
+      if (renew) return;
+      writeWatching();
+      renew = setInterval(writeWatching, watchRenewMs);
+      if (renew.unref) renew.unref();
+    },
+
+    /** An events socket closed: with the last one, watching.json goes. */
+    unwatch(ws) {
+      sockets.delete(ws);
+      if (sockets.size === 0) clearWatching();
+    },
 
     stop() {
       if (pending) clearTimeout(pending);
+      clearWatching();
       for (const ws of sockets) {
         try {
           ws.close(1001, 'the box stops');
@@ -92,6 +142,7 @@ export function createMobileSide({
       }
     },
   };
+  side.voiceUp = createVoiceProbe({ address: side.voice });
   return side;
 }
 
@@ -151,6 +202,17 @@ function readObject(req, limit) {
   });
 }
 
+/** What this box can do now (meta): the sysop, its summaries while it is up and they are not off, the box's speech. */
+async function capabilities(snapshot, m) {
+  const out = snapshot.sysop ? ['sysop'] : [];
+  const sysop = snapshot.sysop;
+  if (sysop && sysop.up === true && !(sysop.settings && sysop.settings.summaries === 'off')) out.push('summaries');
+  try {
+    if (await m.voiceUp()) out.push('voice.box_stt');
+  } catch (_) {}
+  return out;
+}
+
 export async function handleMobileRoutes(req, res, url, pathname, ctx) {
   const m = ctx.mobile;
   if (!m || !m.enabled || !pathname.startsWith(PREFIX) || !m.open()) return false;
@@ -181,7 +243,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
           name: m.name,
           epoch: m.epoch,
           head_seq: m.head(),
-          capabilities: snapshot.sysop ? ['sysop'] : [],
+          capabilities: await capabilities(snapshot, m),
           min_app_version: MIN_APP_VERSION,
         });
       }
@@ -219,6 +281,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
         return send(200, mobileSnapshot(ctx.hub.buildSnapshot(), { seq, now: m.now(), home: process.env.HOME }));
       }
       default:
+        if (await handleMobileCommand(req, res, url, route, { m, ctx, send, envelope })) return true;
         return fail(404, 'not_found', `no route ${route}`);
     }
   } catch (err) {

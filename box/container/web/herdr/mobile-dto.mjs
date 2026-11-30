@@ -66,6 +66,7 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
   const contextRepos = arr(context?.repos).map(obj).filter(Boolean);
   const repoStatuses = obj(s.repo_statuses) || {};
   const active = str(s.active);
+  const summaries = obj(s.summaries) || {};
   const folders = new Map();
 
   function folderFor({ repoRoot, repoName, branch, cwd }) {
@@ -132,7 +133,7 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
       is_active: address === active,
       state_since: fromMs(t.status_ms),
       pin_id: pinId(labels['swarmbox.pin_id']),
-      summary: null, // the sysop's summary of the tab (box/docs/sysop-first-design.md), filled from summaries.json
+      summary: mobileSummary(summaries[address]), // the sysop's summary of the tab (box/docs/sysop-first-design.md §3.7)
     });
   }
 
@@ -185,6 +186,28 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
     sysop: sysop ? mobileSysop(sysop, tab) : null,
     pending: mobilePending(sysop, tab),
   };
+}
+
+const ATTENTION = new Set(['none', 'waiting', 'failed', 'review']);
+const TRIGGERS = new Set(['turn', 'done', 'blocked', 'cwd', 'asked', 'catchup']);
+const RFC3339_Z = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+/** An entry of summaries.json as the contract's Summary (summary.schema.json), or null when any field is not the contract's. */
+export function mobileSummary(v) {
+  const x = obj(v);
+  if (!x) return null;
+  const at =
+    typeof x.at === 'number' && Number.isFinite(x.at) && x.at > 0
+      ? isoTime(Math.round(x.at * 1000))
+      : typeof x.at === 'string' && RFC3339_Z.test(x.at) && Number.isFinite(Date.parse(x.at))
+        ? x.at
+        : null;
+  const length = typeof x.text === 'string' ? [...x.text].length : 0;
+  if (length < 1 || length > 300 || !ATTENTION.has(x.attention) || !at || !TRIGGERS.has(x.trigger) || !STATE.has(x.state) ||
+    !Number.isInteger(x.prompt) || x.prompt < 1) {
+    return null;
+  }
+  return { text: x.text, attention: x.attention, at, trigger: x.trigger, state: x.state, prompt: x.prompt };
 }
 
 const SYSOP_STATE = { 'allow?': 'approval', sending: 'countdown' };

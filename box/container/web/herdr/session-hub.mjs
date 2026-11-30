@@ -19,6 +19,7 @@ import {
   readPins,
   readSavedTheme,
   readSessionPrefs,
+  readSummaries,
   readSysopSnapshot,
   readWorktreePrefs,
   syncPinsFromTerminals,
@@ -44,6 +45,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const session_prefs = readSessionPrefs();
     const installed_agents = listInstalledAgents();
     const repo_statuses = worktreeHub.buildRepoStatusesSnapshot(rawTerminals);
+    // The sysop's summary of each tab, for the mobile side (mobile-dto.mjs); the Studio does not read it.
+    const summaries = readSummaries();
     return {
       ...extra,
       terminals,
@@ -56,6 +59,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       worktree_prefs,
       session_prefs,
       installed_agents,
+      summaries,
       home: HOME,
     };
   }
@@ -88,6 +92,20 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       // A tab that starts working is the user who just sent a request: the auto-namer names it a few seconds later
       // (when the request was not cancelled), instead of at the end of a turn that may take minutes.
       const isStart = type === 'status' && st === 'working' && prevSt !== 'working';
+      // A tab that goes to blocked waits on its own dialog: the sysop sums up what it asks (box/docs/sysop-first-design.md
+      // §3.2). Once per transition; autoname takes only start, turn, status and cwd, so it ignores this one.
+      const isBlocked = st === 'blocked' && prevSt !== 'blocked';
+      if (isBlocked) {
+        publishTabEvent({
+          event: 'blocked',
+          tab: addr,
+          cwd,
+          agent: detectTerminalAgent(t) || 'shell',
+          state: st,
+          title: lbls['swarmbox.title'] || '',
+          title_source: lbls['swarmbox.title_source'] || '',
+        });
+      }
       if (isTurn || isFinishedWork || isStart) {
         publishTabEvent({
           event: isTurn ? 'turn' : isStart ? 'start' : 'status',
@@ -189,6 +207,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       worktrees: snap.worktrees,
       repo_statuses: snap.repo_statuses,
       session_prefs: snap.session_prefs,
+      summaries: snap.summaries,
     });
   }
 

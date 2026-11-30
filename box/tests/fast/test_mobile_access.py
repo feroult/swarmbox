@@ -178,6 +178,7 @@ class MobileAccessTests(unittest.TestCase):
             "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
             "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
             "SB_RUN_DIR": os.path.join(self.tmp, "run"),
+            "SWARMBOX_TEST_VOICE_PORT": "1",  # no voice service: never the live box's
         }
         p = subprocess.run(["node", run], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))

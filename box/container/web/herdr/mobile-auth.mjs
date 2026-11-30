@@ -2,7 +2,7 @@
 // signing rules in contracts/README.md). A device holds an ECDSA P-256 key; it pairs once with a one-time code, then logs in
 // by signing a nonce, for an opaque access token of 15 minutes. Nonces and tokens live in this process only: a restart of
 // the gateway means one more challenge. Node's WebCrypto only, no package.
-import { randomBytes, timingSafeEqual, webcrypto } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual, webcrypto } from 'node:crypto';
 
 const { subtle } = webcrypto;
 
@@ -13,6 +13,25 @@ export const TOKENS_PER_DEVICE = 8;
 export const DEFAULT_SCOPES = ['read', 'goal', 'approve', 'approve.high', 'terminal.read', 'terminal.write', 'agents.manage', 'files.read'];
 
 const B64U = /^[A-Za-z0-9_-]+$/;
+
+// Signed commands (contracts/README.md, signed commands; box/docs/sysop-first-design.md §11).
+export const SIGNATURE_SKEW_SECONDS = 60;
+export const SIGNATURE_KEY_KEPT_MS = 10 * 60 * 1000;
+export const MAX_SEEN_KEYS = 10_000;
+// v1 ts=<unix seconds> key=<22 base64url> [step_up=1] sig=<P1363, 64 bytes as 86 base64url>: the one spelling, nothing else.
+const SIGNATURE_HEADER = /^v1 ts=(0|[1-9][0-9]{0,11}) key=([A-Za-z0-9_-]{22})( step_up=1)? sig=([A-Za-z0-9_-]{86})$/;
+
+/** The X-SB-Signature header's parts, or null when it is not the contract's spelling. */
+export function parseSignatureHeader(value) {
+  const m = typeof value === 'string' ? SIGNATURE_HEADER.exec(value) : null;
+  return m ? { ts: Number(m[1]), key: m[2], stepUp: Boolean(m[3]), sig: m[4] } : null;
+}
+
+/** The text a command's signature is over: method, path with its query as sent, sha256 hex of the body, key, ts, device, box. */
+export function commandSignedText({ method, path, body, key, ts, deviceId, boxId }) {
+  const hash = createHash('sha256').update(body || Buffer.alloc(0)).digest('hex');
+  return [method, path, hash, key, String(ts), deviceId, boxId].join('\n');
+}
 
 /** A refusal with the contract's error code (04 §4.1) and its HTTP status. */
 export class AuthError extends Error {
@@ -94,6 +113,7 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
   const tokens = new Map(); // token -> { deviceId, scopes, expires }
   const failures = createRateLimit({ limit: 30, windowMs: 60_000, now });
   const perDevice = new Map(); // deviceId -> budget of its challenges and logins
+  const seenKeys = new Map(); // `${deviceId} ${key}` -> when it may be used again (a signed command's key, once)
   const PER_DEVICE = { limit: 30, windowMs: 60_000, now };
 
   function sweep() {
@@ -101,6 +121,7 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
     for (const [k, v] of challenges) if (v.expires <= t) challenges.delete(k);
     for (const [k, v] of tokens) if (v.expires <= t) tokens.delete(k);
     for (const id of perDevice.keys()) if (!store.device(id)) perDevice.delete(id);
+    for (const [k, until] of seenKeys) if (until <= t) seenKeys.delete(k);
   }
 
   const busy = (budget, why) =>
@@ -202,6 +223,44 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
       }
       if (!found.scopes.includes(scope)) throw new AuthError(403, 'scope_denied', `this device may not ${scope}`);
       return { deviceId: found.deviceId, scopes: found.scopes, expires: found.expires };
+    },
+
+    /**
+     * A signed command (X-SB-Signature) of `who` (authenticate's answer): its signature over the method, the raw path with
+     * its query, the raw body's SHA-256, its key, its ts, the device and the box. A missing or garbled header or a wrong
+     * signature is 403 bad_signature (charged to the failures' budget); a ts more than a minute off 401 stale_signature; a
+     * key this device used in the last 10 minutes 409 idempotency_conflict. Answers whether the app attested a step-up.
+     */
+    async verifyCommand(req, who, body) {
+      gate();
+      const header = parseSignatureHeader(req.headers['x-sb-signature']);
+      if (!header) {
+        throw failed(new AuthError(403, 'bad_signature', 'a command needs X-SB-Signature: v1 ts=<s> key=<22 b64u> sig=<b64u>'));
+      }
+      if (Math.abs(now() / 1000 - header.ts) > SIGNATURE_SKEW_SECONDS) {
+        throw new AuthError(401, 'stale_signature', 'the signature\'s time is more than a minute from the box\'s clock');
+      }
+      const device = store.device(who.deviceId);
+      if (!device) throw new AuthError(403, 'device_revoked', 'this device was unpaired');
+      const text = commandSignedText({
+        method: req.method,
+        path: req.url,
+        body,
+        key: header.key,
+        ts: header.ts,
+        deviceId: who.deviceId,
+        boxId: store.boxId(),
+      });
+      if (!(await verifySignature(device.public_key, text, header.sig))) {
+        throw failed(new AuthError(403, 'bad_signature', 'the signature is not this device key\'s'));
+      }
+      sweep();
+      const seen = `${who.deviceId} ${header.key}`;
+      if (seenKeys.has(seen)) throw new AuthError(409, 'idempotency_conflict', 'this command was already taken (its key was used)');
+      // Bounded: the oldest go first (a key older than the skew is refused by its ts anyway).
+      while (seenKeys.size >= MAX_SEEN_KEYS) seenKeys.delete(seenKeys.keys().next().value);
+      seenKeys.set(seen, now() + SIGNATURE_KEY_KEPT_MS);
+      return { stepUp: header.stepUp };
     },
   };
 }
