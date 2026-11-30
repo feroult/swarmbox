@@ -31,14 +31,25 @@ class DemoLink implements BoxLink {
   Stream<Snapshot> get changes => box.events.map((_) => box.snapshot);
 
   @override
-  Future<void> decide(String approvalId, {required bool allow}) async => box.decide(approvalId, allow: allow);
+  Future<void> decide(String approvalId, {required bool allow}) async =>
+      _refusals(() => box.decide(approvalId, allow: allow));
 
   @override
   Future<void> answer(String questionId, {int? option, String? text}) async =>
-      box.answer(questionId, option: option, text: text);
+      _refusals(() => box.answer(questionId, option: option, text: text));
 
   @override
-  Future<Goal> sendGoal(String text, {String? targetAgentId}) async => box.sendGoal(text, targetAgentId: targetAgentId);
+  Future<Goal> sendGoal(String text, {String? targetAgentId}) async =>
+      _refusals(() => box.sendGoal(text, targetAgentId: targetAgentId));
+
+  /// The fake box's refusals as every link reports them.
+  static T _refusals<T>(T Function() command) {
+    try {
+      return command();
+    } on FakeBoxRefusal catch (r) {
+      throw LinkRefusal(r.error.code, r.error.message);
+    }
+  }
 
   @override
   Future<void> close() async {

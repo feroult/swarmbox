@@ -6,7 +6,7 @@
 //   swarmbox_protocol, swarmbox_ui ──► (no package of the workspace)
 //   swarmbox_protocol, swarmbox_client, swarmbox_fake: pure Dart (no Flutter, no dart:ui)
 //   app/lib/features/*/presentation ──► its feature's or another's application/ and domain/, presentation/ widgets,
-//       core/l10n and swarmbox_ui; never data/, the rest of core/, swarmbox_client, swarmbox_fake, swarmbox_protocol or
+//       core/l10n, router/routes.dart (the paths) and swarmbox_ui; never data/, the rest of core/, swarmbox_client, swarmbox_fake, swarmbox_protocol or
 //       dart:io
 //
 //   dart scripts/check_imports.dart [MOBILE_DIR]     (exit 1 and one line per broken rule)
@@ -109,8 +109,9 @@ Iterable<String> _checkPresentation(String root) sync* {
         continue; // another package or dart: library: the rules above cover the ones that matter
       }
       final inFeature = RegExp(r'^features/[^/]+/(application|domain|presentation)/').hasMatch(target);
-      if (!inFeature && !target.startsWith('core/l10n/')) {
-        yield '$where: a screen may import only application/, domain/, presentation/ and core/l10n, not $target';
+      // router/routes.dart is the paths only (no state, no router): a screen navigates by them.
+      if (!inFeature && !target.startsWith('core/l10n/') && target != 'router/routes.dart') {
+        yield '$where: a screen may import only application/, domain/, presentation/, core/l10n and router/routes.dart, not $target';
       }
     }
   }

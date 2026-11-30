@@ -36,7 +36,7 @@ step "analyze"
 dart analyze --fatal-infos scripts
 for m in $members; do (cd "$m" && flutter analyze --fatal-infos); done
 
-step "tests"
-for m in $members; do (cd "$m" && flutter test); done
+step "tests (in UTC: goldens show times, and CI runs in UTC)"
+for m in $members; do (cd "$m" && TZ=UTC flutter test); done
 
 printf '\ncheck: all good\n'

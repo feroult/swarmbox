@@ -1,6 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
+/// The box refused a command, with its own error code (04 §4.1: `approval_expired`, `no_such_approval`, …). Every
+/// [BoxLink] reports refusals this way, whatever its transport.
+final class LinkRefusal implements Exception {
+  const LinkRefusal(this.code, this.message);
+
+  final String code;
+  final String message;
+
+  @override
+  String toString() => 'LinkRefusal($code: $message)';
+}
+
 /// The app's way to one box: its state, live, and the commands a person sends. Wave 3 brings the real link (the
 /// `/m/v1` client); until then, and in the demo mode for good, a [BoxLink] is the in-memory fake box.
 abstract interface class BoxLink {
@@ -15,7 +27,7 @@ abstract interface class BoxLink {
   /// Every new state, as events arrive.
   Stream<Snapshot> get changes;
 
-  /// Allows or cancels a held action.
+  /// Allows or cancels a held action. Throws a [LinkRefusal] when the box refuses.
   Future<void> decide(String approvalId, {required bool allow});
 
   /// Answers a question by one of its options, or in words.
