@@ -11,6 +11,7 @@
   swarmbox-stack build [DIR]               realise the environment now, with progress
   swarmbox-stack info [DIR] [--json]       what the project declares, trusted or not, built or not
   swarmbox-stack doctor [--json]           check everything, with one fix per problem
+  swarmbox-stack status --json             the state, the store and every known project, for the Web Studio
   swarmbox-stack gc [--no-optimise]        remove store paths no project uses, then deduplicate
   swarmbox-stack adopt SRC DST             a new worktree DST of SRC: trust each project of DST that is trusted in SRC with the
                                            same environment files (JSON on stdout; swarmbox-worktree create calls it)
@@ -667,10 +668,8 @@ def disk_free(path):
         return None
 
 
-def cmd_doctor(args):
-    as_json = "--json" in args
-    if [a for a in args if a != "--json"]:
-        raise Fail("usage: swarmbox-stack doctor [--json]", 2)
+def doctor_checks():
+    """(checks, state, failed checks): what doctor reports and status reuses."""
     # Every check has a status: ok, fail (something is wrong: the exit code is 1), warn (works, but not in this shell) or info. A box
     # where stacks were never used is not broken: Nix is installed on first use, so the checks that need it are not run and one info
     # line says how to start ("ok" in JSON stays the old boolean view: true, false, or null for warn and info).
@@ -723,6 +722,14 @@ def cmd_doctor(args):
     bad = [c for c in checks if c["status"] == "fail"]
     if bad:
         state = "problems"
+    return checks, state, bad
+
+
+def cmd_doctor(args):
+    as_json = "--json" in args
+    if [a for a in args if a != "--json"]:
+        raise Fail("usage: swarmbox-stack doctor [--json]", 2)
+    checks, state, bad = doctor_checks()
     if as_json:
         print(json.dumps({"ok": not bad, "state": state, "checks": checks}, indent=2))
     else:
@@ -750,10 +757,68 @@ def cmd_gc(args):
     return 0
 
 
+def store_usage():
+    """(used, free) bytes: used is the sum of the store paths' sizes from Nix's own database (no walk of the store, about half a
+    second for ten thousand paths); free is the free space of the disk that holds the /nix volume (a Podman volume is a folder of
+    the box's disk, not a file system of its own, so its used space would be the whole disk's)."""
+    used = None
+    if prog("nix"):
+        r = run(["nix", "path-info", "--all", "--json"], capture=True, check=False)
+        try:
+            data = json.loads(r.stdout or "null")
+            vals = data.values() if isinstance(data, dict) else (data or [])
+            used = sum(int((v or {}).get("narSize") or 0) for v in vals)
+        except (ValueError, TypeError):
+            used = None
+    return used, disk_free(NIX_ROOT if os.path.isdir(NIX_ROOT) else "/")
+
+
+def known_projects():
+    """The projects direnv was ever told to allow: the files of <data>/direnv/allow each hold the path of an .envrc."""
+    base = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"), "direnv", "allow")
+    out = set()
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return []
+    for n in names:
+        try:
+            with open(os.path.join(base, n), encoding="utf-8") as f:
+                p = f.read().strip()
+        except OSError:
+            continue
+        if p.endswith("/.envrc") and os.path.exists(p):
+            out.add(os.path.dirname(p))
+    return sorted(out)
+
+
+def cmd_status(args):
+    """One JSON for the Web Studio's Settings: the state of doctor, the programs, the store, and every known project."""
+    if args != ["--json"]:
+        raise Fail("usage: swarmbox-stack status --json", 2)
+    checks, state, bad = doctor_checks()
+    used, free = store_usage()
+    pins = {}
+    try:
+        pins = read_pins()
+    except Fail:
+        pass
+    projects = []
+    if state != "not-set-up":
+        for d in known_projects():
+            dec = declared(d)
+            projects.append({"path": d, "recipe": dec["recipe"], "trusted": trusted(d), "built": os.path.exists(os.path.join(d, ".devenv", "profile")),
+                             "packages": dec["packages"], "android": dec["android"]})
+    print(json.dumps({"state": state, "nix": pins.get("NIX_VERSION"), "programs": pins.get("PROGRAMS"),
+                      "store": {"used": used, "free": free}, "problems": bad,
+                      "kvm": os.path.exists(os.environ.get("SWARMBOX_STACK_KVM", "/dev/kvm")), "projects": projects}, indent=2))
+    return 0
+
+
 COMMANDS = {
     "setup": cmd_setup, "init": cmd_init, "recipes": cmd_recipes, "trust": lambda a: cmd_trust(a, True),
     "untrust": lambda a: cmd_trust(a, False), "build": cmd_build, "info": cmd_info, "doctor": cmd_doctor, "gc": cmd_gc,
-    "add": lambda a: cmd_add_remove(a, True), "remove": lambda a: cmd_add_remove(a, False), "adopt": cmd_adopt,
+    "add": lambda a: cmd_add_remove(a, True), "remove": lambda a: cmd_add_remove(a, False), "adopt": cmd_adopt, "status": cmd_status,
 }
 
 

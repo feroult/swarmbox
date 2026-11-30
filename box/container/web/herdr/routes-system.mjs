@@ -61,6 +61,8 @@ export function formatSysopGoalPayload(body) {
   return { goal, source, text: goal };
 }
 
+const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
+
 export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
   // Health & state
   if (pathname === '/api/health' && req.method === 'GET') {
@@ -164,6 +166,32 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
     const cfg = readBoxConfigSnapshot(hc.listSnapshot());
     cfg.theme = theme;
     sendJson(res, 200, cfg);
+    return true;
+  }
+
+  // Settings > Stacks (docs/stacks-design.md): the state of `swarmbox-stack status --json` (doctor's state, the programs, the store,
+  // the known projects), and the two actions that need no project: set up (install Nix and the stack programs) and gc (free the store
+  // of what no project uses). Trusting a project runs its code, so it stays a command the person types in that folder.
+  if (pathname === '/api/stacks' && req.method === 'GET') {
+    const r = await runCommand(STACK_BIN, ['status', '--json'], null, 30000);
+    if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
+    try {
+      sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
+    } catch (_) {
+      sendJson(res, 502, { error: 'stack_status_failed', message: r.stderr || 'swarmbox-stack status gave no JSON' });
+    }
+    return true;
+  }
+  const stackMatch = pathname.match(/^\/api\/stacks\/(setup|gc)$/);
+  if (stackMatch && req.method === 'POST') {
+    const action = stackMatch[1];
+    const r = await runCommand(STACK_BIN, [action], null, 15 * 60000);
+    const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n');
+    if (!r.ok) {
+      sendJson(res, 502, { error: `stack_${action}_failed`, message: tail || `swarmbox-stack ${action} failed` });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, action, message: tail || `swarmbox-stack ${action}: done` });
     return true;
   }
 
