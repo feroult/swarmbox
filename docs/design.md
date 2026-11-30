@@ -83,6 +83,7 @@ host:~/.local/share/swarmbox/host/             # the support files, extracted fr
 host:~/.local/state/swarmbox/                  # lock folders, `notices`, and <name>.sock-dir when the workspace path is long
 box:/tmp/swarmbox/                             # tmpfs, empty at every start: ready marker, locks, herdr-active-tab, herdr-exit.<id>
 volume <name>-containers                       # nested Podman storage, mounted at <workspace>/.local/share/containers
+volume <name>-nix                              # the stack store: Nix and every project's environment, mounted at /nix (stacks-design.md)
 ```
 
 The layout follows XDG and every script reads it from `container/scripts/dirs.sh` (honours `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
@@ -91,7 +92,7 @@ was installed in `.local/share`, logs and the one socket the host needs in `.loc
 `box:/tmp/swarmbox`. The host config and the in-workspace config share names because both follow XDG, but are different places:
 the host one is read before the box exists.
 
-What a reset or an image update keeps: the workspace (yes), the volume `<name>-containers` (yes), the container's own filesystem
+What a reset or an image update keeps: the workspace (yes), the volumes `<name>-containers` and `<name>-nix` (yes), the container's own filesystem
 (no: `apt` installs, files in `/usr`, `/etc`, `/opt`, running processes, the terminals of herdr-core).
 
 Workspace rules. The folder is created on first start. A workspace that is not writable exits 4. A workspace under `/mnt/<letter>/`

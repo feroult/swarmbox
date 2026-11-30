@@ -15,7 +15,7 @@
 #   anything else is run as given (already the final behavior)
 #
 # Test-only variables (not in the configuration table and not read by anything else): SWARMBOX_TEST_LIB (folder holding dirs.sh), SWARMBOX_TEST_RUN_DIR (replaces
-# /tmp/swarmbox), SWARMBOX_TEST_TUN (replaces /dev/net/tun), SWARMBOX_TEST_PODMAN_RUNROOT and SWARMBOX_TEST_NO_STATE_SOCKET=1 and SWARMBOX_TEST_FALLBACK_SOCK (the state folder cannot hold a socket; where the service listens then), SWARMBOX_TEST_PODMAN_LIBPOD_RUN (the folders serve clears before the nested service), SWARMBOX_TEST_PODMAN_GRAPHROOT (the graph root whose stale fuse-overlayfs marker serve removes), SWARMBOX_TEST_FUSE (replaces /dev/fuse), SWARMBOX_TEST_NO_NESTED=1 (no nested Podman: a warning
+# /tmp/swarmbox), SWARMBOX_TEST_NIX_DIR (replaces /nix), SWARMBOX_TEST_TUN (replaces /dev/net/tun), SWARMBOX_TEST_PODMAN_RUNROOT and SWARMBOX_TEST_NO_STATE_SOCKET=1 and SWARMBOX_TEST_FALLBACK_SOCK (the state folder cannot hold a socket; where the service listens then), SWARMBOX_TEST_PODMAN_LIBPOD_RUN (the folders serve clears before the nested service), SWARMBOX_TEST_PODMAN_GRAPHROOT (the graph root whose stale fuse-overlayfs marker serve removes), SWARMBOX_TEST_FUSE (replaces /dev/fuse), SWARMBOX_TEST_NO_NESTED=1 (no nested Podman: a warning
 # instead of a failure for step 2 and no service at step 8), SWARMBOX_TEST_BACKOFF_SCALE (integer multiplier of the
 # backoff of both supervisors, 0 for none), SWARMBOX_TEST_BUS_WAIT (seconds to wait for the bus to answer, default 2), SWARMBOX_TEST_SERVICE_WAIT (seconds to wait for the nested service, default 10), SWARMBOX_TEST_LOG_EVERY (seconds between two looks of the log trimmer, default 300), SWARMBOX_TEST_LOG_MAX (bytes past which it trims a log, default 4194304),
 # SWARMBOX_TEST_POLL_HZ (looks per second of the waits for the bus and the nested service, and how soon a stop sends its TERM again: 10 looks; 2 to 1000, default 5: the timeouts stay in seconds).
@@ -334,6 +334,14 @@ serve() {
     fi
     rm -f "$SB_RUN_DIR/ready" "$SB_RUN_DIR/ready.tmp" "$SB_RUN_DIR"/exit.* 2>/dev/null
     log "step 0: old readiness marker and exit.* files removed"
+    # The stack store (the volume <name>-nix, docs/stacks-design.md): a new volume takes the image's owner (agent); one that came back
+    # owned by someone else is made the agent's again, the top folder only (the store under it is the agent's own files).
+    local nix_dir=${SWARMBOX_TEST_NIX_DIR:-/nix}
+    if [ -d "$nix_dir" ] && [ ! -w "$nix_dir" ] && have sudo; then
+        if sudo -n chown "$(id -u):$(id -g)" "$nix_dir" 2>/dev/null; then
+            log "step 0: $nix_dir was not writable by $(id -un); made it the agent's"
+        fi
+    fi
 
     # step 1 [F]: the workspace is a directory and the agent user can create a file in it
     log "step 1: checking the workspace $HOME"

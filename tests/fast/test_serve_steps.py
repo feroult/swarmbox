@@ -107,6 +107,24 @@ class Signals(ServeCase):
         self.assertLess(time.time() - t0, 1.0)
 
 
+class NixFolderNotWritable(ServeCase):
+    """The stack volume (docs/stacks-design.md) came back owned by another user: serve gives its top folder back to the agent."""
+
+    def test_an_unwritable_nix_folder_is_given_back_to_the_agent_with_sudo(self):
+        if os.geteuid() == 0:
+            self.skipTest("root ignores the mode")
+        nix = os.path.join(self.base, "nix")
+        os.mkdir(nix, 0o555)
+        self.addCleanup(os.chmod, nix, 0o755)
+        write_exec(os.path.join(self.fake, "sudo"),
+                   '#!/bin/bash\necho "sudo $*" >> "$FAKE_DIR/calls.log"\n[ "$1" = -n ] && shift\n[ "$1" = chown ] && exec chmod u+w "$3"\nexec "$@"\n')
+        p = self.run_ready()
+        self.assertIn("sudo -n chown %d:%d %s" % (os.getuid(), os.getgid(), nix), self.calls())
+        self.assertTrue(os.access(nix, os.W_OK))
+        self.assertIn("made it the agent's", self.serve_log())
+        self.stop(p)
+
+
 class RunFolderNotWritable(ServeCase):
     """After a host reboot the tmpfs of the box came back unwritable for the agent: serve made no marker and the host timed out."""
 

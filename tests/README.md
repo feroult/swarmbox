@@ -31,7 +31,7 @@ sh dev/test-slow.sh fast                # fast in the same offline, read-only co
 sh dev/check.sh                         # shellcheck + the fast tests in a clean environment (also run by the pre-push hook)
 ```
 
-`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `herdr`, `sysop`, `voice`, `host`, `tabs`, `bus`, `worktree`, `addons`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
+`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `herdr`, `sysop`, `voice`, `host`, `tabs`, `bus`, `worktree`, `addons`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
 
 On Linux the runner splits the fast files into units (a file, a group of its classes, or the methods of one long class) and starts the longest first. It plans them from the
 durations of the last runs, which every forked file reports per class and per test: they are kept in `$XDG_CACHE_HOME/swarmbox-tests/timings.json`

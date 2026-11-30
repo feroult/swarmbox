@@ -54,7 +54,10 @@ class Base(unittest.TestCase):
              "SWARMBOX_IMAGE_SHIMS_DIR": self.imgshims, "SWARMBOX_VENV": os.path.join(self.tmp, "no-venv"),
              "SWARMBOX_DIRS_SH": os.path.join(ROOT, "container", "scripts", "dirs.sh"),
              "SWARMBOX_STARSHIP_INIT": os.path.join(self.tmp, "none-starship-init.sh"), "TERM": "dumb",
-             "SWARMBOX_AGENTS_BIN": os.path.join(ROOT, "container", "scripts", "swarmbox-agents.py")}
+             "SWARMBOX_AGENTS_BIN": os.path.join(ROOT, "container", "scripts", "swarmbox-agents.py"),
+             # hermetic: never the box's own stack profile
+             "SWARMBOX_STACK_PROFILE": os.path.join(self.tmp, "no-stack-profile"),
+             "SWARMBOX_STACK_HOOK": os.path.join(ROOT, "container", "config", "stack-env.sh")}
         e.update(extra)
         return {k: v for k, v in e.items() if v is not None}
 
@@ -93,6 +96,35 @@ class Base(unittest.TestCase):
         self.addon("plain")   # an addon without a shell.sh gives the shell nothing
         self.fake_agent("alpha")
         self.fake_agent("beta")
+
+
+class Stacks(Base):
+    """docs/stacks-design.md, section 7: once the stack profile has direnv, commands without a terminal get BASH_ENV (the agents' hook) and
+    interactive shells direnv's prompt hook; before that, nothing changes."""
+
+    def profile(self):
+        prof = os.path.join(self.tmp, "stack-profile")
+        write(os.path.join(prof, "bin", "direnv"),
+              '#!/bin/sh\n[ "$1" = hook ] && echo \'_direnv_hook() { echo DIRENV_HOOK_RAN >&2; }; PROMPT_COMMAND="_direnv_hook;$PROMPT_COMMAND"\'\nexit 0\n', 0o755)
+        return prof
+
+    def test_without_the_profile_nothing_is_exported(self):
+        r = self.command_mode('echo "BASH_ENV=${BASH_ENV:-unset}"; case ":$PATH:" in *no-stack-profile*) echo ON_PATH;; esac')
+        self.assertIn("BASH_ENV=unset", r.stdout)
+        self.assertNotIn("ON_PATH", r.stdout)
+
+    def test_a_command_shell_gets_the_hook_and_the_profile_on_path(self):
+        prof = self.profile()
+        r = self.command_mode('echo "BASH_ENV=$BASH_ENV"; command -v direnv', SWARMBOX_STACK_PROFILE=prof)
+        self.assertIn("BASH_ENV=" + os.path.join(ROOT, "container", "config", "stack-env.sh"), r.stdout)
+        self.assertIn(os.path.join(prof, "bin", "direnv"), r.stdout)
+
+    def test_an_interactive_shell_runs_the_direnv_hook_once_at_start(self):
+        prof = self.profile()
+        r = self.interactive('echo "BASH_ENV=$BASH_ENV"', SWARMBOX_STACK_PROFILE=prof)
+        self.assertIn("BASH_ENV=" + os.path.join(ROOT, "container", "config", "stack-env.sh"), r.stdout)
+        # run at once (stderr is silenced by the fragment, so the prompt command proves the hook is installed)
+        self.assertIn("_direnv_hook", self.interactive('echo "$PROMPT_COMMAND"', SWARMBOX_STACK_PROFILE=prof).stdout)
 
 
 class AddonShells(Base):

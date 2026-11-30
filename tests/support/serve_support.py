@@ -183,6 +183,7 @@ class ServeCase(unittest.TestCase):
         path = self.fake + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
         env = {"PATH": path, "HOME": self.home, "FAKE_DIR": self.fake, "SWARMBOX_TEST_LIB": self.lib,
                "SWARMBOX_TEST_RUN_DIR": self.run_dir, "SWARMBOX_TEST_TUN": self.tun,
+               "SWARMBOX_TEST_NIX_DIR": os.path.join(self.base, "nix"),
                # step 8 removes this folder: by default it is the real /tmp/storage-run-<uid>, i.e. the runtime state of the nested Podman of whatever
                # box runs these tests (found when the gate wiped it in a running box); every test gets its own
                "SWARMBOX_TEST_PODMAN_RUNROOT": os.path.join(self.base, "storage-run"),
