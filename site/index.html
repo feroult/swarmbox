@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwarmBox — run your agents, supervise the swarm</title>
+<meta name="description" content="A home where your AI coding agents have everything they need, and a Sysop that helps you keep watch, at your desk or on your phone.">
+<meta name="theme-color" content="#11111b">
+<meta property="og:title" content="SwarmBox">
+<meta property="og:description" content="Run your agents. Supervise the swarm.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ========== Top bar ========== -->
+<header class="nav" id="nav">
+  <a class="brand" href="#top" aria-label="SwarmBox home">
+    <svg class="brand-cube" viewBox="0 0 32 32" aria-hidden="true"><use href="#cube"/></svg>
+    <span>swarmbox</span>
+  </a>
+  <nav class="nav-links" aria-label="Sections">
+    <a href="#run">Run</a>
+    <a href="#worktrees">Worktrees</a>
+    <a href="#sysop">Sysop</a>
+    <a href="#mobile">Mobile</a>
+    <a href="https://github.com/feroult/swarmbox/tree/main/docs">Docs</a>
+  </nav>
+  <a class="nav-gh" href="https://github.com/feroult/swarmbox" aria-label="SwarmBox on GitHub">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    <span>GitHub</span>
+  </a>
+</header>
+
+<!-- Section dots -->
+<nav class="dots" aria-label="Section navigation">
+  <a href="#top" data-for="top" aria-label="Intro"></a>
+  <a href="#run" data-for="run" aria-label="Run"></a>
+  <a href="#worktrees" data-for="worktrees" aria-label="Worktrees"></a>
+  <a href="#sysop" data-for="sysop" aria-label="Sysop"></a>
+  <a href="#mobile" data-for="mobile" aria-label="Mobile"></a>
+  <a href="#start" data-for="start" aria-label="Get started"></a>
+</nav>
+
+<main>
+
+<!-- ========== 01 · Hero ========== -->
+<section class="screen hero" id="top">
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="wrap hero-wrap">
+    <div class="hero-copy">
+      <a class="pill" href="https://github.com/feroult/swarmbox/releases/latest">
+        <i class="pill-dot"></i> Open source · Apache-2.0 <span class="pill-arrow">→</span>
+      </a>
+      <h1>Run your agents.<br><span class="shine">Supervise the swarm.</span></h1>
+      <p class="lede">A home where your coding agents have everything they need, and a Sysop that helps you keep watch, at your desk or on your phone.</p>
+
+      <div class="install" data-install>
+        <div class="install-tabs" role="tablist" aria-label="Agent to install">
+          <button role="tab" aria-selected="true" data-agent="claude"><i class="px" data-px="claude"></i>claude</button>
+          <button role="tab" aria-selected="false" data-agent="codex"><i class="px" data-px="codex"></i>codex</button>
+          <button role="tab" aria-selected="false" data-agent="opencode"><i class="px" data-px="opencode"></i>opencode</button>
+          <button role="tab" aria-selected="false" data-agent="antigravity"><i class="px" data-px="agy"></i>agy</button>
+        </div>
+        <div class="install-cmd">
+          <code><span class="tok-dim">$</span> curl -fsSL swarmbox.dev/install.sh <span class="tok-dim">|</span> sh -s -- --with <span class="tok-acc" data-agent-name>claude</span></code>
+          <button class="copy" type="button" aria-label="Copy install command" data-copy>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span class="copy-ok">Copied</span>
+          </button>
+        </div>
+      </div>
+      <p class="hero-note">Linux, macOS or Windows with WSL2. Then type <code>swarmbox</code>.</p>
+    </div>
+
+    <div class="hero-art">
+      <canvas id="swarm" aria-label="A swarm of pixels assembling into the SwarmBox cube" role="img"></canvas>
+    </div>
+  </div>
+  <a class="scroll-cue" href="#run" aria-label="Scroll to the next section"><span></span></a>
+</section>
+
+<!-- ========== 01 · Run ========== -->
+<section class="screen box" id="run">
+  <div class="wrap two">
+    <div class="prose reveal">
+      <p class="eyebrow"><b>01</b> · run</p>
+      <h2>All an agent<br>needs to work.</h2>
+      <p class="body">Claude Code, Codex, OpenCode and Antigravity, ready in one box. They build, test and browse on their own, and your computer stays clean.</p>
+    </div>
+
+    <div class="reveal" style="--d:.1s">
+      <div class="agents" aria-label="Supported agents">
+        <div class="agent"><i class="px px-lg" data-px="claude"></i><b>Claude Code</b><span>claude</span></div>
+        <div class="agent"><i class="px px-lg" data-px="codex"></i><b>Codex</b><span>codex</span></div>
+        <div class="agent"><i class="px px-lg" data-px="opencode"></i><b>OpenCode</b><span>opencode</span></div>
+        <div class="agent"><i class="px px-lg" data-px="agy"></i><b>Antigravity</b><span>agy</span></div>
+      </div>
+      <div class="term" aria-label="Terminal session starting SwarmBox">
+        <div class="term-bar"><i></i><i></i><i></i><span>~ — swarmbox</span></div>
+        <pre class="term-body" id="term"></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 02 · Worktrees ========== -->
+<section class="screen worktrees" id="worktrees">
+  <div class="wrap">
+    <div class="center-copy reveal">
+      <p class="eyebrow"><b>02</b> · worktrees</p>
+      <h2>Many agents,<br>one project.</h2>
+      <p class="body">Each agent gets its own copy of the code. Put several on the same project at once, and none of them gets in another's way.</p>
+    </div>
+
+    <div class="wt-grid">
+      <div class="reveal" style="--d:.1s">
+        <div class="wt" aria-label="Four agents working on the same project, each in its own worktree">
+          <div class="wt-head"><span class="wt-repo">shop-api</span><span class="wt-base">⎇ main</span></div>
+          <div class="wt-row">
+            <i class="px" data-px="claude"></i>
+            <div class="wt-txt"><b>Auth Retry Fix</b><span>main</span></div>
+            <span class="wt-st">working</span>
+          </div>
+          <div class="wt-row">
+            <i class="px" data-px="codex"></i>
+            <div class="wt-txt"><b>Backoff Cap</b><span>sb/wt-3f2a</span></div>
+            <span class="wt-btn">Merge</span>
+          </div>
+          <div class="wt-row">
+            <i class="px" data-px="opencode"></i>
+            <div class="wt-txt"><b>Rate Limits</b><span>sb/wt-91c0</span></div>
+            <span class="wt-btn wt-warn">Resolve with agent</span>
+          </div>
+          <div class="wt-row">
+            <i class="px" data-px="agy"></i>
+            <div class="wt-txt"><b>Checkout UI</b><span>sb/wt-c71e</span></div>
+            <span class="wt-st">working</span>
+          </div>
+        </div>
+      </div>
+
+      <ul class="wt-points">
+        <li class="reveal" style="--d:.15s"><b>Side by side</b><span>Several agents on one project, at the same time.</span></li>
+        <li class="reveal" style="--d:.25s"><b>Nothing overwritten</b><span>Every agent keeps its own work until you are ready.</span></li>
+        <li class="reveal" style="--d:.35s"><b>One-click merge</b><span>And when work clashes, the agent sorts it out.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 03 · Sysop ========== -->
+<section class="screen studio" id="sysop">
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="center-copy reveal">
+      <p class="eyebrow"><b>03</b> · sysop</p>
+      <h2>An agent to help you<br>watch the others.</h2>
+      <p class="body">Ask what is going on, or hand it a goal. The Sysop keeps track of your agents, moves the work along, and asks you before anything risky.</p>
+    </div>
+
+    <div class="mock-stage reveal" style="--d:.1s" id="stage">
+      <div class="mock" id="mock" aria-label="The SwarmBox Web Studio with the agents and the Sysop panel" role="img">
+        <div class="mk-bar">
+          <span class="mk-lights"><i></i><i></i><i></i></span>
+          <span class="mk-url"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>box.example.com</span>
+        </div>
+        <div class="mk-app">
+          <aside class="mk-side">
+            <div class="mk-side-head"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#cube"/></svg><b>SWARMBOX</b><span class="mk-plus">+</span></div>
+            <div class="mk-group">
+              <div class="mk-repo"><span>shop-api</span><em>main · ↑2</em></div>
+              <div class="mk-tab on"><i class="px" data-px="claude"></i><span>Auth Retry Fix</span><i class="st st-work"></i></div>
+              <div class="mk-tab"><i class="px" data-px="codex"></i><span>Backoff Cap</span><em class="wt">wt-3f2a</em><i class="st st-idle"></i></div>
+              <div class="mk-tab"><i class="px" data-px="opencode"></i><span>Rate Limits</span><i class="st st-block"></i></div>
+              <div class="mk-tab"><i class="px" data-px="shell"></i><span>shell</span><i class="st st-idle"></i></div>
+            </div>
+            <div class="mk-group">
+              <div class="mk-repo"><span>web-app</span><em>feat/checkout</em></div>
+              <div class="mk-tab"><i class="px" data-px="agy"></i><span>Checkout UI</span><i class="st st-work"></i></div>
+              <div class="mk-tab"><i class="px" data-px="claude"></i><span>A11y Pass</span><i class="st st-idle"></i></div>
+            </div>
+            <div class="mk-parked"><span>parked · 3</span></div>
+          </aside>
+
+          <div class="mk-main">
+            <div class="mk-head"><i class="px" data-px="claude"></i><b>Auth Retry Fix</b><span class="tag">claude</span><span class="mk-path">~/shop-api · main</span></div>
+            <pre class="mk-term" id="mkterm"></pre>
+            <div class="mk-prompt"><span class="acc">❯</span><i class="caret"></i></div>
+          </div>
+
+          <aside class="mk-sysop">
+            <div class="mk-sys-head"><i class="px" data-px="sysop"></i><b>SYSOP</b><span class="mk-state" id="mkstate">working</span></div>
+            <div class="mk-bubble">Fix the failing test in shop-api and push it</div>
+            <ul class="mk-steps" id="mksteps">
+              <li>look at the tabs</li>
+              <li>read Auth Retry Fix</li>
+              <li>run: fix the retry timeout…</li>
+              <li>run: pytest -q</li>
+            </ul>
+            <div class="mk-card" id="mkcard">
+              <div class="mk-card-h"><i></i>Confirm action<span>Auth Retry Fix</span></div>
+              <code>git push origin main</code>
+              <p>publishes the fix to main</p>
+              <div class="mk-btns"><span class="b-allow">Allow</span><span class="b-cancel">Cancel</span></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 04 · Mobile ========== -->
+<section class="screen sysop" id="mobile">
+  <div class="wrap two two-rev">
+    <div class="prose reveal">
+      <p class="eyebrow"><b>04</b> · mobile</p>
+      <h2>The swarm<br>in your pocket.</h2>
+      <p class="body">Step away and stay in charge: talk to the Sysop, check on your agents, approve with a tap.</p>
+      <ol class="road">
+        <li class="road-now"><span class="road-k">Today</span><b>Mobile web</b><span class="road-v">the Studio in your phone's browser</span></li>
+        <li><span class="road-k">Next</span><b>Native app</b><span class="road-v">built around the Sysop, with notifications</span></li>
+      </ol>
+    </div>
+
+    <div class="phone-stage reveal" style="--d:.1s">
+      <div class="phone" id="phone">
+        <div class="ph-screen">
+          <div class="ph-island"></div>
+          <div class="ph-status"><b>9:41</b><span class="ph-sys"><i></i><i></i><i></i><i></i></span></div>
+          <div class="ph-head"><i class="px" data-px="sysop"></i><div><b>SYSOP</b><span>devbox · <em id="phstate">listening</em></span></div></div>
+          <div class="ph-feed" id="phfeed">
+            <div class="ph-voice" id="phvoice">
+              <div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="ph-bubble" id="phbubble"><span id="phtext"></span></div>
+            <div class="ph-meta" id="phmeta">voice · Auth Retry Fix · now</div>
+            <div class="ph-steps" id="phsteps">
+              <div class="ph-who"><i class="px" data-px="sysop"></i>Sysop <span>· 3 actions</span></div>
+              <p>Fixed the backoff cap in <code>retry.py</code>. All 24 tests in <b><i class="px" data-px="claude"></i>Auth Retry Fix</b> are green.</p>
+            </div>
+            <div class="ph-card" id="phcard">
+              <div class="ph-card-h"><i></i>Confirm action<span>Auth Retry Fix</span></div>
+              <code>git push origin main</code>
+              <div class="ph-ring"><i id="phring"></i></div>
+              <div class="ph-btns">
+                <button type="button" class="ph-allow" id="phallow">Allow</button>
+                <button type="button" class="ph-cancel" id="phcancel">Cancel</button>
+              </div>
+              <div class="ph-done" id="phdone"><i></i><span>Pushed to <b>origin/main</b></span></div>
+            </div>
+          </div>
+          <div class="ph-compose"><span>Ask a follow-up…</span><i class="ph-mic"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.6" y="1.8" width="4.8" height="8" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.4 7.8a4.6 4.6 0 0 0 9.2 0M8 12.4v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></i></div>
+          <div class="ph-home"></div>
+        </div>
+      </div>
+      <button class="replay" type="button" id="phreplay" aria-label="Replay the sysop demo">↻ replay</button>
+    </div>
+  </div>
+</section>
+
+<!-- ========== Start ========== -->
+<section class="screen start" id="start">
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-3" aria-hidden="true"></div>
+  <div class="wrap start-wrap reveal">
+    <svg class="start-cube" viewBox="0 0 32 32" aria-hidden="true"><use href="#cube"/></svg>
+    <h2>Give your agents<br><span class="shine">a place to work.</span></h2>
+    <div class="install install-solo">
+      <div class="install-cmd">
+        <code><span class="tok-dim">$</span> curl -fsSL swarmbox.dev/install.sh <span class="tok-dim">|</span> sh -s -- --with <span class="tok-acc" data-agent-name>claude</span></code>
+        <button class="copy" type="button" aria-label="Copy install command" data-copy>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span class="copy-ok">Copied</span>
+        </button>
+      </div>
+    </div>
+    <div class="ctas">
+      <a class="btn btn-primary" href="https://github.com/feroult/swarmbox#quick-start">Read the quick start</a>
+      <a class="btn btn-ghost" href="https://github.com/feroult/swarmbox">Star on GitHub</a>
+    </div>
+    <p class="safe">Runs on your machine. Nothing phones home. <a href="https://github.com/feroult/swarmbox/blob/main/SECURITY.md">Security →</a></p>
+  </div>
+
+  <footer class="foot">
+    <div class="wrap foot-wrap">
+      <span class="foot-brand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#cube"/></svg>swarmbox</span>
+      <nav aria-label="Footer">
+        <a href="https://github.com/feroult/swarmbox/tree/main/docs">Docs</a>
+        <a href="https://github.com/feroult/swarmbox/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/feroult/swarmbox/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/feroult/swarmbox/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </div>
+  </footer>
+</section>
+
+</main>
+
+<!-- The SwarmBox cube, from the Web Studio favicon -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cube" viewBox="0 0 32 32">
+    <polygon points="16,2 29,9.5 16,17 3,9.5" fill="#c4b5fd"/>
+    <polygon points="3,9.5 16,17 16,30 3,22.5" fill="#7c3aed"/>
+    <polygon points="29,9.5 16,17 16,30 29,22.5" fill="#4c1d95"/>
+    <polygon points="16,4.5 24.8,9.5 16,14.5 7.2,9.5" fill="#140c24"/>
+    <polygon points="16,5.6 19.2,7.4 16,9.2 12.8,7.4" fill="#67e8f9"/>
+    <polygon points="12.2,7.8 15.4,9.6 12.2,11.4 9.0,9.6" fill="#f4a27f"/>
+    <polygon points="19.8,7.8 23.0,9.6 19.8,11.4 16.6,9.6" fill="#6ee7b7"/>
+    <polygon points="16,10.0 19.2,11.8 16,13.6 12.8,11.8" fill="#fbbf24"/>
+  </symbol>
+</svg>
+
+<script src="main.js" defer></script>
+</body>
+</html>
