@@ -9,6 +9,7 @@
 #   addon     forwards to swarmbox-addon
 #   bus       forwards to swarmbox-bus (the bus broker's command line)
 #   tabs      forwards to swarmbox-tabs (the tabs of the box: list, active, screen, send)
+#   mobile    forwards to swarmbox-mobile (the phones paired with the box: pair, devices, revoke)
 #   host-helper
 #             writes the helper archive (box:/usr/local/share/swarmbox/host/) as a tar archive on stdout
 #   (none)    exit 64
@@ -592,7 +593,7 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|pins|worktree|state)
+    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile)
         sub=$1
         shift
         case "$sub" in
@@ -605,6 +606,7 @@ case "${1:-}" in
             pins) forward swarmbox-pins "$@" ;;
             worktree) forward swarmbox-worktree "$@" ;;
             state) forward swarmbox-state "$@" ;;
+            mobile) forward swarmbox-mobile "$@" ;;
         esac
         ;;
     host-helper)

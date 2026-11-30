@@ -58,6 +58,7 @@ KEYS = {
     "sysop.countdown": ("4", "0", "30", ["31", "-1", "1.5", "abc", "04", "+3"]),
     "sysop.max_steps": ("0", "0", "500", ["-1", "501", "x", "010"]),
     "sysop.max_seconds": ("0", "0", "3600", ["9", "3601", "1e3", "-1"]),
+    "mobile.enabled": ("1", "0", "1", ["yes", "2", "true"]),
     "IMAGE": (None, "localhost:5000/sb:2.0.1", "swarmbox:dev", ["a b", "x\ty"]),
 }
 

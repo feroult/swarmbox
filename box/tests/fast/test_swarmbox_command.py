@@ -31,6 +31,7 @@ ROUTING = [
     (["addon", "list"], ["addon", "list"]),
     (["bus", "pub", "goal", "a b"], ["bus", "pub", "goal", "a b"]),
     (["tabs", "send", "work", "ls"], ["tabs", "send", "work", "ls"]),
+    (["mobile", "pair"], ["mobile", "pair"]),
     (["frobnicate", "up"], ["attach", "frobnicate", "up"]),     # only the FIRST word decides: a host word later on is an argument
 ]
 AWKWARD = ["a b", "it's", 'say "hi"', "$HOME", "*", "x\ny", "", "--x=y z", "`id`", "~", "-n", "\\", "tab\there", "é", ";", "&", "!"]
