@@ -22,6 +22,7 @@ const _definitionsOnly = {
   'step',
   'approval',
   'question',
+  'summary',
 };
 
 Object? _json(File f) => jsonDecode(f.readAsStringSync());

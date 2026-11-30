@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/screen.schema.json",
+  "title": "GET /m/v1/agents/{id}/screen",
+  "description": "The tab's screen as text, through the box's secrets filter (swarmbox-tabs screen): for the Lens, to debug. ?lines= (1 to 200, 80 by default); ?since=<sig> answers 304 when it did not change (1.3).",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "agent_id",
+    "lines",
+    "sig",
+    "alt_screen"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "agent_id": {
+      "$ref": "common.schema.json#/$defs/agent_id"
+    },
+    "lines": {
+      "description": "The last lines, oldest first, without colours; secrets replaced.",
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "maxLength": 2000
+      }
+    },
+    "sig": {
+      "description": "What the app sends back as ?since=.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16,64}$"
+    },
+    "alt_screen": {
+      "description": "A full-screen program (an editor, a TUI) is on: the lines are its screen.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

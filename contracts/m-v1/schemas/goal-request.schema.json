@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/goal-request.schema.json",
+  "title": "POST /m/v1/sysop/goals",
+  "description": "A goal for the sysop, in words (1.3). While a goal runs, the text steers it, as in the Studio. Signed (X-SB-Signature).",
+  "type": "object",
+  "required": [
+    "text",
+    "agent_hint"
+  ],
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "agent_hint": {
+      "description": "The pointed agent (this one), or null.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/agent_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

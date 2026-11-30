@@ -34,6 +34,7 @@ _Agent _$AgentFromJson(Map<String, dynamic> json) => $checkedCreate(
       isActive: $checkedConvert('is_active', (v) => v as bool),
       stateSince: $checkedConvert('state_since', (v) => const NullableTimestampConverter().fromJson(v as String?)),
       pinId: $checkedConvert('pin_id', (v) => v as String?),
+      summary: $checkedConvert('summary', (v) => v == null ? null : AgentSummary.fromJson(v as Map<String, dynamic>)),
     );
     return val;
   },
@@ -65,6 +66,7 @@ Map<String, dynamic> _$AgentToJson(_Agent instance) => <String, dynamic>{
   'is_active': instance.isActive,
   'state_since': const NullableTimestampConverter().toJson(instance.stateSince),
   'pin_id': instance.pinId,
+  'summary': instance.summary?.toJson(),
 };
 
 const _$AgentKindEnumMap = {
@@ -92,6 +94,52 @@ const _$SessionContextEnumMap = {
   SessionContext.off: 'off',
   SessionContext.none: 'none',
   SessionContext.unknown: 'unknown',
+};
+
+_AgentSummary _$AgentSummaryFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_AgentSummary', json, ($checkedConvert) {
+      final val = _AgentSummary(
+        text: $checkedConvert('text', (v) => v as String),
+        attention: $checkedConvert(
+          'attention',
+          (v) => $enumDecode(_$SummaryAttentionEnumMap, v, unknownValue: SummaryAttention.unknown),
+        ),
+        at: $checkedConvert('at', (v) => const TimestampConverter().fromJson(v as String)),
+        trigger: $checkedConvert(
+          'trigger',
+          (v) => $enumDecode(_$SummaryTriggerEnumMap, v, unknownValue: SummaryTrigger.unknown),
+        ),
+        state: $checkedConvert('state', (v) => $enumDecode(_$AgentStateEnumMap, v, unknownValue: AgentState.unknown)),
+        prompt: $checkedConvert('prompt', (v) => (v as num).toInt()),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$AgentSummaryToJson(_AgentSummary instance) => <String, dynamic>{
+  'text': instance.text,
+  'attention': _$SummaryAttentionEnumMap[instance.attention]!,
+  'at': const TimestampConverter().toJson(instance.at),
+  'trigger': _$SummaryTriggerEnumMap[instance.trigger]!,
+  'state': _$AgentStateEnumMap[instance.state]!,
+  'prompt': instance.prompt,
+};
+
+const _$SummaryAttentionEnumMap = {
+  SummaryAttention.none: 'none',
+  SummaryAttention.waiting: 'waiting',
+  SummaryAttention.failed: 'failed',
+  SummaryAttention.review: 'review',
+  SummaryAttention.unknown: 'unknown',
+};
+
+const _$SummaryTriggerEnumMap = {
+  SummaryTrigger.turn: 'turn',
+  SummaryTrigger.done: 'done',
+  SummaryTrigger.blocked: 'blocked',
+  SummaryTrigger.cwd: 'cwd',
+  SummaryTrigger.asked: 'asked',
+  SummaryTrigger.catchup: 'catchup',
+  SummaryTrigger.unknown: 'unknown',
 };
 
 _AgentWorktree _$AgentWorktreeFromJson(Map<String, dynamic> json) =>

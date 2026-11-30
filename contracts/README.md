@@ -57,3 +57,17 @@ A change here fails both sides in the same commit when one of them no longer agr
   WebCrypto makes, and what a DER signature is converted to.
 - `vectors/auth-signature.json` is a signature both sides must verify, and a changed message they must refuse.
 
+## Signed commands (1.3; box/docs/sysop-first-design.md §11)
+
+- A command (a goal, stop, an approval, an answer, a recording, a summary asked for) carries the device's access token
+  **and** `X-SB-Signature: v1 ts=<unix seconds> key=<22 base64url characters, random> sig=<signature>`, and with step-up
+  `step_up=1` after `key` (the app asked the platform's biometric or PIN; attested by the app in this version).
+- The signed text is the UTF-8 of seven lines joined by `\n`: the method, the path with its query as sent, the SHA-256
+  of the body in lower-case hex (of the empty string when there is none), the key, ts, the device_id and the box_id.
+  ECDSA P-256 / SHA-256, IEEE P1363, base64url, with the device key.
+- The box refuses a `ts` more than 60 s from its clock (`401 stale_signature`), a key it saw in the last 10 minutes
+  (`409 idempotency_conflict`), a signature that is not the device's (`403 bad_signature`), and, for what needs it, no
+  step-up (`403 step_up_required`).
+- `vectors/command-signature.json` is a command both sides must verify, and the same signature over a changed body they
+  must refuse.
+

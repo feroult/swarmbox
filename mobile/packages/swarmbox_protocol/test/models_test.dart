@@ -25,6 +25,12 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'auth-challenge': (j) => AuthChallenge.fromJson(j).toJson(),
   'auth-token-request': (j) => AuthTokenRequest.fromJson(j).toJson(),
   'auth-token': (j) => AuthToken.fromJson(j).toJson(),
+  'screen': (j) => AgentScreen.fromJson(j).toJson(),
+  'goal-request': (j) => GoalRequest.fromJson(j).toJson(),
+  'decision-request': (j) => DecisionRequest.fromJson(j).toJson(),
+  'answer-request': (j) => AnswerRequest.fromJson(j).toJson(),
+  'ack': (j) => CommandAck.fromJson(j).toJson(),
+  'voice-result': (j) => VoiceResult.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.

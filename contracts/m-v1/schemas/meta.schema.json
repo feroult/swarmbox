@@ -58,7 +58,8 @@
           "terminal",
           "push.relay",
           "automations",
-          "worktrees"
+          "worktrees",
+          "summaries"
         ]
       }
     },

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/ack.schema.json",
+  "title": "A command taken",
+  "description": "The answer to a command the box took (1.3): what follows comes through the journal. goal_id when it made or steered a goal and knows its id, else null.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "ok",
+    "goal_id"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": {
+      "const": true
+    },
+    "goal_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

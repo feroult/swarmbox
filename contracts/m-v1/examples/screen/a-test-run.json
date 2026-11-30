@@ -1,0 +1,16 @@
+{
+  "server_time": "2026-11-30T14:02:11Z",
+  "seq": "e7:10452",
+  "agent_id": "t1",
+  "lines": [
+    "$ pytest -q tests/test_retry.py",
+    "........................................................ [ 40%]",
+    "..............................F.......F................. [ 80%]",
+    "FAILED tests/test_retry.py::test_backoff_cap - TimeoutError",
+    "FAILED tests/test_retry.py::test_jitter - TimeoutError",
+    "2 failed, 140 passed in 12.31s",
+    "API_KEY=[redacted]"
+  ],
+  "sig": "9f2c41d07ab35e18",
+  "alt_screen": false
+}
