@@ -19,7 +19,7 @@ class DemoLink implements BoxLink {
   Timer? _timer;
 
   @override
-  bool get isDemo => true;
+  LinkKind get kind => LinkKind.demo;
 
   @override
   BoxMeta get meta => box.meta;

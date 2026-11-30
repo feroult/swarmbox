@@ -4,21 +4,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/connection/box_link.dart';
 import 'core/connection/demo_link.dart';
+import 'core/connection/studio_link.dart';
 import 'features/settings/application/theme_flavor.dart';
 
-/// The demo mode: the design's box in memory, alive, instead of a real one. `--dart-define=SB_DEMO=true`, or `?demo`
-/// on the web (the phone frame passes its query through).
+/// The demo mode: the design's box in memory, alive. `--dart-define=SB_DEMO=true`, or `?demo` on the web.
 const _demoDefine = bool.fromEnvironment('SB_DEMO');
+
+/// A real box read through its Web Studio, read-only (plan D-l): `--dart-define=SB_STUDIO=ws://<studio>/ws/events`,
+/// or on the web `?studio` (the Studio behind the page's own origin: scripts/dev-studio.mjs) or `?studio=<ws url>`.
+const _studioDefine = String.fromEnvironment('SB_STUDIO');
 
 void main() {
   final query = Uri.base.queryParameters;
   final flavor = flavorFromQuery(query);
+  final studio = studioEvents(query, Uri.base, define: _studioDefine);
   final demo = _demoDefine || query.containsKey('demo');
   runApp(
     ProviderScope(
       overrides: [
         if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
-        if (demo)
+        if (studio != null)
+          boxLinkProvider.overrideWith((ref) {
+            final link = StudioLink(studio, name: query['name'] ?? studio.host);
+            ref.onDispose(link.close);
+            return link;
+          })
+        else if (demo)
           boxLinkProvider.overrideWith((ref) {
             final link = DemoLink(beat: const Duration(seconds: 2));
             ref.onDispose(link.close);
@@ -27,5 +38,20 @@ void main() {
       ],
       child: const SwarmBoxApp(),
     ),
+  );
+}
+
+/// The Studio's `/ws/events` the app should read, or null: [define] first, then `?studio=<url>`, then `?studio` alone
+/// for the page's own origin.
+Uri? studioEvents(Map<String, String> query, Uri page, {String define = ''}) {
+  if (define.isNotEmpty) return Uri.parse(define);
+  final value = query['studio'];
+  if (value == null) return null;
+  if (value.isNotEmpty) return Uri.parse(value);
+  return Uri(
+    scheme: page.scheme == 'https' ? 'wss' : 'ws',
+    host: page.host,
+    port: page.hasPort ? page.port : null,
+    path: '/ws/events',
   );
 }

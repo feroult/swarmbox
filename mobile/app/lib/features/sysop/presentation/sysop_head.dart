@@ -45,13 +45,13 @@ class SysopHead extends StatelessWidget {
                       style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim), // .sub
                       children: [
                         TextSpan(text: home.boxName),
-                        if (home.isDemo) ...[
+                        if (home.mark != SourceMark.none) ...[
                           TextSpan(
                             text: ' · ',
                             style: TextStyle(color: c.textDim.withValues(alpha: 0.6)),
                           ),
                           TextSpan(
-                            text: l10n.demoBadge,
+                            text: home.mark == SourceMark.demo ? l10n.demoBadge : l10n.readOnlyBadge,
                             style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
                           ),
                         ],

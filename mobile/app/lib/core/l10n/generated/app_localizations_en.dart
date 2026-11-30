@@ -186,4 +186,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedNoSysop => 'This box has no sysop: install it in the box with swarmbox-addon install sysop.';
+
+  @override
+  String get readOnlyBadge => 'READ-ONLY';
+
+  @override
+  String get failureReadOnly => 'This view only reads the box: decide in the Studio';
 }

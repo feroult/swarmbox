@@ -62,7 +62,11 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
     agents: [for (final a in railAgents) cards[a.agentId]!],
     turns: [for (final g in goals) _turn(g, snapshot, cards)],
     hasSysop: snapshot.sysop != null,
-    isDemo: link.isDemo,
+    mark: switch (link.kind) {
+      LinkKind.box => SourceMark.none,
+      LinkKind.demo => SourceMark.demo,
+      LinkKind.studio => SourceMark.readOnly,
+    },
     // An agent that is gone is no longer pointed at.
     pointed: pointedId == null ? null : cards[pointedId],
   );
@@ -91,6 +95,7 @@ class SysopCommands {
       await _link.decide(approvalId, allow: allow);
     } on LinkRefusal catch (r) {
       throw CommandFailure(switch (r.code) {
+        'read_only' => CommandFailureKind.readOnly,
         'approval_expired' => CommandFailureKind.expired,
         'no_such_approval' || 'already_decided' => CommandFailureKind.gone,
         _ => CommandFailureKind.refused,
@@ -108,6 +113,9 @@ enum CommandFailureKind {
 
   /// The box said no.
   refused,
+
+  /// This view of the box only reads it.
+  readOnly,
 }
 
 /// A command that did not go through, as the screen says it.

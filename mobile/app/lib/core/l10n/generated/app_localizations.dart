@@ -348,6 +348,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This box has no sysop: install it in the box with swarmbox-addon install sysop.'**
   String get feedNoSysop;
+
+  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'READ-ONLY'**
+  String get readOnlyBadge;
+
+  /// Said when Allow or Cancel is used on the read-only view of a real box.
+  ///
+  /// In en, this message translates to:
+  /// **'This view only reads the box: decide in the Studio'**
+  String get failureReadOnly;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
