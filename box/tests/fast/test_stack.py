@@ -567,6 +567,26 @@ class Status(Base):
         self.assertIn("Flutter 3.50", out["projects"][0]["recipe"])
         self.assertEqual(out["projects"][0]["envrc"], "current")
 
+    def test_a_project_is_named_by_its_repository_part_and_worktree(self):
+        genv = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
+                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+        git = lambda cwd, *a: subprocess.run(["git", "-c", "gc.auto=0", "-c", "maintenance.auto=0", *a], cwd=cwd, env=genv, check=True, capture_output=True)
+        repo = os.path.join(self.home, "shop")
+        write(os.path.join(repo, "mobile", ".envrc"), MOD.ENVRC)
+        git(repo, "init", "-q", "--template=", "-b", "main")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "x")
+        wt = os.path.join(self.home, "wts", "sb-wt-1234")
+        git(repo, "worktree", "add", "-q", "-b", "sb/wt-1234", wt)
+        self.set_up_fakes()
+        allow = os.path.join(self.home, ".local", "share", "direnv", "allow")
+        write(os.path.join(allow, "a"), os.path.join(repo, "mobile", ".envrc") + "\n")
+        write(os.path.join(allow, "b"), os.path.join(wt, "mobile", ".envrc") + "\n")
+        by = {p["path"]: p for p in self.status()["projects"]}
+        main_p, wt_p = by[os.path.join(repo, "mobile")], by[os.path.join(wt, "mobile")]
+        self.assertEqual((main_p["repo"], main_p["part"], main_p["branch"], main_p["worktree"]), ("shop", "mobile", "main", None))
+        self.assertEqual((wt_p["repo"], wt_p["part"], wt_p["branch"], wt_p["worktree"]), ("shop", "mobile", "sb/wt-1234", "sb-wt-1234"))
+
     def test_it_takes_only_json(self):
         self.assertEqual(self.stack("status").returncode, 2)
 
