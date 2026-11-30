@@ -53,6 +53,12 @@ Map<String, Color> _ours(SbPalette p) => {
   '--red': p.red,
   '--peach': p.peach,
   '--cyan': p.cyan,
+  '--glass': p.glass,
+  '--glass-2': p.glass2,
+  '--well': p.well,
+  '--red-bg': p.redBg,
+  '--peach-bg': p.peachBg,
+  '--peach-line': p.peachLine,
 };
 
 void _expectSame(SbPalette p, Map<String, Color> source, List<String> names) {
@@ -75,6 +81,19 @@ void main() {
 
   test('Mocha signal colours match the Web Studio (app.css :root)', () {
     _expectSame(mochaPalette, _vars(_studioCss, ':root {'), ['--green', '--amber', '--red', '--peach']);
+  });
+
+  test('Mocha\'s own layers match the design (design.css .t-dark)', () {
+    final design = _vars(_designCss, '.t-dark {');
+    _expectSame(mochaPalette, design, [
+      '--cyan',
+      '--glass',
+      '--glass-2',
+      '--well',
+      '--red-bg',
+      '--peach-bg',
+      '--peach-line',
+    ]);
   });
 
   test('Latte matches the design (design.css .t-light)', () {
