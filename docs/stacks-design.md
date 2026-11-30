@@ -107,10 +107,16 @@ A project has, in git:
 }
 ```
 
-**Recipes** are optional starting points for stacks with chores beyond "install X": `flutter` (Android SDK composition,
-licences, emulator, Chromium for web), and small ones for `node`, `python`, `go`, `java`, `rust`. A recipe is a folder
-with a `devenv.nix`, a `devenv.yaml` and an `AGENTS.md` fragment; no code. Without a recipe, `init` makes an empty
-environment and `add <package>` takes any of the nixpkgs packages. An agent can also write `devenv.nix` itself.
+The default, `empty`, is not really a recipe: it is the base format (the managed block, the inputs, `.envrc`). Any stack
+starts there: `add <package>` takes any of the nixpkgs packages, and one line of `devenv.nix` turns on a language
+(`languages.go.enable = true;`, `languages.javascript.package = pkgs.nodejs_22;`), which an agent writes when asked.
+
+A **recipe** exists only when it carries knowledge that is not obvious: versions that must match each other, parts that
+do not fit in `packages`, integration with the box. Today that is `flutter`: Flutter from a second nixpkgs input (the
+default one lags behind Flutter releases); the platform, build-tools, NDK and CMake versions Flutter's Gradle build asks
+for, so Gradle never tries to download into the read-only SDK; the emulator off by default (5 GB, needs KVM); the box's
+Chromium for web. A recipe that would be one `languages.x.enable` line does not get in: it adds upkeep and no knowledge.
+A recipe is a folder with a `devenv.nix`, a `devenv.yaml` and an optional `AGENTS.md` fragment; no code.
 
 `init` adds an `## Environment (SwarmBox stack)` section to the project's `AGENTS.md` (created if missing) so an agent
 learns what is there and how to change it.
@@ -240,7 +246,7 @@ All in nested Podman containers (`swarmbox-test-nix-*`) on a `swarmbox-test-slow
 | S3 | per-folder activation for agents | works; untrusted `.envrc` refused; GC keeps project roots; **recursion trap found** (section 7.2); 130 ms per command uncached → 3.1 ms cached |
 | S4 | devenv + Flutter + Android | SDK 36 + NDK + CMake + emulator + system image in 224 s; `flutter test` ✓; `flutter build apk --debug` ✓ in 114 s; Linux toolchain ✓; 23 GB store |
 | S5 | Flutter version | nixpkgs-unstable has 3.50.1 (`flutterPackages.v3_50`) |
-| E2E | the implemented code, real Nix, nested container | `setup` 16 s; `init flutter` 151 s (Flutter **3.50.1**, the SDK read-only in the store, Chromium set); agent commands: 3 ms each in the project, nothing outside it; `flutter test`, `build web` (25 s), `build apk --debug` (117 s), `build linux` (13 s) ✓; `add jq` ✓; an untrusted clone loads nothing, `trust` loads it, `untrust` stops it; `node`, `python` (with uv), `go`, `java` (Gradle, Maven), `rust` recipes ✓ |
+| E2E | the implemented code, real Nix, nested container | `setup` 16 s; `init flutter` 151 s (Flutter **3.50.1**, the SDK read-only in the store, Chromium set); agent commands: 3 ms each in the project, nothing outside it; `flutter test`, `build web` (25 s), `build apk --debug` (117 s), `build linux` (13 s) ✓; `add jq` ✓; an untrusted clone loads nothing, `trust` loads it, `untrust` stops it; one-line recipes for `node`, `python` (with uv), `go`, `java` (Gradle, Maven), `rust` ✓ (then dropped: section 6) |
 | Slow test | `tests/slow/test_stack_real.py` on a box from the built image | setup, init, `add hello`, an agent's command finds `hello` only inside the project; `gc` after a `remove` deletes the package no project uses and keeps both projects working; doctor passes (69 s) |
 | mise (earlier) | the alternative | Flutter 3.50.0 + Java + cmdline-tools by checksum; APK in 182 s with Gradle fetching the SDK; no system libraries |
 
@@ -268,6 +274,7 @@ without cgroups, and under `timeout`.
 1. zsh: the box's default shell is bash; a zsh user needs `direnv hook zsh` (phase 2, with the zsh fragment).
 2. Garbage collection on a schedule (a `prepare` step) or only on demand?
 3. arm64 boxes: Nix and the stack programs are pinned for `aarch64-linux`; the Android emulator is x86_64-only in nixpkgs.
-4. Should `go` and `poetry` become recipes and their addons be retired after a deprecation period?
+4. Should the `go` and `poetry` addons be retired after a deprecation period, now that one line of `devenv.nix` gives a
+   project its own Go or Python?
 
 [Back to the README](../README.md)

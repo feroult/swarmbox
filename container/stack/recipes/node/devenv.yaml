@@ -1,4 +1,0 @@
-# swarmbox-stack: inputs. devenv.lock pins their exact revisions; `devenv update` moves them.
-inputs:
-  nixpkgs:
-    url: github:cachix/devenv-nixpkgs/rolling

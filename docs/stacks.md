@@ -11,7 +11,7 @@ In a shell of the box (a terminal tab of the Web Studio, the cockpit, or `swarmb
 
 ```bash
 mkdir -p ~/projects/shop && cd ~/projects/shop
-swarmbox-stack init flutter        # or: node, python, go, java, rust, or nothing for an empty environment
+swarmbox-stack init flutter        # or just `swarmbox-stack init` for an empty environment
 ```
 
 The first time, this installs Nix into the box's store and downloads the environment (minutes for Flutter and Android;
@@ -22,7 +22,9 @@ flutter --version                  # here: Flutter 3.50 · elsewhere: not there
 claude                             # an agent started here finds the same programs in every command it runs
 ```
 
-`swarmbox-stack recipes` lists the starting points. A recipe is only a start: `init` writes `devenv.nix`, `devenv.yaml`
+For anything else, start empty and add what you need (next section), or ask an agent ("I want Go 1.27 here"):
+one line of `devenv.nix` turns on a language. `swarmbox-stack recipes` lists the few starting points that carry more
+than that. A recipe is only a start: `init` writes `devenv.nix`, `devenv.yaml`
 and `.envrc` into the project and a short section into its `AGENTS.md`, so agents know what is there. Commit them, and
 `devenv.lock` after the first build.
 

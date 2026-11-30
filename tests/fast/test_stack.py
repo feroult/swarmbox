@@ -137,7 +137,7 @@ class Usage(Base):
 class Recipes(Base):
     def test_every_recipe_folder_is_listed_with_its_description(self):
         out = self.stack("recipes").stdout
-        for name in ("empty", "flutter", "node", "python", "go", "java", "rust"):
+        for name in ("empty", "flutter"):
             self.assertRegex(out, r"(?m)^%s\s+\S" % name)
         self.assertIn("Flutter 3.50", out)
 
@@ -176,7 +176,7 @@ class Init(Base):
     def test_an_existing_environment_is_never_overwritten(self):
         write(os.path.join(self.proj, "devenv.nix"), "{ mine }\n")
         self.set_up_fakes()
-        r = self.stack("init", "go")
+        r = self.stack("init", "flutter")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(self.read(self.proj, "devenv.nix"), "{ mine }\n")
         self.assertFalse(os.path.exists(os.path.join(self.proj, ".envrc")))
@@ -190,7 +190,7 @@ class Init(Base):
     def test_an_existing_agents_file_keeps_its_text_and_gets_one_section(self):
         write(os.path.join(self.proj, "AGENTS.md"), "# My project\n\nRules of the house.\n")
         write(os.path.join(self.proj, ".gitignore"), "node_modules/\n")
-        self.init("node")
+        self.init("flutter")
         agents = self.read(self.proj, "AGENTS.md")
         self.assertTrue(agents.startswith("# My project\n\nRules of the house.\n"))
         self.assertEqual(agents.count("## Environment (SwarmBox stack)"), 1)
@@ -237,13 +237,13 @@ class AddRemove(Base):
         self.assertIn("not in the managed block", r.stderr)
 
     def test_add_works_from_a_subfolder_and_keeps_the_rest_of_the_file(self):
-        self.init("go")
+        self.init("flutter")
         sub = os.path.join(self.proj, "cmd", "app")
         os.makedirs(sub)
         self.assertEqual(self.stack("add", "ripgrep", "--no-build", cwd=sub).returncode, 0)
         text = self.read(self.proj, "devenv.nix")
         self.assertIn("pkgs.ripgrep", text)
-        self.assertIn("languages.go.enable = true;", text)
+        self.assertIn("flutter.package = unstable.flutterPackages.v3_50;", text)
 
     def test_a_file_without_the_block_is_refused(self):
         self.init()
@@ -298,7 +298,9 @@ class Info(Base):
         self.assertIn("Flutter 3.50", info["recipe"])
 
     def test_info_names_the_languages(self):
-        self.init("python")
+        self.init()
+        with open(os.path.join(self.proj, "devenv.nix"), "a") as f:
+            f.write("# a language turned on by hand\n{ languages.python.enable = true; }\n")
         self.assertIn("python", json.loads(self.stack("info", "--json").stdout)["languages"])
 
 
