@@ -10,26 +10,81 @@ import fs from 'node:fs';
 import { SECURITY_HEADERS } from './http-utils.mjs';
 import { AuthError, createMobileAuth } from './mobile-auth.mjs';
 import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
+import { createJournal } from './mobile-journal.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 
-export const API_VERSION = '1.0';
+export const API_VERSION = '1.1';
+export const HEARTBEAT_S = 25;
+const JOURNAL_DEBOUNCE_MS = 150;
+
 export const MIN_APP_VERSION = '0.1.0';
 const PREFIX = '/m/v1/';
 
 /** The mobile side of a gateway: its state, its authentication, its journal's epoch, its budgets. */
-export function createMobileSide({ env = process.env, store, now = () => Date.now(), version, log = console.log } = {}) {
+export function createMobileSide({
+  env = process.env,
+  store,
+  now = () => Date.now(),
+  version,
+  log = console.log,
+  heartbeatS = HEARTBEAT_S,
+  beatMs, // the heartbeat's real interval: heartbeatS's, shorter in the tests
+} = {}) {
   const box = store || createMobileStore({ now });
-  return {
+  const sockets = new Set();
+  let journal = null;
+  let pending = null;
+  const side = {
     enabled: env.SWARMBOX_MOBILE_ENABLED !== '0',
     name: (env.SWARMBOX_NAME || 'swarmbox').slice(0, 64),
     version: version || readVersion(),
     store: box,
     auth: createMobileAuth({ store: box, now, log }),
     log,
-    // No journal yet (wave 3, step 4): one epoch per gateway process, at seq 0. A restart is a new epoch.
+    // The journal's epoch: one per gateway process (the journal lives in memory), so a restart tells the app to reload.
     epoch: `g${randomBytes(4).toString('hex')}`,
     now,
+    heartbeatS,
+    beatMs: beatMs || heartbeatS * 1000,
+    sockets,
+    get journal() {
+      return journal;
+    },
+    head: () => (journal ? journal.head() : `${side.epoch}:0`),
+
+    /** Follows `hub` (session-hub): the journal reads its snapshot as the contract's. */
+    attach(hub) {
+      journal = createJournal({
+        epoch: side.epoch,
+        now,
+        log,
+        read: (seq) => mobileSnapshot(hub.buildSnapshot(), { seq, now: now(), home: env.HOME || process.env.HOME }),
+      });
+    },
+
+    /** The hub broadcast a change: journal it soon (one update for a burst), only while the mobile side is in use. */
+    changed() {
+      if (!journal || pending || !side.enabled || !box.active()) return;
+      pending = setTimeout(() => {
+        pending = null;
+        journal.update();
+      }, JOURNAL_DEBOUNCE_MS);
+      if (pending.unref) pending.unref();
+    },
+
+    /** Whether a phone follows the box now (the hub keeps polling the sysop and the repositories for it). */
+    watching: () => sockets.size > 0,
+
+    stop() {
+      if (pending) clearTimeout(pending);
+      for (const ws of sockets) {
+        try {
+          ws.close(1001, 'the box stops');
+        } catch (_) {}
+      }
+    },
   };
+  return side;
 }
 
 function readVersion() {
@@ -45,6 +100,9 @@ const DEVICE = /^d_[0-9a-f]{8,32}$/;
 const PLATFORMS = new Set(['ios', 'android', 'web', 'linux', 'other']);
 // A device's name is shown in a terminal and on screens: no control or format character (a cursor move, a bidi override).
 const SHOWN_NAME = /^[^\p{Cc}\p{Cf}]{1,64}$/u;
+
+/** A browser's request: an Origin or any fetch metadata (Sec-Fetch-*). Native apps send neither. */
+export const fromBrowser = (req) => req.headers.origin !== undefined || Object.keys(req.headers).some((h) => h.startsWith('sec-fetch-'));
 
 /** The raw path is the mobile API's: /m/ and below, whatever the case. */
 export const isMobilePath = (rawUrl) => /^\/m(\/|$|\?)/i.test(rawUrl || '');
@@ -90,7 +148,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
   if (!m || !m.enabled || !pathname.startsWith(PREFIX) || !m.store.active()) return false;
   // Only plain paths: an escaped dot, slash or backslash never reaches a route (no /m/v1/%2e%2e/api/...).
   if (/%2e|%2f|%5c|\\/i.test(req.url)) return false;
-  const seq = `${m.epoch}:0`;
+  const seq = m.head();
   const envelope = () => ({ server_time: isoTime(m.now()), seq });
   const send = (status, body, headers = {}) => {
     res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
@@ -100,8 +158,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
   const fail = (status, code, message, { retryable = false, headers } = {}) =>
     send(status, { error: { code, message, retryable }, ...envelope() }, headers);
 
-  const fromBrowser = req.headers.origin !== undefined || Object.keys(req.headers).some((h) => h.startsWith('sec-fetch-'));
-  if (fromBrowser) return fail(403, 'bad_origin', 'the mobile API is for the app, not for pages');
+  if (fromBrowser(req)) return fail(403, 'bad_origin', 'the mobile API is for the app, not for pages');
 
   const route = `${req.method} ${pathname.slice(PREFIX.length - 1)}`;
   try {
@@ -115,7 +172,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
           box_id: m.store.boxId(),
           name: m.name,
           epoch: m.epoch,
-          head_seq: seq,
+          head_seq: m.head(),
           capabilities: snapshot.sysop ? ['sysop'] : [],
           min_app_version: MIN_APP_VERSION,
         });
@@ -144,6 +201,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
       }
       case 'GET /snapshot': {
         m.auth.authenticate(req, 'read');
+        if (m.journal) return send(200, m.journal.snapshot());
         return send(200, mobileSnapshot(ctx.hub.buildSnapshot(), { seq, now: m.now(), home: process.env.HOME }));
       }
       default:

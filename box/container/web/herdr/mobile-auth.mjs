@@ -196,7 +196,7 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
         throw new AuthError(403, 'device_revoked', 'this device was unpaired');
       }
       if (!found.scopes.includes(scope)) throw new AuthError(403, 'scope_denied', `this device may not ${scope}`);
-      return { deviceId: found.deviceId, scopes: found.scopes };
+      return { deviceId: found.deviceId, scopes: found.scopes, expires: found.expires };
     },
   };
 }

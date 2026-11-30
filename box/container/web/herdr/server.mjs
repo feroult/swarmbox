@@ -14,7 +14,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HC_BIN, HerdrClient, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
-import { createMobileSide } from './routes-mobile.mjs';
+import { handleMobileUpgrade } from './mobile-events.mjs';
+import { createMobileSide, isMobilePath } from './routes-mobile.mjs';
 import {
   checkSameOrigin,
   createHttpHandler,
@@ -91,11 +92,18 @@ export function createGateway(options = {}) {
     buildSnapshot: (extra) => hub.buildSnapshot(extra),
     typePrompt: ptyBridge.typePrompt,
   });
-  hub = createSessionHub({ hc, eventClients, worktreeHub, ptyBridge, options });
+  // The mobile API /m/v1 (routes-mobile.mjs), inert until a phone is paired; its journal follows the hub's changes.
+  const mobile = options.mobile || createMobileSide();
+  hub = createSessionHub({
+    hc,
+    eventClients,
+    worktreeHub,
+    ptyBridge,
+    options: { ...options, onBroadcast: () => mobile.changed(), watching: () => mobile.watching() },
+  });
+  mobile.attach(hub);
 
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
-  // The mobile API /m/v1 (routes-mobile.mjs), inert until a phone is paired
-  const mobile = options.mobile || createMobileSide();
   const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, mobile });
   const server = http.createServer(httpHandler);
   const wss = new WebSocketServer({ noServer: true });
@@ -114,6 +122,11 @@ export function createGateway(options = {}) {
   if (wsPingTimer.unref) wsPingTimer.unref();
 
   server.on('upgrade', (req, socket, head) => {
+    // The mobile events socket has its own rules (no browser at all, a device's token): routes-mobile.mjs.
+    if (isMobilePath(req.url)) {
+      handleMobileUpgrade(req, socket, head, mobile);
+      return;
+    }
     if (!checkSameOrigin(req)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
@@ -141,6 +154,7 @@ export function createGateway(options = {}) {
   });
 
   function shutdown() {
+    mobile.stop();
     hub.stop();
     clearInterval(wsPingTimer);
     wss.close();
