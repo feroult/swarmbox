@@ -67,7 +67,7 @@ swarmbox addon install sysop      # autonomous operator, auto tab naming, approv
 swarmbox addon install voice      # local whisper.cpp speech-to-text microphone
 ```
 
-Available addons: **`claude`**, **`antigravity`** (`agy`), **`opencode`**, **`codex`**, **`sysop`**, **`voice`**, plus pinned runtimes **`go`**, **`gcloud`**, **`clasp`**, and **`poetry`**.
+Available addons: **`claude`**, **`antigravity`** (`agy`), **`opencode`**, **`codex`**, **`sysop`**, **`voice`**, plus the pinned CLIs **`gcloud`** and **`clasp`**. A project's own toolchain (Go, Python, Node, Flutter, any nixpkgs package) comes from its [stack](box/docs/stacks.md).
 
 ---
 

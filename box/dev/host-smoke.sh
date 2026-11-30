@@ -10,7 +10,7 @@
 #
 #   dev/host-smoke.sh                 build the image, create a throw-away box, check it, remove everything
 #   dev/host-smoke.sh --no-cache      build without the layer cache (slow)
-#   dev/host-smoke.sh --with-addons   also run `addon install go` (needs the network, slow)
+#   dev/host-smoke.sh --with-addons   also run `addon install clasp` (needs the network, slow)
 #   dev/host-smoke.sh --keep          do not clean up; print the names so you can look and remove them
 #   dev/host-smoke.sh --force         run even when /run/.containerenv or /.dockerenv says this is a container
 #   dev/host-smoke.sh --dry-run       print the commands without running Podman
@@ -207,9 +207,9 @@ s_nested() {
 }
 s_tun() { IN test -c /dev/net/tun || fail "/dev/net/tun is missing in the box"; }
 s_addonlist() { SB addon list; }
-s_addongo() {
+s_addonclasp() {
   [ "$ADDONS" = 1 ] || { say "needs the network and is slow; use --with-addons" >&2; return 77; }
-  SB addon install go && IN sh -lc 'go version' || fail "go is not usable after addon install"
+  SB addon install clasp && IN sh -lc 'clasp --version' || fail "clasp is not usable after addon install"
 }
 s_up2() {
   id1=$(inspect '{{.Id}}'); SB up || return 1
@@ -248,7 +248,7 @@ step "install script from the image, twice" onimg s_install
 step "up creates the box" onimg s_up
 for t in "box running, name, labels:s_labels" "config get/set:s_config" "env add/list/rm:s_env" "pubkey prints a key:s_pubkey" \
   "user is agent uid 1000:s_user" "workspace is home:s_home" "herdr-core answers:s_mux" "web answers 200:s_web" "git installed:s_git" "swarmbox <command> runs in the box:s_run" \
-  "nested podman run:s_nested" "/dev/net/tun:s_tun" "addon list:s_addonlist" "addon install go:s_addongo" "second up is harmless:s_up2" \
+  "nested podman run:s_nested" "/dev/net/tun:s_tun" "addon list:s_addonlist" "addon install clasp:s_addonclasp" "second up is harmless:s_up2" \
   "stop:s_stop" "up again, web answers:s_restart" "reset keeps workspace and key:s_reset" "url local only:s_url" "help lists commands:s_help"; do
   step "${t%:*}" onbox "${t##*:}"
 done

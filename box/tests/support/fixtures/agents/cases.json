@@ -12,7 +12,7 @@
     {"env": {"SWARMBOX_AGENT": "antigravity"}, "installed": [], "want": "agy"},
     {"env": {"SWARMBOX_AGENT": "gcloud", "SWARMBOX_WITH": "gcloud,opencode"}, "installed": [], "want": "opencode"},
     {"env": {"SWARMBOX_WITH": "gcloud,claude"}, "installed": [], "want": "claude"},
-    {"env": {"SWARMBOX_WITH": "go"}, "installed": ["opencode"], "want": "opencode"},
+    {"env": {"SWARMBOX_WITH": "clasp"}, "installed": ["opencode"], "want": "opencode"},
     {"env": {}, "installed": ["claude", "antigravity"], "want": "agy"},
     {"env": {}, "installed": [], "want": ""},
     {"env": {"SWARMBOX_AGENT": "yolo"}, "installed": [], "want": ""}
