@@ -27,7 +27,7 @@ updates:
     commit-message:
       prefix: "build"
   - package-ecosystem: "docker"
-    directory: "/"
+    directory: "/box"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
