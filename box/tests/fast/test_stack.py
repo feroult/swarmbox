@@ -162,6 +162,7 @@ class Init(Base):
         self.assertIn("use devenv", self.read(self.proj, ".envrc"))
         self.assertIn(".devenv/", self.read(self.proj, ".gitignore"))
         self.assertIn("local.properties", self.read(self.proj, ".gitignore").splitlines(), "the recipe's own machine files")
+        self.assertIn(".android/", self.read(self.proj, ".gitignore").splitlines(), "adb's private key must never be committed")
         agents = self.read(self.proj, "AGENTS.md")
         self.assertIn("## Environment (SwarmBox stack)", agents)
         self.assertIn("flutter build apk --debug", agents, "the recipe's own hints are added")
