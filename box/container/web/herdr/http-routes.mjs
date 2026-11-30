@@ -14,6 +14,7 @@ import {
   serveFile,
   validateOpenUrl,
 } from './http-utils.mjs';
+import { handleMobileRoutes, isMobilePath } from './routes-mobile.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleTabAndPinRoutes } from './routes-tabs.mjs';
 import { handleWorktreeRoutes } from './routes-worktrees.mjs';
@@ -43,6 +44,13 @@ export function createHttpHandler(ctx) {
       const vendorFile = VENDOR_ASSETS.get(pathname);
       if (vendorFile) return serveFile(res, vendorFile, true);
 
+      // The mobile API, its own rules (routes-mobile.mjs). Chosen on the raw path, before any decoding: whatever is under /m/
+      // is the mobile side's or nothing, so a path that would decode elsewhere (/m/v1/%2e%2e/api/...) never reaches a route.
+      if (isMobilePath(req.url)) {
+        if (await handleMobileRoutes(req, res, url, pathname, ctx)) return;
+        res.writeHead(404, SECURITY_HEADERS); // as a missing file: a box with the mobile side shut looks like one without it
+        return res.end('Not found');
+      }
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
       if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;

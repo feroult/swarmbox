@@ -18,6 +18,7 @@ AREAS = {
     "mobile": (
         "test_contracts.py",
         "test_mobile_cli.py",
+        "test_mobile_web.py",
     ),
     "herdr": (
         "test_herdr_backend.py",
@@ -165,6 +166,10 @@ PATH_RULES = (
     ("container/web/herdr/routes-worktrees.mjs", "areas", ("herdr", "worktree")),
     ("container/web/herdr/sysop-store.mjs", "areas", ("herdr", "sysop")),
     ("container/web/herdr/public/sysoplive.js", "areas", ("herdr", "sysop")),
+    ("container/web/herdr/routes-mobile.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/mobile-auth.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/mobile-dto.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/mobile-store.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/", "areas", ("herdr",)),
     ("container/host/", "areas", ("host",)),
     ("install.sh", "areas", ("host",)),

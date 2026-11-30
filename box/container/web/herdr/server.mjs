@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HC_BIN, HerdrClient, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
+import { createMobileSide } from './routes-mobile.mjs';
 import {
   checkSameOrigin,
   createHttpHandler,
@@ -93,7 +94,9 @@ export function createGateway(options = {}) {
   hub = createSessionHub({ hc, eventClients, worktreeHub, ptyBridge, options });
 
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
-  const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt });
+  // The mobile API /m/v1 (routes-mobile.mjs), inert until a phone is paired
+  const mobile = options.mobile || createMobileSide();
+  const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, mobile });
   const server = http.createServer(httpHandler);
   const wss = new WebSocketServer({ noServer: true });
 

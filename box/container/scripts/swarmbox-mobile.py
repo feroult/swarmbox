@@ -14,6 +14,7 @@ pairing.json (the open codes, as SHA-256 hashes: the code itself is only on your
 
 Exit codes: 0 ok; 1 refused (mobile is off, no such device); 2 usage.
 """
+import contextlib
 import datetime
 import hashlib
 import json
@@ -21,8 +22,11 @@ import os
 import secrets
 import sys
 import tempfile
+import time
 
 PAIR_SECONDS = 300
+LOCK_STALE_SECONDS = 10  # as the gateway's mobile-store.mjs
+LOCK_WAIT_SECONDS = float(os.environ.get("SWARMBOX_TEST_MOBILE_LOCK_WAIT", "2"))
 
 
 def state_dir():
@@ -64,12 +68,45 @@ def _write(name, data):
         raise
 
 
+@contextlib.contextmanager
+def _locked():
+    """Holds <state>/mobile/.lock (made exclusively, as the gateway does): a read-modify-write of one side never undoes the
+    other's. A lock older than LOCK_STALE_SECONDS is a crashed holder's and is broken."""
+    folder = state_dir()
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    lock = os.path.join(folder, ".lock")
+    until = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            break
+        except FileExistsError:
+            try:
+                if time.time() - os.stat(lock).st_mtime > LOCK_STALE_SECONDS:
+                    os.unlink(lock)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() > until:
+                raise SystemExit("swarmbox-mobile: the mobile state is busy (another pairing?): try again")
+            time.sleep(0.01)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(lock)
+
+
 def box_id():
-    """The box's id, made once."""
+    """The box's id, made once by whichever side comes first."""
     box = _read("box.json", {})
-    if not isinstance(box.get("box_id"), str):
-        box = {"box_id": "bx_" + secrets.token_hex(6), "created_at": _iso(_now())}
-        _write("box.json", box)
+    if isinstance(box.get("box_id"), str):
+        return box["box_id"]
+    with _locked():
+        box = _read("box.json", {})
+        if not isinstance(box.get("box_id"), str):
+            box = {"box_id": "bx_" + secrets.token_hex(6), "created_at": _iso(_now())}
+            _write("box.json", box)
     return box["box_id"]
 
 
@@ -81,9 +118,10 @@ def pair(name, urls, as_json):
     now = _now()
     code = secrets.token_urlsafe(16)  # 128 bits: 22 characters of base64url
     expires = now + datetime.timedelta(seconds=PAIR_SECONDS)
-    open_codes = [c for c in _read("pairing.json", {}).get("codes", []) if c.get("expires_at", "") > _iso(now)]
-    open_codes.append({"code_sha256": code_hash(code), "expires_at": _iso(expires)})
-    _write("pairing.json", {"schema": 1, "codes": open_codes})
+    with _locked():
+        open_codes = [c for c in _read("pairing.json", {}).get("codes", []) if c.get("expires_at", "") > _iso(now)]
+        open_codes.append({"code_sha256": code_hash(code), "expires_at": _iso(expires)})
+        _write("pairing.json", {"schema": 1, "codes": open_codes})
     offer = {"v": 1, "box_id": box_id(), "name": name, "urls": urls, "code": code, "expires_at": _iso(expires)}
     if as_json:
         print(json.dumps(offer))
@@ -106,18 +144,25 @@ def devices(as_json):
         print("No phone is paired: swarmbox mobile pair")
         return 0
     for d in found:
-        print(f"{d.get('device_id')}  {d.get('name')}  {d.get('platform')}  paired {d.get('paired_at')}")
+        seen = d.get("last_seen") or "never"
+        print(f"{_shown(d.get('device_id'))}  {_shown(d.get('name'))}  {_shown(d.get('platform'))}  "
+              f"paired {_shown(d.get('paired_at'))}  seen {_shown(seen)}")
     return 0
 
 
+def _shown(value):
+    """A value of the devices file for a terminal: control characters escaped (a name never moves the cursor)."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in str(value))
+
+
 def revoke(device_id):
-    data = _read("devices.json", {})
-    found = data.get("devices", [])
-    kept = [d for d in found if d.get("device_id") != device_id]
-    if len(kept) == len(found):
-        print(f"swarmbox-mobile: no paired device {device_id}", file=sys.stderr)
-        return 1
-    _write("devices.json", {"schema": 1, "devices": kept})
+    with _locked():
+        found = _read("devices.json", {}).get("devices", [])
+        kept = [d for d in found if d.get("device_id") != device_id]
+        if len(kept) == len(found):
+            print(f"swarmbox-mobile: no paired device {_shown(device_id)}", file=sys.stderr)
+            return 1
+        _write("devices.json", {"schema": 1, "devices": kept})
     print(f"{device_id} is unpaired.")
     return 0
 

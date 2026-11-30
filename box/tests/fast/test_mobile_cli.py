@@ -86,6 +86,28 @@ class MobileCliTests(unittest.TestCase):
         self.assertEqual([d["device_id"] for d in self.read("devices.json")["devices"]], ["d_5e6f7a8b"])
         self.assertEqual(self.run_cli("revoke", "d_1a2b3c4d").returncode, 1)
 
+    def test_a_held_lock_makes_it_wait_then_give_up_and_a_stale_one_is_broken(self):
+        os.makedirs(self.state, mode=0o700)
+        lock = os.path.join(self.state, ".lock")
+        open(lock, "w").close()
+        r = self.run_cli("pair", SWARMBOX_TEST_MOBILE_LOCK_WAIT="0.2")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("busy", r.stderr)
+        old = os.stat(lock).st_mtime - 60
+        os.utime(lock, (old, old))
+        self.offer(SWARMBOX_TEST_MOBILE_LOCK_WAIT="0.2")
+        self.assertFalse(os.path.exists(lock))
+
+    def test_devices_shows_a_name_s_control_characters_escaped(self):
+        os.makedirs(self.state, mode=0o700)
+        with open(os.path.join(self.state, "devices.json"), "w", encoding="utf-8") as f:
+            json.dump({"schema": 1, "devices": [{"device_id": "d_1a2b3c4d", "name": "Ph\x1b[2Jone", "platform": "ios",
+                                                  "last_seen": "2026-11-30T12:00:00Z"}]}, f)
+        out = self.run_cli("devices").stdout
+        self.assertNotIn("\x1b", out)
+        self.assertIn("Ph\\x1b[2Jone", out)
+        self.assertIn("seen 2026-11-30T12:00:00Z", out)
+
     def test_with_mobile_off_nothing_is_paired(self):
         r = self.run_cli("pair", SWARMBOX_MOBILE_ENABLED="0")
         self.assertEqual(r.returncode, 1)
