@@ -395,6 +395,123 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/16-folder.updated.json': r'''{
+  "v": 1,
+  "seq": "e7:10491",
+  "ts": "2026-11-30T09:44:02Z",
+  "type": "folder.updated",
+  "subject": {},
+  "data": {
+    "folder_id": "f_3a9c1e07b2d4f611",
+    "name": "shop-api",
+    "path": "~/shop-api",
+    "git": true,
+    "branch": "main",
+    "uncommitted": 1,
+    "ahead": 3,
+    "behind": 0,
+    "upstream": "origin/main",
+    "context": {
+      "state": "ready",
+      "written_at": "2026-11-30T07:41:00Z"
+    }
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/17-folder.removed.json': r'''{
+  "v": 1,
+  "seq": "e7:10492",
+  "ts": "2026-11-30T09:44:03Z",
+  "type": "folder.removed",
+  "subject": {},
+  "data": {
+    "folder_id": "f_9e02c4d1a7b35e80"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/18-worktree.updated.json': r'''{
+  "v": 1,
+  "seq": "e7:10493",
+  "ts": "2026-11-30T09:44:04Z",
+  "type": "worktree.updated",
+  "subject": {},
+  "data": {
+    "worktree_id": "wt_retry-jitter",
+    "folder_id": "f_3a9c1e07b2d4f611",
+    "branch": "retry-jitter",
+    "base": "main",
+    "ahead": 3,
+    "uncommitted": 0,
+    "can_merge": true,
+    "conflicts": 0,
+    "created_at": "2026-11-29T18:20:00Z"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/19-worktree.removed.json': r'''{
+  "v": 1,
+  "seq": "e7:10494",
+  "ts": "2026-11-30T09:44:05Z",
+  "type": "worktree.removed",
+  "subject": {},
+  "data": {
+    "worktree_id": "wt_retry-jitter"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/20-parked.updated.json': r'''{
+  "v": 1,
+  "seq": "e7:10495",
+  "ts": "2026-11-30T09:44:06Z",
+  "type": "parked.updated",
+  "subject": {},
+  "data": {
+    "pin_id": "p_5f3a90",
+    "title": "Release 0.1.4",
+    "kind": "claude",
+    "cwd": "~/swarmbox",
+    "folder_id": "f_9e02c4d1a7b35e80",
+    "resume": "fresh",
+    "missing_cwd": false,
+    "worktree": null
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/21-parked.removed.json': r'''{
+  "v": 1,
+  "seq": "e7:10496",
+  "ts": "2026-11-30T09:44:07Z",
+  "type": "parked.removed",
+  "subject": {},
+  "data": {
+    "pin_id": "p_5f3a90"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'frame/ack.json': r'''{ "type": "ack", "seq": "e7:10460" }''',
   'frame/hello.json': r'''{ "type": "hello", "head_seq": "e7:10452", "epoch": "e7", "server_time": "2026-11-30T14:02:11Z", "heartbeat_s": 25 }''',
   'frame/ping.json': r'''{ "type": "ping" }''',

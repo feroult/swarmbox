@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "seq": "e7:10496",
+  "ts": "2026-11-30T09:44:07Z",
+  "type": "parked.removed",
+  "subject": {},
+  "data": {
+    "pin_id": "p_5f3a90"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

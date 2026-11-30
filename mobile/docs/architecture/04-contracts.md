@@ -125,7 +125,9 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `notification` | Notification DTO | `notify`, plus system notifications |
 | `automation.changed`, `automation.fired`, `automation.ended` | Automation DTO / run | automations file and runs |
 | `note.changed`, `note.deleted` | `{name}` | notes folder |
-| `worktree.updated` | Worktree DTO | worktree hub |
+| `worktree.updated`, `worktree.removed` | Worktree DTO / `{worktree_id}` | worktree hub (1.1) |
+| `folder.updated`, `folder.removed` | Folder DTO / `{folder_id}` | the repositories' status and context (1.1) |
+| `parked.updated`, `parked.removed` | Parked DTO / `{pin_id}` | the pins (1.1) |
 | `box.health` | `{bus, sysop, herdr, voice, disk_low}` | `health` file and supervisors |
 | `device.revoked` | `{device_id}` | the device registry |
 
