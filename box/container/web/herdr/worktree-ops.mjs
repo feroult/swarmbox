@@ -11,7 +11,7 @@ import {
   terminalCwd,
   writePins,
 } from './hc-client.mjs';
-import { enrichTerminalsWithRepo, normRealPath, resolveGitRepoInfo } from './repo-discovery.mjs';
+import { enrichTerminalsWithRepo, normRealPath, resolveGitRepoInfo, stackParts } from './repo-discovery.mjs';
 
 const LANGUAGE_NOTE = "Respond in the conversation's current language.";
 
@@ -466,6 +466,8 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
       dirty: Boolean(targetInfo.dirty),
       collision,
       prefs,
+      // the parts of this checkout with their own stack (mobile/): the New agent box of a repository group offers them
+      parts: stackParts(targetWt),
     };
   }
 

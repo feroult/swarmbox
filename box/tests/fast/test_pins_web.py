@@ -152,6 +152,8 @@ try {
   const projs = await api('GET', '/api/projects');
   const shop = projs.data.projects.find((p) => p.name === 'shop-api');
   assert.deepEqual(shop.parts.map((x) => [x.name, x.summary]), [['app', 'a test stack']]);
+  const chkParts = await api('GET', `/api/worktrees/check?cwd=${encodeURIComponent(repo)}`);
+  assert.deepEqual(chkParts.data.parts.map((x) => x.name), ['app'], "the + of the repository's group offers its parts");
   const partWt = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: `${repo}/app`, worktree_choice: 'new', persist: false });
   assert.equal(partWt.status, 201);
   assert.equal(partWt.data.worktree.start_path, `${partWt.data.worktree.path}/app`);
