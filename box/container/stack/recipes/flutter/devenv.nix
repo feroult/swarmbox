@@ -28,4 +28,14 @@ in {
 
   # `flutter run -d chrome` and web tests use the box's Chromium.
   env.CHROME_EXECUTABLE = "/usr/bin/chromium";
+
+  # SwarmBox sends no telemetry, and the programs of a project it sets up do not either. Flutter's analytics are off for this
+  # environment (it would report even on a bot when it detects an AI agent), and Dart's opt-out, a file shared with Flutter in
+  # ~/.dart-tool, is written on the first load (`flutter --disable-analytics` leaves that file reporting).
+  env.FLUTTER_SUPPRESS_ANALYTICS = "true";
+  enterShell = ''
+    if ! grep -qs '^reporting=0' "$HOME/.dart-tool/dart-flutter-telemetry.config"; then
+      dart --disable-analytics > /dev/null 2>&1 || true
+    fi
+  '';
 }

@@ -76,6 +76,11 @@ autoMemoryReclaim=gradual
 
 Keep free space on the Windows drive that holds the WSL disk, and run one big build or `swarmbox-stack gc` at a time.
 
+## Quiet, and no telemetry
+
+Entering a project prints nothing unless something is wrong; `swarmbox-stack build` shows the whole build. The Flutter
+recipe turns off the analytics of Flutter and Dart, as SwarmBox itself sends none.
+
 ## Limits
 
 - The Android emulator needs `/dev/kvm` in the box, which is not passed in yet. Builds, tests and installs on a phone over

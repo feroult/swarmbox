@@ -127,6 +127,12 @@ learns what is there and how to change it.
 
 `bashrc.sh` runs `direnv hook bash` when the SwarmBox profile has direnv. `cd` into a project loads it; leaving unloads.
 
+A load is silent. devenv's `--quiet` silences its logs but not the progress lines of its tasks (`• Running devenv:enterShell`),
+so the `.envrc` that `init` writes also drops those lines, and only those: an error (a broken `devenv.nix`) still shows.
+`swarmbox-stack build` sets `SWARMBOX_STACK_VERBOSE`, which shows everything. A load that takes longer (a rebuild after
+`devenv.lock` changed) is announced by direnv after 20 s (`warn_timeout` in the `direnv.toml` that `setup` writes, and
+rewrites while it is SwarmBox's own).
+
 ### 7.2 Agents and other commands without a terminal
 
 Agents run their tool calls as `bash -c ...` (non-interactive), where no prompt hook runs. `bashrc.sh` exports
@@ -200,6 +206,9 @@ Spike result (devenv Android module, nested container): `flutter create`, `flutt
 - Android: platform 36, build-tools 36.0.0, NDK 28.2.13676358, CMake 3.22.1 (what Flutter 3.50's Gradle build asks
   for, so Gradle downloads nothing), x86_64 ABI;
 - `CHROME_EXECUTABLE=/usr/bin/chromium` for `flutter run -d chrome` and web tests;
+- **no telemetry**: `FLUTTER_SUPPRESS_ANALYTICS=true` (Flutter reports even on a bot when it detects an AI agent), and Dart's
+  opt-out written once on the first load (`dart --disable-analytics`: `flutter --disable-analytics` leaves the shared file
+  `~/.dart-tool/dart-flutter-telemetry.config` reporting);
 - the emulator and a system image only when `android.emulator.enable` and `android.systemImages.enable` are set, and
   useful only when the box has `/dev/kvm` (section 15, phase 3).
 

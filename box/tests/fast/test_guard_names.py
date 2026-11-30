@@ -33,6 +33,11 @@ from helpers import DEFAULT_NAME, DEFAULT_IMAGE_REPO, REPO, read_defaults  # noq
 
 SELF = "box/tests/fast/test_guard_names.py"
 SKIP_DIRS = ("box/docs/history", "box/docs/spikes")   # and every .git and __pycache__ folder
+# The vocabulary of this guard is the box's (an addon, never a tool or a plugin). The app's code speaks Flutter's, where a plugin and a tool
+# are real things (GeneratedPluginRegistrant, .flutter-plugins, xmlns:tools, flutter_tools): it is not scanned. What describes SwarmBox in
+# mobile/ (its docs and its AGENTS.md) still is.
+OTHER_VOCABULARY = ("mobile/",)
+OTHER_VOCABULARY_SCANNED = ("mobile/docs/", "mobile/AGENTS.md")
 CHANGELOG = "box/CHANGELOG.md"
 CHANGELOG_RELEASED = re.compile(r"(?m)^## \[(?!Unreleased\])")  # the first released heading starts the history
 NOT_TEXT = (".pyc", ".png", ".gif", ".jpg", ".ico", ".woff", ".woff2")
@@ -106,6 +111,7 @@ LEGIT_PHRASES = [
     (r"dev-?tools", "Chrome DevTools (the protocol, the MCP server chrome-devtools-mcp): a third-party name"),
     (r"Command Line Tools", "the Xcode Command Line Tools of macOS: a third-party name"),
     (r"net-tools", "the Debian package net-tools"),
+    (r"\.dart-tool\b", "the folder of Dart's own settings, ~/.dart-tool (where its telemetry opt-out lives): a third-party name"),
     (r"build-?[Tt]ools|cmdline-tools|platform-tools", "Android SDK package names (build-tools, cmdline-tools, platform-tools) and devenv's option android.buildTools: third-party names"),
     (r"\b(build|test|browser test|host-side) tools\b", "ordinary English: programs a job needs"),
     (r"(coding|orchestration)[- ]tools\b", "titles and URLs of third-party articles cited as sources (docs/positioning.md)"),
@@ -152,6 +158,8 @@ _OLD_NAME_HINTS = [
 
 def skipped(rel):
     if rel == SELF or any(rel == d or rel.startswith(d + "/") for d in SKIP_DIRS):
+        return True
+    if rel.startswith(OTHER_VOCABULARY) and not (rel.startswith(OTHER_VOCABULARY_SCANNED) or rel in OTHER_VOCABULARY_SCANNED):
         return True
     return any(part in (".git", "__pycache__") for part in rel.split("/"))
 
@@ -339,6 +347,13 @@ class TheOldNamesScanner(unittest.TestCase):
         self.assertEqual({h[0] for h in found if h[1] == 0}, {"container/tools", "tests/test_tool_new.py"})
         skipped_places = {rel: "swarmbox-tool and tools\n" for rel in ("box/docs/history/a.md", "box/docs/spikes/b.md", ".git/config", "x/__pycache__/c.py", SELF)}
         self.assertEqual(scan_old_names(skipped_places), [])
+
+    def test_the_app_code_speaks_flutter_but_its_docs_speak_swarmbox(self):
+        files = {"mobile/app/android/app/src/main/java/GeneratedPluginRegistrant.java": "the flutter plugin registrant and its tools\n",
+                 "mobile/app/.flutter-plugins-dependencies": "plugins\n", "mobile/docs/design.md": "the plugin system\n",
+                 "mobile/AGENTS.md": "a swarmbox-tool\n"}
+        found = {h[0] for h in scan_old_names(files)}
+        self.assertEqual(found, {"mobile/docs/design.md", "mobile/AGENTS.md"})
 
     def test_only_the_released_part_of_the_changelog_is_history_and_an_unreadable_file_does_not_stop_the_scan(self):
         log = "# Changelog\n\n## [Unreleased]\n\n- swarmbox-tool is gone\n\n## [2.0.13] - 2026-11-13\n\n- the tool command\n- swarmbox-tool list\n"

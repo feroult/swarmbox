@@ -19,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -40,7 +41,7 @@ exit 0
 '''
 
 FAKE_DIRENV = r'''#!/bin/bash
-echo "direnv $* (cwd $PWD)" >> "$FAKE_LOG"
+echo "direnv $* (cwd $PWD) verbose=${SWARMBOX_STACK_VERBOSE:-}" >> "$FAKE_LOG"
 allowed="$FAKE_STATE/allowed"; touch "$allowed"
 case $1 in
   allow) grep -qxF "$2" "$allowed" || echo "$2" >> "$allowed" ;;
@@ -165,6 +166,20 @@ class Init(Base):
         self.assertIn("direnv allow %s" % self.proj, "\n".join(self.calls("direnv allow")))
         self.assertTrue(self.calls("direnv exec %s true" % self.proj), "init builds the environment")
         self.assertIn("ready", r.stderr)
+
+    def test_the_envrc_is_quiet_and_only_the_build_asks_for_the_progress(self):
+        self.init()
+        envrc = self.read(self.proj, ".envrc")
+        self.assertIn("use devenv --quiet", envrc)
+        self.assertIn('if [ -n "${SWARMBOX_STACK_VERBOSE:-}" ]; then use devenv\n', envrc)
+        self.assertIn("grep -vE '^[\u2022\u2713] Running '", envrc, "only the task progress lines are dropped")
+        self.assertTrue(self.calls("direnv exec %s true" % self.proj)[0].endswith("verbose=1"))
+
+    def test_the_flutter_recipe_sends_no_telemetry(self):
+        nix = self.read(LIB, "recipes", "flutter", "devenv.nix")
+        self.assertIn('env.FLUTTER_SUPPRESS_ANALYTICS = "true";', nix)
+        self.assertIn("dart --disable-analytics", nix)
+        self.assertIn("^reporting=0", nix, "the opt-out is written once, not at every load")
 
     def test_the_default_recipe_is_empty_and_a_folder_may_be_named(self):
         other = os.path.join(self.home, "other")
@@ -454,6 +469,41 @@ class Unpack(unittest.TestCase):
             self.mod.safe_extract(path, out)
         path, out = self.archive("nix-x/bin/nix", link="/nix/store/abc-nix/bin/nix")
         self.mod.safe_extract(path, out)
+
+
+class DirenvConfig(unittest.TestCase):
+    """setup's direnv files, called in-process: the lib link always, direnv.toml only when it is absent or SwarmBox wrote it."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("swarmbox_stack_cfg", SCRIPT)
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+
+    def setUp(self):
+        self.cfg = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.cfg, ignore_errors=True)
+        patcher = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.cfg})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.toml = os.path.join(self.cfg, "direnv", "direnv.toml")
+
+    def read(self):
+        with open(self.toml) as f:
+            return f.read()
+
+    def test_a_missing_or_own_file_is_written_with_a_short_warning_time(self):
+        self.mod.write_direnv_config()
+        self.assertIn('warn_timeout = "20s"', self.read())
+        self.assertTrue(os.path.islink(os.path.join(self.cfg, "direnv", "lib", "swarmbox-nix-direnv.sh")))
+        write(self.toml, self.mod.DIRENV_TOML_MARK + " old\n[global]\nwarn_timeout = \"30m\"\n")
+        self.mod.write_direnv_config()
+        self.assertIn('warn_timeout = "20s"', self.read(), "the file of an older setup is brought up to date")
+
+    def test_a_file_of_the_user_is_left_alone(self):
+        write(self.toml, "[global]\nwarn_timeout = \"5m\"\n")
+        self.mod.write_direnv_config()
+        self.assertEqual(self.read(), "[global]\nwarn_timeout = \"5m\"\n")
 
 
 class Gc(Base):
