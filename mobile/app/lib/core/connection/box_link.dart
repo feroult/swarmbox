@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import 'known_boxes.dart';
+import 'link_status.dart';
 import 'paired_link.dart';
 
 /// The box refused a command, with its own error code (04 §4.1: `approval_expired`, `no_such_approval`, …). Every
@@ -44,6 +45,18 @@ abstract interface class BoxLink {
   /// Every new state, as events arrive.
   Stream<Snapshot> get changes;
 
+  /// Where the link is (02's state machine): live, degraded, stopped until the person acts.
+  LinkStatus get status;
+
+  /// Every new [status].
+  Stream<LinkStatus> get statusChanges;
+
+  /// The app is back in the foreground, or the network changed: try again now rather than at the backoff's time.
+  void wake();
+
+  /// After needsLogin or incompatible: try again (the person asked).
+  Future<void> retry();
+
   /// Allows or cancels a held action. Throws a [LinkRefusal] when the box refuses.
   Future<void> decide(String approvalId, {required bool allow});
 
@@ -67,6 +80,17 @@ final boxLinkProvider = Provider<BoxLink?>((ref) {
   );
   ref.onDispose(link.close);
   return link;
+});
+
+/// The linked box's [LinkStatus], live; null without a box.
+final boxLinkStatusProvider = StreamProvider<LinkStatus?>((ref) async* {
+  final link = ref.watch(boxLinkProvider);
+  if (link == null) {
+    yield null;
+    return;
+  }
+  yield link.status;
+  yield* link.statusChanges;
 });
 
 /// Whether the app knows yet if it has a box: false while the paired boxes load (a blank start, not a flash of Connect).

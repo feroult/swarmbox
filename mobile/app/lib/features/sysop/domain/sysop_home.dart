@@ -1,4 +1,5 @@
 import '../../agents/domain/agent_card.dart';
+import '../../connection/domain/connection_info.dart';
 import 'turn.dart';
 
 /// Where the state on screen comes from, when it is not a paired box: the demo, or a read-only view of the Studio.
@@ -13,6 +14,8 @@ final class SysopHome {
     required this.hasSysop,
     this.mark = SourceMark.none,
     this.pointed,
+    this.link = ConnectionHealth.live,
+    this.lastLive,
   });
 
   final String boxName;
@@ -29,6 +32,12 @@ final class SysopHome {
 
   /// The agent you point at: the target of what you say next.
   final AgentCard? pointed;
+
+  /// Where the link to the box is: the head says when it is not live.
+  final ConnectionHealth link;
+
+  /// When the box was last followed live (the head's "offline since").
+  final DateTime? lastLive;
 
   int get busy => agents.where((a) => a.isBusy).length;
 

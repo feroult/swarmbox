@@ -50,6 +50,14 @@ void main() {
     expect(server.requestHeaders.length, 3);
   });
 
+  test('a login page in front of the box is a login wall, not the box\'s error', () async {
+    server.loginWall = true;
+    await expectLater(
+      api.meta(),
+      throwsA(isA<BoxProtocolError>().having((e) => (e.status, e.isLoginWall), 'wall', (403, true))),
+    );
+  });
+
   test('a box that is not there is unreachable', () async {
     final address = server.base;
     await server.close();

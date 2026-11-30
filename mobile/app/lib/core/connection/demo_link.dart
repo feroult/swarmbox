@@ -4,6 +4,7 @@ import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import 'box_link.dart';
+import 'link_status.dart';
 
 /// The demo mode's box: the design's fake box, kept alive by a [DemoScript] beat (no beat in tests, which drive [box]).
 class DemoLink implements BoxLink {
@@ -23,6 +24,19 @@ class DemoLink implements BoxLink {
 
   @override
   BoxMeta get meta => box.meta;
+
+  /// The demo box is in memory: always live.
+  @override
+  late final LinkStatus status = LinkStatus(LinkHealth.live, since: box.meta.serverTime, lastLive: box.meta.serverTime);
+
+  @override
+  Stream<LinkStatus> get statusChanges => const Stream.empty();
+
+  @override
+  void wake() {}
+
+  @override
+  Future<void> retry() async {}
 
   @override
   Snapshot get snapshot => box.snapshot;

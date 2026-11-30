@@ -91,13 +91,13 @@ class BoxApi {
     final status = response.statusCode ?? 0;
     final body = response.data;
     if (body is! Map<String, Object?>) {
-      throw BoxProtocolError('HTTP $status without a JSON object body', body);
+      throw BoxProtocolError('HTTP $status without a JSON object body', body, status);
     }
     if (status >= 200 && status < 300) {
       try {
         return read(body);
       } on Object catch (e) {
-        throw BoxProtocolError('HTTP $status with a body the contract does not allow', e);
+        throw BoxProtocolError('HTTP $status with a body the contract does not allow', e, status);
       }
     }
     try {
@@ -105,7 +105,7 @@ class BoxApi {
     } on BoxApiException {
       rethrow;
     } on Object catch (e) {
-      throw BoxProtocolError('HTTP $status without the error body of 04 §4.1', e);
+      throw BoxProtocolError('HTTP $status without the error body of 04 §4.1', e, status);
     }
   }
 }
