@@ -111,6 +111,7 @@ class KeyTest(Base):
         self.assertIn(("-e", "SWARMBOX_NAME=" + DEFAULT_NAME), pairs_of(out))
         self.assertNotIn("--name", out)   # `up` adds --name itself
         self.assertIn(("-v", "other-containers:/home/agent/.local/share/containers"), pairs_of(out2))
+        self.assertIn(("-v", "other-nix:/nix"), pairs_of(out2))   # the stack store follows the name too
         self.assertIn(("-e", "SWARMBOX_NAME=other"), pairs_of(out2))
 
     def test_tz_local_zone_and_off(self):

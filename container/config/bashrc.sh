@@ -38,6 +38,9 @@ unset _sb_venv
 _sb_path_add() {
     case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH" ;; esac
 }
+# the stack programs (Nix, devenv, direnv) once `swarmbox-stack setup` made their profile; last in priority among these
+_sb_stack_profile=${SWARMBOX_STACK_PROFILE:-/nix/var/swarmbox/profile}
+[ -d "$_sb_stack_profile/bin" ] && _sb_path_add "$_sb_stack_profile/bin"
 _sb_path_add "$HOME/.local/bin"
 for _sb_d in "$SB_ADDONS_DIR"/*/current/bin; do
     [ -d "$_sb_d" ] && _sb_path_add "$_sb_d"
@@ -151,6 +154,25 @@ yolo() {
     fi
     SWARMBOX_YOLO=1 "$_sb_agent" "$@"
 }
+
+# --- Stacks (docs/stacks-design.md, section 7) ---
+# Once the stack profile exists: every bash without a terminal (an agent's tool call) loads the environment of the folder it starts in
+# through BASH_ENV, and an interactive shell gets direnv's prompt hook, run once at once so `bash -ic` and a shell opened in a project
+# have the project's programs before any prompt. SWARMBOX_STACK_HOOK (tests) replaces the hook's path.
+_sb_stack_hook=${SWARMBOX_STACK_HOOK:-/usr/local/lib/swarmbox/stack-env.sh}
+if [ -x "$_sb_stack_profile/bin/direnv" ] && [ -r "$_sb_stack_hook" ]; then
+    export BASH_ENV="$_sb_stack_hook"
+    case $- in
+        *i*)
+            if [ -z "${_sb_stack_hooked:-}" ]; then
+                _sb_stack_hooked=1
+                eval "$("$_sb_stack_profile/bin/direnv" hook bash 2>/dev/null)" || true
+                declare -F _direnv_hook > /dev/null 2>&1 && _direnv_hook 2>/dev/null
+            fi
+            ;;
+    esac
+fi
+unset _sb_stack_hook _sb_stack_profile
 
 # --- Interactive only: startup-health warnings, then the Starship prompt ---
 # Not for a shell started with -c (the command window of `swarmbox <command>` runs `bash -ic`).
