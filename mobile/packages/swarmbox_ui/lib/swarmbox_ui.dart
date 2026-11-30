@@ -1,10 +1,12 @@
-/// The SwarmBox app's look: the Web Studio's Catppuccin tokens, the Material
-/// themes built from them, and the bundled JetBrains Mono.
+/// The SwarmBox app's look: the Web Studio's Catppuccin tokens and the Material themes built from them, the fonts
+/// (Inter, JetBrains Mono), the agents' sprites, the design's icons, and the components of its screens.
 library;
 
 export 'src/components/agent_tile.dart';
 export 'src/components/decision_block.dart';
+export 'src/components/dock.dart';
 export 'src/components/state_dot.dart';
+export 'src/icons/icon.dart';
 export 'src/sprites/sprite.dart';
 export 'src/theme/sb_colors.dart';
 export 'src/theme/sb_theme.dart';
