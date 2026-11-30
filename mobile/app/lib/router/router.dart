@@ -1,13 +1,38 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/activity/presentation/activity_screen.dart';
+import '../features/agent_detail/presentation/lens_screen.dart';
+import '../features/agents/presentation/sessions_screen.dart';
+import '../features/common/presentation/not_found_screen.dart';
 import '../features/hello/presentation/hello_screen.dart';
+import '../features/pairing/presentation/connect_screen.dart';
+import '../features/settings/presentation/settings_screen.dart';
+import 'routes.dart';
 
-/// The app's routes. Built once: a guard that depends on state (pairing, the app lock) must read it in `redirect` and
-/// re-run through `refreshListenable`, never `ref.watch` here, which would rebuild the router and lose the navigation.
+/// The app's routes. Every screen is a child of the sysop's, so a deep link builds the way back to it.
+///
+/// Built once: a guard that depends on state (pairing, the app lock) must read it in `redirect` and re-run through
+/// `refreshListenable`, never `ref.watch` here, which would rebuild the router and lose the navigation.
 final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
-    routes: [GoRoute(path: '/', builder: (context, state) => const HelloScreen())],
+    errorBuilder: (context, state) => NotFoundScreen(location: state.uri.toString()),
+    routes: [
+      GoRoute(
+        path: Routes.sysop,
+        builder: (context, state) => const HelloScreen(),
+        routes: [
+          GoRoute(path: Routes.sessions.substring(1), builder: (context, state) => const SessionsScreen()),
+          GoRoute(path: Routes.activity.substring(1), builder: (context, state) => const ActivityScreen()),
+          GoRoute(path: Routes.settings.substring(1), builder: (context, state) => const SettingsScreen()),
+          GoRoute(path: Routes.connect.substring(1), builder: (context, state) => const ConnectScreen()),
+          GoRoute(
+            path: Routes.lensPattern.substring(1),
+            builder: (context, state) => LensScreen(agentId: state.pathParameters['agentId']!),
+          ),
+        ],
+      ),
+    ],
   );
   ref.onDispose(router.dispose);
   return router;
