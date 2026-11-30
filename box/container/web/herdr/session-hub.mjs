@@ -65,6 +65,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     for (const ws of eventClients) {
       if (ws.readyState === 1) ws.send(raw);
     }
+    // The mobile side's journal follows the same changes (routes-mobile.mjs); it never breaks a broadcast.
+    if (options.onBroadcast) {
+      try { options.onBroadcast(payload); } catch (_) {}
+    }
   }
 
   function emitBusTabEvents(ev, terminals) {
@@ -218,7 +222,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const diskTheme = readSavedTheme();
     const themeChanged = diskTheme !== currentTheme;
     if (themeChanged) currentTheme = diskTheme;
-    if (eventClients.size === 0) return;
+    // Polled while someone looks: a Studio page, or a phone on /m/v1/events/ws (options.watching).
+    if (eventClients.size === 0 && !(options.watching && options.watching())) return;
     pollTick = (pollTick + 1) % 8;
     if (pollTick % 4 === 0 && typeof hc.refreshTerminals === 'function') {
       hc.refreshTerminals();

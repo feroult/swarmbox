@@ -19,6 +19,8 @@ AREAS = {
         "test_contracts.py",
         "test_mobile_cli.py",
         "test_mobile_web.py",
+        "test_mobile_journal.py",
+        "test_mobile_events.py",
     ),
     "herdr": (
         "test_herdr_backend.py",
@@ -170,6 +172,8 @@ PATH_RULES = (
     ("container/web/herdr/mobile-auth.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-dto.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-store.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/mobile-journal.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/mobile-events.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/", "areas", ("herdr",)),
     ("container/host/", "areas", ("host",)),
     ("install.sh", "areas", ("host",)),
