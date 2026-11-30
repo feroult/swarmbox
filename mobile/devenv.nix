@@ -1,0 +1,41 @@
+# recipe: Flutter 3.50 with the Android SDK 36 (NDK, CMake), web through the box's Chromium, Linux desktop
+{ pkgs, inputs, ... }:
+let
+  unstable = import inputs.nixpkgs-unstable { system = pkgs.stdenv.system; config.allowUnfree = true; };
+in {
+  # swarmbox-stack: packages (managed by `swarmbox-stack add/remove`; edit freely outside this block)
+  packages = [
+  ];
+  # swarmbox-stack: end
+
+  android = {
+    enable = true;
+    flutter.enable = true;
+    flutter.package = unstable.flutterPackages.v3_50;
+    # What Flutter 3.50's Gradle build asks for, so Gradle never tries to download into the read-only SDK.
+    platforms.version = [ "36" ];
+    buildTools.version = [ "36.0.0" ];
+    ndk.version = [ "28.2.13676358" ];
+    cmake.version = [ "3.22.1" ];
+    abis = [ "x86_64" ];
+    # The emulator and its system image are about 5 GB and need /dev/kvm in the box: set both to true to get them.
+    emulator.enable = false;
+    systemImages.enable = false;
+    googleAPIs.enable = false;
+    googleTVAddOns.enable = false;
+    extras = [ ];
+  };
+
+  # `flutter run -d chrome` and web tests use the box's Chromium.
+  env.CHROME_EXECUTABLE = "/usr/bin/chromium";
+
+  # SwarmBox sends no telemetry, and the programs of a project it sets up do not either. Flutter's analytics are off for this
+  # environment (it would report even on a bot when it detects an AI agent), and Dart's opt-out, a file shared with Flutter in
+  # ~/.dart-tool, is written on the first load (`flutter --disable-analytics` leaves that file reporting).
+  env.FLUTTER_SUPPRESS_ANALYTICS = "true";
+  enterShell = ''
+    if ! grep -qs '^reporting=0' "$HOME/.dart-tool/dart-flutter-telemetry.config"; then
+      dart --disable-analytics > /dev/null 2>&1 || true
+    fi
+  '';
+}
