@@ -145,6 +145,16 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         chips.push(chip);
         partBar.appendChild(chip);
       }
+      // any other folder of the checkout (site/ without a stack of its own): the folder browser, opened inside the checkout
+      const other = document.createElement('button');
+      other.type = 'button';
+      other.className = 'proj-part-chip is-other';
+      other.textContent = 'Other…';
+      other.title = 'Pick another folder of this checkout';
+      other.addEventListener('click', () => {
+        openNewAgentPopover(includeShell, selectedCwd, { showProjectPicker: true, browseFrom: top });
+      });
+      partBar.appendChild(other);
       frag.appendChild(partBar);
     }
   }
@@ -326,11 +336,16 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     };
 
     // Folder browser state: start beside the selected folder so its siblings are one click away.
-    let browseDir = (selectedCwd && underHome(selectedCwd) && selectedCwd !== homeDir) ? parentOf(selectedCwd) : homeDir;
+    // ("Other…" of a checkout's parts opens it inside the checkout instead)
+    const browseFrom = (opts && typeof opts.browseFrom === 'string' && opts.browseFrom.startsWith('/')) ? opts.browseFrom : '';
+    let browseDir = browseFrom
+      || ((selectedCwd && underHome(selectedCwd) && selectedCwd !== homeDir) ? parentOf(selectedCwd) : homeDir);
     let browseEntries = [];
     let browseGen = 0;
 
-    const makeRow = ({ kind, name, sub, branch, active, enter, onClick }) => {
+    // `enter`: the whole row opens the folder; `onEnter`: the row picks it and its "›" opens it (a repository: pick it, or go
+    // inside to start in one of its folders)
+    const makeRow = ({ kind, name, sub, branch, active, enter, onEnter, onClick }) => {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `proj-row${active ? ' active' : ''}${kind === 'use' ? ' is-use' : ''}${kind === 'part' ? ' is-part' : ''}`;
@@ -348,11 +363,16 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         br.textContent = branch;
         right.appendChild(br);
       }
-      if (enter) {
+      if (enter || onEnter) {
         const go = document.createElement('span');
-        go.className = 'proj-row-go';
-        go.setAttribute('aria-hidden', 'true');
+        go.className = onEnter ? 'proj-row-go is-btn' : 'proj-row-go';
         go.textContent = '›';
+        if (onEnter) {
+          go.title = 'Open its folders';
+          go.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); onEnter(); });
+        } else {
+          go.setAttribute('aria-hidden', 'true');
+        }
         right.appendChild(go);
       }
       row.append(left, right);
@@ -414,7 +434,10 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       if (!d.is_git) {
         return makeRow({ kind: 'folder', name: d.name, sub, active: selectedCwd === d.path, enter: true, onClick: () => enterDir(d.path) });
       }
-      const repoRow = makeRow({ kind: 'repo', name: d.name, sub, branch: d.branch, active: selectedCwd === d.path, onClick: () => pick(d.path) });
+      const repoRow = makeRow({
+        kind: 'repo', name: d.name, sub, branch: d.branch, active: selectedCwd === d.path,
+        onClick: () => pick(d.path), onEnter: () => { projInputEl.value = ''; enterDir(d.path); },
+      });
       const parts = Array.isArray(d.parts) ? d.parts : [];
       if (!parts.length) return repoRow;
       const frag = document.createDocumentFragment();
@@ -455,7 +478,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         return;
       }
 
-      if (recent.length > 0) {
+      // inside the checkout "Other…" opened, its folders come first (no recent list above them)
+      const inCheckout = browseFrom && (browseDir === browseFrom || browseDir.startsWith(`${browseFrom}/`));
+      if (recent.length > 0 && !inCheckout) {
         pList.appendChild(groupLabel('Recent'));
         for (const d of recent) pList.appendChild(rowFor(d, shortDisplayPath(parentOf(d.path))));
       }
