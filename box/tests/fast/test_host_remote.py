@@ -103,6 +103,27 @@ class MappingTest(Base):
         self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--port"][-1], "8123")
 
 
+    def test_setup_and_off_tell_the_script_the_state_folder_of_the_box_in_its_workspace(self):
+        ws = os.path.join(self.home, "swarmbox")
+        r = self.run_h("setup", "--domain", "example.org")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("--box-state", self.rec()["argv"], "no workspace yet: nothing to tell")
+        os.makedirs(ws)
+        for sub, cmd in (("setup", "apply"), ("off", "remove")):
+            r = self.run_h(sub, "--domain", "example.org", "--yes")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            argv = self.rec()["argv"]
+            self.assertEqual(argv[0], cmd)
+            self.assertEqual(argv[argv.index("--box-state") + 1], os.path.join(ws, ".local", "state", "swarmbox"))
+        self.assertIn("SWARMBOX_REMOTE_WRAPPED", self.rec()["env_names"])
+
+    def test_a_real_setup_ends_with_where_to_delete_the_api_token(self):
+        r = self.run_h("setup", "--domain", "example.org")
+        self.assertIn("delete it now at https://dash.cloudflare.com/", r.stderr)
+        r = self.run_h("setup", "--domain", "example.org", "--dry-run")
+        self.assertNotIn("delete it now", r.stderr)
+
+
 class PrerequisiteAndCodesTest(Base):
     def test_exit_code_of_the_script_is_returned(self):
         for code in (0, 2, 3, 130):

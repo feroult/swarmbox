@@ -784,7 +784,8 @@ exit "${FAKE_BUS_RC:-0}"
         if cols:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, cols, 0, 0))
         env = {"PATH": os.path.join(self.tmp, "bin") + ":/usr/bin:/bin", "HOME": self.tmp, "TERM": "dumb", "COLUMNS": "200",
-               "SB_STATE_DIR": os.path.join(self.tmp, "state"), "FAKE_BUS_LOG": log, "FAKE_BUS_DO": bus_do}
+               "SB_STATE_DIR": os.path.join(self.tmp, "state"), "FAKE_BUS_LOG": log, "FAKE_BUS_DO": bus_do,
+               "SWARMBOX_AGENT_NOTES": os.devnull}
         p = subprocess.Popen(["bash", "-c", ". %s; claude" % fns], cwd=cwd, env=env, stdin=slave,
                              stderr=slave, stdout=subprocess.PIPE, text=True)
         self.addCleanup(wait_pids_gone, log + ".pids")     # the fake bus and its late writer, which the launcher left in the background

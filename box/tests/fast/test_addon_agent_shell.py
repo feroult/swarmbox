@@ -54,7 +54,7 @@ class Base(unittest.TestCase):
             write(os.path.join(self.d, "bin", name), '#!/bin/sh\nprintf "%s:" "$(basename "$0")"; for a in "$@"; do printf "[%s]" "$a"; done; echo\n', 0o755)
 
     def env(self, yolo=None):
-        e = {"PATH": os.path.join(self.d, "bin") + ":/usr/bin:/bin", "HOME": self.d, "TERM": "dumb"}
+        e = {"PATH": os.path.join(self.d, "bin") + ":/usr/bin:/bin", "SWARMBOX_AGENT_NOTES": os.devnull, "HOME": self.d, "TERM": "dumb"}
         if yolo is not None:
             e["SWARMBOX_YOLO"] = yolo
         return e
@@ -173,7 +173,7 @@ class ThroughTheFragment(Base):
 
     def frag(self, commands, **extra):
         d = self.d
-        env = {"PATH": os.path.join(d, "bin") + ":/usr/bin:/bin", "HOME": d, "XDG_CONFIG_HOME": os.path.join(d, "c"),
+        env = {"PATH": os.path.join(d, "bin") + ":/usr/bin:/bin", "SWARMBOX_AGENT_NOTES": os.devnull, "HOME": d, "XDG_CONFIG_HOME": os.path.join(d, "c"),
                "XDG_DATA_HOME": os.path.join(d, "d"), "XDG_STATE_HOME": os.path.join(d, "s"),
                "SWARMBOX_IMAGE_ADDONS_DIR": REAL_ADDONS, "SWARMBOX_IMAGE_SHIMS_DIR": os.path.join(d, "shims"),
                "SWARMBOX_VENV": os.path.join(d, "no-venv"), "SWARMBOX_DIRS_SH": os.path.join(LIB, "dirs.sh"),
@@ -220,7 +220,7 @@ class DeclaredOnly(Base):
               'ID=robo\nYOLO_ARGS="--yes --fast"\nMCP_ARGS="--mcp {home}/m.json"\nPRINT_FLAGS="-q"\nPASSTHROUGH="login logout"\n')
         write(os.path.join(self.d, "bin", "robo"), '#!/bin/sh\nprintf "robo:"; for a in "$@"; do printf "[%s]" "$a"; done; echo\n', 0o755)
         guard = '_sb_worktree_guard() { echo "GUARD $*"; }; '
-        env = {"PATH": os.path.join(self.d, "bin") + ":/usr/bin:/bin", "HOME": self.d, "XDG_CONFIG_HOME": os.path.join(self.d, "c"),
+        env = {"PATH": os.path.join(self.d, "bin") + ":/usr/bin:/bin", "SWARMBOX_AGENT_NOTES": os.devnull, "HOME": self.d, "XDG_CONFIG_HOME": os.path.join(self.d, "c"),
                "XDG_DATA_HOME": os.path.join(self.d, "d"), "XDG_STATE_HOME": os.path.join(self.d, "s"),
                "SWARMBOX_IMAGE_ADDONS_DIR": REAL_ADDONS, "SWARMBOX_IMAGE_SHIMS_DIR": os.path.join(self.d, "shims"),
                "SWARMBOX_VENV": os.path.join(self.d, "no-venv"), "SWARMBOX_DIRS_SH": os.path.join(LIB, "dirs.sh"),

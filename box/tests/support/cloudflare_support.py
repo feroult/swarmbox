@@ -22,6 +22,7 @@ class Fake:
         self.zones = [{"id": "z1", "name": "talkr.run", "account": {"id": "acc1", "name": "acc"}}]
         self.org = {"name": "team", "auth_domain": "team.cloudflareaccess.com"}
         self.org_error = False
+        self.zone_only = False  # a token made only for a zone: every /accounts call is refused
         self.idps = []
         self.policies, self.apps, self.tunnels, self.dns = [], [], [], []
         self.configs = {}
@@ -63,6 +64,8 @@ class Fake:
             return self.err(403, 10000, "Authentication error")
         a = "/accounts/acc1"
         m = re.match
+        if self.zone_only and path.startswith("/accounts/"):
+            return self.err(403, 10000, "Authentication error")
         if path == "/zones" and method == "GET":
             name = q.get("name", [None])[0]
             return self.ok([z for z in self.zones if name in (None, z["name"])])
