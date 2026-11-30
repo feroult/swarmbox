@@ -1396,6 +1396,9 @@ cmd_create_flags() {
     fi
     emit -v
     emit "$C_NAME-containers:/home/agent/.local/share/containers"
+    # the stack store (docs/stacks-design.md): Nix and every project's environment, kept across reset and update like the nested Podman
+    emit -v
+    emit "$C_NAME-nix:/nix"
     if [ "$C_HOST_ACCESS" = 1 ]; then
         emit --add-host
         emit host.containers.internal:host-gateway

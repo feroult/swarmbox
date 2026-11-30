@@ -14,6 +14,8 @@ devbox
 unmask=/proc/*
 -v
 second-containers:/home/agent/.local/share/containers
+-v
+second-nix:/nix
 --add-host
 host.containers.internal:host-gateway
 -p

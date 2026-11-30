@@ -1,0 +1,85 @@
+# Stacks: each project brings its own programs
+
+A project in the box can declare what it needs (a Flutter SDK, Java 21, the Android SDK, Node, Python, any of the
+packages of nixpkgs) and get exactly that, in that folder only, for you and for every agent working there. Two projects
+with different versions live side by side. The declaration is a file in the project, so it travels with it in git.
+Design and reasons: [stacks-design.md](stacks-design.md).
+
+## Start a project
+
+In a shell of the box (a terminal tab of the Web Studio, the cockpit, or `swarmbox`):
+
+```bash
+mkdir -p ~/projects/shop && cd ~/projects/shop
+swarmbox-stack init flutter        # or: node, python, go, java, rust, or nothing for an empty environment
+```
+
+The first time, this installs Nix into the box's store and downloads the environment (minutes for Flutter and Android;
+seconds for the next project that uses the same versions). Then:
+
+```bash
+flutter --version                  # here: Flutter 3.50 · elsewhere: not there
+claude                             # an agent started here finds the same programs in every command it runs
+```
+
+`swarmbox-stack recipes` lists the starting points. A recipe is only a start: `init` writes `devenv.nix`, `devenv.yaml`
+and `.envrc` into the project and a short section into its `AGENTS.md`, so agents know what is there. Commit them, and
+`devenv.lock` after the first build.
+
+## Change what is there
+
+```bash
+swarmbox-stack add jq protobuf     # any nixpkgs package (https://search.nixos.org/packages)
+swarmbox-stack remove protobuf
+```
+
+Or edit `devenv.nix` yourself, or ask an agent to: languages, services and options are described at
+[devenv.sh](https://devenv.sh/). The folder reloads by itself. Do not `sudo apt install` a project's programs: the next
+`swarmbox reset` loses them, and no other machine gets them.
+
+## A project you cloned
+
+Loading an environment runs the code of its `.envrc` and `devenv.nix`, so a project you did not create loads nothing until
+you allow it:
+
+```bash
+swarmbox-stack info                # what it declares
+swarmbox-stack trust               # allow it, and build it now
+swarmbox-stack untrust             # stop it from loading
+```
+
+## When something is off
+
+```bash
+swarmbox-stack doctor              # every check, with the fix
+swarmbox-stack build               # build the current project now and show the progress
+swarmbox-stack gc                  # free the store from what no project uses
+```
+
+A box created before stacks existed has no store volume: `swarmbox-stack` says so, and `swarmbox reset` on the host (the
+workspace is kept) creates the box with it. The store is the volume `<name>-nix`; it survives `reset` and `update`.
+
+## On WSL2
+
+A first Flutter and Android environment downloads and writes tens of GB. WSL2 lets its VM grow to most of the host's
+memory and its disk file grow with every write, and under heavy I/O that can starve Windows until everything stops.
+Before big environments, cap the VM in `%UserProfile%\.wslconfig` and restart it (`wsl --shutdown`):
+
+```ini
+[wsl2]
+memory=32GB          # well below the host's RAM
+[experimental]
+autoMemoryReclaim=gradual
+```
+
+Keep free space on the Windows drive that holds the WSL disk, and run one big build or `swarmbox-stack gc` at a time.
+
+## Limits
+
+- The Android emulator needs `/dev/kvm` in the box, which is not passed in yet. Builds, tests and installs on a phone over
+  `adb` work.
+- iOS builds need a Mac.
+- Nix's build sandbox is off in the box (the container's own protection refuses it); packages come built from the binary
+  cache.
+
+[Back to the README](../README.md)

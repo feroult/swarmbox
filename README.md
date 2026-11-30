@@ -118,6 +118,6 @@ Full guides live in `docs/`:
 
 - **Studio & workflows:** [Web Studio](docs/web-terminal.md) · [Worktrees](docs/worktrees-design.md) · [Pinned sessions](docs/pins-design.md) · [Theme](docs/theme.md)
 - **Operators & addons:** [Sysop](docs/sysop.md) · [Voice](docs/voice.md) · [Addons & Bus](docs/addons-design.md)
-- **Infrastructure:** [Architecture](docs/design.md) · [Remote access](docs/cloudflare.md) · [Nested Podman](docs/nested-podman.md) · [MicroVM](docs/microvm.md) · [Uninstall](docs/uninstall.md)
+- **Infrastructure:** [Architecture](docs/design.md) · [Remote access](docs/cloudflare.md) · [Nested Podman](docs/nested-podman.md) · [Stacks](docs/stacks.md) · [MicroVM](docs/microvm.md) · [Uninstall](docs/uninstall.md)
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)

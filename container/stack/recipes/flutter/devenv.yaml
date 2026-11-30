@@ -1,0 +1,9 @@
+# swarmbox-stack: inputs. devenv.lock pins their exact revisions; `devenv update` moves them.
+# Flutter comes from nixpkgs-unstable (devenv's own nixpkgs lags behind Flutter releases); the Android SDK is unfree.
+inputs:
+  nixpkgs:
+    url: github:cachix/devenv-nixpkgs/rolling
+  nixpkgs-unstable:
+    url: github:NixOS/nixpkgs/nixpkgs-unstable
+nixpkgs:
+  allow_unfree: true

@@ -156,10 +156,15 @@ USER agent
 RUN python3 -m venv --prompt swarmbox /opt/flow && /opt/flow/bin/pip install --no-cache-dir --upgrade pip
 USER root
 
+# Stacks (docs/stacks-design.md): /nix is the mount point of the volume <name>-nix. Owned by agent, so a new volume starts
+# with that owner; Nix itself is installed into the volume on first use by `swarmbox-stack setup`, not here.
+RUN install -d -o agent -g agent -m 755 /nix && install -d -m 755 /etc/nix
+
 # --- Volatile layers: scripts, configuration, the web server ---
 COPY container/config/starship.toml /etc/swarmbox/starship.toml
 COPY container/config/bashrc.sh /etc/swarmbox/bashrc.sh
 COPY container/config/ssh-swarmbox.conf /etc/ssh/ssh_config.d/swarmbox.conf
+COPY container/config/nix.conf /etc/nix/nix.conf
 COPY container/web/herdr/*.mjs /usr/local/share/swarmbox/herdr-web/
 COPY container/web/herdr/public/ /usr/local/share/swarmbox/herdr-web/public/
 # One HTTP request per page script: esbuild (a devDependency) bundles /app.js and /viewer.js into public/dist/, which the
@@ -191,6 +196,10 @@ COPY container/scripts/swarmbox-state.py /usr/local/bin/swarmbox-state
 COPY container/scripts/swarmbox-agents.py /usr/local/bin/swarmbox-agents
 COPY container/scripts/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agents.py
 COPY container/scripts/swarmbox-shim.sh /usr/local/bin/swarmbox-shim
+# Stacks: the command, the hook that agents' commands load (BASH_ENV), the pins and the recipes.
+COPY container/scripts/swarmbox-stack.py /usr/local/bin/swarmbox-stack
+COPY container/config/stack-env.sh /usr/local/lib/swarmbox/stack-env.sh
+COPY container/stack/ /usr/local/lib/swarmbox/stack/
 COPY container/addons/ /usr/local/lib/swarmbox/addons/
 COPY container/scripts/swarmbox-mcp.sh /usr/local/bin/swarmbox-mcp
 # The addon manifests are read-only data of the image; `swarmbox-addon link --system` below generates the shims,
@@ -202,15 +211,15 @@ COPY container/scripts/swarmbox-install.sh /usr/local/bin/swarmbox-install
 COPY container/host/ /usr/local/share/swarmbox/host/
 COPY cloudflare-setup.py /usr/local/share/swarmbox/host/cloudflare-setup.py
 COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint
-RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf \
+RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
         /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
     chmod 755 /usr/local/bin/swarmbox-statusline /usr/local/bin/swarmbox-pubkey \
-        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
+        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
     ln -sf /usr/local/bin/swarmbox-open /usr/local/bin/xdg-open && \
     chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
     chmod 644 /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \
     chmod -R a+rX /usr/local/share/swarmbox/host /usr/local/share/swarmbox/herdr-web && \
-    chmod -R a+rX /etc/swarmbox/mcp /usr/local/lib/swarmbox/addons /usr/local/lib/swarmbox/mux && \
+    chmod -R a+rX /etc/swarmbox/mcp /usr/local/lib/swarmbox/addons /usr/local/lib/swarmbox/mux /usr/local/lib/swarmbox/stack && \
     find /usr/local/lib/swarmbox/addons -name '*.sh' -exec chmod 755 {} + && \
     swarmbox-addon link --system
 
