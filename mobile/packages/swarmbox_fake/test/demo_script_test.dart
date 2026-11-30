@@ -1,0 +1,39 @@
+import 'package:swarmbox_fake/swarmbox_fake.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+import 'package:test/test.dart';
+
+import 'support/contract.dart';
+
+Agent _t1(FakeBox box) => box.snapshot.agents.singleWhere((a) => a.agentId == 't1');
+
+void main() {
+  test('each beat moves the tests on, until they pass, then they start again', () {
+    final box = FakeBox.design();
+    final script = DemoScript(box);
+    expect(_t1(box).progress, 83);
+    script.beat();
+    expect((_t1(box).state, _t1(box).progress, _t1(box).message), (AgentState.working, 87, 'pytest -q · 124 of 142'));
+    while (_t1(box).state != AgentState.done) {
+      script.beat();
+    }
+    expect(_t1(box).message, '142 of 142 passed');
+    script.beat();
+    expect((_t1(box).state, _t1(box).progress), (AgentState.working, 0));
+  });
+
+  test('what it makes the box say is valid against the contract', () {
+    final box = FakeBox.design();
+    final script = DemoScript(box);
+    for (var i = 0; i < 12; i++) {
+      for (final e in script.beat()) {
+        expect(contractErrors('event', e.toJson()), isEmpty);
+      }
+    }
+    expect(script.beats, 12);
+  });
+
+  test('without its tab it does nothing', () {
+    final box = FakeBox.design()..closeTab('t1');
+    expect(DemoScript(box).beat(), isEmpty);
+  });
+}

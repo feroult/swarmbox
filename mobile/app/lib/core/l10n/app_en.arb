@@ -27,5 +27,37 @@
         "example": "Latte"
       }
     }
+  },
+  "helloBoxSummary": "{name} · {tabs, plural, =1{1 tab} other{{tabs} tabs}} · {busy} busy",
+  "@helloBoxSummary": {
+    "description": "The linked box in one line on the hello screen: its name, how many tabs it has, how many agents work or wait.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "devbox"
+      },
+      "tabs": {
+        "type": "int",
+        "example": "6"
+      },
+      "busy": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "helloWaiting": "{count, plural, =0{nothing waits for you} =1{1 thing waits for you} other{{count} things wait for you}}",
+  "@helloWaiting": {
+    "description": "Under the box line: how many approvals and questions wait for the person.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "demoBadge": "DEMO",
+  "@demoBadge": {
+    "description": "A small mark on screens fed by the demo box, not a real one. Upper case, a word mark in mono."
   }
 }

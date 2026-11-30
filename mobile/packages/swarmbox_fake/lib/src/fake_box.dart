@@ -28,12 +28,29 @@ class FakeBox {
     : _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The design's box: the agents, repositories and held approval of screens 04 and 05, as the contract's examples
-  /// have them (contracts/m-v1/examples/snapshot/the-design-box.json).
-  factory FakeBox.design({DateTime Function()? clock}) => FakeBox(
-    snapshot: Snapshot.fromJson(example('snapshot/the-design-box.json')),
-    meta: BoxMeta.fromJson(example('meta/box-with-sysop.json')),
-    clock: clock,
-  );
+  /// have them (contracts/m-v1/examples/snapshot/the-design-box.json), moved in time so that the example's moment is
+  /// now: the approval still has its 47 seconds, the states are as old as on the screens.
+  factory FakeBox.design({DateTime Function()? clock}) {
+    final now = clock ?? (() => DateTime.now().toUtc());
+    final json = example('snapshot/the-design-box.json');
+    final shift = now().difference(DateTime.parse(json['server_time']! as String));
+    return FakeBox(
+      snapshot: Snapshot.fromJson(_shifted(json, shift)! as Map<String, Object?>),
+      meta: BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>),
+      clock: now,
+    );
+  }
+
+  static final _time = RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$');
+
+  /// [json] with every time in it moved by [shift].
+  static Object? _shifted(Object? json, Duration shift) => switch (json) {
+    _ when shift == Duration.zero => json,
+    final String s when _time.hasMatch(s) => const TimestampConverter().toJson(DateTime.parse(s).add(shift)),
+    final Map<String, Object?> m => {for (final e in m.entries) e.key: _shifted(e.value, shift)},
+    final List<Object?> l => [for (final v in l) _shifted(v, shift)],
+    _ => json,
+  };
 
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {
@@ -273,8 +290,9 @@ class FakeBox {
     return goal;
   }
 
-  /// Ends the live events.
-  Future<void> close() => _live.close();
+  /// Ends the live events: each listener gets its done event. It does not wait for them, so a listener that is
+  /// never cancelled (a provider still alive) cannot hold it.
+  void close() => unawaited(_live.close());
 
   Approval _pendingApproval(String approvalId) => _snapshot.pending.approvals.firstWhere(
     (a) => a.approvalId == approvalId,

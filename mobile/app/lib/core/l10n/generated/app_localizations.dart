@@ -114,6 +114,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Switch to {theme}'**
   String switchTheme(String theme);
+
+  /// The linked box in one line on the hello screen: its name, how many tabs it has, how many agents work or wait.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {tabs, plural, =1{1 tab} other{{tabs} tabs}} · {busy} busy'**
+  String helloBoxSummary(String name, int tabs, int busy);
+
+  /// Under the box line: how many approvals and questions wait for the person.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{nothing waits for you} =1{1 thing waits for you} other{{count} things wait for you}}'**
+  String helloWaiting(int count);
+
+  /// A small mark on screens fed by the demo box, not a real one. Upper case, a word mark in mono.
+  ///
+  /// In en, this message translates to:
+  /// **'DEMO'**
+  String get demoBadge;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

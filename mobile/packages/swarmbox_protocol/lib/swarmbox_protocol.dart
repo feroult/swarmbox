@@ -19,4 +19,5 @@ export 'src/models/snapshot.dart';
 export 'src/models/sysop.dart';
 export 'src/models/worktree.dart';
 export 'src/version.dart';
+export 'src/wire/converters.dart';
 export 'src/wire/seq.dart';
