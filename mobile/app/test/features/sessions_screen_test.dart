@@ -1,0 +1,112 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/router/router.dart';
+import 'package:swarmbox/router/routes.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart';
+
+import '../support/app_harness.dart';
+
+Future<void> _openSessions(WidgetTester tester, {SbFlavor flavor = SbFlavor.mocha, double textScale = 1}) async {
+  await pumpDemoApp(tester, flavor: flavor, textScale: textScale);
+  ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.sessions);
+  await tester.pumpAndSettle();
+}
+
+Finder _rich(String text) => find.text(text, findRichText: true);
+
+void main() {
+  testWidgets('the head: Sessions, the box, how many are busy; the filters with their counts', (tester) async {
+    await _openSessions(tester);
+    expect(_rich('Sessions  devbox · 2 busy'), findsOneWidget);
+    expect(_rich('All  6'), findsOneWidget);
+    expect(_rich('Agents  4'), findsOneWidget);
+    expect(_rich('Shells  2'), findsOneWidget);
+  });
+
+  testWidgets('agents by repository, in the Studio\'s order, with each repository\'s facts', (tester) async {
+    await _openSessions(tester);
+    expect(
+      tester.getTopLeft(find.text('shop-api').first).dy,
+      lessThan(tester.getTopLeft(find.text('swarmbox').first).dy),
+    );
+    expect(find.text('2h'), findsOneWidget, reason: 'shop-api\'s context, written two hours ago');
+    expect(find.text('↑2'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget, reason: 'two agents in worktrees and one that waits');
+    expect(find.text('writing'), findsOneWidget, reason: 'swarmbox\'s context');
+    expect(find.text('● 3'), findsOneWidget);
+  });
+
+  testWidgets('an agent\'s three lines: name, agent and state; message; branch, context and tab', (tester) async {
+    await _openSessions(tester);
+    expect(find.descendant(of: find.byKey(const Key('row-t1')), matching: find.text('working 83%')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('row-t1')), matching: find.text('pytest -q · 118 of 142')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: find.byKey(const Key('row-t1')), matching: find.text('tab 1')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('row-t4')), matching: find.text('no context')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('row-t3')), matching: find.text('~/swarmbox/mobile/docs')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the worktree that waits, the shells, the parked session', (tester) async {
+    await _openSessions(tester);
+    expect(find.text('retry-jitter → main · 2 commits'), findsOneWidget);
+    expect(find.text('merge'), findsOneWidget);
+    expect(_rich('podman  podman compose up'), findsOneWidget);
+    expect(_rich('Release 0.1.4  swarmbox · continues'), findsOneWidget);
+    expect(find.text('wake'), findsOneWidget);
+  });
+
+  testWidgets('the filters: Agents hides the shells and the parked; Shells shows only the shells', (tester) async {
+    await _openSessions(tester);
+    await tester.tap(find.byKey(const Key('filter-agents')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('row-t6')), findsNothing);
+    expect(find.text('wake'), findsNothing);
+    expect(find.byKey(const Key('row-t1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filter-shells')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('row-t1')), findsNothing);
+    expect(find.byKey(const Key('row-t6')), findsOneWidget);
+  });
+
+  testWidgets('a tap points at an agent (the dock\'s target), a double tap opens its Lens', (tester) async {
+    await _openSessions(tester);
+    await tester.tap(find.byKey(const Key('row-t2')));
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byKey(const Key('dock-target')), matching: find.text('Backoff Cap')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('row-t4')));
+    await tester.pump(kDoubleTapMinTime);
+    await tester.tap(find.byKey(const Key('row-t4')));
+    await tester.pumpAndSettle();
+    expect(_rich('Rate Limits  opencode · tab 4'), findsOneWidget);
+  });
+
+  testWidgets('a control of a later version says so', (tester) async {
+    await _openSessions(tester);
+    await tester.tap(find.text('merge'));
+    await tester.pump();
+    expect(find.text('Not in this version yet'), findsOneWidget);
+  });
+
+  testWidgets('at 200 % text nothing overflows', (tester) async {
+    await _openSessions(tester, textScale: 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final flavor in SbFlavor.values) {
+    testWidgets('screen 05 in ${flavor.label}', (tester) async {
+      await _openSessions(tester, flavor: flavor);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sessions.${flavor.name}.png'));
+    });
+  }
+}

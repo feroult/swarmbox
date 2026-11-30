@@ -106,7 +106,7 @@ void main() {
     await pumpDemoApp(tester);
     await tester.tap(find.byKey(const Key('to-sessions')));
     await tester.pumpAndSettle();
-    expect(find.text('Sessions'), findsOneWidget);
+    expect(find.textContaining('Sessions', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('to-activity')));

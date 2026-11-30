@@ -144,3 +144,17 @@ const SbPalette lattePalette = SbPalette(
   peachBg: Color(0x12FE640B), // rgba(254, 100, 11, 0.07)
   peachLine: Color(0x33FE640B), // rgba(254, 100, 11, 0.20)
 );
+
+/// The accents of the Studio's repository groups, by the group's position (`REPO_GROUP_ACCENTS` in the Web Studio's
+/// icons.js): the same in every theme, as in the Studio.
+const List<Color> groupAccents = [
+  Color(0xFFC4B5FD),
+  Color(0xFF6EE7B7),
+  Color(0xFF8AD7E6),
+  Color(0xFFF4A27F),
+  Color(0xFFFBBF24),
+  Color(0xFFF472B6),
+];
+
+/// The accent of the group at [index].
+Color groupAccent(int index) => groupAccents[index % groupAccents.length];

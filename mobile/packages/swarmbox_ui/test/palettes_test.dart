@@ -119,4 +119,12 @@ void main() {
     final button = SbTheme.dark().filledButtonTheme.style!.textStyle!.resolve({})!;
     expect(button.fontFamily, 'packages/swarmbox_ui/Inter');
   });
+
+  test('the repository groups\' accents are the Studio\'s, in its order', () {
+    final js = File('../../../box/container/web/herdr/public/app/icons.js').readAsStringSync();
+    final list = RegExp(r'REPO_GROUP_ACCENTS\s*=\s*\[([^\]]*)\]').firstMatch(js)!.group(1)!;
+    final studio = RegExp(r"'(#[0-9a-fA-F]{6})'").allMatches(list).map((m) => _parse(m.group(1)!).toARGB32()).toList();
+    expect(groupAccents.map((c) => c.toARGB32()), studio);
+    expect(groupAccent(6), groupAccents.first);
+  });
 }

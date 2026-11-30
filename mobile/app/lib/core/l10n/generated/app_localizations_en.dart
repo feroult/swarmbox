@@ -267,4 +267,76 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tabClosed => 'This tab is closed.';
+
+  @override
+  String sessionsBusy(int busy) {
+    return '$busy busy';
+  }
+
+  @override
+  String filter(String which) {
+    String _temp0 = intl.Intl.selectLogic(which, {'agents': 'Agents', 'shells': 'Shells', 'other': 'All'});
+    return '$_temp0';
+  }
+
+  @override
+  String get newAgent => 'New agent';
+
+  @override
+  String get groupShells => 'SHELLS';
+
+  @override
+  String get groupParked => 'PARKED';
+
+  @override
+  String age(String unit, int n) {
+    String _temp0 = intl.Intl.selectLogic(unit, {'now': 'now', 'm': '${n}m', 'h': '${n}h', 'other': '${n}d'});
+    return '$_temp0';
+  }
+
+  @override
+  String repoContext(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {'writing': 'writing', 'stuck': 'no answer', 'other': 'failed'});
+    return '$_temp0';
+  }
+
+  @override
+  String rowContext(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'none': 'no context',
+      'off': 'context off',
+      'preparing': 'preparing…',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String tabIndex(int index) {
+    return 'tab $index';
+  }
+
+  @override
+  String worktreeWaits(String branch, String base, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count commits', one: '1 commit');
+    return '$branch → $base · $_temp0';
+  }
+
+  @override
+  String get merge => 'merge';
+
+  @override
+  String get wake => 'wake';
+
+  @override
+  String parkedPlace(String place, String continues) {
+    String _temp0 = intl.Intl.selectLogic(continues, {'yes': 'continues', 'other': 'fresh'});
+    return '$place · $_temp0';
+  }
+
+  @override
+  String get notYet => 'Not in this version yet';
+
+  @override
+  String get sessionsEmpty => 'No tabs yet.';
 }

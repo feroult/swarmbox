@@ -7,14 +7,7 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
   agentId: a.agentId,
   index: a.index,
   title: a.title,
-  sprite: switch (a.kind) {
-    wire.AgentKind.claude => 'claude',
-    wire.AgentKind.codex => 'codex',
-    wire.AgentKind.opencode => 'opencode',
-    wire.AgentKind.agy => 'agy',
-    wire.AgentKind.shell => 'shell',
-    wire.AgentKind.other || wire.AgentKind.unknown => 'agent',
-  },
+  sprite: spriteOf(a.kind),
   kindName: a.kind == wire.AgentKind.unknown ? 'agent' : a.kind.name,
   isShell: a.kind == wire.AgentKind.shell,
   status: switch (a.state) {
@@ -29,3 +22,13 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
   message: a.message,
   branch: a.branch,
 );
+
+/// The sprite of an agent of [kind] (swarmbox_ui's ids; the generic agent for one the app has no sprite for).
+String spriteOf(wire.AgentKind kind) => switch (kind) {
+  wire.AgentKind.claude => 'claude',
+  wire.AgentKind.codex => 'codex',
+  wire.AgentKind.opencode => 'opencode',
+  wire.AgentKind.agy => 'agy',
+  wire.AgentKind.shell => 'shell',
+  wire.AgentKind.other || wire.AgentKind.unknown => 'agent',
+};
