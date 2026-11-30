@@ -373,10 +373,15 @@ def write_agents(pdir, section):
         f.write(text)
 
 
-def add_gitignore(pdir):
+def add_gitignore(pdir, recipe):
+    """The files an environment makes that are this machine's own: devenv's and direnv's, and a recipe's (its `gitignore` file)."""
     path = os.path.join(pdir, ".gitignore")
     have = open(path, encoding="utf-8").read().splitlines() if os.path.exists(path) else []
-    want = [l for l in (".devenv/", ".direnv/", "devenv.local.nix") if l not in have]
+    lines = [".devenv/", ".direnv/", "devenv.local.nix"]
+    extra = os.path.join(recipes_dir(), recipe, "gitignore")
+    if os.path.isfile(extra):
+        lines += [l.strip() for l in open(extra, encoding="utf-8") if l.strip() and not l.startswith("#")]
+    want = [l for l in lines if l not in have]
     if want:
         with open(path, "a", encoding="utf-8") as f:
             if have and have[-1] != "":
@@ -409,7 +414,7 @@ def cmd_init(args):
         shutil.copyfile(os.path.join(src, f), os.path.join(pdir, f))
     with open(os.path.join(pdir, ".envrc"), "w", encoding="utf-8") as f:
         f.write(ENVRC)
-    add_gitignore(pdir)
+    add_gitignore(pdir, recipe)
     write_agents(pdir, agents_section(recipe, known[recipe], pdir))
     say("swarmbox-stack: %s: environment from the recipe '%s' (devenv.nix, devenv.yaml, .envrc, AGENTS.md)" % (pdir, recipe))
     allow(pdir)

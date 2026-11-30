@@ -196,6 +196,7 @@ PATH_RULES = (
     ("changelog.d/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("README.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     ("site/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
+    ("mobile/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
     (".swarmbox-check", "tests", ("test_worktree.py",)),
     (".gitignore", "areas", ("guards",)),
     ("CONTRIBUTING.md", "tests", ("test_guard_docs.py", "test_guard_names.py")),
