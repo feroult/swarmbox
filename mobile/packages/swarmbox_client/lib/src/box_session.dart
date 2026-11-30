@@ -33,10 +33,11 @@ Future<Pairing> pairDevice(
   required String deviceName,
   required String platform,
   DeviceKey? key,
+  HeadersProvider? gate,
   BoxApi Function(Uri base)? api,
 }) async {
   final device = key ?? DeviceKey.generate();
-  final client = (api ?? BoxApi.new)(base);
+  final client = api?.call(base) ?? BoxApi(base, headers: gate);
   try {
     final meta = await client.meta();
     final paired = await client.pair(
@@ -50,10 +51,19 @@ Future<Pairing> pairDevice(
 
 /// The paired device's calls (06 §6.3): it logs in by signing a challenge, holds the access token in memory, and logs in
 /// again when the box says the token ended. A refused device (`device_revoked`) is the box's answer, for the app to say.
+///
+/// [gate] gives the headers of what is in front of the box (Access's `cf-access-token`, plan D-m) for every call.
 class BoxSession {
-  BoxSession(this.pairing, {BoxApi? api}) : api = api ?? BoxApi(pairing.base, headers: () => const {}) {
-    _authed = BoxApi(pairing.base, headers: () => {if (_token != null) 'Authorization': 'Bearer $_token'});
+  BoxSession(this.pairing, {BoxApi? api, HeadersProvider? gate})
+    : _gate = gate ?? (() => const {}),
+      api = api ?? BoxApi(pairing.base, headers: gate) {
+    _authed = BoxApi(
+      pairing.base,
+      headers: () async => {...await _gate(), if (_token != null) 'Authorization': 'Bearer $_token'},
+    );
   }
+
+  final HeadersProvider _gate;
 
   final Pairing pairing;
 

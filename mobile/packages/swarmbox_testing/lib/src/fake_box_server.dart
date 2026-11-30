@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:pointycastle/digests/sha256.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
@@ -37,6 +39,39 @@ class FakeBoxServer {
 
   /// Something in front of the box answers instead of it, as a Cloudflare Access login page: every call is 403 HTML.
   bool loginWall = false;
+
+  /// Cloudflare Access with Managed OAuth in front of `/m/v1` (plan D-m), as the owner's account answered it: without a
+  /// valid `cf-access-token`, a 401 naming the resource's metadata; the discovery, a dynamic registration, an
+  /// authorization that sends the browser back with a code, a token endpoint that checks PKCE S256, refresh tokens that
+  /// rotate, a revocation.
+  bool access = false;
+
+  /// The Access login refuses (the person cancelled, or is not in the policy): the browser comes back with an error.
+  bool accessDenies = false;
+
+  /// How long an Access token lasts, in seconds.
+  int accessSeconds = 900;
+
+  /// The access tokens Access accepts now.
+  final Set<String> accessTokens = {};
+
+  /// The refresh tokens Access accepts now.
+  final Set<String> refreshTokens = {};
+
+  /// The clients registered, by id: their redirect URIs.
+  final Map<String, List<String>> accessClients = {};
+
+  /// How many times the token endpoint was asked (a test sees a refresh).
+  int tokenCalls = 0;
+
+  final Map<String, ({String challenge, String client, String redirect})> _codes = {};
+  var _minted = 0;
+
+  /// Every Access token given ends now (the next call is refused and the app refreshes).
+  void expireAccessTokens() => accessTokens.clear();
+
+  /// The `/m/v1` root's origin, where the fake authorization server lives too.
+  String get _origin => 'http://127.0.0.1:${_server.port}';
 
   /// Fields of `GET /meta` changed from the box's own (another `api_version`, a newer `min_app_version`).
   final Map<String, Object?> metaPatch = {};
@@ -91,6 +126,17 @@ class FakeBoxServer {
   Future<void> _handle(HttpRequest request) async {
     requestHeaders.add(request.headers);
     final path = request.uri.path;
+    if (access) {
+      if (path.startsWith('/as/') || path.startsWith('/.well-known/')) return _accessRoute(request, path);
+      if (path.startsWith('/m/') && !accessTokens.contains(request.headers.value(accessTokenHeader))) {
+        request.response.headers.set(
+          'www-authenticate',
+          'Bearer realm="OAuth", error="invalid_token", error_description="Missing or invalid access token", '
+              'resource_metadata="$_origin/.well-known/cloudflare-access-protected-resource/m/v1"',
+        );
+        return _json(request, 401, {'error': 'invalid_token', 'error_description': 'Missing or invalid access token'});
+      }
+    }
     if (loginWall) {
       request.response
         ..statusCode = 403
@@ -134,6 +180,93 @@ class FakeBoxServer {
           'seq': box.snapshot.headSeq.toString(),
         });
     }
+  }
+
+  Future<void> _accessRoute(HttpRequest request, String path) async {
+    switch (path) {
+      case '/.well-known/cloudflare-access-protected-resource/m/v1':
+        return _json(request, 200, {
+          'resource': '$_origin/m/v1',
+          'protected': true,
+          'authorization_servers': ['$_origin/as'],
+        });
+      case '/as/.well-known/oauth-authorization-server':
+        return _json(request, 200, {
+          'issuer': '$_origin/as',
+          'authorization_endpoint': '$_origin/as/authorize',
+          'token_endpoint': '$_origin/as/token',
+          'registration_endpoint': '$_origin/as/register',
+          'revocation_endpoint': '$_origin/as/revoke',
+          'response_types_supported': ['code'],
+          'grant_types_supported': ['authorization_code', 'refresh_token'],
+          'token_endpoint_auth_methods_supported': ['none'],
+          'code_challenge_methods_supported': ['S256'],
+        });
+      case '/as/register':
+        final body = jsonDecode(await utf8.decodeStream(request)) as Map<String, Object?>;
+        final id = 'client-${accessClients.length + 1}';
+        accessClients[id] = [for (final u in body['redirect_uris']! as List<Object?>) u! as String];
+        return _json(request, 201, {'client_id': id, ...body});
+      case '/as/authorize':
+        final q = request.uri.queryParameters;
+        final redirect = q['redirect_uri'] ?? '';
+        if (!(accessClients[q['client_id']] ?? const []).contains(redirect) || q['code_challenge_method'] != 'S256') {
+          return _json(request, 400, {'error': 'invalid_request'});
+        }
+        final back = Uri.parse(redirect).replace(
+          queryParameters: accessDenies
+              ? {'error': 'access_denied', 'state': q['state'] ?? ''}
+              : {
+                  'code': _mint('code', (code) {
+                    _codes[code] = (challenge: q['code_challenge']!, client: q['client_id']!, redirect: redirect);
+                  }),
+                  'state': q['state'] ?? '',
+                },
+        );
+        request.response
+          ..statusCode = 302
+          ..headers.set('location', back.toString());
+        await request.response.close();
+        return;
+      case '/as/token':
+        tokenCalls += 1;
+        final form = Uri.splitQueryString(await utf8.decodeStream(request));
+        final bool ok;
+        if (form['grant_type'] == 'authorization_code') {
+          final code = _codes.remove(form['code']);
+          final verifier = form['code_verifier'] ?? '';
+          final challenge = base64Url.encode(SHA256Digest().process(utf8.encode(verifier))).replaceAll('=', '');
+          ok =
+              code != null &&
+              code.client == form['client_id'] &&
+              code.redirect == form['redirect_uri'] &&
+              code.challenge == challenge;
+        } else if (form['grant_type'] == 'refresh_token') {
+          ok = refreshTokens.remove(form['refresh_token']); // rotated: the old one works once
+        } else {
+          ok = false;
+        }
+        if (!ok) return _json(request, 400, {'error': 'invalid_grant'});
+        return _json(request, 200, {
+          'access_token': _mint('oauth:at', accessTokens.add),
+          'token_type': 'bearer',
+          'expires_in': accessSeconds,
+          'refresh_token': _mint('rt', refreshTokens.add),
+        });
+      case '/as/revoke':
+        final form = Uri.splitQueryString(await utf8.decodeStream(request));
+        refreshTokens.remove(form['token']);
+        accessTokens.remove(form['token']);
+        return _json(request, 200, {});
+      default:
+        return _error(request, 404, 'not_found');
+    }
+  }
+
+  String _mint(String kind, void Function(String) keep) {
+    final value = '$kind-${_minted++}-${Random().nextInt(1 << 32)}';
+    keep(value);
+    return value;
   }
 
   /// The request's access token: `Authorization: Bearer`, or the web's subprotocol `bearer.<token>`.

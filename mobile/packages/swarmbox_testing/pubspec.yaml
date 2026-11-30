@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  pointycastle: ^4.0.0
   swarmbox_client:
     path: ../swarmbox_client
   swarmbox_fake:

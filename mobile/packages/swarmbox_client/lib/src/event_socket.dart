@@ -144,6 +144,9 @@ class EventSocket {
     if (_closed || _waitingResume) return;
     final channel = _connect(_uri(), headers);
     _channel = channel;
+    // A refused upgrade (a 401 of Access, a box that is down) fails `ready` too: the stream's onError reports it, so this
+    // one is only kept from escaping as an unhandled error.
+    unawaited(channel.ready.then<void>((_) {}, onError: (Object _) {}));
     _subscription = channel.stream.listen(
       (message) => _onMessage(channel, message),
       onError: (Object e) => _onClosed(channel, e),
