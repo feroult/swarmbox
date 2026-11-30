@@ -625,21 +625,57 @@ def get_token():
     return token
 
 
-def resolve_domain(args):
-    """(normalized domain, saved settings): --domain, else SWARMBOX_WEB_DOMAIN, else the saved one, else asked."""
-    saved = load_saved()
-    domain = args.domain or os.environ.get("SWARMBOX_WEB_DOMAIN") or saved.get("domain") \
-        or ask("Domain (the Cloudflare zone, e.g. example.com; not a subdomain)")
+def norm_name(value):
+    return (value or "").strip().lower().rstrip(".") or None
+
+
+def wanted_names(args, saved):
+    """(domain or None, address or None) from the flags, the environment and the saved settings, before Cloudflare is asked.
+    With neither, the address is asked: one name is enough, the zone is found from it."""
+    domain = norm_name(args.domain or os.environ.get("SWARMBOX_WEB_DOMAIN"))
+    host = norm_name(args.hostname)
+    if not domain and not host:
+        domain = norm_name(saved.get("domain"))
+    if not domain and not host:
+        host = norm_name(ask("Address of the Web Studio: a name on a domain of your Cloudflare account (e.g. web.example.com)"))
+    if not domain and not host:
+        die("give the address of the Web Studio, e.g. `swarmbox remote setup web.example.com` (or --domain example.com)")
+    return domain, host
+
+
+def is_zone(api, name):
+    return bool(api.call("GET", "/zones", params={"name": name}))
+
+
+def infer_zone(api, host):
+    """The zone of the account that holds `host`: the name itself, else its parents, longest first."""
+    labels = host.split(".")
+    for i in range(len(labels) - 1):
+        cand = ".".join(labels[i:])
+        if is_zone(api, cand):
+            return cand
+    die("no domain of this Cloudflare account (or of this token's zones) holds '%s'. Add the domain to Cloudflare, or include "
+        "its zone in the token's Zone Resources." % host)
+
+
+def settle_names(api, args, saved, domain, host):
+    """(zone, address): a --domain that is not a zone is the address (--domain web.example.com); a missing zone is found from the
+    address. Sets args.hostname, so hostname_for serves exactly that name."""
+    if domain and not host and not is_zone(api, domain):
+        host, domain = domain, None
     if not domain:
-        die("--domain is required (e.g. --domain example.com)")
-    return domain.strip().lower().rstrip("."), saved
+        domain = infer_zone(api, host)
+        if host != domain:
+            info("the domain of %s is %s" % (host, domain))
+    if host:
+        args.hostname = host
+    return domain, hostname_for(args, domain, saved)
 
 
-def resolve_settings(args):
-    domain, saved = resolve_domain(args)
+def resolve_emails(args, saved):
     emails = args.email or os.environ.get("SWARMBOX_WEB_EMAIL") or ",".join(saved.get("emails") or []) \
         or ask("E-mail(s) allowed to log in (comma separated)")
-    return domain, parse_emails(emails), saved
+    return parse_emails(emails)
 
 
 def hostname_for(args, domain, saved=None):
@@ -716,18 +752,23 @@ def tell_box(args, domain, previews):
 
 
 def cmd_apply(args):
-    domain, emails, saved = resolve_settings(args)
+    saved = load_saved()
+    want_domain, want_host = wanted_names(args, saved)
+    emails = resolve_emails(args, saved)
     if not emails:
         die("--email is required: the address(es) allowed to log in")
-    host = hostname_for(args, domain, saved)
-    previews = resolve_previews(args, domain, saved)
-    if previews and host.startswith("port") and host.split(".")[0][4:].isdigit():
-        die("'%s' looks like a preview name (port<N>.%s): pick another --hostname for the Studio." % (host, domain))
     if args.session is not None and not re.match(r"^\d+[mh]$", args.session):
         die("--session must look like 30m or 4h")
     global DRY
     DRY = args.dry_run or args.command == "status"
     api = Api(get_token(), dry_run=DRY)
+    try:
+        domain, host = settle_names(api, args, saved, want_domain, want_host)
+    except CFError as e:
+        die(explain(e, api.token))
+    previews = resolve_previews(args, domain, saved)
+    if previews and host.startswith("port") and host.split(".")[0][4:].isdigit():
+        die("'%s' looks like a preview name (port<N>.%s): pick another address for the Studio." % (host, domain))
 
     say("\nSwarmBox web terminal → https://%s%s" % (host, "   (dry run: nothing is changed)" if api.dry_run else ""))
     if previews:
@@ -803,8 +844,15 @@ def cmd_apply(args):
 
 
 def cmd_remove(args):
-    domain, saved = resolve_domain(args)
-    box_host = hostname_for(args, domain, saved)
+    saved = load_saved()
+    want_domain, want_host = wanted_names(args, saved)
+    global DRY
+    DRY = args.dry_run
+    api = Api(get_token(), dry_run=DRY)
+    try:
+        domain, box_host = settle_names(api, args, saved, want_domain, want_host)
+    except CFError as e:
+        die(explain(e, api.token))
     # --previews removes only the wildcard; a plain remove takes the box's name and, when they route to its port, its previews
     hosts = [preview_host(domain)] if args.previews else [box_host, preview_host(domain)]
     host = hosts[0] if args.previews else box_host
@@ -812,9 +860,6 @@ def cmd_remove(args):
         answer = ask("Remove the SwarmBox web access for https://%s? [y/N]" % host)
         if not answer or answer.lower() not in ("y", "yes"):
             die("aborted (use --yes to skip the question)")
-    global DRY
-    DRY = args.dry_run
-    api = Api(get_token(), dry_run=DRY)
     say("\nRemoving https://%s\n" % host)
     tunnel_seen, remaining = False, []
     try:
@@ -894,9 +939,11 @@ def remove_host(api, zone, account, tunnel_name, host):
 def cmd_token(args):
     """Print ONLY the tunnel's own token on stdout (everything else goes to stderr), for
     export SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN="$(./cloudflare-setup.py token)"."""
-    domain, _ = resolve_domain(args)
+    saved = load_saved()
+    want_domain, want_host = wanted_names(args, saved)
     api = Api(get_token())
     try:
+        domain, _ = settle_names(api, args, saved, want_domain, want_host)
         _zone, account = find_zone(api, domain)
         tunnels = [t for t in api.call("GET", "/accounts/%s/cfd_tunnel" % account,
                                        params={"name": args.tunnel, "is_deleted": "false"}) or []
@@ -922,15 +969,18 @@ def build_parser():
                     "for a SwarmBox web terminal. Idempotent: safe to run again.",
         epilog=TOKEN_HELP.replace("%", "%%") + "\n\nExamples:\n"
                "  export CLOUDFLARE_API_TOKEN=...   # or just run it and paste when asked\n"
-               "  %(prog)s --domain example.com --email you@example.com\n"
+               "  %(prog)s web.example.com --email you@example.com   # the zone (example.com) is found from the address\n"
                "  %(prog)s --dry-run                # show what would change (read-only)\n"
                "  %(prog)s status                   # read-only report + login check\n"
                "  %(prog)s token                    # print ONLY the tunnel token (for SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN)\n"
                "  %(prog)s remove --name " + DEFAULT_NAME + " --yes",
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", nargs="?", default="apply", choices=["apply", "status", "remove", "token"],
+    p.add_argument("command", nargs="?", default="apply",
                    help="apply (default), status (read-only), remove, token (print only the tunnel token)")
-    p.add_argument("--domain", help="the Cloudflare zone, e.g. example.com, not a subdomain (env SWARMBOX_WEB_DOMAIN; remembered)")
+    p.add_argument("address", nargs="?",
+                   help="the address of the Web Studio, e.g. web.example.com: its domain (the Cloudflare zone) is found from it")
+    p.add_argument("--domain", help="the Cloudflare zone, e.g. example.com; given an address instead (web.example.com), serves "
+                                    "that (env SWARMBOX_WEB_DOMAIN; remembered)")
     p.add_argument("--email", help="comma-separated e-mails allowed to log in (env SWARMBOX_WEB_EMAIL; remembered)")
     p.add_argument("--name", default=DEFAULT_NAME, help="container name; hostname is <name>.<domain> (default: %s)" % DEFAULT_NAME)
     p.add_argument("--hostname", help="serve exactly this hostname instead of <name>.<domain> (e.g. tty.example.com)")
@@ -964,8 +1014,20 @@ def check_connector_image(args):
             "not starting with '-')" % image)
 
 
+COMMANDS = ("apply", "status", "remove", "token")
+
+
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_intermixed_args(argv)
+    if args.command not in COMMANDS:
+        if args.address is not None or "." not in args.command:
+            parser.error("unknown command '%s' (apply, status, remove, token; or an address such as web.example.com)" % args.command)
+        args.command, args.address = "apply", args.command      # `cloudflare-setup.py web.example.com`
+    if args.address is not None:
+        if args.hostname and norm_name(args.hostname) != norm_name(args.address):
+            parser.error("give the address once: either %s or --hostname %s" % (args.address, args.hostname))
+        args.hostname = args.address
     if not 1 <= args.port <= 65535:
         die("--port must be 1-65535")
     if args.command != "token":

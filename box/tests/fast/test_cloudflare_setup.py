@@ -133,6 +133,43 @@ class TestSafetyAndErrors(T):
             self.assertNotIn(GOOD_TOKEN, f.read())
 
 
+class TestOneName(T):
+    """One name is enough: the zone of the address is found in the account."""
+    TAIL = ["--email", "me@example.com", "--no-connector", "--no-verify"]
+
+    def hosts(self):
+        return [r.get("hostname") for r in FAKE.configs[FAKE.tunnels[0]["id"]]["ingress"]]
+
+    def test_the_address_alone_finds_its_zone(self):
+        for argv in (["tty.talkr.run"], ["apply", "tty.talkr.run"], ["--domain", "tty.talkr.run"]):
+            with self.subTest(argv=argv):
+                FAKE.reset()
+                code, out, err = self.run_cli(*(argv + self.TAIL))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.hosts(), ["tty.talkr.run", None])
+                with open(os.path.join(self.tmp, "swarmbox", "cloudflare.json")) as f:
+                    self.assertEqual(json.load(f)["domain"], "talkr.run")
+
+    def test_an_address_outside_the_saved_domain_is_not_refused(self):
+        FAKE.zones.append({"id": "z2", "name": "other.app", "account": {"id": "acc1", "name": "acc"}})
+        self.run_cli("web.other.app", *self.TAIL)
+        code, _, err = self.run_cli("tty.talkr.run", *self.TAIL)
+        self.assertEqual(code, 0, err)
+        self.assertIn("tty.talkr.run", self.hosts())
+
+    def test_an_address_on_no_domain_of_the_account_says_so(self):
+        code, _, err = self.run_cli("web.nowhere.org", *self.TAIL)
+        self.assertNotEqual(code, 0)
+        self.assertIn("no domain of this Cloudflare account", err)
+        self.assertEqual(FAKE.mutations(), [])
+
+    def test_remove_takes_the_address_alone_too(self):
+        self.run_cli("tty.talkr.run", *self.TAIL)
+        code, _, err = self.run_cli("remove", "tty.talkr.run", "--yes")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.apps, [])
+
+
 class TestGuidance(T):
     def test_the_token_link_ticks_the_five_permissions_of_the_table(self):
         import urllib.parse

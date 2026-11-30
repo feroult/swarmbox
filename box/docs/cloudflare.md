@@ -25,7 +25,7 @@ the script is missing, the command exits with status 3 and says so.
 
 ```bash
 export CLOUDFLARE_API_TOKEN=...          # or run the command and paste it when asked (input hidden)
-swarmbox remote setup --domain example.com --email you@example.com
+swarmbox remote setup web.example.com --email you@example.com   # the domain (example.com) is found from the address
 swarmbox remote status
 swarmbox url
 ```
@@ -77,10 +77,11 @@ Options go after the subcommand and are passed to the script unchanged. The wrap
 
 | Option | Meaning |
 |---|---|
-| `--domain` | the Cloudflare *zone* (`example.com`), not a subdomain (env `SWARMBOX_WEB_DOMAIN`, remembered) |
+| *address* | the address of the Web Studio (`web.example.com`), the first word after `setup` or `off`: the zone that holds it is found in the account, so one name is enough. Without an address, `--domain` or a saved setup, it is asked |
+| `--domain` | the Cloudflare *zone* (`example.com`; env `SWARMBOX_WEB_DOMAIN`, remembered); the address is then `<name>.<domain>`. Given an address instead (`web.example.com`), it serves that |
 | `--email` | comma-separated e-mails allowed to log in (env `SWARMBOX_WEB_EMAIL`, remembered) |
 | `--name` | box name; the hostname is `<name>.<domain>` (default `swarmbox`) |
-| `--hostname` | serve exactly this hostname (for example `tty.example.com`); keep it one level below the zone, the free certificate does not cover `a.b.example.com` |
+| `--hostname` | the same as the address (for example `tty.example.com`); keep it one level below the zone, the free certificate does not cover `a.b.example.com` |
 | `--port` | host port of the web terminal (default 7681) |
 | `--session` | login length, for example `30m` or `168h`; see "Rerun keeps the session" |
 | `--tunnel` | tunnel name, shared by all hostnames (default `swarmbox`) |
