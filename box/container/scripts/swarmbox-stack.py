@@ -12,6 +12,8 @@
   swarmbox-stack info [DIR] [--json]       what the project declares, trusted or not, built or not
   swarmbox-stack doctor [--json]           check everything, with one fix per problem
   swarmbox-stack gc [--no-optimise]        remove store paths no project uses, then deduplicate
+  swarmbox-stack adopt SRC DST             a new worktree DST of SRC: trust each project of DST that is trusted in SRC with the
+                                           same environment files (JSON on stdout; swarmbox-worktree create calls it)
 
 DIR defaults to the current folder; for trust, untrust, build and info it is the nearest folder with an .envrc.
 Exit codes: 0 done, 1 failed, 2 usage, 3 not available here (no /nix volume, unsupported architecture, not set up).
@@ -550,6 +552,57 @@ def cmd_trust(args, yes):
     return 0
 
 
+ENV_FILES = (".envrc", "devenv.nix", "devenv.yaml", "devenv.lock", "devenv.local.nix")
+
+
+def _same_env_files(a, b):
+    """True when the environment files of folders a and b are byte for byte the same (a file missing in both is the same)."""
+    for name in ENV_FILES:
+        pa, pb = os.path.join(a, name), os.path.join(b, name)
+        if os.path.exists(pa) != os.path.exists(pb):
+            return False
+        if os.path.exists(pa):
+            with open(pa, "rb") as fa, open(pb, "rb") as fb:
+                if fa.read() != fb.read():
+                    return False
+    return True
+
+
+def cmd_adopt(args):
+    """A worktree is a new folder, so direnv knows none of its projects. Each project of DST (an .envrc that git tracks) whose
+    counterpart in SRC is trusted and has the same environment files is trusted too: it is the code you already allowed. A
+    project whose files differ in this branch stays untrusted, and the output says so."""
+    if len(args) != 2 or any(a.startswith("-") for a in args):
+        raise Fail("usage: swarmbox-stack adopt SRC DST", 2)
+    src, dst = (os.path.realpath(a) for a in args)
+    for d in (src, dst):
+        if not os.path.isdir(d):
+            raise Fail("%s is not a folder" % d, 2)
+    out = []
+    if not is_set_up():
+        print(json.dumps({"projects": out, "note": "stacks are not set up"}))
+        return 0
+    r = subprocess.run(["git", "-C", dst, "ls-files", "-z", "--", ".envrc", "*/.envrc"], capture_output=True, text=True)
+    rels = sorted({os.path.dirname(p) for p in r.stdout.split("\0") if p and os.path.basename(p) == ".envrc"}) if r.returncode == 0 else []
+    for rel in rels:
+        sdir, ddir = os.path.join(src, rel), os.path.join(dst, rel)
+        item = {"project": rel or ".", "path": ddir, "trusted": False}
+        if not os.path.isdir(sdir) or not os.path.exists(os.path.join(sdir, ".envrc")):
+            item["reason"] = "new in this branch: review it, then `swarmbox-stack trust`"
+        elif not trusted(sdir):
+            item["reason"] = "not trusted in %s either" % src
+        elif not _same_env_files(sdir, ddir):
+            item["reason"] = "its environment files differ from %s: review them, then `swarmbox-stack trust`" % src
+        else:
+            run(["direnv", "allow", ddir], capture=True)
+            item["trusted"] = True
+        out.append(item)
+    if any(i["trusted"] for i in out):
+        clear_hook_cache()
+    print(json.dumps({"projects": out}))
+    return 0
+
+
 def cmd_build(args):
     if len(args) > 1 or any(a.startswith("-") for a in args):
         raise Fail("usage: swarmbox-stack build [DIR]", 2)
@@ -700,7 +753,7 @@ def cmd_gc(args):
 COMMANDS = {
     "setup": cmd_setup, "init": cmd_init, "recipes": cmd_recipes, "trust": lambda a: cmd_trust(a, True),
     "untrust": lambda a: cmd_trust(a, False), "build": cmd_build, "info": cmd_info, "doctor": cmd_doctor, "gc": cmd_gc,
-    "add": lambda a: cmd_add_remove(a, True), "remove": lambda a: cmd_add_remove(a, False),
+    "add": lambda a: cmd_add_remove(a, True), "remove": lambda a: cmd_add_remove(a, False), "adopt": cmd_adopt,
 }
 
 

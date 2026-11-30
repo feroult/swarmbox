@@ -177,6 +177,12 @@ section 9 removes that wait from the agent's path.
   Agents in auto-approve mode can run that command, as they can run anything; the protection is against *entering* a
   folder silently, which is what a hostile repository relies on.
 - `swarmbox-stack untrust` revokes and clears the hook's cache for that project.
+- **A new worktree** is a new folder, which direnv has never seen. `swarmbox-worktree create` calls `swarmbox-stack adopt
+  SRC DST`: each project of the worktree whose counterpart in the source checkout is trusted, with the same `.envrc`,
+  `devenv.nix`, `devenv.yaml`, `devenv.lock` and `devenv.local.nix`, is trusted too, since it is the code already allowed.
+  A project whose files differ in the branch, or that is new in it, stays untrusted; the result says why.
+- **A part of a repository** (`mobile/` with its own stack) is offered under its repository in the Web Studio's New agent
+  picker; a worktree made from it starts its agent in the same part (`start_path` of `swarmbox-worktree create`).
 - Phase 2: the sysop rates `swarmbox-stack trust` and `direnv allow` as a risky action (it already rates `BASH_ENV` as
   a hook variable).
 

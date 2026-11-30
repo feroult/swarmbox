@@ -472,6 +472,63 @@ class Unpack(unittest.TestCase):
         self.mod.safe_extract(path, out)
 
 
+class Adopt(Base):
+    """A new worktree: its projects are trusted when they are trusted in the source checkout with the same environment files."""
+
+    GENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-c", "gc.auto=0", "-c", "maintenance.auto=0", *args], cwd=cwd, env=dict(os.environ, **self.GENV),
+                       check=True, capture_output=True)
+
+    def setUp(self):
+        super().setUp()
+        self.set_up_fakes()
+        self.src = os.path.join(self.home, "repo")
+        for part in ("mobile", "site"):
+            write(os.path.join(self.src, part, ".envrc"), "use devenv\n")
+            write(os.path.join(self.src, part, "devenv.nix"), "{ %s }\n" % part)
+        self.git(self.src, "init", "-q", "--template=", "-b", "main")
+        self.git(self.src, "add", "-A")
+        self.git(self.src, "commit", "-q", "-m", "x")
+        self.dst = os.path.join(self.home, "wt")
+        self.git(self.src, "worktree", "add", "-q", "-b", "wt", self.dst)
+        with open(os.path.join(self.state, "allowed"), "w") as f:       # the fake direnv's allow list: mobile only
+            f.write(os.path.join(self.src, "mobile") + "\n")
+
+    def adopt(self):
+        r = self.stack("adopt", self.src, self.dst)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {p["project"]: p for p in json.loads(r.stdout)["projects"]}
+
+    def test_a_trusted_project_with_the_same_files_is_trusted_and_the_others_say_why(self):
+        got = self.adopt()
+        self.assertTrue(got["mobile"]["trusted"])
+        self.assertIn("direnv allow %s" % os.path.join(self.dst, "mobile"), "\n".join(self.calls("direnv allow")))
+        self.assertFalse(got["site"]["trusted"])
+        self.assertIn("not trusted", got["site"]["reason"])
+
+    def test_a_project_changed_in_the_branch_stays_untrusted(self):
+        write(os.path.join(self.dst, "mobile", "devenv.nix"), "{ changed }\n")
+        got = self.adopt()
+        self.assertFalse(got["mobile"]["trusted"])
+        self.assertIn("differ", got["mobile"]["reason"])
+        self.assertFalse(self.calls("direnv allow"))
+
+    def test_a_project_new_in_the_branch_stays_untrusted(self):
+        write(os.path.join(self.dst, "api", ".envrc"), "use devenv\n")
+        self.git(self.dst, "add", "-A")
+        self.git(self.dst, "commit", "-q", "-m", "api")
+        self.assertIn("new in this branch", self.adopt()["api"]["reason"])
+
+    def test_before_the_setup_nothing_is_trusted(self):
+        os.unlink(os.path.join(self.nix, "var", "swarmbox", "pins"))
+        r = self.stack("adopt", self.src, self.dst)
+        self.assertEqual(json.loads(r.stdout)["projects"], [])
+        self.assertFalse(self.calls("direnv allow"))
+
+
 class DirenvConfig(unittest.TestCase):
     """setup's direnv files, called in-process: the lib link always, direnv.toml only when it is absent or SwarmBox wrote it."""
 

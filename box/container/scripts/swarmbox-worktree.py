@@ -539,6 +539,23 @@ def _copy_local_files(src_root, dst_root, copy_env=True):
     return copied
 
 
+def _adopt_stacks(source_wt, wt_path, env=None):
+    """The stacks of a new worktree (docs/stacks-design.md): `swarmbox-stack adopt` trusts every project that is trusted in the source
+    checkout with the same environment files. Only run when the worktree has an .envrc; best effort, never a reason to fail."""
+    r = _git(wt_path, "ls-files", "-z", "--", ".envrc", "*/.envrc", check=False)
+    if r.returncode != 0 or ".envrc" not in r.stdout:
+        return []
+    e = dict(os.environ if env is None else env)
+    prog = e.get("SWARMBOX_WORKTREE_STACK_BIN") or shutil.which("swarmbox-stack", path=e.get("PATH"))
+    if not prog:
+        return []
+    try:
+        out = subprocess.run([prog, "adopt", source_wt, wt_path], env=e, capture_output=True, text=True, timeout=120)
+        return json.loads(out.stdout or "{}").get("projects", []) if out.returncode == 0 else []
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
 def create_worktree(target_dir, base=None, branch=None, copy_env=None, env=None):
     """Create a new isolated Git worktree from target_dir's current HEAD (or explicit base)."""
     info = inspect_dir(target_dir, env=env)
@@ -603,11 +620,19 @@ def create_worktree(target_dir, base=None, branch=None, copy_env=None, env=None)
         "created_at": int(time.time()),
     }
     _save_meta(root, rec)
+    # Started from a folder inside the checkout (a part of a repository, such as mobile/): the same folder in the new worktree is
+    # where its agent starts.
+    sub = os.path.relpath(_real(target_dir), _real(source_wt))
+    start = _real(wt_path)
+    if sub != "." and not sub.startswith("..") and os.path.isdir(os.path.join(wt_path, sub)):
+        start = _real(os.path.join(wt_path, sub))
     return {
         "ok": True,
         **rec,
+        "start_path": start,
         "copied_files": copied,
         "uncommitted_in_source": bool(info.get("dirty")),
+        "stacks": _adopt_stacks(source_wt, wt_path, env),
     }
 
 

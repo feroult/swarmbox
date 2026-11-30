@@ -111,6 +111,8 @@ class WorktreeCase(unittest.TestCase):
             "GIT_COMMITTER_EMAIL": "test@example.com",
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_SYSTEM": "/dev/null",
+            # hermetic: never the box's own swarmbox-stack (a test that needs one gives a fake)
+            "SWARMBOX_WORKTREE_STACK_BIN": os.path.join(self.tmp, "no-stack"),
             **NO_MAINTENANCE,
         }
 
@@ -128,6 +130,47 @@ class InspectAndCreate(WorktreeCase):
         self.assertEqual(info["repo_name"], "shop-api")
         self.assertEqual(info["branch"], "main")
         self.assertFalse(info["dirty"])
+
+    def commit_part(self, files):
+        for rel, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(self.repo, rel)), exist_ok=True)
+            with open(os.path.join(self.repo, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "part")
+
+    def test_a_worktree_made_from_a_part_starts_in_the_same_part(self):
+        self.commit_part({"mobile/pubspec.yaml": "name: app\n"})
+        os.makedirs(os.path.join(self.repo, "scratch"))        # untracked: not in the new worktree
+        res = wt.create_worktree(os.path.join(self.repo, "mobile"), env=self.env)
+        self.assertEqual(res["start_path"], os.path.join(res["path"], "mobile"))
+        res2 = wt.create_worktree(self.repo, env=self.env)
+        self.assertEqual(res2["start_path"], res2["path"], "made from the root: its root")
+        res3 = wt.create_worktree(os.path.join(self.repo, "scratch"), env=self.env)
+        self.assertEqual(res3["start_path"], res3["path"], "a folder the worktree does not have: its root")
+
+    def test_a_worktree_with_an_envrc_asks_the_stack_to_adopt_its_projects(self):
+        log = os.path.join(self.tmp, "stack.log")
+        fake = os.path.join(self.tmp, "fake-stack")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\necho "$*" >> "%s"\necho \'{"projects": [{"project": "mobile", "trusted": true}]}\'\n' % log)
+        os.chmod(fake, 0o755)
+        env = dict(self.env, SWARMBOX_WORKTREE_STACK_BIN=fake)
+        res = wt.create_worktree(self.repo, env=env)
+        self.assertEqual(res["stacks"], [])
+        self.assertFalse(os.path.exists(log), "no .envrc: the stack is not asked")
+        self.commit_part({"mobile/.envrc": "use devenv\n", "mobile/devenv.nix": "{ }\n"})
+        res = wt.create_worktree(self.repo, env=env)
+        self.assertEqual(res["stacks"], [{"project": "mobile", "trusted": True}])
+        with open(log) as f:
+            self.assertEqual(f.read().split(), ["adopt", os.path.realpath(self.repo), res["path"]])
+
+    def test_a_failing_stack_never_fails_the_worktree(self):
+        self.commit_part({"mobile/.envrc": "use devenv\n"})
+        env = dict(self.env, SWARMBOX_WORKTREE_STACK_BIN="/bin/false")
+        res = wt.create_worktree(self.repo, env=env)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["stacks"], [])
 
     def test_create_copies_root_env_and_manifest_skips_examples_and_large_files(self):
         with open(os.path.join(self.repo, ".env"), "w", encoding="utf-8") as f:

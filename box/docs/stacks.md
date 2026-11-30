@@ -50,6 +50,12 @@ swarmbox-stack trust               # allow it, and build it now
 swarmbox-stack untrust             # stop it from loading
 ```
 
+## Worktrees
+
+A worktree of a project you trust is ready at once: its projects are trusted when their environment files are the same as
+in the checkout it came from (a branch that changed them asks for `swarmbox-stack trust`). In the Web Studio, **New agent**
+lists the parts of a repository that have a stack (`swarmbox › mobile`): pick one, and a new worktree opens its agent there.
+
 ## When something is off
 
 ```bash

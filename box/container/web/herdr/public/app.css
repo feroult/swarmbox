@@ -986,6 +986,10 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   flex: 1;
 }
 .proj-row-left svg { flex-shrink: 0; color: var(--accent-bright); opacity: 0.85; }
+/* a part of the repository above (mobile/ with its own stack): indented under it, its name a step quieter */
+.proj-row.is-part { padding-left: 24px; }
+.proj-row.is-part .proj-row-name { font-weight: 500; }
+.proj-row.is-part .proj-row-left svg { opacity: 0.6; }
 .proj-row-name {
   font-weight: 600;
   color: var(--text);
