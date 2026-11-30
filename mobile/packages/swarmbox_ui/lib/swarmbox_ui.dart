@@ -2,6 +2,7 @@
 /// themes built from them, and the bundled JetBrains Mono.
 library;
 
+export 'src/components/agent_tile.dart';
 export 'src/components/state_dot.dart';
 export 'src/sprites/sprite.dart';
 export 'src/theme/sb_colors.dart';
