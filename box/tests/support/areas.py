@@ -22,6 +22,7 @@ AREAS = {
         "test_mobile_journal.py",
         "test_mobile_events.py",
         "test_mobile_commands.py",
+        "test_mobile_dto_sources.py",
     ),
     "herdr": (
         "test_herdr_backend.py",

@@ -211,7 +211,7 @@ export function mobileSummary(v) {
 }
 
 const SYSOP_STATE = { 'allow?': 'approval', sending: 'countdown' };
-const SOURCES = new Set(['web', 'panel', 'cockpit', 'voice', 'cli', 'agent', 'schedule', 'trigger']);
+const SOURCES = new Set(['app', 'app.voice', 'app.explain', 'web', 'panel', 'cockpit', 'voice', 'cli', 'agent', 'schedule', 'trigger']);
 const GOAL_STATE = { queued: 'queued', running: 'running', waiting_approval: 'waiting', done: 'done', stopped: 'stopped', failed: 'failed' };
 
 function mobileSysop(s, tab) {
