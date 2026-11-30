@@ -1,0 +1,2 @@
+# Cloudflare Pages redirects: https://developers.cloudflare.com/pages/configuration/redirects/
+/install.sh  https://github.com/feroult/swarmbox/releases/latest/download/install.sh  302
