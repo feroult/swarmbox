@@ -6,6 +6,7 @@ export 'src/access_gate.dart';
 export 'src/backoff.dart';
 export 'src/box_api.dart';
 export 'src/box_session.dart';
+export 'src/command_signer.dart';
 export 'src/connect.dart' show SocketConnector, bearerProtocols, connectSocket;
 export 'src/device_key.dart';
 export 'src/errors.dart';

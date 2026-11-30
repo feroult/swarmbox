@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
@@ -16,8 +17,9 @@ typedef EventSocketFactory = EventSocket Function(Uri base, HeadersProvider head
 /// learns that the device was unpaired (then it stops and calls [onRevoked]).
 ///
 /// Its [status] is 02's state machine: connecting → live ⇄ degraded; needsLogin (a login page in front of the box) and
-/// incompatible (another major of the API, or a box that asks for a newer app) stop it until [retry]. Commands come
-/// with wave 4, signed: until then they are refused (`read_only`).
+/// incompatible (another major of the API, or a box that asks for a newer app) stop it until [retry]. Its commands are
+/// signed with the device key by the session (m-v1 1.3) and never sent twice on their own; a refusal is a [LinkRefusal]
+/// with the box's code.
 class PairedLink implements BoxLink {
   PairedLink(
     Pairing pairing, {
@@ -292,16 +294,57 @@ class PairedLink implements BoxLink {
     await _start();
   }
 
-  static Never _readOnly() => throw const LinkRefusal('read_only', 'commands from the phone come with wave 4');
+  @override
+  Set<String> get capabilities => meta.capabilities;
 
   @override
-  Future<void> decide(String approvalId, {required bool allow}) async => _readOnly();
+  Future<void> decide(String approvalId, {required bool allow, bool stepUp = false}) =>
+      _command(() => _session.decide(approvalId, allow: allow, stepUp: stepUp));
 
   @override
-  Future<void> answer(String questionId, {int? option, String? text}) async => _readOnly();
+  Future<void> answer(String questionId, String text) => _command(() => _session.answer(questionId, text));
 
   @override
-  Future<Goal> sendGoal(String text, {String? targetAgentId}) async => _readOnly();
+  Future<String?> sendGoal(String text, {String? agentHint}) =>
+      _command(() => _session.sendGoal(text, agentHint: agentHint)).then((ack) => ack.goalId);
+
+  @override
+  Future<void> stop() => _command(_session.stop);
+
+  @override
+  Future<void> send(String agentId, {required bool input, required String text, bool stepUp = false}) =>
+      _command(() => _session.send(agentId, input ? SendMode.input : SendMode.run, text, stepUp: stepUp));
+
+  @override
+  Future<void> requestSummary(String agentId) => _command(() => _session.requestSummary(agentId));
+
+  @override
+  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
+      _command(() => _session.screen(agentId, lines: lines, since: since));
+
+  @override
+  Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) =>
+      _command(() => _session.sendVoice(wav, agentHint: agentHint));
+
+  /// A call to the box, its failures as every link reports them. A revoked device stops the link, as a read does.
+  Future<T> _command<T>(Future<T> Function() call) async {
+    if (_closed) throw const LinkRefusal('closed', 'the link to this box is closed');
+    if (_status.halted) throw LinkRefusal('sign_in_needed', _status.problem ?? 'the box needs a sign-in');
+    try {
+      return await call();
+    } on BoxApiException catch (e) {
+      if (e.error.code == 'device_revoked') _revoked();
+      throw LinkRefusal(e.error.code, e.error.message);
+    } on AccessSignInNeeded catch (e) {
+      throw LinkRefusal('sign_in_needed', e.reason);
+    } on AccessRequired {
+      throw const LinkRefusal('sign_in_needed', 'the box is behind Cloudflare Access: sign in');
+    } on BoxProtocolError catch (e) {
+      throw LinkRefusal(e.isLoginWall ? 'sign_in_needed' : 'protocol_error', e.message);
+    } on BoxUnreachable catch (e) {
+      throw LinkRefusal('unreachable', _describe(e.cause));
+    }
+  }
 
   @override
   Future<void> close() async {

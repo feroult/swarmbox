@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import 'box_api.dart';
+import 'command_signer.dart';
 import 'device_key.dart';
 import 'errors.dart';
 
@@ -62,6 +64,7 @@ class BoxSession {
       api = api ?? BoxApi(pairing.base, headers: gate) {
     _authed = BoxApi(
       pairing.base,
+      time: this.api.time,
       headers: () async => {...await _gate(), if (_token != null) 'Authorization': 'Bearer $_token'},
     );
   }
@@ -96,12 +99,80 @@ class BoxSession {
   /// `GET /snapshot`, logged in (again when the token ended).
   Future<Snapshot> snapshot() => _withToken(_authed.snapshot);
 
+  /// `GET /agents/{id}/screen` (1.3): the redacted screen; null when unchanged since [since] (304).
+  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
+      _withToken(() => _authed.screen(agentId, lines: lines, since: since));
+
+  /// `POST /sysop/goals`: a goal in words, [agentHint] the pointed agent. While a goal runs, it steers it.
+  Future<CommandAck> sendGoal(String text, {String? agentHint}) =>
+      _command('sysop/goals', GoalRequest(text: text, agentHint: agentHint).toJson());
+
+  /// `POST /sysop/stop`: ends the sysop's turn at once.
+  Future<CommandAck> stop() => _command('sysop/stop', const {});
+
+  /// `POST /approvals/{id}`: allow or cancel the held action. [stepUp]: the person passed the step-up (needed to allow
+  /// a `high` risk).
+  Future<CommandAck> decide(String approvalId, {required bool allow, bool stepUp = false}) => _command(
+    'approvals/${Uri.encodeComponent(approvalId)}',
+    DecisionRequest(decision: allow ? 'allow' : 'cancel').toJson(),
+    stepUp: stepUp,
+  );
+
+  /// `POST /questions/{id}`: the sysop's question answered, in words or by an option's text.
+  Future<CommandAck> answer(String questionId, String text) =>
+      _command('questions/${Uri.encodeComponent(questionId)}', AnswerRequest(answer: text).toJson());
+
+  /// `POST /agents/{id}/send`: straight to a tab, as a line to run or as keys (its own dialog). [stepUp]: needed into
+  /// a `blocked` agent.
+  Future<CommandAck> send(String agentId, SendMode mode, String text, {bool stepUp = false}) => _command(
+    'agents/${Uri.encodeComponent(agentId)}/send',
+    SendRequest(mode: mode.name, text: text).toJson(),
+    stepUp: stepUp,
+  );
+
+  /// `POST /agents/{id}/summary`: the sysop's summary of a tab, now; it comes as the agent's update.
+  Future<CommandAck> requestSummary(String agentId) =>
+      _command('agents/${Uri.encodeComponent(agentId)}/summary', const {});
+
+  /// `POST /voice/audio`: a recording (WAV, 16 kHz mono 16-bit) for the sysop, [agentHint] the pointed agent.
+  Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) =>
+      _signedCall((sign) => _authed.voice(wav, agentHint: agentHint, sign: sign));
+
+  /// Signs with the device key in the box's time (the skew its last answer showed).
+  late final CommandSigner _signer = CommandSigner(
+    key: pairing.key,
+    deviceId: pairing.deviceId,
+    boxId: pairing.boxId,
+    now: api.time.now,
+  );
+
+  Future<CommandAck> _command(String path, Map<String, Object?> body, {bool stepUp = false}) =>
+      _signedCall((sign) => _authed.command(path, body, sign), stepUp: stepUp);
+
+  /// A signed command, sent again only when the box surely did not apply it: a new login after an ended token, or once
+  /// more with a fresh ts after `stale_signature` (the box's clock, learned from that answer). Each try has a new key.
+  Future<T> _signedCall<T>(Future<T> Function(CommandSigning sign) call, {bool stepUp = false}) {
+    String sign(String method, String pathAndQuery, Uint8List body) =>
+        _signer.sign(method: method, pathAndQuery: pathAndQuery, body: body, stepUp: stepUp);
+    Future<T> once() async {
+      try {
+        return await call(sign);
+      } on BoxApiException catch (e) {
+        if (e.error.code != 'stale_signature') rethrow;
+        return call(sign);
+      }
+    }
+
+    return _withToken(once);
+  }
+
   Future<T> _withToken<T>(Future<T> Function() call) async {
     if (_token == null) await login();
     try {
       return await call();
     } on BoxApiException catch (e) {
-      if (e.status != 401) rethrow;
+      // Only an ended token is worth a new login: a stale signature is a 401 too, and the caller's to handle.
+      if (e.status != 401 || e.error.code == 'stale_signature') rethrow;
       _token = null;
       await login();
       return call();
@@ -113,3 +184,7 @@ class BoxSession {
     _authed.close();
   }
 }
+
+/// How [BoxSession.send] types into a tab: `run` a line (and Enter, queued while the agent works), or `input` keys as
+/// they are (`{Enter}`, `{Esc}`): the way to answer an agent's own dialog.
+enum SendMode { run, input }

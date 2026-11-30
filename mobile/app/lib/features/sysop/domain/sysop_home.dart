@@ -2,6 +2,25 @@ import '../../agents/domain/agent_card.dart';
 import '../../connection/domain/connection_info.dart';
 import 'turn.dart';
 
+/// Why a command cannot be sent now: this view only reads the box, the link is not live (on its way, lost, a sign-in
+/// needed, an update needed), or (for Speak) the box has no voice service.
+enum Unable { readOnly, connecting, offline, signIn, update, noVoice }
+
+/// A folded line of the sysop in the conversation (sysop-first-design §5): an agent's summary that needs you, made in
+/// the app when it arrived, once per summary. A tap points at the agent.
+final class SummaryNote {
+  const SummaryNote({required this.agent, required this.text, required this.attention, required this.at});
+
+  final AgentCard agent;
+
+  /// The summary's first sentence.
+  final String text;
+  final Attention attention;
+
+  /// When the summary was written, in the box's time: where the line sits among the turns.
+  final DateTime at;
+}
+
 /// Where the state on screen comes from, when it is not a paired box: the demo, or a read-only view of the Studio.
 enum SourceMark { none, demo, readOnly }
 
@@ -16,7 +35,15 @@ final class SysopHome {
     this.pointed,
     this.link = ConnectionHealth.live,
     this.lastLive,
+    this.notes = const [],
+    this.unable,
   });
+
+  /// The sysop's folded lines about agents that need you, oldest first.
+  final List<SummaryNote> notes;
+
+  /// Why commands cannot be sent now; null when they can.
+  final Unable? unable;
 
   final String boxName;
 

@@ -113,7 +113,7 @@ gateway on `127.0.0.1`, a random port, a `mktemp -d` home):
 |---|---|---|
 | ✅ 3.6 | The connection state machine of [02](implementation/02-project-structure.md) (disconnected → … → live ⇄ degraded, needsLogin, incompatible) and its diagnostics view | every transition in a unit test against `FakeBoxServer`. Done (09-skeleton, decision 29); the decision block disabled while the link is not live comes with wave 4's commands |
 | 3.7 | Screen 01, Connect: a manual address and pairing code (the QR when 3.1 prints one), the device key in secure storage, the list of known boxes | pairs with a real box in a test container (`swarmbox-test-*`); a revoked device lands in needsLogin First version (09-skeleton, decisions 24–27): the form, secure storage, the known boxes, the paired link polling the snapshot, "unpaired by the box"; checked in a browser against the worktree's gateway. Left: the QR, a `swarmbox-test-*` container test |
-| 3.8 | The app lock and step-up for risky actions (`local_auth`) | widget tests with the platform faked; the threat model of [03](implementation/03-connectivity-and-security.md) re-checked |
+| 3.8 | The app lock and step-up for risky actions (`local_auth`) | widget tests with the platform faked; the threat model of [03](implementation/03-connectivity-and-security.md) re-checked. Step-up done, attested by the app (09-skeleton, decision 34): Face ID or the PIN on a phone, an explicit confirmation elsewhere; left: the app lock, the hardware-bound key, the threat model re-checked |
 | 3.9 (code ✅) | D-m in the app: the sign-in in the system browser (OAuth code + PKCE, the redirect `dev.swarmbox.app:/oauth/callback`), its tokens in secure storage and refreshed, `cf-access-token` on every call and the socket; Connect signs in first when the box answers Access's 401; "sign-in needed" offers "Sign in" | against the fake box behind a fake Access (401 with `WWW-Authenticate`, the token endpoint); then on the owner's box  Done in code against the fake Access (09-skeleton, decision 30); left: the check on the owner's box |
 
 **Exit:** the owner's phone (the debug APK) pairs with their own box, shows the real agents and the sysop live, and survives
@@ -127,6 +127,12 @@ with the device key (`X-SB-Signature` over the method, path, body hash and a non
 (3.8). App: the decision block wired to them (signed where 06 says), "while you were away" from the
 journal, local notifications (`flutter_local_notifications`, channels info, warn, urgent), the offline home (the last state
 and its age). **Exit:** the owner uses it for approvals for a week; the [06](implementation/06-quality.md) budgets hold.
+
+**App side done (2026-11-30), first version:** the signed commands (m-v1 1.3) in the client and every link, the
+decision block wired (Allow with step-up for a high risk, Cancel), the sysop's questions answered by option or in words,
+the dock's goal, Stop, controls disabled with why while the link is not live (09-skeleton, decisions 32–34). Left in this
+wave: "while you were away", local notifications, the offline home's age, a week of use on the owner's box (the box's
+routes are another step).
 
 **Next: the sysop-first reading** (decided 2026-11-30, before wave 4's commands): each tab gets the sysop's reading (what
 it did, whether it needs you) on the tiles, the rows, the conversation and the Lens, and the Lens gets the redacted screen
@@ -143,7 +149,11 @@ does, from the phone.
 
 ✅ First version done ahead of the wave (2026-11-30, for the owner's first look at a real box): screen 06 from the
 snapshot (the state large with its progress and time, the message, branch → base, folder, the sysop's context, what
-the sysop did in this tab). Still to come in this wave: the sysop's reading, the live terminal, the actions. Starts with the terminal spike of [implementation/04](implementation/04-terminal-voice-notifications.md) (Dart `xterm` against
+the sysop did in this tab). ✅ Second version (2026-11-30): the sysop's summary on top with Refresh, the redacted screen
+read every 2 s while seen, a blocked agent's dialog answered from the Lens (screen 07, with step-up), a line to run;
+and voice (screen 02) through the box's Whisper (D-h's box side only: no on-device recognition, no live words), on
+iOS, Android and the web (09-skeleton, decisions 35–37). Still to come in this wave: the live terminal (xterm, take
+over), the hands-free lock, on-device speech. Starts with the terminal spike of [implementation/04](implementation/04-terminal-voice-notifications.md) (Dart `xterm` against
 recorded sessions, WebView fallback; R1). Then screen 06 (Lens) with the screen text, the live terminal in viewer mode,
 take over on demand (B12, R4), answering an agent's dialog (screen 07, ux §10.4), and voice (screen 02) by D-h with B13 for
 Whisper. **Exit:** the owner unblocks an agent and runs a command from the phone without touching the desktop.

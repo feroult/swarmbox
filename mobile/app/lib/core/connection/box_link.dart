@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
@@ -58,14 +59,40 @@ abstract interface class BoxLink {
   /// After needsLogin or incompatible: try again (the person asked).
   Future<void> retry();
 
-  /// Allows or cancels a held action. Throws a [LinkRefusal] when the box refuses.
-  Future<void> decide(String approvalId, {required bool allow});
+  /// What the box can do (`meta.capabilities`: `voice.box_stt`, `summaries`, …); a command it lacks is not offered.
+  Set<String> get capabilities;
 
-  /// Answers a question by one of its options, or in words.
-  Future<void> answer(String questionId, {int? option, String? text});
+  // The commands (m-v1 1.3, sysop-first-design §11). Each throws a [LinkRefusal] with the box's code when it is not
+  // taken (`approval_expired`, `step_up_required`, `sysop_down`, …), or `unreachable`, `sign_in_needed`, `read_only`.
+  // None is sent twice on its own: what may have been applied is the person's to send again.
 
-  /// Sends a goal to the sysop.
-  Future<Goal> sendGoal(String text, {String? targetAgentId});
+  /// Allows or cancels a held action. [stepUp]: the person passed the step-up (biometric, PIN, or the web's explicit
+  /// confirmation): the box needs it to allow a `high` risk.
+  Future<void> decide(String approvalId, {required bool allow, bool stepUp = false});
+
+  /// Answers the sysop's question in words, or with one of its options' text.
+  Future<void> answer(String questionId, String text);
+
+  /// Sends a goal to the sysop, [agentHint] the pointed agent; while a goal runs, it steers it. The goal's id when the
+  /// box says it.
+  Future<String?> sendGoal(String text, {String? agentHint});
+
+  /// Ends the sysop's turn at once.
+  Future<void> stop();
+
+  /// Types straight into a tab: [input] keys into its own dialog (`1`, `{Enter}`), or a line to run. Into a `blocked`
+  /// agent it needs [stepUp].
+  Future<void> send(String agentId, {required bool input, required String text, bool stepUp = false});
+
+  /// Asks the sysop for a summary of a tab now; it comes as the agent's update.
+  Future<void> requestSummary(String agentId);
+
+  /// The tab's redacted screen, its last [lines]; null when it did not change since [since] (the last one's `sig`).
+  Future<AgentScreen?> screen(String agentId, {int? lines, String? since});
+
+  /// A recording (WAV, 16 kHz mono 16-bit) for the sysop, [agentHint] the pointed agent: what the voice service did
+  /// with it (sent, nothing heard, nobody listening, busy) is the result, not a refusal.
+  Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint});
 
   Future<void> close();
 }

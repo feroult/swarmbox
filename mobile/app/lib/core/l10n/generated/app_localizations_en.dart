@@ -541,4 +541,214 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pairSignInUnfinished =>
       'The Cloudflare sign-in did not finish. Try again, and enter the code from the e-mail.';
+
+  @override
+  String get dockSend => 'Send';
+
+  @override
+  String get sending => 'Sending…';
+
+  @override
+  String unable(String why) {
+    String _temp0 = intl.Intl.selectLogic(why, {
+      'readOnly': 'This view only reads the box',
+      'connecting': 'Reaching the box…',
+      'offline': 'Offline: nothing can be sent until the box is back',
+      'signIn': 'Sign in to send anything',
+      'update': 'Update the app to send anything',
+      'noVoice': 'This box has no voice service',
+      'other': 'Nothing can be sent now',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String commandFailure(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'expired': 'It ended before your answer',
+      'gone': 'It was already decided',
+      'readOnly': 'This view only reads the box: decide in the Studio',
+      'stepUpNeeded': 'The box wants your confirmation for this',
+      'sysopDown': 'The sysop is not running',
+      'busy': 'The tab is busy: try again in a moment',
+      'dialogOpen': 'A dialog is open in that tab: answer it first',
+      'voiceUnavailable': 'This box has no voice service',
+      'duplicate': 'The box already had this',
+      'clock': 'This phone\'s clock is off from the box\'s: check its time',
+      'badSignature': 'The box does not recognise this phone: pair it again',
+      'unreachable': 'The box could not be reached: nothing was sent',
+      'signIn': 'Sign in again to send anything',
+      'noTab': 'That tab is closed',
+      'other': 'The box refused it',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get stepUpCancelled => 'Not sent: you did not confirm it';
+
+  @override
+  String get stepUpTitle => 'Confirm exactly this';
+
+  @override
+  String get stepUpWhy => 'This device has no Face ID or fingerprint: your confirmation is the check.';
+
+  @override
+  String get stepUpConfirm => 'Confirm';
+
+  @override
+  String stepUpAllow(String action, String agent) {
+    return 'Allow $action in $agent?';
+  }
+
+  @override
+  String stepUpAllowOnBox(String action) {
+    return 'Allow $action on the box?';
+  }
+
+  @override
+  String stepUpSend(String keys, String agent) {
+    return 'Send $keys to $agent\'s dialog?';
+  }
+
+  @override
+  String get answerInWords => 'Or answer in your words…';
+
+  @override
+  String get questionAnswered => 'Answered';
+
+  @override
+  String get summaryStale => 'before your last request';
+
+  @override
+  String get summaryHeader => 'WHAT\'S HAPPENING';
+
+  @override
+  String get summaryNone => 'No summary yet.';
+
+  @override
+  String get summaryRefresh => 'Refresh';
+
+  @override
+  String get summaryAsked => 'Asked: the summary comes in a moment';
+
+  @override
+  String summaryMeta(String age, String cause) {
+    return 'sysop · $age · $cause';
+  }
+
+  @override
+  String summaryCause(String cause) {
+    String _temp0 = intl.Intl.selectLogic(cause, {
+      'turn': 'turn ended',
+      'done': 'done',
+      'blocked': 'blocked',
+      'cwd': 'new folder',
+      'asked': 'you asked',
+      'catchup': 'while you were away',
+      'other': 'update',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String ageSeconds(int s) {
+    return '${s}s';
+  }
+
+  @override
+  String ageMinutes(int m) {
+    return '${m}m';
+  }
+
+  @override
+  String ageHours(int h) {
+    return '${h}h';
+  }
+
+  @override
+  String summaryNote(String attention, String agent, String text) {
+    String _temp0 = intl.Intl.selectLogic(attention, {
+      'waiting': '$agent waits: $text',
+      'failed': '$agent failed: $text',
+      'review': '$agent finished: $text',
+      'other': '$agent: $text',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get screenHeader => 'SCREEN';
+
+  @override
+  String get screenRedacted => 'redacted';
+
+  @override
+  String get screenLoading => 'Reading the screen…';
+
+  @override
+  String get screenEmpty => 'Nothing on the screen.';
+
+  @override
+  String get screenFailed => 'The screen could not be read.';
+
+  @override
+  String blockedAsks(String agent) {
+    return '$agent asks';
+  }
+
+  @override
+  String get blockedHow => 'Its own dialog: your answer goes to the tab as your keys. The sysop never answers it.';
+
+  @override
+  String get blockedAnswerHint => 'Type an answer…';
+
+  @override
+  String get keyEnter => 'Enter';
+
+  @override
+  String get keyEsc => 'Esc';
+
+  @override
+  String get runHint => 'Run in this tab…';
+
+  @override
+  String get sentToTab => 'Sent to the tab';
+
+  @override
+  String get voiceListening => 'LISTENING';
+
+  @override
+  String get voiceDiscarding => 'RELEASE TO DISCARD';
+
+  @override
+  String get voiceHint => 'release to send · ← discard';
+
+  @override
+  String voiceOutcome(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'sent': 'Sent to the sysop',
+      'nothingHeard': 'Nothing heard: nothing was sent',
+      'noListener': 'Nobody is listening: the sysop is not running',
+      'busy': 'The sysop is busy: try again in a moment',
+      'busDown': 'The box\'s bus is down: nothing was sent',
+      'unavailable': 'This box has no voice service',
+      'tooShort': 'Hold Speak to talk',
+      'discarded': 'Discarded',
+      'denied': 'SwarmBox cannot use the microphone',
+      'micError': 'The microphone could not start',
+      'failed': 'The recording could not be sent',
+      'other': 'Done',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get voiceDeniedHow =>
+      'Allow it in the phone\'s Settings → SwarmBox → Microphone, or in the browser\'s site settings, then hold Speak again.';
+
+  @override
+  String voiceTime(int m, String s) {
+    return '$m:$s';
+  }
 }

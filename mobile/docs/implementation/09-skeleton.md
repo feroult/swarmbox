@@ -158,6 +158,54 @@ Each point below is missing from the design docs, or differs from them, and was 
     refuses every command, the bus and the sysop are off, its config and mobile state are its own), and the dev proxy
     stands in for Access by opening a code with the box's command when a pairing comes without one.
 
+32. **Signed commands (m-v1 1.3)** are `CommandSigner` in `swarmbox_client`: `X-SB-Signature: v1 ts= key= [step_up=1]
+    sig=` over the seven lines of contracts/README.md, with the device key (P1363, base64url), a new 16-byte key per try.
+    `ts` is the **box's** time: `BoxTime` learns the skew from every answer's `server_time` (shared by the session's
+    clients), so a phone whose clock is off still signs within the box's 60 s. The body is encoded once to bytes and
+    sent as those bytes (Dio sends a `Uint8List` unchanged, on the web too), so what is hashed is what is sent. A command
+    is never retried, except where the box surely did not apply it: an ended token (a new login, then the same command
+    with a new key) and `stale_signature` once (a fresh ts from the skew that answer taught). `stale_signature` is a 401
+    like an ended token; the session tells them apart by code. The screen (`GET /agents/{id}/screen`) is a read, retried
+    as reads are, and its `304` is "unchanged" (null). The voice route's answers are `VoiceResult`s whatever the status
+    (its 503s too); an error body is an exception (`voice_unavailable`). Tested against the contract's vector and
+    against `FakeBoxServer`, which checks signature, ts, replay and step-up as the box does and records each command.
+33. **`BoxLink` has every command** (`decide` with `stepUp`, `answer` in words or an option's text, `sendGoal` with an
+    `agentHint`, `stop`, `send` input or run with `stepUp`, `requestSummary`, `screen`, `sendVoice`, and
+    `capabilities` from the meta). The paired link sends them through the session; the demo through `FakeBox` (its
+    voice hears a fixed sentence when the recording is longer than half a second); the Studio bridge refuses them
+    (`read_only`). Every failure is a `LinkRefusal` with the box's code, or `unreachable`, `sign_in_needed`,
+    `protocol_error`; the screens word each code (`commandFailure` in the ARB), inline where it was sent, never in a
+    dialog. While the link is not live (or is the read-only bridge) the controls are disabled and a line says why.
+34. **Step-up (plan 3.8, first version):** `StepUp` in `core/security`: `local_auth` on iOS and Android (biometric or
+    the device's PIN; Android's activity is a `FlutterFragmentActivity`, `USE_BIOMETRIC` in the manifest, iOS's
+    `NSFaceIDUsageDescription`); elsewhere (the web, Linux, a phone without a lock) a sheet that shows the exact action
+    and asks for Confirm. It is asked before Allow of a `high` risk and before every key or answer into a blocked
+    agent's dialog; cancelled, nothing is sent and the block says so. Cancel never asks. Attested by the app (the box
+    trusts `step_up=1`); the app lock of 3.8 is still to come.
+35. **Speak (screen 02, first version)** is the `record` package's PCM stream (`AudioEncoder.pcm16bits`, 16 kHz,
+    mono) on iOS, Android, the web (an AudioWorklet that resamples) and Linux (parecord, which the desktop needs
+    installed). The app makes the WAV itself (a 44-byte RIFF header); a platform that gives another rate or more
+    channels says so (`setOnConfigChanged`) and `Pcm16Converter` averages the channels and resamples with a box filter.
+    Hold to record, release to send, slide left 72 pt to discard (no hands-free lock yet); a press under 0.4 s is a tap
+    ("Hold Speak to talk"); 60 s at most, then it sends. The microphone is asked for on the first hold (checked without
+    asking first, so a granted one never prompts); refused, the line says how to allow it. While held, screen 02's
+    panel sits above the dock (the target, the level as 13 bars, not drawn under reduced motion, the time); then one
+    line says sent, nothing heard, nobody listening, busy, the bus down or no voice service. Without `voice.box_stt`
+    Speak is dimmed and a tap says why. A screen reader's tap starts and its next tap sends.
+36. **The sysop's summaries** reach the screens as `TabSummary` (domain): a tile gains a two-line note (the first
+    sentence, else the agent's message), a Sessions row's second line becomes it; `waiting` is amber, `failed` red,
+    `review` the accent; stale (written before `state_since` while working) is dimmed, with "before your last request"
+    on rows and the Lens. The conversation's folded sysop lines are made in the app (`summaryNotesProvider`) when a
+    summary with attention arrives, once per `at`; the summaries present at the first read of a box are its starting
+    point, not news. A tap on a line points at the agent. The demo box gives Auth Retry Fix a stale summary, keeps the
+    example's two (their times moved to just after each state change) and sums up the tests when they pass.
+37. **The Lens** gains the summary on top (age and cause, Refresh when the box has `summaries`), then the agent's
+    dialog when it is blocked (screen 07: keys 1, 2, 3, y, n, Enter, Esc and an answer in words sent as
+    `<words>{Enter}`, `send` mode input) or a line to run (mode run, no step-up), then the redacted screen in mono on
+    the well, read every 2 s with `?since=` (120 lines) only while the Lens is the route in front and the app is in the
+    foreground (`screenProvider`, polled by the widget's route and lifecycle), newest lines in view. Its dock asks the
+    sysop with the agent as the hint.
+
 ## Try it
 
 ```sh

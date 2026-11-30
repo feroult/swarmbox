@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
@@ -75,13 +76,32 @@ class StudioLink implements BoxLink {
   static Never _readOnly() => throw const LinkRefusal('read_only', 'the Studio bridge only reads the box');
 
   @override
-  Future<void> decide(String approvalId, {required bool allow}) async => _readOnly();
+  Set<String> get capabilities => const {};
 
   @override
-  Future<void> answer(String questionId, {int? option, String? text}) async => _readOnly();
+  Future<void> decide(String approvalId, {required bool allow, bool stepUp = false}) async => _readOnly();
 
   @override
-  Future<Goal> sendGoal(String text, {String? targetAgentId}) async => _readOnly();
+  Future<void> answer(String questionId, String text) async => _readOnly();
+
+  @override
+  Future<String?> sendGoal(String text, {String? agentHint}) async => _readOnly();
+
+  @override
+  Future<void> stop() async => _readOnly();
+
+  @override
+  Future<void> send(String agentId, {required bool input, required String text, bool stepUp = false}) async =>
+      _readOnly();
+
+  @override
+  Future<void> requestSummary(String agentId) async => _readOnly();
+
+  @override
+  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async => _readOnly();
+
+  @override
+  Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) async => _readOnly();
 
   @override
   Future<void> close() async {

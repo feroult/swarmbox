@@ -26,7 +26,19 @@ class SbAgentTile extends StatefulWidget {
     this.onPoint,
     this.onOpen,
     this.onLongPress,
+    this.note,
+    this.noteTone = SbTone.plain,
+    this.noteDim = false,
   });
+
+  /// A line under the state: the sysop's summary in its first sentence (or the agent's own message), two lines at most.
+  final String? note;
+
+  /// What the note's colour says: it waits for you (amber), it failed (red), something to look at (the accent).
+  final SbTone noteTone;
+
+  /// The note was written before the agent went back to work: dimmed.
+  final bool noteDim;
 
   /// The sprite's id (claude, agy, shell, …).
   final String sprite;
@@ -115,6 +127,23 @@ class _SbAgentTileState extends State<SbAgentTile> {
               ],
             ),
           ),
+          if (widget.note != null) ...[
+            const SizedBox(height: 6),
+            // Two lines of mono 11/14, always the same height so the rail's tiles line up, at any text size.
+            SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(11) * 14 / 11 * 2,
+              child: Opacity(
+                opacity: widget.noteDim ? 0.55 : 1,
+                child: Text(
+                  widget.note!,
+                  key: const Key('tile-note'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: SbTheme.mono(fontSize: 11, height: 14 / 11, color: widget.noteTone.color(c)),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -142,4 +171,20 @@ class _SbAgentTileState extends State<SbAgentTile> {
       ),
     );
   }
+}
+
+/// What a line about an agent tells you, by its colour (sysop-first-design §5): nothing special, it waits for you
+/// (the amber of blocked), it failed (red), or it finished with something to look at (the accent).
+enum SbTone {
+  plain,
+  waiting,
+  failed,
+  review;
+
+  Color color(SbColors c) => switch (this) {
+    SbTone.plain => c.textMuted,
+    SbTone.waiting => c.warning,
+    SbTone.failed => c.danger,
+    SbTone.review => c.accent,
+  };
 }

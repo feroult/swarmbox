@@ -7,6 +7,7 @@ import '../../pairing/presentation/connect_screen.dart';
 import '../application/sysop_home_provider.dart';
 import 'agent_rail.dart';
 import 'conversation.dart';
+import 'sysop_dock.dart';
 import 'sysop_head.dart';
 
 /// 04 · the sysop: home (design.css screen 04). Its head, the agents' rail, the conversation, the dock. Without a
@@ -34,12 +35,11 @@ class SysopScreen extends ConsumerWidget {
             SysopHead(home: home),
             AgentRail(home: home),
             Expanded(child: Conversation(home: home)),
-            SbDock(
+            SysopDock(
               placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
-              target: pointed == null ? null : SbTarget(sprite: pointed.sprite, name: pointed.title),
+              target: pointed,
               onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
-              stopLabel: home.goalLive ? l10n.stop : null,
-              speakLabel: l10n.speak,
+              showStop: home.goalLive,
               speakWithLabel: !home.goalLive,
             ),
           ],

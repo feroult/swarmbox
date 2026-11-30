@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
@@ -42,8 +43,12 @@ void main() {
     await _openSessions(tester);
     expect(find.descendant(of: find.byKey(const Key('row-t1')), matching: find.text('working 83%')), findsOneWidget);
     expect(
-      find.descendant(of: find.byKey(const Key('row-t1')), matching: find.text('pytest -q · 118 of 142')),
+      find.descendant(
+        of: find.byKey(const Key('row-t3')),
+        matching: find.text('~/swarmbox/mobile/docs', findRichText: true),
+      ),
       findsOneWidget,
+      reason: 'without a summary or a message, its folder',
     );
     expect(find.descendant(of: find.byKey(const Key('row-t1')), matching: find.text('tab 1')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('row-t4')), matching: find.text('no context')), findsOneWidget);
@@ -109,4 +114,51 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sessions.${flavor.name}.png'));
     });
   }
+
+  group('the sysop\'s summaries on the rows (sysop-first-design §5)', () {
+    String line(WidgetTester tester, String id) =>
+        tester.widget<Text>(find.byKey(Key('row-line-$id'))).textSpan!.toPlainText();
+    Color? colour(WidgetTester tester, String id) => tester.widget<Text>(find.byKey(Key('row-line-$id'))).style?.color;
+
+    testWidgets('the summary\'s first sentence replaces the message, in the colour of what it asks', (tester) async {
+      await _openSessions(tester);
+      expect(line(tester, 't2'), 'Wants to run sudo apt-get install libpq-dev to build the Postgres driver.');
+      expect(line(tester, 't4'), 'Added a token bucket per API key and its tests: 31 pass.');
+      final c = SbColors.of(tester.element(find.byKey(const Key('row-line-t2'))));
+      expect(colour(tester, 't2'), c.warning, reason: 'waiting: amber');
+      expect(colour(tester, 't4'), c.accent, reason: 'review: the accent');
+    });
+
+    testWidgets('a stale summary is dimmed and says it is from before your last request', (tester) async {
+      await _openSessions(tester);
+      expect(
+        line(tester, 't1'),
+        'Found the failing test: the expiry check uses < where it needs <=. · before your last request',
+      );
+      final dim = tester.widget<Opacity>(
+        find.ancestor(of: find.byKey(const Key('row-line-t1')), matching: find.byType(Opacity)).first,
+      );
+      expect(dim.opacity, lessThan(1));
+    });
+
+    testWidgets('a failed summary is red', (tester) async {
+      final link = await pumpDemoApp(tester);
+      link.box.setSummary(
+        't3',
+        AgentSummary(
+          text: 'The build broke: pg_config not found. It stopped there.',
+          attention: SummaryAttention.failed,
+          at: designMoment,
+          trigger: SummaryTrigger.turn,
+          state: AgentState.idle,
+          prompt: 1,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('to-sessions')));
+      await tester.pumpAndSettle();
+      final c = SbColors.of(tester.element(find.byKey(const Key('row-line-t3'))));
+      expect(colour(tester, 't3'), c.danger);
+    });
+  });
 }

@@ -69,6 +69,10 @@ class AgentRail extends ConsumerWidget {
                         ref.read(pointedAgentProvider.notifier).toggle(a.agentId, current: home.pointed?.agentId),
                     onOpen: () => context.push(Routes.lens(a.agentId)),
                     onLongPress: () => _quickActions(context, a.agentId),
+                    // The sysop's summary first, else the agent's own words; every tile keeps the room when any has one.
+                    note: home.agents.any((x) => x.line != null) ? (a.line ?? '') : null,
+                    noteTone: a.noteTone,
+                    noteDim: a.summary?.stale ?? false,
                   ),
                 ],
               ],

@@ -1,11 +1,15 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../agents/domain/agent_card.dart';
+import '../application/sysop_home_provider.dart';
 import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
 import 'held_action.dart';
+import 'question_block.dart';
 
 /// The conversation of screen 04 (design.css `.feed`): each goal as your words and the sysop's turn, the newest at
 /// the bottom, above the dock.
@@ -18,7 +22,7 @@ class Conversation extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    if (!home.hasSysop || home.turns.isEmpty) {
+    if (!home.hasSysop || (home.turns.isEmpty && home.notes.isEmpty)) {
       return Align(
         alignment: Alignment.bottomLeft,
         child: Padding(
@@ -30,20 +34,68 @@ class Conversation extends StatelessWidget {
         ),
       );
     }
-    final turns = home.turns.reversed.toList();
+    // Your goals and the sysop's folded lines about agents, by time; the newest at the bottom.
+    final items = <(DateTime, Widget)>[
+      for (final t in home.turns) (t.createdAt, _TurnView(key: Key('turn-${t.goalId}'), turn: t)),
+      for (final n in home.notes)
+        (n.at, _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n)),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
     return ListView.separated(
       key: const Key('conversation'),
       reverse: true, // the newest at the bottom, as the design's feed is anchored there
       padding: const EdgeInsets.all(16),
-      itemCount: turns.length,
+      itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(height: 24),
-      itemBuilder: (context, i) => _TurnView(turn: turns[i]),
+      itemBuilder: (context, i) => items[i].$2,
+    );
+  }
+}
+
+/// A folded line of the sysop about an agent that needs you (sysop-first-design §5): its sprite, who, what; in the
+/// summary's colour. A tap points at the agent.
+class _NoteLine extends ConsumerWidget {
+  const _NoteLine({super.key, required this.note});
+
+  final SummaryNote note;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = SbColors.of(context);
+    final tone = switch (note.attention) {
+      Attention.waiting => c.warning,
+      Attention.failed => c.danger,
+      Attention.review => c.accent,
+      Attention.none => c.textMuted,
+    };
+    final home = ref.watch(sysopHomeProvider);
+    return Semantics(
+      button: true,
+      label: context.l10n.pointAt,
+      child: InkWell(
+        onTap: () =>
+            ref.read(pointedAgentProvider.notifier).toggle(note.agent.agentId, current: home?.pointed?.agentId),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(padding: EdgeInsets.only(top: 1), child: SbSprite('sysop', size: 16)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                context.l10n.summaryNote(note.attention.name, note.agent.title, note.text), // .acts: mono 11.5/16
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: tone),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
 class _TurnView extends StatelessWidget {
-  const _TurnView({required this.turn});
+  const _TurnView({super.key, required this.turn});
 
   final Turn turn;
 
@@ -109,6 +161,7 @@ class _TurnView extends StatelessWidget {
         ),
         for (final step in turn.steps) ...[const SizedBox(height: 6), _StepRow(step: step)],
         if (turn.held != null) ...[const SizedBox(height: 12), HeldActionBlock(held: turn.held!)],
+        if (turn.question != null) ...[const SizedBox(height: 12), QuestionBlock(question: turn.question!)],
         if (turn.reply != null) ...[
           const SizedBox(height: 12),
           Text(

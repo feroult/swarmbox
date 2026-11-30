@@ -28,7 +28,20 @@ class DemoScript {
       return [box.setStatus(_agentId, AgentState.working, progress: 0, message: _running(0))];
     }
     if (progress + step >= 100) {
-      return [box.setStatus(_agentId, AgentState.done, message: '$_tests of $_tests passed')];
+      // The turn ended: the sysop sums it up (sysop-first-design §3.2).
+      final done = box.setStatus(_agentId, AgentState.done, message: '$_tests of $_tests passed');
+      final summary = box.setSummary(
+        _agentId,
+        AgentSummary(
+          text: 'Ran the retry tests: all $_tests pass after the expiry fix. The diff is ready for review.',
+          attention: SummaryAttention.review,
+          at: done.ts,
+          trigger: SummaryTrigger.turn,
+          state: AgentState.done,
+          prompt: 1,
+        ),
+      );
+      return [done, summary];
     }
     final next = progress + step;
     return [box.setStatus(_agentId, AgentState.working, progress: next, message: _running(next))];

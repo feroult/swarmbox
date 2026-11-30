@@ -1,0 +1,143 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/core/security/step_up.dart';
+import 'package:swarmbox/router/router.dart';
+import 'package:swarmbox/router/routes.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+
+import '../support/app_harness.dart';
+import '../support/fakes.dart';
+import '../support/links.dart';
+
+Future<TestLink> _openLens(WidgetTester tester, String agentId, {TestLink? link, StepUp? stepUp}) async {
+  final test = link ?? TestLink();
+  await pumpDemoApp(tester, link: test, stepUp: stepUp);
+  ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.lens(agentId));
+  await tester.pumpAndSettle();
+  return test;
+}
+
+String _plain(WidgetTester tester, Key key) => tester.widget<Text>(find.byKey(key)).textSpan?.toPlainText() ?? '';
+
+void main() {
+  group('the summary on top', () {
+    testWidgets('its text, its age and why, in the colour of what it asks', (tester) async {
+      await _openLens(tester, 't2');
+      expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run sudo apt-get install libpq-dev'));
+      expect(find.text('sysop · 3m · blocked'), findsOneWidget);
+    });
+
+    testWidgets('a stale one is dimmed, before your last request', (tester) async {
+      await _openLens(tester, 't1');
+      expect(_plain(tester, const Key('lens-summary-text')), endsWith('before your last request'));
+    });
+
+    testWidgets('Refresh asks for one now, and it comes', (tester) async {
+      final link = await _openLens(tester, 't3');
+      expect(find.text('No summary yet.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('lens-refresh')));
+      await tester.pumpAndSettle();
+      expect(link.box.agent('t3').summary!.trigger, SummaryTrigger.asked);
+      expect(find.text('No summary yet.'), findsNothing);
+      expect(find.text('Asked: the summary comes in a moment'), findsOneWidget);
+    });
+
+    testWidgets('a box without summaries has no Refresh', (tester) async {
+      await _openLens(tester, 't3', link: TestLink(only: {'sysop'}));
+      expect(find.byKey(const Key('lens-refresh')), findsNothing);
+    });
+  });
+
+  group('the screen, read while the Lens is seen', () {
+    testWidgets('its lines, then every 2 s; never while the app is in the background or the Lens is left', (
+      tester,
+    ) async {
+      final link = await _openLens(tester, 't2');
+      expect(
+        tester.widget<SelectableText>(find.byKey(const Key('lens-screen-text'))).data,
+        contains('Do you want to proceed?'),
+      );
+      final first = link.screenReads;
+      await tester.pump(const Duration(seconds: 2));
+      expect(link.screenReads, first + 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 10));
+      expect(link.screenReads, first + 1, reason: 'in the background: no read');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(link.screenReads, first + 2, reason: 'back: a read at once');
+      await tester.tap(find.byKey(const Key('back')));
+      await tester.pumpAndSettle();
+      final left = link.screenReads;
+      await tester.pump(const Duration(seconds: 10));
+      expect(link.screenReads, left, reason: 'the Lens left: no read');
+    });
+  });
+
+  group('a blocked agent\'s own dialog (screen 07)', () {
+    testWidgets('a key, after the step-up, goes to the tab: it is no longer blocked', (tester) async {
+      final stepUp = FakeStepUp();
+      final link = await _openLens(tester, 't2', stepUp: stepUp);
+      await tester.ensureVisible(find.byKey(const Key('key-1')));
+      await tester.tap(find.byKey(const Key('key-1')));
+      await tester.pumpAndSettle();
+      expect(stepUp.asked, ["Send 1 to Backoff Cap's dialog?"]);
+      expect(link.stepUps, [true]);
+      expect(link.box.agent('t2').state, AgentState.working);
+      expect(find.byKey(const Key('lens-dialog')), findsNothing);
+      expect(find.byKey(const Key('lens-run')), findsOneWidget);
+    });
+
+    testWidgets('the step-up cancelled: nothing is sent', (tester) async {
+      final link = await _openLens(tester, 't2', stepUp: FakeStepUp(passes: false));
+      await tester.ensureVisible(find.byKey(const Key('key-esc')));
+      await tester.tap(find.byKey(const Key('key-esc')));
+      await tester.pumpAndSettle();
+      expect(link.stepUps, isEmpty);
+      expect(link.box.agent('t2').state, AgentState.blocked);
+      expect(find.text('Not sent: you did not confirm it'), findsOneWidget);
+    });
+
+    testWidgets('on the web: the sheet shows exactly the keys', (tester) async {
+      final link = await _openLens(tester, 't2', stepUp: FakeStepUp(kind_: StepUpKind.confirm));
+      await tester.ensureVisible(find.byKey(const Key('dialog-words')));
+      await tester.enterText(find.byKey(const Key('dialog-words')), 'yes');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('step-up-action'))).data, 'yes{Enter}');
+      await tester.tap(find.byKey(const Key('step-up-confirm')));
+      await tester.pumpAndSettle();
+      expect(link.stepUps, [true]);
+    });
+  });
+
+  testWidgets('a line to run in a tab that is not blocked', (tester) async {
+    final link = await _openLens(tester, 't3');
+    await tester.ensureVisible(find.byKey(const Key('run-line')));
+    await tester.enterText(find.byKey(const Key('run-line')), 'make test');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect((link.box.agent('t3').state, link.box.agent('t3').message), (AgentState.working, 'make test'));
+    expect(link.stepUps, [false]);
+  });
+
+  testWidgets('the dock asks the sysop about this agent', (tester) async {
+    final link = await _openLens(tester, 't4');
+    await tester.enterText(find.byKey(const Key('dock-field')), 'what changed?');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(link.box.snapshot.sysop!.goals.last.targetAgentId, 't4');
+  });
+
+  testWidgets('at 200 % text the blocked Lens does not overflow', (tester) async {
+    await pumpDemoApp(tester, link: TestLink(), textScale: 2);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.lens('t2'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

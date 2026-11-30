@@ -5,11 +5,15 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../sysop/presentation/sysop_dock.dart';
 import '../application/lens_provider.dart';
 import '../domain/lens.dart';
+import 'lens_sections.dart';
 
-/// 06 · an agent's Lens (design.css `.lens-head`, `.lens-body`): its state large, its facts, what the sysop did in
-/// this tab. The sysop's reading, the live terminal and the actions come with their waves (mobile/docs/plan.md).
+/// 06 · an agent's Lens (design.css `.lens-head`, `.lens-body`): its state large, its facts, the sysop's summary
+/// (Refresh asks for one), its own dialog to answer when it is blocked (07) or a line to run, its redacted screen (read
+/// every 2 s while seen), what the sysop did in this tab; the dock asks the sysop about it. The live terminal comes
+/// with its wave (mobile/docs/plan.md).
 class LensScreen extends ConsumerWidget {
   const LensScreen({super.key, required this.agentId});
 
@@ -41,6 +45,15 @@ class LensScreen extends ConsumerWidget {
                         _Hero(lens: lens),
                         const SizedBox(height: 16),
                         _Facts(lens: lens),
+                        const SizedBox(height: 24),
+                        LensSummary(lens: lens),
+                        const SizedBox(height: 24),
+                        if (lens.card.status == AgentStatus.blocked)
+                          LensDialog(card: lens.card)
+                        else
+                          LensRun(agentId: agentId),
+                        const SizedBox(height: 24),
+                        LensScreenText(agentId: agentId),
                         if (lens.steps.isNotEmpty) ...[const SizedBox(height: 24), _SysopHere(lens: lens)],
                         const SizedBox(height: 24),
                         _Row(lens: lens),
@@ -48,7 +61,7 @@ class LensScreen extends ConsumerWidget {
                     ),
             ),
             if (lens != null)
-              SbDock(placeholder: l10n.askAbout(lens.card.title), speakLabel: l10n.speak, speakWithLabel: true),
+              SysopDock(placeholder: l10n.askAbout(lens.card.title), agentHint: agentId, speakWithLabel: true),
           ],
         ),
       ),

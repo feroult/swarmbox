@@ -858,6 +858,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The Cloudflare sign-in did not finish. Try again, and enter the code from the e-mail.'**
   String get pairSignInUnfinished;
+
+  /// The button that sends what you typed to the sysop, in place of Speak while there is text.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get dockSend;
+
+  /// A command is on its way to the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get sending;
+
+  /// Why a control is disabled: beside it, in a line.
+  ///
+  /// In en, this message translates to:
+  /// **'{why, select, readOnly{This view only reads the box} connecting{Reaching the box…} offline{Offline: nothing can be sent until the box is back} signIn{Sign in to send anything} update{Update the app to send anything} noVoice{This box has no voice service} other{Nothing can be sent now}}'**
+  String unable(String why);
+
+  /// Why a command did not go through, said inline where it was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, expired{It ended before your answer} gone{It was already decided} readOnly{This view only reads the box: decide in the Studio} stepUpNeeded{The box wants your confirmation for this} sysopDown{The sysop is not running} busy{The tab is busy: try again in a moment} dialogOpen{A dialog is open in that tab: answer it first} voiceUnavailable{This box has no voice service} duplicate{The box already had this} clock{This phone\'s clock is off from the box\'s: check its time} badSignature{The box does not recognise this phone: pair it again} unreachable{The box could not be reached: nothing was sent} signIn{Sign in again to send anything} noTab{That tab is closed} other{The box refused it}}'**
+  String commandFailure(String kind);
+
+  /// A risky command whose step-up (Face ID, PIN, or the confirmation) was cancelled: nothing was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: you did not confirm it'**
+  String get stepUpCancelled;
+
+  /// The head of the sheet that confirms a risky command where there is no biometric (the web, a desktop).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm exactly this'**
+  String get stepUpTitle;
+
+  /// Under the action on the confirmation sheet: why it asks, and that it is the weaker step-up.
+  ///
+  /// In en, this message translates to:
+  /// **'This device has no Face ID or fingerprint: your confirmation is the check.'**
+  String get stepUpWhy;
+
+  /// The confirmation sheet's button that sends the risky command.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get stepUpConfirm;
+
+  /// The question of the step-up for allowing a high-risk action: the action exactly, and where.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow {action} in {agent}?'**
+  String stepUpAllow(String action, String agent);
+
+  /// The question of the step-up for allowing a high-risk action on the box itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow {action} on the box?'**
+  String stepUpAllowOnBox(String action);
+
+  /// The question of the step-up for answering an agent's own dialog: the keys exactly, and which agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Send {keys} to {agent}\'s dialog?'**
+  String stepUpSend(String keys, String agent);
+
+  /// The free answer of the sysop's question (screen 03).
+  ///
+  /// In en, this message translates to:
+  /// **'Or answer in your words…'**
+  String get answerInWords;
+
+  /// Said briefly after you answered the sysop's question.
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get questionAnswered;
+
+  /// Beside a summary written before the agent went back to work: it may be out of date.
+  ///
+  /// In en, this message translates to:
+  /// **'before your last request'**
+  String get summaryStale;
+
+  /// The Lens's section with the sysop's summary of the tab. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'WHAT\'S HAPPENING'**
+  String get summaryHeader;
+
+  /// The Lens of a tab the sysop has not summed up.
+  ///
+  /// In en, this message translates to:
+  /// **'No summary yet.'**
+  String get summaryNone;
+
+  /// Asks the sysop for a summary of this tab now.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get summaryRefresh;
+
+  /// After Refresh: the box took the request.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked: the summary comes in a moment'**
+  String get summaryAsked;
+
+  /// The summary's line on the Lens: who wrote it, how long ago, and why.
+  ///
+  /// In en, this message translates to:
+  /// **'sysop · {age} · {cause}'**
+  String summaryMeta(String age, String cause);
+
+  /// What made a summary, after its age on the Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'{cause, select, turn{turn ended} done{done} blocked{blocked} cwd{new folder} asked{you asked} catchup{while you were away} other{update}}'**
+  String summaryCause(String cause);
+
+  /// A short age, in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{s}s'**
+  String ageSeconds(int s);
+
+  /// A short age, in minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{m}m'**
+  String ageMinutes(int m);
+
+  /// A short age, in hours.
+  ///
+  /// In en, this message translates to:
+  /// **'{h}h'**
+  String ageHours(int h);
+
+  /// A folded line of the sysop in the conversation, from an agent's summary that needs you. A tap points at the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'{attention, select, waiting{{agent} waits: {text}} failed{{agent} failed: {text}} review{{agent} finished: {text}} other{{agent}: {text}}}'**
+  String summaryNote(String attention, String agent, String text);
+
+  /// The Lens's section with the tab's screen, redacted. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SCREEN'**
+  String get screenHeader;
+
+  /// Beside the screen's header: secrets are replaced.
+  ///
+  /// In en, this message translates to:
+  /// **'redacted'**
+  String get screenRedacted;
+
+  /// The Lens while the first screen is on its way.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the screen…'**
+  String get screenLoading;
+
+  /// The Lens of a tab whose screen is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing on the screen.'**
+  String get screenEmpty;
+
+  /// The Lens when the box did not give the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The screen could not be read.'**
+  String get screenFailed;
+
+  /// The head of an agent's own dialog on its Lens (screen 07).
+  ///
+  /// In en, this message translates to:
+  /// **'{agent} asks'**
+  String blockedAsks(String agent);
+
+  /// Under the head of an agent's dialog on its Lens (screen 07).
+  ///
+  /// In en, this message translates to:
+  /// **'Its own dialog: your answer goes to the tab as your keys. The sysop never answers it.'**
+  String get blockedHow;
+
+  /// The field that types an answer into an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Type an answer…'**
+  String get blockedAnswerHint;
+
+  /// The Enter key, sent into an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter'**
+  String get keyEnter;
+
+  /// The Escape key, sent into an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Esc'**
+  String get keyEsc;
+
+  /// The field on the Lens that types a command into the tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Run in this tab…'**
+  String get runHint;
+
+  /// After a line or keys were typed into a tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to the tab'**
+  String get sentToTab;
+
+  /// Speak is held: the app records. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LISTENING'**
+  String get voiceListening;
+
+  /// Speak is held and the finger slid left: letting go discards. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'RELEASE TO DISCARD'**
+  String get voiceDiscarding;
+
+  /// How to end a recording, under the time.
+  ///
+  /// In en, this message translates to:
+  /// **'release to send · ← discard'**
+  String get voiceHint;
+
+  /// What happened to a recording, in a line above the dock.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Hold Speak to talk} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
+  String voiceOutcome(String state);
+
+  /// After the microphone was refused: how to allow it.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow it in the phone\'s Settings → SwarmBox → Microphone, or in the browser\'s site settings, then hold Speak again.'**
+  String get voiceDeniedHow;
+
+  /// The time of a recording: minutes and two-digit seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{m}:{s}'**
+  String voiceTime(int m, String s);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

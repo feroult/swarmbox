@@ -48,12 +48,29 @@ void _minute(FakeBox box) {
 }
 
 void main() {
-  test('it starts as the contract\'s design box', () {
+  test('it starts as the contract\'s design box, its summaries at the moments of its screens', () {
+    Object? withoutSummaries(Object? json) {
+      final m = json! as Map<String, Object?>;
+      return {
+        ...m,
+        'agents': [
+          for (final a in m['agents']! as List<Object?>) {...a! as Map<String, Object?>}..remove('summary'),
+        ],
+      };
+    }
+
     final example = jsonDecode(
       File('../../../contracts/m-v1/examples/snapshot/the-design-box.json').readAsStringSync(),
     );
     final box = FakeBox.design(clock: () => DateTime.utc(2026, 11, 30, 9, 43, 54));
-    expect(jsonDecode(jsonEncode(box.snapshot.toJson())), example);
+    expect(withoutSummaries(jsonDecode(jsonEncode(box.snapshot.toJson()))), withoutSummaries(example));
+    final texts = {for (final a in box.snapshot.agents) a.agentId: a.summary?.text};
+    final exampleTexts = {
+      for (final a in (example as Map<String, Object?>)['agents']! as List<Object?>)
+        (a! as Map<String, Object?>)['agent_id']:
+            ((a as Map<String, Object?>)['summary'] as Map<String, Object?>?)?['text'],
+    };
+    expect({...texts}..remove('t1'), {...exampleTexts}..remove('t1'));
   });
 
   test('on another day, the design box is moved to now: its approval still has its 47 seconds', () {
@@ -219,5 +236,62 @@ void main() {
     await done;
     final head = FakeBox.design().snapshot.headSeq.n;
     expect(seen, [for (var i = 1; i <= 9; i++) head + i]);
+  });
+
+  group('the commands of 1.3', () {
+    Agent agent(FakeBox box, String id) => box.snapshot.agents.singleWhere((a) => a.agentId == id);
+
+    test('the design box has summaries: a stale one, one that waits, one to review', () {
+      final box = _box(_Clock());
+      final t1 = agent(box, 't1');
+      expect(t1.summary!.at.isBefore(t1.stateSince!), isTrue, reason: 'stale: written before it went back to work');
+      expect(agent(box, 't2').summary!.attention, SummaryAttention.waiting);
+      expect(agent(box, 't4').summary!.attention, SummaryAttention.review);
+      expect(contractErrors('snapshot', box.snapshot.toJson()), isEmpty);
+      expect(box.meta.has('summaries'), isTrue);
+    });
+
+    test('stop ends the live goal and what it held', () {
+      final box = _box(_Clock());
+      box.stop();
+      expect(box.snapshot.sysop!.goals.where((g) => g.isLive), isEmpty);
+      expect(box.snapshot.pending.approvals, isEmpty);
+    });
+
+    test('input into a blocked agent answers its dialog; a line to run waits for it', () {
+      final box = _box(_Clock());
+      expect(
+        () => box.send('t2', input: false, text: 'ls'),
+        throwsA(isA<FakeBoxRefusal>().having((r) => r.error.code, 'code', 'dialog_open')),
+      );
+      box.send('t2', input: true, text: '1');
+      expect(agent(box, 't2').state, AgentState.working);
+      box.send('t3', input: false, text: 'make test');
+      expect((agent(box, 't3').state, agent(box, 't3').message), (AgentState.working, 'make test'));
+    });
+
+    test('a summary asked for comes as the agent\'s update, valid against the contract', () {
+      final box = _box(_Clock());
+      final event = box.requestSummary('t2');
+      expect(event.data, isA<AgentUpdated>());
+      expect(contractErrors('event', event.toJson()), isEmpty);
+      expect(agent(box, 't2').summary!.trigger, SummaryTrigger.asked);
+    });
+
+    test('a screen: lines from the tab\'s state, a sig that changes with them, valid against the contract', () {
+      final box = _box(_Clock());
+      final before = box.screen('t2');
+      expect(contractErrors('screen', before.toJson()), isEmpty);
+      expect(before.lines, contains('  Do you want to proceed?'));
+      expect(box.screen('t2').sig, before.sig);
+      box.send('t2', input: true, text: '1');
+      expect(box.screen('t2').sig, isNot(before.sig));
+    });
+
+    test('a recording\'s words become a goal from the voice', () {
+      final box = _box(_Clock());
+      final goal = box.sendVoice('run the tests', agentHint: 't1');
+      expect((goal.source, goal.targetAgentId), (GoalSource.appVoice, 't1'));
+    });
   });
 }
