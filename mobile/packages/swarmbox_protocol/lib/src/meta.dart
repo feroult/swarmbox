@@ -3,11 +3,7 @@
 /// A tolerant reader: fields it does not know are ignored, so a newer box
 /// never breaks an older app; a capability it does not know is kept as text.
 class BoxMeta {
-  const BoxMeta({
-    required this.apiVersion,
-    required this.boxVersion,
-    this.capabilities = const {},
-  });
+  const BoxMeta({required this.apiVersion, required this.boxVersion, this.capabilities = const {}});
 
   /// Reads the JSON object of `GET /m/v1/meta`.
   ///
@@ -16,9 +12,9 @@ class BoxMeta {
   /// that are not strings are skipped.
   factory BoxMeta.fromJson(Map<String, Object?> json) {
     String text(String key) => switch (json[key]) {
-          final String v => v,
-          _ => throw FormatException('meta: "$key" must be a string', json),
-        };
+      final String v => v,
+      _ => throw FormatException('meta: "$key" must be a string', json),
+    };
     final caps = switch (json['capabilities']) {
       final List<Object?> list => list.whereType<String>().toSet(),
       _ => const <String>{},
@@ -43,12 +39,11 @@ class BoxMeta {
   bool has(String capability) => capabilities.contains(capability);
 
   Map<String, Object?> toJson() => {
-        'api_version': apiVersion,
-        'box_version': boxVersion,
-        'capabilities': capabilities.toList(),
-      };
+    'api_version': apiVersion,
+    'box_version': boxVersion,
+    'capabilities': capabilities.toList(),
+  };
 
   @override
-  String toString() =>
-      'BoxMeta(api $apiVersion, box $boxVersion, ${capabilities.join(', ')})';
+  String toString() => 'BoxMeta(api $apiVersion, box $boxVersion, ${capabilities.join(', ')})';
 }

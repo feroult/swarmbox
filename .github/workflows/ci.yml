@@ -4,7 +4,8 @@
 # and installer tests under macOS's /bin/sh, bash 3.2 in POSIX mode, plus probes of /bin/bash, podman and sort -V that print
 # only), smoke (the image build and the full image smoke test, tests/slow/smoke_image.py with SWARMBOX_SMOKE_FULL=1: it needs
 # the nested Podman that the development box cannot give), and on the weekly schedule or by hand browser (the slow tests with
-# Chromium) and real-addons (every addon installed for real). release.yml calls this file as its test gate.
+# Chromium) and real-addons (every addon installed for real), and mobile (the app's mobile/scripts/check.sh). release.yml calls
+# this file as its test gate.
 # It uses no secrets, publishes nothing and binds no ports on the runner outside 127.0.0.1.
 name: ci
 
@@ -68,6 +69,33 @@ jobs:
         run: sh tests/run.sh fast --github
       - name: Slow tests that need no gate (tests/run.sh slow, the browser and Podman parts skip here and the browser job runs them)
         run: sh tests/run.sh slow --github
+
+  # The native app (mobile/): its own check, the same one `sh mobile/scripts/check.sh` runs in the box (the lockfile, the
+  # generated strings, format, the dependency rules, analyze with infos, the tests of every member). Flutter is the version
+  # the stack pins in mobile/devenv.lock, from the official releases; no Android SDK is needed for it.
+  mobile:
+    name: mobile (Flutter 3.50.1, analyze and tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - name: Flutter and Dart versions
+        run: flutter --version
+      - name: The app's check (mobile/scripts/check.sh)
+        env:
+          FLUTTER_SUPPRESS_ANALYTICS: "true"
+        run: |
+          flutter config --no-analytics
+          dart --disable-analytics
+          sh scripts/check.sh
 
   # The image smoke test in full mode: the runner is level 1, the throwaway box level 2 and the
   # nested Podman inside it level 3, which is why the development box cannot run this. Image, containers and volumes are

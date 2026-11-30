@@ -11,29 +11,39 @@ screen shows in the Studio's theme.
 
 ```
 mobile/
+├── pubspec.yaml                  # the pub workspace: one pubspec.lock, one `flutter pub get` for every member
+├── analysis_options.yaml         # strict analysis for every member, format at 120 columns
+├── scripts/
+│   ├── check.sh                  # everything CI checks (the `mobile` job of .github/workflows/ci.yml)
+│   ├── check_imports.dart        # the dependency rules of 02, on the imports
+│   └── dev-web.sh                # the app live on the web with hot reload; /phone.html in a phone frame
 ├── app/                          # the Flutter application, dev.swarmbox.app (Android, iOS, web, Linux)
+│   ├── l10n.yaml                 # gen-l10n: lib/core/l10n/app_en.arb → lib/core/l10n/generated/ (committed)
 │   ├── lib/main.dart             # ProviderScope; ?theme=latte|mocha sets the first theme (web)
-│   ├── lib/app.dart              # MaterialApp.router, the two themes, themeMode from the provider
+│   ├── lib/app.dart              # MaterialApp.router: the flavour's theme, the localizations
 │   ├── lib/router/router.dart    # go_router: one route, /
-│   ├── lib/core/theme/           # themeFlavorProvider (Riverpod Notifier: Mocha ⇄ Latte)
-│   └── lib/features/hello/       # HelloScreen: title, greeting, protocol version, theme button
+│   ├── lib/core/l10n/            # the strings (English), context.l10n
+│   ├── lib/features/settings/application/  # themeFlavorProvider (Riverpod Notifier: Mocha ⇄ Latte)
+│   └── lib/features/hello/       # application/: protocolInfoProvider; presentation/: HelloScreen
 └── packages/
-    ├── swarmbox_ui/              # palettes (Mocha, Latte), SbColors (ThemeExtension), SbTheme, JetBrains Mono
+    ├── swarmbox_ui/              # palettes (Mocha, Latte), SbColors (ThemeExtension), SbTheme, Inter, JetBrains Mono
     └── swarmbox_protocol/        # pure Dart: protocolVersion, apiBasePath, BoxMeta (GET /m/v1/meta)
 ```
 
-Each folder runs its own `flutter analyze` and `flutter test`. The `swarmbox_ui` test reads the Studio's `themes.js` and
+`sh scripts/check.sh` checks all of it, and CI runs the same script. The `swarmbox_ui` test reads the Studio's `themes.js` and
 `app.css` and the design's `design.css`, and fails if a copied colour drifts from them.
 
 ## Decisions to review
 
 Each point below is missing from the design docs, or differs from them, and was settled the simplest way:
 
-1. **No pub workspace yet.** The app depends on the two packages with `path:` (02 proposes one workspace at `mobile/` with one
-   lockfile). Move to a workspace when a third package arrives.
+1. **One pub workspace** at `mobile/`, as 02 proposes (one lockfile). The app still names the packages with `path:`, which
+   the workspace resolves to its members. No `melos`.
 2. **No code generation yet.** `BoxMeta.fromJson`, the providers and the route are written by hand (01 proposes freezed,
    json_serializable, riverpod_generator, go_router_builder). Three small classes do not pay for `build_runner` yet.
-3. **Lints:** the defaults of `flutter create` (`flutter_lints`, and `lints` for the pure Dart package), not `very_good_analysis`.
+3. **Lints:** one `analysis_options.yaml` for the workspace: `lints` (and `flutter_lints` for the Flutter members) with strict
+   casts, inference and raw types, and the rules 01 names (no `print`, no dynamic calls, as errors) plus a few more, clean
+   with infos. Not `very_good_analysis`: it also wants a doc comment on every public member, too much for now.
 4. **`material_ui`.** Since Flutter 3.47 the Material library is the `material_ui` package (`package:flutter/material.dart`
    is deprecated); the app and `swarmbox_ui` import it, pinned at 1.11.1 in the app.
 5. **Platforms:** Android, iOS, web and Linux (01 says iOS and Android only). Web and Linux are for previews and screenshots
@@ -71,11 +81,25 @@ Each point below is missing from the design docs, or differs from them, and was 
     the screen's size, so the layout is the phone's. Safe areas are not simulated: Flutter on the web reports none. It ships in
     the web build too, as one inert page.
 
+15. **Strings:** gen-l10n with English only (`app_en.arb`); Brazilian Portuguese is one more ARB file
+    (`app/lib/core/l10n/README.md`). The generated code is committed (02 commits generated files) and `check.sh` fails
+    when it is stale. Brand and theme names (SwarmBox, Mocha, Latte) and the protocol path are not translated.
+16. **One theme at a time:** `MaterialApp.theme` is the current flavour's (`SbTheme.of`), not a light/dark pair with a
+    `ThemeMode`: that scales to the box's five palettes and to following the box's theme.
+17. **The layers are checked:** a screen reaches the protocol through a provider (`protocolInfoProvider`), and
+    `scripts/check_imports.dart` fails on an import that breaks 02's rules. The theme state lives in
+    `features/settings/application/` (the settings feature will own it), not in `core/`.
+18. **CI:** the `mobile` job runs `scripts/check.sh` on every push and pull request, with Flutter 3.50.1 from the official
+    releases (`subosito/flutter-action`), not the Nix stack: the check needs no Android SDK, and the stack's first build is
+    long. 02 says the job runs only when `mobile/**` or the Web Studio changes; it runs always for now (about 3 minutes),
+    since GitHub filters paths per workflow, not per job.
+
 ## Try it
 
 ```sh
-cd mobile/app
-flutter test && flutter analyze
+cd mobile
+sh scripts/check.sh                           # everything CI checks
+cd app
 flutter build web --no-web-resources-cdn      # serve build/web on 127.0.0.1; add ?theme=latte
 flutter build apk --debug                     # build/app/outputs/flutter-apk/app-debug.apk
 sh ../scripts/dev-web.sh                      # hot reload on :9898, /phone.html in a phone frame

@@ -1,0 +1,31 @@
+{
+  "@@locale": "en",
+  "appTitle": "SwarmBox",
+  "@appTitle": {
+    "description": "The app's name: the window and task switcher title, and the hello screen's title. A brand: keep it as is."
+  },
+  "helloGreeting": "Hello from the box",
+  "@helloGreeting": {
+    "description": "The hello screen's line under the title."
+  },
+  "protocolVersion": "protocol {version}",
+  "@protocolVersion": {
+    "description": "The chip with the Mobile API version the app speaks, in mono. 'protocol' is a technical word.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0"
+      }
+    }
+  },
+  "switchTheme": "Switch to {theme}",
+  "@switchTheme": {
+    "description": "The button that toggles the theme. {theme} is the other theme's name, Mocha or Latte (Catppuccin flavours: not translated).",
+    "placeholders": {
+      "theme": {
+        "type": "String",
+        "example": "Latte"
+      }
+    }
+  }
+}

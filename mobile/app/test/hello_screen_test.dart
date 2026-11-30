@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/app.dart';
-import 'package:swarmbox/core/theme/theme_flavor.dart';
+import 'package:swarmbox/features/settings/application/theme_flavor.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
