@@ -35,6 +35,9 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - The app live with hot reload: `sh scripts/dev-web.sh` (port 9898, published by the box), `http://localhost:9898/phone.html`
   in a phone frame, `?demo` for the demo box (the design's box in memory, alive), `?theme=latte`;
   `flutter build apk --debug` for Android
+- The web app against this box for real, through `/m/v1` (plan D-n): `sh scripts/dev-live.sh [PORT]` runs this checkout's
+  gateway beside the live box, read-only, builds the web app, and publishes it as a preview; open the address it prints,
+  Connect to a box, and type that same address (no code: the dev proxy stands in for the Access login)
 - Your own box, read-only, before `/m/v1` (plan D-l): `flutter build web` in `app/`, then
   `node scripts/dev-studio.mjs` and `http://localhost:9898/phone.html?studio&name=<box>` (it forwards only the Studio's
   state socket); a native build reads one with `--dart-define=SB_STUDIO=ws://<studio>/ws/events`
