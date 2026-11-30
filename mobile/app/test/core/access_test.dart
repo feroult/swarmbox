@@ -62,13 +62,17 @@ void main() {
     return link.statusChanges.firstWhere((s) => s.health == health).timeout(const Duration(seconds: 10));
   }
 
-  test('pairing a box behind Access signs in first, and keeps the client and the refresh token apart', () async {
-    final box = await c.read(knownBoxesProvider.notifier).pair(server.base, code: _code, deviceName: 'Phone');
-    expect(box.access, isNotNull);
-    expect(server.accessClients[box.access!.clientId], [accessRedirect.toString()]);
-    expect(store.keys[accessRefreshKey(box.boxId)], isIn(server.refreshTokens));
-    expect(store.value, isNot(contains(store.keys[accessRefreshKey(box.boxId)]!)), reason: 'not in the boxes list');
-  });
+  test(
+    'pairing a box behind Access signs in first, needs no code, and keeps the client and the refresh token apart',
+    () async {
+      final box = await c.read(knownBoxesProvider.notifier).pair(server.base, deviceName: 'Phone');
+      expect(server.codes, [_code], reason: 'through the login, no code (plan D-n)');
+      expect(box.access, isNotNull);
+      expect(server.accessClients[box.access!.clientId], [accessRedirect.toString()]);
+      expect(store.keys[accessRefreshKey(box.boxId)], isIn(server.refreshTokens));
+      expect(store.value, isNot(contains(store.keys[accessRefreshKey(box.boxId)]!)), reason: 'not in the boxes list');
+    },
+  );
 
   test('the paired box is followed live through Access, and a rotated refresh token is kept', () async {
     final box = await c.read(knownBoxesProvider.notifier).pair(server.base, code: _code, deviceName: 'Phone');

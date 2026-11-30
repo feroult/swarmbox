@@ -24,6 +24,14 @@ void main() {
     await expectLater(pair(), throwsA(isA<BoxApiException>().having((e) => e.error.code, 'code', 'bad_code')));
   });
 
+  test('without a code, a box not reached through its Access login asks for one', () async {
+    await expectLater(
+      pairDevice(server.base, deviceName: 'Phone', platform: 'android'),
+      throwsA(isA<BoxApiException>().having((e) => e.error.code, 'code', 'code_needed')),
+    );
+    expect(server.devices, isEmpty);
+  });
+
   test('logs in by signing the challenge, and reads the snapshot with the token', () async {
     final session = BoxSession(await pair());
     addTearDown(session.close);

@@ -8,6 +8,9 @@ enum PairFailure {
   /// The code is wrong, used or ended (`bad_code`): make a new one on the box.
   badCode,
 
+  /// The box pairs with a code here (`code_needed`: not reached through its Access login): ask for one.
+  codeNeeded,
+
   /// Nothing answered at the address.
   unreachable,
 
@@ -53,10 +56,13 @@ final class BoxEntry {
 /// Where screen 01's form is.
 @immutable
 final class ConnectState {
-  const ConnectState({this.busy = false, this.failure});
+  const ConnectState({this.busy = false, this.failure, this.askCode = false});
 
   /// A pairing is on its way.
   final bool busy;
+
+  /// The box asked for a pairing code: the form shows its field (through Access, no code is needed: plan D-n).
+  final bool askCode;
 
   /// Why the last try failed.
   final PairFailure? failure;

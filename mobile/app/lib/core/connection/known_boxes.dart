@@ -195,7 +195,7 @@ final pairingStoreProvider = Provider<PairingStore>((ref) => const SecurePairing
 /// How a phone pairs: the client's [pairDevice] (a test gives a fake one).
 typedef PairFunction = Future<Pairing> Function(
   Uri base, {
-  required String code,
+  String? code,
   required String deviceName,
   required String platform,
   HeadersProvider? gate,
@@ -252,10 +252,11 @@ class KnownBoxesNotifier extends AsyncNotifier<KnownBoxes> {
     }
   }
 
-  /// Pairs with the box at [base] with its one-time [code], keeps it and links to it. A box behind Cloudflare Access
-  /// (plan D-m) is signed in to first, in the browser, with the Studio's login; its refresh token is kept. Throws the
-  /// client's errors, and [AccessSignInNeeded] when the sign-in did not finish.
-  Future<KnownBox> pair(Uri base, {required String code, required String deviceName}) async {
+  /// Pairs with the box at [base], keeps it and links to it. A box behind Cloudflare Access (plan D-m) is signed in to
+  /// first, in the browser, with the Studio's login, and then needs no [code] (D-n); elsewhere the box asks for its
+  /// one-time code (`code_needed`). The refresh token is kept. Throws the client's errors, and [AccessSignInNeeded] when
+  /// the sign-in did not finish.
+  Future<KnownBox> pair(Uri base, {String? code, required String deviceName}) async {
     final pair = ref.read(pairFunctionProvider);
     Future<Pairing> attempt([HeadersProvider? gate]) =>
         pair(base, code: code, deviceName: deviceName, platform: contractPlatform(), gate: gate);

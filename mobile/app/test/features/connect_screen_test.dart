@@ -18,8 +18,12 @@ import '../support/app_harness.dart';
 
 const _code = 'AAAAAAAAAAAAAAAAAAAAAA';
 
-/// The app without a box. Pairing answers by the code (the wire is the client's tests'); a linked box is the demo box
-/// (a paired link would poll the network).
+/// The box reached through its Cloudflare login.
+const _behindAccess = 'devbox.example.com';
+
+/// The app without a box. Pairing answers as a box would (the wire is the client's tests'): [_behindAccess] pairs
+/// without a code, through its Cloudflare login (plan D-n); any other asks for the code. A linked box is the demo box (a
+/// paired link would poll the network).
 Future<MemoryPairingStore> _pumpConnect(
   WidgetTester tester, {
   MemoryPairingStore? store,
@@ -32,15 +36,12 @@ Future<MemoryPairingStore> _pumpConnect(
     flavor: flavor,
     overrides: [
       pairingStoreProvider.overrideWithValue(kept),
-      pairFunctionProvider.overrideWithValue((
-        base, {
-        required code,
-        required deviceName,
-        required platform,
-        gate,
-      }) async {
+      pairFunctionProvider.overrideWithValue((base, {code, required deviceName, required platform, gate}) async {
         asked?.add(base);
-        if (code != _code) {
+        if (code == null && base.host != _behindAccess) {
+          throw const BoxApiException(403, ApiError(code: 'code_needed', message: 'no', retryable: false));
+        }
+        if (code != null && code != _code) {
           throw const BoxApiException(403, ApiError(code: 'bad_code', message: 'no', retryable: false));
         }
         return Pairing(
@@ -62,10 +63,15 @@ Future<MemoryPairingStore> _pumpConnect(
   return kept;
 }
 
-Future<void> _fill(WidgetTester tester, {required String address, required String code}) async {
+/// Pairs with [address] alone; with a [code], types it once the box asked for one, and pairs again.
+Future<void> _fill(WidgetTester tester, {required String address, String? code}) async {
   await tester.tap(find.byKey(const Key('connect-with-code')));
   await tester.pumpAndSettle();
+  expect(find.byKey(const Key('connect-code')), findsNothing, reason: 'no code until the box asks');
   await tester.enterText(find.byKey(const Key('connect-address')), address);
+  await tester.tap(find.byKey(const Key('connect-pair')));
+  await tester.pumpAndSettle();
+  if (code == null) return;
   await tester.enterText(find.byKey(const Key('connect-code')), code);
   await tester.tap(find.byKey(const Key('connect-pair')));
   await tester.pumpAndSettle();
@@ -94,21 +100,39 @@ void main() {
     await _pumpConnect(tester);
     expect(find.text('Your sysop,\nin your pocket'), findsOneWidget);
     expect(find.byKey(const Key('back')), findsNothing);
-    expect(find.text('swarmbox mobile pair  shows the code on the box'), findsOneWidget);
+    expect(
+      find.text('No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('pairing with the address and the code links the box: home is the sysop', (tester) async {
+  testWidgets('through the Cloudflare login, the address alone pairs: home is the sysop', (tester) async {
     final asked = <Uri>[];
     final store = await _pumpConnect(tester, asked: asked);
-    await _fill(tester, address: '192.168.1.20:7681', code: _code);
-    expect(asked, [Uri.parse('http://192.168.1.20:7681/m/v1')]);
+    await _fill(tester, address: _behindAccess);
+    expect(asked, [Uri.parse('https://devbox.example.com/m/v1')]);
     expect(find.text('SYSOP'), findsOneWidget);
     expect(jsonDecode(store.value!), containsPair('current', 'bx_0a1b2c3d4e5f'));
   });
 
+  testWidgets('a box that wants a code asks for it, and pairs with it', (tester) async {
+    final asked = <Uri>[];
+    await _pumpConnect(tester, asked: asked);
+    await _fill(tester, address: '192.168.1.20:7681');
+    expect(
+      find.text('This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(const Key('connect-code')), _code);
+    await tester.tap(find.byKey(const Key('connect-pair')));
+    await tester.pumpAndSettle();
+    expect(asked, [Uri.parse('http://192.168.1.20:7681/m/v1'), Uri.parse('http://192.168.1.20:7681/m/v1')]);
+    expect(find.text('SYSOP'), findsOneWidget);
+  });
+
   testWidgets('a wrong code says so, and typing again clears it', (tester) async {
     await _pumpConnect(tester);
-    await _fill(tester, address: 'devbox.example.com', code: 'BBBBBBBBBBBBBBBBBBBBBB');
+    await _fill(tester, address: '192.168.1.20:7681', code: 'BBBBBBBBBBBBBBBBBBBBBB');
     expect(find.text('The code is wrong, used or ended. Make a new one on the box.'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('connect-code')), _code);
     await tester.pump();
@@ -118,7 +142,7 @@ void main() {
   testWidgets('an address that is not one is refused before anything is sent', (tester) async {
     final asked = <Uri>[];
     await _pumpConnect(tester, asked: asked);
-    await _fill(tester, address: 'dev box', code: _code);
+    await _fill(tester, address: 'dev box');
     expect(find.byKey(const Key('connect-failure')), findsOneWidget);
     expect(asked, isEmpty);
   });
@@ -134,7 +158,7 @@ void main() {
 
   testWidgets('opened from the sysop, it has Back, and pairing returns to the sysop', (tester) async {
     await _pumpConnect(tester);
-    await _fill(tester, address: 'devbox.example.com', code: _code);
+    await _fill(tester, address: _behindAccess);
     final router = ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider);
     unawaited(router.push(Routes.connect));
     await tester.pumpAndSettle();
@@ -154,7 +178,7 @@ void main() {
 
   testWidgets('screen 01, the form with a refusal', (tester) async {
     await _pumpConnect(tester);
-    await _fill(tester, address: 'devbox.example.com', code: 'BBBBBBBBBBBBBBBBBBBBBB');
+    await _fill(tester, address: '192.168.1.20:7681', code: 'BBBBBBBBBBBBBBBBBBBBBB');
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/connect_form.mocha.png'));
   });
 

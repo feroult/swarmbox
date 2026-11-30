@@ -26,10 +26,11 @@ final class Pairing {
   final String name;
 }
 
-/// Pairs a device with a box: a new key, the code once (06 §6.2).
+/// Pairs a device with a box: a new key, with the code once (06 §6.2), or without one through the box's Access login
+/// (plan D-n; the box answers `code_needed` otherwise).
 Future<Pairing> pairDevice(
   Uri base, {
-  required String code,
+  String? code,
   required String deviceName,
   required String platform,
   DeviceKey? key,
@@ -39,11 +40,13 @@ Future<Pairing> pairDevice(
   final device = key ?? DeviceKey.generate();
   final client = api?.call(base) ?? BoxApi(base, headers: gate);
   try {
-    final meta = await client.meta();
+    // The pairing first: a box that pairs through Access without a code (plan D-n) may have nothing open before it.
     final paired = await client.pair(
       PairRequest(code: code, devicePublicKey: device.publicKeySpki, deviceName: deviceName, platform: platform),
     );
-    return Pairing(base: base, boxId: paired.boxId, deviceId: paired.deviceId, key: device, name: meta.name);
+    // The box's name; a meta that fails now does not undo a pairing that was made (its code is used).
+    final name = await client.meta().then((m) => m.name, onError: (Object _) => base.host);
+    return Pairing(base: base, boxId: paired.boxId, deviceId: paired.deviceId, key: device, name: name);
   } finally {
     client.close();
   }

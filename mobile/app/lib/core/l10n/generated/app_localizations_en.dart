@@ -337,7 +337,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.';
 
   @override
-  String get connectWithCode => 'Pair with a code';
+  String get connectWithCode => 'Connect to a box';
 
   @override
   String get connectAddress => 'Box address';
@@ -361,7 +361,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectCancel => 'Cancel';
 
   @override
-  String get connectFine => 'swarmbox mobile pair  shows the code on the box';
+  String get connectFine => 'No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere';
 
   @override
   String connectPairedOn(DateTime date) {
@@ -387,7 +387,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairUnreachable => 'Nothing answered at that address. Is the box on, and this phone on its network?';
 
   @override
-  String get pairNotABox => 'That is not a box ready to pair. Run swarmbox mobile pair on it first.';
+  String get pairNotABox => 'That is not a box ready to pair. Update the box, or run swarmbox mobile pair on it first.';
+
+  @override
+  String get pairCodeNeeded =>
+      'This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.';
 
   @override
   String get pairBusy => 'Too many tries. Wait a minute, then try again.';

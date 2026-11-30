@@ -151,6 +151,12 @@ Each point below is missing from the design docs, or differs from them, and was 
     signs in first when the box answers Access's 401; a refresh Access refuses, or a box that went behind Access later,
     is "sign-in needed" with **Sign in**, which opens the browser and links again. The box API never follows a redirect:
     a redirect is a login page in front of the box (an Access application without Managed OAuth), a stop, not a retry.
+31. **No code through Access (plan D-n):** Connect asks only for the address; the client pairs first (then reads
+    `/meta` for the name, so a box with nothing open before the pairing still pairs) and sends no `code`. A box that
+    answers `code_needed` (not reached through its login) makes the form show the code field, with what to run. On the
+    web preview, `scripts/dev-live.sh` runs this checkout's gateway beside the live box, read-only (its herdr-core client
+    refuses every command, the bus and the sysop are off, its config and mobile state are its own), and the dev proxy
+    stands in for Access by opening a code with the box's command when a pairing comes without one.
 
 ## Try it
 

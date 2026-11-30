@@ -517,10 +517,10 @@ abstract class AppLocalizations {
   /// **'Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.'**
   String get connectLead;
 
-  /// Screen 01's main button: opens the form with the box's address and the pairing code.
+  /// Screen 01's main button: opens the form with the box's address (the pairing code only when the box asks).
   ///
   /// In en, this message translates to:
-  /// **'Pair with a code'**
+  /// **'Connect to a box'**
   String get connectWithCode;
 
   /// The form's first field: where the box is (a host name or an IP and port).
@@ -565,10 +565,10 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get connectCancel;
 
-  /// Screen 01's fine print, mono: the command (not translated) and what it does. Two spaces after the command.
+  /// Screen 01's fine print, mono: no code through the Cloudflare login, and the command (not translated) that gives one elsewhere. Two spaces around the command.
   ///
   /// In en, this message translates to:
-  /// **'swarmbox mobile pair  shows the code on the box'**
+  /// **'No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere'**
   String get connectFine;
 
   /// A known box's line on screen 01: when it was paired. {date} is a short date.
@@ -610,8 +610,14 @@ abstract class AppLocalizations {
   /// Pairing failed: something answered, but no box's mobile API, or no code open. The command is not translated.
   ///
   /// In en, this message translates to:
-  /// **'That is not a box ready to pair. Run swarmbox mobile pair on it first.'**
+  /// **'That is not a box ready to pair. Update the box, or run swarmbox mobile pair on it first.'**
   String get pairNotABox;
+
+  /// Screen 01: the box was not reached through its Cloudflare login, so it wants a one-time code; the code field appears.
+  ///
+  /// In en, this message translates to:
+  /// **'This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.'**
+  String get pairCodeNeeded;
 
   /// Pairing failed: the box asks to wait.
   ///
