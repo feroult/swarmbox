@@ -17,6 +17,18 @@ Future<void> _openSessions(WidgetTester tester, {SbFlavor flavor = SbFlavor.moch
 Finder _rich(String text) => find.text(text, findRichText: true);
 
 void main() {
+  testWidgets('a repository with no agent left (the real box keeps it): Sessions still opens', (tester) async {
+    final link = await pumpDemoApp(tester);
+    for (final a in [...link.box.snapshot.agents]) {
+      link.box.closeTab(a.agentId);
+    }
+    await tester.pumpAndSettle();
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.sessions);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('sessions-title')), findsOneWidget);
+  });
+
   testWidgets('the head: Sessions, the box, how many are busy; the filters with their counts', (tester) async {
     await _openSessions(tester);
     expect(_rich('Sessions  devbox · 2 busy'), findsOneWidget);
