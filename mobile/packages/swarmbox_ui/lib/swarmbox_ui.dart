@@ -20,3 +20,4 @@ export 'src/theme/sb_colors.dart';
 export 'src/theme/sb_theme.dart';
 export 'src/theme/scroll_behavior.dart';
 export 'src/tokens/palettes.dart';
+export 'src/tokens/term_palette.dart';

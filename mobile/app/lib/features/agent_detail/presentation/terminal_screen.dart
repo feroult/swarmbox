@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
@@ -14,6 +15,7 @@ import '../../voice/application/speak_controller.dart';
 import '../../voice/domain/speech.dart';
 import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
+import '../domain/lens.dart';
 import 'lens_sections.dart';
 
 /// The terminal's text: mono 12 on 17, as the Lens's screen.
@@ -116,6 +118,15 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
             });
           }),
     );
+  }
+
+  /// The field takes the focus and the phone shows its keyboard (a tap on the screen, as on a terminal).
+  void _typeHere() {
+    if (_cmdFocus.hasFocus) {
+      unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+    } else {
+      _cmdFocus.requestFocus();
+    }
   }
 
   /// Into a blocked agent, what is typed answers its own dialog: the box wants the step-up for it. Null: not given.
@@ -225,7 +236,7 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                                     style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
                                   ),
                                 )
-                              : _Screen(agentId: widget.agentId, onFit: _fit, ready: _ready),
+                              : _Screen(agentId: widget.agentId, onFit: _fit, ready: _ready, onTap: _typeHere),
                         ),
                         if (line != null)
                           Positioned(
@@ -288,7 +299,10 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                           _Field(
                             controller: _cmd,
                             focusNode: _cmdFocus,
-                            enabled: canSend,
+                            // Never disabled while the tab is there: a disabled field drops its focus and the phone
+                            // its keyboard (a moment offline would close it); a line that cannot go says why.
+                            enabled: card != null,
+                            canSend: canSend,
                             shell: shell,
                             hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
                             sendLabel: l10n.dockSend,
@@ -303,7 +317,11 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                               }
                             },
                             onSubmitted: (v) {
-                              if (card != null) unawaited(_run(card, v.trim()));
+                              if (unable != null) {
+                                setState(() => _error = context.unableWords(unable));
+                              } else if (card != null) {
+                                unawaited(_run(card, v.trim()));
+                              }
                               // The focus (and the phone's keyboard) back in the field, for the next line.
                               _cmdFocus.requestFocus();
                             },
@@ -383,9 +401,12 @@ class _Head extends StatelessWidget {
 
 /// The screen, the whole room it has: how many columns and rows of the terminal's type fit it go to [onFit].
 class _Screen extends ConsumerWidget {
-  const _Screen({required this.agentId, required this.onFit, required this.ready});
+  const _Screen({required this.agentId, required this.onFit, required this.ready, required this.onTap});
 
   final String agentId;
+
+  /// A tap on the screen (not a drag, not a long press to select): type here.
+  final VoidCallback onTap;
 
   /// The PTY was sized for this screen: until then the loader.
   final bool ready;
@@ -409,7 +430,8 @@ class _Screen extends ConsumerWidget {
     final l10n = context.l10n;
     final screen = ref.watch(screenProvider(agentId));
     final scale = MediaQuery.textScalerOf(context);
-    final style = SbTheme.mono(fontSize: _fontSize, height: _lineHeight / _fontSize, color: c.textMuted);
+    const palette = mochaTermPalette;
+    final style = SbTheme.mono(fontSize: _fontSize, height: _lineHeight / _fontSize, color: palette.fg);
     return LayoutBuilder(
       builder: (context, box) {
         final cell = scale.scale(_cell(style));
@@ -419,7 +441,8 @@ class _Screen extends ConsumerWidget {
         final cols = ((box.maxWidth - _pad.horizontal) / cell).floor().clamp(21, 401) - 1;
         final rows = ((box.maxHeight - _pad.vertical) / line).floor().clamp(6, 200);
         WidgetsBinding.instance.addPostFrameCallback((_) => onFit(cols, rows));
-        final lines = terminalLines(screen.lines, cols);
+        final shown = terminalRows(screen, cols);
+        final well = Color.alphaBlend(c.sunken, c.background);
         final loading = !screen.failed && (!screen.loaded || !ready);
         final note = loading
             ? null
@@ -428,7 +451,7 @@ class _Screen extends ConsumerWidget {
             : (screen.lines.every((l) => l.trim().isEmpty) ? l10n.screenEmpty : null);
         return Container(
           key: const Key('lens-screen-well'),
-          color: Color.alphaBlend(c.sunken, c.background),
+          color: well,
           padding: _pad,
           child: loading
               ? Center(
@@ -440,19 +463,23 @@ class _Screen extends ConsumerWidget {
                   alignment: Alignment.bottomLeft,
                   child: Text(note, style: style.copyWith(color: c.textDim)),
                 )
-              : SingleChildScrollView(
-                  reverse: true, // the newest lines in view, at the bottom, as in a terminal
-                  child: SelectionArea(
-                    child: SizedBox(
-                      width: double.infinity,
-                      // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut); wrapped
-                      // while it is not (a box that cannot size it, the moment before it does), so nothing is lost.
-                      child: Text(
-                        lines.join('\n'),
-                        key: const Key('lens-screen-text'),
-                        softWrap: lines.any((l) => l.length > cols + 2),
-                        overflow: TextOverflow.clip,
-                        style: style,
+              : _Taps(
+                  onTap: onTap,
+                  child: SingleChildScrollView(
+                    reverse: true, // the newest lines in view, at the bottom, as in a terminal
+                    child: SelectionArea(
+                      child: SizedBox(
+                        width: double.infinity,
+                        // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut);
+                        // wrapped while it is not (a box that cannot size it, the moment before it does), so nothing
+                        // is lost.
+                        child: Text.rich(
+                          terminalSpan(shown, palette, well),
+                          key: const Key('lens-screen-text'),
+                          softWrap: shown.any((r) => r.$1.length > cols + 2),
+                          overflow: TextOverflow.clip,
+                          style: style,
+                        ),
                       ),
                     ),
                   ),
@@ -463,18 +490,114 @@ class _Screen extends ConsumerWidget {
   }
 }
 
-/// The screen as a terminal of [cols] shows it: its lines as they are (the PTY is that wide once the box sized it), the
-/// blank ones at the end dropped, and a rule cut to the width (one drawn for a wider window before the resize).
-List<String> terminalLines(List<String> lines, int cols) {
+/// A tap that is not a scroll nor a long press (to select): [onTap]. A Listener, out of the gesture arena, so the
+/// selection and the scroll keep theirs.
+class _Taps extends StatefulWidget {
+  const _Taps({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_Taps> createState() => _TapsState();
+}
+
+class _TapsState extends State<_Taps> {
+  Offset? _down;
+  DateTime? _at;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (e) {
+      _down = e.position;
+      _at = DateTime.now();
+    },
+    onPointerCancel: (_) => _down = null,
+    onPointerUp: (e) {
+      final down = _down;
+      final at = _at;
+      _down = null;
+      if (down == null || at == null) return;
+      if ((e.position - down).distance < 12 && DateTime.now().difference(at) < const Duration(milliseconds: 400)) {
+        // After the gesture arena of this same event (the selection's tap takes its focus there), still within it:
+        // a phone's browser opens its keyboard only for a focus a person's touch asked for.
+        scheduleMicrotask(widget.onTap);
+      }
+    },
+    child: widget.child,
+  );
+}
+
+/// The screen as a terminal of [cols] shows it, each line with its runs: the lines as they are (the PTY is that wide once
+/// the box sized it), the plain spaces at their ends and the blank lines at the end dropped, and a rule cut to the width
+/// (one drawn for a wider window before the resize).
+List<(String, List<TermRun>)> terminalRows(ScreenText screen, int cols) {
   final rule = RegExp(r'^[─━═╌┄┈╍┅┉\-_]{8,}$');
-  final out = [
-    for (final l in lines)
-      if (l.length > cols && rule.hasMatch(l.trim())) l.trim().substring(0, cols) else l.trimRight(),
-  ];
-  while (out.isNotEmpty && out.last.isEmpty) {
+  final out = <(String, List<TermRun>)>[];
+  for (var i = 0; i < screen.lines.length; i++) {
+    final l = screen.lines[i];
+    final runs = i < screen.styles.length ? screen.styles[i] : const <TermRun>[];
+    if (l.length > cols && rule.hasMatch(l.trim())) {
+      out.add((l.trim().substring(0, cols), const []));
+      continue;
+    }
+    // A run with a background or reversed paints its spaces: those stay.
+    final painted = runs.fold(
+      0,
+      (end, r) => r.bg != null || r.inverse ? (r.at + r.len > end ? r.at + r.len : end) : end,
+    );
+    final cps = l.runes.toList();
+    var end = cps.length;
+    while (end > painted && end > 0 && cps[end - 1] == 0x20) {
+      end--;
+    }
+    out.add((end == cps.length ? l : String.fromCharCodes(cps, 0, end), runs));
+  }
+  while (out.isNotEmpty && out.last.$1.isEmpty && out.last.$2.isEmpty) {
     out.removeLast();
   }
   return out;
+}
+
+/// The rows as one text: each run in its colours ([palette]; reverse video on [well] when it has no background).
+TextSpan terminalSpan(List<(String, List<TermRun>)> rows, SbTermPalette palette, Color well) {
+  Color color(TermColor c) => c.isRgb ? Color(0xFF000000 | c.value) : palette.index(c.value);
+  TextStyle styleOf(TermRun r) {
+    // Bold brightens the eight base colours, as the Studio's xterm draws it.
+    final fgIndex = r.fg != null && !r.fg!.isRgb && r.bold && r.fg!.value < 8 ? TermColor.index(r.fg!.value + 8) : r.fg;
+    var fg = fgIndex == null ? palette.fg : color(fgIndex);
+    var bg = r.bg == null ? null : color(r.bg!);
+    if (r.inverse) (fg, bg) = (bg ?? well, fg);
+    return TextStyle(
+      color: r.dim ? fg.withValues(alpha: 0.55) : fg,
+      backgroundColor: bg,
+      fontWeight: r.bold ? FontWeight.w700 : null,
+      fontStyle: r.italic ? FontStyle.italic : null,
+      decoration: r.underline ? TextDecoration.underline : null,
+    );
+  }
+
+  final spans = <InlineSpan>[];
+  for (var i = 0; i < rows.length; i++) {
+    if (i > 0) spans.add(const TextSpan(text: '\n'));
+    final (line, runs) = rows[i];
+    if (runs.isEmpty) {
+      spans.add(TextSpan(text: line));
+      continue;
+    }
+    final cps = line.runes.toList();
+    var at = 0;
+    for (final r in runs) {
+      final from = r.at.clamp(at, cps.length);
+      final to = (r.at + r.len).clamp(from, cps.length);
+      if (from > at) spans.add(TextSpan(text: String.fromCharCodes(cps, at, from)));
+      if (to > from) spans.add(TextSpan(text: String.fromCharCodes(cps, from, to), style: styleOf(r)));
+      at = to;
+    }
+    if (at < cps.length) spans.add(TextSpan(text: String.fromCharCodes(cps, at)));
+  }
+  return TextSpan(children: spans);
 }
 
 /// The field: `$` for a shell, `›` for an agent, and Send.
@@ -483,6 +606,7 @@ class _Field extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.enabled,
+    required this.canSend,
     required this.shell,
     required this.hint,
     required this.sendLabel,
@@ -495,6 +619,9 @@ class _Field extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool enabled;
+
+  /// A line can go now (the field stays enabled when it cannot, to keep its focus).
+  final bool canSend;
   final bool shell;
   final String hint;
   final String sendLabel;
@@ -526,6 +653,8 @@ class _Field extends StatelessWidget {
               controller: controller,
               focusNode: focusNode,
               enabled: enabled,
+              keyboardType: TextInputType.text,
+              keyboardAppearance: Brightness.dark,
               autocorrect: false,
               enableSuggestions: false,
               textInputAction: TextInputAction.send,
@@ -545,7 +674,7 @@ class _Field extends StatelessWidget {
           ListenableBuilder(
             listenable: controller,
             builder: (context, _) {
-              final can = enabled && controller.text.trim().isNotEmpty;
+              final can = canSend && controller.text.trim().isNotEmpty;
               // The field empty, the mic (the dock's capsule): speak to the sysop about this tab.
               if (controller.text.trim().isEmpty) {
                 return IconButton(
