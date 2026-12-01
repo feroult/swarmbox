@@ -10,6 +10,8 @@ import '../../common/presentation/back_to_sysop.dart';
 import '../../common/presentation/step_up_sheet.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/command_words.dart';
+import '../../voice/application/speak_controller.dart';
+import '../../voice/domain/speech.dart';
 import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
 import 'lens_sections.dart';
@@ -47,6 +49,11 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   Timer? _sizeTimer;
   Timer? _renew;
 
+  /// The first size was told and the program had a moment to redraw for it: until then, the loader (as the Studio
+  /// masks a resize), not a screen laid out for another width.
+  bool _ready = false;
+  Timer? _settle;
+
   /// The commands typed and not yet confirmed by the box (~3 s each), sent one after the other.
   Future<void> _queue = Future.value();
 
@@ -78,6 +85,7 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     _poller.watch(this, on: false);
     _sizeTimer?.cancel();
     _renew?.cancel();
+    _settle?.cancel();
     if (_told != null) unawaited(_commands.releaseSize(widget.agentId).catchError((Object _) {}));
     _cmd.dispose();
     _cmdFocus.dispose();
@@ -97,7 +105,16 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     if (fits == null || !mounted) return;
     _told = fits;
     unawaited(
-      _commands.holdSize(widget.agentId, fits.$1, fits.$2).then((_) => _poller.poke()).catchError((Object _) {}),
+      _commands
+          .holdSize(widget.agentId, fits.$1, fits.$2)
+          .then((_) => _poller.poke())
+          .catchError((Object _) {})
+          .whenComplete(() {
+            if (_ready || !mounted) return;
+            _settle ??= Timer(const Duration(milliseconds: 700), () {
+              if (mounted) setState(() => _ready = true);
+            });
+          }),
     );
   }
 
@@ -172,7 +189,20 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
           final card = lens?.card;
           final canSend = unable == null && card != null;
           final shell = card?.isShell ?? false;
-          final line = _error ?? (unable != null ? context.unableWords(unable) : (_pending > 0 ? l10n.sending : null));
+          final speech = ref.watch(speakProvider);
+          final speak = ref.read(speakProvider.notifier);
+          final speakUnable = ref.watch(speakUnableProvider);
+          final voiceLine = switch (speech) {
+            SpeechDone(:final outcome) =>
+              outcome == SpeechOutcome.denied
+                  ? '${l10n.voiceOutcome(outcome.name)}. ${l10n.voiceDeniedHow}'
+                  : l10n.voiceOutcome(outcome.name),
+            _ => null,
+          };
+          final line =
+              _error ??
+              voiceLine ??
+              (unable != null ? context.unableWords(unable) : (_pending > 0 ? l10n.sending : null));
           return Scaffold(
             key: const Key('terminal-screen'),
             backgroundColor: c.background,
@@ -195,7 +225,7 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                                     style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
                                   ),
                                 )
-                              : _Screen(agentId: widget.agentId, onFit: _fit),
+                              : _Screen(agentId: widget.agentId, onFit: _fit, ready: _ready),
                         ),
                         if (line != null)
                           Positioned(
@@ -224,36 +254,63 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-                    decoration: BoxDecoration(
-                      color: c.surface,
-                      border: Border(top: BorderSide(color: c.separator)),
+                  // Speaking (to the sysop, about this tab: it types for you) takes the keys' place while it listens.
+                  if (speech case SpeechRecording(:final elapsed, :final levels, :final discarding))
+                    SbInlineVoiceBar(
+                      label: discarding ? l10n.voiceDiscarding : l10n.voiceListening,
+                      time: l10n.voiceTime(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
+                      hint: l10n.voiceHint,
+                      discardLabel: l10n.voiceDiscard,
+                      sendLabel: l10n.voiceSendArrow,
+                      target: card == null ? null : SbTarget(sprite: card.sprite, name: card.title),
+                      levels: levels,
+                      discarding: discarding,
+                      onDiscard: () => speak.release(discard: true),
+                      onSend: speak.release,
+                    )
+                  else if (speech is SpeechSending)
+                    SbTranscribingBar(label: l10n.voiceTranscribing)
+                  else
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        border: Border(top: BorderSide(color: c.separator)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          LensKeyGrid(
+                            keyPrefix: 'shell-key-',
+                            onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
+                          ),
+                          const SizedBox(height: 6),
+                          _Field(
+                            controller: _cmd,
+                            focusNode: _cmdFocus,
+                            enabled: canSend,
+                            shell: shell,
+                            hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
+                            sendLabel: l10n.dockSend,
+                            speakLabel: l10n.speak,
+                            speakEnabled: speakUnable == null,
+                            onSpeak: () {
+                              if (speakUnable != null) {
+                                setState(() => _error = context.unableWords(speakUnable));
+                              } else {
+                                setState(() => _error = null);
+                                speak.press(agentHint: widget.agentId);
+                              }
+                            },
+                            onSubmitted: (v) {
+                              if (card != null) unawaited(_run(card, v.trim()));
+                              // The focus (and the phone's keyboard) back in the field, for the next line.
+                              _cmdFocus.requestFocus();
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        LensKeyGrid(
-                          keyPrefix: 'shell-key-',
-                          onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
-                        ),
-                        const SizedBox(height: 6),
-                        _Field(
-                          controller: _cmd,
-                          focusNode: _cmdFocus,
-                          enabled: canSend,
-                          shell: shell,
-                          hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
-                          sendLabel: l10n.dockSend,
-                          onSubmitted: (v) {
-                            if (card != null) unawaited(_run(card, v.trim()));
-                            // The focus (and the phone's keyboard) back in the field, for the next line.
-                            _cmdFocus.requestFocus();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -326,9 +383,12 @@ class _Head extends StatelessWidget {
 
 /// The screen, the whole room it has: how many columns and rows of the terminal's type fit it go to [onFit].
 class _Screen extends ConsumerWidget {
-  const _Screen({required this.agentId, required this.onFit});
+  const _Screen({required this.agentId, required this.onFit, required this.ready});
 
   final String agentId;
+
+  /// The PTY was sized for this screen: until then the loader.
+  final bool ready;
   final void Function(int cols, int rows) onFit;
 
   /// The width of one character of the terminal's type.
@@ -360,14 +420,22 @@ class _Screen extends ConsumerWidget {
         final rows = ((box.maxHeight - _pad.vertical) / line).floor().clamp(6, 200);
         WidgetsBinding.instance.addPostFrameCallback((_) => onFit(cols, rows));
         final lines = terminalLines(screen.lines, cols);
-        final note = !screen.loaded
-            ? (screen.failed ? l10n.screenFailed : l10n.screenLoading)
+        final loading = !screen.failed && (!screen.loaded || !ready);
+        final note = loading
+            ? null
+            : !screen.loaded
+            ? l10n.screenFailed
             : (screen.lines.every((l) => l.trim().isEmpty) ? l10n.screenEmpty : null);
         return Container(
           key: const Key('lens-screen-well'),
           color: Color.alphaBlend(c.sunken, c.background),
           padding: _pad,
-          child: note != null
+          child: loading
+              ? Center(
+                  key: const Key('terminal-loader'),
+                  child: SbStageLoader(label: l10n.screenLoading),
+                )
+              : note != null
               ? Align(
                   alignment: Alignment.bottomLeft,
                   child: Text(note, style: style.copyWith(color: c.textDim)),
@@ -418,6 +486,9 @@ class _Field extends StatelessWidget {
     required this.shell,
     required this.hint,
     required this.sendLabel,
+    required this.speakLabel,
+    required this.speakEnabled,
+    required this.onSpeak,
     required this.onSubmitted,
   });
 
@@ -428,6 +499,9 @@ class _Field extends StatelessWidget {
   final String hint;
   final String sendLabel;
   final ValueChanged<String> onSubmitted;
+  final String speakLabel;
+  final bool speakEnabled;
+  final VoidCallback onSpeak;
 
   @override
   Widget build(BuildContext context) {
@@ -472,6 +546,18 @@ class _Field extends StatelessWidget {
             listenable: controller,
             builder: (context, _) {
               final can = enabled && controller.text.trim().isNotEmpty;
+              // The field empty, the mic (the dock's capsule): speak to the sysop about this tab.
+              if (controller.text.trim().isEmpty) {
+                return IconButton(
+                  key: const Key('terminal-speak'),
+                  tooltip: speakLabel,
+                  constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(backgroundColor: speakEnabled ? c.accentStrong : c.surfaceHover),
+                  onPressed: onSpeak,
+                  icon: SbIcon('mic', size: 16, color: speakEnabled ? c.onAccentStrong : c.textDim),
+                );
+              }
               return IconButton(
                 key: const Key('shell-send'),
                 tooltip: sendLabel,
