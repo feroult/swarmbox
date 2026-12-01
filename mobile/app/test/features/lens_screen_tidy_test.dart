@@ -22,4 +22,14 @@ void main() {
     expect(tidyScreen(padded), [' ▐▛███▛█   Claude Code', '', '❯ say hi', '● Hi!', '', '  ⏵⏵ bypass permissions on']);
     expect(tidyScreen(['', '  ', '']), isEmpty);
   });
+
+  test('a rule the width of the window is a break, not a block of wrapped lines', () {
+    expect(tidyScreen(['● Done.', '─' * 200, '❯ next', '━━━━━━━━━━', '  ─ ~/demo ─ Sonnet 5.5']), [
+      '● Done.',
+      '',
+      '❯ next',
+      '',
+      '  ─ ~/demo ─ Sonnet 5.5',
+    ]);
+  });
 }

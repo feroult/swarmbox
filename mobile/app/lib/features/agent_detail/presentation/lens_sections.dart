@@ -658,13 +658,17 @@ class _LensRunState extends ConsumerState<LensRun> {
   }
 }
 
+/// A line that is only a horizontal rule (`────`, `━━━`, `═══`, `╌╌╌`): a terminal draws it the width of its window, and
+/// on a phone it wraps into a block of lines. The Lens takes it as the break it means.
+final _rule = RegExp(r'^[\s─━═╌┄┈╍┅┉\-_]{8,}$');
+
 /// A screen as the Lens shows it: without the blank lines a full-screen agent pads it with (Claude Code leaves dozens
-/// above its prompt), at the top and the bottom, and a run of blank lines kept to one.
+/// above its prompt), at the top and the bottom, a rule taken as a blank line, and a run of blank lines kept to one.
 List<String> tidyScreen(List<String> lines) {
   final out = <String>[];
   var blank = 0;
   for (final line in lines) {
-    if (line.trim().isEmpty) {
+    if (line.trim().isEmpty || _rule.hasMatch(line)) {
       blank++;
       continue;
     }
