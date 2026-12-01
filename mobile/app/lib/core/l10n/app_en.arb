@@ -1539,5 +1539,54 @@
   "shellLabel": "shell",
   "@shellLabel": {
     "description": "Short mono tag for a plain shell row."
+  },
+  "timelinePill": "{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}",
+  "@timelinePill": {
+    "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.",
+    "placeholders": {
+      "cause": { "type": "String" }
+    }
+  },
+  "timelineStepPill": "{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}",
+  "@timelineStepPill": {
+    "description": "The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.",
+    "placeholders": {
+      "state": { "type": "String" }
+    }
+  },
+  "permissionInTerminal": "Permission dialog in terminal",
+  "@permissionInTerminal": {
+    "description": "Title of the card when an agent's own permission dialog (1. Yes / 3. No) is open in its terminal."
+  },
+  "deny": "Deny",
+  "@deny": {
+    "description": "Answers an agent's permission dialog with No (its Esc)."
+  },
+  "moreKeys": "More keys",
+  "@moreKeys": {
+    "description": "Shows every key and a field to answer an agent's dialog."
+  },
+  "fewerKeys": "Fewer keys",
+  "@fewerKeys": {
+    "description": "Hides the keys of an agent's dialog."
+  },
+  "catchUpSince": "{count, plural, =1{1 update since {time}:} other{{count} updates since {time}:}}",
+  "@catchUpSince": {
+    "description": "The sysop's catch-up in its chat, above the list of agents with a new summary.",
+    "placeholders": {
+      "count": { "type": "int" },
+      "time": { "type": "String" }
+    }
+  },
+  "catchUpMeta": "{time} · catch-up",
+  "@catchUpMeta": {
+    "description": "Under the sysop's catch-up: the newest summary's time.",
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "yesterdayLabel": "YESTERDAY",
+  "@yesterdayLabel": {
+    "description": "Day divider in an agent's timeline, for what happened yesterday."
   }
 }

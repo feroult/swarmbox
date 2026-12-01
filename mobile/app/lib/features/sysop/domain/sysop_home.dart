@@ -89,6 +89,25 @@ final class SysopHome {
 
   int get busy => agents.where((a) => a.isBusy).length;
 
+  /// When the sysop last said or heard something: the newest goal, folded line or summary of an agent; null when none.
+  DateTime? get lastActivity {
+    DateTime? last;
+    void see(DateTime? t) {
+      if (t != null && (last == null || t.isAfter(last!))) last = t;
+    }
+
+    for (final t in turns) {
+      see(t.createdAt);
+    }
+    for (final n in notes) {
+      see(n.at);
+    }
+    for (final a in agents) {
+      see(a.summary?.at);
+    }
+    return last;
+  }
+
   /// An action waits for Allow (the head says `allow?`).
   bool get allowPending => turns.any((t) => t.held != null);
 

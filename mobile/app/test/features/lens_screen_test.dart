@@ -28,11 +28,21 @@ void main() {
     expect(find.text('run shop-api · waiting for you'), findsNothing, reason: 'that one was in another tab');
   });
 
-  testWidgets('a blocked agent shows amber status strip and permission dialog with key grid', (tester) async {
+  testWidgets('a blocked agent: amber strip, the permission card with its command, every key behind More keys', (
+    tester,
+  ) async {
     await _openLens(tester, 't2');
     expect(find.byKey(const Key('lens-state')), findsOneWidget);
-    expect(find.text('Bash(rm -rf dist)'), findsOneWidget);
-    await tester.scrollUntilVisible(find.byKey(const Key('key-grid')), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Permission dialog in terminal'), findsOneWidget);
+    expect(find.text('Bash(rm -rf dist)'), findsNWidgets(2), reason: 'in the strip and as the command');
+    expect(find.byKey(const Key('key-grid')), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('dialog-more-keys')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('dialog-more-keys')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('key-grid')), findsOneWidget);
   });
 

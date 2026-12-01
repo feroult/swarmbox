@@ -35,7 +35,12 @@ final lensProvider = Provider.family<Lens?, String>((ref, agentId) {
     stateSince: agent.stateSince,
     steps: [
       for (final s in steps.length > lensSteps ? steps.sublist(steps.length - lensSteps) : steps)
-        LensStep(label: s.label, done: s.state != wire.StepState.running, at: s.at),
+        LensStep(
+          label: s.label,
+          done: s.state != wire.StepState.running,
+          failed: s.state == wire.StepState.failed,
+          at: s.at,
+        ),
     ],
     stepsToday: steps.where((s) => !s.at.isBefore(today)).length,
   );

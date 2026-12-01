@@ -4,6 +4,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
+import 'features/agent_detail/application/summary_log.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'router/router.dart';
 
@@ -32,6 +33,8 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
 
   @override
   Widget build(BuildContext context) {
+    // The summaries of each tab are kept from the start, for the Lens's timeline.
+    ref.listen(summaryLogProvider, (_, _) {});
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,

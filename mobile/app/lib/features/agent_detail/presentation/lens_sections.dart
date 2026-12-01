@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
@@ -9,8 +10,8 @@ import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/step_up_sheet.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/command_words.dart';
-import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
+import '../application/summary_log.dart';
 import '../domain/lens.dart';
 
 /// `.section-h`: a label in mono 10.5 · +0.1em, with something on its right.
@@ -44,18 +45,20 @@ class LensSectionHead extends StatelessWidget {
   }
 }
 
-/// The sysop's reading (design.css `.reading`; sysop-first-design §5): its summary of the tab, how old and why, dimmed
-/// with "before your last request" when stale; Refresh asks for one now.
-class LensSummary extends ConsumerStatefulWidget {
-  const LensSummary({super.key, required this.lens});
+/// The tab's day, as the sysop tells it (the gold prototype's `.ad-feed`): its summaries seen since the app started and
+/// what it did in the tab, oldest first; each with the sysop's sprite, the words, and a badge of why with its time. The
+/// newest summary is bright (in the colour of what it asks; dimmed with "the tab has moved on since" when stale), the
+/// rest soft. Refresh asks for a summary now.
+class LensTimeline extends ConsumerStatefulWidget {
+  const LensTimeline({super.key, required this.lens});
 
   final Lens lens;
 
   @override
-  ConsumerState<LensSummary> createState() => _LensSummaryState();
+  ConsumerState<LensTimeline> createState() => _LensTimelineState();
 }
 
-class _LensSummaryState extends ConsumerState<LensSummary> {
+class _LensTimelineState extends ConsumerState<LensTimeline> {
   String? _line;
   bool _alarm = false;
 
@@ -83,104 +86,206 @@ class _LensSummaryState extends ConsumerState<LensSummary> {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    final summary = widget.lens.card.summary;
-    final age = ref.watch(elapsedProvider(summary?.at));
+    final summaries = ref.watch(tabSummariesProvider(widget.lens.card.agentId));
     final unable = ref.watch(unableProvider);
     final canAsk = ref.watch(canSummarizeProvider) && unable == null;
-    final meta = summary == null || age == null
-        ? null
-        : l10n.summaryMeta(_age(context, age), l10n.summaryCause(summary.cause.name));
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    String hm(DateTime t) => DateFormat.Hm(locale).format(t.toLocal());
+
+    final current = summaries.lastOrNull;
+    final entries = <(DateTime, Widget)>[
+      for (final s in summaries)
+        (
+          s.at,
+          identical(s, current)
+              ? _TimelineEntry(
+                  key: const Key('lens-summary-current'),
+                  textKey: const Key('lens-summary-text'),
+                  text: s.text,
+                  color: switch (s.attention) {
+                    Attention.waiting => c.warning,
+                    Attention.failed => c.danger,
+                    Attention.review || Attention.none => c.text,
+                  },
+                  dimmed: s.stale,
+                  pill: l10n.timelinePill(s.cause.name),
+                  time: hm(s.at),
+                  note: s.stale ? l10n.summaryStale : null,
+                  noteKey: const Key('lens-summary-stale'),
+                )
+              : _TimelineEntry(text: s.text, color: c.textMuted, pill: l10n.timelinePill(s.cause.name), time: hm(s.at)),
+        ),
+      for (final step in widget.lens.steps)
+        (
+          step.at,
+          _TimelineEntry(
+            text: step.label,
+            color: c.textMuted,
+            pill: l10n.timelineStepPill(step.failed ? 'failed' : (step.done ? 'done' : 'running')),
+            pillColor: step.failed ? c.danger : (step.done ? null : c.attention),
+            time: hm(step.at),
+          ),
+        ),
+      // No summary yet: said now, after what the sysop did.
+      if (current == null) (ref.watch(timelineNowProvider), _TimelineEntry(text: l10n.summaryNone, color: c.textMuted)),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+
+    // .day-div before each day's entries: Today, Yesterday, or the date (the phone's days).
+    final now = ref.watch(timelineNowProvider).toLocal();
+    DateTime day(DateTime t) => DateUtils.dateOnly(t.toLocal());
+    String dayLabel(DateTime d) {
+      final diff = DateUtils.dateOnly(now).difference(d).inDays;
+      if (diff <= 0) return l10n.todayLabel;
+      if (diff == 1) return l10n.yesterdayLabel;
+      return DateFormat.MMMd(locale).format(d).toUpperCase();
+    }
+
+    Widget divider(String label) => Center(
+      child: Text(
+        label, // .day-div: mono 10, +0.08em, dim
+        style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.8),
+      ),
+    );
+    final children = <Widget>[];
+    DateTime? lastDay;
+    for (final e in entries) {
+      final d = day(e.$1);
+      if (lastDay == null || d != lastDay) {
+        if (children.isNotEmpty) children.add(const SizedBox(height: 16));
+        children
+          ..add(divider(dayLabel(d)))
+          ..add(const SizedBox(height: 14));
+        lastDay = d;
+      } else {
+        children.add(const SizedBox(height: 14));
+      }
+      children.add(e.$2);
+    }
+
     return Column(
       key: const Key('lens-summary'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LensSectionHead(
-          label: l10n.summaryHeader,
-          trailing: meta == null
-              ? null
-              : Text(
-                  meta,
-                  style: SbTheme.mono(fontSize: 10.5, height: 16 / 10.5, color: c.textDim),
-                ),
-        ),
-        const SizedBox(height: 8),
-        if (summary == null)
-          Text(
-            l10n.summaryNone,
-            style: SbTheme.sans(fontSize: 14, height: 21 / 14, color: c.textMuted),
-          )
-        else ...[
-          Opacity(
-            opacity: summary.stale ? 0.55 : 1,
-            child: Text(
-              summary.text,
-              key: const Key('lens-summary-text'),
-              // Prose: sans 14/21, in the colour of what it asks of you.
-              style: SbTheme.sans(
-                fontSize: 14,
-                height: 21 / 14,
-                color: switch (summary.attention) {
-                  Attention.waiting => c.warning,
-                  Attention.failed => c.danger,
-                  Attention.review || Attention.none => c.text,
-                },
-              ),
-            ),
-          ),
-          // Stale: said on a line of its own, never wrapped into the prose.
-          if (summary.stale)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                l10n.summaryStale,
-                key: const Key('lens-summary-stale'),
-                style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
-              ),
-            ),
-        ],
-        if (canAsk || _line != null) ...[
-          const SizedBox(height: 2),
-          Row(
-            children: [
-              if (canAsk)
-                InkWell(
-                  key: const Key('lens-refresh'),
-                  onTap: _refresh,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SbIcon('refresh-sm', color: c.accentBright),
-                        const SizedBox(width: 6),
-                        Text(l10n.summaryRefresh, style: SbTheme.mono(fontSize: 11.5, color: c.accentBright)),
-                      ],
+        ...children,
+        if (canAsk || _line != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 25),
+            child: Row(
+              children: [
+                if (canAsk)
+                  InkWell(
+                    key: const Key('lens-refresh'),
+                    onTap: _refresh,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SbIcon('refresh-sm', color: c.accentBright),
+                          const SizedBox(width: 6),
+                          Text(l10n.summaryRefresh, style: SbTheme.mono(fontSize: 11, color: c.accentBright)),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              if (canAsk && _line != null) const SizedBox(width: 12),
-              if (_line != null)
-                Expanded(
-                  child: Text(
-                    _line!,
-                    style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: _alarm ? c.danger : c.textDim),
+                if (canAsk && _line != null) const SizedBox(width: 12),
+                if (_line != null)
+                  Expanded(
+                    child: Text(
+                      _line!,
+                      style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: _alarm ? c.danger : c.textDim),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ] else
-          // Without Refresh's row (44, for a finger), the same room before the next block.
-          const SizedBox(height: 12),
       ],
     );
   }
 }
 
-String _age(BuildContext context, Duration d) {
-  final l10n = context.l10n;
-  if (d.inHours > 0) return l10n.ageHours(d.inHours);
-  if (d.inMinutes > 0) return l10n.ageMinutes(d.inMinutes);
-  return l10n.ageSeconds(d.inSeconds);
+/// One entry of the timeline (`.sum-entry`): the sysop's sprite at 16, its words (sans 14 · 1.5), and under them a
+/// badge (`.trig-pill`), the time, and a note.
+class _TimelineEntry extends StatelessWidget {
+  const _TimelineEntry({
+    super.key,
+    required this.text,
+    required this.color,
+    this.textKey,
+    this.pill,
+    this.pillColor,
+    this.time,
+    this.note,
+    this.noteKey,
+    this.dimmed = false,
+  });
+
+  final String text;
+  final Color color;
+  final Key? textKey;
+  final String? pill;
+  final Color? pillColor;
+  final String? time;
+  final String? note;
+  final Key? noteKey;
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final meta = SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(padding: EdgeInsets.only(top: 3), child: SbSprite('sysop', size: 16)),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Opacity(
+                opacity: dimmed ? 0.55 : 1,
+                child: Text(
+                  text,
+                  key: textKey,
+                  style: SbTheme.sans(fontSize: 14, height: 1.5, color: color),
+                ),
+              ),
+              if (pill != null || time != null || note != null) ...[
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (pill != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: c.surfaceRaised,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: (pillColor ?? c.separator).withValues(alpha: 0.6)),
+                        ),
+                        child: Text(
+                          pill!,
+                          style: SbTheme.sans(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
+                            color: pillColor ?? c.textMuted,
+                          ).copyWith(letterSpacing: 0.2),
+                        ),
+                      ),
+                    if (time != null) Text(time!, style: meta),
+                    if (note != null) Text(note!, key: noteKey, style: meta),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// The tab's screen, redacted, in mono on the terminal's well (sysop-first-design §3.9): read every 2 s while the Lens
@@ -369,6 +474,9 @@ class _LensDialogState extends ConsumerState<LensDialog> {
   String? _line;
   bool _alarm = false;
 
+  /// The keys and the field shown under a permission dialog's two buttons.
+  bool _moreKeys = false;
+
   @override
   void dispose() {
     _words.dispose();
@@ -417,33 +525,83 @@ class _LensDialogState extends ConsumerState<LensDialog> {
     }
   }
 
+  /// Its screen shows a permission dialog with a numbered Yes (Claude Code's `❯ 1. Yes`): Allow is `1`, Deny is Esc.
+  static final _numberedYes = RegExp(r'^\s*(?:❯|>)?\s*1\.\s*Yes\b', multiLine: true);
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final c = SbColors.of(context);
     final unable = ref.watch(unableProvider);
     final can = unable == null && !_busy;
     final card = widget.card;
+    final screen = ref.watch(screenProvider(card.agentId));
+    final permission = _numberedYes.hasMatch(screen.lines.join('\n'));
+    final footer = _busy ? l10n.sending : (_line ?? (unable == null ? null : context.unableWords(unable)));
+    final keys = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LensKeyGrid(keyPrefix: 'key-', onKey: can ? _send : null),
+        const SizedBox(height: 8),
+        _InputBar(
+          fieldKey: const Key('dialog-words'),
+          controller: _words,
+          hint: l10n.blockedAnswerHint,
+          sendLabel: l10n.dockSend,
+          enabled: can,
+          onSubmitted: (text) => text.trim().isEmpty ? null : _send(text.trim(), words: true),
+        ),
+      ],
+    );
+    if (!permission) {
+      return SbDecisionBlock(
+        key: const Key('lens-dialog'),
+        question: l10n.blockedAsks(card.title),
+        detail: l10n.blockedHow,
+        reasons: [?card.blockedKind],
+        body: keys,
+        footer: footer,
+        footerAlarm: _alarm && !_busy && _line != null,
+      );
+    }
+    // The gold prototype's risk card: the command, Hold to allow, Deny; every key one tap away under them.
     return SbDecisionBlock(
       key: const Key('lens-dialog'),
-      question: l10n.blockedAsks(card.title),
-      detail: l10n.blockedHow,
-      reasons: [?card.blockedKind],
-      body: Column(
+      warn: true,
+      question: l10n.permissionInTerminal,
+      command: card.message,
+      primaryLabel: l10n.holdToAllow,
+      primaryHoldHint: l10n.holdToAllow,
+      onPrimaryTapHint: () => ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.holdToAllow), duration: const Duration(seconds: 2))),
+      onPrimary: can ? () => unawaited(_send('1')) : null,
+      secondaryLabel: l10n.deny,
+      onSecondary: can ? () => unawaited(_send('{Esc}')) : null,
+      after: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LensKeyGrid(keyPrefix: 'key-', onKey: can ? _send : null),
-          const SizedBox(height: 8),
-          _InputBar(
-            fieldKey: const Key('dialog-words'),
-            controller: _words,
-            hint: l10n.blockedAnswerHint,
-            sendLabel: l10n.dockSend,
-            enabled: can,
-            onSubmitted: (text) => text.trim().isEmpty ? null : _send(text.trim(), words: true),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('dialog-more-keys'),
+              onPressed: () => setState(() => _moreKeys = !_moreKeys),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                foregroundColor: c.accentBright,
+              ),
+              child: Text(
+                _moreKeys ? l10n.fewerKeys : l10n.moreKeys,
+                style: SbTheme.mono(fontSize: 11, color: c.accentBright),
+              ),
+            ),
           ),
+          if (_moreKeys) ...[const SizedBox(height: 4), keys],
         ],
       ),
-      footer: _busy ? l10n.sending : (_line ?? (unable == null ? null : context.unableWords(unable))),
+      footer: footer,
       footerAlarm: _alarm && !_busy && _line != null,
     );
   }

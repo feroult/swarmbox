@@ -186,15 +186,16 @@ class _SysopDockState extends ConsumerState<SysopDock> {
                 ),
               ),
           ],
-          if (widget.leading != null)
+          // The gold prototype's capsule (the field with the mic inside) whenever nothing else needs room: no agent
+          // pointed at and no goal to stop.
+          if (widget.leading != null || (target == null && !widget.showStop))
             Offstage(
               offstage: isRecording || isTranscribing,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                 child: Row(
                   children: [
-                    widget.leading!,
-                    const SizedBox(width: 8),
+                    if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 8)],
                     Expanded(
                       child: _DirectOrSysopCapsule(
                         controller: _text,

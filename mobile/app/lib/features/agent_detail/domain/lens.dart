@@ -5,12 +5,15 @@ enum LensContext { ready, preparing, off, none }
 
 /// One thing the sysop did in this tab.
 final class LensStep {
-  const LensStep({required this.label, required this.done, required this.at});
+  const LensStep({required this.label, required this.done, required this.at, this.failed = false});
 
   final String label;
 
   /// Ended (✓), or still going (●).
   final bool done;
+
+  /// Ended in a failure (✕).
+  final bool failed;
   final DateTime at;
 }
 
