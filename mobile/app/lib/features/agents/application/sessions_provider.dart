@@ -22,7 +22,7 @@ final sessionsProvider = Provider<Sessions?>((ref) {
   final folders = {for (final f in snapshot.folders) f.folderId: f};
   final groups = <SessionGroup>[];
   for (final f in snapshot.folders) {
-    final agents = (agentsByFolder[f.folderId] ?? const <wire.Agent>[])..sort((a, b) => a.index.compareTo(b.index));
+    final agents = [...?agentsByFolder[f.folderId]]..sort((a, b) => a.index.compareTo(b.index));
     final waiting = [
       for (final w in snapshot.worktrees)
         if (w.folderId == f.folderId) w,
