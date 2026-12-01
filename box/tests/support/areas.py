@@ -167,6 +167,7 @@ SHARED_INFRA_PREFIXES = (
 # Each entry is (pattern, kind, targets) where pattern ending with "/" matches by prefix,
 # otherwise by exact match. kind is "areas" or "tests".
 PATH_RULES = (
+    ("container/addons/antigravity/statusline.sh", "tests", ("test_statusline.py",)),
     ("container/addons/sysop/", "areas", ("sysop",)),
     ("container/addons/voice/", "areas", ("voice",)),
     ("container/addons/", "areas", ("addons",)),

@@ -65,16 +65,24 @@ palette as the browser terminal (`tests/fast/test_theme.py` checks that they agr
 - **The line `⏵⏵ bypass permissions on (shift+tab to cycle)`** is the indicator of the permission mode, not the status line. Each mode has a color of the theme: `autoAccept` for accept edits, `planMode` for the plan mode,
   and `error` for bypass permissions (the rose of the palette, which is also the rose of an error).
 - **The bars above and below the input box** are `promptBorder` (and `promptBorderShimmer` when it moves); in the bash mode the box takes `bashBorder`.
-- **The status line** is a line you configure: Claude Code runs a command and prints what it prints. `container/scripts/swarmbox-statusline.sh` (installed as `swarmbox-statusline`) is one in the style of the box,
-  `╶─ …/swarmbox ─ main ! ─ Sonnet 5.5 ─ ▰▰▰▱▱▱▱▱▱▱ 34% ─ 5h 71%`: the directory in violet, the branch, the model, and the context as a bar that is violet, fuchsia from 70% and rose from 90% (no orange), with the usage
-  limits when Claude Code reports them. It is on by default: the `claude` addon (`prepare.sh`) seeds `"statusLine": {"type": "command", "command": "swarmbox-statusline"}` in `~/.claude/settings.json` once, keeping every key you already have; remove the key and it stays removed.
+- **The status line** is a line you configure: Claude Code runs a command and prints what it prints. See [The status line of the agents](#the-status-line-of-the-agents).
+
+## The status line of the agents
+
+`container/scripts/swarmbox-statusline.sh` (installed as `swarmbox-statusline`) is the one status line of every agent that runs a command for it, Claude Code and the Antigravity CLI (`agy`), always on one line:
+
+```
+…/swarmbox  main !  Sonnet 5.5  34%  5h 71%
+```
+
+- **What it shows:** the directory (the last two folders, `~` for the home), the branch with `!` when a tracked file has changes, the model, how full the context is, and a usage limit (Claude Code's 5h and 7d, agy's quotas) only once it reaches 70%. No bar, no tokens, no cost.
+- **It follows the theme:** it uses only the 16 colors of the terminal (blue for the directory, magenta for the branch, yellow from 70% and red from 90% for the context and the limits), never fixed 256-colour numbers, so it changes with the Web Studio's theme and fits any terminal. `NO_COLOR` turns them off.
+- **One line, always:** when the width is known (`COLUMNS`, or agy's `terminal_width`) it drops the limits, then the model, then the branch.
+- **Seeded once:** the `claude` addon seeds `"statusLine": {"type": "command", "command": "swarmbox-statusline"}` in `~/.claude/settings.json`, the `antigravity` addon the same in `~/.gemini/antigravity-cli/settings.json`, keeping every key you already have; remove the key and it stays removed. `container/addons/antigravity/statusline.sh`, the path agy settings were seeded with before, hands its input to the same script.
 
 ## Antigravity CLI (`agy`)
 
-The `antigravity` addon keeps its own isolated configuration and status line inside `container/addons/antigravity/` (never touching Claude Code's `swarmbox-statusline` or `~/.claude/settings.json`):
-
-- **Dedicated status line (`container/addons/antigravity/statusline.sh`):** uses the same Purple Glow palette (`╶─ …/swarmbox ─ main ! ─ Gemini 4 Neon (High) ─ ▰▰▰▱▱▱▱▱▱▱ 34% 149k ─ $0.42 ─ 7d 6%`) to show the current directory, git branch, active model, context window bar with token count, estimated USD cost, quota usage, and running subagents/tasks, adapting automatically to `terminal_width`.
-- **Automatic defaults (`container/addons/antigravity/agent/settings.json`, seeded by `swarmbox-addon prepare`):** on install or first box start, seeds `~/.gemini/antigravity-cli/settings.json` (mode `600`, once, never overwriting existing keys) with `statusLine` wired to `statusline.sh`, `colorScheme: "tokyo night"`, `showFeedbackSurvey: false`, and `allowNonWorkspaceAccess: true`. Turn off or change it any time inside `agy` with `/statusline` or `/config`.
+The `antigravity` addon seeds its defaults (`container/addons/antigravity/agent/settings.json`, by `swarmbox-addon prepare`) into `~/.gemini/antigravity-cli/settings.json` once, on install or first box start, mode `600`, never overwriting a key you have: the status line above, `altScreenMode: "never"` (agy draws inline, so the whole conversation scrolls, the input with it, instead of a full screen with the input pinned at the bottom), `colorScheme: "tokyo night"`, `showFeedbackSurvey: false` and `allowNonWorkspaceAccess: true`. Change them any time inside `agy` with `/statusline` or `/config`.
 
 ## Fonts
 
