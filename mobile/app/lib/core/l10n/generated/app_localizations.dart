@@ -1033,16 +1033,16 @@ abstract class AppLocalizations {
   /// **'RELEASE TO DISCARD'**
   String get voiceDiscarding;
 
-  /// How to end a recording, under the time.
+  /// How to end a recording, on the inline voice bar.
   ///
   /// In en, this message translates to:
-  /// **'release to send · ← discard'**
+  /// **'Tap Send when done'**
   String get voiceHint;
 
   /// What happened to a recording, in a line above the dock.
   ///
   /// In en, this message translates to:
-  /// **'{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Hold Speak to talk} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
+  /// **'{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
   String voiceOutcome(String state);
 
   /// After the microphone was refused: how to allow it.
@@ -1362,6 +1362,276 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tell it…'**
   String get dockTellTarget;
+
+  /// The quiet Inbox button in Home's head and the Inbox sheet's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get inboxTitle;
+
+  /// The Inbox sheet's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox · Needs you'**
+  String get inboxNeedsYouTitle;
+
+  /// Shown in the Inbox sheet when nothing waits for you.
+  ///
+  /// In en, this message translates to:
+  /// **'All clear'**
+  String get inboxAllClear;
+
+  /// Subtext under All clear in the Inbox sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'No agents waiting and no pending approvals.'**
+  String get inboxAllClearSub;
+
+  /// Under the box's name in Home's head: active agent, busy and shell counts.
+  ///
+  /// In en, this message translates to:
+  /// **'{agents} agents · {busy} busy · {shells} shells'**
+  String homeSubCount(int agents, int busy, int shells);
+
+  /// Badge on the pinned Sysop card when there are unread agent summaries.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new'**
+  String newUpdatesCount(int count);
+
+  /// Collapsible secondary row on Home for plain shells and parked sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Shells ({shells}) · Parked ({parked})'**
+  String shellsAndParked(int shells, int parked);
+
+  /// Title of the + bottom sheet when opening a new agent.
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get newSessionTitle;
+
+  /// Title of the + bottom sheet when opening a new shell.
+  ///
+  /// In en, this message translates to:
+  /// **'New shell'**
+  String get newShellTitle;
+
+  /// Label above the agent/shell picker in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get newSessionKind;
+
+  /// Label above the repo/folder picker in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository / Folder'**
+  String get newSessionPlace;
+
+  /// Label above the subfolder picker in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Start in (subfolder & stack)'**
+  String get newSessionStartIn;
+
+  /// Chip that opens a custom subfolder path input.
+  ///
+  /// In en, this message translates to:
+  /// **'Other…'**
+  String get newSessionOther;
+
+  /// Placeholder for the custom subfolder path input.
+  ///
+  /// In en, this message translates to:
+  /// **'~/repo/subfolder'**
+  String get newSessionOtherHint;
+
+  /// Label above New worktree / Same folder in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace'**
+  String get newSessionWorkspace;
+
+  /// Choice to isolate a new agent in its own git worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'New worktree'**
+  String get newSessionNewWorktree;
+
+  /// Choice to open a new agent in the repository's main folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Same folder'**
+  String get newSessionSameFolder;
+
+  /// Label above the optional first prompt input in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'First task (optional)'**
+  String get newSessionFirstTask;
+
+  /// Placeholder for the optional first prompt input.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. write webhook retry tests…'**
+  String get newSessionFirstTaskHint;
+
+  /// Primary CTA of the New session sheet for an agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Start {kind} in {place}'**
+  String newSessionStartInPlace(String kind, String place);
+
+  /// Primary CTA of the New session sheet for a shell.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Shell in {place}'**
+  String newSessionOpenShellInPlace(String place);
+
+  /// Secondary button in the New session sheet to open a plain shell in the selected folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Shell here instead'**
+  String get newSessionShellInstead;
+
+  /// Option to start a session in the box user's home directory.
+  ///
+  /// In en, this message translates to:
+  /// **'~ (home)'**
+  String get newSessionHomeFolder;
+
+  /// Header of the live terminal preview card inside an agent screen.
+  ///
+  /// In en, this message translates to:
+  /// **'AGENT TERMINAL · live'**
+  String get agentTerminalLabel;
+
+  /// Action on the live terminal preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal →'**
+  String get openTerminal;
+
+  /// Title of the Agent Terminal bottom drawer.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent Terminal · {agent}'**
+  String agentTerminalTitle(String agent);
+
+  /// Status strip label in the dedicated basic shell screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Live basic shell'**
+  String get basicShellLive;
+
+  /// Placeholder of the direct input in a basic shell.
+  ///
+  /// In en, this message translates to:
+  /// **'Run in shell (e.g. git status, ls)…'**
+  String get basicShellPrompt;
+
+  /// Segmented toggle in the agent dock: talk through the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'SYSOP'**
+  String get modeSysop;
+
+  /// Segmented toggle in the agent dock: send directly to the agent's terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'DIRECT'**
+  String get modeDirect;
+
+  /// Amber warning above the agent dock when DIRECT mode is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'GOES STRAIGHT TO {agent}\'S TERMINAL, AS TYPED'**
+  String directModeWarn(String agent);
+
+  /// Placeholder in the agent dock when DIRECT mode is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Type into {agent}\'s terminal…'**
+  String typeIntoTerminal(String agent);
+
+  /// Placeholder in the agent dock when SYSOP mode is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop about {agent}…'**
+  String tellSysopAbout(String agent);
+
+  /// Day divider in an agent's reading timeline.
+  ///
+  /// In en, this message translates to:
+  /// **'TODAY'**
+  String get todayLabel;
+
+  /// Catch-up divider in the Sysop multi-agent screen.
+  ///
+  /// In en, this message translates to:
+  /// **'WHILE YOU WERE AWAY'**
+  String get whileYouWereAway;
+
+  /// Button on the inline voice recording bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get voiceDiscard;
+
+  /// Button on the inline voice recording bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Send ↑'**
+  String get voiceSendArrow;
+
+  /// Hint on the inline voice recording bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording · screen stays visible'**
+  String get voiceRecordingVisible;
+
+  /// Shown in the inline voice bar while the box's Whisper transcribes the recording.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcribing audio via Whisper…'**
+  String get voiceTranscribing;
+
+  /// Subtitle in the Sysop multi-agent screen header.
+  ///
+  /// In en, this message translates to:
+  /// **'{box} · {repos} repos · {agents} agents'**
+  String sysopChatSub(String box, int repos, int agents);
+
+  /// Placeholder in the Sysop multi-agent screen dock.
+  ///
+  /// In en, this message translates to:
+  /// **'Coordinate agents or worktrees…'**
+  String get sysopCoordinateHint;
+
+  /// Fallback one-line summary on the pinned Sysop card on Home.
+  ///
+  /// In en, this message translates to:
+  /// **'{busy} working · {done} done'**
+  String sysopMultiAgentSummary(int busy, int done);
+
+  /// One-line summary on the pinned Sysop card on Home when items are waiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}'**
+  String sysopNeedsAttention(int count);
+
+  /// Feedback shown when a new session request is sent through the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked the sysop to open {kind} in {place}'**
+  String newSessionRequested(String kind, String place);
+
+  /// Short mono tag for a plain shell row.
+  ///
+  /// In en, this message translates to:
+  /// **'shell'**
+  String get shellLabel;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -70,7 +70,7 @@ void main() {
       tester,
       LinkStatus(LinkHealth.degraded, since: designMoment, lastLive: _lastLive, retryIn: const Duration(seconds: 8)),
     );
-    expect(_rich('sysop waits · offline since 09:41'), findsOneWidget);
+    expect(_rich('offline since 09:41'), findsOneWidget);
     link.set(LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
     await tester.pumpAndSettle();
     expect(_rich('offline'), findsNothing);

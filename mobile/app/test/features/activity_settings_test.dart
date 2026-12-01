@@ -73,7 +73,8 @@ void main() {
       await _open(tester, Routes.activity);
       await tester.tap(find.byKey(const Key('need-t2')));
       await tester.pumpAndSettle();
-      expect(find.text('Backoff Cap  agy · tab 2', findRichText: true), findsOneWidget);
+      expect(find.byKey(const Key('lens-title')), findsOneWidget);
+      expect(find.text('Backoff Cap'), findsOneWidget);
     });
 
     testWidgets('Cancel there decides it, as on home', (tester) async {
@@ -98,8 +99,8 @@ void main() {
       );
       await pumpDemoApp(tester, link: DemoLink(box: quiet));
       expect(find.byKey(const Key('needs-you')), findsNothing);
-      expect(find.text('sysop idle · DEMO', findRichText: true), findsOneWidget);
-      await tester.tap(find.byKey(const Key('to-activity')));
+      expect(find.text('Inbox'), findsOneWidget);
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.activity);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('activity-empty')), findsOneWidget);
       expect(find.text('Nothing needs you, and nothing was asked of the sysop today.'), findsOneWidget);

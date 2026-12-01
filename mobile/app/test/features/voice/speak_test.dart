@@ -13,44 +13,43 @@ String _line(WidgetTester tester) {
   return tester.widget<Text>(f).data!;
 }
 
-/// Lets the press reach the microphone.
+/// Lets the tap reach the microphone and lets the inline voice bar paint.
 Future<void> _untilRecording(WidgetTester tester, FakeMicrophone mic) async {
   for (var i = 0; i < 10 && !mic.recording; i++) {
     await tester.pump(const Duration(milliseconds: 10));
   }
+  await tester.pump();
   expect(mic.recording, mic.allowed);
 }
 
-/// Holds Speak, feeds [seconds] of sound, slides left by [slide], lets go.
-Future<void> _speak(WidgetTester tester, FakeMicrophone mic, {double seconds = 1, double slide = 0}) async {
-  final gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-speak'))));
+/// Taps Speak, feeds [seconds] of sound, then taps Send (or Discard when [discard] is true).
+Future<void> _speak(WidgetTester tester, FakeMicrophone mic, {double seconds = 1, bool discard = false}) async {
+  await tester.tap(find.byKey(const Key('dock-speak')));
   await _untilRecording(tester, mic);
+  if (!mic.recording) {
+    await tester.pumpAndSettle();
+    return;
+  }
   mic.feed(seconds: seconds);
   await tester.pump(Duration(milliseconds: (seconds * 1000).round()));
-  if (slide != 0) {
-    await gesture.moveBy(Offset(slide, 0));
-    await tester.pump();
-  }
-  await gesture.up();
+  await tester.tap(find.byKey(Key(discard ? 'voice-discard' : 'voice-send')));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('hold: the panel of screen 02 (LISTENING, the target, the time); release: sent as a goal', (
-    tester,
-  ) async {
+  testWidgets('tap Speak to record (LISTENING, target, timer), tap Send to send as a goal', (tester) async {
     final mic = FakeMicrophone();
     final link = await pumpDemoApp(tester, microphone: mic);
-    final gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-speak'))));
+    await tester.tap(find.byKey(const Key('dock-speak')));
     await _untilRecording(tester, mic);
     mic.feed();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byKey(const Key('voice-panel')), findsOneWidget);
     expect(find.text('LISTENING'), findsOneWidget);
     expect(find.text('0:01'), findsOneWidget);
-    expect(find.text('release to send · ← discard'), findsOneWidget);
+    expect(find.text('Tap Send when done'), findsOneWidget);
     expect(mic.recording, isTrue);
-    await gesture.up();
+    await tester.tap(find.byKey(const Key('voice-send')));
     await tester.pumpAndSettle();
     expect(mic.recording, isFalse);
     expect(_line(tester), 'Sent to the sysop');
@@ -59,29 +58,23 @@ void main() {
     expect(mic.asked, 0, reason: 'allowed already: not asked again');
   });
 
-  testWidgets('slide left: RELEASE TO DISCARD, and nothing is sent', (tester) async {
+  testWidgets('tap Discard cancels recording and sends nothing', (tester) async {
     final mic = FakeMicrophone();
     final link = await pumpDemoApp(tester, microphone: mic);
     final goals = link.box.snapshot.sysop!.goals.length;
-    final gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-speak'))));
-    await _untilRecording(tester, mic);
-    mic.feed();
-    await tester.pump(const Duration(seconds: 1));
-    await gesture.moveBy(const Offset(-120, 0));
-    await tester.pump();
-    expect(find.text('RELEASE TO DISCARD'), findsOneWidget);
-    await gesture.up();
-    await tester.pumpAndSettle();
+    await _speak(tester, mic, discard: true);
     expect(_line(tester), 'Discarded');
     expect(link.box.snapshot.sysop!.goals.length, goals);
   });
 
-  testWidgets('a tap is not a recording: it says to hold', (tester) async {
+  testWidgets('tapping Send immediately (under 400 ms) says recording was too short', (tester) async {
     final mic = FakeMicrophone();
     await pumpDemoApp(tester, microphone: mic);
     await tester.tap(find.byKey(const Key('dock-speak')));
+    await _untilRecording(tester, mic);
+    await tester.tap(find.byKey(const Key('voice-send')));
     await tester.pumpAndSettle();
-    expect(_line(tester), 'Hold Speak to talk');
+    expect(_line(tester), 'Recording was too short');
   });
 
   testWidgets('the microphone refused: says how to allow it, and records nothing', (tester) async {
@@ -132,14 +125,12 @@ void main() {
   testWidgets('it stops by itself at 60 s and sends', (tester) async {
     final mic = FakeMicrophone();
     final link = await pumpDemoApp(tester, microphone: mic);
-    final gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-speak'))));
+    await tester.tap(find.byKey(const Key('dock-speak')));
     await _untilRecording(tester, mic);
     mic.feed();
     await tester.pump(const Duration(seconds: 61));
     await tester.pumpAndSettle();
     expect(mic.recording, isFalse);
     expect(link.box.snapshot.sysop!.goals.last.text, DemoLink.demoTranscript);
-    await gesture.up();
-    await tester.pumpAndSettle();
   });
 }

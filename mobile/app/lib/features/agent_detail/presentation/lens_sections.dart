@@ -179,12 +179,15 @@ String _age(BuildContext context, Duration d) {
 /// The tab's screen, redacted, in mono on the terminal's well (sysop-first-design §3.9): read every 2 s while the Lens
 /// is the screen in front and the app is in the foreground, never otherwise; the newest lines at the bottom.
 class LensScreenText extends ConsumerStatefulWidget {
-  const LensScreenText({super.key, required this.agentId, this.height = 280});
+  const LensScreenText({super.key, required this.agentId, this.height = 280, this.showHeader = true});
 
   final String agentId;
 
   /// Its well's height: the Lens gives it most of the room.
   final double height;
+
+  /// Whether to render the `SCREEN / redacted` header above the terminal well.
+  final bool showHeader;
 
   @override
   ConsumerState<LensScreenText> createState() => _LensScreenTextState();
@@ -235,14 +238,16 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
       key: const Key('lens-screen'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LensSectionHead(
-          label: l10n.screenHeader,
-          trailing: Text(
-            screen.failed && screen.loaded ? l10n.screenFailed : l10n.screenRedacted,
-            style: SbTheme.mono(fontSize: 10.5, height: 16 / 10.5, color: screen.failed ? c.danger : c.textDim),
+        if (widget.showHeader) ...[
+          LensSectionHead(
+            label: l10n.screenHeader,
+            trailing: Text(
+              screen.failed && screen.loaded ? l10n.screenFailed : l10n.screenRedacted,
+              style: SbTheme.mono(fontSize: 10.5, height: 16 / 10.5, color: screen.failed ? c.danger : c.textDim),
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ],
         Container(
           key: const Key('lens-screen-well'),
           // As tall as what it shows, up to the room the Lens gives it: a short screen is not a tall empty well.

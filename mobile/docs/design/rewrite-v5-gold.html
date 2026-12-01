@@ -1,0 +1,1530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwarmBox Mobile · Gold-Standard Prototype (en-US)</title>
+<link rel="stylesheet" href="../../../site/fonts.css">
+<style>
+/* ==========================================================================
+   SwarmBox Mobile v5.1 — Gold-Standard Prototype (Complete Review)
+   - Modern Inter + JetBrains Mono (NO pixel fonts) · Exact site/ Cube & Sprites
+   - "+" New Agent / New Shell sheet (with repo & worktree isolation choice)
+   - Full basic Shell support (expandable Shells/Parked + dedicated Shell view)
+   - Zero alert() stubs: real Voice overlay, real Sheets, real Toast feedback
+   ========================================================================== */
+:root {
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.t-dark {
+  color-scheme: dark;
+  --canvas: #090910;
+  --bg: #11111b;
+  --bg-elev: #181825;
+  --bg-card: #1e1e2e;
+  --bg-hover: #26263a;
+  --bg-well: #0b0b13;
+  --border: rgba(203, 166, 247, 0.11);
+  --border-strong: rgba(203, 166, 247, 0.24);
+  --hair: rgba(205, 214, 244, 0.07);
+  --text: #cdd6f4;
+  --text-2: #a6adc8;
+  --text-3: #6c7086;
+  --accent: #cba6f7;
+  --accent-fg: #11111b;
+  --accent-soft: rgba(203, 166, 247, 0.13);
+  --accent-line: rgba(203, 166, 247, 0.28);
+  --pink: #f5c2e7;
+  --green: #4ade80;
+  --green-soft: rgba(74, 222, 128, 0.12);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.13);
+  --amber-line: rgba(251, 191, 36, 0.34);
+  --red: #ff6b78;
+  --red-soft: rgba(255, 107, 120, 0.12);
+  --cyan: #67e8f9;
+  --bezel: #06060b;
+  --bezel-ring: rgba(255, 255, 255, 0.09);
+  --shadow-phone: 0 32px 84px rgba(0, 0, 0, 0.68), 0 4px 18px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(7, 7, 12, 0.65);
+}
+
+.t-light {
+  color-scheme: light;
+  --canvas: #e4e7f0;
+  --bg: #f6f7fb;
+  --bg-elev: #ffffff;
+  --bg-card: #ffffff;
+  --bg-hover: #eceff6;
+  --bg-well: #11111b;
+  --border: rgba(136, 57, 239, 0.11);
+  --border-strong: rgba(136, 57, 239, 0.24);
+  --hair: rgba(76, 79, 105, 0.08);
+  --text: #1e2030;
+  --text-2: #5c5f77;
+  --text-3: #8c8fa1;
+  --accent: #8839ef;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(136, 57, 239, 0.09);
+  --accent-line: rgba(136, 57, 239, 0.26);
+  --pink: #d65db1;
+  --green: #2c8a2e;
+  --green-soft: rgba(44, 138, 46, 0.10);
+  --amber: #c97a10;
+  --amber-soft: rgba(201, 122, 16, 0.11);
+  --amber-line: rgba(201, 122, 16, 0.34);
+  --red: #d20f39;
+  --red-soft: rgba(210, 15, 57, 0.10);
+  --cyan: #0891b2;
+  --bezel: #181825;
+  --bezel-ring: rgba(255, 255, 255, 0.14);
+  --shadow-phone: 0 28px 72px rgba(30, 32, 48, 0.22), 0 4px 16px rgba(30, 32, 48, 0.10);
+  --scrim: rgba(24, 24, 37, 0.36);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--sans); font-feature-settings: "cv11", "ss01";
+  background: var(--canvas); color: var(--text); min-height: 100vh;
+  transition: background 240ms var(--ease), color 240ms var(--ease);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Topbar ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 13px 24px;
+  background: color-mix(in srgb, var(--canvas) 86%, transparent);
+  backdrop-filter: blur(16px); border-bottom: 1px solid var(--hair); flex-wrap: wrap;
+}
+.brand-row { display: flex; align-items: center; gap: 11px; }
+.brand-title { font-size: 14px; font-weight: 650; letter-spacing: -0.015em; }
+.brand-sub { font-size: 12px; color: var(--text-3); }
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg-top { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--bg-elev); border: 1px solid var(--hair); }
+.seg-top button {
+  appearance: none; border: 0; background: transparent; color: var(--text-2);
+  font-family: var(--sans); font-size: 12px; font-weight: 500; padding: 6px 11px; border-radius: 7px; cursor: pointer;
+}
+.seg-top button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.toggle-pill {
+  appearance: none; border: 1px solid var(--border-strong); background: var(--bg-elev);
+  color: var(--text-2); font-family: var(--sans); font-size: 12px; font-weight: 550;
+  padding: 6px 12px; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+}
+.toggle-pill.on { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+
+/* ---------- Board ---------- */
+.board { display: flex; justify-content: center; align-items: flex-start; gap: 34px; padding: 24px 24px 64px; flex-wrap: wrap; }
+.col { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 406px; }
+.col-head { width: 390px; display: flex; flex-direction: column; gap: 3px; padding: 0 4px; }
+.col-tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.col-title { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
+.col-desc { font-size: 12.5px; line-height: 1.45; color: var(--text-2); margin: 0; }
+
+/* ---------- iPhone Frame ---------- */
+.phone {
+  position: relative; width: 406px; height: 860px; padding: 8px;
+  border-radius: 54px; background: var(--bezel);
+  box-shadow: var(--shadow-phone), inset 0 0 0 1px var(--bezel-ring); flex-shrink: 0;
+}
+.screen {
+  position: relative; width: 390px; height: 844px; border-radius: 46px;
+  background: var(--bg); overflow: hidden; display: flex; flex-direction: column; user-select: none;
+}
+.island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 118px; height: 33px; border-radius: 20px; background: #000; z-index: 40; pointer-events: none; }
+.statusbar {
+  height: 52px; padding: 15px 28px 0; display: flex; align-items: center; justify-content: space-between;
+  font-size: 14px; font-weight: 600; color: var(--text); flex-shrink: 0; z-index: 30;
+}
+.status-icons { display: flex; align-items: center; gap: 6px; opacity: 0.9; }
+.homebar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: var(--text); opacity: 0.28; z-index: 45; pointer-events: none; }
+
+/* ---------- Sprites & Indicators ---------- */
+.px { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.px svg { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.px14 { width: 14px; height: 14px; }
+.px16 { width: 16px; height: 16px; }
+.px20 { width: 20px; height: 20px; }
+.px22 { width: 22px; height: 22px; }
+.px24 { width: 24px; height: 24px; }
+
+.sprite-well { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; border: 1px solid var(--hair); }
+.sprite-well.sm { width: 38px; height: 38px; border-radius: 11px; }
+.sprite-well.xs { width: 30px; height: 30px; border-radius: 9px; }
+.sprite-well.claude { background: rgba(217, 119, 87, 0.13); border-color: rgba(217, 119, 87, 0.25); }
+.sprite-well.opencode { background: rgba(250, 204, 21, 0.12); border-color: rgba(250, 204, 21, 0.25); }
+.sprite-well.agy { background: rgba(139, 92, 246, 0.14); border-color: rgba(139, 92, 246, 0.28); }
+.sprite-well.codex { background: rgba(74, 222, 128, 0.12); border-color: rgba(74, 222, 128, 0.25); }
+.sprite-well.sysop { background: rgba(124, 58, 237, 0.16); border-color: rgba(103, 232, 249, 0.28); }
+.sprite-well.shell { background: rgba(167, 139, 250, 0.09); border-color: rgba(167, 139, 250, 0.22); }
+
+.well-dot { position: absolute; bottom: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bg-elev); }
+.well-dot.working { background: var(--pink); animation: pulse 2s ease-in-out infinite; }
+.well-dot.done { background: var(--green); }
+.well-dot.blocked { background: var(--amber); }
+.well-dot.idle { background: var(--text-3); }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.dot.working { background: var(--pink); animation: pulse 2s ease-in-out infinite; }
+.dot.done { background: var(--green); }
+.dot.blocked { background: var(--amber); }
+.dot.idle { background: var(--text-3); opacity: 0.55; }
+.unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+
+.icon-btn {
+  width: 34px; height: 34px; border-radius: 17px; border: 0; background: transparent;
+  color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+.icon-btn.accent { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- Phone 1: Home ---------- */
+.h-head { padding: 6px 12px 10px 16px; display: flex; align-items: center; justify-content: space-between; }
+.h-brand { display: flex; align-items: center; gap: 10px; }
+.h-box { font-size: 17px; font-weight: 700; letter-spacing: -0.025em; }
+.h-sub { font-size: 11.5px; color: var(--text-3); margin-top: 1px; display: flex; align-items: center; gap: 6px; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; }
+
+.inbox-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 99px;
+  background: var(--amber-soft); border: 1px solid var(--amber-line);
+  color: var(--amber); font-size: 11.5px; font-weight: 650; cursor: pointer;
+}
+.inbox-pill.calm { background: var(--bg-elev); border-color: var(--hair); color: var(--text-3); font-weight: 550; }
+
+.h-scroll { flex: 1; overflow-y: auto; padding: 2px 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+.h-scroll::-webkit-scrollbar { display: none; }
+
+.sysop-pin {
+  padding: 12px 13px; border-radius: 16px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.15), rgba(103, 232, 249, 0.06));
+  border: 1px solid var(--accent-line);
+  display: flex; align-items: flex-start; gap: 11px; cursor: pointer;
+}
+.t-light .sysop-pin { background: linear-gradient(135deg, rgba(136, 57, 239, 0.08), rgba(8, 145, 178, 0.04)); }
+.new-badge { font-size: 10.5px; font-weight: 700; padding: 1.5px 7px; border-radius: 99px; background: var(--accent); color: var(--accent-fg); }
+
+/* Collapsible Repo Header with inline "+" */
+.repo-bar { display: flex; align-items: center; gap: 4px; padding-top: 6px; }
+.repo-btn {
+  flex: 1; display: flex; align-items: center; gap: 7px; border: 0; background: transparent;
+  padding: 4px 6px 2px; color: var(--text-2); cursor: pointer; text-align: left;
+}
+.repo-chev { transition: transform 160ms var(--ease); color: var(--text-3); }
+.repo-btn.closed .repo-chev { transform: rotate(-90deg); }
+.repo-name { font-family: var(--mono); font-size: 11.5px; font-weight: 650; }
+.repo-br { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); background: var(--bg-elev); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--hair); }
+.repo-sig { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--text-3); display: flex; gap: 7px; }
+.repo-sig .ok { color: var(--green); }
+.repo-add {
+  width: 26px; height: 26px; border-radius: 8px; border: 0; background: transparent;
+  color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.repo-add:hover { background: var(--accent-soft); color: var(--accent); }
+
+.ag-row {
+  padding: 11px 12px; border-radius: 15px;
+  background: var(--bg-elev); border: 1px solid var(--hair);
+  display: flex; align-items: flex-start; gap: 11px; cursor: pointer; transition: all 140ms var(--ease);
+}
+.ag-row:hover { background: var(--bg-hover); }
+.ag-row.active { border-color: var(--accent-line); background: color-mix(in srgb, var(--bg-card) 85%, var(--accent-soft)); }
+.ag-row.waiting { border-color: var(--amber-line); background: color-mix(in srgb, var(--bg-elev) 90%, var(--amber-soft)); }
+.ag-body { flex: 1; min-width: 0; }
+.ag-top { display: flex; align-items: center; gap: 6px; }
+.ag-name { font-size: 14px; font-weight: 640; letter-spacing: -0.015em; }
+.ag-meta { margin-left: auto; font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--text-3); }
+.ag-meta.working { color: var(--pink); }
+.ag-meta.done { color: var(--green); }
+.ag-meta.blocked { color: var(--amber); }
+.ag-sum { font-size: 12.5px; line-height: 1.4; color: var(--text-2); margin-top: 3px; }
+.ag-wt { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); margin-top: 4px; }
+.prog { height: 2.5px; border-radius: 2px; background: var(--bg-hover); overflow: hidden; margin-top: 7px; }
+.prog i { display: block; height: 100%; border-radius: 2px; }
+
+.wt-pending {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; border-radius: 11px; border: 1px dashed var(--border-strong);
+  font-family: var(--mono); font-size: 11px; color: var(--text-2);
+}
+.wt-btn { border: 0; background: var(--accent-soft); color: var(--accent); font-family: var(--sans); font-size: 11.5px; font-weight: 650; padding: 4px 10px; border-radius: 7px; cursor: pointer; }
+
+/* Expandable Shells & Parked */
+.secondary-toggle {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; border-radius: 12px; background: transparent; border: 1px solid var(--hair);
+  color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 4px;
+}
+.secondary-list { display: flex; flex-direction: column; gap: 6px; }
+.shell-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 13px;
+  background: var(--bg-elev); border: 1px solid var(--hair); cursor: pointer;
+}
+.shell-row:hover { background: var(--bg-hover); }
+.shell-row.active { border-color: var(--accent-line); }
+
+/* ---------- Phone 2: Agent OR Basic Shell Screen ---------- */
+.ad-head { padding: 4px 10px 8px 8px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--hair); }
+.ad-h-info { flex: 1; min-width: 0; }
+.ad-h-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-h-sub { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+
+.status-strip {
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px;
+  border-bottom: 1px solid var(--hair); font-size: 12px; font-weight: 600; flex-shrink: 0;
+}
+.status-strip.working { color: var(--pink); }
+.status-strip.done { color: var(--green); }
+.status-strip.blocked { background: var(--amber-soft); color: var(--amber); }
+.status-strip.idle { color: var(--text-3); }
+.strip-prog { flex: 1; height: 4px; border-radius: 2px; background: var(--bg-hover); overflow: hidden; }
+.strip-prog i { display: block; height: 100%; border-radius: 2px; }
+.strip-right { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--text-3); font-weight: 500; }
+
+.ad-feed { flex: 1; overflow-y: auto; padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 14px; }
+.ad-feed::-webkit-scrollbar { display: none; }
+.day-div { align-self: center; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: var(--text-3); text-transform: uppercase; }
+
+.sum-entry { display: flex; align-items: flex-start; gap: 9px; }
+.sum-card { flex: 1; min-width: 0; }
+.sum-txt { font-size: 14px; line-height: 1.5; color: var(--text); }
+.sum-txt.soft { color: var(--text-2); }
+.sum-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 5px; font-family: var(--mono); font-size: 10.5px; color: var(--text-3); }
+.trig-pill { font-size: 9.5px; font-weight: 650; padding: 1.5px 6px; border-radius: 5px; background: var(--bg-elev); border: 1px solid var(--hair); color: var(--text-2); }
+.diff-p { color: var(--green); } .diff-m { color: var(--red); }
+
+.b-user {
+  align-self: flex-end; max-width: 84%;
+  background: var(--bg-card); border: 1px solid var(--border-strong);
+  padding: 9px 13px; border-radius: 18px 18px 5px 18px; font-size: 13.5px; line-height: 1.44;
+}
+
+.shell-peek { border-radius: 14px; overflow: hidden; background: #0c0c14; border: 1px solid rgba(203, 166, 247, 0.14); cursor: pointer; }
+.sp-bar { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px; background: rgba(255,255,255,0.03); border-bottom: 1px solid rgba(255,255,255,0.06); font-family: var(--mono); font-size: 10.5px; color: #a6adc8; }
+.sp-code { padding: 10px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.52; color: #cdd6f4; white-space: pre-wrap; max-height: 98px; overflow: hidden; }
+
+/* Dedicated Basic Shell View (full height terminal) */
+.basic-shell-wrap { flex: 1; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.basic-shell-scr {
+  flex: 1; overflow-y: auto; background: #0b0b13; color: #cdd6f4;
+  border-radius: 15px; border: 1px solid rgba(203, 166, 247, 0.16);
+  padding: 13px; font-family: var(--mono); font-size: 11.5px; line-height: 1.58; white-space: pre-wrap;
+}
+.key-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; flex-shrink: 0; }
+.key-strip::-webkit-scrollbar { display: none; }
+.k-chip {
+  flex-shrink: 0; padding: 6px 11px; border-radius: 8px;
+  background: var(--bg-elev); border: 1px solid var(--border-strong);
+  color: var(--text); font-family: var(--mono); font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.k-chip:hover { background: var(--accent-soft); color: var(--accent); }
+.k-chip.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+
+/* Hold-to-Allow Risk Card */
+.risk-card { margin-top: 8px; padding: 12px 13px; border-radius: 14px; background: var(--amber-soft); border: 1px solid var(--amber-line); }
+.rc-cmd { font-family: var(--mono); font-size: 12px; background: #0c0c14; color: #cdd6f4; padding: 8px 10px; border-radius: 8px; margin: 7px 0; display: flex; align-items: center; justify-content: space-between; }
+.rc-tag { font-size: 10px; font-weight: 700; color: var(--red); background: var(--red-soft); padding: 2px 6px; border-radius: 5px; }
+.btn-row { display: flex; gap: 8px; margin-top: 9px; }
+.btn { flex: 1; height: 38px; border-radius: 10px; border: 0; font-family: var(--sans); font-size: 13px; font-weight: 600; cursor: pointer; position: relative; overflow: hidden; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); }
+.btn-hold { background: var(--bg-card); color: var(--text); border: 1px solid var(--accent-line); }
+.btn-hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p, 0) * 100%); background: var(--accent); }
+.btn-hold span.lbl { position: relative; z-index: 1; }
+.btn-ghost { background: var(--bg-hover); color: var(--text); }
+
+/* ---------- Dock ---------- */
+.dock { padding: 8px 12px 28px; border-top: 1px solid var(--hair); background: var(--bg); display: flex; flex-direction: column; gap: 6px; }
+.route-warn { font-family: var(--mono); font-size: 10px; color: var(--amber); padding-left: 4px; }
+.dock-row { display: flex; align-items: center; gap: 7px; }
+.mode-seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--bg-elev); border: 1px solid var(--hair); flex-shrink: 0; }
+.mode-seg button { border: 0; background: transparent; color: var(--text-3); font-family: var(--mono); font-size: 10px; font-weight: 650; padding: 7px 8px; border-radius: 9px; cursor: pointer; }
+.mode-seg button.on { background: var(--accent); color: var(--accent-fg); }
+.mode-seg button.on.sh { background: var(--amber); color: #11111b; }
+.composer {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+  background: var(--bg-elev); border: 1px solid var(--border-strong);
+  border-radius: 22px; padding: 4px 4px 4px 12px;
+}
+.composer.sh { border-color: var(--amber-line); background: color-mix(in srgb, var(--bg-elev) 90%, var(--amber-soft)); }
+.composer input { flex: 1; border: 0; background: transparent; color: var(--text); font-family: var(--sans); font-size: 13.5px; outline: none; min-width: 0; }
+.composer.sh input { font-family: var(--mono); font-size: 12.5px; }
+.composer input::placeholder { color: var(--text-3); }
+.mic-btn {
+  width: 34px; height: 34px; border-radius: 17px; border: 0;
+  background: var(--accent); color: var(--accent-fg);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+}
+
+/* ---------- Bottom Sheets (New Session, Inbox, Live Shell Drawer) ---------- */
+.scrim { position: absolute; inset: 0; z-index: 35; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 200ms var(--ease); }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 38; max-height: 82%;
+  background: var(--bg-elev); border-top-left-radius: 24px; border-top-right-radius: 24px;
+  border-top: 1px solid var(--border-strong);
+  transform: translateY(104%); transition: transform 280ms var(--ease);
+  display: flex; flex-direction: column; padding-bottom: 24px;
+}
+.sheet.open { transform: translateY(0); }
+.grab { width: 36px; height: 4px; border-radius: 2px; background: var(--text-3); opacity: 0.35; margin: 9px auto 5px; }
+.sheet-head { padding: 4px 16px 10px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--hair); }
+.sheet-body { overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+
+/* New Session Sheet controls */
+.ns-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); margin-bottom: 6px; }
+.ns-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+.ns-kind {
+  padding: 9px 4px; border-radius: 12px; border: 1px solid var(--hair); background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  font-size: 10.5px; font-weight: 600; color: var(--text-2); cursor: pointer;
+}
+.ns-kind.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.ns-pills { display: flex; gap: 7px; flex-wrap: wrap; }
+.ns-pill {
+  padding: 7px 11px; border-radius: 10px; border: 1px solid var(--hair); background: var(--bg);
+  font-family: var(--mono); font-size: 11.5px; color: var(--text-2); cursor: pointer;
+}
+.ns-pill.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.ns-input {
+  width: 100%; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--border-strong); background: var(--bg);
+  color: var(--text); font-family: var(--sans); font-size: 13.5px; outline: none;
+}
+
+.term-scr {
+  background: #0b0b13; color: #cdd6f4; border-radius: 13px; border: 1px solid rgba(203, 166, 247, 0.14);
+  padding: 12px; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; min-height: 185px;
+}
+.keys-grid { display: grid; gap: 7px; }
+.keys-grid.r1 { grid-template-columns: repeat(5, 1fr); }
+.keys-grid.r2 { grid-template-columns: repeat(4, 1fr); }
+.kbtn { height: 36px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 12px; font-weight: 600; cursor: pointer; }
+.kbtn:hover { background: var(--accent-soft); color: var(--accent); }
+
+/* Inline Voice Dock (preserves screen context while speaking!) + Transcribing state */
+.voice-bar {
+  display: flex; flex-direction: column; gap: 8px;
+}
+.voice-pill-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 13px; border-radius: 14px;
+  background: var(--bg-card); border: 1px solid var(--accent-line);
+  transition: all 160ms var(--ease);
+}
+.voice-pill-top.discard {
+  background: var(--red-soft); border-color: color-mix(in srgb, var(--red) 40%, transparent);
+}
+.vp-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: pulse 1s ease-in-out infinite; flex-shrink: 0; }
+.vp-target { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-time { font-family: var(--mono); font-size: 12px; font-weight: 650; color: var(--text-2); flex-shrink: 0; }
+.wave-sm { display: flex; align-items: center; gap: 3px; height: 22px; flex: 1; justify-content: center; }
+.wave-sm i { display: block; width: 3px; border-radius: 2px; background: var(--accent); animation: waveSm 0.65s ease-in-out infinite alternate; }
+.voice-pill-top.discard .wave-sm i { background: var(--red); animation: none; height: 4px !important; }
+@keyframes waveSm { from { height: 4px; opacity: 0.4; } to { height: 20px; opacity: 1; } }
+
+.voice-dock-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--bg-elev); border: 1px solid var(--accent-line);
+  border-radius: 22px; padding: 4px 5px 4px 12px;
+}
+.voice-dock-row.discard { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.v-hint { font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+.v-hint.discard { color: var(--red); font-weight: 600; }
+.v-act-btns { display: flex; align-items: center; gap: 5px; }
+.v-mini-btn {
+  height: 32px; padding: 0 11px; border-radius: 16px; border: 0;
+  font-family: var(--sans); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.v-mini-btn.cancel { background: var(--bg-hover); color: var(--text-2); }
+.v-mini-btn.send { background: var(--accent); color: var(--accent-fg); }
+
+.transcribing-bar {
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 13px; border-radius: 14px;
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  font-size: 12.5px; color: var(--accent); font-weight: 600;
+}
+.tr-dots { display: inline-flex; gap: 3px; }
+.tr-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 0.9s ease-in-out infinite; }
+.tr-dots i:nth-child(2) { animation-delay: 0.2s; }
+.tr-dots i:nth-child(3) { animation-delay: 0.4s; }
+
+.toast {
+  position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%) translateY(10px);
+  background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 600;
+  padding: 8px 14px; border-radius: 99px; opacity: 0; pointer-events: none; z-index: 42;
+  transition: all 180ms var(--ease); white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---------- Phone 3: Sysop ---------- */
+.cube-stage {
+  height: 138px; margin: 10px 16px 4px; border-radius: 18px;
+  background: radial-gradient(circle at 50% 48%, rgba(124, 58, 237, 0.17), transparent 70%);
+  border: 1px solid var(--hair); display: flex; align-items: center; gap: 12px; padding: 0 14px; flex-shrink: 0;
+}
+.cube-canvas { width: 112px; height: 112px; flex-shrink: 0; cursor: pointer; }
+.agent-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 2px 4px; border-radius: 99px;
+  background: var(--bg-elev); border: 1px solid var(--border); font-size: 11.5px; font-weight: 600; color: var(--text);
+  vertical-align: -2px; cursor: pointer;
+}
+.catch-list { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+</style>
+</head>
+<body class="t-dark">
+
+<header class="topbar">
+  <div class="brand-row">
+    <svg width="26" height="26" viewBox="0 0 32 32">
+      <polygon points="16,2 29,9.5 16,17 3,9.5" fill="#c4b5fd"/>
+      <polygon points="3,9.5 16,17 16,30 3,22.5" fill="#7c3aed"/>
+      <polygon points="29,9.5 16,17 16,30 29,22.5" fill="#4c1d95"/>
+      <polygon points="16,4.5 24.8,9.5 16,14.5 7.2,9.5" fill="#140c24"/>
+      <polygon points="16,5.6 19.2,7.4 16,9.2 12.8,7.4" fill="#67e8f9"/>
+      <polygon points="12.2,7.8 15.4,9.6 12.2,11.4 9.0,9.6" fill="#f4a27f"/>
+      <polygon points="19.8,7.8 23.0,9.6 19.8,11.4 16.6,9.6" fill="#6ee7b7"/>
+      <polygon points="16,10.0 19.2,11.8 16,13.6 12.8,11.8" fill="#fbbf24"/>
+    </svg>
+    <div>
+      <div class="brand-title">SwarmBox Mobile · Gold-Standard Prototype (en-US)</div>
+      <div class="brand-sub">+ New Agent / Shell · Basic Shell support · Repos & Worktrees · Quiet Inbox · Inline Voice</div>
+    </div>
+  </div>
+  <div class="controls">
+    <button class="toggle-pill" id="sim-pending" onclick="togglePending()">
+      <span class="dot blocked" id="sim-dot" style="opacity:.4"></span>
+      <span id="sim-lbl">Simulate pending / Hold-to-Allow</span>
+    </button>
+    <div class="seg-top" role="group">
+      <button data-theme="dark" aria-pressed="true">Mocha</button>
+      <button data-theme="light" aria-pressed="false">Latte</button>
+    </div>
+  </div>
+</header>
+
+<main class="board">
+
+  <!-- ======================================================================
+       01 · HOME
+       ====================================================================== -->
+  <section class="col">
+    <div class="col-head">
+      <span class="col-tag">01 · Home</span>
+      <h2 class="col-title">Repos, Shells & New (+)</h2>
+      <p class="col-desc">Tap <strong>+</strong> (header or per repo) to open a new Agent or Shell. Expand <strong>Shells · Parked</strong> below.</p>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <div class="island"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6" width="3" height="5" rx="1"/><rect x="4.5" y="4" width="3" height="7" rx="1"/><rect x="9" y="2" width="3" height="9" rx="1"/><rect x="13" y="0" width="3" height="11" rx="1"/></svg>
+            <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x=".5" y=".5" width="18" height="10" rx="2.5" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="13" height="7" rx="1.2" fill="currentColor"/><rect x="19.5" y="3.5" width="2" height="4" rx="1" fill="currentColor" fill-opacity=".5"/></svg>
+          </span>
+        </div>
+
+        <div class="h-head">
+          <div class="h-brand">
+            <svg width="26" height="26" viewBox="0 0 32 32">
+              <polygon points="16,2 29,9.5 16,17 3,9.5" fill="#c4b5fd"/>
+              <polygon points="3,9.5 16,17 16,30 3,22.5" fill="#7c3aed"/>
+              <polygon points="29,9.5 16,17 16,30 29,22.5" fill="#4c1d95"/>
+              <polygon points="16,4.5 24.8,9.5 16,14.5 7.2,9.5" fill="#140c24"/>
+              <polygon points="16,5.6 19.2,7.4 16,9.2 12.8,7.4" fill="#67e8f9"/>
+              <polygon points="12.2,7.8 15.4,9.6 12.2,11.4 9.0,9.6" fill="#f4a27f"/>
+              <polygon points="19.8,7.8 23.0,9.6 19.8,11.4 16.6,9.6" fill="#6ee7b7"/>
+              <polygon points="16,10.0 19.2,11.8 16,13.6 12.8,11.8" fill="#fbbf24"/>
+            </svg>
+            <div>
+              <div class="h-box">devbox</div>
+              <div class="h-sub"><span class="live-dot"></span><span id="home-sub">4 agents · 2 busy</span></div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px">
+            <button class="inbox-pill calm" id="inbox-btn" onclick="openHomeSheet('inbox')">Inbox</button>
+            <button class="icon-btn accent" title="New agent or shell" onclick="openNewSheet('shop')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="icon-btn" title="Settings" onclick="openHomeSheet('settings')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="h-scroll" id="home-body"></div>
+
+
+        <div class="dock" id="home-dock"></div>
+
+        <div class="scrim" id="home-scrim" onclick="closeHomeSheet()"></div>
+        <div class="sheet" id="home-sheet">
+          <div class="grab"></div>
+          <div class="sheet-head">
+            <span style="font-size:15px;font-weight:700" id="home-sheet-title">New session</span>
+            <button class="icon-btn" onclick="closeHomeSheet()">✕</button>
+          </div>
+          <div class="sheet-body" id="home-sheet-body"></div>
+        </div>
+
+        <div class="toast" id="t1"></div>
+        <div class="homebar"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       02 · AGENT OR BASIC SHELL SCREEN
+       ====================================================================== -->
+  <section class="col">
+    <div class="col-head">
+      <span class="col-tag">02 · Agent or Basic Shell</span>
+      <h2 class="col-title">Agent View · or Direct Shell</h2>
+      <p class="col-desc">Tap an <strong>Agent</strong> on Home for Sysop readings + Agent Terminal drawer. Tap a <strong>Shell</strong> for basic terminal access.</p>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <div class="island"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6" width="3" height="5" rx="1"/><rect x="4.5" y="4" width="3" height="7" rx="1"/><rect x="9" y="2" width="3" height="9" rx="1"/><rect x="13" y="0" width="3" height="11" rx="1"/></svg>
+            <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x=".5" y=".5" width="18" height="10" rx="2.5" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="13" height="7" rx="1.2" fill="currentColor"/><rect x="19.5" y="3.5" width="2" height="4" rx="1" fill="currentColor" fill-opacity=".5"/></svg>
+          </span>
+        </div>
+
+        <div class="ad-head" id="agent-head"></div>
+        <div id="agent-strip"></div>
+        <div id="agent-main" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>
+        <div class="dock" id="agent-dock"></div>
+
+        <!-- Agent Terminal Drawer -->
+        <div class="scrim" id="sh-scrim" onclick="closeShell()"></div>
+        <div class="sheet" id="sh-sheet">
+          <div class="grab"></div>
+          <div class="sheet-head">
+            <div>
+              <div style="font-size:14.5px;font-weight:700" id="sh-title">Agent Terminal · live</div>
+              <div style="font-family:var(--mono);font-size:10.5px;color:var(--text-3)" id="sh-cwd"></div>
+            </div>
+            <button class="icon-btn" onclick="closeShell()">✕</button>
+          </div>
+          <div class="sheet-body" id="sh-body"></div>
+        </div>
+
+        <div class="toast" id="t2"></div>
+        <div class="homebar"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       03 · SYSOP MULTI-AGENT
+       ====================================================================== -->
+  <section class="col">
+    <div class="col-head">
+      <span class="col-tag">03 · Sysop (Multi-Agent)</span>
+      <h2 class="col-title">Full-Screen Conversation</h2>
+      <p class="col-desc">No banner wasting vertical space. The animated cube lives only in Connect, Loading and empty states (tap <strong>Preview cube</strong>).</p>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <div class="island"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="6" width="3" height="5" rx="1"/><rect x="4.5" y="4" width="3" height="7" rx="1"/><rect x="9" y="2" width="3" height="9" rx="1"/><rect x="13" y="0" width="3" height="11" rx="1"/></svg>
+            <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x=".5" y=".5" width="18" height="10" rx="2.5" stroke="currentColor" stroke-opacity=".5"/><rect x="2" y="2" width="13" height="7" rx="1.2" fill="currentColor"/><rect x="19.5" y="3.5" width="2" height="4" rx="1" fill="currentColor" fill-opacity=".5"/></svg>
+          </span>
+        </div>
+
+        <div class="ad-head">
+          <button class="icon-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div class="sprite-well xs sysop"><span class="px px16" data-px="sysop"></span></div>
+          <div class="ad-h-info">
+            <div class="ad-h-title">Sysop</div>
+            <div class="ad-h-sub" id="sysop-sub">devbox · 2 repos · 4 agents</div>
+          </div>
+          <button class="k-chip" style="font-family:var(--sans);font-size:11px" id="cube-demo-btn" onclick="toggleLoadingDemo()">Preview cube</button>
+        </div>
+
+        <div id="sysop-loading" style="display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center">
+          <canvas width="180" height="180" style="width:180px;height:180px;cursor:pointer" id="swarm-cube"></canvas>
+          <div>
+            <div style="font-size:17px;font-weight:700;letter-spacing:-0.02em">Reaching devbox…</div>
+            <div style="font-size:13px;color:var(--text-3);margin-top:4px">The animated cube appears on Connect, loading and empty states.</div>
+          </div>
+        </div>
+
+        <div class="ad-feed" id="sysop-feed"></div>
+
+
+        <div class="dock" id="sysop-dock"></div>
+
+        <div class="toast" id="t3"></div>
+        <div class="homebar"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+const PX = {
+  claude: '<rect x="2" y="2" width="1" height="1" fill="#fbbf24" opacity=".5"/><rect x="4" y="3" width="8" height="1" fill="#e89274"/><rect x="3" y="4" width="10" height="5" fill="#d97757"/><rect x="2" y="6" width="1" height="2" fill="#d97757"/><rect x="13" y="6" width="1" height="2" fill="#d97757"/><rect x="5" y="5" width="1" height="2" fill="#1a1110"/><rect x="10" y="5" width="1" height="2" fill="#1a1110"/><rect x="4" y="9" width="8" height="1" fill="#b85c3e"/><rect x="4" y="10" width="1" height="2" fill="#d97757"/><rect x="6" y="10" width="1" height="2" fill="#d97757"/><rect x="9" y="10" width="1" height="2" fill="#d97757"/><rect x="11" y="10" width="1" height="2" fill="#d97757"/><rect x="1" y="12" width="14" height="2" fill="#5c3626"/><rect x="2" y="14" width="2" height="2" fill="#3d2217"/><rect x="12" y="14" width="2" height="2" fill="#3d2217"/>',
+  codex: '<rect x="3" y="2" width="3" height="2" fill="#4ade80"/><rect x="10" y="2" width="3" height="2" fill="#4ade80"/><rect x="4" y="3" width="1" height="1" fill="#ffffff"/><rect x="5" y="3" width="1" height="1" fill="#0c1a12"/><rect x="10" y="3" width="1" height="1" fill="#ffffff"/><rect x="11" y="3" width="1" height="1" fill="#0c1a12"/><rect x="3" y="4" width="10" height="4" fill="#4ade80"/><rect x="4" y="6" width="1" height="1" fill="#166534"/><rect x="11" y="6" width="1" height="1" fill="#166534"/><rect x="5" y="7" width="6" height="1" fill="#14532d"/><rect x="4" y="8" width="8" height="3" fill="#22c55e"/><rect x="6" y="8" width="4" height="3" fill="#bbf7d0"/><rect x="3" y="10" width="2" height="2" fill="#4ade80"/><rect x="11" y="10" width="2" height="2" fill="#4ade80"/><rect x="1" y="12" width="14" height="2" fill="#1f4d3a"/><rect x="2" y="14" width="2" height="2" fill="#133326"/><rect x="12" y="14" width="2" height="2" fill="#133326"/>',
+  agy: '<rect x="2" y="2" width="1" height="1" fill="#c4b5fd" opacity=".55"/><rect x="13" y="3" width="1" height="1" fill="#8ad7e6" opacity=".65"/><rect x="7" y="1" width="2" height="1" fill="#c4b5fd"/><rect x="5" y="2" width="6" height="1" fill="#a78bfa"/><rect x="4" y="3" width="8" height="2" fill="#8b5cf6"/><rect x="3" y="5" width="10" height="4" fill="#7c3aed"/><rect x="5" y="5" width="6" height="3" fill="#18122b"/><rect x="6" y="6" width="1" height="1" fill="#67e8f9"/><rect x="9" y="6" width="1" height="1" fill="#67e8f9"/><rect x="4" y="9" width="8" height="2" fill="#a78bfa"/><rect x="2" y="7" width="1" height="3" fill="#c4b5fd"/><rect x="13" y="7" width="1" height="3" fill="#c4b5fd"/><rect x="5" y="11" width="2" height="1" fill="#6d28d9"/><rect x="9" y="11" width="2" height="1" fill="#6d28d9"/><rect x="1" y="12" width="14" height="2" fill="#3b2763"/><rect x="2" y="14" width="2" height="2" fill="#261842"/><rect x="12" y="14" width="2" height="2" fill="#261842"/>',
+  opencode: '<rect x="6" y="2" width="4" height="1" fill="#fde047"/><rect x="5" y="3" width="6" height="4" fill="#facc15"/><rect x="6" y="4" width="1" height="1" fill="#18181b"/><rect x="3" y="5" width="2" height="1" fill="#fb923c"/><rect x="4" y="6" width="1" height="1" fill="#f97316"/><rect x="4" y="7" width="8" height="4" fill="#eab308"/><rect x="6" y="8" width="4" height="2" fill="#fde047"/><rect x="12" y="8" width="1" height="2" fill="#facc15"/><rect x="6" y="11" width="2" height="1" fill="#f97316"/><rect x="9" y="11" width="2" height="1" fill="#f97316"/><rect x="1" y="12" width="14" height="2" fill="#6b4423"/><rect x="2" y="14" width="2" height="2" fill="#422915"/><rect x="12" y="14" width="2" height="2" fill="#422915"/>',
+  shell: '<rect x="1" y="2" width="14" height="11" fill="#27222f"/><rect x="2" y="3" width="12" height="9" fill="#0c0b10"/><rect x="4" y="5" width="1" height="1" fill="#a78bfa"/><rect x="5" y="6" width="1" height="1" fill="#a78bfa"/><rect x="6" y="7" width="1" height="1" fill="#c4b5fd"/><rect x="5" y="8" width="1" height="1" fill="#a78bfa"/><rect x="4" y="9" width="1" height="1" fill="#a78bfa"/><rect x="8" y="9" width="4" height="1" fill="#a1a1aa"/><rect x="5" y="13" width="6" height="1" fill="#3f3a4d"/>',
+  sysop: '<rect x="2" y="2" width="1" height="1" fill="#c4b5fd" opacity=".45"/><rect x="13" y="1" width="1" height="1" fill="#67e8f9" opacity=".55"/><rect x="7" y="0" width="2" height="1" fill="#67e8f9"/><rect x="7" y="1" width="1" height="2" fill="#7c3aed"/><rect x="5" y="3" width="6" height="1" fill="#c4b5fd"/><rect x="4" y="4" width="8" height="5" fill="#6d28d9"/><rect x="2" y="5" width="2" height="3" fill="#a78bfa"/><rect x="12" y="5" width="2" height="3" fill="#a78bfa"/><rect x="3" y="8" width="2" height="1" fill="#67e8f9"/><rect x="5" y="5" width="6" height="3" fill="#120e21"/><rect x="6" y="6" width="1" height="1" fill="#67e8f9"/><rect x="9" y="6" width="1" height="1" fill="#67e8f9"/><rect x="7" y="7" width="2" height="1" fill="#c4b5fd"/><rect x="4" y="9" width="8" height="3" fill="#4c1d95"/><rect x="6" y="9" width="4" height="1" fill="#a78bfa"/><rect x="6" y="10" width="1" height="1" fill="#4ade80"/><rect x="9" y="10" width="1" height="1" fill="#c4b5fd"/><rect x="1" y="12" width="14" height="2" fill="#2b1f47"/><rect x="4" y="12" width="8" height="1" fill="#5b21b6"/><rect x="2" y="14" width="2" height="2" fill="#1a132c"/><rect x="12" y="14" width="2" height="2" fill="#1a132c"/>'
+};
+const px = (k, cls='px22') => `<span class="px ${cls}"><svg viewBox="0 0 16 16" shape-rendering="crispEdges">${PX[k]}</svg></span>`;
+document.querySelectorAll('[data-px]').forEach(el => { el.innerHTML = `<svg viewBox="0 0 16 16" shape-rendering="crispEdges">${PX[el.dataset.px]}</svg>`; });
+
+document.querySelectorAll('[data-theme]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.body.className = btn.dataset.theme === 'dark' ? 't-dark' : 't-light';
+    document.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', b === btn));
+  });
+});
+
+const KIND_COLOR = { claude: '#d97757', opencode: '#facc15', agy: '#8b5cf6', codex: '#4ade80', shell: '#a78bfa' };
+
+let simPending = false;
+let approvalPending = false;
+let selectedId = 'auth';
+let dockMode = 'sysop'; // 'sysop' | 'shell'
+let secondaryOpen = true; // show Shells & Parked right away so user sees them!
+const collapsed = {};
+const unread = new Set(['rate', 'backoff']);
+
+// New session sheet form state (matches Web Studio new-agent.js: repo + subfolder/stack + custom path + worktree)
+const ns = { kind: 'claude', repo: 'sb', part: 'mobile', customPath: '', otherOpen: false, wt: 'new' };
+
+const repos = [
+  {
+    id: 'shop', name: 'shop-api', branch: 'main', ahead: 2, ctx: '2h',
+    pendingWt: { branch: 'retry-jitter', base: 'main', commits: 2 },
+    parts: [
+      { id: '', label: 'shop-api', stack: '' },
+      { id: 'worker', label: 'worker', stack: 'python' },
+      { id: 'infra', label: 'infra', stack: '' }
+    ]
+  },
+  {
+    id: 'sb', name: 'swarmbox', branch: 'main', ahead: 0, ctx: 'ready',
+    pendingWt: null,
+    parts: [
+      { id: '', label: 'swarmbox', stack: '' },
+      { id: 'mobile', label: 'mobile', stack: 'flutter' },
+      { id: 'box', label: 'box', stack: '' },
+      { id: 'site', label: 'site', stack: '' }
+    ]
+  }
+];
+
+const agents = [
+  {
+    id: 'auth', repo: 'shop', name: 'Auth Retry Fix', kind: 'claude', color: '#d97757',
+    wt: 'auth-retry → main', cwd: '~/shop-api/.worktrees/auth-retry',
+    status: 'working', progress: 83, stateLabel: '83%',
+    sum: 'Changed base delay from 2s to 4s and is running all 142 integration tests.',
+    history: [
+      { t: 'Found why test_retry_after_429 fails: first retry waits 2s, test expects 4s.', trig: 'TURN ENDED', at: '10:31' },
+      { t: 'Updated base delay in auth/retry.py; running the full suite (118 of 142 pass).', trig: 'WORKING', at: '10:47', files: '1 file <span class="diff-p">+3</span> <span class="diff-m">−3</span>' }
+    ],
+    screen: '❯ pytest -q tests/test_auth.py\n....................................................\n● Bash(pytest -q · 118 of 142)\n  └ .......................... 83%\nRunning...'
+  },
+  {
+    id: 'rate', repo: 'shop', name: 'Rate Limits', kind: 'opencode', color: '#facc15',
+    wt: 'rate-limits → main', cwd: '~/shop-api/.worktrees/rate-limits',
+    status: 'done', progress: 100, stateLabel: 'done',
+    sum: 'Added per-API-key token bucket. 31/31 tests pass; worktree ready to merge.',
+    history: [
+      { t: 'Implemented per-key token bucket middleware with burst and reset coverage.', trig: 'DONE', at: '10:39', files: '3 files <span class="diff-p">+128</span> <span class="diff-m">−4</span>' }
+    ],
+    screen: '❯ pytest tests/test_rate_limit.py -q\n...............................\n31 passed in 1.42s\nReady.'
+  },
+  {
+    id: 'backoff', repo: 'shop', name: 'Backoff Cap', kind: 'agy', color: '#8b5cf6',
+    wt: 'backoff-cap → main', cwd: '~/shop-api/.worktrees/backoff-cap',
+    status: 'working', progress: 40, stateLabel: '40%',
+    sum: 'Refactoring HTTP client retries with exponential jitter and a 30s cap.',
+    history: [
+      { t: 'Capped retry backoff at 30s and started adding exponential jitter in http_client.py.', trig: 'WORKING', at: '10:42', files: '2 files <span class="diff-p">+38</span> <span class="diff-m">−4</span>' }
+    ],
+    screen: '❯ editing src/http_client.py\n● Applying exponential jitter (cap=30s)\n  updating request_with_retry()...'
+  },
+  {
+    id: 'ux', repo: 'sb', name: 'App Flutter UX', kind: 'codex', color: '#4ade80',
+    wt: 'wt-0340 → main', cwd: '~/swarmbox/.worktrees/wt-0340',
+    status: 'idle', progress: null, stateLabel: 'idle',
+    sum: 'Idle in ~/swarmbox/mobile after finishing widget tests.',
+    history: [{ t: 'Verified widget test suite in mobile/app with no regressions.', trig: 'IDLE', at: '09:58' }],
+    screen: '~/swarmbox/mobile $ _'
+  }
+];
+
+const shells = [
+  {
+    id: 'sh-shop', name: 'shop-api', cwd: '~/shop-api', cmd: 'bash',
+    screen: 'agent@devbox:~/shop-api$ git status -sb\n## main...origin/main [ahead 2]\n M docker-compose.yml\nagent@devbox:~/shop-api$ _'
+  },
+  {
+    id: 'sh-podman', name: 'podman', cwd: '~/shop-api', cmd: 'podman compose up',
+    screen: 'agent@devbox:~/shop-api$ podman compose up\n[postgres] database system is ready to accept connections\n[redis] Ready to accept connections tcp\n[api] Listening on 127.0.0.1:8080'
+  }
+];
+
+const parked = [
+  { id: 'pk-rel', name: 'Release 0.1.4', repo: 'sb', kind: 'claude', mode: 'continues' }
+];
+
+const sysopFeed = [
+  {
+    role: 'catchup',
+    html: `Three updates since 09:12:<div class="catch-list">
+      <div><span class="agent-pill" onclick="selectItem('rate')">${px('opencode','px14')} Rate Limits</span> finished with <strong>31/31 tests green</strong>.</div>
+      <div><span class="agent-pill" onclick="selectItem('auth')">${px('claude','px14')} Auth Retry Fix</span> is at <strong>83%</strong> of the suite.</div>
+      <div><span class="agent-pill" onclick="selectItem('backoff')">${px('agy','px14')} Backoff Cap</span> is adding jitter in <strong>http_client.py</strong>.</div>
+    </div>`,
+    at: '10:50 · catch-up'
+  }
+];
+
+function findItem(id) {
+  const a = agents.find(x => x.id === id);
+  if (a) return { type: 'agent', item: a };
+  const s = shells.find(x => x.id === id);
+  if (s) return { type: 'shell', item: s };
+  return { type: 'agent', item: agents[0] };
+}
+function waitingCount() { return (approvalPending ? 1 : 0) + agents.filter(a => a.status === 'blocked').length; }
+
+function toast(phone, msg) {
+  const el = document.getElementById(phone);
+  if (!el) return;
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2100);
+}
+
+function togglePending() {
+  simPending = !simPending;
+  approvalPending = simPending;
+  const bo = agents.find(a => a.id === 'backoff');
+  if (simPending) {
+    bo.status = 'blocked'; bo.stateLabel = 'waiting';
+    bo.sum = 'Stopped to ask permission to run rm -rf dist before rebuilding.';
+    bo.screen = '❯ backoff cap\n● Bash(rm -rf dist)\n\n  Do you want to proceed?\n  › 1. Yes\n    2. Yes, don\'t ask again\n    3. No (esc)';
+    unread.add('backoff');
+  } else {
+    bo.status = 'working'; bo.stateLabel = '40%';
+    bo.sum = 'Refactoring HTTP client retries with exponential jitter and a 30s cap.';
+    bo.screen = '❯ editing src/http_client.py\n● Applying exponential jitter (cap=30s)\n  updating request_with_retry()...';
+  }
+  document.getElementById('sim-pending').classList.toggle('on', simPending);
+  document.getElementById('sim-dot').style.opacity = simPending ? '1' : '0.4';
+  document.getElementById('sim-lbl').textContent = simPending ? 'Pending active (click to clear)' : 'Simulate pending / Hold-to-Allow';
+  renderAll();
+}
+
+function renderAll() {
+  renderHome();
+  renderDetail();
+  renderSysop();
+  renderVoiceDocks();
+}
+
+const voiceState = {
+  home: { phase: 'idle', sec: 0, discard: false, timer: null },
+  agent: { phase: 'idle', sec: 0, discard: false, timer: null },
+  sysop: { phase: 'idle', sec: 0, discard: false, timer: null }
+};
+
+function fmtSec(s) { return `0:${String(s).padStart(2, '0')}`; }
+
+function renderVoiceBar(slot, sprite, targetLabel) {
+  const v = voiceState[slot];
+  if (v.phase === 'recording') {
+    const bars = [10,16,20,12,18,14,20,11,17,13,19,15,9].map((h, i) =>
+      `<i style="height:${h}px;animation-delay:${(i % 5) * 0.1}s"></i>`
+    ).join('');
+    return `
+      <div class="voice-bar">
+        <div class="voice-pill-top ${v.discard ? 'discard' : ''}">
+          <div class="vp-left">
+            <span class="rec-dot"></span>
+            ${px(sprite, 'px16')}
+            <span class="vp-target">${v.discard ? 'Release to discard' : targetLabel}</span>
+          </div>
+          <div class="wave-sm">${bars}</div>
+          <span class="vp-time" id="vt-${slot}">${fmtSec(v.sec)}</span>
+        </div>
+        <div class="voice-dock-row ${v.discard ? 'discard' : ''}">
+          <span class="v-hint ${v.discard ? 'discard' : ''}">${v.discard ? 'Discarding audio…' : 'Recording · screen stays visible'}</span>
+          <div class="v-act-btns">
+            <button class="v-mini-btn cancel" onclick="stopVoice('${slot}', false)">Discard</button>
+            <button class="v-mini-btn send" onclick="stopVoice('${slot}', true)">Send ↑</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  if (v.phase === 'transcribing') {
+    return `
+      <div class="transcribing-bar">
+        <span class="tr-dots"><i></i><i></i><i></i></span>
+        <span>Transcribing audio (${fmtSec(v.sec)}) via Whisper…</span>
+      </div>
+    `;
+  }
+  return '';
+}
+
+function startVoice(slot) {
+  const v = voiceState[slot];
+  if (v.phase !== 'idle') return;
+  v.phase = 'recording'; v.sec = 1; v.discard = false;
+  clearInterval(v.timer);
+  v.timer = setInterval(() => {
+    v.sec++;
+    const el = document.getElementById(`vt-${slot}`);
+    if (el) el.textContent = fmtSec(v.sec);
+  }, 1000);
+  renderVoiceDocks();
+  if (slot === 'agent') renderDetail();
+}
+
+function stopVoice(slot, send) {
+  const v = voiceState[slot];
+  clearInterval(v.timer);
+  if (!send) {
+    v.phase = 'idle';
+    renderVoiceDocks();
+    if (slot === 'agent') renderDetail();
+    toast(slot === 'home' ? 't1' : slot === 'agent' ? 't2' : 't3', 'Audio discarded');
+    return;
+  }
+  v.phase = 'transcribing';
+  renderVoiceDocks();
+  if (slot === 'agent') renderDetail();
+  setTimeout(() => {
+    const dur = fmtSec(v.sec);
+    v.phase = 'idle';
+    if (slot === 'home') {
+      askSysop(`Open Codex in shop-api to review the schema (voice · ${dur})`);
+      toast('t1', 'Audio transcribed & sent');
+    } else if (slot === 'agent') {
+      sendAgent(`Run the integration tests and let me know (voice · ${dur})`);
+      toast('t2', 'Audio transcribed & sent');
+    } else {
+      askSysop(`Once Auth finishes, merge both worktrees (voice · ${dur})`);
+      toast('t3', 'Audio transcribed & sent');
+    }
+    renderVoiceDocks();
+  }, 1300);
+}
+
+function renderVoiceDocks() {
+  // Phone 1 (Home) dock
+  const hd = document.getElementById('home-dock');
+  if (hd) {
+    const vb = renderVoiceBar('home', 'sysop', 'Sysop · devbox');
+    hd.innerHTML = vb || `
+      <div class="dock-row">
+        <div class="composer">
+          <input id="home-in" type="text" placeholder="Tell the sysop…" />
+          <button class="mic-btn" title="Record audio" onclick="startVoice('home')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg>
+          </button>
+        </div>
+      </div>`;
+    const hi = document.getElementById('home-in');
+    if (hi) hi.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) { askSysop(e.target.value.trim()); e.target.value = ''; toast('t1','Sent to Sysop'); } });
+  }
+
+  // Phone 3 (Sysop) dock
+  const sd = document.getElementById('sysop-dock');
+  if (sd) {
+    const vb = renderVoiceBar('sysop', 'sysop', 'Sysop · multi-agent');
+    sd.innerHTML = vb || `
+      <div class="dock-row">
+        <div class="composer">
+          <input id="sysop-in" type="text" placeholder="Coordinate agents or worktrees…" />
+          <button class="mic-btn" title="Record audio" onclick="startVoice('sysop')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg>
+          </button>
+        </div>
+      </div>`;
+    const si = document.getElementById('sysop-in');
+    if (si) si.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) { askSysop(e.target.value.trim()); e.target.value = ''; } });
+  }
+}
+
+function renderHome() {
+  const wc = waitingCount();
+  const ib = document.getElementById('inbox-btn');
+  if (wc > 0) { ib.className = 'inbox-pill'; ib.innerHTML = `<span class="dot blocked"></span> ${wc}`; }
+  else { ib.className = 'inbox-pill calm'; ib.textContent = 'Inbox'; }
+
+  const busy = agents.filter(a => a.status === 'working').length;
+  document.getElementById('home-sub').textContent = `${agents.length} agents · ${busy} busy · ${shells.length} shells`;
+  document.getElementById('sysop-sub').textContent = `devbox · ${repos.length} repos · ${agents.length} agents`;
+
+  const un = unread.size;
+  const body = document.getElementById('home-body');
+  body.innerHTML = `
+    <div class="sysop-pin" onclick="pulseCube()">
+      <div class="sprite-well sm sysop">${px('sysop','px22')}</div>
+      <div class="ag-body">
+        <div class="ag-top">
+          <span class="ag-name">Sysop</span>
+          ${un ? `<span class="new-badge">${un} new</span>` : ''}
+          <span class="ag-meta">now</span>
+        </div>
+        <div class="ag-sum">${wc ? 'Backoff Cap is waiting in Inbox. Auth Retry Fix is at 83%.' : 'Rate Limits finished green. Auth (83%) and Backoff (40%) are working.'}</div>
+      </div>
+    </div>
+
+    ${repos.map(r => {
+      const list = agents.filter(a => a.repo === r.id);
+      const isClosed = !!collapsed[r.id];
+      return `
+        <div class="repo-bar">
+          <button class="repo-btn ${isClosed ? 'closed' : ''}" onclick="collapsed['${r.id}']=!collapsed['${r.id}'];renderHome()">
+            <span class="repo-chev">▾</span>
+            <span class="repo-name">${r.name}</span>
+            <span class="repo-br">${r.branch}</span>
+            <span class="repo-sig"><span class="ok">ctx ${r.ctx}</span>${r.ahead ? `<span>↑${r.ahead}</span>` : ''}<span>${list.length}</span></span>
+          </button>
+          <button class="repo-add" title="New agent or shell in ${r.name}" onclick="openNewSheet('${r.id}')">+</button>
+        </div>
+        ${isClosed ? '' : list.map(a => `
+          <div class="ag-row ${a.id === selectedId ? 'active' : ''} ${a.status === 'blocked' ? 'waiting' : ''}" onclick="selectItem('${a.id}')">
+            <div class="sprite-well sm ${a.kind}">
+              ${px(a.kind, 'px22')}
+              <span class="well-dot ${a.status}"></span>
+            </div>
+            <div class="ag-body">
+              <div class="ag-top">
+                <span class="ag-name">${a.name}</span>
+                ${unread.has(a.id) ? '<span class="unread-dot"></span>' : ''}
+                <span class="ag-meta ${a.status}">${a.stateLabel}</span>
+              </div>
+              <div class="ag-sum">${a.sum}</div>
+              <div class="ag-wt">⑂ ${a.wt}</div>
+              ${a.status === 'working' ? `<div class="prog"><i style="width:${a.progress}%;background:${a.color}"></i></div>` : ''}
+            </div>
+          </div>
+        `).join('') + (r.pendingWt ? `
+          <div class="wt-pending">
+            <span>⑂ ${r.pendingWt.branch} → ${r.pendingWt.base} · ${r.pendingWt.commits} commits</span>
+            <button class="wt-btn" onclick="askSysop('Merge ${r.pendingWt.branch} into ${r.pendingWt.base}');toast('t1','Merge sent to Sysop')">Merge</button>
+          </div>
+        ` : '')}
+      `;
+    }).join('')}
+
+    <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+      <button class="secondary-toggle" style="flex:1;margin-top:0" onclick="secondaryOpen=!secondaryOpen;renderHome()">
+        <span>Shells (${shells.length}) · Parked (${parked.length})</span>
+        <span>${secondaryOpen ? '⌃' : '⌄'}</span>
+      </button>
+      <button class="repo-add" style="width:34px;height:34px;border:1px solid var(--hair);border-radius:11px" title="New shell" onclick="openNewSheet('shop','shell')">+</button>
+    </div>
+    ${secondaryOpen ? `
+      <div class="secondary-list">
+        ${shells.map(s => `
+          <div class="shell-row ${s.id === selectedId ? 'active' : ''}" onclick="selectItem('${s.id}')">
+            <div class="sprite-well xs shell">${px('shell','px16')}</div>
+            <div class="ag-body">
+              <div class="ag-top">
+                <span class="ag-name" style="font-size:13px">${s.name}</span>
+                <span class="ag-meta">shell</span>
+              </div>
+              <div class="ag-wt" style="margin-top:1px">${s.cmd} · ${s.cwd}</div>
+            </div>
+          </div>
+        `).join('')}
+        ${parked.map(p => `
+          <div class="shell-row" style="cursor:default">
+            <div class="sprite-well xs ${p.kind}" style="opacity:.65">${px(p.kind,'px16')}</div>
+            <div class="ag-body">
+              <div class="ag-name" style="font-size:13px;color:var(--text-2)">${p.name}</div>
+              <div class="ag-wt" style="margin-top:1px">parked · ${p.mode}</div>
+            </div>
+            <button class="wt-btn" onclick="wakeParked('${p.id}')">Wake</button>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+  `;
+}
+
+function renderDetail() {
+  const { type, item } = findItem(selectedId);
+  const head = document.getElementById('agent-head');
+  const strip = document.getElementById('agent-strip');
+  const main = document.getElementById('agent-main');
+  const dock = document.getElementById('agent-dock');
+
+  if (type === 'shell') {
+    // Dedicated Basic Shell View!
+    head.innerHTML = `
+      <button class="icon-btn" onclick="selectItem(agents[0].id)" title="Back to agents">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="sprite-well xs shell">${px('shell','px16')}</div>
+      <div class="ad-h-info">
+        <div class="ad-h-title">${item.name}</div>
+        <div class="ad-h-sub">shell · ${item.cwd}</div>
+      </div>
+      <button class="k-chip danger" onclick="runBasicShellKey('^C')">Ctrl+C</button>
+    `;
+    strip.innerHTML = `<div class="status-strip idle"><span class="live-dot"></span><span style="color:var(--text-2)">Live basic shell</span><span class="strip-right">${item.cmd}</span></div>`;
+    main.innerHTML = `
+      <div class="basic-shell-wrap">
+        <div class="basic-shell-scr" id="basic-scr">${item.screen}</div>
+        <div class="key-strip">
+          ${['Tab','↑','↓','Enter','Esc','|','~','/','clear'].map(k => `<button class="k-chip" onclick="runBasicShellKey('${k}')">${k}</button>`).join('')}
+        </div>
+      </div>
+    `;
+    dock.innerHTML = `
+      <div class="dock-row">
+        <div class="composer sh">
+          <span style="font-family:var(--mono);color:var(--amber);font-weight:700">$</span>
+          <input id="bsh-in" type="text" placeholder="Run in shell (e.g. git status, ls)…" />
+          <button class="mic-btn" style="background:var(--amber);color:#11111b" onclick="sendBasicShell()">↵</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('bsh-in').addEventListener('keydown', e => { if (e.key === 'Enter') sendBasicShell(); });
+    return;
+  }
+
+  // Agent View
+  const a = item;
+  head.innerHTML = `
+    <button class="icon-btn" onclick="nextItem()" title="Switch agent">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="sprite-well xs ${a.kind}">${px(a.kind,'px16')}</div>
+    <div class="ad-h-info">
+      <div class="ad-h-title">${a.name}</div>
+      <div class="ad-h-sub">⑂ ${a.wt}</div>
+    </div>
+    <button class="icon-btn" onclick="openShell()" title="Open agent terminal">&gt;_</button>
+  `;
+
+  if (a.status === 'working') strip.innerHTML = `<div class="status-strip working"><span>Working</span><div class="strip-prog"><i style="width:${a.progress}%;background:${a.color}"></i></div><span class="strip-right">${a.progress}%</span></div>`;
+  else if (a.status === 'done') strip.innerHTML = `<div class="status-strip done"><span>✓ Done</span><span class="strip-right">3 files · +128 −4</span></div>`;
+  else if (a.status === 'blocked') strip.innerHTML = `<div class="status-strip blocked"><span>● Waiting in terminal</span><span class="strip-right">rm -rf dist</span></div>`;
+  else strip.innerHTML = `<div class="status-strip idle"><span>Idle</span><span class="strip-right">${a.cwd}</span></div>`;
+
+  main.innerHTML = `
+    <div class="ad-feed">
+      <div class="day-div">Today</div>
+      ${a.history.map((h, i) => `
+        <div class="sum-entry">
+          ${px('sysop','px16')}
+          <div class="sum-card">
+            <div class="sum-txt ${i < a.history.length - 1 ? 'soft' : ''}">${h.t}</div>
+            <div class="sum-meta">
+              <span class="trig-pill">${h.trig}</span>
+              <span>${h.at}</span>
+              ${h.files ? `<span>${h.files}</span>` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('')}
+
+      ${a.status === 'blocked' ? `
+        <div class="risk-card">
+          <div style="font-size:13px;font-weight:700;color:var(--amber)">Permission dialog in terminal</div>
+          <div class="rc-cmd"><span>$ rm -rf dist</span><span class="rc-tag">DELETES FILES</span></div>
+          <div class="btn-row">
+            <button class="btn btn-hold" data-hold="backoff"><span class="fill"></span><span class="lbl">Hold to allow</span></button>
+            <button class="btn btn-ghost" onclick="resolveBlocked(false)">Deny</button>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="shell-peek" onclick="openShell()">
+        <div class="sp-bar"><span>AGENT TERMINAL · live</span><span style="color:var(--accent);font-weight:600">Open terminal →</span></div>
+        <div class="sp-code">${a.screen}</div>
+      </div>
+    </div>
+  `;
+
+  const isSh = dockMode === 'shell';
+  const avb = renderVoiceBar('agent', isSh ? a.kind : 'sysop', isSh ? `Direct → ${a.name}` : `Sysop → ${a.name}`);
+  if (avb) {
+    dock.innerHTML = avb;
+  } else {
+    dock.innerHTML = `
+      ${isSh ? `<div class="route-warn">GOES STRAIGHT TO ${a.name.toUpperCase()}'S TERMINAL, AS TYPED</div>` : ''}
+      <div class="dock-row">
+        <div class="mode-seg">
+          <button class="${!isSh ? 'on' : ''}" onclick="dockMode='sysop';renderDetail()">SYSOP</button>
+          <button class="${isSh ? 'on sh' : ''}" onclick="dockMode='shell';renderDetail()">DIRECT</button>
+        </div>
+        <div class="composer ${isSh ? 'sh' : ''}">
+          <input id="ag-in" type="text" placeholder="${isSh ? `Type into ${a.name}'s terminal…` : `Tell the sysop about ${a.name}…`}" />
+          <button class="mic-btn" title="Record audio" onclick="startVoice('agent')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg>
+          </button>
+        </div>
+      </div>
+    `;
+    document.getElementById('ag-in').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.value.trim()) { const v = e.target.value.trim(); e.target.value = ''; sendAgent(v); }
+    });
+  }
+}
+
+/* ---------- Basic Shell actions ---------- */
+function sendBasicShell() {
+  const inp = document.getElementById('bsh-in');
+  if (!inp || !inp.value.trim()) return;
+  const cmd = inp.value.trim(); inp.value = '';
+  const { item } = findItem(selectedId);
+  const out = cmd === 'ls' ? 'README.md  docker-compose.yml  src/  tests/'
+    : cmd.startsWith('git status') ? '## main...origin/main [ahead 2]\n M docker-compose.yml'
+    : cmd === 'clear' ? '' : `[ok] ${cmd}`;
+  item.screen = cmd === 'clear' ? `agent@devbox:${item.cwd}$ _` : item.screen.replace(/_$/, '') + `${cmd}\n${out}\nagent@devbox:${item.cwd}$ _`;
+  renderDetail();
+}
+function runBasicShellKey(k) {
+  const { item } = findItem(selectedId);
+  if (k === 'clear') item.screen = `agent@devbox:${item.cwd}$ _`;
+  else item.screen += `\n${k}`;
+  renderDetail();
+}
+
+/* ---------- New Agent / New Shell Sheet (matches Web Studio new-agent.js) ---------- */
+function openNewSheet(repoId, forceKind) {
+  ns.repo = repoId || 'sb';
+  ns.part = ns.repo === 'sb' ? 'mobile' : '';
+  ns.otherOpen = false;
+  ns.customPath = '';
+  if (forceKind) ns.kind = forceKind;
+  renderHomeSheet('new');
+  document.getElementById('home-scrim').classList.add('open');
+  document.getElementById('home-sheet').classList.add('open');
+}
+function openHomeSheet(which) {
+  renderHomeSheet(which);
+  document.getElementById('home-scrim').classList.add('open');
+  document.getElementById('home-sheet').classList.add('open');
+}
+function closeHomeSheet() {
+  document.getElementById('home-scrim').classList.remove('open');
+  document.getElementById('home-sheet').classList.remove('open');
+}
+
+function renderHomeSheet(which) {
+  const title = document.getElementById('home-sheet-title');
+  const body = document.getElementById('home-sheet-body');
+
+  if (which === 'new') {
+    const isShell = ns.kind === 'shell';
+    title.textContent = isShell ? 'New shell' : 'New session';
+    const kinds = [
+      { id: 'claude', label: 'Claude' }, { id: 'codex', label: 'Codex' },
+      { id: 'agy', label: 'Agy' }, { id: 'opencode', label: 'OpenCode' }, { id: 'shell', label: 'Shell' }
+    ];
+    const repo = repos.find(r => r.id === ns.repo);
+    const activePart = repo ? (repo.parts.find(p => p.id === ns.part) || repo.parts[0]) : null;
+    const displaySub = ns.otherOpen && ns.customPath.trim()
+      ? ns.customPath.trim()
+      : (repo ? (ns.part ? `${repo.name} › ${ns.part}` : repo.name) : '~');
+    const stackLabel = !ns.otherOpen && activePart && activePart.stack ? ` · ${activePart.stack} stack` : '';
+
+    body.innerHTML = `
+      <div>
+        <div class="ns-label">Kind</div>
+        <div class="ns-grid">
+          ${kinds.map(k => `<button class="ns-kind ${ns.kind===k.id?'on':''}" onclick="ns.kind='${k.id}';renderHomeSheet('new')">${px(k.id,'px22')}<span>${k.label}</span></button>`).join('')}
+        </div>
+      </div>
+
+      <div>
+        <div class="ns-label">Repository / Folder</div>
+        <div class="ns-pills">
+          ${repos.map(r => `<button class="ns-pill ${ns.repo===r.id?'on':''}" onclick="ns.repo='${r.id}';ns.part='';ns.otherOpen=false;renderHomeSheet('new')">⑂ ${r.name}</button>`).join('')}
+          <button class="ns-pill ${ns.repo==='home'?'on':''}" onclick="ns.repo='home';ns.part='';ns.otherOpen=false;renderHomeSheet('new')">~ (home)</button>
+        </div>
+      </div>
+
+      ${repo ? `
+        <div>
+          <div class="ns-label">Start in (subfolder & stack)</div>
+          <div class="ns-pills">
+            ${repo.parts.map(p => `
+              <button class="ns-pill ${!ns.otherOpen && ns.part===p.id?'on':''}" onclick="ns.part='${p.id}';ns.otherOpen=false;renderHomeSheet('new')">
+                ${p.label}${p.stack ? ` <span style="color:var(--green);font-size:10px">· ${p.stack}</span>` : ''}
+              </button>
+            `).join('')}
+            <button class="ns-pill ${ns.otherOpen?'on':''}" onclick="ns.otherOpen=true;renderHomeSheet('new')">Other…</button>
+          </div>
+          ${ns.otherOpen ? `<input class="ns-input" style="margin-top:8px;font-family:var(--mono);font-size:12px" id="ns-custom-path" value="${ns.customPath}" placeholder="~/${repo.name}/subfolder" oninput="ns.customPath=this.value" />` : ''}
+        </div>
+      ` : ''}
+
+      <div style="padding:8px 11px;border-radius:11px;background:var(--bg);border:1px solid var(--hair);font-family:var(--mono);font-size:11px;color:var(--text-2);display:flex;justify-content:space-between;align-items:center">
+        <span>${displaySub}</span>
+        <span style="color:var(--green)">${repo ? repo.branch : '~'}${stackLabel}</span>
+      </div>
+
+      ${!isShell && repo ? `
+        <div>
+          <div class="ns-label">Workspace (active agents in repo)</div>
+          <div class="ns-pills">
+            <button class="ns-pill ${ns.wt==='new'?'on':''}" onclick="ns.wt='new';renderHomeSheet('new')">⑂ New worktree</button>
+            <button class="ns-pill ${ns.wt==='same'?'on':''}" onclick="ns.wt='same';renderHomeSheet('new')">Same folder</button>
+          </div>
+        </div>
+        <div>
+          <div class="ns-label">First task (optional)</div>
+          <input class="ns-input" id="ns-prompt" placeholder="e.g. write webhook retry tests…" />
+        </div>
+      ` : ''}
+
+      <button class="btn btn-primary" style="height:42px;margin-top:2px" onclick="createSession()">
+        ${isShell ? `Open Shell in ${displaySub}` : `Start ${kinds.find(k=>k.id===ns.kind).label} in ${displaySub}`}
+      </button>
+      ${!isShell ? `<button class="btn btn-ghost" style="height:36px;font-size:12.5px" onclick="ns.kind='shell';createSession()">Open Shell here instead</button>` : ''}
+    `;
+  } else if (which === 'inbox') {
+    title.textContent = 'Inbox · Needs you';
+    const blocked = agents.filter(a => a.status === 'blocked');
+    if (!approvalPending && !blocked.length) {
+      body.innerHTML = `<div style="text-align:center;padding:24px 12px;color:var(--text-2);font-size:14px"><div style="color:var(--green);font-weight:700;margin-bottom:4px">All clear</div>No agents waiting and no pending approvals.</div>`;
+      return;
+    }
+    let html = '';
+    if (approvalPending) {
+      html += `<div class="risk-card" style="margin:0"><div style="font-size:13.5px;font-weight:700;color:var(--amber)">Allow in shop-api?</div><div class="rc-cmd"><span>$ sudo apt-get install -y libpq-dev</span><span class="rc-tag">HIGH RISK</span></div><div class="btn-row"><button class="btn btn-hold" data-hold="approval"><span class="fill"></span><span class="lbl">Hold to allow</span></button><button class="btn btn-ghost" onclick="approvalPending=false;closeHomeSheet();renderAll()">Deny</button></div></div>`;
+    }
+    for (const a of blocked) {
+      html += `<div class="ag-row waiting" onclick="closeHomeSheet();selectItem('${a.id}')"><div class="sprite-well sm ${a.kind}">${px(a.kind,'px22')}</div><div class="ag-body"><div class="ag-top"><span class="ag-name">${a.name}</span><span class="ag-meta blocked">waiting</span></div><div class="ag-sum">${a.sum}</div></div></div>`;
+    }
+    body.innerHTML = html;
+  } else if (which === 'settings') {
+    title.textContent = 'Settings · devbox';
+    body.innerHTML = `
+      <div class="shell-row" style="cursor:default"><div class="ag-body"><div class="ag-name" style="font-size:13.5px">Connection</div><div class="ag-wt">live · m-v1 1.3 · paired via Access</div></div><span class="live-dot"></span></div>
+      <div class="shell-row" style="cursor:default"><div class="ag-body"><div class="ag-name" style="font-size:13.5px">Sysop autonomy</div><div class="ag-wt">auto (configured on the box)</div></div></div>
+      <div class="shell-row" onclick="document.querySelector('[data-theme]:not([aria-pressed=true])').click();closeHomeSheet()"><div class="ag-body"><div class="ag-name" style="font-size:13.5px">Switch theme</div><div class="ag-wt">Mocha ⇄ Latte</div></div><span>›</span></div>
+    `;
+  }
+}
+
+function createSession() {
+  const repo = repos.find(r => r.id === ns.repo);
+  const repoName = repo ? repo.name : '~';
+  const cwd = ns.otherOpen && ns.customPath.trim()
+    ? ns.customPath.trim()
+    : (repo ? (ns.part ? `~/${repo.name}/${ns.part}` : `~/${repo.name}`) : '~');
+  const placeName = ns.part ? `${repoName}/${ns.part}` : repoName;
+  if (ns.kind === 'shell') {
+    const id = 'sh-' + Date.now();
+    shells.unshift({ id, name: placeName, cwd, cmd: 'bash', screen: `agent@devbox:${cwd}$ _` });
+    secondaryOpen = true;
+    selectedId = id;
+    closeHomeSheet();
+    renderAll();
+    toast('t1', `Shell opened in ${placeName}`);
+  } else {
+    const promptEl = document.getElementById('ns-prompt');
+    const prompt = promptEl ? promptEl.value.trim() : '';
+    const id = 'ag-' + Date.now();
+    const wt = ns.wt === 'new' && repo ? `wt-${Math.floor(100+Math.random()*900)} → main` : (repo ? 'main' : '~');
+    const a = {
+      id, repo: repo ? repo.id : 'sb',
+      name: prompt ? prompt.slice(0, 22) : `New ${ns.kind}`,
+      kind: ns.kind, color: KIND_COLOR[ns.kind],
+      wt: ns.part ? `${wt} · ${ns.part}` : wt, cwd,
+      status: prompt ? 'working' : 'idle', progress: prompt ? 15 : null,
+      stateLabel: prompt ? '15%' : 'idle',
+      sum: prompt ? `Started: "${prompt}".` : `${ns.kind} ready in ${placeName}.`,
+      history: [{ t: prompt ? `Started "${prompt}" in ${cwd}.` : `Opened in ${cwd}.`, trig: prompt ? 'WORKING' : 'IDLE', at: 'now' }],
+      screen: prompt ? `❯ ${prompt}\nRunning...` : `${cwd} $ _`
+    };
+    agents.unshift(a);
+    selectedId = id;
+    closeHomeSheet();
+    renderAll();
+    toast('t1', `${ns.kind} opened in ${placeName}`);
+  }
+}
+
+function wakeParked(id) {
+  const idx = parked.findIndex(p => p.id === id);
+  if (idx < 0) return;
+  const p = parked.splice(idx, 1)[0];
+  agents.push({
+    id: p.id, repo: p.repo, name: p.name, kind: p.kind, color: KIND_COLOR[p.kind],
+    wt: 'main', cwd: '~/swarmbox', status: 'idle', progress: null, stateLabel: 'idle',
+    sum: 'Woken (--continue). Ready for your next instruction.',
+    history: [{ t: 'Parked session woken.', trig: 'WOKEN', at: 'now' }], screen: '~/swarmbox $ _'
+  });
+  selectedId = p.id;
+  renderAll();
+  toast('t1', `${p.name} woken`);
+}
+
+/* ---------- Agent / Sysop actions ---------- */
+function sendAgent(txt) {
+  const { item: a } = findItem(selectedId);
+  if (dockMode === 'shell') {
+    a.screen += `\n❯ ${txt}`;
+    a.history.push({ t: `Sent directly to terminal: "${txt}".`, trig: 'DIRECT', at: 'now' });
+    toast('t2', 'Sent to agent terminal');
+  } else {
+    a.history.push({ t: `Passed "${txt}" to ${a.name} and watching the result.`, trig: 'VIA SYSOP', at: 'now' });
+    a.sum = `Running: "${txt}".`;
+  }
+  renderAll();
+}
+function resolveBlocked(ok) {
+  const bo = agents.find(a => a.id === 'backoff');
+  bo.status = 'working'; bo.stateLabel = '45%'; bo.progress = 45;
+  bo.sum = ok ? 'Allowed. Deleted dist/ and resumed the build.' : 'Denied. Building into dist-new/ instead.';
+  bo.history.push({ t: bo.sum, trig: 'WORKING', at: 'now' });
+  bo.screen += ok ? '\n[sent: 1]\n● Rebuilding...' : '\n[sent: 3]\n● Building into dist-new/...';
+  renderAll();
+}
+function openShell() {
+  const { item: a } = findItem(selectedId);
+  document.getElementById('sh-title').textContent = `Agent Terminal · ${a.name}`;
+  document.getElementById('sh-cwd').textContent = `${a.cwd} · live`;
+  document.getElementById('sh-body').innerHTML = `
+    <div class="term-scr">${a.screen}</div>
+    <div class="keys-grid r1">${['1','2','3','y','n'].map(k => `<button class="kbtn" onclick="sendKey('${k}')">${k}</button>`).join('')}</div>
+    <div class="keys-grid r2">${['↑','↓','Enter','Esc'].map(k => `<button class="kbtn" onclick="sendKey('${k}')">${k}</button>`).join('')}</div>
+  `;
+  document.getElementById('sh-scrim').classList.add('open');
+  document.getElementById('sh-sheet').classList.add('open');
+}
+function closeShell() { document.getElementById('sh-scrim').classList.remove('open'); document.getElementById('sh-sheet').classList.remove('open'); }
+function sendKey(k) { const { item } = findItem(selectedId); item.screen += `\n[key: ${k}]`; openShell(); renderDetail(); }
+
+function renderSysop() {
+  const el = document.getElementById('sysop-feed');
+  el.innerHTML = `<div class="day-div">While you were away</div>` + sysopFeed.map(m => {
+    if (m.role === 'u') return `<div class="b-user">${m.text}</div>`;
+    return `<div class="sum-entry">${px('sysop','px16')}<div class="sum-card"><div class="sum-txt">${m.html || m.text}</div><div class="sum-meta"><span>${m.at || 'now'}</span></div></div></div>`;
+  }).join('');
+}
+function askSysop(txt) {
+  sysopFeed.push({ role: 'u', text: txt });
+  sysopFeed.push({ role: 'a', html: `On it — handling <strong>"${txt}"</strong> across the agents now.`, at: 'now' });
+  renderSysop();
+}
+
+function selectItem(id) { selectedId = id; unread.delete(id); renderAll(); }
+function nextItem() {
+  const all = [...agents.map(a => a.id), ...shells.map(s => s.id)];
+  selectItem(all[(all.indexOf(selectedId) + 1) % all.length]);
+}
+
+/* ---------- Hold-to-Allow (0.7s) ---------- */
+let hold = null;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-hold]'); if (!el) return;
+  e.preventDefault();
+  const t0 = performance.now(); hold = { el, kind: el.dataset.hold, raf: 0 };
+  const step = () => {
+    if (!hold) return;
+    const p = Math.min(1, (performance.now() - t0) / 700);
+    el.style.setProperty('--p', String(p));
+    if (p >= 1) {
+      const k = hold.kind; hold = null;
+      if (k === 'approval') { approvalPending = false; closeHomeSheet(); renderAll(); }
+      else resolveBlocked(true);
+      return;
+    }
+    hold.raf = requestAnimationFrame(step);
+  };
+  step();
+});
+const cancelHold = () => { if (!hold) return; cancelAnimationFrame(hold.raf); hold.el.style.setProperty('--p', '0'); hold = null; };
+document.addEventListener('pointerup', cancelHold);
+document.addEventListener('pointercancel', cancelHold);
+
+/* ---------- Live Particle Cube (site/main.js) ---------- */
+let scatterCube = null;
+(function initCube() {
+  const canvas = document.getElementById('swarm-cube'); if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const POLYS = [
+    [[16, 2, 29, 9.5, 16, 17, 3, 9.5], '#c4b5fd', 0],
+    [[3, 9.5, 16, 17, 16, 30, 3, 22.5], '#7c3aed', 0],
+    [[29, 9.5, 16, 17, 16, 30, 29, 22.5], '#4c1d95', 0],
+    [[16, 4.5, 24.8, 9.5, 16, 14.5, 7.2, 9.5], '#140c24', 0],
+    [[16, 5.6, 19.2, 7.4, 16, 9.2, 12.8, 7.4], '#67e8f9', 1],
+    [[12.2, 7.8, 15.4, 9.6, 12.2, 11.4, 9.0, 9.6], '#f4a27f', 2],
+    [[19.8, 7.8, 23.0, 9.6, 19.8, 11.4, 16.6, 9.6], '#6ee7b7', 3],
+    [[16, 10.0, 19.2, 11.8, 16, 13.6, 12.8, 11.8], '#fbbf24', 4]
+  ];
+  const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const xi=p[i],yi=p[i+1],xj=p[j],yj=p[j+1]; if ((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) c=!c; } return c; };
+  const STEP = 0.78, targets = [];
+  for (let gy = 1.5; gy < 30.5; gy += STEP) for (let gx = 2.5; gx < 29.5; gx += STEP) {
+    let col = null, a = 0; for (const [pts, c, ag] of POLYS) if (inPoly(gx, gy, pts)) { col = c; a = ag; }
+    if (col) targets.push({ x: gx, y: gy, c: col, a });
+  }
+  const W = 180, H = 180, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const unit = W * 0.88 / 28, ox = (W - 32 * unit) / 2, oy = (H - 32 * unit) / 2 + unit * 0.5, size = Math.max(2.2, STEP * unit * 0.78);
+  const parts = targets.map(t => ({ tx: t.x, ty: t.y, c: t.c, a: t.a, x: W/2+(Math.random()-.5)*160, y: H/2+(Math.random()-.5)*160, vx: 0, vy: 0, d: Math.random() }));
+  scatterCube = () => parts.forEach(p => { const ang = Math.random()*Math.PI*2; p.vx += Math.cos(ang)*4; p.vy += Math.sin(ang)*4; });
+  const mouse = { x: -1e4, y: -1e4 };
+  canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
+  canvas.addEventListener('pointerleave', () => { mouse.x = mouse.y = -1e4; });
+  canvas.addEventListener('click', scatterCube);
+  const t0 = performance.now();
+  (function frame(now) {
+    const t = (now - t0) / 1000; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const bob = Math.sin(t * 1.2) * unit * 0.28;
+    for (const p of parts) {
+      const start = p.d * 0.6 + (p.a ? 0.5 : 0);
+      const tx = ox + p.tx * unit, ty = oy + p.ty * unit + bob + (p.a ? Math.sin(t * 2.3 + p.a * 1.3) * unit * 0.35 : 0);
+      if (t > start) { p.vx = (p.vx + (tx - p.x) * 0.055) * 0.80; p.vy = (p.vy + (ty - p.y) * 0.055) * 0.80; }
+      const mx = p.x - mouse.x, my = p.y - mouse.y, md = mx*mx + my*my, R = unit * 6;
+      if (md < R*R && md > 0.01) { const dd = Math.sqrt(md), f = (1 - dd/R)*2.3; p.vx += mx/dd*f; p.vy += my/dd*f; }
+      p.x += p.vx; p.y += p.vy; ctx.fillStyle = p.c; ctx.fillRect(p.x - size/2, p.y - size/2, size, size);
+    }
+    requestAnimationFrame(frame);
+  })(t0);
+})();
+function pulseCube() { if (scatterCube) scatterCube(); }
+let showCubeDemo = false;
+function toggleLoadingDemo() {
+  showCubeDemo = !showCubeDemo;
+  document.getElementById('sysop-loading').style.display = showCubeDemo ? 'flex' : 'none';
+  document.getElementById('sysop-feed').style.display = showCubeDemo ? 'none' : 'flex';
+  document.getElementById('cube-demo-btn').textContent = showCubeDemo ? 'Back to chat' : 'Preview cube';
+  if (showCubeDemo && scatterCube) scatterCube();
+}
+
+renderAll();
+</script>
+</body>
+</html>

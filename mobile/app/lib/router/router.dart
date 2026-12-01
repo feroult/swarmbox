@@ -8,6 +8,7 @@ import '../features/common/presentation/not_found_screen.dart';
 import '../features/connection/presentation/connection_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/sysop/presentation/sysop_chat_screen.dart';
 import '../features/sysop/presentation/sysop_screen.dart';
 import 'routes.dart';
 
@@ -23,6 +24,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.sysop,
         builder: (context, state) => const SysopScreen(),
         routes: [
+          GoRoute(path: Routes.sysopChat.substring(1), builder: (context, state) => const SysopChatScreen()),
           GoRoute(path: Routes.sessions.substring(1), builder: (context, state) => const SessionsScreen()),
           GoRoute(path: Routes.activity.substring(1), builder: (context, state) => const ActivityScreen()),
           GoRoute(path: Routes.settings.substring(1), builder: (context, state) => const SettingsScreen()),

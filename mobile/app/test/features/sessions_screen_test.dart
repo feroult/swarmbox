@@ -104,14 +104,17 @@ void main() {
     expect(find.text('Tell it…'), findsOneWidget, reason: 'with a chip, the placeholder is short');
     await tester.tap(find.byKey(const Key('row-t4')));
     await tester.pumpAndSettle();
-    expect(_rich('Rate Limits  opencode · tab 4'), findsOneWidget);
+    expect(find.byKey(const Key('lens-title')), findsOneWidget);
+    expect(find.text('Rate Limits'), findsOneWidget);
   });
 
-  testWidgets('a shell row opens its Lens too', (tester) async {
+  testWidgets('a shell row opens its basic shell view', (tester) async {
     await _openSessions(tester);
     await tester.tap(find.byKey(const Key('row-t6')));
     await tester.pumpAndSettle();
-    expect(_rich('podman  shell · tab 6'), findsOneWidget);
+    expect(find.byKey(const Key('lens-title')), findsOneWidget);
+    expect(find.text('podman'), findsOneWidget);
+    expect(find.text('Live basic shell'), findsOneWidget);
   });
 
   testWidgets('a control of a later version says so', (tester) async {
@@ -173,7 +176,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('to-sessions')));
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.sessions);
       await tester.pumpAndSettle();
       final c = SbColors.of(tester.element(find.byKey(const Key('row-line-t3'))));
       expect(colour(tester, 't3'), c.danger);

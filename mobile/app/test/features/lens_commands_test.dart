@@ -108,7 +108,6 @@ void main() {
       expect(link.stepUps, [true]);
       expect(link.box.agent('t2').state, AgentState.working);
       expect(find.byKey(const Key('lens-dialog')), findsNothing);
-      expect(find.byKey(const Key('lens-run')), findsOneWidget);
     });
 
     testWidgets('the step-up cancelled: nothing is sent', (tester) async {
@@ -135,26 +134,24 @@ void main() {
     });
   });
 
-  testWidgets('a line to run in a tab that is not blocked', (tester) async {
+  testWidgets('a line to run in DIRECT mode goes straight to the agent terminal', (tester) async {
     final link = await _openLens(tester, 't3');
-    await _reveal(tester, const Key('run-line'));
-    await tester.enterText(find.byKey(const Key('run-line')), 'make test');
+    await tester.tap(find.byKey(const Key('mode-direct')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('dock-field')), 'make test');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pumpAndSettle();
     expect((link.box.agent('t3').state, link.box.agent('t3').message), (AgentState.working, 'make test'));
     expect(link.stepUps, [false]);
   });
 
-  testWidgets('keys for a dialog the agent does not report as blocked, with no step-up', (tester) async {
+  testWidgets('keys in the Agent Terminal drawer go to the tab with no step-up', (tester) async {
     final link = await _openLens(tester, 't3');
-    await _reveal(tester, const Key('run-keys-toggle'));
-    await tester.tap(find.byKey(const Key('run-keys-toggle')));
+    await tester.tap(find.byKey(const Key('open-agent-terminal')));
     await tester.pumpAndSettle();
-    await _reveal(tester, const Key('run-key-1'));
-    await tester.tap(find.byKey(const Key('run-key-1')));
+    await tester.tap(find.byKey(const Key('drawer-key-1')));
     await tester.pumpAndSettle();
     expect(link.stepUps, [false]);
-    expect(find.text('Sent to the tab'), findsOneWidget);
   });
 
   testWidgets('the dock asks the sysop about this agent', (tester) async {
