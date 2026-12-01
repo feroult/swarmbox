@@ -25,6 +25,8 @@ ControlFrame _$ControlFrameFromJson(Map<String, dynamic> json) {
       return PresenceFrame.fromJson(json);
     case 'ack':
       return AckFrame.fromJson(json);
+    case 'read.synced':
+      return ReadSyncedFrame.fromJson(json);
     case 'agent.pulse':
       return AgentPulseFrame.fromJson(json);
 
@@ -80,6 +82,7 @@ extension ControlFramePatterns on ControlFrame {
     TResult Function(PongFrame value)? pong,
     TResult Function(PresenceFrame value)? presence,
     TResult Function(AckFrame value)? ack,
+    TResult Function(ReadSyncedFrame value)? readSynced,
     TResult Function(AgentPulseFrame value)? agentPulse,
     TResult Function(UnknownFrame value)? unknown,
     required TResult orElse(),
@@ -98,6 +101,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that);
       case AckFrame() when ack != null:
         return ack(_that);
+      case ReadSyncedFrame() when readSynced != null:
+        return readSynced(_that);
       case AgentPulseFrame() when agentPulse != null:
         return agentPulse(_that);
       case UnknownFrame() when unknown != null:
@@ -128,6 +133,7 @@ extension ControlFramePatterns on ControlFrame {
     required TResult Function(PongFrame value) pong,
     required TResult Function(PresenceFrame value) presence,
     required TResult Function(AckFrame value) ack,
+    required TResult Function(ReadSyncedFrame value) readSynced,
     required TResult Function(AgentPulseFrame value) agentPulse,
     required TResult Function(UnknownFrame value) unknown,
   }) {
@@ -145,6 +151,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that);
       case AckFrame():
         return ack(_that);
+      case ReadSyncedFrame():
+        return readSynced(_that);
       case AgentPulseFrame():
         return agentPulse(_that);
       case UnknownFrame():
@@ -172,6 +180,7 @@ extension ControlFramePatterns on ControlFrame {
     TResult? Function(PongFrame value)? pong,
     TResult? Function(PresenceFrame value)? presence,
     TResult? Function(AckFrame value)? ack,
+    TResult? Function(ReadSyncedFrame value)? readSynced,
     TResult? Function(AgentPulseFrame value)? agentPulse,
     TResult? Function(UnknownFrame value)? unknown,
   }) {
@@ -189,6 +198,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that);
       case AckFrame() when ack != null:
         return ack(_that);
+      case ReadSyncedFrame() when readSynced != null:
+        return readSynced(_that);
       case AgentPulseFrame() when agentPulse != null:
         return agentPulse(_that);
       case UnknownFrame() when unknown != null:
@@ -222,8 +233,14 @@ extension ControlFramePatterns on ControlFrame {
     TResult Function(@JsonKey(unknownEnumValue: ResetReason.unknown) ResetReason reason)? reset,
     TResult Function()? ping,
     TResult Function()? pong,
-    TResult Function(@JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state)? presence,
+    TResult Function(
+      @JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state,
+      @JsonKey(includeIfNull: false) String? agentId,
+    )?
+    presence,
     TResult Function(@SeqConverter() Seq seq)? ack,
+    TResult Function(@NullableSeqConverter() Seq? seenSeq, @TimestampMapConverter() Map<String, DateTime> seenAgents)?
+    readSynced,
     TResult Function(
       String agentId,
       @JsonKey(unknownEnumValue: PulseKind.unknown) PulseKind kind,
@@ -245,9 +262,11 @@ extension ControlFramePatterns on ControlFrame {
       case PongFrame() when pong != null:
         return pong();
       case PresenceFrame() when presence != null:
-        return presence(_that.state);
+        return presence(_that.state, _that.agentId);
       case AckFrame() when ack != null:
         return ack(_that.seq);
+      case ReadSyncedFrame() when readSynced != null:
+        return readSynced(_that.seenSeq, _that.seenAgents);
       case AgentPulseFrame() when agentPulse != null:
         return agentPulse(_that.agentId, _that.kind, _that.label, _that.progress);
       case UnknownFrame() when unknown != null:
@@ -282,8 +301,17 @@ extension ControlFramePatterns on ControlFrame {
     required TResult Function(@JsonKey(unknownEnumValue: ResetReason.unknown) ResetReason reason) reset,
     required TResult Function() ping,
     required TResult Function() pong,
-    required TResult Function(@JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state) presence,
+    required TResult Function(
+      @JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state,
+      @JsonKey(includeIfNull: false) String? agentId,
+    )
+    presence,
     required TResult Function(@SeqConverter() Seq seq) ack,
+    required TResult Function(
+      @NullableSeqConverter() Seq? seenSeq,
+      @TimestampMapConverter() Map<String, DateTime> seenAgents,
+    )
+    readSynced,
     required TResult Function(
       String agentId,
       @JsonKey(unknownEnumValue: PulseKind.unknown) PulseKind kind,
@@ -304,9 +332,11 @@ extension ControlFramePatterns on ControlFrame {
       case PongFrame():
         return pong();
       case PresenceFrame():
-        return presence(_that.state);
+        return presence(_that.state, _that.agentId);
       case AckFrame():
         return ack(_that.seq);
+      case ReadSyncedFrame():
+        return readSynced(_that.seenSeq, _that.seenAgents);
       case AgentPulseFrame():
         return agentPulse(_that.agentId, _that.kind, _that.label, _that.progress);
       case UnknownFrame():
@@ -338,8 +368,14 @@ extension ControlFramePatterns on ControlFrame {
     TResult? Function(@JsonKey(unknownEnumValue: ResetReason.unknown) ResetReason reason)? reset,
     TResult? Function()? ping,
     TResult? Function()? pong,
-    TResult? Function(@JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state)? presence,
+    TResult? Function(
+      @JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state,
+      @JsonKey(includeIfNull: false) String? agentId,
+    )?
+    presence,
     TResult? Function(@SeqConverter() Seq seq)? ack,
+    TResult? Function(@NullableSeqConverter() Seq? seenSeq, @TimestampMapConverter() Map<String, DateTime> seenAgents)?
+    readSynced,
     TResult? Function(
       String agentId,
       @JsonKey(unknownEnumValue: PulseKind.unknown) PulseKind kind,
@@ -360,9 +396,11 @@ extension ControlFramePatterns on ControlFrame {
       case PongFrame() when pong != null:
         return pong();
       case PresenceFrame() when presence != null:
-        return presence(_that.state);
+        return presence(_that.state, _that.agentId);
       case AckFrame() when ack != null:
         return ack(_that.seq);
+      case ReadSyncedFrame() when readSynced != null:
+        return readSynced(_that.seenSeq, _that.seenAgents);
       case AgentPulseFrame() when agentPulse != null:
         return agentPulse(_that.agentId, _that.kind, _that.label, _that.progress);
       case UnknownFrame() when unknown != null:
@@ -604,12 +642,17 @@ class PongFrame implements ControlFrame {
 /// @nodoc
 @JsonSerializable()
 class PresenceFrame implements ControlFrame {
-  const PresenceFrame({@JsonKey(unknownEnumValue: PresenceState.unknown) required this.state, String? $type})
-    : $type = $type ?? 'presence';
+  const PresenceFrame({
+    @JsonKey(unknownEnumValue: PresenceState.unknown) required this.state,
+    @JsonKey(includeIfNull: false) this.agentId,
+    String? $type,
+  }) : $type = $type ?? 'presence';
   factory PresenceFrame.fromJson(Map<String, dynamic> json) => _$PresenceFrameFromJson(json);
 
   @JsonKey(unknownEnumValue: PresenceState.unknown)
   final PresenceState state;
+  @JsonKey(includeIfNull: false)
+  final String? agentId;
 
   @JsonKey(name: 'type')
   final String $type;
@@ -630,18 +673,19 @@ class PresenceFrame implements ControlFrame {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is PresenceFrame &&
-            (identical(other.state, state) || other.state == state));
+            (identical(other.state, state) || other.state == state) &&
+            (identical(other.agentId, agentId) || other.agentId == agentId));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, state);
+    return Object.hash(runtimeType, state, agentId);
   }
 
   @override
   String toString() {
-    return 'ControlFrame.presence(state: $state)';
+    return 'ControlFrame.presence(state: $state, agentId: $agentId)';
   }
 }
 
@@ -649,7 +693,10 @@ class PresenceFrame implements ControlFrame {
 abstract mixin class $PresenceFrameCopyWith<$Res> implements $ControlFrameCopyWith<$Res> {
   factory $PresenceFrameCopyWith(PresenceFrame value, $Res Function(PresenceFrame) _then) = _$PresenceFrameCopyWithImpl;
   @useResult
-  $Res call({@JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state});
+  $Res call({
+    @JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state,
+    @JsonKey(includeIfNull: false) String? agentId,
+  });
 }
 
 /// @nodoc
@@ -662,13 +709,17 @@ class _$PresenceFrameCopyWithImpl<$Res> implements $PresenceFrameCopyWith<$Res> 
   /// Create a copy of ControlFrame
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
-  $Res call({Object? state = null}) {
+  $Res call({Object? state = null, Object? agentId = freezed}) {
     return _then(
       PresenceFrame(
         state: null == state
             ? _self.state
             : state // ignore: cast_nullable_to_non_nullable
                   as PresenceState,
+        agentId: freezed == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -739,6 +790,98 @@ class _$AckFrameCopyWithImpl<$Res> implements $AckFrameCopyWith<$Res> {
             ? _self.seq
             : seq // ignore: cast_nullable_to_non_nullable
                   as Seq,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class ReadSyncedFrame implements ControlFrame {
+  const ReadSyncedFrame({
+    @NullableSeqConverter() this.seenSeq,
+    @TimestampMapConverter() Map<String, DateTime> seenAgents = const <String, DateTime>{},
+    String? $type,
+  }) : _seenAgents = seenAgents,
+       $type = $type ?? 'read.synced';
+  factory ReadSyncedFrame.fromJson(Map<String, dynamic> json) => _$ReadSyncedFrameFromJson(json);
+
+  @NullableSeqConverter()
+  final Seq? seenSeq;
+  final Map<String, DateTime> _seenAgents;
+  @JsonKey()
+  @TimestampMapConverter()
+  Map<String, DateTime> get seenAgents {
+    if (_seenAgents is EqualUnmodifiableMapView) return _seenAgents;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableMapView(_seenAgents);
+  }
+
+  @JsonKey(name: 'type')
+  final String $type;
+
+  /// Create a copy of ControlFrame
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $ReadSyncedFrameCopyWith<ReadSyncedFrame> get copyWith =>
+      _$ReadSyncedFrameCopyWithImpl<ReadSyncedFrame>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$ReadSyncedFrameToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is ReadSyncedFrame &&
+            (identical(other.seenSeq, seenSeq) || other.seenSeq == seenSeq) &&
+            const DeepCollectionEquality().equals(other.seenAgents, _seenAgents));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, seenSeq, const DeepCollectionEquality().hash(_seenAgents));
+  }
+
+  @override
+  String toString() {
+    return 'ControlFrame.readSynced(seenSeq: $seenSeq, seenAgents: $seenAgents)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $ReadSyncedFrameCopyWith<$Res> implements $ControlFrameCopyWith<$Res> {
+  factory $ReadSyncedFrameCopyWith(ReadSyncedFrame value, $Res Function(ReadSyncedFrame) _then) =
+      _$ReadSyncedFrameCopyWithImpl;
+  @useResult
+  $Res call({@NullableSeqConverter() Seq? seenSeq, @TimestampMapConverter() Map<String, DateTime> seenAgents});
+}
+
+/// @nodoc
+class _$ReadSyncedFrameCopyWithImpl<$Res> implements $ReadSyncedFrameCopyWith<$Res> {
+  _$ReadSyncedFrameCopyWithImpl(this._self, this._then);
+
+  final ReadSyncedFrame _self;
+  final $Res Function(ReadSyncedFrame) _then;
+
+  /// Create a copy of ControlFrame
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? seenSeq = freezed, Object? seenAgents = null}) {
+    return _then(
+      ReadSyncedFrame(
+        seenSeq: freezed == seenSeq
+            ? _self.seenSeq
+            : seenSeq // ignore: cast_nullable_to_non_nullable
+                  as Seq?,
+        seenAgents: null == seenAgents
+            ? _self._seenAgents
+            : seenAgents // ignore: cast_nullable_to_non_nullable
+                  as Map<String, DateTime>,
       ),
     );
   }

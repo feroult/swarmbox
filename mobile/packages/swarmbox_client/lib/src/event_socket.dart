@@ -43,6 +43,13 @@ final class SocketDown extends SocketSignal {
   final Duration retryIn;
 }
 
+/// Cross-device read state synced from Web Studio or another device (1.6).
+final class SocketReadSynced extends SocketSignal {
+  const SocketReadSynced(this.synced);
+
+  final ReadSyncedFrame synced;
+}
+
 /// `WS /m/v1/events/ws` (04 §4.3), kept open: it reconnects with [Backoff], resumes from the last seq it delivered
 /// (the box resends what was missed), drops a repeated event, reconnects at once on a gap (a lost frame), answers the
 /// box's pings, and treats a socket that stays silent past its heartbeat as dead.
@@ -109,8 +116,9 @@ class EventSocket {
     _open();
   }
 
-  /// Tells the box whether the app is looking (the push dispatcher skips a device that is).
-  void presence(PresenceState state) => _send(ControlFrame.presence(state: state));
+  /// Tells the box whether the app is looking (the push dispatcher skips a device that is), and optionally which tab
+  /// is currently in view.
+  void presence(PresenceState state, {String? agentId}) => _send(ControlFrame.presence(state: state, agentId: agentId));
 
   /// Tells the box what this device has seen.
   void ack(Seq seq) => _send(ControlFrame.ack(seq: seq));
@@ -208,6 +216,8 @@ class EventSocket {
         _reset(reason);
       case PingFrame():
         _send(const ControlFrame.pong());
+      case ReadSyncedFrame():
+        _signals.add(SocketReadSynced(frame));
       case PongFrame() || PresenceFrame() || AckFrame() || AgentPulseFrame() || UnknownFrame():
         break;
     }

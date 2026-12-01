@@ -1,5 +1,6 @@
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'package:swarmbox_testing/swarmbox_testing.dart';
 import 'package:test/test.dart';
 
@@ -86,5 +87,18 @@ void main() {
       session.snapshot(),
       throwsA(isA<BoxApiException>().having((e) => e.error.code, 'code', 'device_revoked')),
     );
+  });
+
+  test('getBriefing reads GET /briefing with optional since', () async {
+    final session = BoxSession(await pair());
+    addTearDown(session.close);
+    final full = await session.getBriefing();
+    expect(full.headline, isNotEmpty);
+    expect(full.needsYou, isNotEmpty);
+    expect(full.sinceSeq, isNull);
+    final since = Seq('e7', 10450);
+    final scoped = await session.getBriefing(since: since);
+    expect(scoped.sinceSeq, since);
+    expect(scoped.worktreesReady, hasLength(1));
   });
 }

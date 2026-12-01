@@ -40,7 +40,8 @@
       "required": ["type", "state"],
       "properties": {
         "type": { "const": "presence" },
-        "state": { "enum": ["foreground", "background"] }
+        "state": { "enum": ["foreground", "background"] },
+        "agent_id": { "$ref": "common.schema.json#/$defs/agent_id" }
       },
       "additionalProperties": false
     },
@@ -51,6 +52,26 @@
       "properties": {
         "type": { "const": "ack" },
         "seq": { "$ref": "common.schema.json#/$defs/seq" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "read.synced (box to app): cross-device read state synced from Web Studio or another device (1.6)",
+      "type": "object",
+      "required": ["type", "seen_seq", "seen_agents"],
+      "properties": {
+        "type": { "const": "read.synced" },
+        "seen_seq": {
+          "anyOf": [
+            { "$ref": "common.schema.json#/$defs/seq" },
+            { "type": "null" }
+          ]
+        },
+        "seen_agents": {
+          "description": "Map of agent_id to the RFC 3339 timestamp of the last seen activity on that tab.",
+          "type": "object",
+          "additionalProperties": { "$ref": "common.schema.json#/$defs/timestamp" }
+        }
       },
       "additionalProperties": false
     },

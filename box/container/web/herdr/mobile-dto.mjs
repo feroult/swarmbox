@@ -3,11 +3,15 @@
 // change. Every field the contract names, no other; the box's tests check the output against the schemas.
 
 import { detectAgent, resolveAgent } from './agents.mjs';
+import { briefingHeadline } from './attention-engine.mjs';
 
 const STATE = new Set(['idle', 'working', 'blocked', 'stalled', 'done', 'error']);
 const DIALOG_KINDS = new Set(['permission', 'question', 'auth', 'other']);
 const DIALOG_RISKS = new Set(['low', 'medium', 'high']);
 const DIALOG_OPTION_STYLES = new Set(['primary', 'secondary', 'danger']);
+const NOTIFY_LEVELS = new Set(['ok', 'warn', 'urgent']);
+const SEQ_RE = /^[a-z0-9]{1,16}:\d+$/;
+const AGENT_ID_RE = /^t[0-9a-z]+$/;
 const CONTRACT_ID = /^[A-Za-z0-9._:-]{1,80}$/;
 export const MOBILE_META = Symbol.for('swarmbox.mobile.meta');
 const CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -67,7 +71,7 @@ const fn = (v) => {
  * The contract's Snapshot of `s` (buildSnapshot()). `seq` is the journal's head; `now` the box's time (ms); `home` the box
  * user's home, shown as ~.
  */
-export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }) {
+export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env, readState = null }) {
   const sysop = obj(s.sysop);
   const context = obj(sysop?.context);
   const sessions = obj(context?.sessions) || {};
@@ -212,6 +216,21 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
     }
   }
 
+  const notifies = [];
+  const seenNotifyIds = new Set();
+  const rawSysEvents = arr(sysop?.events).length ? arr(sysop.events) : arr(sysop?.system_events);
+  for (const ev of rawSysEvents.map(obj).filter(Boolean)) {
+    if (ev.kind !== 'notify') continue;
+    const text = nonEmpty(ev.text);
+    if (!text) continue;
+    const id = nonEmpty(ev.id) || `notify-${ev.ts || 0}-${text.slice(0, 24)}`;
+    if (seenNotifyIds.has(id)) continue;
+    seenNotifyIds.add(id);
+    const level = NOTIFY_LEVELS.has(ev.level) ? ev.level : 'ok';
+    const severity = level === 'urgent' ? 'p0' : level === 'warn' ? 'p1' : 'p2';
+    notifies.push({ id, text, level, severity, agent_id: tab(ev.tab) });
+  }
+
   const out = {
     server_time: isoTime(now),
     seq,
@@ -225,8 +244,25 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
     sysop: sysop ? mobileSysop(sysop, tab) : null,
     pending: mobilePending(sysop, tab),
   };
+  if (out.sysop && out.sysop.up && !out.sysop.sentence) {
+    out.sysop.sentence = briefingHeadline(out);
+  }
+  if (readState && typeof readState === 'object') {
+    if (typeof readState.seen_seq === 'string' && SEQ_RE.test(readState.seen_seq)) {
+      out.seen_seq = readState.seen_seq;
+    }
+    if (readState.seen_agents && typeof readState.seen_agents === 'object' && !Array.isArray(readState.seen_agents)) {
+      const clean = {};
+      for (const [k, v] of Object.entries(readState.seen_agents)) {
+        if (AGENT_ID_RE.test(k) && typeof v === 'string' && RFC3339_Z.test(v)) {
+          clean[k] = v;
+        }
+      }
+      if (Object.keys(clean).length > 0) out.seen_agents = clean;
+    }
+  }
   Object.defineProperty(out, MOBILE_META, {
-    value: { goalNotes, approvalResolutions, stalledInfo },
+    value: { goalNotes, approvalResolutions, stalledInfo, notifies },
     enumerable: false,
   });
   return out;

@@ -230,6 +230,16 @@ export function diffSnapshots(prev, next, { now = Date.now(), prevMeta = prev?.[
     }
     out.push(...goalChanges(prev.sysop?.goals, next.sysop.goals, prevMeta?.goalNotes, nextMeta?.goalNotes));
   }
+  const prevNotifies = new Set((prevMeta?.notifies || []).map((n) => n.id));
+  for (const n of nextMeta?.notifies || []) {
+    if (!n || !n.id || prevNotifies.has(n.id)) continue;
+    out.push({
+      type: 'sysop.notify',
+      subject: n.agent_id ? { agent_id: n.agent_id } : {},
+      data: { text: n.text, level: n.level, severity: n.severity },
+      origin: SYSOP,
+    });
+  }
   out.push(...pendingChanges(prev.pending, next.pending, next.sysop?.goals, now, nextMeta?.approvalResolutions));
 
   for (const id of before.keys()) {

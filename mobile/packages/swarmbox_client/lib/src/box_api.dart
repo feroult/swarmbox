@@ -54,6 +54,9 @@ class BoxApi {
   /// `GET /snapshot`.
   Future<Snapshot> snapshot() => _get('snapshot', Snapshot.fromJson);
 
+  /// `GET /briefing` (1.6): structured N4 micro-briefing, optionally scoped since [since].
+  Future<Briefing> briefing({Seq? since}) => _get('briefing', Briefing.fromJson, query: {'since': ?since?.toString()});
+
   /// `POST /pair`: pairs this device with a one-time code, once. Never retried (a code works once).
   Future<PairResponse> pair(PairRequest request) => _post('pair', request.toJson(), PairResponse.fromJson);
 
@@ -195,11 +198,11 @@ class BoxApi {
 
   void close() => _dio.close(force: true);
 
-  Future<T> _get<T>(String path, T Function(Map<String, Object?>) read) async {
+  Future<T> _get<T>(String path, T Function(Map<String, Object?>) read, {Map<String, String> query = const {}}) async {
     for (var attempt = 0; ; attempt++) {
       try {
         final response = await _dio.getUri<Object?>(
-          base.replace(path: '${base.path}/$path'),
+          _uri(path, query),
           options: Options(headers: await _headers(), validateStatus: (_) => true, followRedirects: false),
         );
         final T value = _read(response, read);

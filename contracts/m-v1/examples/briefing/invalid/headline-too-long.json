@@ -1,0 +1,10 @@
+{
+  "server_time": "2026-11-30T09:00:00Z",
+  "seq": "e1:0",
+  "headline": "This headline is deliberately far longer than the one hundred and sixty character ceiling allowed by sysop.sentence and briefing.schema.json so the validator refuses it.",
+  "needs_you": [],
+  "completed": [],
+  "working": [],
+  "worktrees_ready": [],
+  "since_seq": null
+}

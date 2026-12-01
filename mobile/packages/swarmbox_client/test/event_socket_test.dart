@@ -175,6 +175,7 @@ void main() {
     server.sendFrame({'type': 'ping'});
     socket
       ..presence(PresenceState.background)
+      ..presence(PresenceState.foreground, agentId: 't1')
       ..ack(Seq('e7', head));
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(
@@ -182,9 +183,23 @@ void main() {
       containsAll([
         {'type': 'pong'},
         {'type': 'presence', 'state': 'background'},
+        {'type': 'presence', 'state': 'foreground', 'agent_id': 't1'},
         {'type': 'ack', 'seq': 'e7:$head'},
       ]),
     );
+  });
+
+  test('delivers read.synced frames as SocketReadSynced', () async {
+    await open();
+    final synced = signals.next((s) => s is SocketReadSynced);
+    server.sendFrame({
+      'type': 'read.synced',
+      'seen_seq': 'e7:$head',
+      'seen_agents': {'t4': '2026-11-30T13:55:00Z'},
+    });
+    final frame = (await synced as SocketReadSynced).synced;
+    expect(frame.seenSeq, Seq('e7', head));
+    expect(frame.seenAgents, {'t4': DateTime.utc(2026, 11, 30, 13, 55)});
   });
 
   test('a socket silent past its limit is dead: it reconnects', () async {

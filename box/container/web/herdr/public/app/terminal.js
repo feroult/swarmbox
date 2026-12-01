@@ -1433,6 +1433,17 @@ export function openSessionSocket(sess, opts = {}) {
   }
 }
 
+function sendStudioPresence(presenceState, agentId = null) {
+  if (!state.eventsWs || state.eventsWs.readyState !== 1) return;
+  const payload = { type: 'presence', state: presenceState };
+  if (presenceState === 'foreground' && typeof agentId === 'string' && agentId) {
+    payload.agent_id = agentId;
+  }
+  try {
+    state.eventsWs.send(JSON.stringify(payload));
+  } catch (_) {}
+}
+
 export function connectPty(address, opts = {}) {
   if (!address) return;
   stopTouchCoast('connectPty');
@@ -1448,6 +1459,9 @@ export function connectPty(address, opts = {}) {
   }
 
   state.activeId = address;
+  if (!opts.passive && document.visibilityState !== 'hidden') {
+    sendStudioPresence('foreground', address);
+  }
   let sess = state.tabSessions.get(address);
   const isNew = !sess;
   if (!sess) {
@@ -1596,7 +1610,9 @@ export function initTerminal() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       ensureConnectionsAlive();
+      sendStudioPresence('foreground', state.activeId);
     } else {
+      sendStudioPresence('background');
       const sess = activeSession();
       if (sess && sess.ws && sess.ws.readyState === 1) {
         sess.ws.send(JSON.stringify({ type: 'focus', focused: false }));
@@ -1605,8 +1621,10 @@ export function initTerminal() {
   });
   window.addEventListener('focus', () => {
     ensureConnectionsAlive();
+    sendStudioPresence('foreground', state.activeId);
   });
   window.addEventListener('blur', () => {
+    sendStudioPresence('background');
     const sess = activeSession();
     if (sess && sess.ws && sess.ws.readyState === 1) {
       sess.ws.send(JSON.stringify({ type: 'focus', focused: false }));

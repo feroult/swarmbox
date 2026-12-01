@@ -138,12 +138,24 @@ function followJournal(ws, m, who, since) {
     } catch (_) {
       return;
     }
-    if (frame && frame.type === 'ping') send({ type: 'pong' });
-    // presence and ack: the push dispatcher's (wave 7); read and dropped until then.
+    if (!frame || typeof frame !== 'object') return;
+    if (frame.type === 'ping') {
+      send({ type: 'pong' });
+      return;
+    }
+    if (frame.type === 'presence' && (frame.state === 'foreground' || frame.state === 'background')) {
+      const agentId = typeof frame.agent_id === 'string' && AGENT_ID_RE.test(frame.agent_id) ? frame.agent_id : null;
+      m.attention?.setMobilePresence(ws, { deviceId: who.deviceId, state: frame.state, agentId });
+      return;
+    }
+    if (frame.type === 'ack' && typeof frame.seq === 'string') {
+      m.attention?.handleMobileAck(ws, { deviceId: who.deviceId, seq: frame.seq });
+    }
   });
   ws.on('close', () => {
     clearInterval(beat);
     stopListening();
+    m.attention?.removeMobileSocket(ws);
     m.unwatch(ws);
   });
   ws.on('error', () => {});

@@ -48,6 +48,71 @@ const Map<String, String> contractExamples = {
     "files.read"
   ]
 }''',
+  'briefing/design-box.json': r'''{
+  "server_time": "2026-11-30T09:43:54Z",
+  "seq": "e7:10460",
+  "headline": "2 need you · 1 done · 2 working · 1 worktree ready",
+  "needs_you": [
+    {
+      "kind": "approval",
+      "id": "ap_9",
+      "title": "Allow run in shop-api",
+      "detail": "sudo apt-get install -y libpq-dev",
+      "agent_id": "t5",
+      "at": "2026-11-30T09:43:41Z"
+    },
+    {
+      "kind": "blocked",
+      "id": "t2",
+      "title": "Backoff Cap",
+      "detail": "Bash(rm -rf dist)",
+      "agent_id": "t2",
+      "at": "2026-11-30T09:40:15Z"
+    }
+  ],
+  "completed": [
+    {
+      "kind": "done",
+      "id": "t4",
+      "title": "Rate Limits",
+      "detail": "Added a token bucket per API key and its tests: 31 pass.",
+      "agent_id": "t4",
+      "at": "2026-11-30T09:12:44Z"
+    }
+  ],
+  "working": [
+    {
+      "kind": "working",
+      "id": "t1",
+      "title": "Auth Retry Fix",
+      "detail": "pytest -q · 118 of 142",
+      "agent_id": "t1",
+      "at": "2026-11-30T09:38:02Z"
+    }
+  ],
+  "worktrees_ready": [
+    {
+      "worktree_id": "wt_retry-jitter",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "retry-jitter",
+      "base": "main",
+      "ahead": 2,
+      "can_merge": true,
+      "conflicts": 0
+    }
+  ],
+  "since_seq": "e7:10450"
+}''',
+  'briefing/quiet-box.json': r'''{
+  "server_time": "2026-11-30T09:00:00Z",
+  "seq": "e1:0",
+  "headline": "All quiet",
+  "needs_you": [],
+  "completed": [],
+  "working": [],
+  "worktrees_ready": [],
+  "since_seq": null
+}''',
   'decision-request/allow.json': r'''{
   "decision": "allow"
 }''',
@@ -653,6 +718,23 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/26-sysop.notify.json': r'''{
+  "v": 1,
+  "seq": "e7:10485",
+  "ts": "2026-11-30T09:56:00Z",
+  "type": "sysop.notify",
+  "subject": {},
+  "data": {
+    "text": "Disk usage on /home reached 94%",
+    "level": "urgent",
+    "severity": "p0"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'frame/ack.json': r'''{ "type": "ack", "seq": "e7:10460" }''',
   'frame/agent-pulse-progress.json': r'''{
   "type": "agent.pulse",
@@ -670,6 +752,19 @@ const Map<String, String> contractExamples = {
   'frame/hello.json': r'''{ "type": "hello", "head_seq": "e7:10452", "epoch": "e7", "server_time": "2026-11-30T14:02:11Z", "heartbeat_s": 25 }''',
   'frame/ping.json': r'''{ "type": "ping" }''',
   'frame/presence-background.json': r'''{ "type": "presence", "state": "background" }''',
+  'frame/presence-foreground-agent.json': r'''{ "type": "presence", "state": "foreground", "agent_id": "t1" }''',
+  'frame/read-synced-empty.json': r'''{
+  "type": "read.synced",
+  "seen_seq": null,
+  "seen_agents": {}
+}''',
+  'frame/read-synced.json': r'''{
+  "type": "read.synced",
+  "seen_seq": "e7:10460",
+  "seen_agents": {
+    "t4": "2026-11-30T13:55:00Z"
+  }
+}''',
   'frame/reset-too-old.json': r'''{ "type": "reset", "reason": "too_old" }''',
   'goal-request/no-target.json': r'''{
   "text": "what is everyone doing?",
@@ -1140,6 +1235,26 @@ const Map<String, String> contractExamples = {
       }
     ],
     "questions": []
+  }
+}''',
+  'snapshot/with-read-state.json': r'''{
+  "server_time": "2026-11-30T09:05:00Z",
+  "seq": "e1:4",
+  "epoch": "e1",
+  "head_seq": "e1:4",
+  "active_agent_id": null,
+  "agents": [],
+  "folders": [],
+  "worktrees": [],
+  "parked": [],
+  "sysop": null,
+  "pending": {
+    "approvals": [],
+    "questions": []
+  },
+  "seen_seq": "e1:4",
+  "seen_agents": {
+    "t1": "2026-11-30T09:04:30Z"
   }
 }''',
   'voice-result/nothing-heard.json': r'''{

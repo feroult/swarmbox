@@ -247,7 +247,7 @@ try {
   let r = await raw('GET', '/m/v1/meta');
   out('meta', r.data);
   assert.equal(r.data.api_version, '1.6');
-  assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'worktrees', 'agents.manage', 'dialogs', 'voice.box_stt', 'voice.transcribe']);
+  assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'worktrees', 'agents.manage', 'dialogs', 'briefing', 'push.relay', 'voice.box_stt', 'voice.transcribe']);
 
   // ---- Refusals before anything runs.
   const goal = { text: 'run the tests here and tell me what fails', agent_hint: 't1k' };

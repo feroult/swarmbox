@@ -9,6 +9,7 @@ export 'src/events/frame.dart';
 export 'src/events/payloads.dart';
 export 'src/models/agent.dart';
 export 'src/models/auth.dart';
+export 'src/models/briefing.dart';
 export 'src/models/commands.dart';
 export 'src/models/dialog.dart';
 export 'src/models/enums.dart';

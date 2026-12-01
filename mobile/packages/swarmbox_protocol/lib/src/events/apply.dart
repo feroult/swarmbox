@@ -121,6 +121,7 @@ extension ApplyEvent on Snapshot {
             if (a.agentId == stalled.agentId) a.copyWith(state: AgentState.stalled, stateSince: event.ts) else a,
         ],
       ),
+      SysopNotifyEvent() => next,
       UnknownEvent() => next,
     };
   }

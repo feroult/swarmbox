@@ -35,11 +35,19 @@ sealed class ControlFrame with _$ControlFrame {
   @FreezedUnionValue('presence')
   const factory ControlFrame.presence({
     @JsonKey(unknownEnumValue: PresenceState.unknown) required PresenceState state,
+    @JsonKey(includeIfNull: false) String? agentId,
   }) = PresenceFrame;
 
   /// The app tells the box what it has seen.
   @FreezedUnionValue('ack')
   const factory ControlFrame.ack({@SeqConverter() required Seq seq}) = AckFrame;
+
+  /// Cross-device read state synced from Web Studio or another device (1.6).
+  @FreezedUnionValue('read.synced')
+  const factory ControlFrame.readSynced({
+    @NullableSeqConverter() Seq? seenSeq,
+    @TimestampMapConverter() @Default(<String, DateTime>{}) Map<String, DateTime> seenAgents,
+  }) = ReadSyncedFrame;
 
   /// Live agent activity pulse, never journalled (1.6).
   @FreezedUnionValue('agent.pulse')

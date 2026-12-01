@@ -167,6 +167,26 @@ class DemoLink implements BoxLink {
     return _refusals(() => box.transcribeVoice(demoTranscript));
   }
 
+  @override
+  void sendPresence(PresenceState state, {String? agentId}) {}
+
+  @override
+  void ack(Seq seq) {}
+
+  @override
+  Stream<ReadSyncedFrame> get readSynced => const Stream.empty();
+
+  @override
+  Stream<SysopNotification> get notifications => box.events.expand((e) sync* {
+    if (e.data case SysopNotifyEvent(:final notify)) {
+      yield SysopNotification(notify: notify, at: e.ts, seq: e.seq);
+    }
+  });
+
+  @override
+  Future<Briefing?> getBriefing({Seq? since}) async =>
+      capabilities.contains('briefing') ? _refusals(() => box.briefing(since: since)) : null;
+
   /// The fake box's refusals as every link reports them.
   static T _refusals<T>(T Function() command) {
     try {

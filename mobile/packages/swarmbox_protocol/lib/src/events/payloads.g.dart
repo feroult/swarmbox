@@ -260,3 +260,36 @@ Map<String, dynamic> _$AgentStalledToJson(_AgentStalled instance) => <String, dy
   'silent_for_s': instance.silentForS,
   'last_activity': instance.lastActivity,
 };
+
+_SysopNotify _$SysopNotifyFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_SysopNotify', json, ($checkedConvert) {
+      final val = _SysopNotify(
+        text: $checkedConvert('text', (v) => v as String),
+        level: $checkedConvert('level', (v) => $enumDecode(_$NotifyLevelEnumMap, v, unknownValue: NotifyLevel.unknown)),
+        severity: $checkedConvert(
+          'severity',
+          (v) => $enumDecode(_$AttentionSeverityEnumMap, v, unknownValue: AttentionSeverity.unknown),
+        ),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$SysopNotifyToJson(_SysopNotify instance) => <String, dynamic>{
+  'text': instance.text,
+  'level': _$NotifyLevelEnumMap[instance.level]!,
+  'severity': _$AttentionSeverityEnumMap[instance.severity]!,
+};
+
+const _$NotifyLevelEnumMap = {
+  NotifyLevel.ok: 'ok',
+  NotifyLevel.warn: 'warn',
+  NotifyLevel.urgent: 'urgent',
+  NotifyLevel.unknown: 'unknown',
+};
+
+const _$AttentionSeverityEnumMap = {
+  AttentionSeverity.p0: 'p0',
+  AttentionSeverity.p1: 'p1',
+  AttentionSeverity.p2: 'p2',
+  AttentionSeverity.unknown: 'unknown',
+};

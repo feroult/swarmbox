@@ -35,6 +35,23 @@ enum LinkKind {
   studio,
 }
 
+/// A live `sysop.notify` event delivered over the box's event stream (1.6).
+final class SysopNotification {
+  const SysopNotification({required this.notify, required this.at, required this.seq});
+
+  final SysopNotify notify;
+  final DateTime at;
+  final Seq seq;
+}
+
+/// Tracks which agent Lens is currently visible so foreground presence preserves `agent_id`.
+class ActiveLensTracker {
+  String? agentId;
+}
+
+/// Holds the active Lens agent id without Riverpod build-cycle restrictions.
+final activeLensProvider = Provider<ActiveLensTracker>((_) => ActiveLensTracker());
+
 /// The app's way to one box: its state, live, and the commands a person sends: a paired box ([PairedLink]), the demo
 /// box in memory, or the Studio bridge.
 abstract interface class BoxLink {
@@ -139,6 +156,21 @@ abstract interface class BoxLink {
   /// Preview-only voice transcription (returns text + confidence + riskyHint without publishing a goal).
   /// Generates a fresh signed request on every call/retry.
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint});
+
+  /// Tells the box whether the app is in foreground or background, and optionally which agent Lens is open (1.6).
+  void sendPresence(PresenceState state, {String? agentId});
+
+  /// Tells the box the highest journal [seq] this device has seen (1.6).
+  void ack(Seq seq);
+
+  /// Cross-device read state synced from Web Studio or another device (1.6).
+  Stream<ReadSyncedFrame> get readSynced;
+
+  /// Live `sysop.notify` events routed by the attention engine (1.6).
+  Stream<SysopNotification> get notifications;
+
+  /// Structured N4 micro-briefing (`GET /m/v1/briefing`), or null when unsupported (1.6).
+  Future<Briefing?> getBriefing({Seq? since});
 
   Future<void> close();
 }

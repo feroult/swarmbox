@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { SECURITY_HEADERS } from './http-utils.mjs';
+import { buildBriefing, createAttentionEngine } from './attention-engine.mjs';
 import { accessConfigFile, createAccessVerifier } from './mobile-access.mjs';
 import { AuthError, createMobileAuth } from './mobile-auth.mjs';
 import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
@@ -39,11 +40,17 @@ export function createMobileSide({
   heartbeatS = HEARTBEAT_S,
   beatMs, // the heartbeat's real interval: heartbeatS's, shorter in the tests
   watchRenewMs = WATCHING_RENEW_MS,
+  p1GraceMs,
+  p2CoalesceMs,
+  longTaskMs,
+  relayUrl,
+  onPush,
 } = {}) {
   const box = store || createMobileStore({ now });
   const sockets = new Set();
   const studioSockets = new Set();
   let journal = null;
+  let stopAttentionListen = () => {};
   let pending = null;
   let renew = null;
   // $SB_RUN_DIR/mobile/watching.json: kept alive while any Mobile (/m/v1/events/ws) or Web Studio (/ws/events) client
@@ -105,12 +112,20 @@ export function createMobileSide({
 
     /** Follows `hub` (session-hub): the journal reads its snapshot as the contract's. */
     attach(hub) {
+      stopAttentionListen();
       journal = createJournal({
         epoch: side.epoch,
         now,
         log,
-        read: (seq) => mobileSnapshot(hub.buildSnapshot(), { seq, now: now(), home: env.HOME || process.env.HOME }),
+        read: (seq) =>
+          mobileSnapshot(hub.buildSnapshot(), {
+            seq,
+            now: now(),
+            home: env.HOME || process.env.HOME,
+            readState: side.attention.getReadState(),
+          }),
       });
+      stopAttentionListen = journal.listen((events) => side.attention.onJournalEvents(events));
     },
 
     /** The hub broadcast a change: journal it soon (one update for a burst), only while the mobile side is in use. */
@@ -153,6 +168,8 @@ export function createMobileSide({
 
     stop() {
       if (pending) clearTimeout(pending);
+      stopAttentionListen();
+      side.attention.stop();
       studioSockets.clear();
       clearWatching();
       for (const ws of sockets) {
@@ -162,6 +179,19 @@ export function createMobileSide({
       }
     },
   };
+  side.attention = createAttentionEngine({
+    env,
+    now,
+    log,
+    p1GraceMs,
+    p2CoalesceMs,
+    longTaskMs,
+    relayUrl,
+    onPush,
+    getBoxId: () => box.boxId(),
+    getMobileSockets: () => sockets,
+    getHeadSeq: () => side.head(),
+  });
   side.voiceUp = createVoiceProbe({ address: side.voice });
   return side;
 }
@@ -222,7 +252,7 @@ function readObject(req, limit) {
   });
 }
 
-/** What this box can do now (meta): the sysop, its summaries while it is up and they are not off, worktrees/agents/dialogs, speech. */
+/** What this box can do now (meta): the sysop, its summaries while it is up and they are not off, worktrees/agents/dialogs/briefing/push.relay, speech. */
 async function capabilities(snapshot, m) {
   const out = snapshot.sysop ? ['sysop'] : [];
   const sysop = snapshot.sysop;
@@ -231,6 +261,8 @@ async function capabilities(snapshot, m) {
   if (Array.isArray(snapshot.worktrees)) out.push('worktrees');
   out.push('agents.manage');
   out.push('dialogs');
+  out.push('briefing');
+  out.push('push.relay');
   try {
     if (await m.voiceUp()) {
       out.push('voice.box_stt');
@@ -305,7 +337,52 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
       case 'GET /snapshot': {
         m.auth.authenticate(req, 'read');
         if (m.journal) return send(200, m.journal.snapshot());
-        return send(200, mobileSnapshot(ctx.hub.buildSnapshot(), { seq, now: m.now(), home: process.env.HOME }));
+        return send(
+          200,
+          mobileSnapshot(ctx.hub.buildSnapshot(), {
+            seq,
+            now: m.now(),
+            home: process.env.HOME,
+            readState: m.attention.getReadState(),
+          }),
+        );
+      }
+      case 'GET /briefing': {
+        m.auth.authenticate(req, 'read');
+        const since = url.searchParams.get('since');
+        if (since !== null && !/^[a-z0-9]{1,16}:\d+$/.test(since)) {
+          return fail(400, 'bad_request', 'since must be a valid seq (<epoch>:<n>)');
+        }
+        const snap = m.journal
+          ? m.journal.snapshot()
+          : mobileSnapshot(ctx.hub.buildSnapshot(), {
+              seq,
+              now: m.now(),
+              home: process.env.HOME,
+              readState: m.attention.getReadState(),
+            });
+        return send(200, buildBriefing(snap, { sinceSeq: since, now: m.now(), seq: snap.head_seq || m.head() }));
+      }
+      case 'POST /push/register': {
+        const who = m.auth.authenticate(req, 'read');
+        const body = await readObject(req, 4 * 1024);
+        if (typeof body.token !== 'string' || !body.token.trim() || body.token.length > 512) {
+          return fail(400, 'bad_body', 'push register takes {token, platform?, endpoint?, dnd?}');
+        }
+        if (body.platform !== undefined && !PLATFORMS.has(body.platform)) {
+          return fail(400, 'bad_body', 'invalid platform');
+        }
+        if (body.endpoint !== undefined && (typeof body.endpoint !== 'string' || body.endpoint.length > 1024)) {
+          return fail(400, 'bad_body', 'invalid endpoint');
+        }
+        m.attention.registerPushTarget({
+          deviceId: who.deviceId,
+          token: body.token.trim(),
+          platform: body.platform || 'other',
+          endpoint: body.endpoint ? body.endpoint.trim() : null,
+          dnd: body.dnd === true,
+        });
+        return send(200, { ...envelope(), ok: true, registered: true });
       }
       default:
         if (await handleMobileCommand(req, res, url, route, { m, ctx, send, envelope })) return true;

@@ -73,13 +73,15 @@ PresenceFrame _$PresenceFrameFromJson(Map<String, dynamic> json) => $checkedCrea
 ) {
   final val = PresenceFrame(
     state: $checkedConvert('state', (v) => $enumDecode(_$PresenceStateEnumMap, v, unknownValue: PresenceState.unknown)),
+    agentId: $checkedConvert('agent_id', (v) => v as String?),
     $type: $checkedConvert('type', (v) => v as String?),
   );
   return val;
-}, fieldKeyMap: const {r'$type': 'type'});
+}, fieldKeyMap: const {'agentId': 'agent_id', r'$type': 'type'});
 
 Map<String, dynamic> _$PresenceFrameToJson(PresenceFrame instance) => <String, dynamic>{
   'state': _$PresenceStateEnumMap[instance.state]!,
+  'agent_id': ?instance.agentId,
   'type': instance.$type,
 };
 
@@ -99,6 +101,26 @@ AckFrame _$AckFrameFromJson(Map<String, dynamic> json) => $checkedCreate('AckFra
 
 Map<String, dynamic> _$AckFrameToJson(AckFrame instance) => <String, dynamic>{
   'seq': const SeqConverter().toJson(instance.seq),
+  'type': instance.$type,
+};
+
+ReadSyncedFrame _$ReadSyncedFrameFromJson(Map<String, dynamic> json) => $checkedCreate('ReadSyncedFrame', json, (
+  $checkedConvert,
+) {
+  final val = ReadSyncedFrame(
+    seenSeq: $checkedConvert('seen_seq', (v) => const NullableSeqConverter().fromJson(v as String?)),
+    seenAgents: $checkedConvert(
+      'seen_agents',
+      (v) => v == null ? const <String, DateTime>{} : const TimestampMapConverter().fromJson(v as Map<String, dynamic>),
+    ),
+    $type: $checkedConvert('type', (v) => v as String?),
+  );
+  return val;
+}, fieldKeyMap: const {'seenSeq': 'seen_seq', 'seenAgents': 'seen_agents', r'$type': 'type'});
+
+Map<String, dynamic> _$ReadSyncedFrameToJson(ReadSyncedFrame instance) => <String, dynamic>{
+  'seen_seq': const NullableSeqConverter().toJson(instance.seenSeq),
+  'seen_agents': const TimestampMapConverter().toJson(instance.seenAgents),
   'type': instance.$type,
 };
 

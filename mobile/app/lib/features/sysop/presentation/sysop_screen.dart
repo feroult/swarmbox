@@ -15,6 +15,7 @@ import '../../agents/domain/sessions.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../pairing/presentation/connect_screen.dart';
+import '../application/summary_notes.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/unread_provider.dart';
 import '../domain/sysop_home.dart';
@@ -39,6 +40,20 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<List<SysopNotice>>(sysopNoticesProvider, (prev, next) {
+      if (next.length > (prev?.length ?? 0) && context.mounted) {
+        final notice = next.last;
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              key: const Key('sysop-notify-snackbar'),
+              content: Text(notice.text),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+      }
+    });
     final home = ref.watch(sysopHomeProvider);
     if (home == null) {
       return switch (ref.watch(sysopStartProvider)) {
@@ -271,9 +286,13 @@ class _SysopPinnedCard extends ConsumerWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final since = ref.watch(elapsedProvider(home.lastActivity));
+    final briefing = ref.watch(briefingProvider).value;
     final doneCount = home.agents.where((a) => a.status == AgentStatus.done).length;
+    final sentence = home.sysopSentence != null && home.sysopSentence!.isNotEmpty ? home.sysopSentence : null;
+    final headline = briefing != null && briefing.headline.isNotEmpty ? briefing.headline : null;
     final summary =
-        home.sysopSentence ??
+        sentence ??
+        headline ??
         (home.needsYouCount > 0
             ? l10n.sysopNeedsAttention(home.needsYouCount)
             : l10n.sysopMultiAgentSummary(home.busy, doneCount));

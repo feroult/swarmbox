@@ -63,7 +63,8 @@
           "summaries",
           "terminal.size",
           "dialogs",
-          "agents.manage"
+          "agents.manage",
+          "briefing"
         ]
       }
     },
