@@ -671,9 +671,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keyEsc => 'Esc';
 
   @override
-  String get runHint => 'Run in this tab…';
-
-  @override
   String get sentToTab => 'Sent to the tab';
 
   @override
@@ -770,12 +767,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quickOpen => 'Open its Lens';
-
-  @override
-  String get keysToggle => 'Keys';
-
-  @override
-  String get runSend => 'Run';
 
   @override
   String lensSysopHereToday(int count) {
@@ -1013,9 +1004,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get newSessionShellInstead => 'Open Shell here instead';
-
-  @override
   String get newSessionHomeFolder => '~ (home)';
 
   @override
@@ -1023,14 +1011,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openTerminal => 'Open terminal →';
-
-  @override
-  String agentTerminalTitle(String agent) {
-    return 'Agent Terminal · $agent';
-  }
-
-  @override
-  String get basicShellLive => 'Live basic shell';
 
   @override
   String get basicShellPrompt => 'Run in shell (e.g. git status, ls)…';
@@ -1160,4 +1140,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get yesterdayLabel => 'YESTERDAY';
+
+  @override
+  String get keyTab => 'Tab';
+
+  @override
+  String get keyCtrlC => 'Ctrl+C';
+
+  @override
+  String get keyLeft => 'Left';
+
+  @override
+  String get keyUp => 'Up';
+
+  @override
+  String get keyDown => 'Down';
+
+  @override
+  String get keyRight => 'Right';
+
+  @override
+  String terminalTypeAgent(String agent) {
+    return 'Type to $agent…';
+  }
 }

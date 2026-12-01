@@ -8,11 +8,15 @@ import '../domain/lens.dart';
 /// How often the Lens reads the screen while it is seen (sysop-first-design §3.9).
 const lensScreenEvery = Duration(seconds: 2);
 
+/// How often the full-screen terminal reads it: typing in it wants its echo soon.
+const terminalScreenEvery = Duration(seconds: 1);
+
 /// How many lines of the screen the Lens asks for (the box gives 200 at most).
 const lensScreenLines = 120;
 
-/// A tab's screen, read every [lensScreenEvery] with `?since=` (a `304` changes nothing) while [ScreenPoller.watch] is
-/// on: the Lens turns it on while it is the screen in front and the app is in the foreground, and off otherwise.
+/// A tab's screen, read every [lensScreenEvery] with `?since=` (a `304` changes nothing) while one of its watchers is on
+/// ([ScreenPoller.watch]): each view of it (the Lens's preview, the full-screen terminal) turns its own watch on while it
+/// is the screen in front and the app is in the foreground, and off otherwise; one view going away never stops another's.
 final screenProvider = NotifierProvider.autoDispose.family<ScreenPoller, ScreenText, String>(ScreenPoller.new);
 
 class ScreenPoller extends Notifier<ScreenText> {
@@ -20,8 +24,14 @@ class ScreenPoller extends Notifier<ScreenText> {
 
   final String agentId;
   Timer? _timer;
+  Timer? _echo;
+  Duration? _every;
   String? _sig;
   bool _reading = false;
+  bool _again = false;
+
+  /// The views that watch it now, and whether each wants the terminal's pace.
+  final _watchers = <Object, bool>{};
 
   /// Whether it reads now.
   bool get watching => _timer != null;
@@ -31,25 +41,46 @@ class ScreenPoller extends Notifier<ScreenText> {
     ref.onDispose(() {
       _timer?.cancel();
       _timer = null;
+      _echo?.cancel();
     });
     return const ScreenText();
   }
 
-  /// Reads now and every [lensScreenEvery] ([on]), or stops.
-  void watch({required bool on}) {
-    if (on == watching) return;
-    if (!on) {
-      _timer?.cancel();
-      _timer = null;
-      return;
+  /// [who] watches it ([on]: reads now and then every [lensScreenEvery], or [terminalScreenEvery] when [fast]), or
+  /// stops watching; it reads while anyone watches.
+  void watch(Object who, {required bool on, bool fast = false}) {
+    if (on) {
+      _watchers[who] = fast;
+    } else {
+      _watchers.remove(who);
     }
-    _timer = Timer.periodic(lensScreenEvery, (_) => unawaited(_read()));
+    final every = _watchers.isEmpty ? null : (_watchers.values.any((f) => f) ? terminalScreenEvery : lensScreenEvery);
+    if (every == _every) return;
+    final was = _every;
+    _every = every;
+    _timer?.cancel();
+    _timer = every == null ? null : Timer.periodic(every, (_) => unawaited(_read()));
+    if (every == null) _echo?.cancel();
+    if (was == null && every != null) unawaited(_read());
+  }
+
+  /// Reads now, and once more a moment later: after a key was typed, its echo.
+  void poke() {
+    if (!watching) return;
     unawaited(_read());
+    _echo?.cancel();
+    _echo = Timer(const Duration(milliseconds: 400), () {
+      if (ref.mounted && watching) unawaited(_read());
+    });
   }
 
   Future<void> _read() async {
     final link = ref.read(boxLinkProvider);
-    if (link == null || _reading) return;
+    if (link == null) return;
+    if (_reading) {
+      _again = true; // asked while a read is out: once more after it
+      return;
+    }
     _reading = true;
     try {
       final screen = await link.screen(agentId, lines: lensScreenLines, since: _sig);
@@ -66,6 +97,10 @@ class ScreenPoller extends Notifier<ScreenText> {
       }
     } finally {
       _reading = false;
+      if (_again && ref.mounted) {
+        _again = false;
+        unawaited(_read());
+      }
     }
   }
 }

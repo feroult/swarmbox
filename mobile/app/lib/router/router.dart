@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/activity/presentation/activity_screen.dart';
 import '../features/agent_detail/presentation/lens_screen.dart';
+import '../features/agent_detail/presentation/terminal_screen.dart';
 import '../features/agents/presentation/sessions_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
 import '../features/connection/presentation/connection_screen.dart';
@@ -33,6 +34,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Routes.lensPattern.substring(1),
             builder: (context, state) => LensScreen(agentId: state.pathParameters['agentId']!),
+            routes: [
+              GoRoute(
+                path: Routes.terminalPattern,
+                builder: (context, state) => TerminalScreen(agentId: state.pathParameters['agentId']!),
+              ),
+            ],
           ),
         ],
       ),

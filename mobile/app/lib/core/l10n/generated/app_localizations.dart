@@ -1009,12 +1009,6 @@ abstract class AppLocalizations {
   /// **'Esc'**
   String get keyEsc;
 
-  /// The field on the Lens that types a command into the tab.
-  ///
-  /// In en, this message translates to:
-  /// **'Run in this tab…'**
-  String get runHint;
-
   /// After a line or keys were typed into a tab.
   ///
   /// In en, this message translates to:
@@ -1122,18 +1116,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open its Lens'**
   String get quickOpen;
-
-  /// The Lens's input bar: shows or hides the keys (1 2 3 y n, arrows, Enter, Esc) for the tab's own dialogs.
-  ///
-  /// In en, this message translates to:
-  /// **'Keys'**
-  String get keysToggle;
-
-  /// The Lens's input bar: sends the typed line to the tab (a screen reader's label; the button is an arrow).
-  ///
-  /// In en, this message translates to:
-  /// **'Run'**
-  String get runSend;
 
   /// The Lens's section of what the sysop did in this tab, with how many of its actions were today. Upper case, mono.
   ///
@@ -1489,12 +1471,6 @@ abstract class AppLocalizations {
   /// **'Open Shell in {place}'**
   String newSessionOpenShellInPlace(String place);
 
-  /// Secondary button in the New session sheet to open a plain shell in the selected folder.
-  ///
-  /// In en, this message translates to:
-  /// **'Open Shell here instead'**
-  String get newSessionShellInstead;
-
   /// Option to start a session in the box user's home directory.
   ///
   /// In en, this message translates to:
@@ -1512,18 +1488,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open terminal →'**
   String get openTerminal;
-
-  /// Title of the Agent Terminal bottom drawer.
-  ///
-  /// In en, this message translates to:
-  /// **'Agent Terminal · {agent}'**
-  String agentTerminalTitle(String agent);
-
-  /// Status strip label in the dedicated basic shell screen.
-  ///
-  /// In en, this message translates to:
-  /// **'Live basic shell'**
-  String get basicShellLive;
 
   /// Placeholder of the direct input in a basic shell.
   ///
@@ -1686,6 +1650,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'YESTERDAY'**
   String get yesterdayLabel;
+
+  /// The terminal key bar's Tab key.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab'**
+  String get keyTab;
+
+  /// What the terminal key bar's ^C key is called for a screen reader: it interrupts the program.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+C'**
+  String get keyCtrlC;
+
+  /// The terminal key bar's left arrow, for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get keyLeft;
+
+  /// The terminal key bar's up arrow, for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Up'**
+  String get keyUp;
+
+  /// The terminal key bar's down arrow, for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Down'**
+  String get keyDown;
+
+  /// The terminal key bar's right arrow, for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get keyRight;
+
+  /// The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.
+  ///
+  /// In en, this message translates to:
+  /// **'Type to {agent}…'**
+  String terminalTypeAgent(String agent);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

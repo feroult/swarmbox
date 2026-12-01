@@ -72,6 +72,15 @@ class TestLink extends DemoLink {
     return super.send(agentId, input: input, text: text, stepUp: stepUp);
   }
 
+  /// The sizes the full-screen terminal asked for, and the releases (`null`), in order.
+  final List<(String, int, int)?> sizes = [];
+
+  @override
+  Future<void> holdSize(String agentId, int cols, int rows) async => sizes.add((agentId, cols, rows));
+
+  @override
+  Future<void> releaseSize(String agentId) async => sizes.add(null);
+
   @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) {
     screenReads++;

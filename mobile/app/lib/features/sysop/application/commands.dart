@@ -68,6 +68,13 @@ class SysopCommands {
   Future<void> send(String agentId, {required bool input, required String text, bool stepUp = false}) =>
       _run(() => _link.send(agentId, input: input, text: text, stepUp: stepUp));
 
+  /// The tab's PTY at the full-screen terminal's [cols] × [rows], this phone its active device (held 60 s: sent again to
+  /// keep it). Best effort: a box that cannot size a terminal keeps its own, and the screen still reads.
+  Future<void> holdSize(String agentId, int cols, int rows) => _run(() => _link.holdSize(agentId, cols, rows));
+
+  /// The size given back to the Studio.
+  Future<void> releaseSize(String agentId) => _run(() => _link.releaseSize(agentId));
+
   /// Asks the sysop for a summary of a tab now.
   Future<void> requestSummary(String agentId) => _run(() => _link.requestSummary(agentId));
 

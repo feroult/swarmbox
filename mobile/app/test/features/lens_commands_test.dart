@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -110,10 +112,10 @@ void main() {
       final stepUp = FakeStepUp();
       final link = await _openLens(tester, 't2', stepUp: stepUp);
       await _moreKeys(tester);
-      await _reveal(tester, const Key('key-1'));
-      await tester.tap(find.byKey(const Key('key-1')));
+      await _reveal(tester, const Key('key-enter'));
+      await tester.tap(find.byKey(const Key('key-enter')));
       await tester.pumpAndSettle();
-      expect(stepUp.asked, ["Send 1 to Backoff Cap's dialog?"]);
+      expect(stepUp.asked, ["Send {Enter} to Backoff Cap's dialog?"]);
       expect(link.stepUps, [true]);
       expect(link.box.agent('t2').state, AgentState.working);
       expect(find.byKey(const Key('lens-dialog')), findsNothing);
@@ -177,13 +179,54 @@ void main() {
     expect(link.stepUps, [false]);
   });
 
-  testWidgets('keys in the Agent Terminal drawer go to the tab with no step-up', (tester) async {
-    final link = await _openLens(tester, 't3');
-    await tester.tap(find.byKey(const Key('open-agent-terminal')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('drawer-key-1')));
-    await tester.pumpAndSettle();
-    expect(link.stepUps, [false]);
+  group('the full-screen terminal', () {
+    testWidgets('>_ opens it: a key goes to the tab, with no step-up, and the screen is read again', (tester) async {
+      final link = await _openLens(tester, 't3');
+      await tester.tap(find.byKey(const Key('open-agent-terminal')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('terminal-screen')), findsOneWidget);
+      final reads = link.screenReads;
+      await tester.tap(find.byKey(const Key('shell-key-down')));
+      await tester.pumpAndSettle();
+      expect(link.sends.last, ('t3', true, '{Down}'));
+      expect(link.stepUps, [false]);
+      expect(link.screenReads, greaterThan(reads), reason: 'the key\'s echo, read at once');
+    });
+
+    testWidgets('the box sizes the PTY to what fits, again when it changes; given back on leaving', (tester) async {
+      final link = await _openLens(tester, 't3');
+      await tester.tap(find.byKey(const Key('open-agent-terminal')));
+      await tester.pumpAndSettle();
+      final (id, cols, rows) = link.sizes.single!;
+      expect(id, 't3');
+      expect(cols, inInclusiveRange(40, 70), reason: 'a phone\'s width of mono 12');
+      expect(rows, greaterThan(20));
+      tester.view.physicalSize = const Size(844, 390) * tester.view.devicePixelRatio; // turned
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      expect(link.sizes.last!.$2, greaterThan(cols));
+      expect(link.sizes.last!.$3, lessThan(rows));
+      tester.view.resetPhysicalSize();
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('back')));
+      await tester.pumpAndSettle();
+      expect(link.sizes.last, isNull, reason: 'released');
+    });
+
+    testWidgets('into a blocked agent, what is typed asks for the step-up first', (tester) async {
+      final stepUp = FakeStepUp();
+      final link = await _openLens(tester, 't2', stepUp: stepUp);
+      unawaited(
+        ProviderScope.containerOf(tester.element(find.byType(MaterialApp)))
+            .read(routerProvider)
+            .push<void>(Routes.terminal('t2')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shell-key-esc')));
+      await tester.pumpAndSettle();
+      expect(stepUp.asked, ["Send {Esc} to Backoff Cap's dialog?"]);
+      expect(link.sends.last, ('t2', true, '{Esc}'));
+      expect(link.stepUps.last, isTrue);
+    });
   });
 
   testWidgets('the dock asks the sysop about this agent', (tester) async {

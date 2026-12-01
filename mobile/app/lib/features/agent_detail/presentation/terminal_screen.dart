@@ -1,0 +1,489 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart';
+
+import '../../../core/l10n/l10n.dart';
+import '../../agents/domain/agent_card.dart';
+import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/step_up_sheet.dart';
+import '../../sysop/application/sysop_home_provider.dart';
+import '../../sysop/presentation/command_words.dart';
+import '../application/lens_provider.dart';
+import '../application/screen_poller.dart';
+import 'lens_sections.dart';
+
+/// The terminal's text: mono 12 on 17, as the Lens's screen.
+const _fontSize = 12.0;
+const _lineHeight = 17.0;
+const _pad = EdgeInsets.fromLTRB(8, 6, 8, 6);
+
+/// A tab's terminal, as much of the screen as the phone gives: a one-line head, the screen, the Studio's touch keys and
+/// a field to type. The box sizes the tab's PTY to what fits here (`PUT /agents/{id}/size`), so the program lays itself
+/// out for the phone, and this phone is the terminal's active device until it leaves. A shell opens straight into it;
+/// an agent's opens from its `>_` and its preview.
+class TerminalScreen extends ConsumerStatefulWidget {
+  const TerminalScreen({super.key, required this.agentId});
+
+  final String agentId;
+
+  @override
+  ConsumerState<TerminalScreen> createState() => _TerminalScreenState();
+}
+
+class _TerminalScreenState extends ConsumerState<TerminalScreen> {
+  final _cmd = TextEditingController();
+  final _cmdFocus = FocusNode();
+  late final AppLifecycleListener _lifecycle;
+  late final ScreenPoller _poller;
+  late final SysopCommands _commands;
+  int _pending = 0;
+  String? _error;
+
+  /// What fits now, what the box was last told, and the timers that tell it (a pause after a change; a renewal).
+  (int, int)? _fits;
+  (int, int)? _told;
+  Timer? _sizeTimer;
+  Timer? _renew;
+
+  /// The commands typed and not yet confirmed by the box (~3 s each), sent one after the other.
+  Future<void> _queue = Future.value();
+
+  @override
+  void initState() {
+    super.initState();
+    _poller = ref.read(screenProvider(widget.agentId).notifier);
+    _commands = ref.read(sysopCommandsProvider);
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _watch());
+    _renew = Timer.periodic(const Duration(seconds: 25), (_) => _hold());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _watch();
+  }
+
+  void _watch() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    final foreground = state == null || state == AppLifecycleState.resumed;
+    final front = ModalRoute.of(context)?.isCurrent ?? true;
+    _poller.watch(this, on: front && foreground, fast: true);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _poller.watch(this, on: false);
+    _sizeTimer?.cancel();
+    _renew?.cancel();
+    if (_told != null) unawaited(_commands.releaseSize(widget.agentId).catchError((Object _) {}));
+    _cmd.dispose();
+    _cmdFocus.dispose();
+    super.dispose();
+  }
+
+  /// The terminal's room changed (the phone turned, its keyboard opened): tell the box once it settles.
+  void _fit(int cols, int rows) {
+    if (_fits == (cols, rows)) return;
+    _fits = (cols, rows);
+    _sizeTimer?.cancel();
+    _sizeTimer = Timer(Duration(milliseconds: _told == null ? 0 : 350), _hold);
+  }
+
+  void _hold() {
+    final fits = _fits;
+    if (fits == null || !mounted) return;
+    _told = fits;
+    unawaited(
+      _commands.holdSize(widget.agentId, fits.$1, fits.$2).then((_) => _poller.poke()).catchError((Object _) {}),
+    );
+  }
+
+  /// Into a blocked agent, what is typed answers its own dialog: the box wants the step-up for it. Null: not given.
+  Future<bool?> _stepUp(AgentCard card, String shown) async {
+    if (card.isShell || card.status != AgentStatus.blocked) return false;
+    final question = context.l10n.stepUpSend(shown, card.title);
+    final ok = await _commands.attest(
+      reason: question,
+      confirm: () async => mounted && await confirmExactly(context, question: question, action: shown),
+    );
+    if (!mounted) return null;
+    if (!ok) setState(() => _error = context.l10n.stepUpCancelled);
+    return ok ? true : null;
+  }
+
+  /// A line typed in the field: it leaves the field at once, so the next one can be typed (and sent: it waits its turn,
+  /// never dropped) while the box confirms this one; it comes back if it was not sent.
+  Future<void> _run(AgentCard card, String text) async {
+    if (text.isEmpty) return;
+    final stepUp = await _stepUp(card, text);
+    if (stepUp == null) return;
+    _cmd.clear();
+    setState(() {
+      _pending++;
+      _error = null;
+    });
+    return _queue = _queue.then((_) async {
+      try {
+        await _commands.send(widget.agentId, input: false, text: text, stepUp: stepUp);
+        _poller.poke();
+      } on CommandFailure catch (f) {
+        if (mounted) {
+          _error = context.failureWords(f.kind);
+          if (_cmd.text.isEmpty) {
+            _cmd.value = TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            );
+          }
+        }
+      } finally {
+        if (mounted) setState(() => _pending--);
+      }
+    });
+  }
+
+  /// A key (Ctrl+C, Esc, the arrows...): never waits for a line still being confirmed, as in a terminal.
+  Future<void> _key(AgentCard card, String keys) async {
+    final stepUp = await _stepUp(card, keys);
+    if (stepUp == null) return;
+    setState(() => _error = null);
+    try {
+      await _commands.send(widget.agentId, input: true, text: keys, stepUp: stepUp);
+      _poller.poke();
+    } on CommandFailure catch (f) {
+      if (mounted) setState(() => _error = context.failureWords(f.kind));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lens = ref.watch(lensProvider(widget.agentId));
+    final unable = ref.watch(unableProvider);
+    final l10n = context.l10n;
+    // The terminal is Mocha in both themes, as in the Studio: the whole screen with it.
+    return Theme(
+      data: SbTheme.dark(),
+      child: Builder(
+        builder: (context) {
+          final c = SbColors.of(context);
+          final card = lens?.card;
+          final canSend = unable == null && card != null;
+          final shell = card?.isShell ?? false;
+          final line = _error ?? (unable != null ? context.unableWords(unable) : (_pending > 0 ? l10n.sending : null));
+          return Scaffold(
+            key: const Key('terminal-screen'),
+            backgroundColor: c.background,
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Head(agentId: widget.agentId, card: card, cwd: lens?.cwd),
+                  Expanded(
+                    // The line (sending, refused, offline) over the screen's foot, never beside it: the terminal keeps
+                    // its rows, and the program is not resized for a word.
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: card == null
+                              ? Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Text(
+                                    l10n.tabClosed,
+                                    style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+                                  ),
+                                )
+                              : _Screen(agentId: widget.agentId, onFit: _fit),
+                        ),
+                        if (line != null)
+                          Positioned(
+                            left: 8,
+                            right: 8,
+                            bottom: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: c.surfaceRaised,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: c.separatorStrong),
+                              ),
+                              child: Text(
+                                line,
+                                key: const Key('shell-line'),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: SbTheme.mono(
+                                  fontSize: 11,
+                                  color: _error != null ? c.danger : (unable != null ? c.warning : c.textDim),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      border: Border(top: BorderSide(color: c.separator)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LensKeyGrid(
+                          keyPrefix: 'shell-key-',
+                          onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
+                        ),
+                        const SizedBox(height: 6),
+                        _Field(
+                          controller: _cmd,
+                          focusNode: _cmdFocus,
+                          enabled: canSend,
+                          shell: shell,
+                          hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
+                          sendLabel: l10n.dockSend,
+                          onSubmitted: (v) {
+                            if (card != null) unawaited(_run(card, v.trim()));
+                            // The focus (and the phone's keyboard) back in the field, for the next line.
+                            _cmdFocus.requestFocus();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// One line: back, the tab's sprite, its title and folder; an agent's state as its dot.
+class _Head extends StatelessWidget {
+  const _Head({required this.agentId, required this.card, required this.cwd});
+
+  final String agentId;
+  final AgentCard? card;
+  final String? cwd;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final card = this.card;
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.only(right: 12),
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(bottom: BorderSide(color: c.separator)),
+      ),
+      child: Row(
+        children: [
+          const BackToSysop(),
+          SbSprite(card?.sprite ?? 'shell', size: 16),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: card?.title ?? agentId,
+                    style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.text),
+                  ),
+                  if (cwd != null)
+                    TextSpan(
+                      text: '  $cwd',
+                      style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
+                    ),
+                ],
+              ),
+              key: const Key('lens-title'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (card != null && !card.isShell) ...[
+            const SizedBox(width: 8),
+            SbStateDot(switch (card.status) {
+              AgentStatus.working => SbDot.working,
+              AgentStatus.blocked => SbDot.blocked,
+              AgentStatus.done => SbDot.done,
+              AgentStatus.error => SbDot.error,
+              _ => SbDot.idle,
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The screen, the whole room it has: how many columns and rows of the terminal's type fit it go to [onFit].
+class _Screen extends ConsumerWidget {
+  const _Screen({required this.agentId, required this.onFit});
+
+  final String agentId;
+  final void Function(int cols, int rows) onFit;
+
+  /// The width of one character of the terminal's type.
+  static double _cell(TextStyle style) {
+    final p = TextPainter(
+      text: TextSpan(text: 'M' * 20, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final w = p.width / 20;
+    p.dispose();
+    return w;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    final screen = ref.watch(screenProvider(agentId));
+    final scale = MediaQuery.textScalerOf(context);
+    final style = SbTheme.mono(fontSize: _fontSize, height: _lineHeight / _fontSize, color: c.textMuted);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cell = scale.scale(_cell(style));
+        final line = scale.scale(_lineHeight);
+        // A column to spare: the type as drawn can be a hair wider than as measured, and a line one character too long
+        // would wrap into two.
+        final cols = ((box.maxWidth - _pad.horizontal) / cell).floor().clamp(21, 401) - 1;
+        final rows = ((box.maxHeight - _pad.vertical) / line).floor().clamp(6, 200);
+        WidgetsBinding.instance.addPostFrameCallback((_) => onFit(cols, rows));
+        final lines = terminalLines(screen.lines, cols);
+        final note = !screen.loaded
+            ? (screen.failed ? l10n.screenFailed : l10n.screenLoading)
+            : (screen.lines.every((l) => l.trim().isEmpty) ? l10n.screenEmpty : null);
+        return Container(
+          key: const Key('lens-screen-well'),
+          color: Color.alphaBlend(c.sunken, c.background),
+          padding: _pad,
+          child: note != null
+              ? Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Text(note, style: style.copyWith(color: c.textDim)),
+                )
+              : SingleChildScrollView(
+                  reverse: true, // the newest lines in view, at the bottom, as in a terminal
+                  child: SelectionArea(
+                    child: SizedBox(
+                      width: double.infinity,
+                      // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut); wrapped
+                      // while it is not (a box that cannot size it, the moment before it does), so nothing is lost.
+                      child: Text(
+                        lines.join('\n'),
+                        key: const Key('lens-screen-text'),
+                        softWrap: lines.any((l) => l.length > cols + 2),
+                        overflow: TextOverflow.clip,
+                        style: style,
+                      ),
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// The screen as a terminal of [cols] shows it: its lines as they are (the PTY is that wide once the box sized it), the
+/// blank ones at the end dropped, and a rule cut to the width (one drawn for a wider window before the resize).
+List<String> terminalLines(List<String> lines, int cols) {
+  final rule = RegExp(r'^[─━═╌┄┈╍┅┉\-_]{8,}$');
+  final out = [
+    for (final l in lines)
+      if (l.length > cols && rule.hasMatch(l.trim())) l.trim().substring(0, cols) else l.trimRight(),
+  ];
+  while (out.isNotEmpty && out.last.isEmpty) {
+    out.removeLast();
+  }
+  return out;
+}
+
+/// The field: `$` for a shell, `›` for an agent, and Send.
+class _Field extends StatelessWidget {
+  const _Field({
+    required this.controller,
+    required this.focusNode,
+    required this.enabled,
+    required this.shell,
+    required this.hint,
+    required this.sendLabel,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool enabled;
+  final bool shell;
+  final String hint;
+  final String sendLabel;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final tone = shell ? c.warning : c.accentBright;
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+      decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: Text(
+              shell ? r'$' : '›',
+              style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: tone),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: const Key('shell-input'),
+              controller: controller,
+              focusNode: focusNode,
+              enabled: enabled,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.send,
+              onSubmitted: onSubmitted,
+              onEditingComplete: () {}, // Enter keeps the keyboard up
+              cursorColor: tone,
+              style: SbTheme.mono(fontSize: 12.5, color: c.text),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                hintText: hint,
+                hintMaxLines: 1,
+                hintStyle: SbTheme.mono(fontSize: 12.5, color: c.textDim),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              final can = enabled && controller.text.trim().isNotEmpty;
+              return IconButton(
+                key: const Key('shell-send'),
+                tooltip: sendLabel,
+                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                padding: EdgeInsets.zero,
+                onPressed: can ? () => onSubmitted(controller.text) : null,
+                icon: SbIcon('send', size: 15, color: can ? tone : c.textDim),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

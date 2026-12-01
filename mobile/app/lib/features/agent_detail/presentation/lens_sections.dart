@@ -329,12 +329,12 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
     _update();
   }
 
-  void _update() => _poller.watch(on: _front && _foreground);
+  void _update() => _poller.watch(this, on: _front && _foreground);
 
   @override
   void dispose() {
     _lifecycle.dispose();
-    _poller.watch(on: false);
+    _poller.watch(this, on: false);
     super.dispose();
   }
 
@@ -405,18 +405,25 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
   }
 }
 
-/// The keys an agent's dialog is answered with (screen 07), in two balanced rows: what is shown, what is typed. A picker
-/// without numbers (Claude Code's "trust this folder") is answered with the arrows and Enter.
-const _keyRows = <List<(String, String)>>[
-  [('1', '1'), ('2', '2'), ('3', '3'), ('y', 'y'), ('n', 'n')],
-  [('up', '{Up}'), ('down', '{Down}'), ('enter', '{Enter}'), ('esc', '{Esc}')],
+/// The terminal's keys, the Studio's touch keys (its `#touch-keys`): those a phone's keyboard hides, in one row. The name
+/// (for the widget keys) and what is typed, as the box's key names (swarmbox-tabs KEYS). A digit or a letter is typed in
+/// the field: the phone's keyboard has it.
+const terminalKeys = <(String, String)>[
+  ('esc', '{Esc}'),
+  ('tab', '{Tab}'),
+  ('ctrl-c', '{C-c}'),
+  ('left', '{Left}'),
+  ('up', '{Up}'),
+  ('down', '{Down}'),
+  ('right', '{Right}'),
+  ('enter', '{Enter}'),
 ];
 
-/// The keys as an even grid: each row's keys share its width, 44 high, 8 apart; never a key alone on a line.
+/// The terminal's key bar: Esc, Tab, ^C, a gap, the four arrows and Enter, sharing the row's width, 40 high.
 class LensKeyGrid extends StatelessWidget {
   const LensKeyGrid({super.key, required this.keyPrefix, required this.onKey});
 
-  /// The keys' own keys' prefix (`key-`, `run-key-`), for tests.
+  /// The keys' own keys' prefix (`key-`, `shell-key-`), for tests.
   final String keyPrefix;
 
   /// What a key sends; null: the keys are disabled.
@@ -425,31 +432,35 @@ class LensKeyGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Column(
+    return Row(
       key: Key('${keyPrefix}grid'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (r, row) in _keyRows.indexed) ...[
-          if (r > 0) const SizedBox(height: 8),
-          Row(
-            children: [
-              for (final (i, (name, keys)) in row.indexed) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _KeyButton(
-                    key: Key('$keyPrefix$name'),
-                    label: switch (name) {
-                      'enter' => l10n.keyEnter,
-                      'esc' => l10n.keyEsc,
-                      'up' => '↑',
-                      'down' => '↓',
-                      _ => name,
-                    },
-                    onPressed: onKey == null ? null : () => onKey!(keys),
-                  ),
-                ),
-              ],
-            ],
+        for (final (i, (name, keys)) in terminalKeys.indexed) ...[
+          if (i > 0) SizedBox(width: i == 3 ? 12 : 5),
+          Expanded(
+            child: _KeyButton(
+              key: Key('$keyPrefix$name'),
+              label: switch (name) {
+                'esc' => l10n.keyEsc,
+                'tab' => l10n.keyTab,
+                'ctrl-c' => '^C',
+                'left' => '←',
+                'up' => '↑',
+                'down' => '↓',
+                'right' => '→',
+                _ => '↵',
+              },
+              semantics: switch (name) {
+                'ctrl-c' => l10n.keyCtrlC,
+                'left' => l10n.keyLeft,
+                'up' => l10n.keyUp,
+                'down' => l10n.keyDown,
+                'right' => l10n.keyRight,
+                'enter' => l10n.keyEnter,
+                _ => null,
+              },
+              onPressed: onKey == null ? null : () => onKey!(keys),
+            ),
           ),
         ],
       ],
@@ -607,12 +618,15 @@ class _LensDialogState extends ConsumerState<LensDialog> {
   }
 }
 
-/// A key of the dialog: 44 high (a finger's), mono 13 · 600, on the quiet button's colour.
+/// A key of the bar: 40 high, mono 13 · 600, on the quiet button's colour.
 class _KeyButton extends StatelessWidget {
-  const _KeyButton({super.key, required this.label, required this.onPressed});
+  const _KeyButton({super.key, required this.label, required this.onPressed, this.semantics});
 
   final String label;
   final VoidCallback? onPressed;
+
+  /// What a screen reader says when the label is a sign (an arrow, ^C).
+  final String? semantics;
 
   @override
   Widget build(BuildContext context) {
@@ -624,14 +638,14 @@ class _KeyButton extends StatelessWidget {
         foregroundColor: c.text,
         disabledBackgroundColor: c.quiet,
         disabledForegroundColor: c.textDim,
-        minimumSize: const Size(0, 44),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap, // 44 is the key: no invisible margin around it
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(0, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap, // 40 is the key: no invisible margin around it
+        padding: const EdgeInsets.symmetric(horizontal: 2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w600),
         elevation: 0,
       ),
-      child: Text(label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
+      child: Text(label, semanticsLabel: semantics, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
     );
   }
 }
@@ -707,136 +721,6 @@ class _InputBar extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// A line to run in the tab (`send` mode run), when it is not blocked: what you type goes to the tab as yours, right
-/// under its screen. The keys (for a dialog the agent does not report as blocked: a first-run question, a picker) are
-/// folded behind Keys, and open by themselves when the sysop says the agent waits for an answer ([keysOpen]).
-class LensRun extends ConsumerStatefulWidget {
-  const LensRun({super.key, required this.agentId, this.keysOpen = false});
-
-  final String agentId;
-  final bool keysOpen;
-
-  @override
-  ConsumerState<LensRun> createState() => _LensRunState();
-}
-
-class _LensRunState extends ConsumerState<LensRun> {
-  final _line = TextEditingController();
-  bool _busy = false;
-  String? _said;
-  bool _alarm = false;
-
-  /// Opened or closed by the person; null: as [LensRun.keysOpen] says.
-  bool? _keys;
-
-  @override
-  void dispose() {
-    _line.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run(String text, {bool keys = false}) async {
-    if (_busy || text.trim().isEmpty) return;
-    setState(() {
-      _busy = true;
-      _said = null;
-    });
-    try {
-      await ref.read(sysopCommandsProvider).send(widget.agentId, input: keys, text: keys ? text : text.trim());
-      if (!keys) _line.clear();
-      if (mounted) {
-        _said = context.l10n.sentToTab;
-        _alarm = false;
-      }
-    } on CommandFailure catch (f) {
-      if (mounted) {
-        _said = context.failureWords(f.kind);
-        _alarm = true;
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = SbColors.of(context);
-    final l10n = context.l10n;
-    final unable = ref.watch(unableProvider);
-    final can = unable == null && !_busy;
-    final open = _keys ?? widget.keysOpen;
-    final line = _busy ? l10n.sending : (_said ?? (unable == null ? null : context.unableWords(unable)));
-    return Column(
-      key: const Key('lens-run'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _InputBar(
-                fieldKey: const Key('run-line'),
-                controller: _line,
-                hint: l10n.runHint,
-                sendLabel: l10n.runSend,
-                enabled: can,
-                onSubmitted: (text) => unawaited(_run(text)),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Semantics(
-              button: true,
-              toggled: open,
-              label: l10n.keysToggle,
-              excludeSemantics: true,
-              child: GestureDetector(
-                key: const Key('run-keys-toggle'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _keys = !open),
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: open ? c.accentBg : c.quiet,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SbIcon('keys-sm', size: 16, color: open ? c.accentBright : c.textMuted),
-                      const SizedBox(width: 6),
-                      Text(
-                        l10n.keysToggle, // mono 12 · 600
-                        style: SbTheme.mono(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: open ? c.accentBright : c.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (open) ...[
-          const SizedBox(height: 8),
-          LensKeyGrid(keyPrefix: 'run-key-', onKey: can ? (keys) => unawaited(_run(keys, keys: true)) : null),
-        ],
-        if (line != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              line,
-              key: const Key('run-line-state'),
-              style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: _alarm && !_busy ? c.danger : c.textDim),
-            ),
-          ),
-      ],
     );
   }
 }

@@ -98,6 +98,12 @@ class StudioLink implements BoxLink {
   Future<void> requestSummary(String agentId) async => _readOnly();
 
   @override
+  Future<void> holdSize(String agentId, int cols, int rows) async {}
+
+  @override
+  Future<void> releaseSize(String agentId) async {}
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async => _readOnly();
 
   @override
