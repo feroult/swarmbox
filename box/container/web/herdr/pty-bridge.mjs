@@ -285,6 +285,66 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     return { ok: true, typed: true };
   }
 
+  // The app's full-screen terminal (mobile /m/v1 PUT /agents/{id}/size): a device with no socket that owns the PTY
+  // like a Studio window typed in. Its own attach stream carries its size to herdr-core (focused: the size applied);
+  // held for SIZE_HOLD_MS, renewed by the next hold, given back by releaseSize (or the hold running out): the stream
+  // closes and herdr-core applies a remaining one's size. A Studio window joins at the phone's size until typed in.
+  const SIZE_HOLD_MS = 60_000;
+  const holders = new Map(); // `${termId}\n${holder}` -> rec
+  async function holdSize(termId, holder, cols, rows, { holdMs = SIZE_HOLD_MS } = {}) {
+    const id = `${termId}\n${holder}`;
+    const room = getPtyRoom(termId);
+    let rec = holders.get(id);
+    if (!rec) {
+      rec = { ws: null, clientId: null, holder, termId, wantCols: clampCols(cols), wantRows: clampRows(rows), stream: null,
+        focused: true, lastActiveMs: Date.now(), timer: null };
+      holders.set(id, rec);
+      room.clients.add(rec);
+      try {
+        const before = getCurrentPtySize(termId, rec.wantCols, rec.wantRows);
+        if (before.cols !== rec.wantCols || before.rows !== rec.wantRows) maskRoomPeers(room, rec);
+        rec.stream = await hc.attach(termId, rec.wantCols, rec.wantRows, {}, 0);
+      } catch (err) {
+        holders.delete(id);
+        room.clients.delete(rec);
+        if (room.clients.size === 0) ptyRooms.delete(termId);
+        throw err;
+      }
+      if (holders.get(id) !== rec) { // released while attaching
+        rec.stream.close();
+        return { cols: rec.wantCols, rows: rec.wantRows };
+      }
+      rec.streamCols = rec.wantCols;
+      rec.streamRows = rec.wantRows;
+    }
+    const wasOwner = room.owner === rec;
+    claimPtyOwnership(room, rec, { cols, rows });
+    if (!wasOwner && rec.stream) rec.stream.focus(true);
+    if (rec.timer) clearTimeout(rec.timer);
+    rec.timer = setTimeout(() => releaseSize(termId, holder), holdMs);
+    if (rec.timer.unref) rec.timer.unref();
+    return { cols: room.ptyCols || rec.wantCols, rows: room.ptyRows || rec.wantRows };
+  }
+  function releaseSize(termId, holder) {
+    const id = `${termId}\n${holder}`;
+    const rec = holders.get(id);
+    if (!rec) return false;
+    holders.delete(id);
+    if (rec.timer) clearTimeout(rec.timer);
+    const room = ptyRooms.get(termId);
+    if (room) {
+      room.clients.delete(rec);
+      if (room.owner === rec) room.owner = null;
+      if (room.clients.size === 0) ptyRooms.delete(termId);
+      else maskRoomPeers(room, rec);
+    }
+    if (rec.stream) {
+      rec.stream.close();
+      rec.stream = null;
+    }
+    return true;
+  }
+
   function onSizeEvent(event) {
     if (event && event.type === 'size' && event.terminal && event.data) {
       const room = ptyRooms.get(event.terminal);
@@ -712,6 +772,8 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
 
   return {
     typePrompt,
+    holdSize,
+    releaseSize,
     onSizeEvent,
     handlePtyConnection,
   };

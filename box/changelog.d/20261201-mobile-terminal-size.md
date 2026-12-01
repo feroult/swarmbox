@@ -1,0 +1,1 @@
+- Added: the mobile API 1.4 sizes a terminal for the app (`PUT /m/v1/agents/{id}/size`): while the app shows a tab's terminal full screen, the program redraws at the phone's width and the phone is the active device; a Studio window on the tab joins at that size until someone types in it, and gets it back when the app leaves.

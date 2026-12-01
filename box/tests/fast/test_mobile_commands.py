@@ -104,11 +104,18 @@ const terminals = [
     foreground: { name: 'bash', cwd: `${home}/notes` }, labels: { 'swarmbox.title': 'Notes' }, status: null, created_ms: 3 },
 ];
 class FakeHc extends EventEmitter {
-  constructor() { super(); this.proc = {}; }
+  constructor() { super(); this.proc = {}; this.terminals = new Map(); }
   listSnapshot() { return terminals; }
   async call() { return { terminals }; }
+  // An attach stream that records what it is told: its size, focus and close (the full-screen terminal's hold).
+  async attach(terminal, cols, rows) {
+    const st = { terminal, sizes: [[cols, rows]], focus: [], closed: false };
+    streams.push(st);
+    return { write() {}, resize: (c, r) => st.sizes.push([c, r]), focus: (f) => st.focus.push(f), close: () => { st.closed = true; } };
+  }
   close() {}
 }
+const streams = [];
 
 // The voice service: health, and /voice/audio answering what `voiceAnswer` says; it keeps what it was sent.
 let voiceAnswer = { status: 200, body: { ok: true, state: 'sent' } };
@@ -227,7 +234,7 @@ try {
   // ---- meta: the sysop is up, its summaries, the box's speech (the voice service answers its health).
   let r = await raw('GET', '/m/v1/meta');
   out('meta', r.data);
-  assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'voice.box_stt']);
+  assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'voice.box_stt']);
 
   // ---- Refusals before anything runs.
   const goal = { text: 'run the tests here and tell me what fails', agent_hint: 't1k' };
@@ -378,6 +385,26 @@ try {
   r = await raw('GET', '/m/v1/agents/t9z/screen', { headers: { Authorization: `Bearer ${phone.token}` } });
   assert.equal(r.status, 404); assert.equal(code(r), 'no_such_agent');
   assert.equal(code(await raw('GET', '/m/v1/agents/t1k/screen')), 'bad_token');
+
+  // ---- The full-screen terminal (1.4): the phone sizes the PTY through its own focused stream, renews, gives it back.
+  r = await cmd(phone, 'PUT', '/m/v1/agents/t1k/size', { cols: 52, rows: 41 });
+  assert.equal(r.status, 200, r.text);
+  out('ack', r.data);
+  assert.equal(streams.length, 1);
+  assert.deepEqual([streams[0].terminal, streams[0].sizes[0], streams[0].focus], ['t1k', [52, 41], [true]]);
+  r = await cmd(phone, 'PUT', '/m/v1/agents/t1k/size', { cols: 60, rows: 30 });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(streams.length, 1, 'a renewal is the same stream');
+  assert.deepEqual(streams[0].sizes.at(-1), [60, 30], 'a new size resizes it');
+  for (const bad of [{ cols: 12, rows: 30 }, { cols: 52.5, rows: 30 }, { cols: 52 }, { cols: 52, rows: 30, x: 1 }]) {
+    assert.equal(code(await cmd(phone, 'PUT', '/m/v1/agents/t1k/size', bad)), 'bad_body', JSON.stringify(bad));
+  }
+  assert.equal(code(await cmd(phone, 'PUT', '/m/v1/agents/t9z/size', { cols: 52, rows: 41 })), 'no_such_agent');
+  assert.equal(code(await cmd(reader, 'PUT', '/m/v1/agents/t1k/size', { cols: 52, rows: 41 })), 'scope_denied');
+  assert.equal(code(await cmd(phone, 'PUT', '/m/v1/agents/t1k/size', { cols: 52, rows: 41 }, { header: false })), 'bad_signature');
+  r = await cmd(phone, 'DELETE', '/m/v1/agents/t1k/size');
+  assert.equal(r.status, 200, r.text);
+  assert.equal(streams[0].closed, true, 'given back: the stream closes, herdr-core applies another stream size');
 
   // ---- Voice: the WAV to the voice service as the front forwards it; its answer as a voice-result.
   const wav = Buffer.concat([Buffer.from('RIFF$\u0000\u0000\u0000WAVEfmt '), Buffer.alloc(4000, 7)]);
