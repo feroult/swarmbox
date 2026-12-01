@@ -9,10 +9,10 @@ import '../../voice/domain/speech.dart';
 import '../application/sysop_home_provider.dart';
 import 'command_words.dart';
 
-/// The dock of the sysop's screens, wired (ux §4, §5): the capsule sends what you type as a goal (the pointed agent,
-/// or [agentHint], as its hint), Stop stops the live goal, Speak is held to talk. What happens shows in one line above
-/// it, never in a dialog: sending, why it failed, why a control is disabled, and while Speak is held, screen 02's
-/// panel.
+/// The dock at the foot of Home, Agent, and Sysop screens.
+///
+/// Uses [SbInlineVoiceBar] while recording and [SbTranscribingBar] while the box's Whisper transcribes the WAV, so the
+/// screen above stays visible while you speak.
 class SysopDock extends ConsumerStatefulWidget {
   const SysopDock({
     super.key,
@@ -23,23 +23,31 @@ class SysopDock extends ConsumerStatefulWidget {
     this.agentHint,
     this.showStop = false,
     this.speakWithLabel = false,
+    this.onSendOverride,
+    this.leading,
+    this.topBanner,
+    this.directStyle = false,
   });
 
   final String placeholder;
-
-  /// The placeholder while an agent is pointed at: shorter, as its chip takes most of the capsule.
   final String? targetPlaceholder;
-
-  /// The agent pointed at: the chip in the capsule.
   final AgentCard? target;
   final VoidCallback? onClearTarget;
-
-  /// The agent what you say is about, when it is not the pointed one (the Lens's).
   final String? agentHint;
-
-  /// A goal is live: Stop shows.
   final bool showStop;
   final bool speakWithLabel;
+
+  /// Optional override when the dock sends straight into an agent's terminal (`DIRECT` mode).
+  final Future<void> Function(String text)? onSendOverride;
+
+  /// Optional leading widget inside the dock row (such as the `SYSOP | DIRECT` segmented switch).
+  final Widget? leading;
+
+  /// Optional status line above the dock row (such as the amber warning in `DIRECT` mode).
+  final Widget? topBanner;
+
+  /// Highlights the capsule in warning/amber when typing directly into a terminal.
+  final bool directStyle;
 
   @override
   ConsumerState<SysopDock> createState() => _SysopDockState();
@@ -50,7 +58,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
   final _focus = FocusNode();
   bool _sending = false;
   String? _failure;
-  String? _why; // why a disabled control is disabled, after a tap on it
+  String? _why;
 
   @override
   void dispose() {
@@ -68,7 +76,11 @@ class _SysopDockState extends ConsumerState<SysopDock> {
       _failure = _why = null;
     });
     try {
-      await ref.read(sysopCommandsProvider).sendGoal(text, agentHint: _hint);
+      if (widget.onSendOverride != null) {
+        await widget.onSendOverride!(text);
+      } else {
+        await ref.read(sysopCommandsProvider).sendGoal(text, agentHint: _hint);
+      }
       _text.clear();
     } on CommandFailure catch (f) {
       if (mounted) _failure = context.failureWords(f.kind);
@@ -96,10 +108,10 @@ class _SysopDockState extends ConsumerState<SysopDock> {
     final speak = ref.read(speakProvider.notifier);
     final target = widget.target == null ? null : SbTarget(sprite: widget.target!.sprite, name: widget.target!.title);
 
-    // The one line above the dock: what Speak did, else what was sent, else why nothing can be.
-    final (String?, Color?) line = switch (speech) {
-      SpeechAsking() || SpeechRecording() || SpeechIdle() => (null, null),
-      SpeechSending() => (l10n.sending, c.textDim),
+    final isRecording = speech is SpeechRecording;
+    final isTranscribing = speech is SpeechSending;
+
+    final (String?, Color?) voiceLine = switch (speech) {
       SpeechDone(:final outcome) => (
         outcome == SpeechOutcome.denied
             ? '${l10n.voiceOutcome(outcome.name)}. ${l10n.voiceDeniedHow}'
@@ -108,9 +120,11 @@ class _SysopDockState extends ConsumerState<SysopDock> {
             ? c.textDim
             : c.danger,
       ),
+      _ => (null, null),
     };
-    final (text, color) = line.$1 != null
-        ? line
+
+    final (text, color) = voiceLine.$1 != null
+        ? voiceLine
         : _sending
         ? (l10n.sending, c.textDim)
         : _failure != null
@@ -121,54 +135,217 @@ class _SysopDockState extends ConsumerState<SysopDock> {
         ? (context.unableWords(unable), c.textDim)
         : (null, null);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (speech case SpeechRecording(:final elapsed, :final levels, :final discarding))
-          SbVoicePanel(
-            label: discarding ? l10n.voiceDiscarding : l10n.voiceListening,
-            time: l10n.voiceTime(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
-            hint: l10n.voiceHint,
-            target: target,
-            levels: levels,
-            discarding: discarding,
-          )
-        else if (text != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              text, // mono 11.5/16: a line of state
-              key: const Key('dock-line'),
-              style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: color),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.background,
+        border: Border(top: BorderSide(color: c.separator)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (speech case SpeechRecording(:final elapsed, :final levels, :final discarding))
+            SbInlineVoiceBar(
+              label: discarding ? l10n.voiceDiscarding : l10n.voiceListening,
+              time: l10n.voiceTime(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
+              hint: l10n.voiceHint,
+              discardLabel: l10n.voiceDiscard,
+              sendLabel: l10n.voiceSendArrow,
+              target: target,
+              levels: levels,
+              discarding: discarding,
+              onDiscard: () => speak.release(discard: true),
+              onSend: speak.release,
+            )
+          else if (isTranscribing)
+            SbTranscribingBar(label: l10n.voiceTranscribing)
+          else ...[
+            if (widget.topBanner != null) widget.topBanner!,
+            if (text != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  text,
+                  key: const Key('dock-line'),
+                  style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: color),
+                ),
+              ),
+          ],
+          if (widget.leading != null)
+            Offstage(
+              offstage: isRecording || isTranscribing,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Row(
+                  children: [
+                    widget.leading!,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _DirectOrSysopCapsule(
+                        controller: _text,
+                        focusNode: _focus,
+                        placeholder: widget.placeholder,
+                        directStyle: widget.directStyle,
+                        enabled: unable == null && !_sending,
+                        speakEnabled: speakUnable == null,
+                        onSubmit: _submit,
+                        onSpeakTap: () {
+                          if (speakUnable != null) {
+                            setState(() => _why = context.unableWords(speakUnable));
+                          } else {
+                            setState(() => _failure = _why = null);
+                            speak.press(agentHint: _hint);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Offstage(
+              offstage: isRecording || isTranscribing,
+              child: SbDock(
+                placeholder: target == null ? widget.placeholder : (widget.targetPlaceholder ?? widget.placeholder),
+                target: target,
+                onClearTarget: widget.onClearTarget,
+                controller: _text,
+                focusNode: _focus,
+                sendLabel: l10n.dockSend,
+                onSubmit: unable != null || _sending ? null : _submit,
+                stopLabel: widget.showStop ? l10n.stop : null,
+                onStop: unable != null ? null : _stop,
+                speakLabel: l10n.speak,
+                speakWithLabel: widget.speakWithLabel,
+                speakEnabled: speakUnable == null,
+                recording: isRecording,
+                onSpeak: speakUnable != null
+                    ? () => setState(() => _why = context.unableWords(speakUnable))
+                    : () {
+                        setState(() => _failure = _why = null);
+                        if (isRecording) {
+                          speak.release();
+                        } else {
+                          speak.press(agentHint: _hint);
+                        }
+                      },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DirectOrSysopCapsule extends StatefulWidget {
+  const _DirectOrSysopCapsule({
+    required this.controller,
+    required this.focusNode,
+    required this.placeholder,
+    required this.directStyle,
+    required this.enabled,
+    required this.speakEnabled,
+    required this.onSubmit,
+    required this.onSpeakTap,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String placeholder;
+  final bool directStyle;
+  final bool enabled;
+  final bool speakEnabled;
+  final ValueChanged<String> onSubmit;
+  final VoidCallback onSpeakTap;
+
+  @override
+  State<_DirectOrSysopCapsule> createState() => _DirectOrSysopCapsuleState();
+}
+
+class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
+  bool _hasText = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    final has = widget.controller.text.trim().isNotEmpty;
+    if (has != _hasText) setState(() => _hasText = has);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final border = widget.directStyle ? c.warning.withValues(alpha: 0.45) : c.separatorStrong;
+    final bg = widget.directStyle ? c.warning.withValues(alpha: 0.08) : c.surfaceRaised;
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: const Key('dock-field'),
+              controller: widget.controller,
+              focusNode: widget.focusNode,
+              enabled: widget.enabled,
+              textInputAction: TextInputAction.send,
+              onSubmitted: widget.enabled ? widget.onSubmit : null,
+              style: widget.directStyle
+                  ? SbTheme.mono(fontSize: 12.5, color: c.text)
+                  : SbTheme.sans(fontSize: 14, color: c.text),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                hintText: widget.placeholder,
+                hintStyle: (widget.directStyle
+                    ? SbTheme.mono(fontSize: 12.5, color: c.textDim)
+                    : SbTheme.sans(fontSize: 14, color: c.textDim)),
+              ),
             ),
           ),
-        SbDock(
-          placeholder: target == null ? widget.placeholder : (widget.targetPlaceholder ?? widget.placeholder),
-          target: target,
-          onClearTarget: widget.onClearTarget,
-          controller: _text,
-          focusNode: _focus,
-          sendLabel: l10n.dockSend,
-          onSubmit: unable != null || _sending ? null : _submit,
-          stopLabel: widget.showStop ? l10n.stop : null,
-          onStop: unable != null ? null : _stop,
-          speakLabel: l10n.speak,
-          speakWithLabel: widget.speakWithLabel,
-          speakEnabled: speakUnable == null,
-          recording: speech is SpeechRecording,
-          // A screen reader cannot hold: its tap starts, and its next tap sends.
-          onSpeak: speakUnable != null
-              ? () => setState(() => _why = context.unableWords(speakUnable))
-              : () => speech is SpeechRecording ? speak.release() : speak.press(agentHint: _hint),
-          onSpeakStart: () {
-            setState(() => _failure = _why = null);
-            speak.press(agentHint: _hint);
-          },
-          onSpeakSlide: (discarding) => speak.slide(discarding: discarding),
-          onSpeakEnd: speak.release,
-        ),
-      ],
+          const SizedBox(width: 4),
+          if (_hasText)
+            IconButton(
+              key: const Key('dock-send'),
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(
+                backgroundColor: widget.directStyle ? c.warning : c.accentStrong,
+                foregroundColor: widget.directStyle ? c.background : c.onAccentStrong,
+              ),
+              onPressed: widget.enabled ? () => widget.onSubmit(widget.controller.text) : null,
+              icon: SbIcon('send', size: 16, color: widget.directStyle ? c.background : c.onAccentStrong),
+            )
+          else
+            IconButton(
+              key: const Key('dock-speak'),
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(
+                backgroundColor: widget.speakEnabled ? c.accentStrong : c.surfaceHover,
+                foregroundColor: widget.speakEnabled ? c.onAccentStrong : c.textDim,
+              ),
+              onPressed: widget.onSpeakTap,
+              icon: SbIcon('mic', size: 16, color: widget.speakEnabled ? c.onAccentStrong : c.textDim),
+            ),
+        ],
+      ),
     );
   }
 }

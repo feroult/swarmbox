@@ -998,11 +998,11 @@
   "@voiceDiscarding": {
     "description": "Speak is held and the finger slid left: letting go discards. Upper case, mono."
   },
-  "voiceHint": "release to send · ← discard",
+  "voiceHint": "Tap Send when done",
   "@voiceHint": {
-    "description": "How to end a recording, under the time."
+    "description": "How to end a recording, on the inline voice bar."
   },
-  "voiceOutcome": "{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Hold Speak to talk} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
+  "voiceOutcome": "{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
   "@voiceOutcome": {
     "description": "What happened to a recording, in a line above the dock.",
     "placeholders": {
@@ -1312,5 +1312,232 @@
   "dockTellTarget": "Tell it…",
   "@dockTellTarget": {
     "description": "The capsule's placeholder when an agent is pointed at (its chip is in the capsule, before this): what you say next is about it. Short: the chip takes most of the room."
+  },
+  "inboxTitle": "Inbox",
+  "@inboxTitle": {
+    "description": "The quiet Inbox button in Home's head and the Inbox sheet's title."
+  },
+  "inboxNeedsYouTitle": "Inbox · Needs you",
+  "@inboxNeedsYouTitle": {
+    "description": "The Inbox sheet's title."
+  },
+  "inboxAllClear": "All clear",
+  "@inboxAllClear": {
+    "description": "Shown in the Inbox sheet when nothing waits for you."
+  },
+  "inboxAllClearSub": "No agents waiting and no pending approvals.",
+  "@inboxAllClearSub": {
+    "description": "Subtext under All clear in the Inbox sheet."
+  },
+  "homeSubCount": "{agents} agents · {busy} busy · {shells} shells",
+  "@homeSubCount": {
+    "description": "Under the box's name in Home's head: active agent, busy and shell counts.",
+    "placeholders": {
+      "agents": { "type": "int" },
+      "busy": { "type": "int" },
+      "shells": { "type": "int" }
+    }
+  },
+  "newUpdatesCount": "{count} new",
+  "@newUpdatesCount": {
+    "description": "Badge on the pinned Sysop card when there are unread agent summaries.",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "shellsAndParked": "Shells ({shells}) · Parked ({parked})",
+  "@shellsAndParked": {
+    "description": "Collapsible secondary row on Home for plain shells and parked sessions.",
+    "placeholders": {
+      "shells": { "type": "int" },
+      "parked": { "type": "int" }
+    }
+  },
+  "newSessionTitle": "New session",
+  "@newSessionTitle": {
+    "description": "Title of the + bottom sheet when opening a new agent."
+  },
+  "newShellTitle": "New shell",
+  "@newShellTitle": {
+    "description": "Title of the + bottom sheet when opening a new shell."
+  },
+  "newSessionKind": "Kind",
+  "@newSessionKind": {
+    "description": "Label above the agent/shell picker in the New session sheet."
+  },
+  "newSessionPlace": "Repository / Folder",
+  "@newSessionPlace": {
+    "description": "Label above the repo/folder picker in the New session sheet."
+  },
+  "newSessionStartIn": "Start in (subfolder & stack)",
+  "@newSessionStartIn": {
+    "description": "Label above the subfolder picker in the New session sheet."
+  },
+  "newSessionOther": "Other…",
+  "@newSessionOther": {
+    "description": "Chip that opens a custom subfolder path input."
+  },
+  "newSessionOtherHint": "~/repo/subfolder",
+  "@newSessionOtherHint": {
+    "description": "Placeholder for the custom subfolder path input."
+  },
+  "newSessionWorkspace": "Workspace",
+  "@newSessionWorkspace": {
+    "description": "Label above New worktree / Same folder in the New session sheet."
+  },
+  "newSessionNewWorktree": "New worktree",
+  "@newSessionNewWorktree": {
+    "description": "Choice to isolate a new agent in its own git worktree."
+  },
+  "newSessionSameFolder": "Same folder",
+  "@newSessionSameFolder": {
+    "description": "Choice to open a new agent in the repository's main folder."
+  },
+  "newSessionFirstTask": "First task (optional)",
+  "@newSessionFirstTask": {
+    "description": "Label above the optional first prompt input in the New session sheet."
+  },
+  "newSessionFirstTaskHint": "e.g. write webhook retry tests…",
+  "@newSessionFirstTaskHint": {
+    "description": "Placeholder for the optional first prompt input."
+  },
+  "newSessionStartInPlace": "Start {kind} in {place}",
+  "@newSessionStartInPlace": {
+    "description": "Primary CTA of the New session sheet for an agent.",
+    "placeholders": {
+      "kind": { "type": "String" },
+      "place": { "type": "String" }
+    }
+  },
+  "newSessionOpenShellInPlace": "Open Shell in {place}",
+  "@newSessionOpenShellInPlace": {
+    "description": "Primary CTA of the New session sheet for a shell.",
+    "placeholders": {
+      "place": { "type": "String" }
+    }
+  },
+  "newSessionShellInstead": "Open Shell here instead",
+  "@newSessionShellInstead": {
+    "description": "Secondary button in the New session sheet to open a plain shell in the selected folder."
+  },
+  "newSessionHomeFolder": "~ (home)",
+  "@newSessionHomeFolder": {
+    "description": "Option to start a session in the box user's home directory."
+  },
+  "agentTerminalLabel": "AGENT TERMINAL · live",
+  "@agentTerminalLabel": {
+    "description": "Header of the live terminal preview card inside an agent screen."
+  },
+  "openTerminal": "Open terminal →",
+  "@openTerminal": {
+    "description": "Action on the live terminal preview card."
+  },
+  "agentTerminalTitle": "Agent Terminal · {agent}",
+  "@agentTerminalTitle": {
+    "description": "Title of the Agent Terminal bottom drawer.",
+    "placeholders": {
+      "agent": { "type": "String" }
+    }
+  },
+  "basicShellLive": "Live basic shell",
+  "@basicShellLive": {
+    "description": "Status strip label in the dedicated basic shell screen."
+  },
+  "basicShellPrompt": "Run in shell (e.g. git status, ls)…",
+  "@basicShellPrompt": {
+    "description": "Placeholder of the direct input in a basic shell."
+  },
+  "modeSysop": "SYSOP",
+  "@modeSysop": {
+    "description": "Segmented toggle in the agent dock: talk through the sysop."
+  },
+  "modeDirect": "DIRECT",
+  "@modeDirect": {
+    "description": "Segmented toggle in the agent dock: send directly to the agent's terminal."
+  },
+  "directModeWarn": "GOES STRAIGHT TO {agent}'S TERMINAL, AS TYPED",
+  "@directModeWarn": {
+    "description": "Amber warning above the agent dock when DIRECT mode is selected.",
+    "placeholders": {
+      "agent": { "type": "String" }
+    }
+  },
+  "typeIntoTerminal": "Type into {agent}'s terminal…",
+  "@typeIntoTerminal": {
+    "description": "Placeholder in the agent dock when DIRECT mode is selected.",
+    "placeholders": {
+      "agent": { "type": "String" }
+    }
+  },
+  "tellSysopAbout": "Tell the sysop about {agent}…",
+  "@tellSysopAbout": {
+    "description": "Placeholder in the agent dock when SYSOP mode is selected.",
+    "placeholders": {
+      "agent": { "type": "String" }
+    }
+  },
+  "todayLabel": "TODAY",
+  "@todayLabel": {
+    "description": "Day divider in an agent's reading timeline."
+  },
+  "whileYouWereAway": "WHILE YOU WERE AWAY",
+  "@whileYouWereAway": {
+    "description": "Catch-up divider in the Sysop multi-agent screen."
+  },
+  "voiceDiscard": "Discard",
+  "@voiceDiscard": {
+    "description": "Button on the inline voice recording bar."
+  },
+  "voiceSendArrow": "Send ↑",
+  "@voiceSendArrow": {
+    "description": "Button on the inline voice recording bar."
+  },
+  "voiceRecordingVisible": "Recording · screen stays visible",
+  "@voiceRecordingVisible": {
+    "description": "Hint on the inline voice recording bar."
+  },
+  "voiceTranscribing": "Transcribing audio via Whisper…",
+  "@voiceTranscribing": {
+    "description": "Shown in the inline voice bar while the box's Whisper transcribes the recording."
+  },
+  "sysopChatSub": "{box} · {repos} repos · {agents} agents",
+  "@sysopChatSub": {
+    "description": "Subtitle in the Sysop multi-agent screen header.",
+    "placeholders": {
+      "box": { "type": "String" },
+      "repos": { "type": "int" },
+      "agents": { "type": "int" }
+    }
+  },
+  "sysopCoordinateHint": "Coordinate agents or worktrees…",
+  "@sysopCoordinateHint": {
+    "description": "Placeholder in the Sysop multi-agent screen dock."
+  },
+  "sysopMultiAgentSummary": "{busy} working · {done} done",
+  "@sysopMultiAgentSummary": {
+    "description": "Fallback one-line summary on the pinned Sysop card on Home.",
+    "placeholders": {
+      "busy": { "type": "int" },
+      "done": { "type": "int" }
+    }
+  },
+  "sysopNeedsAttention": "{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}",
+  "@sysopNeedsAttention": {
+    "description": "One-line summary on the pinned Sysop card on Home when items are waiting.",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "newSessionRequested": "Asked the sysop to open {kind} in {place}",
+  "@newSessionRequested": {
+    "description": "Feedback shown when a new session request is sent through the sysop.",
+    "placeholders": {
+      "kind": { "type": "String" },
+      "place": { "type": "String" }
+    }
+  },
+  "shellLabel": "shell",
+  "@shellLabel": {
+    "description": "Short mono tag for a plain shell row."
   }
 }

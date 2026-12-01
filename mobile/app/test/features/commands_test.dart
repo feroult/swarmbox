@@ -13,8 +13,14 @@ Finder get _line => find.byKey(const Key('dock-line'));
 
 String _lineText(WidgetTester tester) => tester.widget<Text>(_line).data!;
 
+Future<void> _openSysopChat(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('sysop-pinned-card')));
+  await tester.pumpAndSettle();
+}
+
 /// Holds Allow until it confirms.
 Future<void> _holdAllow(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const Key('decision-primary')));
   final gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('decision-primary'))));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 800));
@@ -73,6 +79,7 @@ void main() {
       await pumpDemoApp(tester, link: TestLink(health: LinkHealth.degraded));
       expect(_lineText(tester), 'Offline: nothing can be sent until the box is back');
       expect(tester.widget<TextField>(find.byKey(const Key('dock-field'))).enabled, isFalse);
+      await _openSysopChat(tester);
       expect(
         find.descendant(of: find.byKey(const Key('held-ap_9')), matching: find.byKey(const Key('decision-footer'))),
         findsOneWidget,
@@ -88,6 +95,7 @@ void main() {
       final stepUp = FakeStepUp();
       final link = TestLink();
       await pumpDemoApp(tester, link: link, stepUp: stepUp);
+      await _openSysopChat(tester);
       await _holdAllow(tester);
       expect(stepUp.asked, ['Allow sudo apt-get install -y libpq-dev in shop-api?']);
       expect(link.stepUps, [true]);
@@ -97,6 +105,7 @@ void main() {
     testWidgets('a biometric cancelled: nothing is sent, and it says so', (tester) async {
       final link = TestLink();
       await pumpDemoApp(tester, link: link, stepUp: FakeStepUp(passes: false));
+      await _openSysopChat(tester);
       await _holdAllow(tester);
       expect(link.stepUps, isEmpty);
       expect(find.text('Not sent: you did not confirm it'), findsOneWidget);
@@ -110,6 +119,7 @@ void main() {
         link: link,
         stepUp: FakeStepUp(kind_: StepUpKind.confirm),
       );
+      await _openSysopChat(tester);
       await _holdAllow(tester);
       expect(find.byKey(const Key('step-up-sheet')), findsOneWidget);
       expect(
@@ -132,6 +142,7 @@ void main() {
         link: link,
         stepUp: FakeStepUp(kind_: StepUpKind.confirm),
       );
+      await _openSysopChat(tester);
       await _holdAllow(tester);
       await tester.tap(find.byKey(const Key('step-up-cancel')));
       await tester.pumpAndSettle();
@@ -143,6 +154,7 @@ void main() {
       final stepUp = FakeStepUp();
       final link = TestLink();
       await pumpDemoApp(tester, link: link, stepUp: stepUp);
+      await _openSysopChat(tester);
       await tester.tap(find.byKey(const Key('decision-secondary')));
       await tester.pumpAndSettle();
       expect(stepUp.asked, isEmpty);
@@ -152,6 +164,7 @@ void main() {
     testWidgets('a refusal is said under the buttons', (tester) async {
       final link = TestLink()..refuse['decide'] = 'approval_expired';
       await pumpDemoApp(tester, link: link);
+      await _openSysopChat(tester);
       await tester.tap(find.byKey(const Key('decision-secondary')));
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('decision-footer'))).data, 'It ended before your answer');
@@ -162,6 +175,7 @@ void main() {
     Future<TestLink> asked(WidgetTester tester) async {
       final link = TestLink();
       await pumpDemoApp(tester, link: link);
+      await _openSysopChat(tester);
       link.box.ask(
         Question(
           questionId: 'q7',
@@ -177,9 +191,10 @@ void main() {
     }
 
     for (final flavor in SbFlavor.values) {
-      testWidgets('screen 03 in place, in ${flavor.label}; Activity counts it', (tester) async {
+      testWidgets('screen 03 in place, in ${flavor.label}; Inbox counts it', (tester) async {
         final link = TestLink();
         await pumpDemoApp(tester, link: link, flavor: flavor);
+        await _openSysopChat(tester);
         link.box.ask(
           Question(
             questionId: 'q7',
@@ -192,7 +207,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sysop_asks.${flavor.name}.png'));
-        await tester.tap(find.byKey(const Key('to-activity')));
+        await tester.tap(find.byKey(const Key('back')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('to-inbox')));
         await tester.pumpAndSettle();
         expect(find.text('Which shell installs libpq-dev?'), findsOneWidget);
       });
@@ -227,6 +244,7 @@ void main() {
   testWidgets('at 200 % text the question and the dock do not overflow', (tester) async {
     final link = TestLink();
     await pumpDemoApp(tester, link: link, textScale: 2);
+    await _openSysopChat(tester);
     link.box.ask(
       const Question(
         questionId: 'q7',

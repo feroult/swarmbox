@@ -683,7 +683,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceDiscarding => 'RELEASE TO DISCARD';
 
   @override
-  String get voiceHint => 'release to send · ← discard';
+  String get voiceHint => 'Tap Send when done';
 
   @override
   String voiceOutcome(String state) {
@@ -694,7 +694,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'busy': 'The sysop is busy: try again in a moment',
       'busDown': 'The box\'s bus is down: nothing was sent',
       'unavailable': 'This box has no voice service',
-      'tooShort': 'Hold Speak to talk',
+      'tooShort': 'Recording was too short',
       'discarded': 'Discarded',
       'denied': 'SwarmBox cannot use the microphone',
       'micError': 'The microphone could not start',
@@ -938,4 +938,171 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dockTellTarget => 'Tell it…';
+
+  @override
+  String get inboxTitle => 'Inbox';
+
+  @override
+  String get inboxNeedsYouTitle => 'Inbox · Needs you';
+
+  @override
+  String get inboxAllClear => 'All clear';
+
+  @override
+  String get inboxAllClearSub => 'No agents waiting and no pending approvals.';
+
+  @override
+  String homeSubCount(int agents, int busy, int shells) {
+    return '$agents agents · $busy busy · $shells shells';
+  }
+
+  @override
+  String newUpdatesCount(int count) {
+    return '$count new';
+  }
+
+  @override
+  String shellsAndParked(int shells, int parked) {
+    return 'Shells ($shells) · Parked ($parked)';
+  }
+
+  @override
+  String get newSessionTitle => 'New session';
+
+  @override
+  String get newShellTitle => 'New shell';
+
+  @override
+  String get newSessionKind => 'Kind';
+
+  @override
+  String get newSessionPlace => 'Repository / Folder';
+
+  @override
+  String get newSessionStartIn => 'Start in (subfolder & stack)';
+
+  @override
+  String get newSessionOther => 'Other…';
+
+  @override
+  String get newSessionOtherHint => '~/repo/subfolder';
+
+  @override
+  String get newSessionWorkspace => 'Workspace';
+
+  @override
+  String get newSessionNewWorktree => 'New worktree';
+
+  @override
+  String get newSessionSameFolder => 'Same folder';
+
+  @override
+  String get newSessionFirstTask => 'First task (optional)';
+
+  @override
+  String get newSessionFirstTaskHint => 'e.g. write webhook retry tests…';
+
+  @override
+  String newSessionStartInPlace(String kind, String place) {
+    return 'Start $kind in $place';
+  }
+
+  @override
+  String newSessionOpenShellInPlace(String place) {
+    return 'Open Shell in $place';
+  }
+
+  @override
+  String get newSessionShellInstead => 'Open Shell here instead';
+
+  @override
+  String get newSessionHomeFolder => '~ (home)';
+
+  @override
+  String get agentTerminalLabel => 'AGENT TERMINAL · live';
+
+  @override
+  String get openTerminal => 'Open terminal →';
+
+  @override
+  String agentTerminalTitle(String agent) {
+    return 'Agent Terminal · $agent';
+  }
+
+  @override
+  String get basicShellLive => 'Live basic shell';
+
+  @override
+  String get basicShellPrompt => 'Run in shell (e.g. git status, ls)…';
+
+  @override
+  String get modeSysop => 'SYSOP';
+
+  @override
+  String get modeDirect => 'DIRECT';
+
+  @override
+  String directModeWarn(String agent) {
+    return 'GOES STRAIGHT TO $agent\'S TERMINAL, AS TYPED';
+  }
+
+  @override
+  String typeIntoTerminal(String agent) {
+    return 'Type into $agent\'s terminal…';
+  }
+
+  @override
+  String tellSysopAbout(String agent) {
+    return 'Tell the sysop about $agent…';
+  }
+
+  @override
+  String get todayLabel => 'TODAY';
+
+  @override
+  String get whileYouWereAway => 'WHILE YOU WERE AWAY';
+
+  @override
+  String get voiceDiscard => 'Discard';
+
+  @override
+  String get voiceSendArrow => 'Send ↑';
+
+  @override
+  String get voiceRecordingVisible => 'Recording · screen stays visible';
+
+  @override
+  String get voiceTranscribing => 'Transcribing audio via Whisper…';
+
+  @override
+  String sysopChatSub(String box, int repos, int agents) {
+    return '$box · $repos repos · $agents agents';
+  }
+
+  @override
+  String get sysopCoordinateHint => 'Coordinate agents or worktrees…';
+
+  @override
+  String sysopMultiAgentSummary(int busy, int done) {
+    return '$busy working · $done done';
+  }
+
+  @override
+  String sysopNeedsAttention(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items need you in Inbox.',
+      one: '1 item needs you in Inbox.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String newSessionRequested(String kind, String place) {
+    return 'Asked the sysop to open $kind in $place';
+  }
+
+  @override
+  String get shellLabel => 'shell';
 }

@@ -61,9 +61,13 @@ class SpeakController extends Notifier<Speech> {
     try {
       if (!await _mic.permission(ask: false)) {
         prompted = true; // the platform asks the person now (the first hold)
-        if (!await _mic.permission()) return _done(SpeechOutcome.denied);
+        if (!await _mic.permission()) {
+          _held = false;
+          return _done(SpeechOutcome.denied);
+        }
       }
     } on Object {
+      _held = false;
       return _done(SpeechOutcome.micError);
     }
     if (!_held) {

@@ -1,8 +1,11 @@
 /// The app's paths. The shape is the design's (mobile/docs/ux/README.md §4): the sysop is home and everything opens
 /// from it; Back always returns towards it. A path is also a deep link (a notification opens an agent's Lens).
 abstract final class Routes {
-  /// 04 · the sysop: home.
+  /// 04 · Home: pinned Sysop, repositories & worktrees, shells, quiet Inbox, and New session (+).
   static const sysop = '/';
+
+  /// Dedicated multi-agent Sysop conversation screen.
+  static const sysopChat = '/sysop';
 
   /// 05 · every tab, by repository ("all" on the home's agents).
   static const sessions = '/sessions';
