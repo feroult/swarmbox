@@ -56,7 +56,7 @@ class SysopDock extends ConsumerStatefulWidget {
 class _SysopDockState extends ConsumerState<SysopDock> {
   final _text = TextEditingController();
   final _focus = FocusNode();
-  bool _sending = false;
+  int _pending = 0;
   String? _failure;
   String? _why;
 
@@ -69,24 +69,39 @@ class _SysopDockState extends ConsumerState<SysopDock> {
 
   String? get _hint => widget.agentHint ?? ref.read(sysopHomeProvider)?.pointed?.agentId;
 
-  Future<void> _submit(String text) async {
-    if (_sending || text.trim().isEmpty) return;
+  /// The messages typed and not yet taken by the box, sent one after the other.
+  Future<void> _queue = Future.value();
+
+  /// What was typed leaves the field at once, which keeps its focus (and the phone's keyboard) for the next message; that
+  /// one waits its turn, never dropped, while the box confirms this one. A message not sent comes back to the field.
+  Future<void> _submit(String text) {
+    if (text.trim().isEmpty) return Future.value();
+    _text.clear();
     setState(() {
-      _sending = true;
+      _pending++;
       _failure = _why = null;
     });
-    try {
-      if (widget.onSendOverride != null) {
-        await widget.onSendOverride!(text);
-      } else {
-        await ref.read(sysopCommandsProvider).sendGoal(text, agentHint: _hint);
+    return _queue = _queue.then((_) async {
+      try {
+        if (widget.onSendOverride != null) {
+          await widget.onSendOverride!(text);
+        } else {
+          await ref.read(sysopCommandsProvider).sendGoal(text, agentHint: _hint);
+        }
+      } on CommandFailure catch (f) {
+        if (mounted) {
+          _failure = context.failureWords(f.kind);
+          if (_text.text.isEmpty) {
+            _text.value = TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            );
+          }
+        }
+      } finally {
+        if (mounted) setState(() => _pending--);
       }
-      _text.clear();
-    } on CommandFailure catch (f) {
-      if (mounted) _failure = context.failureWords(f.kind);
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+    });
   }
 
   Future<void> _stop() async {
@@ -125,7 +140,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
 
     final (text, color) = voiceLine.$1 != null
         ? voiceLine
-        : _sending
+        : _pending > 0
         ? (l10n.sending, c.textDim)
         : _failure != null
         ? (_failure, c.danger)
@@ -186,7 +201,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
                         focusNode: _focus,
                         placeholder: widget.placeholder,
                         directStyle: widget.directStyle,
-                        enabled: unable == null && !_sending,
+                        enabled: unable == null,
                         speakEnabled: speakUnable == null,
                         onSubmit: _submit,
                         onSpeakTap: () {
@@ -213,7 +228,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
                 controller: _text,
                 focusNode: _focus,
                 sendLabel: l10n.dockSend,
-                onSubmit: unable != null || _sending ? null : _submit,
+                onSubmit: unable != null ? null : _submit,
                 stopLabel: widget.showStop ? l10n.stop : null,
                 onStop: unable != null ? null : _stop,
                 speakLabel: l10n.speak,
@@ -306,6 +321,7 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
               enabled: widget.enabled,
               textInputAction: TextInputAction.send,
               onSubmitted: widget.enabled ? widget.onSubmit : null,
+              onEditingComplete: () {}, // Enter keeps the focus and the keyboard
               style: widget.directStyle
                   ? SbTheme.mono(fontSize: 12.5, color: c.text)
                   : SbTheme.sans(fontSize: 14, color: c.text),

@@ -21,6 +21,7 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
   progress: a.progress,
   message: a.message,
   branch: a.branch,
+  base: a.worktree?.base,
   blockedKind: a.blockedKind,
   summary: a.summary == null ? null : tabSummary(a.summary!, a),
 );

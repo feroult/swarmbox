@@ -15,6 +15,7 @@ final class AgentCard {
     this.progress,
     this.message,
     this.branch,
+    this.base,
     this.summary,
     this.blockedKind,
   });
@@ -35,6 +36,9 @@ final class AgentCard {
   final int? progress;
   final String? message;
   final String? branch;
+
+  /// In a worktree: the branch it merges into.
+  final String? base;
 
   /// The sysop's summary of this tab, when it has one.
   final TabSummary? summary;
@@ -59,12 +63,13 @@ final class AgentCard {
       other.progress == progress &&
       other.message == message &&
       other.branch == branch &&
+      other.base == base &&
       other.summary == summary &&
       other.blockedKind == blockedKind;
 
   @override
   int get hashCode =>
-      Object.hash(agentId, index, title, sprite, status, progress, message, branch, summary, blockedKind);
+      Object.hash(agentId, index, title, sprite, status, progress, message, branch, base, summary, blockedKind);
 }
 
 /// Whether a summary needs you: going on, it waits for you, it failed, or it finished with something to look at.
