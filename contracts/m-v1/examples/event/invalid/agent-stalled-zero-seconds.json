@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "seq": "e7:10484",
+  "ts": "2026-11-30T09:54:22Z",
+  "type": "agent.stalled",
+  "subject": {
+    "agent_id": "t1"
+  },
+  "data": {
+    "agent_id": "t1",
+    "silent_for_s": 0,
+    "last_activity": "pytest tests/webhooks/"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

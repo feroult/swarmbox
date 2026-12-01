@@ -18,7 +18,7 @@ import { createVoiceProbe, handleMobileCommand, voiceAddress } from './mobile-co
 import { createJournal } from './mobile-journal.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 
-export const API_VERSION = '1.5';
+export const API_VERSION = '1.6';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
@@ -42,11 +42,12 @@ export function createMobileSide({
 } = {}) {
   const box = store || createMobileStore({ now });
   const sockets = new Set();
+  const studioSockets = new Set();
   let journal = null;
   let pending = null;
   let renew = null;
-  // $SB_RUN_DIR/mobile/watching.json (box/docs/sysop-first-design.md §3.5 gate 1): the sysop makes summaries only while a
-  // phone watches; an `until` in the past is nobody, so a gateway that died stops the spending within WATCHING_SECONDS.
+  // $SB_RUN_DIR/mobile/watching.json: kept alive while any Mobile (/m/v1/events/ws) or Web Studio (/ws/events) client
+  // watches so summary.py produces AgentSummary for both surfaces; an `until` in the past stops spending within WATCHING_SECONDS.
   const runDir = env.SB_RUN_DIR || env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
   const watchingFile = path.join(runDir, 'mobile', 'watching.json');
   const writeWatching = () => {
@@ -61,12 +62,21 @@ export function createMobileSide({
       log(`mobile: watching.json not written: ${err && err.message ? err.message : err}`);
     }
   };
+  const ensureWatching = () => {
+    if (renew) return;
+    writeWatching();
+    renew = setInterval(writeWatching, watchRenewMs);
+    if (renew.unref) renew.unref();
+  };
   const clearWatching = () => {
     if (renew) clearInterval(renew);
     renew = null;
     try {
       fs.rmSync(watchingFile, { force: true });
     } catch (_) {}
+  };
+  const maybeClearWatching = () => {
+    if (sockets.size === 0 && studioSockets.size === 0) clearWatching();
   };
   const side = {
     enabled: env.SWARMBOX_MOBILE_ENABLED !== '0',
@@ -120,20 +130,30 @@ export function createMobileSide({
     /** An events socket opened: the first one writes watching.json and keeps renewing it. */
     watch(ws) {
       sockets.add(ws);
-      if (renew) return;
-      writeWatching();
-      renew = setInterval(writeWatching, watchRenewMs);
-      if (renew.unref) renew.unref();
+      ensureWatching();
     },
 
-    /** An events socket closed: with the last one, watching.json goes. */
+    /** An events socket closed: when neither Mobile nor Web Studio watches, watching.json goes. */
     unwatch(ws) {
       sockets.delete(ws);
-      if (sockets.size === 0) clearWatching();
+      maybeClearWatching();
+    },
+
+    /** A Web Studio /ws/events client connected: keep watching.json alive for AgentSummary parity. */
+    watchStudio(ws) {
+      studioSockets.add(ws);
+      ensureWatching();
+    },
+
+    /** A Web Studio /ws/events client disconnected. */
+    unwatchStudio(ws) {
+      studioSockets.delete(ws);
+      maybeClearWatching();
     },
 
     stop() {
       if (pending) clearTimeout(pending);
+      studioSockets.clear();
       clearWatching();
       for (const ws of sockets) {
         try {
@@ -202,12 +222,15 @@ function readObject(req, limit) {
   });
 }
 
-/** What this box can do now (meta): the sysop, its summaries while it is up and they are not off, the box's speech. */
+/** What this box can do now (meta): the sysop, its summaries while it is up and they are not off, worktrees/agents/dialogs, speech. */
 async function capabilities(snapshot, m) {
   const out = snapshot.sysop ? ['sysop'] : [];
   const sysop = snapshot.sysop;
   if (sysop && sysop.up === true && !(sysop.settings && sysop.settings.summaries === 'off')) out.push('summaries');
   out.push('terminal.size');
+  if (Array.isArray(snapshot.worktrees)) out.push('worktrees');
+  out.push('agents.manage');
+  out.push('dialogs');
   try {
     if (await m.voiceUp()) out.push('voice.box_stt');
   } catch (_) {}

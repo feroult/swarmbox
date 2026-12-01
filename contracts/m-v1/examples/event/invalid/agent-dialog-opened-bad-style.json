@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "seq": "e7:10482",
+  "ts": "2026-11-30T09:44:10Z",
+  "type": "agent.dialog.opened",
+  "subject": {
+    "agent_id": "t2"
+  },
+  "data": {
+    "agent_id": "t2",
+    "dialog": {
+      "dialog_id": "dlg_t2_1733071200_a1b2",
+      "kind": "permission",
+      "title": "Run shell command",
+      "detail": "git push origin backoff-cap",
+      "risk": "medium",
+      "options": [
+        {
+          "id": "allow_once",
+          "label": "Allow once",
+          "style": "warning"
+        }
+      ],
+      "fallback": null
+    }
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

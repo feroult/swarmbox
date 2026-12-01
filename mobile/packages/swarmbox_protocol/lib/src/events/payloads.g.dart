@@ -34,6 +34,7 @@ const _$AgentStateEnumMap = {
   AgentState.blocked: 'blocked',
   AgentState.done: 'done',
   AgentState.error: 'error',
+  AgentState.stalled: 'stalled',
   AgentState.unknown: 'unknown',
 };
 
@@ -210,4 +211,52 @@ const _$QuestionStateEnumMap = {
   QuestionState.answered: 'answered',
   QuestionState.expired: 'expired',
   QuestionState.unknown: 'unknown',
+};
+
+_AgentDialogOpened _$AgentDialogOpenedFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_AgentDialogOpened', json, ($checkedConvert) {
+      final val = _AgentDialogOpened(
+        agentId: $checkedConvert('agent_id', (v) => v as String),
+        dialog: $checkedConvert('dialog', (v) => DialogDescriptor.fromJson(v as Map<String, dynamic>)),
+      );
+      return val;
+    }, fieldKeyMap: const {'agentId': 'agent_id'});
+
+Map<String, dynamic> _$AgentDialogOpenedToJson(_AgentDialogOpened instance) => <String, dynamic>{
+  'agent_id': instance.agentId,
+  'dialog': instance.dialog.toJson(),
+};
+
+_AgentDialogResolved _$AgentDialogResolvedFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_AgentDialogResolved', json, ($checkedConvert) {
+      final val = _AgentDialogResolved(
+        agentId: $checkedConvert('agent_id', (v) => v as String),
+        dialogId: $checkedConvert('dialog_id', (v) => v as String),
+        optionId: $checkedConvert('option_id', (v) => v as String?),
+        by: $checkedConvert('by', (v) => v as String?),
+      );
+      return val;
+    }, fieldKeyMap: const {'agentId': 'agent_id', 'dialogId': 'dialog_id', 'optionId': 'option_id'});
+
+Map<String, dynamic> _$AgentDialogResolvedToJson(_AgentDialogResolved instance) => <String, dynamic>{
+  'agent_id': instance.agentId,
+  'dialog_id': instance.dialogId,
+  'option_id': instance.optionId,
+  'by': instance.by,
+};
+
+_AgentStalled _$AgentStalledFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_AgentStalled', json, ($checkedConvert) {
+      final val = _AgentStalled(
+        agentId: $checkedConvert('agent_id', (v) => v as String),
+        silentForS: $checkedConvert('silent_for_s', (v) => (v as num).toInt()),
+        lastActivity: $checkedConvert('last_activity', (v) => v as String?),
+      );
+      return val;
+    }, fieldKeyMap: const {'agentId': 'agent_id', 'silentForS': 'silent_for_s', 'lastActivity': 'last_activity'});
+
+Map<String, dynamic> _$AgentStalledToJson(_AgentStalled instance) => <String, dynamic>{
+  'agent_id': instance.agentId,
+  'silent_for_s': instance.silentForS,
+  'last_activity': instance.lastActivity,
 };

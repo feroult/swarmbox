@@ -41,6 +41,15 @@ sealed class ControlFrame with _$ControlFrame {
   @FreezedUnionValue('ack')
   const factory ControlFrame.ack({@SeqConverter() required Seq seq}) = AckFrame;
 
+  /// Live agent activity pulse, never journalled (1.6).
+  @FreezedUnionValue('agent.pulse')
+  const factory ControlFrame.agentPulse({
+    required String agentId,
+    @JsonKey(unknownEnumValue: PulseKind.unknown) required PulseKind kind,
+    required String label,
+    @JsonKey(includeIfNull: false) int? progress,
+  }) = AgentPulseFrame;
+
   const factory ControlFrame.unknown() = UnknownFrame;
 
   factory ControlFrame.fromJson(Map<String, Object?> json) => _$ControlFrameFromJson(json);

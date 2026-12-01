@@ -1,0 +1,6 @@
+{
+  "type": "agent.pulse",
+  "agent_id": "t1",
+  "kind": "edit",
+  "label": "Editing access_gate.dart"
+}

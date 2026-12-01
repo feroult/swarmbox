@@ -506,6 +506,7 @@ export {
   contextRepoTop,
   readSysopSnapshot,
   readSummaries,
+  readSentinel,
   runCommand,
   runCommandEnv,
 } from './sysop-store.mjs';

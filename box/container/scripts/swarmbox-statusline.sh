@@ -26,7 +26,7 @@ input=$(cat)
 
 # one jq call; the fields are joined with the unit separator, which is not blank to `read`, so an empty field stays empty.
 # limits: "label percent" pairs joined by commas, only the ones at 70% or more, the 5h first
-IFS=$'\037' read -r dir vbranch vdirty model ctx limits twidth < <(
+IFS=$'\037' read -r dir vbranch vdirty model ctx limits twidth sid tpath product < <(
     printf '%s' "$input" | jq -r '
         def pct: if type == "number" then floor | if . < 0 then 0 elif . > 100 then 100 else . end else empty end;
         def lname($k; $sec):
@@ -56,10 +56,35 @@ IFS=$'\037' read -r dir vbranch vdirty model ctx limits twidth < <(
            else "" end),
           (.context_window.used_percentage | pct // ""),
           $limits,
-          (if (.terminal_width | type) == "number" and .terminal_width > 0 then (.terminal_width | floor) else "" end)
+          (if (.terminal_width | type) == "number" and .terminal_width > 0 then (.terminal_width | floor) else "" end),
+          (if (.session_id | type) == "string" then .session_id
+           elif (.conversation_id | type) == "string" then .conversation_id
+           else "" end),
+          (if (.transcript_path | type) == "string" then .transcript_path else "" end),
+          (if (.product | type) == "string" then .product else "" end)
         ] | map(tostring) | join("\u001f")' 2> /dev/null
 ) || exit 0
 [ -n "$dir" ] || dir=$PWD
+
+# L1 session binding: record <SB_RUN_DIR>/tabs/<tab>.session.json only when session_id changes (best effort, never fails the line)
+if [ -n "${HC_TERMINAL_ID:-}" ] && [ -n "${sid:-}" ] && [[ $HC_TERMINAL_ID =~ ^[A-Za-z0-9_.:@-]{1,64}$ ]]; then
+    _sb_tabs_dir="${SB_RUN_DIR:-/tmp/swarmbox}/tabs"
+    _sb_sess_file="${_sb_tabs_dir}/${HC_TERMINAL_ID}.session.json"
+    _sb_prev_sid=""
+    if [ -r "$_sb_sess_file" ]; then
+        _sb_prev_sid=$(jq -r '.session_id // ""' "$_sb_sess_file" 2> /dev/null || true)
+    fi
+    if [ "$_sb_prev_sid" != "$sid" ]; then
+        (
+            umask 077
+            mkdir -p "$_sb_tabs_dir" 2> /dev/null || exit 0
+            _sb_tmp="${_sb_sess_file}.tmp.$$"
+            jq -nc --arg tab "$HC_TERMINAL_ID" --arg sid "$sid" --arg tp "$tpath" --arg cwd "$dir" --arg ag "$product" \
+                '{tab:$tab, session_id:$sid, transcript_path:$tp, cwd:$cwd, agent:$ag, updated_at:(now | floor)}' \
+                > "$_sb_tmp" 2> /dev/null && mv -f "$_sb_tmp" "$_sb_sess_file" 2> /dev/null || rm -f "$_sb_tmp" 2> /dev/null
+        ) 2> /dev/null || true
+    fi
+fi
 
 # the colors: the terminal's own, so they follow its theme
 if [ -n "${NO_COLOR:-}" ]; then

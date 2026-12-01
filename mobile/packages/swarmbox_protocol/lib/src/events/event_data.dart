@@ -74,6 +74,15 @@ sealed class EventData with _$EventData {
   /// `parked.removed` (1.1).
   const factory EventData.parkedRemoved(ParkedRef parked) = ParkedRemoved;
 
+  /// `agent.dialog.opened`: a structured dialog opened in a blocked tab (1.6).
+  const factory EventData.agentDialogOpened(AgentDialogOpened opened) = AgentDialogOpenedEvent;
+
+  /// `agent.dialog.resolved`: a structured dialog was resolved or dismissed (1.6).
+  const factory EventData.agentDialogResolved(AgentDialogResolved resolved) = AgentDialogResolvedEvent;
+
+  /// `agent.stalled`: a working tab showed zero progress for the stall threshold (1.6).
+  const factory EventData.agentStalled(AgentStalled stalled) = AgentStalledEvent;
+
   /// A type this app does not know: its name and its data, as they came.
   const factory EventData.unknown(String type, Map<String, Object?> data) = UnknownEvent;
 
@@ -101,6 +110,9 @@ sealed class EventData with _$EventData {
     'worktree.removed' => EventData.worktreeRemoved(WorktreeRef.fromJson(data)),
     'parked.updated' => EventData.parkedUpdated(Parked.fromJson(data)),
     'parked.removed' => EventData.parkedRemoved(ParkedRef.fromJson(data)),
+    'agent.dialog.opened' => EventData.agentDialogOpened(AgentDialogOpened.fromJson(data)),
+    'agent.dialog.resolved' => EventData.agentDialogResolved(AgentDialogResolved.fromJson(data)),
+    'agent.stalled' => EventData.agentStalled(AgentStalled.fromJson(data)),
     _ => EventData.unknown(type, data),
   };
 
@@ -126,6 +138,9 @@ sealed class EventData with _$EventData {
     WorktreeRemoved() => 'worktree.removed',
     ParkedUpdated() => 'parked.updated',
     ParkedRemoved() => 'parked.removed',
+    AgentDialogOpenedEvent() => 'agent.dialog.opened',
+    AgentDialogResolvedEvent() => 'agent.dialog.resolved',
+    AgentStalledEvent() => 'agent.stalled',
     UnknownEvent(:final type) => type,
   };
 
@@ -150,6 +165,9 @@ sealed class EventData with _$EventData {
     WorktreeRemoved(:final worktree) => worktree.toJson(),
     ParkedUpdated(:final parked) => parked.toJson(),
     ParkedRemoved(:final parked) => parked.toJson(),
+    AgentDialogOpenedEvent(:final opened) => opened.toJson(),
+    AgentDialogResolvedEvent(:final resolved) => resolved.toJson(),
+    AgentStalledEvent(:final stalled) => stalled.toJson(),
     UnknownEvent(:final data) => data,
   };
 }

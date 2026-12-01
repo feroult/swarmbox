@@ -132,7 +132,23 @@ export function tabDisplayName(t) {
 }
 
 export function tabState(t) {
-  return (t && t.status && t.status.state) || 'idle';
+  const raw = (t && t.status && t.status.state) || 'idle';
+  const addr = t && t.address;
+  if (addr && state.sentinel) {
+    if (state.sentinel.stalled && state.sentinel.stalled[addr] && raw !== 'blocked' && raw !== 'done' && raw !== 'error') {
+      return 'stalled';
+    }
+    if (state.sentinel.dialogs && state.sentinel.dialogs[addr] && raw !== 'done' && raw !== 'error') {
+      return 'blocked';
+    }
+  }
+  return raw;
+}
+
+export function tabSummaryText(t) {
+  const addr = t && t.address;
+  const s = addr && state.summaries && state.summaries[addr];
+  return s && typeof s.text === 'string' ? cleanStatusText(s.text) : '';
 }
 
 export function tabSubtitle(t) {
@@ -140,14 +156,26 @@ export function tabSubtitle(t) {
   const msg = cleanStatusText(st && st.msg);
   const cwd = (t && t.foreground && t.foreground.cwd) || (t && t.cwd) || '';
   const shortCwd = shortDisplayPath(cwd);
+  const tState = tabState(t);
+  const summaryText = tabSummaryText(t);
 
-  if (st && st.state === 'blocked') return `blocked · ${msg || st.kind || 'needs input'}`;
-  if (st && st.state === 'working') {
-    const pct = typeof st.progress === 'number' ? `${st.progress}% ` : '';
-    return `${pct}${msg || shortCwd || 'working…'}`;
+  if (tState === 'blocked') {
+    const dlg = t && t.address && state.sentinel && state.sentinel.dialogs && state.sentinel.dialogs[t.address];
+    return `blocked · ${msg || cleanStatusText(dlg && dlg.title) || (st && st.kind) || 'needs input'}`;
   }
-  if (st && st.state === 'done') return msg ? `✓ ${msg}` : '✓ done';
-  if (st && st.state === 'error') return `✕ ${msg || 'error'}`;
+  if (tState === 'stalled') {
+    const stInfo = t && t.address && state.sentinel && state.sentinel.stalled && state.sentinel.stalled[t.address];
+    const mins = stInfo && typeof stInfo.silent_for_s === 'number' ? Math.max(1, Math.round(stInfo.silent_for_s / 60)) : null;
+    const detail = cleanStatusText(stInfo && stInfo.last_activity) || summaryText || msg;
+    return mins ? `stalled ${mins}m${detail ? ` · ${detail}` : ''}` : `stalled${detail ? ` · ${detail}` : ''}`;
+  }
+  if (tState === 'working') {
+    const pct = st && typeof st.progress === 'number' ? `${st.progress}% ` : '';
+    return `${pct}${msg || summaryText || shortCwd || 'working…'}`;
+  }
+  if (tState === 'done') return summaryText ? `✓ ${summaryText}` : (msg ? `✓ ${msg}` : '✓ done');
+  if (tState === 'error') return `✕ ${summaryText || msg || 'error'}`;
+  if (summaryText) return summaryText;
   if (msg) return msg;
   if (shortCwd) return shortCwd;
   return (t && t.title) || (t && t.address) || '';
@@ -188,6 +216,7 @@ export function stateBadgeText(st, status) {
     return status && typeof status.progress === 'number' ? `WORKING ${status.progress}%` : 'WORKING';
   }
   if (st === 'blocked') return 'BLOCKED';
+  if (st === 'stalled') return 'STALLED';
   if (st === 'done') return 'DONE';
   if (st === 'error') return 'ERROR';
   return 'IDLE';
@@ -196,6 +225,7 @@ export function stateBadgeText(st, status) {
 export function stateCornerGlyph(st) {
   if (st === 'working') return '⚡';
   if (st === 'blocked') return '!';
+  if (st === 'stalled') return '?';
   if (st === 'done') return '✓';
   if (st === 'error') return '✕';
   return 'Z';

@@ -22,7 +22,8 @@
     "context",
     "state_since",
     "pin_id",
-    "summary"
+    "summary",
+    "dialog"
   ],
   "properties": {
     "agent_id": {
@@ -185,6 +186,17 @@
           "type": "null"
         }
       ]
+    },
+    "dialog": {
+      "description": "The structured dialog currently open in this tab, or null (1.6).",
+      "oneOf": [
+        {
+          "$ref": "dialog.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -196,7 +208,8 @@
         "working",
         "blocked",
         "done",
-        "error"
+        "error",
+        "stalled"
       ]
     },
     "kind": {

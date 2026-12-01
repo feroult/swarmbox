@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "seq": "e7:10483",
+  "ts": "2026-11-30T09:44:22Z",
+  "type": "agent.dialog.resolved",
+  "subject": {
+    "agent_id": "t2"
+  },
+  "data": {
+    "agent_id": "t2",
+    "dialog_id": "dlg_t2_1733071200_a1b2",
+    "option_id": "allow_once",
+    "by": "d_7c1f09a2"
+  },
+  "origin": {
+    "source": "app",
+    "device_id": "d_7c1f09a2",
+    "client_id": null
+  }
+}

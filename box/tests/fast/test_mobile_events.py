@@ -27,7 +27,9 @@ MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.pa
 HARNESS = r"""
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { createGateway } from './server.mjs';
@@ -50,7 +52,7 @@ class FakeHc extends EventEmitter {
 const hc = new FakeHc();
 let clock = Date.now();
 const mobile = createMobileSide({ now: () => clock, version: '0.9.0', beatMs: 300, log: () => {} });
-const gw = createGateway({ hc, mobile });
+const gw = createGateway({ hc, mobile, sysopPollMs: 80 });
 await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const port = gw.server.address().port;
 const out = (schema, data) => console.log(`RESP ${schema} ${JSON.stringify(data)}`);
@@ -135,10 +137,47 @@ try {
   assert.equal(live.data.progress, 20);
   assert.equal(live.seq, `${snapshot.epoch}:${Number(snapshot.head_seq.split(':')[1]) + 1}`);
   assert.equal((await call('GET', '/snapshot', undefined, token)).data.head_seq, live.seq, 'the snapshot and the journal agree');
+
+  // Non-journalled agent.pulse ControlFrame: delivered live without incrementing journal seq.
+  const sentinelDir = path.join(process.env.SB_RUN_DIR, 'sysop');
+  fs.mkdirSync(sentinelDir, { recursive: true });
+  const sentinelFile = path.join(sentinelDir, 'sentinel.json');
+  fs.writeFileSync(sentinelFile, JSON.stringify({
+    schema: 1,
+    updated: 1733071200.5,
+    dialogs: {},
+    stalled: {},
+    pulses: { t1k: { kind: 'test', label: 'Running pytest (12/14)', progress: 85, at: 1733071200.5 } },
+  }));
+  const pulse = await ws.next((f) => f.type === 'agent.pulse');
+  assert.equal(pulse.agent_id, 't1k');
+  assert.equal(pulse.kind, 'test');
+  assert.equal(pulse.label, 'Running pytest (12/14)');
+  assert.equal(pulse.progress, 85);
+  assert.equal(Object.prototype.hasOwnProperty.call(pulse, 'seq'), false, 'agent.pulse must not carry seq');
+  assert.equal(Object.prototype.hasOwnProperty.call(pulse, 'v'), false, 'agent.pulse must not carry v');
+  assert.equal((await call('GET', '/snapshot', undefined, token)).data.head_seq, live.seq, 'agent.pulse must not increment journal seq');
+
   ws.send(JSON.stringify({ type: 'ping' }));
   await ws.next((f) => f.type === 'pong');
   ws.close();
   await ws.closed;
+
+  // Web Studio /ws/events keeps watching.json alive even with zero mobile sockets connected.
+  assert.equal(fs.existsSync(mobile.watchingFile), false, 'watching.json removed when last mobile socket closed');
+  const studioWs = new WebSocket(`ws://127.0.0.1:${port}/ws/events`, { headers: { Origin: `http://127.0.0.1:${port}` } });
+  const studioOpen = new Promise((resolve, reject) => {
+    studioWs.once('message', () => resolve());
+    studioWs.once('error', reject);
+  });
+  const studioClosed = new Promise((resolve) => studioWs.once('close', resolve));
+  await studioOpen;
+  assert.equal(fs.existsSync(mobile.watchingFile), true, 'watching.json active while Web Studio /ws/events is connected');
+  const wData = JSON.parse(fs.readFileSync(mobile.watchingFile, 'utf8'));
+  assert.ok(typeof wData.until === 'number' && wData.until > Math.floor(Date.now() / 1000));
+  studioWs.close();
+  await studioClosed;
+  assert.equal(fs.existsSync(mobile.watchingFile), false, 'watching.json removed when last Web Studio socket closed');
 
   // Away, then back: the missed event first.
   change(30);

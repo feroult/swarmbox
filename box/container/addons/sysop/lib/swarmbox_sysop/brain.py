@@ -37,6 +37,7 @@ import sys
 import threading
 import time
 
+from . import brain_adapter
 from . import events as eventsmod
 from . import ipc, landlock
 from .agents import pick, registry
@@ -741,7 +742,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         write_dirs = sandbox_dirs(home, goal_dir) if landlock.abi() else None
         if write_dirs is None:
             log("the brain runs without a filesystem sandbox: Landlock is not available in this kernel or container")
-    adapter = eventsmod.adapter(opts["format"])
+    adapter = brain_adapter.adapter_for(opts).stream_adapter()
     for path in (stream, errf):
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -868,12 +869,15 @@ def is_resident(text):
     return False
 
 
+_CLAUDE_ADAPTER = brain_adapter.ClaudeBrainAdapter()
+
+
 def user_message(text):
     """One goal for a resident brain: a user message of Claude Code's stream-json input."""
-    return {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+    return _CLAUDE_ADAPTER.format_goal(text)
 
 
-INTERRUPT = {"type": "control_request", "request_id": "sysop-stop", "request": {"subtype": "interrupt"}}
+INTERRUPT = _CLAUDE_ADAPTER.format_interrupt()
 INTERRUPT_WAIT = 3.0       # seconds an interrupted turn has to end before the process is killed (the spike: 0.01 s)
 TURN_POLL = 0.05           # seconds between two looks of run_goal at the process, the stop request and the deadline (the tests make it shorter)
 IDLE_LOG_MAX = 1 << 20     # bytes of idle.log (what the brain writes between goals)
@@ -923,9 +927,10 @@ class Runtime:
     threads that send each line to the goal that runs (_Turn) or, between goals, to idle.log. It remembers the session id and the total cost
     the CLI reports (a total of the process: the cost of a goal is the difference)."""
 
-    def __init__(self, log=None, popen=subprocess.Popen, clock=time.time):
+    def __init__(self, log=None, popen=subprocess.Popen, clock=time.time, adapter=None):
         self.log = log or (lambda m: None)
         self.popen, self.clock = popen, clock
+        self.brain_adapter = adapter or brain_adapter.ClaudeBrainAdapter()
         self.proc = None
         self.turn = None
         self.lock = threading.Lock()
@@ -950,6 +955,7 @@ class Runtime:
             self.close()
         if self.alive():
             return None
+        self.brain_adapter = brain_adapter.adapter_for(opts)
         mcp = os.path.join(home["root"], "mcp.json")
         write_mcp_config(mcp, None, paths, libdir, socket_path=sock, reconnect=True)
         pfile = os.path.join(home["root"], "system-prompt.txt")
@@ -1007,7 +1013,17 @@ class Runtime:
             return False
 
     def interrupt(self):
-        return self.send(INTERRUPT)
+        frame = self.brain_adapter.format_interrupt()
+        if frame is not None:
+            return self.send(frame)
+        p = self.proc
+        if p is None or p.poll() is not None:
+            return False
+        try:
+            os.killpg(p.pid, signal.SIGINT)
+            return True
+        except (ProcessLookupError, PermissionError, OSError):
+            return False
 
     def stop_process(self, polite=False):
         """End the process: with polite, close its input first (the CLI exits 0 and writes its session) and give it INTERRUPT_WAIT seconds."""
@@ -1073,32 +1089,29 @@ class Runtime:
                         turn.events.emit(typ, **fields)
                 except Exception:       # a line the adapter cannot take is kept raw, never a dead reader
                     pass
-                # the end of the turn; not by its first key: the real CLI writes {"duration_api_ms": ..., "type": "result", ...}
-                if '"result"' in text:
+                # the end of the turn; delegated to BrainAdapter.is_turn_end(ev)
+                if text.startswith("{"):
                     try:
                         ev = json.loads(text)
                     except ValueError:
                         ev = None
-                    if isinstance(ev, dict) and ev.get("type") == "result":
+                    if isinstance(ev, dict) and self.brain_adapter.is_turn_end(ev):
                         turn.result = ev
                         turn.ended.set()
         except (OSError, ValueError):
             pass
 
     def _note(self, line):
-        """The session id, from the `system/init` of a turn: the CLI writes one when a session really runs. Not from any line: a --resume
-        the CLI refuses still ends with a `result` that carries the refused id (measured with Claude Code 2.1.332)."""
-        if b'"init"' not in line or b'"session_id"' not in line:
+        """The session id, extracted via BrainAdapter.extract_session_id(ev)."""
+        if not line.startswith(b"{") or b'"session_id"' not in line:
             return
         try:
             ev = json.loads(line)
         except ValueError:
             return
-        if not isinstance(ev, dict) or ev.get("type") != "system" or ev.get("subtype") != "init":
-            return
-        sid = ev.get("session_id")
-        if isinstance(sid, str) and sid.strip():
-            self.session_id, self.confirmed = sid.strip(), True
+        sid = self.brain_adapter.extract_session_id(ev)
+        if sid:
+            self.session_id, self.confirmed = sid, True
 
     def _idle(self, name, line):
         if not self.idle_path:
@@ -1125,13 +1138,14 @@ class Runtime:
             if ev.get("type") == "done":
                 done_flag.set()
         events.listeners.append(on_event)
-        turn = _Turn(goal_dir, eventsmod.adapter(opts["format"]), events)
+        self.brain_adapter = brain_adapter.adapter_for(opts)
+        turn = _Turn(goal_dir, self.brain_adapter.stream_adapter(), events)
         with self.lock:
             self.turn = turn
         outcome, interrupted, done_seen = None, None, None
         killed = False
         try:
-            if not self.send(user_message(goal)):
+            if not self.send(self.brain_adapter.format_goal(goal)):
                 outcome = "dead"
             mono_end = (time.monotonic() + (deadline - clock())) if deadline is not None else None
             while outcome != "dead" and not turn.ended.is_set():

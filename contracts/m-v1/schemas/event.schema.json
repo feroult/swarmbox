@@ -29,6 +29,9 @@
         "agent.updated",
         "agent.status",
         "agent.removed",
+        "agent.dialog.opened",
+        "agent.dialog.resolved",
+        "agent.stalled",
         "sysop.state",
         "goal.created",
         "goal.started",
@@ -747,6 +750,142 @@
         }
       },
       "$comment": "a parked session was woken or dropped (1.1)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "agent.dialog.opened"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "agent_id",
+              "dialog"
+            ],
+            "properties": {
+              "agent_id": {
+                "$ref": "common.schema.json#/$defs/agent_id"
+              },
+              "dialog": {
+                "$ref": "dialog.schema.json"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a structured dialog opened in a blocked tab (1.6)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "agent.dialog.resolved"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "agent_id",
+              "dialog_id",
+              "option_id",
+              "by"
+            ],
+            "properties": {
+              "agent_id": {
+                "$ref": "common.schema.json#/$defs/agent_id"
+              },
+              "dialog_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "option_id": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "by": {
+                "description": "Who resolved the dialog: a device id, panel, terminal, or null.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a structured dialog was resolved or dismissed (1.6)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "agent.stalled"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "agent_id",
+              "silent_for_s",
+              "last_activity"
+            ],
+            "properties": {
+              "agent_id": {
+                "$ref": "common.schema.json#/$defs/agent_id"
+              },
+              "silent_for_s": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "last_activity": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a working tab showed zero progress across all 3 sentinel signals for the stall threshold (1.6)"
     }
   ]
 }

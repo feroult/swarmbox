@@ -35,6 +35,7 @@ _Agent _$AgentFromJson(Map<String, dynamic> json) => $checkedCreate(
       stateSince: $checkedConvert('state_since', (v) => const NullableTimestampConverter().fromJson(v as String?)),
       pinId: $checkedConvert('pin_id', (v) => v as String?),
       summary: $checkedConvert('summary', (v) => v == null ? null : AgentSummary.fromJson(v as Map<String, dynamic>)),
+      dialog: $checkedConvert('dialog', (v) => v == null ? null : DialogDescriptor.fromJson(v as Map<String, dynamic>)),
     );
     return val;
   },
@@ -67,6 +68,7 @@ Map<String, dynamic> _$AgentToJson(_Agent instance) => <String, dynamic>{
   'state_since': const NullableTimestampConverter().toJson(instance.stateSince),
   'pin_id': instance.pinId,
   'summary': instance.summary?.toJson(),
+  'dialog': instance.dialog?.toJson(),
 };
 
 const _$AgentKindEnumMap = {
@@ -85,6 +87,7 @@ const _$AgentStateEnumMap = {
   AgentState.blocked: 'blocked',
   AgentState.done: 'done',
   AgentState.error: 'error',
+  AgentState.stalled: 'stalled',
   AgentState.unknown: 'unknown',
 };
 

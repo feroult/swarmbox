@@ -102,6 +102,36 @@ Map<String, dynamic> _$AckFrameToJson(AckFrame instance) => <String, dynamic>{
   'type': instance.$type,
 };
 
+AgentPulseFrame _$AgentPulseFrameFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('AgentPulseFrame', json, ($checkedConvert) {
+      final val = AgentPulseFrame(
+        agentId: $checkedConvert('agent_id', (v) => v as String),
+        kind: $checkedConvert('kind', (v) => $enumDecode(_$PulseKindEnumMap, v, unknownValue: PulseKind.unknown)),
+        label: $checkedConvert('label', (v) => v as String),
+        progress: $checkedConvert('progress', (v) => (v as num?)?.toInt()),
+        $type: $checkedConvert('type', (v) => v as String?),
+      );
+      return val;
+    }, fieldKeyMap: const {'agentId': 'agent_id', r'$type': 'type'});
+
+Map<String, dynamic> _$AgentPulseFrameToJson(AgentPulseFrame instance) => <String, dynamic>{
+  'agent_id': instance.agentId,
+  'kind': _$PulseKindEnumMap[instance.kind]!,
+  'label': instance.label,
+  'progress': ?instance.progress,
+  'type': instance.$type,
+};
+
+const _$PulseKindEnumMap = {
+  PulseKind.edit: 'edit',
+  PulseKind.shell: 'shell',
+  PulseKind.test: 'test',
+  PulseKind.search: 'search',
+  PulseKind.think: 'think',
+  PulseKind.other: 'other',
+  PulseKind.unknown: 'unknown',
+};
+
 UnknownFrame _$UnknownFrameFromJson(Map<String, dynamic> json) =>
     $checkedCreate('UnknownFrame', json, ($checkedConvert) {
       final val = UnknownFrame($type: $checkedConvert('type', (v) => v as String?));

@@ -18,6 +18,7 @@ import {
   readActiveTab,
   readPins,
   readSavedTheme,
+  readSentinel,
   readSessionPrefs,
   readSummaries,
   readSysopSnapshot,
@@ -45,8 +46,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const session_prefs = readSessionPrefs();
     const installed_agents = listInstalledAgents();
     const repo_statuses = worktreeHub.buildRepoStatusesSnapshot(rawTerminals);
-    // The sysop's summary of each tab, for the mobile side (mobile-dto.mjs); the Studio does not read it.
+    // The sysop's summary of each tab (N2) and sentinel state (dialogs, stalled, pulses).
     const summaries = readSummaries();
+    const sentinel = readSentinel();
     return {
       ...extra,
       terminals,
@@ -60,6 +62,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       session_prefs,
       installed_agents,
       summaries,
+      sentinel,
       home: HOME,
     };
   }
@@ -208,6 +211,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       repo_statuses: snap.repo_statuses,
       session_prefs: snap.session_prefs,
       summaries: snap.summaries,
+      // Only dialogs and stalled affect the snapshot/journal; pulses are ephemeral ControlFrames.
+      sentinel: snap.sentinel
+        ? { dialogs: snap.sentinel.dialogs || {}, stalled: snap.sentinel.stalled || {} }
+        : { dialogs: {}, stalled: {} },
     });
   }
 
@@ -252,6 +259,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       worktreeHub.refreshAllRepoStatuses(hc.listSnapshot(), readPins());
     }
     const snap = buildSnapshot({ type: themeChanged ? 'theme' : 'sysop' });
+    if (options.onPulse && snap.sentinel && snap.sentinel.pulses) {
+      try { options.onPulse(snap.sentinel.pulses); } catch (_) {}
+    }
     const h = snapshotHash(snap);
     if (h !== lastBroadcastHash) {
       lastBroadcastHash = h;
@@ -338,6 +348,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     ws._clientId = (url.searchParams.get('clientId') || '').slice(0, 64) || null;
     try { pumpLive(true); } catch (_) {}     // what arrived since the last pump goes to the other pages; this one gets it in its replay
     eventClients.add(ws);
+    if (options.onStudioConnect) {
+      try { options.onStudioConnect(ws); } catch (_) {}
+    }
     ws.send(JSON.stringify(buildSnapshot({ type: 'snapshot' })));
     try {
       const tail = sysopLiveTail();
@@ -347,7 +360,12 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       }
     } catch (_) {}
     if (typeof hc.refreshTerminals === 'function') hc.refreshTerminals();
-    ws.on('close', () => eventClients.delete(ws));
+    ws.on('close', () => {
+      eventClients.delete(ws);
+      if (options.onStudioDisconnect) {
+        try { options.onStudioDisconnect(ws); } catch (_) {}
+      }
+    });
   }
 
   function stop() {
@@ -356,6 +374,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     if (liveSnapTimer) { clearTimeout(liveSnapTimer); liveSnapTimer = null; }
     if (liveWatcher) { try { liveWatcher.close(); } catch (_) {} liveWatcher = null; }
     for (const ws of eventClients) {
+      if (options.onStudioDisconnect) {
+        try { options.onStudioDisconnect(ws); } catch (_) {}
+      }
       try { ws.close(); } catch (_) {}
     }
   }

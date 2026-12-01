@@ -188,4 +188,26 @@ void main() {
       expect(removed.parked, isEmpty);
     });
   });
+
+  group('dialogs and stalled state (1.6)', () {
+    test('agent.dialog.opened attaches the dialog and blocks the agent; agent.dialog.resolved clears it', () {
+      final opened = _box.apply(_event('agent.dialog.opened', _data('22-agent.dialog.opened.json')));
+      final t2 = opened.agents.firstWhere((a) => a.agentId == 't2');
+      expect(t2.state, AgentState.blocked);
+      expect(t2.dialog?.dialogId, 'dlg_t2_1733071200_a1b2');
+      expect(t2.dialog?.options.map((o) => o.id), ['allow_once', 'allow_session', 'deny']);
+
+      final resolved = opened.apply(
+        _event('agent.dialog.resolved', _data('23-agent.dialog.resolved.json'), seq: opened.headSeq.next.toString()),
+      );
+      final t2After = resolved.agents.firstWhere((a) => a.agentId == 't2');
+      expect(t2After.dialog, isNull);
+    });
+
+    test('agent.stalled marks the agent as stalled', () {
+      final stalled = _box.apply(_event('agent.stalled', _data('24-agent.stalled.json')));
+      final t1 = stalled.agents.firstWhere((a) => a.agentId == 't1');
+      expect(t1.state, AgentState.stalled);
+    });
+  });
 }

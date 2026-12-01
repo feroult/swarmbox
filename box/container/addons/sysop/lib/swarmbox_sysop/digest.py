@@ -54,7 +54,7 @@ import subprocess
 import threading
 import time
 
-from . import busclient
+from . import brain_adapter, busclient
 from .agents import pick, registry
 from .autoname import append_system_event
 
@@ -198,22 +198,22 @@ def digest_argv(prompt, model=None, env=None):
     return argv, (None if "{prompt}" in a["digest"] else prompt)
 
 
-def default_generator(prompt, env=None, timeout=CALL_TIMEOUT):
-    """One digest call; the raw answer. DigestError when it fails."""
+def default_generator(prompt, env=None, timeout=CALL_TIMEOUT, brain_home=None, log=None):
+    """One digest call via unified `brain_adapter.run_fast`; the raw answer. DigestError when it fails."""
     cmd, stdin = digest_argv(prompt, env=env)
-    what = os.path.basename(cmd[0])
     try:
-        p = subprocess.run(cmd, input=(stdin or "").encode("utf-8", "replace"), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           env=os.environ if env is None else env, timeout=timeout, cwd="/")
-    except subprocess.TimeoutExpired:
-        raise DigestError("%s timed out after %.0fs" % (what, timeout))
-    except OSError as e:
-        raise DigestError("cannot run %s: %s" % (cmd[0], e))
-    out = p.stdout.decode("utf-8", "replace").strip()
-    if p.returncode != 0:
-        why = (p.stderr.decode("utf-8", "replace").strip() or out).splitlines()
-        raise DigestError("%s exit %d: %s" % (what, p.returncode, why[-1][:200] if why else "no output"))
-    return out
+        return brain_adapter.run_fast(
+            cmd,
+            stdin,
+            task="autocontext",
+            env=env,
+            timeout=timeout,
+            cwd="/",
+            brain_home=brain_home,
+            log=log,
+        )
+    except brain_adapter.FastRunError as e:
+        raise DigestError(str(e))
 
 
 def clean_digest(raw):
@@ -574,9 +574,10 @@ class AutoContext:
         self.prefetch_dirs = prefetch_dirs  # () -> folders whose repositories get a digest when the service starts (known_dirs)
         self.store = Store(digests_dir(paths))
         self.events_file = paths.system_events
-        self.generator = generator or (lambda prompt: default_generator(prompt, env=env))
-        self.clock = clock
         self.log = log or (lambda m: None)
+        bhome = getattr(paths, "brain_home", None)
+        self.generator = generator or (lambda prompt: default_generator(prompt, env=env, brain_home=bhome, log=self.log))
+        self.clock = clock
         self.backoff = backoff
         self.stopping = False
         self.sub = None

@@ -4,7 +4,11 @@
 
 import { detectAgent, resolveAgent } from './agents.mjs';
 
-const STATE = new Set(['idle', 'working', 'blocked', 'done', 'error']);
+const STATE = new Set(['idle', 'working', 'blocked', 'stalled', 'done', 'error']);
+const DIALOG_KINDS = new Set(['permission', 'question', 'auth', 'other']);
+const DIALOG_RISKS = new Set(['low', 'medium', 'high']);
+const DIALOG_OPTION_STYLES = new Set(['primary', 'secondary', 'danger']);
+const CONTRACT_ID = /^[A-Za-z0-9._:-]{1,80}$/;
 export const MOBILE_META = Symbol.for('swarmbox.mobile.meta');
 const CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const isClientId = (v) => typeof v === 'string' && CLIENT_ID.test(v);
@@ -71,6 +75,10 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
   const repoStatuses = obj(s.repo_statuses) || {};
   const active = str(s.active);
   const summaries = obj(s.summaries) || {};
+  const sentinel = obj(s.sentinel) || {};
+  const sentinelDialogs = obj(sentinel.dialogs) || {};
+  const sentinelStalled = obj(sentinel.stalled) || {};
+  const stalledInfo = {};
   const folders = new Map();
 
   function folderFor({ repoRoot, repoName, branch, cwd }) {
@@ -108,7 +116,18 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
     const fg = obj(t.foreground);
     const repo = obj(t.repo);
     const cwd = str(fg?.cwd) || str(t.cwd) || home || '/';
-    const state = STATE.has(status?.state) ? status.state : 'idle';
+    const rawState = STATE.has(status?.state) ? status.state : 'idle';
+    const dialog = mobileDialog(sentinelDialogs[address]);
+    const stallRaw = obj(sentinelStalled[address]);
+    const isStalled = Boolean(stallRaw) && rawState !== 'blocked' && rawState !== 'done' && rawState !== 'error';
+    const state = isStalled ? 'stalled' : (dialog && rawState !== 'done' && rawState !== 'error' ? 'blocked' : rawState);
+    if (isStalled) {
+      const silentFor = int(stallRaw.silent_for_s);
+      stalledInfo[address] = {
+        silent_for_s: silentFor !== null && silentFor >= 1 ? silentFor : 600,
+        last_activity: nonEmpty(stallRaw.last_activity),
+      };
+    }
     const session = obj(sessions[address]);
     const wtBranch = str(labels['swarmbox.branch']);
     agents.push({
@@ -119,7 +138,7 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
       state,
       progress: int(status?.progress) === null ? null : Math.min(100, Math.max(0, int(status.progress))),
       message: nonEmpty(status?.msg),
-      blocked_kind: state === 'blocked' ? nonEmpty(status?.kind) : null,
+      blocked_kind: state === 'blocked' ? (nonEmpty(status?.kind) || (dialog ? dialog.kind : null)) : null,
       program: nonEmpty(fg?.name),
       cwd: homeRelative(cwd, home),
       folder_id: folderFor({ repoRoot: str(repo?.root), repoName: str(repo?.name), branch: nonEmpty(repo?.branch), cwd }),
@@ -138,6 +157,7 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
       state_since: fromMs(t.status_ms),
       pin_id: pinId(labels['swarmbox.pin_id']),
       summary: mobileSummary(summaries[address]), // the sysop's summary of the tab (box/docs/sysop-first-design.md §3.7)
+      dialog,
     });
   }
 
@@ -206,10 +226,37 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
     pending: mobilePending(sysop, tab),
   };
   Object.defineProperty(out, MOBILE_META, {
-    value: { goalNotes, approvalResolutions },
+    value: { goalNotes, approvalResolutions, stalledInfo },
     enumerable: false,
   });
   return out;
+}
+
+/** A sentinel dialog entry as the contract's DialogDescriptor (dialog.schema.json), or null when invalid. */
+export function mobileDialog(v) {
+  const x = obj(v);
+  if (!x) return null;
+  const dialog_id = nonEmpty(x.dialog_id);
+  const title = nonEmpty(x.title);
+  if (!dialog_id || dialog_id.length > 128 || !title) return null;
+  const kind = DIALOG_KINDS.has(x.kind) ? x.kind : 'other';
+  const detail = typeof x.detail === 'string' ? x.detail : null;
+  const risk = DIALOG_RISKS.has(x.risk) ? x.risk : 'medium';
+  const options = [];
+  for (const raw of arr(x.options)) {
+    const o = obj(raw);
+    if (!o) continue;
+    const id = nonEmpty(o.id) || nonEmpty(o.option_id);
+    const label = nonEmpty(o.label);
+    if (!id || id.length > 128 || !label) continue;
+    options.push({
+      id,
+      label,
+      style: DIALOG_OPTION_STYLES.has(o.style) ? o.style : 'secondary',
+    });
+  }
+  const fallback = x.fallback === 'raw_lens' ? 'raw_lens' : null;
+  return { dialog_id, kind, title, detail, risk, options, fallback };
 }
 
 const ATTENTION = new Set(['none', 'waiting', 'failed', 'review']);

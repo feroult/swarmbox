@@ -25,6 +25,8 @@ ControlFrame _$ControlFrameFromJson(Map<String, dynamic> json) {
       return PresenceFrame.fromJson(json);
     case 'ack':
       return AckFrame.fromJson(json);
+    case 'agent.pulse':
+      return AgentPulseFrame.fromJson(json);
 
     default:
       return UnknownFrame.fromJson(json);
@@ -78,6 +80,7 @@ extension ControlFramePatterns on ControlFrame {
     TResult Function(PongFrame value)? pong,
     TResult Function(PresenceFrame value)? presence,
     TResult Function(AckFrame value)? ack,
+    TResult Function(AgentPulseFrame value)? agentPulse,
     TResult Function(UnknownFrame value)? unknown,
     required TResult orElse(),
   }) {
@@ -95,6 +98,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that);
       case AckFrame() when ack != null:
         return ack(_that);
+      case AgentPulseFrame() when agentPulse != null:
+        return agentPulse(_that);
       case UnknownFrame() when unknown != null:
         return unknown(_that);
       case _:
@@ -123,6 +128,7 @@ extension ControlFramePatterns on ControlFrame {
     required TResult Function(PongFrame value) pong,
     required TResult Function(PresenceFrame value) presence,
     required TResult Function(AckFrame value) ack,
+    required TResult Function(AgentPulseFrame value) agentPulse,
     required TResult Function(UnknownFrame value) unknown,
   }) {
     final _that = this;
@@ -139,6 +145,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that);
       case AckFrame():
         return ack(_that);
+      case AgentPulseFrame():
+        return agentPulse(_that);
       case UnknownFrame():
         return unknown(_that);
     }
@@ -164,6 +172,7 @@ extension ControlFramePatterns on ControlFrame {
     TResult? Function(PongFrame value)? pong,
     TResult? Function(PresenceFrame value)? presence,
     TResult? Function(AckFrame value)? ack,
+    TResult? Function(AgentPulseFrame value)? agentPulse,
     TResult? Function(UnknownFrame value)? unknown,
   }) {
     final _that = this;
@@ -180,6 +189,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that);
       case AckFrame() when ack != null:
         return ack(_that);
+      case AgentPulseFrame() when agentPulse != null:
+        return agentPulse(_that);
       case UnknownFrame() when unknown != null:
         return unknown(_that);
       case _:
@@ -213,6 +224,13 @@ extension ControlFramePatterns on ControlFrame {
     TResult Function()? pong,
     TResult Function(@JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state)? presence,
     TResult Function(@SeqConverter() Seq seq)? ack,
+    TResult Function(
+      String agentId,
+      @JsonKey(unknownEnumValue: PulseKind.unknown) PulseKind kind,
+      String label,
+      @JsonKey(includeIfNull: false) int? progress,
+    )?
+    agentPulse,
     TResult Function()? unknown,
     required TResult orElse(),
   }) {
@@ -230,6 +248,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that.state);
       case AckFrame() when ack != null:
         return ack(_that.seq);
+      case AgentPulseFrame() when agentPulse != null:
+        return agentPulse(_that.agentId, _that.kind, _that.label, _that.progress);
       case UnknownFrame() when unknown != null:
         return unknown();
       case _:
@@ -264,6 +284,13 @@ extension ControlFramePatterns on ControlFrame {
     required TResult Function() pong,
     required TResult Function(@JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state) presence,
     required TResult Function(@SeqConverter() Seq seq) ack,
+    required TResult Function(
+      String agentId,
+      @JsonKey(unknownEnumValue: PulseKind.unknown) PulseKind kind,
+      String label,
+      @JsonKey(includeIfNull: false) int? progress,
+    )
+    agentPulse,
     required TResult Function() unknown,
   }) {
     final _that = this;
@@ -280,6 +307,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that.state);
       case AckFrame():
         return ack(_that.seq);
+      case AgentPulseFrame():
+        return agentPulse(_that.agentId, _that.kind, _that.label, _that.progress);
       case UnknownFrame():
         return unknown();
     }
@@ -311,6 +340,13 @@ extension ControlFramePatterns on ControlFrame {
     TResult? Function()? pong,
     TResult? Function(@JsonKey(unknownEnumValue: PresenceState.unknown) PresenceState state)? presence,
     TResult? Function(@SeqConverter() Seq seq)? ack,
+    TResult? Function(
+      String agentId,
+      @JsonKey(unknownEnumValue: PulseKind.unknown) PulseKind kind,
+      String label,
+      @JsonKey(includeIfNull: false) int? progress,
+    )?
+    agentPulse,
     TResult? Function()? unknown,
   }) {
     final _that = this;
@@ -327,6 +363,8 @@ extension ControlFramePatterns on ControlFrame {
         return presence(_that.state);
       case AckFrame() when ack != null:
         return ack(_that.seq);
+      case AgentPulseFrame() when agentPulse != null:
+        return agentPulse(_that.agentId, _that.kind, _that.label, _that.progress);
       case UnknownFrame() when unknown != null:
         return unknown();
       case _:
@@ -701,6 +739,110 @@ class _$AckFrameCopyWithImpl<$Res> implements $AckFrameCopyWith<$Res> {
             ? _self.seq
             : seq // ignore: cast_nullable_to_non_nullable
                   as Seq,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class AgentPulseFrame implements ControlFrame {
+  const AgentPulseFrame({
+    required this.agentId,
+    @JsonKey(unknownEnumValue: PulseKind.unknown) required this.kind,
+    required this.label,
+    @JsonKey(includeIfNull: false) this.progress,
+    String? $type,
+  }) : $type = $type ?? 'agent.pulse';
+  factory AgentPulseFrame.fromJson(Map<String, dynamic> json) => _$AgentPulseFrameFromJson(json);
+
+  final String agentId;
+  @JsonKey(unknownEnumValue: PulseKind.unknown)
+  final PulseKind kind;
+  final String label;
+  @JsonKey(includeIfNull: false)
+  final int? progress;
+
+  @JsonKey(name: 'type')
+  final String $type;
+
+  /// Create a copy of ControlFrame
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentPulseFrameCopyWith<AgentPulseFrame> get copyWith =>
+      _$AgentPulseFrameCopyWithImpl<AgentPulseFrame>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$AgentPulseFrameToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentPulseFrame &&
+            (identical(other.agentId, agentId) || other.agentId == agentId) &&
+            (identical(other.kind, kind) || other.kind == kind) &&
+            (identical(other.label, label) || other.label == label) &&
+            (identical(other.progress, progress) || other.progress == progress));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, agentId, kind, label, progress);
+  }
+
+  @override
+  String toString() {
+    return 'ControlFrame.agentPulse(agentId: $agentId, kind: $kind, label: $label, progress: $progress)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentPulseFrameCopyWith<$Res> implements $ControlFrameCopyWith<$Res> {
+  factory $AgentPulseFrameCopyWith(AgentPulseFrame value, $Res Function(AgentPulseFrame) _then) =
+      _$AgentPulseFrameCopyWithImpl;
+  @useResult
+  $Res call({
+    String agentId,
+    @JsonKey(unknownEnumValue: PulseKind.unknown) PulseKind kind,
+    String label,
+    @JsonKey(includeIfNull: false) int? progress,
+  });
+}
+
+/// @nodoc
+class _$AgentPulseFrameCopyWithImpl<$Res> implements $AgentPulseFrameCopyWith<$Res> {
+  _$AgentPulseFrameCopyWithImpl(this._self, this._then);
+
+  final AgentPulseFrame _self;
+  final $Res Function(AgentPulseFrame) _then;
+
+  /// Create a copy of ControlFrame
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? agentId = null, Object? kind = null, Object? label = null, Object? progress = freezed}) {
+    return _then(
+      AgentPulseFrame(
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        kind: null == kind
+            ? _self.kind
+            : kind // ignore: cast_nullable_to_non_nullable
+                  as PulseKind,
+        label: null == label
+            ? _self.label
+            : label // ignore: cast_nullable_to_non_nullable
+                  as String,
+        progress: freezed == progress
+            ? _self.progress
+            : progress // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
