@@ -157,6 +157,7 @@ class _SbDockState extends State<SbDock> {
                   onSubmitted: (text) {
                     if (text.trim().isNotEmpty) widget.onSubmit?.call(text);
                   },
+                  onEditingComplete: () {}, // Enter keeps the focus and the keyboard
                   cursorColor: c.accent,
                   style: SbTheme.sans(fontSize: 15, color: c.text),
                   decoration: InputDecoration(

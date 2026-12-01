@@ -266,8 +266,22 @@ class _RepoGroupSection extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        if (group.context == RepoContextMark.ready)
-                          Text('ctx', style: SbTheme.mono(fontSize: 10.5, color: c.success)),
+                        if (group.context != null)
+                          Text(
+                            switch (group.context!) {
+                              RepoContextMark.ready =>
+                                group.contextAge == null ? 'ctx' : 'ctx ${_age(context, group.contextAge!)}',
+                              final m => 'ctx ${l10n.repoContext(m.name)}',
+                            },
+                            style: SbTheme.mono(
+                              fontSize: 10.5,
+                              color: switch (group.context!) {
+                                RepoContextMark.ready => c.success,
+                                RepoContextMark.writing => c.accentBright,
+                                RepoContextMark.stuck || RepoContextMark.failed => c.warning,
+                              },
+                            ),
+                          ),
                         if (group.ahead != null && group.ahead! > 0) ...[
                           const SizedBox(width: 6),
                           Text('↑${group.ahead}', style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
@@ -341,6 +355,14 @@ class _RepoGroupSection extends ConsumerWidget {
   }
 }
 
+String _age(BuildContext context, Duration d) {
+  final l10n = context.l10n;
+  if (d.inMinutes < 1) return l10n.age('now', 0);
+  if (d.inHours < 1) return l10n.age('m', d.inMinutes);
+  if (d.inDays < 1) return l10n.age('h', d.inHours);
+  return l10n.age('d', d.inDays);
+}
+
 class _AgentHomeRow extends StatelessWidget {
   const _AgentHomeRow({
     required this.row,
@@ -405,23 +427,29 @@ class _AgentHomeRow extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Flexible(
-                          child: Text(
-                            a.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: SbTheme.sans(fontSize: 14, fontWeight: FontWeight.w600, color: c.text),
+                        // The title and its unread dot take what is left; the state stays at the right edge.
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  a.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: SbTheme.sans(fontSize: 14, fontWeight: FontWeight.w600, color: c.text),
+                                ),
+                              ),
+                              if (unread) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        if (unread) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
-                          ),
-                        ],
-                        const Spacer(),
                         const SizedBox(width: 6),
                         Text(
                           a.statusText(context),
@@ -446,7 +474,7 @@ class _AgentHomeRow extends StatelessWidget {
                           ],
                           Expanded(
                             child: Text(
-                              a.branch!,
+                              row.inWorktree && a.base != null ? l10n.branchToBase(a.branch!, a.base!) : a.branch!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: SbTheme.mono(fontSize: 10.5, color: c.textDim),

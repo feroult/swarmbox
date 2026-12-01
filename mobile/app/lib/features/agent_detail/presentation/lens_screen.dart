@@ -532,7 +532,8 @@ class _BasicShellView extends ConsumerStatefulWidget {
 
 class _BasicShellViewState extends ConsumerState<_BasicShellView> {
   final _cmd = TextEditingController();
-  bool _sending = false;
+  final _cmdFocus = FocusNode();
+  int _pending = 0;
   String? _error;
 
   static const _quickKeys = [
@@ -540,7 +541,7 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
     ('↑', '{Up}'),
     ('↓', '{Down}'),
     ('Enter', '{Enter}'),
-    ('Esc', '{Escape}'),
+    ('Esc', '{Esc}'),
     ('|', '|'),
     ('~', '~'),
     ('/', '/'),
@@ -549,22 +550,48 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
   @override
   void dispose() {
     _cmd.dispose();
+    _cmdFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _send(String text, {required bool run}) async {
-    if (_sending || text.isEmpty) return;
+  /// The commands typed and not yet confirmed by the box (~3 s each), sent one after the other.
+  Future<void> _queue = Future.value();
+
+  /// A command typed in the field: it leaves the field at once, so the next one can be typed (and sent: it waits its
+  /// turn, never dropped) while the box confirms this one; it comes back if it was not sent.
+  Future<void> _run(String text) {
+    if (text.isEmpty) return Future.value();
+    _cmd.clear();
     setState(() {
-      _sending = true;
+      _pending++;
       _error = null;
     });
+    return _queue = _queue.then((_) async {
+      try {
+        await ref.read(sysopCommandsProvider).send(widget.lens.card.agentId, input: false, text: text);
+      } on CommandFailure catch (f) {
+        if (mounted) {
+          _error = context.failureWords(f.kind);
+          if (_cmd.text.isEmpty) {
+            _cmd.value = TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            );
+          }
+        }
+      } finally {
+        if (mounted) setState(() => _pending--);
+      }
+    });
+  }
+
+  /// A key (Ctrl+C, Esc, the arrows...): never waits for a command still being confirmed, as in a terminal.
+  Future<void> _key(String keys) async {
+    setState(() => _error = null);
     try {
-      await ref.read(sysopCommandsProvider).send(widget.lens.card.agentId, input: !run, text: text);
-      if (run) _cmd.clear();
+      await ref.read(sysopCommandsProvider).send(widget.lens.card.agentId, input: true, text: keys);
     } on CommandFailure catch (f) {
-      if (mounted) _error = context.failureWords(f.kind);
-    } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => _error = context.failureWords(f.kind));
     }
   }
 
@@ -573,7 +600,7 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final unable = ref.watch(unableProvider);
-    final canSend = unable == null && !_sending;
+    final canSend = unable == null;
 
     return Scaffold(
       key: const Key('basic-shell-view'),
@@ -613,7 +640,7 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
                   ),
                   TextButton(
                     key: const Key('shell-ctrl-c'),
-                    onPressed: canSend ? () => _send('{C-c}', run: false) : null,
+                    onPressed: canSend ? () => _key('{C-c}') : null,
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 32),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -626,11 +653,13 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
                 ],
               ),
             ),
+            // Live only while the box can be reached; otherwise why nothing can be typed (offline, read-only...).
             SbStatusStrip(
-              label: l10n.basicShellLive,
-              tone: c.textMuted,
-              dot: SbDot.done,
-              trailing: widget.lens.card.message,
+              key: const Key('shell-strip'),
+              label: unable == null ? l10n.basicShellLive : context.unableWords(unable),
+              tone: unable == null ? c.textMuted : c.warning,
+              dot: unable == null ? SbDot.done : SbDot.idle,
+              trailing: unable == null ? widget.lens.card.message : null,
             ),
             Expanded(
               child: Padding(
@@ -651,7 +680,7 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
                     InkWell(
                       key: Key('shell-key-${label.toLowerCase()}'),
                       borderRadius: BorderRadius.circular(8),
-                      onTap: canSend ? () => _send(seq, run: false) : null,
+                      onTap: canSend ? () => _key(seq) : null,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                         decoration: BoxDecoration(
@@ -669,10 +698,14 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
                 ],
               ),
             ),
-            if (_error != null)
+            if (_error != null || _pending > 0)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                child: Text(_error!, style: SbTheme.mono(fontSize: 11, color: c.danger)),
+                child: Text(
+                  _error ?? l10n.sending,
+                  key: const Key('shell-line'),
+                  style: SbTheme.mono(fontSize: 11, color: _error != null ? c.danger : c.textDim),
+                ),
               ),
             Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
@@ -701,7 +734,12 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
                         controller: _cmd,
                         enabled: canSend,
                         textInputAction: TextInputAction.send,
-                        onSubmitted: canSend ? (v) => _send(v, run: true) : null,
+                        focusNode: _cmdFocus,
+                        onSubmitted: (v) {
+                          unawaited(_run(v.trim()));
+                          // The focus (and the phone's keyboard) back in the field, for the next command.
+                          _cmdFocus.requestFocus();
+                        },
                         style: SbTheme.mono(fontSize: 12.5, color: c.text),
                         decoration: InputDecoration(
                           isDense: true,
@@ -715,7 +753,7 @@ class _BasicShellViewState extends ConsumerState<_BasicShellView> {
                       constraints: const BoxConstraints.tightFor(width: 34, height: 34),
                       padding: EdgeInsets.zero,
                       style: IconButton.styleFrom(backgroundColor: c.warning, foregroundColor: c.background),
-                      onPressed: canSend ? () => _send(_cmd.text.trim(), run: true) : null,
+                      onPressed: canSend ? () => _run(_cmd.text.trim()) : null,
                       icon: SbIcon('send', size: 15, color: c.background),
                     ),
                   ],

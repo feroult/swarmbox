@@ -24,6 +24,12 @@ class TestLink extends DemoLink {
   /// The step-up each decide and send carried.
   final List<bool> stepUps = [];
 
+  /// What each send typed into a tab: (tab, input or run, text).
+  final List<(String, bool, String)> sends = [];
+
+  /// While set, a command run in a tab (not keys) waits for it: the box still confirming it.
+  Future<void>? runGate;
+
   /// How many times the screen was read.
   int screenReads = 0;
 
@@ -60,6 +66,8 @@ class TestLink extends DemoLink {
   @override
   Future<void> send(String agentId, {required bool input, required String text, bool stepUp = false}) async {
     stepUps.add(stepUp);
+    sends.add((agentId, input, text));
+    if (!input) await runGate;
     _maybe('send');
     return super.send(agentId, input: input, text: text, stepUp: stepUp);
   }
