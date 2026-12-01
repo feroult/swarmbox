@@ -566,7 +566,7 @@ const Map<String, String> contractExamples = {
   "name": "devbox",
   "epoch": "e7",
   "head_seq": "e7:10452",
-  "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations"],
+  "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations", "terminal.size"],
   "min_app_version": "0.1.0",
   "sysop": { "autonomy": "confirm-risky" }
 }''',
@@ -644,6 +644,10 @@ const Map<String, String> contractExamples = {
   'send-request/run-a-line.json': r'''{
   "mode": "run",
   "text": "git status"
+}''',
+  'size-request/a-phone-full-screen.json': r'''{
+  "cols": 52,
+  "rows": 41
 }''',
   'snapshot/a-new-box-without-sysop.json': r'''{
   "server_time": "2026-11-30T09:00:00Z",

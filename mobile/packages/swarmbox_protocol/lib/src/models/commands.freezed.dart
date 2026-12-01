@@ -1633,6 +1633,307 @@ class __$SendRequestCopyWithImpl<$Res> implements _$SendRequestCopyWith<$Res> {
 }
 
 /// @nodoc
+mixin _$SizeRequest {
+  int get cols;
+  int get rows;
+
+  /// Create a copy of SizeRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $SizeRequestCopyWith<SizeRequest> get copyWith =>
+      _$SizeRequestCopyWithImpl<SizeRequest>(this as SizeRequest, _$identity);
+
+  /// Serializes this SizeRequest to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as SizeRequest;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is SizeRequest &&
+            (identical(other.cols, _this.cols) || other.cols == _this.cols) &&
+            (identical(other.rows, _this.rows) || other.rows == _this.rows));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as SizeRequest;
+    return Object.hash(runtimeType, _this.cols, _this.rows);
+  }
+
+  @override
+  String toString() {
+    final _this = this as SizeRequest;
+    return 'SizeRequest(cols: ${_this.cols}, rows: ${_this.rows})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $SizeRequestCopyWith<$Res> {
+  factory $SizeRequestCopyWith(SizeRequest value, $Res Function(SizeRequest) _then) = _$SizeRequestCopyWithImpl;
+  @useResult
+  $Res call({int cols, int rows});
+}
+
+/// @nodoc
+class _$SizeRequestCopyWithImpl<$Res> implements $SizeRequestCopyWith<$Res> {
+  _$SizeRequestCopyWithImpl(this._self, this._then);
+
+  final SizeRequest _self;
+  final $Res Function(SizeRequest) _then;
+
+  /// Create a copy of SizeRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? cols = null, Object? rows = null}) {
+    return _then(
+      SizeRequest(
+        cols: null == cols
+            ? _self.cols
+            : cols // ignore: cast_nullable_to_non_nullable
+                  as int,
+        rows: null == rows
+            ? _self.rows
+            : rows // ignore: cast_nullable_to_non_nullable
+                  as int,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [SizeRequest].
+extension SizeRequestPatterns on SizeRequest {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_SizeRequest value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _SizeRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_SizeRequest value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _SizeRequest():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_SizeRequest value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _SizeRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(int cols, int rows)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _SizeRequest() when $default != null:
+        return $default(_that.cols, _that.rows);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(int cols, int rows) $default) {
+    final _that = this;
+    switch (_that) {
+      case _SizeRequest():
+        return $default(_that.cols, _that.rows);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(int cols, int rows)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _SizeRequest() when $default != null:
+        return $default(_that.cols, _that.rows);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _SizeRequest implements SizeRequest {
+  const _SizeRequest({required this.cols, required this.rows});
+  factory _SizeRequest.fromJson(Map<String, dynamic> json) => _$SizeRequestFromJson(json);
+
+  @override
+  final int cols;
+  @override
+  final int rows;
+
+  /// Create a copy of SizeRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$SizeRequestCopyWith<_SizeRequest> get copyWith => __$SizeRequestCopyWithImpl<_SizeRequest>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$SizeRequestToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _SizeRequest &&
+            (identical(other.cols, cols) || other.cols == cols) &&
+            (identical(other.rows, rows) || other.rows == rows));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, cols, rows);
+  }
+
+  @override
+  String toString() {
+    return 'SizeRequest(cols: $cols, rows: $rows)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$SizeRequestCopyWith<$Res> implements $SizeRequestCopyWith<$Res> {
+  factory _$SizeRequestCopyWith(_SizeRequest value, $Res Function(_SizeRequest) _then) = __$SizeRequestCopyWithImpl;
+  @override
+  @useResult
+  $Res call({int cols, int rows});
+}
+
+/// @nodoc
+class __$SizeRequestCopyWithImpl<$Res> implements _$SizeRequestCopyWith<$Res> {
+  __$SizeRequestCopyWithImpl(this._self, this._then);
+
+  final _SizeRequest _self;
+  final $Res Function(_SizeRequest) _then;
+
+  /// Create a copy of SizeRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? cols = null, Object? rows = null}) {
+    return _then(
+      _SizeRequest(
+        cols: null == cols
+            ? _self.cols
+            : cols // ignore: cast_nullable_to_non_nullable
+                  as int,
+        rows: null == rows
+            ? _self.rows
+            : rows // ignore: cast_nullable_to_non_nullable
+                  as int,
+      ),
+    );
+  }
+}
+
+/// @nodoc
 mixin _$CommandAck {
   @TimestampConverter()
   DateTime get serverTime;

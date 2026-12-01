@@ -44,7 +44,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 
 | Method & path | Maps to (today) | Notes |
 |---|---|---|
-| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees]`, `min_app_version`, sysop `autonomy` (read-only) |
+| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size]`, `min_app_version`, sysop `autonomy` (read-only) |
 | `POST /pair` | new | device public key, with a pairing code or through Access without one (1.2) → device record ([06](06-auth-and-security.md)) |
 | `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
@@ -53,6 +53,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `GET /agents/{id}/screen?lines=80` | `swarmbox-tabs screen` | redacted text with `[sel]`, `[bg]`, `[err]` marks; `alt_screen: bool` |
 | `POST /agents` | `POST /api/tabs` | open an agent or shell: `{kind, folder, worktree?, name?}` |
 | `POST /agents/{id}/send` | `swarmbox-tabs send` | `{mode: run|input, text, queue?}`: the **safe** direct path (lock, dialog and busy checks, slash refused); signed when `mode=input` while `blocked` |
+| `PUT /agents/{id}/size`, `DELETE` | the Studio's PTY sizing (`pty-bridge.mjs`) | `{cols, rows}` (1.4, capability `terminal.size`): the app shows the terminal full screen and becomes the PTY's active device; held 60 s, renewed by the next `PUT`, given back by `DELETE`; signed, never step-up |
 | `POST /agents/{id}/focus` | `swarmbox-tabs focus` | makes it the active tab (what "the active tab" means for the Sysop) |
 | `DELETE /agents/{id}` | `swarmbox-tabs close` | signed + step-up |
 | `POST /agents/{id}/explain` | new goal, source `app.explain` | the Sysop reads the tab and answers in the conversation |

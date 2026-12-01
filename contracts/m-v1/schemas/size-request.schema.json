@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/size-request.schema.json",
+  "title": "PUT /m/v1/agents/{id}/size",
+  "description": "The app shows the tab's terminal full screen (1.4): the tab's PTY takes this many columns and rows, and the app becomes its active device, as a Studio window does when it is typed in. The program redraws for that width; a Studio window on the tab joins at that size until someone types in it. Held for 60 s, renewed by the next PUT; DELETE /m/v1/agents/{id}/size gives it back at once. Signed (terminal.write); no step-up, even into a blocked agent: a size types nothing.",
+  "type": "object",
+  "required": [
+    "cols",
+    "rows"
+  ],
+  "properties": {
+    "cols": {
+      "type": "integer",
+      "minimum": 20,
+      "maximum": 400
+    },
+    "rows": {
+      "type": "integer",
+      "minimum": 6,
+      "maximum": 200
+    }
+  },
+  "additionalProperties": false
+}

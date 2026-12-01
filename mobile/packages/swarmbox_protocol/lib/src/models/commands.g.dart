@@ -75,6 +75,20 @@ Map<String, dynamic> _$SendRequestToJson(_SendRequest instance) => <String, dyna
   'text': instance.text,
 };
 
+_SizeRequest _$SizeRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_SizeRequest', json, ($checkedConvert) {
+      final val = _SizeRequest(
+        cols: $checkedConvert('cols', (v) => (v as num).toInt()),
+        rows: $checkedConvert('rows', (v) => (v as num).toInt()),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$SizeRequestToJson(_SizeRequest instance) => <String, dynamic>{
+  'cols': instance.cols,
+  'rows': instance.rows,
+};
+
 _CommandAck _$CommandAckFromJson(Map<String, dynamic> json) => $checkedCreate('_CommandAck', json, ($checkedConvert) {
   final val = _CommandAck(
     serverTime: $checkedConvert('server_time', (v) => const TimestampConverter().fromJson(v as String)),

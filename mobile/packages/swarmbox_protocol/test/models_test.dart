@@ -32,6 +32,7 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'ack': (j) => CommandAck.fromJson(j).toJson(),
   'voice-result': (j) => VoiceResult.fromJson(j).toJson(),
   'send-request': (j) => SendRequest.fromJson(j).toJson(),
+  'size-request': (j) => SizeRequest.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.
