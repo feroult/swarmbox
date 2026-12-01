@@ -8,6 +8,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../router/routes.dart';
+import '../../agent_detail/application/lens_provider.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/domain/sessions.dart';
@@ -135,16 +136,17 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
 }
 
 /// Pinned Sysop card at the top of Home: opens the full-screen Sysop multi-agent conversation.
-class _SysopPinnedCard extends StatelessWidget {
+class _SysopPinnedCard extends ConsumerWidget {
   const _SysopPinnedCard({required this.home, required this.unreadCount});
 
   final SysopHome home;
   final int unreadCount;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
+    final since = ref.watch(elapsedProvider(home.lastActivity));
     final doneCount = home.agents.where((a) => a.status == AgentStatus.done).length;
     final summary =
         home.sysopSentence ??
@@ -195,7 +197,15 @@ class _SysopPinnedCard extends StatelessWidget {
                         ),
                       ],
                       const Spacer(),
-                      SbIcon('chev-right', size: 13, color: c.textDim),
+                      // .ag-meta: how long ago the sysop last said or heard something.
+                      if (since != null)
+                        Text(
+                          _age(context, since),
+                          key: const Key('sysop-card-age'),
+                          style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
+                        )
+                      else
+                        SbIcon('chev-right', size: 13, color: c.textDim),
                     ],
                   ),
                   const SizedBox(height: 3),

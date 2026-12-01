@@ -148,13 +148,13 @@ void main() {
     expect(find.descendant(of: sheet, matching: find.text('Backoff Cap')), findsOneWidget);
   });
 
-  testWidgets('Allow, held, lets it happen in Sysop chat; tapped says Hold to allow; Cancel stops it', (tester) async {
+  testWidgets('Allow, held, lets it happen in Sysop chat; tapped says Hold to allow', (tester) async {
     await pumpDemoApp(tester);
     await tester.tap(find.byKey(const Key('sysop-pinned-card')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('decision-primary')));
     await tester.pump();
-    expect(find.text('Hold to allow'), findsOneWidget);
+    expect(find.descendant(of: find.byType(SnackBar), matching: find.text('Hold to allow')), findsOneWidget);
     expect(find.text('Allow in shop-api?'), findsOneWidget);
 
     final gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('decision-primary'))));
@@ -165,7 +165,7 @@ void main() {
     expect(find.text('Allow in shop-api?'), findsNothing);
   });
 
-  testWidgets('Cancel stops the held action', (tester) async {
+  testWidgets('Deny stops the held action', (tester) async {
     await pumpDemoApp(tester);
     await tester.tap(find.byKey(const Key('sysop-pinned-card')));
     await tester.pumpAndSettle();

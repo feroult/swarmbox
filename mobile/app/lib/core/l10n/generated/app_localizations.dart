@@ -1632,6 +1632,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'shell'**
   String get shellLabel;
+
+  /// The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.
+  ///
+  /// In en, this message translates to:
+  /// **'{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}'**
+  String timelinePill(String cause);
+
+  /// The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}'**
+  String timelineStepPill(String state);
+
+  /// Title of the card when an agent's own permission dialog (1. Yes / 3. No) is open in its terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission dialog in terminal'**
+  String get permissionInTerminal;
+
+  /// Answers an agent's permission dialog with No (its Esc).
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get deny;
+
+  /// Shows every key and a field to answer an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'More keys'**
+  String get moreKeys;
+
+  /// Hides the keys of an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer keys'**
+  String get fewerKeys;
+
+  /// The sysop's catch-up in its chat, above the list of agents with a new summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 update since {time}:} other{{count} updates since {time}:}}'**
+  String catchUpSince(int count, String time);
+
+  /// Under the sysop's catch-up: the newest summary's time.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} · catch-up'**
+  String catchUpMeta(String time);
+
+  /// Day divider in an agent's timeline, for what happened yesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'YESTERDAY'**
+  String get yesterdayLabel;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

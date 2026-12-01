@@ -23,6 +23,13 @@ String _plain(WidgetTester tester, Key key) {
   return text.data ?? text.textSpan?.toPlainText() ?? '';
 }
 
+/// Opens the keys under a permission dialog's two buttons.
+Future<void> _moreKeys(WidgetTester tester) async {
+  await _reveal(tester, const Key('dialog-more-keys'));
+  await tester.tap(find.byKey(const Key('dialog-more-keys')));
+  await tester.pumpAndSettle();
+}
+
 /// Scrolls the Lens until [key] is built and in view: what is under its tall screen is below the fold.
 Future<void> _reveal(WidgetTester tester, Key key) async {
   await tester.scrollUntilVisible(find.byKey(key), 200, scrollable: find.byType(Scrollable).first);
@@ -35,7 +42,8 @@ void main() {
     testWidgets('its text, its age and why, in the colour of what it asks', (tester) async {
       await _openLens(tester, 't2');
       expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run sudo apt-get install libpq-dev'));
-      expect(find.text('sysop · 3m · blocked'), findsOneWidget);
+      expect(find.text('BLOCKED'), findsOneWidget, reason: 'why the sysop wrote it, as a badge');
+      expect(find.text('09:40'), findsOneWidget, reason: 'and when');
     });
 
     testWidgets('a stale one is dimmed: the tab has moved on since', (tester) async {
@@ -101,6 +109,7 @@ void main() {
     testWidgets('a key, after the step-up, goes to the tab: it is no longer blocked', (tester) async {
       final stepUp = FakeStepUp();
       final link = await _openLens(tester, 't2', stepUp: stepUp);
+      await _moreKeys(tester);
       await _reveal(tester, const Key('key-1'));
       await tester.tap(find.byKey(const Key('key-1')));
       await tester.pumpAndSettle();
@@ -110,8 +119,30 @@ void main() {
       expect(find.byKey(const Key('lens-dialog')), findsNothing);
     });
 
+    testWidgets('Allow, held, after the step-up answers 1 (Yes)', (tester) async {
+      final stepUp = FakeStepUp();
+      final link = await _openLens(tester, 't2', stepUp: stepUp);
+      await _reveal(tester, const Key('decision-primary'));
+      final hold = await tester.startGesture(tester.getCenter(find.byKey(const Key('decision-primary'))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(stepUp.asked, ["Send 1 to Backoff Cap's dialog?"]);
+      expect(link.sends.last, ('t2', true, '1'));
+    });
+
+    testWidgets('Deny answers Esc (No)', (tester) async {
+      final link = await _openLens(tester, 't2');
+      await _reveal(tester, const Key('decision-secondary'));
+      await tester.tap(find.byKey(const Key('decision-secondary')));
+      await tester.pumpAndSettle();
+      expect(link.sends.last, ('t2', true, '{Esc}'));
+    });
+
     testWidgets('the step-up cancelled: nothing is sent', (tester) async {
       final link = await _openLens(tester, 't2', stepUp: FakeStepUp(passes: false));
+      await _moreKeys(tester);
       await _reveal(tester, const Key('key-esc'));
       await tester.tap(find.byKey(const Key('key-esc')));
       await tester.pumpAndSettle();
@@ -122,6 +153,7 @@ void main() {
 
     testWidgets('on the web: the sheet shows exactly the keys', (tester) async {
       final link = await _openLens(tester, 't2', stepUp: FakeStepUp(kind_: StepUpKind.confirm));
+      await _moreKeys(tester);
       await _reveal(tester, const Key('dialog-words'));
       await tester.enterText(find.byKey(const Key('dialog-words')), 'yes');
       await tester.testTextInput.receiveAction(TextInputAction.send);

@@ -111,6 +111,13 @@ void main() {
     expect(find.text('Elsewhere, run swarmbox\u00A0mobile\u00A0pair on the box.', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('the Sysop chat opened without a box is Connect, never an empty chat', (tester) async {
+    await _pumpConnect(tester);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.sysopChat);
+    await tester.pumpAndSettle();
+    expect(find.text('Your sysop and its agents, in your pocket.'), findsOneWidget);
+  });
+
   for (final (platform, label) in [
     (DevicePlatform.ios, "This phone's name"),
     (DevicePlatform.android, "This phone's name"),

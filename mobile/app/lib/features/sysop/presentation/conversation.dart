@@ -12,19 +12,24 @@ import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
 import 'held_action.dart';
 import 'question_block.dart';
+import 'sysop_prose.dart';
 
 /// The conversation of screen 04 (design.css `.feed`): each goal as your words and the sysop's turn, the newest at
 /// the bottom, above the dock.
 class Conversation extends StatelessWidget {
-  const Conversation({super.key, required this.home});
+  const Conversation({super.key, required this.home, this.catchUp = const []});
 
   final SysopHome home;
+
+  /// The agents with a summary you had not seen when the chat opened: the sysop's catch-up, at the bottom, under
+  /// "While you were away".
+  final List<AgentCard> catchUp;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    if (!home.hasSysop || (home.turns.isEmpty && home.notes.isEmpty)) {
+    if (!home.hasSysop || (home.turns.isEmpty && home.notes.isEmpty && catchUp.isEmpty)) {
       // Nothing said yet: the sysop speaks first, where the conversation will grow (at the bottom, above the dock).
       return Align(
         alignment: Alignment.bottomLeft,
@@ -51,6 +56,10 @@ class Conversation extends StatelessWidget {
       for (final n in home.notes)
         (n.at, _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
+    if (catchUp.isNotEmpty) {
+      // The newest at the bottom: the catch-up, under its divider.
+      items.insertAll(0, [(DateTime.now(), _CatchUp(agents: catchUp)), (DateTime.now(), const _AwayDivider())]);
+    }
     return ListView.separated(
       key: const Key('conversation'),
       reverse: true, // the newest at the bottom, as the design's feed is anchored there
@@ -200,8 +209,9 @@ class _TurnView extends StatelessWidget {
         if (turn.question != null) ...[const SizedBox(height: 12), QuestionBlock(question: turn.question!)],
         if (turn.reply != null) ...[
           const SizedBox(height: 12),
-          Text(
+          SysopProse(
             turn.reply!,
+            key: Key('reply-${turn.goalId}'),
             style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
           ),
         ],
@@ -239,6 +249,123 @@ class _StepRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(child: Text(step.label, style: style)),
       ],
+    );
+  }
+}
+
+/// `.day-div`: "While you were away", centred, mono 10 upper case.
+class _AwayDivider extends StatelessWidget {
+  const _AwayDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return Center(
+      child: Text(
+        context.l10n.whileYouWereAway,
+        key: const Key('while-you-were-away'),
+        style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.8),
+      ),
+    );
+  }
+}
+
+/// The sysop's catch-up (the gold prototype's first message): how many updates since when, then each agent as a pill
+/// (a tap opens it) and its summary's first sentence; under it the newest time and "catch-up".
+class _CatchUp extends StatelessWidget {
+  const _CatchUp({required this.agents});
+
+  final List<AgentCard> agents;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final times = [for (final a in agents) a.summary!.at]..sort();
+    String hm(DateTime t) => DateFormat.Hm(locale).format(t.toLocal());
+    final body = SbTheme.sans(fontSize: 14, height: 1.5, color: c.text);
+    return Row(
+      key: const Key('catch-up'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(padding: EdgeInsets.only(top: 3), child: SbSprite('sysop', size: 16)),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.catchUpSince(agents.length, hm(times.first)), style: body),
+              const SizedBox(height: 8),
+              for (final (i, a) in agents.indexed) ...[
+                if (i > 0) const SizedBox(height: 7),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: _AgentPill(agent: a),
+                      ),
+                      TextSpan(text: ' ${a.summary!.firstSentence}'),
+                    ],
+                  ),
+                  key: Key('catch-up-${a.agentId}'),
+                  style: body,
+                ),
+              ],
+              const SizedBox(height: 5),
+              Text(
+                l10n.catchUpMeta(hm(times.last)),
+                style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// `.agent-pill`: an agent's sprite and name in a capsule; a tap opens its Lens.
+class _AgentPill extends StatelessWidget {
+  const _AgentPill({required this.agent});
+
+  final AgentCard agent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return Semantics(
+      button: true,
+      label: agent.title,
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(99),
+        onTap: () => openLens(context, agent),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(4, 2, 7, 2),
+          decoration: BoxDecoration(
+            color: c.surfaceRaised,
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: c.separator),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SbSprite(agent.sprite, size: 16),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  agent.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.text),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

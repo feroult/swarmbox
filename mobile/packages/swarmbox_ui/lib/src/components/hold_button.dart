@@ -15,7 +15,15 @@ class SbHoldButton extends StatefulWidget {
     this.onConfirmed,
     this.onTapHint,
     this.hold = const Duration(milliseconds: 700),
+    this.fillColor,
+    this.borderColor,
   });
+
+  /// The colour that fills it while held (the gold prototype's `.btn-hold .fill`); a shade of [background] without it.
+  final Color? fillColor;
+
+  /// An outline (`.btn-hold`'s accent line).
+  final Color? borderColor;
 
   final String label;
 
@@ -95,9 +103,16 @@ class _SbHoldButtonState extends State<SbHoldButton> with SingleTickerProviderSt
                   builder: (context, _) => FractionallySizedBox(
                     alignment: Alignment.centerLeft,
                     widthFactor: _fill.value,
-                    child: const ColoredBox(color: Color(0x40000000)),
+                    child: ColoredBox(color: widget.fillColor ?? const Color(0x40000000)),
                   ),
                 ),
+                if (widget.borderColor != null)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: widget.borderColor!),
+                    ),
+                  ),
                 Center(
                   child: Text(
                     widget.label, // sans 15 · 600, as the design's .btn

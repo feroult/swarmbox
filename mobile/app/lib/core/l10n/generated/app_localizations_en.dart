@@ -1105,4 +1105,59 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shellLabel => 'shell';
+
+  @override
+  String timelinePill(String cause) {
+    String _temp0 = intl.Intl.selectLogic(cause, {
+      'turn': 'TURN ENDED',
+      'done': 'DONE',
+      'blocked': 'BLOCKED',
+      'cwd': 'NEW FOLDER',
+      'asked': 'YOU ASKED',
+      'catchup': 'CATCH-UP',
+      'other': 'UPDATE',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String timelineStepPill(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'running': 'SYSOP · RUNNING',
+      'failed': 'SYSOP · FAILED',
+      'other': 'SYSOP',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get permissionInTerminal => 'Permission dialog in terminal';
+
+  @override
+  String get deny => 'Deny';
+
+  @override
+  String get moreKeys => 'More keys';
+
+  @override
+  String get fewerKeys => 'Fewer keys';
+
+  @override
+  String catchUpSince(int count, String time) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count updates since $time:',
+      one: '1 update since $time:',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String catchUpMeta(String time) {
+    return '$time · catch-up';
+  }
+
+  @override
+  String get yesterdayLabel => 'YESTERDAY';
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
@@ -83,15 +82,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
                 key: const Key('lens-body'),
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                 children: [
-                  Center(
-                    child: Text(
-                      l10n.todayLabel,
-                      style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.9),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  LensSummary(lens: lens),
-                  if (lens.steps.isNotEmpty) ...[const SizedBox(height: 14), _SysopStepsTimeline(lens: lens)],
+                  LensTimeline(lens: lens),
                   if (blocked) ...[const SizedBox(height: 14), LensDialog(card: card)],
                   const SizedBox(height: 14),
                   _AgentTerminalPreview(agentId: widget.agentId, onOpen: () => _showAgentTerminalSheet(context, lens)),
@@ -250,60 +241,6 @@ class _AgentStatusStrip extends ConsumerWidget {
         trailing: lens.cwd,
       ),
     };
-  }
-}
-
-class _SysopStepsTimeline extends StatelessWidget {
-  const _SysopStepsTimeline({required this.lens});
-
-  final Lens lens;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = SbColors.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: c.surfaceRaised,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.separator),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            context.l10n.lensSysopHereToday(lens.stepsToday),
-            style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.7),
-          ),
-          const SizedBox(height: 8),
-          for (final (i, step) in lens.steps.indexed) ...[
-            if (i > 0) const SizedBox(height: 5),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  step.done ? '✓' : '●',
-                  style: SbTheme.mono(fontSize: 11, color: step.done ? c.success : c.attention),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    step.label,
-                    style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.textMuted),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  DateFormat.Hm(locale).format(step.at.toLocal()),
-                  style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
   }
 }
 

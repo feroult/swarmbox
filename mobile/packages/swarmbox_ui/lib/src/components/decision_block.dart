@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
+import '../tokens/palettes.dart';
 import 'hold_button.dart';
 
 /// One block for every decision that is yours (design.css `.decision`; ux §1): an action of the sysop held for you
@@ -25,7 +26,16 @@ class SbDecisionBlock extends StatelessWidget {
     this.onPrimaryTapHint,
     this.footer,
     this.footerAlarm = false,
+    this.warn = false,
+    this.after,
   });
+
+  /// The gold prototype's `.risk-card`: amber ground and line, the question in amber, the command on the terminal's
+  /// well with [risk] as a red tag at its end, Hold filling an outlined button with the accent.
+  final bool warn;
+
+  /// What goes under the buttons (a dialog's other keys).
+  final Widget? after;
 
   /// When set, the primary button acts only when held (an approval's Allow), and this is how it says so to a screen
   /// reader (`Hold to allow`).
@@ -66,10 +76,17 @@ class SbDecisionBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    final why = [?risk, ...reasons];
+    // In the warning card the risk is a tag on the command, not a word of the why.
+    final why = [if (!warn) ?risk, ...reasons];
+    // The terminal's well and text stay Mocha in both themes.
+    final term = SbColors.fromPalette(mochaPalette);
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(14)),
+      padding: EdgeInsets.all(warn ? 13 : 16),
+      decoration: BoxDecoration(
+        color: warn ? c.warning.withValues(alpha: 0.13) : c.surfaceRaised,
+        borderRadius: BorderRadius.circular(14),
+        border: warn ? Border.all(color: c.warning.withValues(alpha: 0.34)) : null,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -80,8 +97,10 @@ class SbDecisionBlock extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  question, // sans 15/20 · 600
-                  style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.text),
+                  question, // sans 15/20 · 600; in the warning card 13.5 · 700 in amber
+                  style: warn
+                      ? SbTheme.sans(fontSize: 13.5, height: 19 / 13.5, fontWeight: FontWeight.w700, color: c.warning)
+                      : SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.text),
                 ),
               ),
               if (timeLeft != null) ...[
@@ -104,7 +123,40 @@ class SbDecisionBlock extends StatelessWidget {
                 style: SbTheme.sans(fontSize: 14, height: 21 / 14, color: c.textMuted),
               ),
             ),
-          if (command != null)
+          if (command != null && warn)
+            // .rc-cmd: the action, exactly, on the terminal's well; the risk as a red tag at its end.
+            Container(
+              margin: const EdgeInsets.only(top: 7, bottom: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(term.sunken, term.background),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      command!,
+                      key: const Key('decision-command'),
+                      style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: term.text),
+                    ),
+                  ),
+                  if (risk != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: c.dangerBg, borderRadius: BorderRadius.circular(5)),
+                      child: Text(
+                        risk!.toUpperCase(),
+                        key: const Key('decision-risk'),
+                        style: SbTheme.sans(fontSize: 10, fontWeight: FontWeight.w700, color: c.danger),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            )
+          else if (command != null)
             Padding(
               padding: const EdgeInsets.only(top: 12, bottom: 8),
               child: Text(
@@ -117,18 +169,19 @@ class SbDecisionBlock extends StatelessWidget {
               TextSpan(
                 style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
                 children: [
-                  if (risk != null)
+                  if (risk != null && !warn)
                     TextSpan(
                       text: risk,
                       style: TextStyle(color: c.danger),
                     ),
-                  for (final (i, r) in reasons.indexed) TextSpan(text: (i == 0 && risk == null ? '' : ' · ') + r),
+                  for (final (i, r) in reasons.indexed)
+                    TextSpan(text: (i == 0 && (risk == null || warn) ? '' : ' · ') + r),
                 ],
               ),
             ),
           if (body != null) Padding(padding: const EdgeInsets.only(top: 12), child: body),
           if (primaryLabel != null || secondaryLabel != null) ...[
-            const SizedBox(height: 16),
+            SizedBox(height: warn ? 6 : 16),
             Row(
               children: [
                 if (primaryLabel != null)
@@ -145,8 +198,11 @@ class SbDecisionBlock extends StatelessWidget {
                             key: const Key('decision-primary'),
                             label: primaryLabel!,
                             hint: primaryHoldHint!,
-                            background: c.accentStrong,
-                            foreground: c.onAccentStrong,
+                            // .btn-hold: an outlined card that the accent fills while held, in the warning card.
+                            background: warn ? c.surface : c.accentStrong,
+                            foreground: warn ? c.text : c.onAccentStrong,
+                            fillColor: warn ? c.accent.withValues(alpha: 0.55) : null,
+                            borderColor: warn ? c.accent.withValues(alpha: 0.28) : null,
                             onConfirmed: onPrimary,
                             onTapHint: onPrimaryTapHint,
                           ),
@@ -157,7 +213,7 @@ class SbDecisionBlock extends StatelessWidget {
                     child: _Button(
                       key: const Key('decision-secondary'),
                       label: secondaryLabel!,
-                      background: c.quiet,
+                      background: warn ? c.surfaceHover : c.quiet,
                       foreground: c.text,
                       onPressed: onSecondary,
                     ),
@@ -165,6 +221,7 @@ class SbDecisionBlock extends StatelessWidget {
               ],
             ),
           ],
+          ?after,
           if (footer != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
