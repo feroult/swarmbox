@@ -87,6 +87,13 @@ abstract interface class BoxLink {
   /// Asks the sysop for a summary of a tab now; it comes as the agent's update.
   Future<void> requestSummary(String agentId);
 
+  /// The tab's terminal shown full screen (1.4, `terminal.size`): its PTY at [cols] × [rows], this device its active
+  /// one, held 60 s; sent again to keep it. Nothing on a box without the capability, the demo or the Studio.
+  Future<void> holdSize(String agentId, int cols, int rows);
+
+  /// The size given back to the Studio, at once.
+  Future<void> releaseSize(String agentId);
+
   /// The tab's redacted screen, its last [lines]; null when it did not change since [since] (the last one's `sig`).
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since});
 

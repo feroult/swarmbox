@@ -25,4 +25,8 @@ abstract final class Routes {
   /// 06 · one agent's Lens (07, its blocked dialog, is the Lens while the agent waits).
   static String lens(String agentId) => '/agents/$agentId';
   static const lensPattern = '/agents/:agentId';
+
+  /// A tab's terminal, full screen (an agent's `>_`, its preview; a shell opens straight into it).
+  static String terminal(String agentId) => '/agents/$agentId/terminal';
+  static const terminalPattern = 'terminal';
 }

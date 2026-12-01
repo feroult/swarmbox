@@ -982,10 +982,6 @@
   "@keyEsc": {
     "description": "The Escape key, sent into an agent's dialog."
   },
-  "runHint": "Run in this tab…",
-  "@runHint": {
-    "description": "The field on the Lens that types a command into the tab."
-  },
   "sentToTab": "Sent to the tab",
   "@sentToTab": {
     "description": "After a line or keys were typed into a tab."
@@ -1090,14 +1086,6 @@
   "quickOpen": "Open its Lens",
   "@quickOpen": {
     "description": "Quick actions of an agent: open its Lens (screen 06)."
-  },
-  "keysToggle": "Keys",
-  "@keysToggle": {
-    "description": "The Lens's input bar: shows or hides the keys (1 2 3 y n, arrows, Enter, Esc) for the tab's own dialogs."
-  },
-  "runSend": "Run",
-  "@runSend": {
-    "description": "The Lens's input bar: sends the typed line to the tab (a screen reader's label; the button is an arrow)."
   },
   "lensSysopHereToday": "THE SYSOP HERE · {count} TODAY",
   "@lensSysopHereToday": {
@@ -1416,10 +1404,6 @@
       "place": { "type": "String" }
     }
   },
-  "newSessionShellInstead": "Open Shell here instead",
-  "@newSessionShellInstead": {
-    "description": "Secondary button in the New session sheet to open a plain shell in the selected folder."
-  },
   "newSessionHomeFolder": "~ (home)",
   "@newSessionHomeFolder": {
     "description": "Option to start a session in the box user's home directory."
@@ -1431,17 +1415,6 @@
   "openTerminal": "Open terminal →",
   "@openTerminal": {
     "description": "Action on the live terminal preview card."
-  },
-  "agentTerminalTitle": "Agent Terminal · {agent}",
-  "@agentTerminalTitle": {
-    "description": "Title of the Agent Terminal bottom drawer.",
-    "placeholders": {
-      "agent": { "type": "String" }
-    }
-  },
-  "basicShellLive": "Live basic shell",
-  "@basicShellLive": {
-    "description": "Status strip label in the dedicated basic shell screen."
   },
   "basicShellPrompt": "Run in shell (e.g. git status, ls)…",
   "@basicShellPrompt": {
@@ -1588,5 +1561,19 @@
   "yesterdayLabel": "YESTERDAY",
   "@yesterdayLabel": {
     "description": "Day divider in an agent's timeline, for what happened yesterday."
-  }
+  },
+  "keyTab": "Tab",
+  "@keyTab": {"description": "The terminal key bar's Tab key."},
+  "keyCtrlC": "Ctrl+C",
+  "@keyCtrlC": {"description": "What the terminal key bar's ^C key is called for a screen reader: it interrupts the program."},
+  "keyLeft": "Left",
+  "@keyLeft": {"description": "The terminal key bar's left arrow, for a screen reader."},
+  "keyUp": "Up",
+  "@keyUp": {"description": "The terminal key bar's up arrow, for a screen reader."},
+  "keyDown": "Down",
+  "@keyDown": {"description": "The terminal key bar's down arrow, for a screen reader."},
+  "keyRight": "Right",
+  "@keyRight": {"description": "The terminal key bar's right arrow, for a screen reader."},
+  "terminalTypeAgent": "Type to {agent}…",
+  "@terminalTypeAgent": {"description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.", "placeholders": {"agent": {"type": "String", "example": "Backoff Cap"}}}
 }

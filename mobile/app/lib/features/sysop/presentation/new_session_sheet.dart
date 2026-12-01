@@ -10,7 +10,7 @@ import 'command_words.dart';
 
 /// Opens the New Session (+) bottom sheet: mirrors the Web Studio's `new-agent.js` flow (Kind: Claude/Codex/Agy/
 /// OpenCode/Shell, Repository/Folder, Start-in subfolder & custom path, Workspace New worktree vs Same folder, optional
-/// first task, plus "Open Shell here instead").
+/// first task). A shell is one of the kinds, beside the agents: one button opens what is chosen.
 Future<void> showNewSessionSheet(BuildContext context, {String? initialRepo, String initialKind = 'claude'}) =>
     showModalBottomSheet<void>(
       context: context,
@@ -70,11 +70,11 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
     return sub.isEmpty ? repo : '$repo/$sub';
   }
 
-  Future<void> _launch({bool forceShell = false}) async {
+  Future<void> _launch() async {
     if (_submitting) return;
     final sessions = ref.read(sessionsProvider);
     final repoNames = <String>[for (final g in sessions?.groups ?? const <SessionGroup>[]) g.name];
-    final kind = forceShell ? 'shell' : _kind;
+    final kind = _kind;
     final place = _placeLabel(repoNames);
     final task = _task.text.trim();
     final isGit = !_homeSelected && repoNames.isNotEmpty;
@@ -320,22 +320,6 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
                   style: SbTheme.sans(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
               ),
-              if (!isShell) ...[
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _submitting ? null : () => _launch(forceShell: true),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size.fromHeight(38),
-                    backgroundColor: c.surfaceHover,
-                    foregroundColor: c.text,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text(
-                    l10n.newSessionShellInstead,
-                    style: SbTheme.sans(fontSize: 13, fontWeight: FontWeight.w500),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

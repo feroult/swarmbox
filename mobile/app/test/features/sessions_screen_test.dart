@@ -108,13 +108,18 @@ void main() {
     expect(find.text('Rate Limits'), findsOneWidget);
   });
 
-  testWidgets('a shell row opens its basic shell view', (tester) async {
+  testWidgets('a shell row opens its terminal, full screen', (tester) async {
     await _openSessions(tester);
     await tester.tap(find.byKey(const Key('row-t6')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('lens-title')), findsOneWidget);
-    expect(find.text('podman'), findsOneWidget);
-    expect(find.text('Live basic shell'), findsOneWidget);
+    expect(find.byKey(const Key('terminal-screen')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('lens-title')),
+        matching: find.textContaining('podman', findRichText: true),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a control of a later version says so', (tester) async {

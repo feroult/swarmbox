@@ -88,13 +88,16 @@ class BoxApi {
 
   /// A signed command (1.3): `POST` [path] with the JSON [body], signed by [sign]; the box's `ack`. Never retried: a
   /// command that may have been applied is not sent twice (the caller decides, by the error's code).
-  Future<CommandAck> command(String path, Map<String, Object?> body, CommandSigning sign) => _signed(
-    _uri(path),
-    Uint8List.fromList(utf8.encode(jsonEncode(body))),
-    'application/json',
-    sign,
-    (r) => _read(r, CommandAck.fromJson),
-  );
+  /// [method] is `POST` but for a resource's `PUT` and `DELETE` (1.4: a terminal's size); a `DELETE` has no body.
+  Future<CommandAck> command(String path, Map<String, Object?>? body, CommandSigning sign, {String method = 'POST'}) =>
+      _signed(
+        _uri(path),
+        body == null ? Uint8List(0) : Uint8List.fromList(utf8.encode(jsonEncode(body))),
+        'application/json',
+        sign,
+        (r) => _read(r, CommandAck.fromJson),
+        method: method,
+      );
 
   /// `POST /voice/audio?agent_hint=` (1.3): a WAV recording, signed over its bytes. What the voice service did is a
   /// [VoiceResult] whatever the status (its 503 answers too: nobody listening, busy); an error body is an exception.
@@ -117,16 +120,18 @@ class BoxApi {
     Uint8List body,
     String contentType,
     CommandSigning sign,
-    T Function(Response<Object?>) read,
-  ) async {
+    T Function(Response<Object?>) read, {
+    String method = 'POST',
+  }) async {
     final Response<Object?> response;
     try {
       final pathAndQuery = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
-      response = await _dio.postUri<Object?>(
+      response = await _dio.requestUri<Object?>(
         uri,
-        data: body,
+        data: body.isEmpty && method == 'DELETE' ? null : body,
         options: Options(
-          headers: {...await _headers(), signatureHeader: sign('POST', pathAndQuery, body)},
+          method: method,
+          headers: {...await _headers(), signatureHeader: sign(method, pathAndQuery, body)},
           validateStatus: (_) => true,
           followRedirects: false,
           contentType: contentType,

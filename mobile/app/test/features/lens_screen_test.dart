@@ -46,7 +46,7 @@ void main() {
     expect(find.byKey(const Key('key-grid')), findsOneWidget);
   });
 
-  testWidgets('Agent Terminal preview and drawer: opens live terminal with 2-row key grid', (tester) async {
+  testWidgets('the terminal preview opens the terminal full screen, with the Studio\'s keys', (tester) async {
     await _openLens(tester, 't1');
     await tester.scrollUntilVisible(
       find.byKey(const Key('agent-terminal-preview')),
@@ -54,14 +54,13 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('AGENT TERMINAL · live'), findsOneWidget);
-    expect(find.text('Open terminal →'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('open-agent-terminal')));
+    await tester.tap(find.byKey(const Key('agent-terminal-preview')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('agent-terminal-drawer')), findsOneWidget);
-    expect(find.text('Agent Terminal · Auth Retry Fix'), findsOneWidget);
-    expect(find.byKey(const Key('drawer-key-grid')), findsOneWidget);
-    expect(find.byKey(const Key('drawer-key-enter')), findsOneWidget);
+    expect(find.byKey(const Key('terminal-screen')), findsOneWidget);
+    for (final key in ['esc', 'tab', 'ctrl-c', 'left', 'up', 'down', 'right', 'enter']) {
+      expect(find.byKey(Key('shell-key-$key')), findsOneWidget, reason: key);
+    }
+    expect(find.byKey(const Key('shell-key-1')), findsNothing, reason: 'a digit is typed with the phone\'s keyboard');
   });
 
   testWidgets('dock switches between SYSOP and DIRECT terminal mode', (tester) async {
@@ -78,10 +77,10 @@ void main() {
     expect(find.textContaining('GOES STRAIGHT TO AUTH RETRY FIX'), findsNothing);
   });
 
-  testWidgets('a plain shell opens the dedicated Basic Shell view with quick keys and Ctrl+C', (tester) async {
+  testWidgets('a plain shell opens straight into its terminal, full screen', (tester) async {
     await _openLens(tester, 't5');
-    expect(find.byKey(const Key('basic-shell-view')), findsOneWidget);
-    expect(find.byKey(const Key('shell-ctrl-c')), findsOneWidget);
+    expect(find.byKey(const Key('terminal-screen')), findsOneWidget);
+    expect(find.byKey(const Key('shell-key-ctrl-c')), findsOneWidget);
     expect(find.byKey(const Key('shell-input')), findsOneWidget);
     expect(find.byKey(const Key('shell-key-tab')), findsOneWidget);
     expect(find.byKey(const Key('shell-key-enter')), findsOneWidget);

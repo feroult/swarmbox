@@ -10,34 +10,34 @@ import 'package:swarmbox/router/routes.dart';
 import '../support/app_harness.dart';
 import '../support/links.dart';
 
-/// Typing into a terminal from the phone. The basic shell's keys reach the tab as the box's key names (swarmbox-tabs KEYS: {Esc}, {C-c}, {Tab}...), and what
+/// Typing into a terminal from the phone. The full-screen terminal's keys reach the tab as the box's key names (swarmbox-tabs KEYS: {Esc}, {C-c}, {Tab}...), and what
 /// is typed in its field runs on Enter.
 Future<TestLink> _openShell(WidgetTester tester) async {
   final link = TestLink();
   await pumpDemoApp(tester, link: link);
   ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.lens('t5'));
   await tester.pumpAndSettle();
-  expect(find.byKey(const Key('basic-shell-view')), findsOneWidget);
+  expect(find.byKey(const Key('terminal-screen')), findsOneWidget);
   return link;
 }
 
 void main() {
   testWidgets('Ctrl+C sends the box\'s C-c key', (tester) async {
     final link = await _openShell(tester);
-    await tester.tap(find.byKey(const Key('shell-ctrl-c')));
+    await tester.tap(find.byKey(const Key('shell-key-ctrl-c')));
     await tester.pumpAndSettle();
     expect(link.sends.last, ('t5', true, '{C-c}'));
   });
 
+  // The Studio's touch keys: those a phone's keyboard hides.
   for (final (label, keys) in [
-    ('tab', '{Tab}'),
-    ('↑', '{Up}'),
-    ('↓', '{Down}'),
-    ('enter', '{Enter}'),
     ('esc', '{Esc}'),
-    ('|', '|'),
-    ('~', '~'),
-    ('/', '/'),
+    ('tab', '{Tab}'),
+    ('left', '{Left}'),
+    ('up', '{Up}'),
+    ('down', '{Down}'),
+    ('right', '{Right}'),
+    ('enter', '{Enter}'),
   ]) {
     testWidgets('the $label key sends $keys', (tester) async {
       final link = await _openShell(tester);
@@ -63,7 +63,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('shell-input')), 'sleep 30');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pump();
-    await tester.tap(find.byKey(const Key('shell-ctrl-c')));
+    await tester.tap(find.byKey(const Key('shell-key-ctrl-c')));
     await tester.pump();
     expect(link.sends, [('t5', false, 'sleep 30'), ('t5', true, '{C-c}')]);
     confirming.complete();
@@ -137,6 +137,12 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pump();
     expect(find.text('Sending…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      link.sizes.whereType<(String, int, int)>().toSet(),
+      hasLength(1),
+      reason: 'the line never costs the terminal a row',
+    );
     expect(link.sends, [('t5', false, 'make')], reason: 'the second waits for the first');
     confirming.complete();
     await tester.pumpAndSettle();
@@ -150,8 +156,7 @@ void main() {
     ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.lens('t5'));
     await tester.pumpAndSettle();
     expect(find.text('Offline: nothing can be sent until the box is back'), findsOneWidget);
-    expect(find.text('Live basic shell'), findsNothing);
-    await tester.tap(find.byKey(const Key('shell-ctrl-c')));
+    await tester.tap(find.byKey(const Key('shell-key-ctrl-c')));
     await tester.pumpAndSettle();
     expect(link.sends, isEmpty);
   });

@@ -319,6 +319,16 @@ class PairedLink implements BoxLink {
   Future<void> requestSummary(String agentId) => _command(() => _session.requestSummary(agentId));
 
   @override
+  Future<void> holdSize(String agentId, int cols, int rows) async {
+    if (capabilities.contains('terminal.size')) await _command(() => _session.holdSize(agentId, cols, rows));
+  }
+
+  @override
+  Future<void> releaseSize(String agentId) async {
+    if (capabilities.contains('terminal.size')) await _command(() => _session.releaseSize(agentId));
+  }
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
       _command(() => _session.screen(agentId, lines: lines, since: since));
 

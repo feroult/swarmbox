@@ -73,6 +73,12 @@ class DemoLink implements BoxLink {
   Future<void> requestSummary(String agentId) async => _refusals(() => box.requestSummary(agentId));
 
   @override
+  Future<void> holdSize(String agentId, int cols, int rows) async {}
+
+  @override
+  Future<void> releaseSize(String agentId) async {}
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async {
     final screen = _refusals(() => box.screen(agentId, lines: lines ?? 80));
     return screen.sig == since ? null : screen;

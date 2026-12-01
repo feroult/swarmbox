@@ -130,6 +130,18 @@ class BoxSession {
     stepUp: stepUp,
   );
 
+  /// `PUT /agents/{id}/size` (1.4): the tab's PTY at [cols] × [rows], this device its active one, for 60 s; sent again
+  /// to keep it (and when the size changes).
+  Future<CommandAck> holdSize(String agentId, int cols, int rows) => _command(
+    'agents/${Uri.encodeComponent(agentId)}/size',
+    SizeRequest(cols: cols, rows: rows).toJson(),
+    method: 'PUT',
+  );
+
+  /// `DELETE /agents/{id}/size` (1.4): the size given back, at once.
+  Future<CommandAck> releaseSize(String agentId) =>
+      _command('agents/${Uri.encodeComponent(agentId)}/size', null, method: 'DELETE');
+
   /// `POST /agents/{id}/summary`: the sysop's summary of a tab, now; it comes as the agent's update.
   Future<CommandAck> requestSummary(String agentId) =>
       _command('agents/${Uri.encodeComponent(agentId)}/summary', const {});
@@ -146,8 +158,8 @@ class BoxSession {
     now: api.time.now,
   );
 
-  Future<CommandAck> _command(String path, Map<String, Object?> body, {bool stepUp = false}) =>
-      _signedCall((sign) => _authed.command(path, body, sign), stepUp: stepUp);
+  Future<CommandAck> _command(String path, Map<String, Object?>? body, {bool stepUp = false, String method = 'POST'}) =>
+      _signedCall((sign) => _authed.command(path, body, sign, method: method), stepUp: stepUp);
 
   /// A signed command, sent again only when the box surely did not apply it: a new login after an ended token, or once
   /// more with a fresh ts after `stale_signature` (the box's clock, learned from that answer). Each try has a new key.
