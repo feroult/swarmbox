@@ -18,7 +18,7 @@ import { createVoiceProbe, handleMobileCommand, voiceAddress } from './mobile-co
 import { createJournal } from './mobile-journal.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 
-export const API_VERSION = '1.3';
+export const API_VERSION = '1.4';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
@@ -207,6 +207,7 @@ async function capabilities(snapshot, m) {
   const out = snapshot.sysop ? ['sysop'] : [];
   const sysop = snapshot.sysop;
   if (sysop && sysop.up === true && !(sysop.settings && sysop.settings.summaries === 'off')) out.push('summaries');
+  out.push('terminal.size');
   try {
     if (await m.voiceUp()) out.push('voice.box_stt');
   } catch (_) {}

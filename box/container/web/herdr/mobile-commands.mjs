@@ -323,6 +323,24 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     return ack();
   }
 
+  const sized = /^\/agents\/([^/]+)\/size$/.exec(pathname);
+  if (sized && (method === 'PUT' || method === 'DELETE')) {
+    // The app's full-screen terminal (1.4): the PTY at the phone's size, the phone its active device (pty-bridge.mjs).
+    const { who, raw } = await signed('terminal.write');
+    const body = method === 'PUT' ? jsonObject(raw) : null;
+    const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+    if (body && (!only(body, ['cols', 'rows']) || !whole(body.cols, 20, 400) || !whole(body.rows, 6, 200))) {
+      throw new AuthError(400, 'bad_body', 'a size is {cols: 20 to 400, rows: 6 to 200}');
+    }
+    if (!agentOf(snapshot(), sized[1])) throw new AuthError(404, 'no_such_agent', `no agent ${sized[1]}`);
+    const bridge = ctx.ptyBridge;
+    if (!bridge) throw new AuthError(503, 'unavailable', 'this box cannot size a terminal', { retryable: true });
+    const holder = `mobile:${who.deviceId}`;
+    if (body) await bridge.holdSize(sized[1], holder, body.cols, body.rows);
+    else bridge.releaseSize(sized[1], holder);
+    return ack();
+  }
+
   if (p && method === 'GET' && p[2] === 'screen') {
     m.auth.authenticate(req, 'terminal.read');
     const linesArg = url.searchParams.get('lines');
