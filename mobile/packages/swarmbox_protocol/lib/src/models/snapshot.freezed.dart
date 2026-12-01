@@ -35,6 +35,16 @@ mixin _$Snapshot {
   Sysop? get sysop;
   Pending get pending;
 
+  /// Highest journal seq acknowledged across devices (1.6); omitted when absent.
+  @JsonKey(includeIfNull: false)
+  @NullableSeqConverter()
+  Seq? get seenSeq;
+
+  /// Per-tab last seen timestamps across devices (1.6); omitted when absent.
+  @JsonKey(includeIfNull: false)
+  @NullableTimestampMapConverter()
+  Map<String, DateTime>? get seenAgents;
+
   /// Create a copy of Snapshot
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -60,7 +70,9 @@ mixin _$Snapshot {
             const DeepCollectionEquality().equals(other.worktrees, _this.worktrees) &&
             const DeepCollectionEquality().equals(other.parked, _this.parked) &&
             (identical(other.sysop, _this.sysop) || other.sysop == _this.sysop) &&
-            (identical(other.pending, _this.pending) || other.pending == _this.pending));
+            (identical(other.pending, _this.pending) || other.pending == _this.pending) &&
+            (identical(other.seenSeq, _this.seenSeq) || other.seenSeq == _this.seenSeq) &&
+            const DeepCollectionEquality().equals(other.seenAgents, _this.seenAgents));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -80,13 +92,15 @@ mixin _$Snapshot {
       const DeepCollectionEquality().hash(_this.parked),
       _this.sysop,
       _this.pending,
+      _this.seenSeq,
+      const DeepCollectionEquality().hash(_this.seenAgents),
     );
   }
 
   @override
   String toString() {
     final _this = this as Snapshot;
-    return 'Snapshot(serverTime: ${_this.serverTime}, seq: ${_this.seq}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, activeAgentId: ${_this.activeAgentId}, agents: ${_this.agents}, folders: ${_this.folders}, worktrees: ${_this.worktrees}, parked: ${_this.parked}, sysop: ${_this.sysop}, pending: ${_this.pending})';
+    return 'Snapshot(serverTime: ${_this.serverTime}, seq: ${_this.seq}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, activeAgentId: ${_this.activeAgentId}, agents: ${_this.agents}, folders: ${_this.folders}, worktrees: ${_this.worktrees}, parked: ${_this.parked}, sysop: ${_this.sysop}, pending: ${_this.pending}, seenSeq: ${_this.seenSeq}, seenAgents: ${_this.seenAgents})';
   }
 }
 
@@ -106,6 +120,8 @@ abstract mixin class $SnapshotCopyWith<$Res> {
     List<Parked> parked,
     Sysop? sysop,
     Pending pending,
+    @JsonKey(includeIfNull: false) @NullableSeqConverter() Seq? seenSeq,
+    @JsonKey(includeIfNull: false) @NullableTimestampMapConverter() Map<String, DateTime>? seenAgents,
   });
 
   $SysopCopyWith<$Res>? get sysop;
@@ -135,6 +151,8 @@ class _$SnapshotCopyWithImpl<$Res> implements $SnapshotCopyWith<$Res> {
     Object? parked = null,
     Object? sysop = freezed,
     Object? pending = null,
+    Object? seenSeq = freezed,
+    Object? seenAgents = freezed,
   }) {
     return _then(
       Snapshot(
@@ -182,6 +200,14 @@ class _$SnapshotCopyWithImpl<$Res> implements $SnapshotCopyWith<$Res> {
             ? _self.pending
             : pending // ignore: cast_nullable_to_non_nullable
                   as Pending,
+        seenSeq: freezed == seenSeq
+            ? _self.seenSeq
+            : seenSeq // ignore: cast_nullable_to_non_nullable
+                  as Seq?,
+        seenAgents: freezed == seenAgents
+            ? _self.seenAgents
+            : seenAgents // ignore: cast_nullable_to_non_nullable
+                  as Map<String, DateTime>?,
       ),
     );
   }
@@ -309,6 +335,8 @@ extension SnapshotPatterns on Snapshot {
       List<Parked> parked,
       Sysop? sysop,
       Pending pending,
+      @JsonKey(includeIfNull: false) @NullableSeqConverter() Seq? seenSeq,
+      @JsonKey(includeIfNull: false) @NullableTimestampMapConverter() Map<String, DateTime>? seenAgents,
     )?
     $default, {
     required TResult orElse(),
@@ -328,6 +356,8 @@ extension SnapshotPatterns on Snapshot {
           _that.parked,
           _that.sysop,
           _that.pending,
+          _that.seenSeq,
+          _that.seenAgents,
         );
       case _:
         return orElse();
@@ -361,6 +391,8 @@ extension SnapshotPatterns on Snapshot {
       List<Parked> parked,
       Sysop? sysop,
       Pending pending,
+      @JsonKey(includeIfNull: false) @NullableSeqConverter() Seq? seenSeq,
+      @JsonKey(includeIfNull: false) @NullableTimestampMapConverter() Map<String, DateTime>? seenAgents,
     )
     $default,
   ) {
@@ -379,6 +411,8 @@ extension SnapshotPatterns on Snapshot {
           _that.parked,
           _that.sysop,
           _that.pending,
+          _that.seenSeq,
+          _that.seenAgents,
         );
       case _:
         throw StateError('Unexpected subclass');
@@ -411,6 +445,8 @@ extension SnapshotPatterns on Snapshot {
       List<Parked> parked,
       Sysop? sysop,
       Pending pending,
+      @JsonKey(includeIfNull: false) @NullableSeqConverter() Seq? seenSeq,
+      @JsonKey(includeIfNull: false) @NullableTimestampMapConverter() Map<String, DateTime>? seenAgents,
     )?
     $default,
   ) {
@@ -429,6 +465,8 @@ extension SnapshotPatterns on Snapshot {
           _that.parked,
           _that.sysop,
           _that.pending,
+          _that.seenSeq,
+          _that.seenAgents,
         );
       case _:
         return null;
@@ -451,10 +489,13 @@ class _Snapshot implements Snapshot {
     List<Parked> parked = const <Parked>[],
     this.sysop,
     this.pending = const Pending(),
+    @JsonKey(includeIfNull: false) @NullableSeqConverter() this.seenSeq,
+    @JsonKey(includeIfNull: false) @NullableTimestampMapConverter() Map<String, DateTime>? seenAgents,
   }) : _agents = agents,
        _folders = folders,
        _worktrees = worktrees,
-       _parked = parked;
+       _parked = parked,
+       _seenAgents = seenAgents;
   factory _Snapshot.fromJson(Map<String, dynamic> json) => _$SnapshotFromJson(json);
 
   @override
@@ -520,6 +561,27 @@ class _Snapshot implements Snapshot {
   @JsonKey()
   final Pending pending;
 
+  /// Highest journal seq acknowledged across devices (1.6); omitted when absent.
+  @override
+  @JsonKey(includeIfNull: false)
+  @NullableSeqConverter()
+  final Seq? seenSeq;
+
+  /// Per-tab last seen timestamps across devices (1.6); omitted when absent.
+  final Map<String, DateTime>? _seenAgents;
+
+  /// Per-tab last seen timestamps across devices (1.6); omitted when absent.
+  @override
+  @JsonKey(includeIfNull: false)
+  @NullableTimestampMapConverter()
+  Map<String, DateTime>? get seenAgents {
+    final value = _seenAgents;
+    if (value == null) return null;
+    if (_seenAgents is EqualUnmodifiableMapView) return _seenAgents;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableMapView(value);
+  }
+
   /// Create a copy of Snapshot
   /// with the given fields replaced by the non-null parameter values.
   @override
@@ -547,7 +609,9 @@ class _Snapshot implements Snapshot {
             const DeepCollectionEquality().equals(other.worktrees, _worktrees) &&
             const DeepCollectionEquality().equals(other.parked, _parked) &&
             (identical(other.sysop, sysop) || other.sysop == sysop) &&
-            (identical(other.pending, pending) || other.pending == pending));
+            (identical(other.pending, pending) || other.pending == pending) &&
+            (identical(other.seenSeq, seenSeq) || other.seenSeq == seenSeq) &&
+            const DeepCollectionEquality().equals(other.seenAgents, _seenAgents));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -566,12 +630,14 @@ class _Snapshot implements Snapshot {
       const DeepCollectionEquality().hash(_parked),
       sysop,
       pending,
+      seenSeq,
+      const DeepCollectionEquality().hash(_seenAgents),
     );
   }
 
   @override
   String toString() {
-    return 'Snapshot(serverTime: $serverTime, seq: $seq, epoch: $epoch, headSeq: $headSeq, activeAgentId: $activeAgentId, agents: $agents, folders: $folders, worktrees: $worktrees, parked: $parked, sysop: $sysop, pending: $pending)';
+    return 'Snapshot(serverTime: $serverTime, seq: $seq, epoch: $epoch, headSeq: $headSeq, activeAgentId: $activeAgentId, agents: $agents, folders: $folders, worktrees: $worktrees, parked: $parked, sysop: $sysop, pending: $pending, seenSeq: $seenSeq, seenAgents: $seenAgents)';
   }
 }
 
@@ -592,6 +658,8 @@ abstract mixin class _$SnapshotCopyWith<$Res> implements $SnapshotCopyWith<$Res>
     List<Parked> parked,
     Sysop? sysop,
     Pending pending,
+    @JsonKey(includeIfNull: false) @NullableSeqConverter() Seq? seenSeq,
+    @JsonKey(includeIfNull: false) @NullableTimestampMapConverter() Map<String, DateTime>? seenAgents,
   });
 
   @override
@@ -623,6 +691,8 @@ class __$SnapshotCopyWithImpl<$Res> implements _$SnapshotCopyWith<$Res> {
     Object? parked = null,
     Object? sysop = freezed,
     Object? pending = null,
+    Object? seenSeq = freezed,
+    Object? seenAgents = freezed,
   }) {
     return _then(
       _Snapshot(
@@ -670,6 +740,14 @@ class __$SnapshotCopyWithImpl<$Res> implements _$SnapshotCopyWith<$Res> {
             ? _self.pending
             : pending // ignore: cast_nullable_to_non_nullable
                   as Pending,
+        seenSeq: freezed == seenSeq
+            ? _self.seenSeq
+            : seenSeq // ignore: cast_nullable_to_non_nullable
+                  as Seq?,
+        seenAgents: freezed == seenAgents
+            ? _self._seenAgents
+            : seenAgents // ignore: cast_nullable_to_non_nullable
+                  as Map<String, DateTime>?,
       ),
     );
   }

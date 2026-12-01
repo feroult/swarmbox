@@ -388,5 +388,18 @@ void main() {
       expect(box.transcribeVoice(' ').state, VoiceTranscribeState.nothingHeard);
       expect(box.snapshot.sysop!.goals, hasLength(goals));
     });
+
+    test('briefing prioritizes needs_you, completed, working, and worktrees_ready and validates against contract', () {
+      final box = _box(_Clock());
+      expect(box.meta.has('briefing'), isTrue);
+      final b = box.briefing(since: Seq('e7', 10450));
+      expect(contractErrors('briefing', b.toJson()), isEmpty);
+      expect(b.headline.length, lessThanOrEqualTo(160));
+      expect(b.needsYou.map((i) => i.kind), containsAll([BriefingItemKind.approval, BriefingItemKind.blocked]));
+      expect(b.completed.map((i) => i.agentId), contains('t4'));
+      expect(b.working.map((i) => i.agentId), contains('t1'));
+      expect(b.worktreesReady.map((w) => w.worktreeId), ['wt_retry-jitter']);
+      expect(b.sinceSeq, Seq('e7', 10450));
+    });
   });
 }

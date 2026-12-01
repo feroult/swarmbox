@@ -188,6 +188,22 @@ class FakeBoxServer {
           if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
         }
         return _json(request, 200, box.snapshot.toJson());
+      case '/m/v1/briefing':
+        if (auth) {
+          final device = _tokens[_bearer(request)];
+          if (device == null) return _error(request, 401, 'token_expired');
+          if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
+        }
+        Seq? since;
+        final rawSince = request.uri.queryParameters['since'];
+        if (rawSince != null && rawSince.isNotEmpty) {
+          try {
+            since = Seq.parse(rawSince);
+          } on FormatException {
+            return _error(request, 400, 'bad_body', message: 'invalid since seq');
+          }
+        }
+        return _json(request, 200, box.briefing(since: since).toJson());
       default:
         return _json(request, 404, {
           'error': {'code': 'not_found', 'message': 'no route $path', 'retryable': false},

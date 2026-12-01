@@ -38,8 +38,8 @@ class FakeBox {
     final meta = BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>);
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
-      // The demo box sums up its tabs (sysop-first-design), so it says it can.
-      meta: meta.copyWith(capabilities: {...meta.capabilities, 'summaries'}),
+      // The demo box sums up its tabs (sysop-first-design) and serves briefings, so it says it can.
+      meta: meta.copyWith(capabilities: {...meta.capabilities, 'summaries', 'briefing'}),
       clock: now,
     );
   }
@@ -95,6 +95,115 @@ class FakeBox {
 
   /// The state now (`GET /snapshot`).
   Snapshot get snapshot => _snapshot.copyWith(serverTime: _clock(), seq: _snapshot.headSeq);
+
+  /// Structured N4 micro-briefing (`GET /briefing`), prioritizing needs_you -> completed -> working -> worktrees_ready.
+  Briefing briefing({Seq? since}) {
+    final needsYou = <BriefingItem>[
+      for (final a in _snapshot.pending.approvals)
+        BriefingItem(
+          kind: BriefingItemKind.approval,
+          id: a.approvalId,
+          title: 'Allow ${a.action}',
+          detail: a.text,
+          agentId: a.agentId,
+          at: a.deadline,
+        ),
+      for (final q in _snapshot.pending.questions)
+        BriefingItem(kind: BriefingItemKind.question, id: q.questionId, title: q.text, at: q.deadline),
+      for (final a in _snapshot.agents)
+        if (a.dialog != null)
+          BriefingItem(
+            kind: BriefingItemKind.dialog,
+            id: a.dialog!.dialogId,
+            title: a.title,
+            detail: a.dialog!.detail ?? a.dialog!.title,
+            agentId: a.agentId,
+            at: a.stateSince,
+          )
+        else if (a.state == AgentState.blocked)
+          BriefingItem(
+            kind: BriefingItemKind.blocked,
+            id: a.agentId,
+            title: a.title,
+            detail: a.summary?.text ?? a.message,
+            agentId: a.agentId,
+            at: a.stateSince,
+          )
+        else if (a.state == AgentState.stalled)
+          BriefingItem(
+            kind: BriefingItemKind.stalled,
+            id: a.agentId,
+            title: a.title,
+            detail: a.summary?.text ?? a.message,
+            agentId: a.agentId,
+            at: a.stateSince,
+          )
+        else if (a.state == AgentState.error)
+          BriefingItem(
+            kind: BriefingItemKind.error,
+            id: a.agentId,
+            title: a.title,
+            detail: a.summary?.text ?? a.message,
+            agentId: a.agentId,
+            at: a.stateSince,
+          ),
+    ];
+    final completed = <BriefingItem>[
+      for (final a in _snapshot.agents)
+        if (a.state == AgentState.done)
+          BriefingItem(
+            kind: BriefingItemKind.done,
+            id: a.agentId,
+            title: a.title,
+            detail: a.summary?.text ?? a.message,
+            agentId: a.agentId,
+            at: a.stateSince,
+          ),
+    ];
+    final working = <BriefingItem>[
+      for (final a in _snapshot.agents)
+        if (a.state == AgentState.working)
+          BriefingItem(
+            kind: BriefingItemKind.working,
+            id: a.agentId,
+            title: a.title,
+            detail: a.message,
+            agentId: a.agentId,
+            at: a.stateSince,
+          ),
+    ];
+    final worktreesReady = <BriefingWorktree>[
+      for (final w in _snapshot.worktrees)
+        BriefingWorktree(
+          worktreeId: w.worktreeId,
+          folderId: w.folderId,
+          branch: w.branch,
+          base: w.base,
+          ahead: w.ahead,
+          canMerge: w.canMerge,
+          conflicts: w.conflicts,
+        ),
+    ];
+    final parts = <String>[
+      if (needsYou.isNotEmpty) '${needsYou.length} need you',
+      if (completed.isNotEmpty) '${completed.length} done',
+      if (working.isNotEmpty) '${working.length} working',
+      if (worktreesReady.isNotEmpty)
+        '${worktreesReady.length} ${worktreesReady.length == 1 ? 'worktree' : 'worktrees'} ready',
+    ];
+    final rawHeadline = parts.isEmpty ? 'All quiet' : parts.join(' · ');
+    final headline = rawHeadline.length <= 160 ? rawHeadline : rawHeadline.substring(0, 160);
+    return Briefing(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      headline: headline,
+      needsYou: needsYou,
+      completed: completed,
+      working: working,
+      worktreesReady: worktreesReady,
+      sinceSeq: since ?? _snapshot.seenSeq,
+    );
+  }
 
   /// What the box is (`GET /meta`), with its journal's head now.
   BoxMeta get meta =>

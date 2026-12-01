@@ -67,9 +67,13 @@ class PairedLink implements BoxLink {
   StreamSubscription<SocketSignal>? _signals;
   final _changes = StreamController<Snapshot>.broadcast();
   final _statuses = StreamController<LinkStatus>.broadcast();
+  final _readSynced = StreamController<ReadSyncedFrame>.broadcast();
+  final _notifications = StreamController<SysopNotification>.broadcast();
   late LinkStatus _status;
   BoxMeta? _meta;
   Snapshot? _latest;
+  PresenceState _presenceState = PresenceState.foreground;
+  String? _presenceAgentId;
   var _closed = false;
   var _run = 0; // a new run after retry(): the old one's late answers are ignored
   Future<bool>? _reading;
@@ -162,7 +166,11 @@ class PairedLink implements BoxLink {
     switch (signal) {
       case SocketConnected():
         _set(LinkHealth.live);
+        _socket?.presence(_presenceState, agentId: _presenceAgentId);
       case SocketEvent(:final event):
+        if (event.data case SysopNotifyEvent(:final notify)) {
+          _notifications.add(SysopNotification(notify: notify, at: event.ts, seq: event.seq));
+        }
         final now = _latest;
         if (now == null) return;
         try {
@@ -170,6 +178,8 @@ class PairedLink implements BoxLink {
         } on EpochMismatch {
           unawaited(_reload(run));
         }
+      case SocketReadSynced(:final synced):
+        _readSynced.add(synced);
       case SocketReset():
         unawaited(_reload(run));
       case SocketDown(:final cause, :final retryIn):
@@ -379,6 +389,38 @@ class PairedLink implements BoxLink {
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) =>
       _command(() => _session.transcribeVoice(wav, agentHint: agentHint));
 
+  @override
+  void sendPresence(PresenceState state, {String? agentId}) {
+    _presenceState = state;
+    _presenceAgentId = state == PresenceState.foreground ? agentId : null;
+    if (_closed) return;
+    final socket = _socket;
+    if (socket != null && socket.isOpen) {
+      socket.presence(_presenceState, agentId: _presenceAgentId);
+    }
+  }
+
+  @override
+  void ack(Seq seq) {
+    if (_closed) return;
+    final socket = _socket;
+    if (socket != null && socket.isOpen) {
+      socket.ack(seq);
+    }
+  }
+
+  @override
+  Stream<ReadSyncedFrame> get readSynced => _readSynced.stream;
+
+  @override
+  Stream<SysopNotification> get notifications => _notifications.stream;
+
+  @override
+  Future<Briefing?> getBriefing({Seq? since}) async {
+    if (!capabilities.contains('briefing')) return null;
+    return _command(() => _session.getBriefing(since: since));
+  }
+
   /// A call to the box, its failures as every link reports them. A revoked device stops the link, as a read does.
   Future<T> _command<T>(Future<T> Function() call) async {
     if (_closed) throw const LinkRefusal('closed', 'the link to this box is closed');
@@ -410,5 +452,7 @@ class PairedLink implements BoxLink {
     gate?.close();
     await _changes.close();
     await _statuses.close();
+    await _readSynced.close();
+    await _notifications.close();
   }
 }

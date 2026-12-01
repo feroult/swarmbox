@@ -149,3 +149,15 @@ abstract class AgentStalled with _$AgentStalled {
 
   factory AgentStalled.fromJson(Map<String, Object?> json) => _$AgentStalledFromJson(json);
 }
+
+/// `sysop.notify`: a notification from the sysop routed by the attention engine (1.6).
+@freezed
+abstract class SysopNotify with _$SysopNotify {
+  const factory SysopNotify({
+    required String text,
+    @JsonKey(unknownEnumValue: NotifyLevel.unknown) required NotifyLevel level,
+    @JsonKey(unknownEnumValue: AttentionSeverity.unknown) required AttentionSeverity severity,
+  }) = _SysopNotify;
+
+  factory SysopNotify.fromJson(Map<String, Object?> json) => _$SysopNotifyFromJson(json);
+}

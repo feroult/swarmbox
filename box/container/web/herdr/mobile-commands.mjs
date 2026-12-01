@@ -380,15 +380,52 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     return send(201, { ...envelope(), ok: true, agent_id: agentId, goal_id: null });
   }
 
-  let p = /^\/approvals\/([^/]+)$/.exec(pathname);
+  let p = /^\/approvals\/([^/]+)(\/cancel)?$/.exec(pathname);
   if (method === 'POST' && p) {
-    const { who, raw, stepUp } = await signed('approve');
     let approvalId;
     try {
       approvalId = decodeURIComponent(p[1]);
     } catch (_) {
       throw new AuthError(400, 'bad_body', 'bad approval id');
     }
+    const isCancelRoute = Boolean(p[2]);
+    const authHeader = String(req.headers.authorization || '').trim();
+    const headerCancelToken =
+      typeof req.headers['x-sb-cancel-token'] === 'string' && req.headers['x-sb-cancel-token'].trim()
+        ? req.headers['x-sb-cancel-token'].trim()
+        : authHeader.startsWith('Cancel ')
+          ? authHeader.slice(7).trim()
+          : '';
+    if (headerCancelToken || isCancelRoute) {
+      // Lock Screen cancel-only token path: NEVER permits `allow`, strictly bound to `approvalId`.
+      const raw = await readRaw(req, COMMAND_BODY_LIMIT);
+      const body = jsonObject(raw);
+      const token = headerCancelToken || (typeof body.cancel_token === 'string' ? body.cancel_token.trim() : '');
+      const decision = isCancelRoute ? (body.decision ?? 'cancel') : body.decision;
+      if (decision !== 'cancel') {
+        throw new AuthError(403, 'scope_denied', 'cancel-only token cannot allow');
+      }
+      if (!only(body, ['decision', 'cancel_token'])) {
+        throw new AuthError(400, 'bad_body', 'cancel takes {decision: cancel, cancel_token?}');
+      }
+      const check = m.attention?.consumeCancelToken(token, approvalId, decision) || {
+        ok: false,
+        status: 401,
+        code: 'bad_token',
+        message: 'cancel token unavailable',
+      };
+      if (!check.ok) {
+        throw new AuthError(check.status || 401, check.code || 'bad_token', check.message || 'invalid cancel token');
+      }
+      const held = snapshot().pending.approvals.find((a) => a.approval_id === approvalId && a.state === 'pending');
+      if (!held) throw new AuthError(409, 'approval_expired', 'that action is no longer waiting');
+      const r = await runCommand(SYSOP_BIN, ['veto', '--id', approvalId, '--by', 'lockscreen']);
+      m.attention?.revokeNotification('approval', approvalId, { state: 'cancelled', decided_by: 'lockscreen' });
+      changed();
+      if (!r.ok) throw sysopError(r, { status: 409, code: 'approval_expired', message: 'that action is no longer waiting' });
+      return ack();
+    }
+    const { who, raw, stepUp } = await signed('approve');
     const body = jsonObject(raw);
     if (!only(body, ['decision']) || !['allow', 'cancel'].includes(body.decision)) {
       throw new AuthError(400, 'bad_body', 'a decision is {decision: allow|cancel}');
@@ -400,6 +437,10 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
       if (!stepUp) throw new AuthError(403, 'step_up_required', 'allowing a high risk needs step-up (or the Studio)');
     }
     const r = await runCommand(SYSOP_BIN, [body.decision === 'allow' ? 'approve' : 'veto', '--id', approvalId, '--by', who.deviceId]);
+    m.attention?.revokeNotification('approval', approvalId, {
+      state: body.decision === 'allow' ? 'allowed' : 'cancelled',
+      decided_by: who.deviceId,
+    });
     changed();
     if (!r.ok) throw sysopError(r, { status: 409, code: 'approval_expired', message: 'that action is no longer waiting' });
     return ack();

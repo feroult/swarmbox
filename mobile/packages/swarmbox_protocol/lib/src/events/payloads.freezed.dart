@@ -4570,3 +4570,352 @@ class __$AgentStalledCopyWithImpl<$Res> implements _$AgentStalledCopyWith<$Res> 
     );
   }
 }
+
+/// @nodoc
+mixin _$SysopNotify {
+  String get text;
+  @JsonKey(unknownEnumValue: NotifyLevel.unknown)
+  NotifyLevel get level;
+  @JsonKey(unknownEnumValue: AttentionSeverity.unknown)
+  AttentionSeverity get severity;
+
+  /// Create a copy of SysopNotify
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $SysopNotifyCopyWith<SysopNotify> get copyWith =>
+      _$SysopNotifyCopyWithImpl<SysopNotify>(this as SysopNotify, _$identity);
+
+  /// Serializes this SysopNotify to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as SysopNotify;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is SysopNotify &&
+            (identical(other.text, _this.text) || other.text == _this.text) &&
+            (identical(other.level, _this.level) || other.level == _this.level) &&
+            (identical(other.severity, _this.severity) || other.severity == _this.severity));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as SysopNotify;
+    return Object.hash(runtimeType, _this.text, _this.level, _this.severity);
+  }
+
+  @override
+  String toString() {
+    final _this = this as SysopNotify;
+    return 'SysopNotify(text: ${_this.text}, level: ${_this.level}, severity: ${_this.severity})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $SysopNotifyCopyWith<$Res> {
+  factory $SysopNotifyCopyWith(SysopNotify value, $Res Function(SysopNotify) _then) = _$SysopNotifyCopyWithImpl;
+  @useResult
+  $Res call({
+    String text,
+    @JsonKey(unknownEnumValue: NotifyLevel.unknown) NotifyLevel level,
+    @JsonKey(unknownEnumValue: AttentionSeverity.unknown) AttentionSeverity severity,
+  });
+}
+
+/// @nodoc
+class _$SysopNotifyCopyWithImpl<$Res> implements $SysopNotifyCopyWith<$Res> {
+  _$SysopNotifyCopyWithImpl(this._self, this._then);
+
+  final SysopNotify _self;
+  final $Res Function(SysopNotify) _then;
+
+  /// Create a copy of SysopNotify
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? text = null, Object? level = null, Object? severity = null}) {
+    return _then(
+      SysopNotify(
+        text: null == text
+            ? _self.text
+            : text // ignore: cast_nullable_to_non_nullable
+                  as String,
+        level: null == level
+            ? _self.level
+            : level // ignore: cast_nullable_to_non_nullable
+                  as NotifyLevel,
+        severity: null == severity
+            ? _self.severity
+            : severity // ignore: cast_nullable_to_non_nullable
+                  as AttentionSeverity,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [SysopNotify].
+extension SysopNotifyPatterns on SysopNotify {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_SysopNotify value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _SysopNotify() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_SysopNotify value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _SysopNotify():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_SysopNotify value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _SysopNotify() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(
+      String text,
+      @JsonKey(unknownEnumValue: NotifyLevel.unknown) NotifyLevel level,
+      @JsonKey(unknownEnumValue: AttentionSeverity.unknown) AttentionSeverity severity,
+    )?
+    $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _SysopNotify() when $default != null:
+        return $default(_that.text, _that.level, _that.severity);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(
+      String text,
+      @JsonKey(unknownEnumValue: NotifyLevel.unknown) NotifyLevel level,
+      @JsonKey(unknownEnumValue: AttentionSeverity.unknown) AttentionSeverity severity,
+    )
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _SysopNotify():
+        return $default(_that.text, _that.level, _that.severity);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(
+      String text,
+      @JsonKey(unknownEnumValue: NotifyLevel.unknown) NotifyLevel level,
+      @JsonKey(unknownEnumValue: AttentionSeverity.unknown) AttentionSeverity severity,
+    )?
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _SysopNotify() when $default != null:
+        return $default(_that.text, _that.level, _that.severity);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _SysopNotify implements SysopNotify {
+  const _SysopNotify({
+    required this.text,
+    @JsonKey(unknownEnumValue: NotifyLevel.unknown) required this.level,
+    @JsonKey(unknownEnumValue: AttentionSeverity.unknown) required this.severity,
+  });
+  factory _SysopNotify.fromJson(Map<String, dynamic> json) => _$SysopNotifyFromJson(json);
+
+  @override
+  final String text;
+  @override
+  @JsonKey(unknownEnumValue: NotifyLevel.unknown)
+  final NotifyLevel level;
+  @override
+  @JsonKey(unknownEnumValue: AttentionSeverity.unknown)
+  final AttentionSeverity severity;
+
+  /// Create a copy of SysopNotify
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$SysopNotifyCopyWith<_SysopNotify> get copyWith => __$SysopNotifyCopyWithImpl<_SysopNotify>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$SysopNotifyToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _SysopNotify &&
+            (identical(other.text, text) || other.text == text) &&
+            (identical(other.level, level) || other.level == level) &&
+            (identical(other.severity, severity) || other.severity == severity));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, text, level, severity);
+  }
+
+  @override
+  String toString() {
+    return 'SysopNotify(text: $text, level: $level, severity: $severity)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$SysopNotifyCopyWith<$Res> implements $SysopNotifyCopyWith<$Res> {
+  factory _$SysopNotifyCopyWith(_SysopNotify value, $Res Function(_SysopNotify) _then) = __$SysopNotifyCopyWithImpl;
+  @override
+  @useResult
+  $Res call({
+    String text,
+    @JsonKey(unknownEnumValue: NotifyLevel.unknown) NotifyLevel level,
+    @JsonKey(unknownEnumValue: AttentionSeverity.unknown) AttentionSeverity severity,
+  });
+}
+
+/// @nodoc
+class __$SysopNotifyCopyWithImpl<$Res> implements _$SysopNotifyCopyWith<$Res> {
+  __$SysopNotifyCopyWithImpl(this._self, this._then);
+
+  final _SysopNotify _self;
+  final $Res Function(_SysopNotify) _then;
+
+  /// Create a copy of SysopNotify
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? text = null, Object? level = null, Object? severity = null}) {
+    return _then(
+      _SysopNotify(
+        text: null == text
+            ? _self.text
+            : text // ignore: cast_nullable_to_non_nullable
+                  as String,
+        level: null == level
+            ? _self.level
+            : level // ignore: cast_nullable_to_non_nullable
+                  as NotifyLevel,
+        severity: null == severity
+            ? _self.severity
+            : severity // ignore: cast_nullable_to_non_nullable
+                  as AttentionSeverity,
+      ),
+    );
+  }
+}

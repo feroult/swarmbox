@@ -99,6 +99,9 @@ class BoxSession {
   /// `GET /snapshot`, logged in (again when the token ended).
   Future<Snapshot> snapshot() => _withToken(_authed.snapshot);
 
+  /// `GET /briefing` (1.6): structured N4 micro-briefing, optionally scoped since [since].
+  Future<Briefing> getBriefing({Seq? since}) => _withToken(() => _authed.briefing(since: since));
+
   /// `GET /agents/{id}/screen` (1.3): the redacted screen; null when unchanged since [since] (304).
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
       _withToken(() => _authed.screen(agentId, lines: lines, since: since));

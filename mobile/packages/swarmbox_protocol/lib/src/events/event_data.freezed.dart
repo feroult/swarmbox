@@ -72,6 +72,7 @@ extension EventDataPatterns on EventData {
     TResult Function(AgentDialogOpenedEvent value)? agentDialogOpened,
     TResult Function(AgentDialogResolvedEvent value)? agentDialogResolved,
     TResult Function(AgentStalledEvent value)? agentStalled,
+    TResult Function(SysopNotifyEvent value)? sysopNotify,
     TResult Function(UnknownEvent value)? unknown,
     required TResult orElse(),
   }) {
@@ -123,6 +124,8 @@ extension EventDataPatterns on EventData {
         return agentDialogResolved(_that);
       case AgentStalledEvent() when agentStalled != null:
         return agentStalled(_that);
+      case SysopNotifyEvent() when sysopNotify != null:
+        return sysopNotify(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -168,6 +171,7 @@ extension EventDataPatterns on EventData {
     required TResult Function(AgentDialogOpenedEvent value) agentDialogOpened,
     required TResult Function(AgentDialogResolvedEvent value) agentDialogResolved,
     required TResult Function(AgentStalledEvent value) agentStalled,
+    required TResult Function(SysopNotifyEvent value) sysopNotify,
     required TResult Function(UnknownEvent value) unknown,
   }) {
     final _that = this;
@@ -218,6 +222,8 @@ extension EventDataPatterns on EventData {
         return agentDialogResolved(_that);
       case AgentStalledEvent():
         return agentStalled(_that);
+      case SysopNotifyEvent():
+        return sysopNotify(_that);
       case UnknownEvent():
         return unknown(_that);
     }
@@ -260,6 +266,7 @@ extension EventDataPatterns on EventData {
     TResult? Function(AgentDialogOpenedEvent value)? agentDialogOpened,
     TResult? Function(AgentDialogResolvedEvent value)? agentDialogResolved,
     TResult? Function(AgentStalledEvent value)? agentStalled,
+    TResult? Function(SysopNotifyEvent value)? sysopNotify,
     TResult? Function(UnknownEvent value)? unknown,
   }) {
     final _that = this;
@@ -310,6 +317,8 @@ extension EventDataPatterns on EventData {
         return agentDialogResolved(_that);
       case AgentStalledEvent() when agentStalled != null:
         return agentStalled(_that);
+      case SysopNotifyEvent() when sysopNotify != null:
+        return sysopNotify(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -354,6 +363,7 @@ extension EventDataPatterns on EventData {
     TResult Function(AgentDialogOpened opened)? agentDialogOpened,
     TResult Function(AgentDialogResolved resolved)? agentDialogResolved,
     TResult Function(AgentStalled stalled)? agentStalled,
+    TResult Function(SysopNotify notify)? sysopNotify,
     TResult Function(String type, Map<String, Object?> data)? unknown,
     required TResult orElse(),
   }) {
@@ -405,6 +415,8 @@ extension EventDataPatterns on EventData {
         return agentDialogResolved(_that.resolved);
       case AgentStalledEvent() when agentStalled != null:
         return agentStalled(_that.stalled);
+      case SysopNotifyEvent() when sysopNotify != null:
+        return sysopNotify(_that.notify);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -450,6 +462,7 @@ extension EventDataPatterns on EventData {
     required TResult Function(AgentDialogOpened opened) agentDialogOpened,
     required TResult Function(AgentDialogResolved resolved) agentDialogResolved,
     required TResult Function(AgentStalled stalled) agentStalled,
+    required TResult Function(SysopNotify notify) sysopNotify,
     required TResult Function(String type, Map<String, Object?> data) unknown,
   }) {
     final _that = this;
@@ -500,6 +513,8 @@ extension EventDataPatterns on EventData {
         return agentDialogResolved(_that.resolved);
       case AgentStalledEvent():
         return agentStalled(_that.stalled);
+      case SysopNotifyEvent():
+        return sysopNotify(_that.notify);
       case UnknownEvent():
         return unknown(_that.type, _that.data);
     }
@@ -542,6 +557,7 @@ extension EventDataPatterns on EventData {
     TResult? Function(AgentDialogOpened opened)? agentDialogOpened,
     TResult? Function(AgentDialogResolved resolved)? agentDialogResolved,
     TResult? Function(AgentStalled stalled)? agentStalled,
+    TResult? Function(SysopNotify notify)? sysopNotify,
     TResult? Function(String type, Map<String, Object?> data)? unknown,
   }) {
     final _that = this;
@@ -592,6 +608,8 @@ extension EventDataPatterns on EventData {
         return agentDialogResolved(_that.resolved);
       case AgentStalledEvent() when agentStalled != null:
         return agentStalled(_that.stalled);
+      case SysopNotifyEvent() when sysopNotify != null:
+        return sysopNotify(_that.notify);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -2299,6 +2317,81 @@ class _$AgentStalledEventCopyWithImpl<$Res> implements $AgentStalledEventCopyWit
   $AgentStalledCopyWith<$Res> get stalled {
     return $AgentStalledCopyWith<$Res>(_self.stalled, (value) {
       return _then(_self.copyWith(stalled: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class SysopNotifyEvent extends EventData {
+  const SysopNotifyEvent(this.notify) : super._();
+
+  final SysopNotify notify;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $SysopNotifyEventCopyWith<SysopNotifyEvent> get copyWith =>
+      _$SysopNotifyEventCopyWithImpl<SysopNotifyEvent>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is SysopNotifyEvent &&
+            (identical(other.notify, notify) || other.notify == notify));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, notify);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.sysopNotify(notify: $notify)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $SysopNotifyEventCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $SysopNotifyEventCopyWith(SysopNotifyEvent value, $Res Function(SysopNotifyEvent) _then) =
+      _$SysopNotifyEventCopyWithImpl;
+  @useResult
+  $Res call({SysopNotify notify});
+
+  $SysopNotifyCopyWith<$Res> get notify;
+}
+
+/// @nodoc
+class _$SysopNotifyEventCopyWithImpl<$Res> implements $SysopNotifyEventCopyWith<$Res> {
+  _$SysopNotifyEventCopyWithImpl(this._self, this._then);
+
+  final SysopNotifyEvent _self;
+  final $Res Function(SysopNotifyEvent) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? notify = null}) {
+    return _then(
+      SysopNotifyEvent(
+        null == notify
+            ? _self.notify
+            : notify // ignore: cast_nullable_to_non_nullable
+                  as SysopNotify,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $SysopNotifyCopyWith<$Res> get notify {
+    return $SysopNotifyCopyWith<$Res>(_self.notify, (value) {
+      return _then(_self.copyWith(notify: value));
     });
   }
 }

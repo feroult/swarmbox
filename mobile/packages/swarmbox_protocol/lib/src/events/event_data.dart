@@ -83,6 +83,9 @@ sealed class EventData with _$EventData {
   /// `agent.stalled`: a working tab showed zero progress for the stall threshold (1.6).
   const factory EventData.agentStalled(AgentStalled stalled) = AgentStalledEvent;
 
+  /// `sysop.notify`: a notification from the sysop routed by the attention engine (1.6).
+  const factory EventData.sysopNotify(SysopNotify notify) = SysopNotifyEvent;
+
   /// A type this app does not know: its name and its data, as they came.
   const factory EventData.unknown(String type, Map<String, Object?> data) = UnknownEvent;
 
@@ -113,6 +116,7 @@ sealed class EventData with _$EventData {
     'agent.dialog.opened' => EventData.agentDialogOpened(AgentDialogOpened.fromJson(data)),
     'agent.dialog.resolved' => EventData.agentDialogResolved(AgentDialogResolved.fromJson(data)),
     'agent.stalled' => EventData.agentStalled(AgentStalled.fromJson(data)),
+    'sysop.notify' => EventData.sysopNotify(SysopNotify.fromJson(data)),
     _ => EventData.unknown(type, data),
   };
 
@@ -141,6 +145,7 @@ sealed class EventData with _$EventData {
     AgentDialogOpenedEvent() => 'agent.dialog.opened',
     AgentDialogResolvedEvent() => 'agent.dialog.resolved',
     AgentStalledEvent() => 'agent.stalled',
+    SysopNotifyEvent() => 'sysop.notify',
     UnknownEvent(:final type) => type,
   };
 
@@ -168,6 +173,7 @@ sealed class EventData with _$EventData {
     AgentDialogOpenedEvent(:final opened) => opened.toJson(),
     AgentDialogResolvedEvent(:final resolved) => resolved.toJson(),
     AgentStalledEvent(:final stalled) => stalled.toJson(),
+    SysopNotifyEvent(:final notify) => notify.toJson(),
     UnknownEvent(:final data) => data,
   };
 }

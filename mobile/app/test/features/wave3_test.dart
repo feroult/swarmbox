@@ -123,6 +123,21 @@ class _OfflineBoxLink implements BoxLink {
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async => _offline();
 
   @override
+  void sendPresence(PresenceState state, {String? agentId}) {}
+
+  @override
+  void ack(Seq seq) {}
+
+  @override
+  Stream<ReadSyncedFrame> get readSynced => const Stream.empty();
+
+  @override
+  Stream<SysopNotification> get notifications => const Stream.empty();
+
+  @override
+  Future<Briefing?> getBriefing({Seq? since}) async => null;
+
+  @override
   Future<void> close() async => _changes.close();
 }
 

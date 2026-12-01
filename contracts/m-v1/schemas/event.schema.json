@@ -33,6 +33,7 @@
         "agent.dialog.resolved",
         "agent.stalled",
         "sysop.state",
+        "sysop.notify",
         "goal.created",
         "goal.started",
         "goal.step",
@@ -886,6 +887,52 @@
         }
       },
       "$comment": "a working tab showed zero progress across all 3 sentinel signals for the stall threshold (1.6)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "sysop.notify"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "text",
+              "level",
+              "severity"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "level": {
+                "enum": [
+                  "ok",
+                  "warn",
+                  "urgent"
+                ]
+              },
+              "severity": {
+                "enum": [
+                  "p0",
+                  "p1",
+                  "p2"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "a notification from the sysop routed by the attention engine (1.6)"
     }
   ]
 }

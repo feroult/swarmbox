@@ -360,6 +360,33 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       }
     } catch (_) {}
     if (typeof hc.refreshTerminals === 'function') hc.refreshTerminals();
+    ws.on('message', (raw) => {
+      let msg = null;
+      try { msg = JSON.parse(String(raw)); } catch (_) { return; }
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'presence' && (msg.state === 'foreground' || msg.state === 'background')) {
+        if (options.onStudioPresence) {
+          try {
+            options.onStudioPresence(ws, {
+              state: msg.state,
+              agentId: typeof msg.agent_id === 'string' ? msg.agent_id : null,
+            });
+          } catch (_) {}
+        }
+        return;
+      }
+      if (msg.type === 'focus') {
+        const focused = msg.focused !== false;
+        if (options.onStudioPresence) {
+          try {
+            options.onStudioPresence(ws, {
+              state: focused ? 'foreground' : 'background',
+              agentId: focused && typeof msg.agent_id === 'string' ? msg.agent_id : null,
+            });
+          } catch (_) {}
+        }
+      }
+    });
     ws.on('close', () => {
       eventClients.delete(ws);
       if (options.onStudioDisconnect) {

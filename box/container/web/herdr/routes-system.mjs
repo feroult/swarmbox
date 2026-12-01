@@ -118,7 +118,7 @@ export function runSysopAnswer(answer, qid) {
   return runCommand(SYSOP_BIN, args);
 }
 
-export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
+export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mobile }) {
   // Health & state
   if (pathname === '/api/health' && req.method === 'GET') {
     const snap = hub.buildSnapshot();
@@ -384,10 +384,14 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
     const body = await readBody(req).catch(() => ({}));
     const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
     const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
+    const pendingId = approvalId || hub.buildSnapshot()?.sysop?.pending?.id || '';
     const args = ['approve'];
     if (approvalId) args.push('--id', approvalId);
     args.push('--by', 'web');
     const r = await runCommand(SYSOP_BIN, args);
+    if (r.ok && pendingId) {
+      mobile?.attention?.revokeNotification('approval', pendingId, { state: 'allowed', decided_by: 'web' });
+    }
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) {
       const msg = r.stderr || r.stdout || 'nothing waiting';
@@ -403,10 +407,14 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
     const body = await readBody(req).catch(() => ({}));
     const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
     const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
+    const pendingId = approvalId || hub.buildSnapshot()?.sysop?.pending?.id || '';
     const args = ['veto'];
     if (approvalId) args.push('--id', approvalId);
     args.push('--by', 'web');
     const r = await runCommand(SYSOP_BIN, args);
+    if (r.ok && pendingId) {
+      mobile?.attention?.revokeNotification('approval', pendingId, { state: 'cancelled', decided_by: 'web' });
+    }
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) {
       const msg = r.stderr || r.stdout || 'nothing waiting';

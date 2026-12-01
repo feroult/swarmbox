@@ -12,11 +12,60 @@ import 'app_harness.dart';
 /// The demo box with what a test needs: a link not live, refusals by command, the screen reads counted, the step-ups
 /// seen, a box without voice.
 class TestLink extends DemoLink {
-  TestLink({this.health = LinkHealth.live, this.only}) : super(box: FakeBox.design(clock: () => designMoment));
+  TestLink({this.health = LinkHealth.live, this.only, FakeBox? box})
+    : super(box: box ?? FakeBox.design(clock: () => designMoment));
 
   /// The link's health now.
   LinkHealth health;
   final _healths = StreamController<LinkStatus>.broadcast();
+  final _readSynced = StreamController<ReadSyncedFrame>.broadcast();
+  final _notifications = StreamController<SysopNotification>.broadcast();
+
+  /// Presence frames emitted via [sendPresence]: `(state, agentId)`.
+  final List<(PresenceState, String?)> presences = [];
+
+  /// Ack frames emitted via [ack].
+  final List<Seq> acks = [];
+
+  /// Optional scripted briefing override for tests.
+  Briefing? briefingOverride;
+
+  /// How many times [getBriefing] was called.
+  int briefingCalls = 0;
+
+  /// Emits a `read.synced` control frame as if received over the WebSocket.
+  void emitReadSynced(ReadSyncedFrame frame) => _readSynced.add(frame);
+
+  /// Emits a `sysop.notify` event as if received over the WebSocket.
+  void emitNotify(SysopNotify notify, {DateTime? at, Seq? seq}) {
+    _notifications.add(
+      SysopNotification(
+        notify: notify,
+        at: at ?? designMoment,
+        seq: seq ?? Seq(box.snapshot.headSeq.epoch, box.snapshot.headSeq.n + 1),
+      ),
+    );
+  }
+
+  @override
+  void sendPresence(PresenceState state, {String? agentId}) => presences.add((state, agentId));
+
+  @override
+  void ack(Seq seq) => acks.add(seq);
+
+  @override
+  Stream<ReadSyncedFrame> get readSynced => _readSynced.stream;
+
+  @override
+  Stream<SysopNotification> get notifications => _notifications.stream;
+
+  @override
+  Future<Briefing?> getBriefing({Seq? since}) async {
+    briefingCalls++;
+    if (!capabilities.contains('briefing')) return null;
+    if (briefingOverride != null) return briefingOverride;
+    return super.getBriefing(since: since);
+  }
 
   /// The link becomes [health], as a live one would say it.
   void setHealth(LinkHealth health) {
@@ -187,4 +236,12 @@ class TestLink extends DemoLink {
 
   /// What the voice service answers instead of the demo's (null: the demo's).
   VoiceState? voiceAnswer;
+
+  @override
+  Future<void> close() async {
+    await _healths.close();
+    await _readSynced.close();
+    await _notifications.close();
+    await super.close();
+  }
 }

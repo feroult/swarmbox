@@ -111,3 +111,12 @@ enum ResetReason {
 
 /// What the app tells the box about itself, for the push dispatcher.
 enum PresenceState { foreground, background, unknown }
+
+/// Urgency level of a `sysop.notify` event (event.schema.json, 1.6).
+enum NotifyLevel { ok, warn, urgent, unknown }
+
+/// Attention engine severity tier of a `sysop.notify` event (event.schema.json, 1.6).
+enum AttentionSeverity { p0, p1, p2, unknown }
+
+/// Item kind in `GET /m/v1/briefing` (briefing.schema.json, 1.6).
+enum BriefingItemKind { approval, question, dialog, blocked, stalled, error, done, working, unknown }

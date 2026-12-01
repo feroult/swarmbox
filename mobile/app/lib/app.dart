@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' show PresenceState;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
 import 'features/agent_detail/application/summary_log.dart';
 import 'features/settings/application/theme_flavor.dart';
+import 'features/sysop/application/summary_notes.dart';
 import 'router/router.dart';
 
 class SwarmBoxApp extends ConsumerStatefulWidget {
@@ -21,8 +23,16 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
   @override
   void initState() {
     super.initState();
-    // Back in the foreground: the link tries again now, not at its backoff's time (02, "The connection layer").
-    _lifecycle = AppLifecycleListener(onResume: () => ref.read(boxLinkProvider)?.wake());
+    // Back in the foreground: the link tries again now, not at its backoff's time (02, "The connection layer"),
+    // and reports foreground/background presence for attention routing (1.6).
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        final link = ref.read(boxLinkProvider);
+        link?.wake();
+        link?.sendPresence(PresenceState.foreground, agentId: ref.read(activeLensProvider).agentId);
+      },
+      onPause: () => ref.read(boxLinkProvider)?.sendPresence(PresenceState.background),
+    );
   }
 
   @override
@@ -33,8 +43,10 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
 
   @override
   Widget build(BuildContext context) {
-    // The summaries of each tab are kept from the start, for the Lens's timeline.
-    ref.listen(summaryLogProvider, (_, _) {});
+    // The summaries of each tab and live sysop.notify notices are kept from the start.
+    ref
+      ..listen(summaryLogProvider, (_, _) {})
+      ..listen(sysopNoticesProvider, (_, _) {});
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,

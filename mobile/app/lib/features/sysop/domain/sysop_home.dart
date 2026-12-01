@@ -21,6 +21,19 @@ final class SummaryNote {
   final DateTime at;
 }
 
+/// Severity level of a `sysop.notify` notice in the conversation (1.6).
+enum NoticeLevel { ok, warn, urgent, unknown }
+
+/// A subtle `sysop.notify` notice routed by the attention engine (1.6).
+final class SysopNotice {
+  const SysopNotice({required this.text, required this.level, required this.at, required this.seq});
+
+  final String text;
+  final NoticeLevel level;
+  final DateTime at;
+  final String seq;
+}
+
 /// What the sysop is doing, as the head says it (the Studio's states: `approval` is `allow?`, `countdown` sending).
 enum SysopActivity { off, idle, queued, working, approval, countdown, done, stopped, failed, unknown }
 
@@ -45,6 +58,7 @@ final class SysopHome {
     this.link = ConnectionHealth.live,
     this.lastLive,
     this.notes = const [],
+    this.notices = const [],
     this.unable,
     this.sysopActivity = SysopActivity.unknown,
     this.sysopSentence,
@@ -62,6 +76,9 @@ final class SysopHome {
 
   /// The sysop's folded lines about agents that need you, oldest first.
   final List<SummaryNote> notes;
+
+  /// Subtle `sysop.notify` notices routed by the attention engine, oldest first (1.6).
+  final List<SysopNotice> notices;
 
   /// Why commands cannot be sent now; null when they can.
   final Unable? unable;

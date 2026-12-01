@@ -107,7 +107,11 @@ export function createGateway(options = {}) {
       onPulse: emitPulses,
       watching: () => mobile.watching(),
       onStudioConnect: (ws) => mobile.watchStudio?.(ws),
-      onStudioDisconnect: (ws) => mobile.unwatchStudio?.(ws),
+      onStudioPresence: (ws, info) => mobile.attention?.setStudioPresence(ws, info),
+      onStudioDisconnect: (ws) => {
+        mobile.attention?.removeStudioSocket(ws);
+        mobile.unwatchStudio?.(ws);
+      },
     },
   });
   mobile.attach(hub);

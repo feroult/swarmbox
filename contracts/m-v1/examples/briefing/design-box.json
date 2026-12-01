@@ -1,0 +1,55 @@
+{
+  "server_time": "2026-11-30T09:43:54Z",
+  "seq": "e7:10460",
+  "headline": "2 need you · 1 done · 2 working · 1 worktree ready",
+  "needs_you": [
+    {
+      "kind": "approval",
+      "id": "ap_9",
+      "title": "Allow run in shop-api",
+      "detail": "sudo apt-get install -y libpq-dev",
+      "agent_id": "t5",
+      "at": "2026-11-30T09:43:41Z"
+    },
+    {
+      "kind": "blocked",
+      "id": "t2",
+      "title": "Backoff Cap",
+      "detail": "Bash(rm -rf dist)",
+      "agent_id": "t2",
+      "at": "2026-11-30T09:40:15Z"
+    }
+  ],
+  "completed": [
+    {
+      "kind": "done",
+      "id": "t4",
+      "title": "Rate Limits",
+      "detail": "Added a token bucket per API key and its tests: 31 pass.",
+      "agent_id": "t4",
+      "at": "2026-11-30T09:12:44Z"
+    }
+  ],
+  "working": [
+    {
+      "kind": "working",
+      "id": "t1",
+      "title": "Auth Retry Fix",
+      "detail": "pytest -q · 118 of 142",
+      "agent_id": "t1",
+      "at": "2026-11-30T09:38:02Z"
+    }
+  ],
+  "worktrees_ready": [
+    {
+      "worktree_id": "wt_retry-jitter",
+      "folder_id": "f_3a9c1e07b2d4f611",
+      "branch": "retry-jitter",
+      "base": "main",
+      "ahead": 2,
+      "can_merge": true,
+      "conflicts": 0
+    }
+  ],
+  "since_seq": "e7:10450"
+}

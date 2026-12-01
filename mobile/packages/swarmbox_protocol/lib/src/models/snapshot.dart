@@ -34,6 +34,12 @@ abstract class Snapshot with _$Snapshot {
     /// Null when the box has no sysop.
     Sysop? sysop,
     @Default(Pending()) Pending pending,
+
+    /// Highest journal seq acknowledged across devices (1.6); omitted when absent.
+    @JsonKey(includeIfNull: false) @NullableSeqConverter() Seq? seenSeq,
+
+    /// Per-tab last seen timestamps across devices (1.6); omitted when absent.
+    @JsonKey(includeIfNull: false) @NullableTimestampMapConverter() Map<String, DateTime>? seenAgents,
   }) = _Snapshot;
 
   factory Snapshot.fromJson(Map<String, Object?> json) => _$SnapshotFromJson(json);

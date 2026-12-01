@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' show ReadSyncedFrame, Seq;
 
 import '../../../core/connection/box_link.dart';
 import '../../../core/storage/local_cache.dart';
@@ -10,20 +11,74 @@ import 'sysop_home_provider.dart';
 
 /// Tracks which agent summaries the user has already opened, keyed by `agentId -> summary.at`.
 ///
-/// Persisted per box in [localCacheStoreProvider] so reopening the app offline never resets seen summaries to "new".
+/// Persisted per box in [localCacheStoreProvider] so reopening the app offline never resets seen summaries to "new",
+/// and synced across devices via `read.synced` frames and `snapshot.seenAgents` (1.6).
 final seenSummariesProvider = NotifierProvider<SeenSummaries, Map<String, DateTime>>(SeenSummaries.new);
 
 class SeenSummaries extends Notifier<Map<String, DateTime>> {
   String? _boxId;
+  Seq? _seenSeq;
+
+  /// Highest journal seq acknowledged locally or via cross-device `read.synced` / snapshot.
+  Seq? get seenSeq => _seenSeq;
 
   @override
   Map<String, DateTime> build() {
-    final boxId = ref.watch(boxLinkProvider.select((l) => l?.meta.boxId));
+    final link = ref.watch(boxLinkProvider);
+    final boxId = link?.meta.boxId;
     _boxId = boxId;
+    _seenSeq = null;
+    if (link != null) {
+      final sub = link.readSynced.listen(_onReadSynced);
+      ref.onDispose(() => unawaited(sub.cancel()));
+    }
+    ref.listen(boxSnapshotProvider, (_, next) {
+      final snap = next.value;
+      if (snap == null) return;
+      if (snap.seenSeq != null || (snap.seenAgents != null && snap.seenAgents!.isNotEmpty)) {
+        _mergeRemote(snap.seenAgents ?? const {}, snap.seenSeq);
+      }
+    });
+    final initialSnap = ref.read(boxSnapshotProvider).value;
+    final initial = <String, DateTime>{};
+    if (initialSnap != null) {
+      if (initialSnap.seenSeq != null) _seenSeq = initialSnap.seenSeq;
+      final remote = initialSnap.seenAgents;
+      if (remote != null) {
+        for (final e in remote.entries) {
+          initial[e.key] = e.value.toUtc();
+        }
+      }
+    }
     if (boxId != null) {
       unawaited(_hydrate(boxId));
     }
-    return const {};
+    return initial;
+  }
+
+  void _onReadSynced(ReadSyncedFrame frame) {
+    _mergeRemote(frame.seenAgents, frame.seenSeq);
+  }
+
+  void _mergeRemote(Map<String, DateTime> remoteAgents, Seq? remoteSeq) {
+    if (remoteSeq != null && (_seenSeq == null || remoteSeq.epoch != _seenSeq!.epoch || remoteSeq.n > _seenSeq!.n)) {
+      _seenSeq = remoteSeq;
+    }
+    if (remoteAgents.isEmpty) return;
+    final current = stateOrNull ?? const <String, DateTime>{};
+    var changed = false;
+    final merged = <String, DateTime>{...current};
+    for (final e in remoteAgents.entries) {
+      final utc = e.value.toUtc();
+      final existing = merged[e.key];
+      if (existing == null || utc.isAfter(existing)) {
+        merged[e.key] = utc;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    state = merged;
+    _persist(merged);
   }
 
   Future<void> _hydrate(String boxId) async {
@@ -53,22 +108,34 @@ class SeenSummaries extends Notifier<Map<String, DateTime>> {
   }
 
   void markSeen(String agentId, DateTime? at) {
-    if (at == null) return;
-    final utc = at.toUtc();
-    if (state[agentId] == utc) return;
-    final next = {...state, agentId: utc};
-    state = next;
-    final boxId = _boxId;
-    if (boxId != null) {
-      unawaited(
-        ref
-            .read(localCacheStoreProvider)
-            .write(
-              seenSummariesCacheKey(boxId),
-              jsonEncode({for (final e in next.entries) e.key: e.value.toUtc().toIso8601String()}),
-            ),
-      );
+    final link = ref.read(boxLinkProvider);
+    final headSeq = ref.read(boxSnapshotProvider).value?.headSeq ?? link?.snapshot?.headSeq;
+    if (at != null) {
+      final utc = at.toUtc();
+      final existing = state[agentId];
+      if (existing == null || utc.isAfter(existing)) {
+        final next = {...state, agentId: utc};
+        state = next;
+        _persist(next);
+      }
     }
+    if (link != null && headSeq != null) {
+      _seenSeq = headSeq;
+      link.ack(headSeq);
+    }
+  }
+
+  void _persist(Map<String, DateTime> map) {
+    final boxId = _boxId;
+    if (boxId == null) return;
+    unawaited(
+      ref
+          .read(localCacheStoreProvider)
+          .write(
+            seenSummariesCacheKey(boxId),
+            jsonEncode({for (final e in map.entries) e.key: e.value.toUtc().toIso8601String()}),
+          ),
+    );
   }
 }
 
@@ -132,6 +199,9 @@ final unreadAgentIdsProvider = Provider<Set<String>>((ref) {
   final seen = ref.watch(seenSummariesProvider);
   return {
     for (final a in home.agents)
-      if (a.summary != null && !a.summary!.stale && seen[a.agentId] != a.summary!.at.toUtc()) a.agentId,
+      if (a.summary != null &&
+          !a.summary!.stale &&
+          (seen[a.agentId] == null || seen[a.agentId]!.isBefore(a.summary!.at.toUtc())))
+        a.agentId,
   };
 });

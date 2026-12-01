@@ -45,3 +45,42 @@ class SeqConverter implements JsonConverter<Seq, String> {
   @override
   String toJson(Seq seq) => seq.toString();
 }
+
+/// [SeqConverter] for a field that may be null.
+class NullableSeqConverter implements JsonConverter<Seq?, String?> {
+  const NullableSeqConverter();
+
+  @override
+  Seq? fromJson(String? json) => json == null ? null : Seq.parse(json);
+
+  @override
+  String? toJson(Seq? seq) => seq?.toString();
+}
+
+/// Map of `id -> RFC 3339 Z timestamp` as `Map<String, DateTime>`.
+class TimestampMapConverter implements JsonConverter<Map<String, DateTime>, Map<String, dynamic>> {
+  const TimestampMapConverter();
+
+  @override
+  Map<String, DateTime> fromJson(Map<String, dynamic> json) => {
+    for (final entry in json.entries) entry.key: const TimestampConverter().fromJson(entry.value as String),
+  };
+
+  @override
+  Map<String, dynamic> toJson(Map<String, DateTime> map) => {
+    for (final entry in map.entries) entry.key: const TimestampConverter().toJson(entry.value),
+  };
+}
+
+/// [TimestampMapConverter] for an optional map field.
+class NullableTimestampMapConverter implements JsonConverter<Map<String, DateTime>?, Map<String, dynamic>?> {
+  const NullableTimestampMapConverter();
+
+  @override
+  Map<String, DateTime>? fromJson(Map<String, dynamic>? json) =>
+      json == null ? null : const TimestampMapConverter().fromJson(json);
+
+  @override
+  Map<String, dynamic>? toJson(Map<String, DateTime>? map) =>
+      map == null ? null : const TimestampMapConverter().toJson(map);
+}

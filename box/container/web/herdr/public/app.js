@@ -267,6 +267,11 @@ function connectEvents() {
     if (state.eventsWs !== ws) return;
     state.eventsConnected = true;
     syncConnPill();
+    if (document.visibilityState === 'visible') {
+      const payload = { type: 'presence', state: 'foreground' };
+      if (state.activeId) payload.agent_id = state.activeId;
+      try { ws.send(JSON.stringify(payload)); } catch (_) {}
+    }
   };
   ws.onclose = () => {
     if (state.eventsWs !== ws) return;

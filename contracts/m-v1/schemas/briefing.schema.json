@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/briefing.schema.json",
+  "title": "GET /m/v1/briefing",
+  "description": "Structured N4 micro-briefing prioritizing blocked/pending items, completed work, active work, and merge-ready worktrees (1.6).",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "required": [
+    "headline",
+    "needs_you",
+    "completed",
+    "working",
+    "worktrees_ready",
+    "since_seq"
+  ],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "headline": {
+      "description": "Single-line summary (<= 160 chars) also used for sysop.sentence.",
+      "type": "string",
+      "maxLength": 160
+    },
+    "needs_you": {
+      "description": "Pending approvals, questions, open dialogs, blocked, stalled, or errored agents.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "completed": {
+      "description": "Agents that finished work and are ready for review.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "working": {
+      "description": "Agents currently running.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "worktrees_ready": {
+      "description": "Pending worktrees ready to merge or resolve.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/worktree"
+      }
+    },
+    "since_seq": {
+      "description": "The journal seq this briefing was scoped from, or null for a full briefing.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/seq"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": [
+        "kind",
+        "id",
+        "title",
+        "detail",
+        "agent_id",
+        "at"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "approval",
+            "question",
+            "dialog",
+            "blocked",
+            "stalled",
+            "error",
+            "done",
+            "working"
+          ]
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/agent_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "worktree": {
+      "type": "object",
+      "required": [
+        "worktree_id",
+        "folder_id",
+        "branch",
+        "base",
+        "ahead",
+        "can_merge",
+        "conflicts"
+      ],
+      "properties": {
+        "worktree_id": {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "folder_id": {
+          "$ref": "folder.schema.json#/$defs/folder_id"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ahead": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "can_merge": {
+          "type": "boolean"
+        },
+        "conflicts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

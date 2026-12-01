@@ -102,6 +102,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
     if (home == null) return const SysopScreen();
     final sessions = ref.watch(sessionsProvider);
     final persistedCatchUp = ref.watch(catchUpProvider);
+    final briefing = ref.watch(briefingProvider).value;
     final catchUp = _freshCatchUp.isNotEmpty ? _freshCatchUp : persistedCatchUp;
     final c = SbColors.of(context);
     final l10n = context.l10n;
@@ -149,7 +150,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
               ),
             ),
             Expanded(
-              child: Conversation(home: home, catchUp: catchUp),
+              child: Conversation(home: home, catchUp: catchUp, briefing: briefing),
             ),
             SysopDock(
               placeholder: home.goalLive ? l10n.dockSteer : l10n.sysopCoordinateHint,

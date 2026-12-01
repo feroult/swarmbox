@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' show Briefing;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
@@ -17,7 +18,7 @@ import 'sysop_prose.dart';
 /// The conversation of screen 04 (design.css `.feed`): each goal as your words and the sysop's turn, the newest at
 /// the bottom, above the dock.
 class Conversation extends StatelessWidget {
-  const Conversation({super.key, required this.home, this.catchUp = const []});
+  const Conversation({super.key, required this.home, this.catchUp = const [], this.briefing});
 
   final SysopHome home;
 
@@ -25,11 +26,22 @@ class Conversation extends StatelessWidget {
   /// "While you were away".
   final List<AgentCard> catchUp;
 
+  /// Optional structured N4 briefing (`GET /m/v1/briefing`), enriching catch-up when capability `briefing` is present.
+  final Briefing? briefing;
+
+  bool get _hasBriefingCatchUp {
+    final b = briefing;
+    if (b == null || b.headline.isEmpty) return false;
+    return b.needsYou.isNotEmpty || b.completed.isNotEmpty || b.worktreesReady.isNotEmpty;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    if (!home.hasSysop || (home.turns.isEmpty && home.notes.isEmpty && catchUp.isEmpty)) {
+    final showBriefingCatchUp = catchUp.isEmpty && _hasBriefingCatchUp;
+    if (!home.hasSysop ||
+        (home.turns.isEmpty && home.notes.isEmpty && home.notices.isEmpty && catchUp.isEmpty && !showBriefingCatchUp)) {
       // Nothing said yet: the sysop speaks first, where the conversation will grow (at the bottom, above the dock).
       return Align(
         alignment: Alignment.bottomLeft,
@@ -55,10 +67,16 @@ class Conversation extends StatelessWidget {
       for (final t in home.turns) (t.createdAt, _TurnView(key: Key('turn-${t.goalId}'), turn: t)),
       for (final n in home.notes)
         (n.at, _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n)),
+      for (final n in home.notices) (n.at, _SysopNoticeLine(key: Key('sysop-notify-${n.seq}'), notice: n)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
     if (catchUp.isNotEmpty) {
       // The newest at the bottom: the catch-up, under its divider.
       items.insertAll(0, [(DateTime.now(), _CatchUp(agents: catchUp)), (DateTime.now(), const _AwayDivider())]);
+    } else if (showBriefingCatchUp) {
+      items.insertAll(0, [
+        (DateTime.now(), _BriefingCatchUp(briefing: briefing!)),
+        (DateTime.now(), const _AwayDivider()),
+      ]);
     }
     return ListView.separated(
       key: const Key('conversation'),
@@ -124,6 +142,85 @@ class _NoteLine extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A subtle `sysop.notify` line in the conversation, matching [_NoteLine]'s rhythm without breaking layout (1.6).
+class _SysopNoticeLine extends StatelessWidget {
+  const _SysopNoticeLine({super.key, required this.notice});
+
+  final SysopNotice notice;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final tone = switch (notice.level) {
+      NoticeLevel.urgent => c.danger,
+      NoticeLevel.warn => c.warning,
+      NoticeLevel.ok => c.accent,
+      NoticeLevel.unknown => c.textMuted,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SbSprite('sysop', size: 16),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              notice.text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: tone),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact N4 briefing catch-up when capability `briefing` is present and no unread summaries remain (1.6).
+class _BriefingCatchUp extends StatelessWidget {
+  const _BriefingCatchUp({required this.briefing});
+
+  final Briefing briefing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final body = SbTheme.sans(fontSize: 14, height: 1.5, color: c.text);
+    final details = [
+      for (final item in briefing.needsYou) item.title,
+      for (final item in briefing.completed) item.title,
+      for (final w in briefing.worktreesReady) '${w.branch} → ${w.base}',
+    ];
+    return Row(
+      key: const Key('briefing-catch-up'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(padding: EdgeInsets.only(top: 3), child: SbSprite('sysop', size: 16)),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(briefing.headline, key: const Key('briefing-headline'), style: body),
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  details.take(3).join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

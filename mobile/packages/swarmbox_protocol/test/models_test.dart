@@ -14,6 +14,7 @@ Map<String, Object?> _example(String path) => _read(File('$_examples/$path'));
 /// Each message of the contract, read and written back by its model.
 final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'meta': (j) => BoxMeta.fromJson(j).toJson(),
+  'briefing': (j) => Briefing.fromJson(j).toJson(),
   'error': (j) => ErrorResponse.fromJson(j).toJson(),
   'snapshot': (j) => Snapshot.fromJson(j).toJson(),
   'event': (j) => BoxEvent.fromJson(j).toJson(),

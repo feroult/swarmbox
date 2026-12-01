@@ -100,6 +100,17 @@
         }
       },
       "additionalProperties": false
+    },
+    "seen_seq": {
+      "description": "The highest journal seq acknowledged across devices (1.6); omitted when nothing has been acknowledged yet.",
+      "$ref": "common.schema.json#/$defs/seq"
+    },
+    "seen_agents": {
+      "description": "Per-tab last seen timestamp across devices (1.6); omitted when absent.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "common.schema.json#/$defs/timestamp"
+      }
     }
   },
   "additionalProperties": false

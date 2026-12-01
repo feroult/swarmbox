@@ -10,6 +10,7 @@ import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
 import 'commands.dart';
 import 'summary_notes.dart';
+import 'unread_provider.dart';
 
 export 'commands.dart';
 
@@ -89,6 +90,7 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
     link: healthOf(status.health),
     lastLive: status.lastLive,
     notes: ref.watch(summaryNotesProvider),
+    notices: ref.watch(sysopNoticesProvider),
     unable: ref.watch(unableProvider),
     sysopActivity: switch (snapshot.sysop?.state) {
       null || wire.SysopState.unknown => SysopActivity.unknown,
@@ -118,6 +120,18 @@ final timeLeftProvider = Provider.family<Duration?, DateTime?>((ref, deadline) {
   if (deadline == null) return null;
   final left = deadline.difference(ref.watch(boxNowProvider));
   return left.isNegative ? Duration.zero : left;
+});
+
+/// Structured N4 micro-briefing (`GET /m/v1/briefing`), fetched when the box advertises capability `briefing` (1.6).
+final briefingProvider = FutureProvider<wire.Briefing?>((ref) async {
+  final link = ref.watch(boxLinkProvider);
+  if (link == null || !link.capabilities.contains('briefing')) return null;
+  final since = ref.read(seenSummariesProvider.notifier).seenSeq;
+  try {
+    return await link.getBriefing(since: since);
+  } on Object {
+    return null;
+  }
 });
 
 Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
