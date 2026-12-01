@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
 import 'package:swarmbox/core/connection/known_boxes.dart';
+import 'package:swarmbox/features/pairing/application/connect_controller.dart';
+import 'package:swarmbox/features/pairing/domain/pairing.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
@@ -29,12 +31,14 @@ Future<MemoryPairingStore> _pumpConnect(
   MemoryPairingStore? store,
   SbFlavor flavor = SbFlavor.mocha,
   List<Uri>? asked,
+  DevicePlatform? platform,
 }) async {
   final kept = store ?? MemoryPairingStore();
   await pumpApp(
     tester,
     flavor: flavor,
     overrides: [
+      if (platform != null) devicePlatformProvider.overrideWithValue(platform),
       pairingStoreProvider.overrideWithValue(kept),
       pairFunctionProvider.overrideWithValue((base, {code, required deviceName, required platform, gate}) async {
         asked?.add(base);
@@ -96,22 +100,37 @@ MemoryPairingStore _withRevoked() => MemoryPairingStore(
 );
 
 void main() {
-  testWidgets('without a box, home is Connect: the sysop, the line, the way to pair', (tester) async {
+  testWidgets('without a box, home is Connect: the cube, the word mark, the line, the way to pair', (tester) async {
     await _pumpConnect(tester);
-    expect(find.text('Your sysop,\nin your pocket'), findsOneWidget);
+    expect(find.byType(SbSwarmCube), findsOneWidget);
+    expect(find.text('SwarmBox'), findsOneWidget);
+    expect(find.text('Your sysop and its agents, in your pocket.'), findsOneWidget);
     expect(find.byKey(const Key('back')), findsNothing);
-    expect(
-      find.text('No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere'),
-      findsOneWidget,
-    );
+    expect(find.text('No code needed behind your Cloudflare login.'), findsOneWidget);
+    // The command never breaks: its spaces are non-breaking.
+    expect(find.text('Elsewhere, run swarmbox\u00A0mobile\u00A0pair on the box.', findRichText: true), findsOneWidget);
   });
+
+  for (final (platform, label) in [
+    (DevicePlatform.ios, "This phone's name"),
+    (DevicePlatform.android, "This phone's name"),
+    (DevicePlatform.web, "This device's name"),
+    (DevicePlatform.linux, "This device's name"),
+  ]) {
+    testWidgets('the device\'s name field on ${platform.name}: $label', (tester) async {
+      await _pumpConnect(tester, platform: platform);
+      await tester.tap(find.byKey(const Key('connect-with-code')));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+    });
+  }
 
   testWidgets('through the Cloudflare login, the address alone pairs: home is the sysop', (tester) async {
     final asked = <Uri>[];
     final store = await _pumpConnect(tester, asked: asked);
     await _fill(tester, address: _behindAccess);
     expect(asked, [Uri.parse('https://devbox.example.com/m/v1')]);
-    expect(find.text('SYSOP'), findsOneWidget);
+    expect(find.byKey(const Key('head-title')), findsOneWidget);
     expect(jsonDecode(store.value!), containsPair('current', 'bx_0a1b2c3d4e5f'));
   });
 
@@ -127,7 +146,7 @@ void main() {
     await tester.tap(find.byKey(const Key('connect-pair')));
     await tester.pumpAndSettle();
     expect(asked, [Uri.parse('http://192.168.1.20:7681/m/v1'), Uri.parse('http://192.168.1.20:7681/m/v1')]);
-    expect(find.text('SYSOP'), findsOneWidget);
+    expect(find.byKey(const Key('head-title')), findsOneWidget);
   });
 
   testWidgets('a wrong code says so, and typing again clears it', (tester) async {
@@ -153,7 +172,7 @@ void main() {
     expect(find.text('unpaired by the box'), findsOneWidget);
     await tester.tap(find.byKey(const Key('known-bx_99')));
     await tester.pumpAndSettle();
-    expect(find.text('SYSOP'), findsNothing);
+    expect(find.byKey(const Key('head-title')), findsNothing);
   });
 
   testWidgets('opened from the sysop, it has Back, and pairing returns to the sysop', (tester) async {
@@ -166,7 +185,7 @@ void main() {
     expect(find.text('linked'), findsOneWidget, reason: 'the box now in the list, linked');
     await tester.tap(find.byKey(const Key('known-bx_0a1b2c3d4e5f')));
     await tester.pumpAndSettle();
-    expect(find.text('SYSOP'), findsOneWidget);
+    expect(find.byKey(const Key('head-title')), findsOneWidget);
   });
 
   for (final flavor in SbFlavor.values) {

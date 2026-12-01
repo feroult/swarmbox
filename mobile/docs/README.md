@@ -13,8 +13,8 @@ Update (2026-11-29): a review of remote access ([connectivity/](connectivity/REA
 agent swarm ([swarm-plan.md](swarm-plan.md)) were added. The plan recommends how to settle each disagreement below.
 
 The common idea: **the sysop is the centre of the app**. You talk to it by voice or text, it acts through the tabs, and you steer,
-approve or stop it. The agents and the shells are items around that conversation; a **tap** points at one, a **double tap** opens it
-to understand what is happening.
+approve or stop it. The agents and the shells are items around that conversation; a **tap** opens one to understand what is happening, a
+**press and hold** points the sysop at it.
 
 ## The study
 
@@ -32,7 +32,7 @@ to understand what is happening.
 Open `design/index.html` in a browser, from the disk or from the Web Studio's file preview (it needs no network: the fonts are
 embedded). Read left to right: 01 Connect, 02 Voice, 03 The sysop asks, 04 Sysop (home, an action held for approval), 05 Sessions,
 06 Agent Lens, 07 Blocked agent, 08 Notifications, 09 Activity, 10 Settings. MOCHA / LATTE on top switches the theme; a tap on an
-agent points at it, a double tap jumps to the Lens. `?only=lens,lock` shows a few screens, `#lock` jumps to one.
+agent jumps to the Lens, a long press (or a right click) points at it. `?only=lens,lock` shows a few screens, `#lock` jumps to one.
 
 It uses the Studio's own data model and words: the sysop's tab titles, repo groups with the repository context, commits to push
 and worktrees, shells, parked sessions, the states `working 83%`, `blocked`, `done`, `idle`, and the agents' pixel sprites. It is

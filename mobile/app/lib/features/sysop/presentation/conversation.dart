@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
+import '../../agents/presentation/agent_actions.dart';
 import '../application/sysop_home_provider.dart';
 import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
@@ -23,13 +25,22 @@ class Conversation extends StatelessWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     if (!home.hasSysop || (home.turns.isEmpty && home.notes.isEmpty)) {
+      // Nothing said yet: the sysop speaks first, where the conversation will grow (at the bottom, above the dock).
       return Align(
         alignment: Alignment.bottomLeft,
-        child: Padding(
+        child: SingleChildScrollView(
+          key: const Key('conversation-empty'),
           padding: const EdgeInsets.all(16),
-          child: Text(
-            home.hasSysop ? l10n.feedEmpty : l10n.feedNoSysop,
-            style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _SysopLabel(),
+              const SizedBox(height: 8),
+              Text(
+                home.hasSysop ? l10n.feedEmpty : l10n.feedNoSysop,
+                style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+              ),
+            ],
           ),
         ),
       );
@@ -52,7 +63,7 @@ class Conversation extends StatelessWidget {
 }
 
 /// A folded line of the sysop about an agent that needs you (sysop-first-design §5): its sprite, who, what; in the
-/// summary's colour. A tap points at the agent.
+/// summary's colour. A tap opens the agent's Lens; a long press offers its quick actions (point the sysop at it).
 class _NoteLine extends ConsumerWidget {
   const _NoteLine({super.key, required this.note});
 
@@ -61,35 +72,69 @@ class _NoteLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = SbColors.of(context);
+    final l10n = context.l10n;
     final tone = switch (note.attention) {
       Attention.waiting => c.warning,
       Attention.failed => c.danger,
       Attention.review => c.accent,
       Attention.none => c.textMuted,
     };
-    final home = ref.watch(sysopHomeProvider);
+    final pointedId = ref.watch(sysopHomeProvider)?.pointed?.agentId;
+    final text = l10n.summaryNote(note.attention.name, note.agent.title, note.text);
     return Semantics(
+      container: true,
       button: true,
-      label: context.l10n.pointAt,
+      label: text,
+      onTapHint: l10n.open,
+      customSemanticsActions: {
+        CustomSemanticsAction(label: l10n.pointAt): () => togglePoint(ref, note.agent, pointedId: pointedId),
+      },
+      excludeSemantics: true,
       child: InkWell(
-        onTap: () =>
-            ref.read(pointedAgentProvider.notifier).toggle(note.agent.agentId, current: home?.pointed?.agentId),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(padding: EdgeInsets.only(top: 1), child: SbSprite('sysop', size: 16)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                context.l10n.summaryNote(note.attention.name, note.agent.title, note.text), // .acts: mono 11.5/16
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: tone),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => openLens(context, note.agent),
+        onLongPress: () => showAgentActions(context, ref, note.agent, pointedId: pointedId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4), // a taller hit, the same rhythm
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SbSprite('sysop', size: 16),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  text, // .acts: mono 11.5/16
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: tone),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              SbIcon('chev-right', size: 12, color: c.textDim),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// The sysop's head of a turn: its sprite at 16 and its name.
+class _SysopLabel extends StatelessWidget {
+  const _SysopLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return Row(
+      children: [
+        const SbSprite('sysop', size: 16),
+        const SizedBox(width: 10),
+        Text(
+          context.l10n.turnSysop,
+          style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+        ),
+      ],
     );
   }
 }
@@ -149,16 +194,7 @@ class _TurnView extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         // .turn: the sysop's head, its actions, what it holds, its words
-        Row(
-          children: [
-            const SbSprite('sysop', size: 16),
-            const SizedBox(width: 8),
-            Text(
-              l10n.turnSysop,
-              style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
-            ),
-          ],
-        ),
+        const _SysopLabel(),
         for (final step in turn.steps) ...[const SizedBox(height: 6), _StepRow(step: step)],
         if (turn.held != null) ...[const SizedBox(height: 12), HeldActionBlock(held: turn.held!)],
         if (turn.question != null) ...[const SizedBox(height: 12), QuestionBlock(question: turn.question!)],

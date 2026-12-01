@@ -5,7 +5,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 /// from `?theme=latte` on the web, so a preview can open in either flavour.
 final initialFlavorProvider = Provider<SbFlavor>((ref) => SbFlavor.mocha);
 
-/// The theme the app shows; Settings' Theme row toggles it.
+/// The theme the app shows; Settings' Appearance chooses it.
 ///
 /// Not kept across launches yet; later it follows the box's theme, with a
 /// per-device override in settings (05-design-system.md).
@@ -16,6 +16,8 @@ class ThemeFlavor extends Notifier<SbFlavor> {
   SbFlavor build() => ref.read(initialFlavorProvider);
 
   void toggle() => state = state.other;
+
+  void set(SbFlavor flavor) => state = flavor;
 }
 
 /// The flavour named by a `theme` query parameter, or null.

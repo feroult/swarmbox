@@ -86,11 +86,11 @@ The app's shape and its components, screen by screen against the design, on the 
 | Step | What | Done when |
 |---|---|---|
 | ✅ 2.1 | Navigation of [ux §4](ux/README.md): home = Sysop; routes for Sessions, Lens, Activity, Settings, Connect; Back towards the sysop; deep-link paths reserved for notifications | a widget test walks every route and back |
-| ✅ 2.2 | `swarmbox_ui` components: state dot (with the pulse only while `working`, off under reduced motion), agent tile (tap to point, double tap to open, long press menu, the semantics of [05](implementation/05-design-system.md)), decision block, composer capsule with the target chip and Speak | each component in Mocha and Latte, with widget tests of its gestures and semantics; the bundled fonts load in golden tests |
+| ✅ 2.2 | `swarmbox_ui` components: state dot (with the pulse only while `working`, off under reduced motion), agent tile (a tap opens, a long press points first in its menu, since 09-skeleton 38; the semantics of [05](implementation/05-design-system.md)), decision block, composer capsule with the target chip and Speak | each component in Mocha and Latte, with widget tests of its gestures and semantics; the bundled fonts load in golden tests |
 | ✅ 2.3 | Screen 04, Sysop home: the agents' tiles, your goal, the sysop's folded actions, a held approval | the screenshot matches the design's 04 in both themes; text scales to 200 % without overflow |
 | ✅ 2.4 | Screen 05, Sessions: repo groups, agents in three lines, worktrees with `merge`, shells, parked sessions | as 2.3, for 05 |
-| 2.5 | Screens 03 (the sysop asks) and 07 (blocked) as the decision block in place | as 2.3; Allow is a hold or a confirm, never a light tap |
-| 2.6 | Screens 09 (Activity) and 10 (Settings) with what the demo box has | as 2.3; the theme setting replaces the hello screen's toggle, and the hello screen goes |
+| ✅ 2.5 | Screens 03 (the sysop asks) and 07 (blocked) as the decision block in place | as 2.3; Allow is a hold or a confirm, never a light tap (goldens `sysop_asks`, `lens_t2`) |
+| ✅ 2.6 | Screens 09 (Activity) and 10 (Settings) with what the demo box has | as 2.3; the theme setting replaces the hello screen's toggle, and the hello screen goes (goldens `activity`, `settings`; 09-skeleton 43, 44) |
 
 ### Wave 3 · The first real box: auth, pairing, read-only `/m/v1` (box and app)
 

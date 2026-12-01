@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/core/connection/link_status.dart';
 import 'package:swarmbox/core/security/step_up.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
 import '../support/fakes.dart';
@@ -173,6 +174,28 @@ void main() {
       );
       await tester.pumpAndSettle();
       return link;
+    }
+
+    for (final flavor in SbFlavor.values) {
+      testWidgets('screen 03 in place, in ${flavor.label}; Activity counts it', (tester) async {
+        final link = TestLink();
+        await pumpDemoApp(tester, link: link, flavor: flavor);
+        link.box.ask(
+          Question(
+            questionId: 'q7',
+            goalId: 'g42',
+            text: 'Which shell installs libpq-dev?',
+            options: const ['shop-api', 'podman'],
+            state: QuestionState.pending,
+            deadline: designMoment.add(const Duration(minutes: 4, seconds: 12)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/sysop_asks.${flavor.name}.png'));
+        await tester.tap(find.byKey(const Key('to-activity')));
+        await tester.pumpAndSettle();
+        expect(find.text('Which shell installs libpq-dev?'), findsOneWidget);
+      });
     }
 
     testWidgets('its question, its time, its options', (tester) async {

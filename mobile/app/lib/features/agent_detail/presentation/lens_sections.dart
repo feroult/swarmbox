@@ -102,20 +102,11 @@ class _LensSummaryState extends ConsumerState<LensSummary> {
             l10n.summaryNone,
             style: SbTheme.sans(fontSize: 14, height: 21 / 14, color: c.textMuted),
           )
-        else
+        else ...[
           Opacity(
             opacity: summary.stale ? 0.55 : 1,
-            child: Text.rich(
-              TextSpan(
-                text: summary.text,
-                children: [
-                  if (summary.stale)
-                    TextSpan(
-                      text: '  ${l10n.summaryStale}',
-                      style: SbTheme.mono(fontSize: 11, color: c.textDim),
-                    ),
-                ],
-              ),
+            child: Text(
+              summary.text,
               key: const Key('lens-summary-text'),
               // Prose: sans 14/21, in the colour of what it asks of you.
               style: SbTheme.sans(
@@ -129,8 +120,19 @@ class _LensSummaryState extends ConsumerState<LensSummary> {
               ),
             ),
           ),
+          // Stale: said on a line of its own, never wrapped into the prose.
+          if (summary.stale)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l10n.summaryStale,
+                key: const Key('lens-summary-stale'),
+                style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+              ),
+            ),
+        ],
         if (canAsk || _line != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 2),
           Row(
             children: [
               if (canAsk)
@@ -138,7 +140,7 @@ class _LensSummaryState extends ConsumerState<LensSummary> {
                   key: const Key('lens-refresh'),
                   onTap: _refresh,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 32),
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -159,7 +161,9 @@ class _LensSummaryState extends ConsumerState<LensSummary> {
                 ),
             ],
           ),
-        ],
+        ] else
+          // Without Refresh's row (44, for a finger), the same room before the next block.
+          const SizedBox(height: 12),
       ],
     );
   }
@@ -175,9 +179,12 @@ String _age(BuildContext context, Duration d) {
 /// The tab's screen, redacted, in mono on the terminal's well (sysop-first-design §3.9): read every 2 s while the Lens
 /// is the screen in front and the app is in the foreground, never otherwise; the newest lines at the bottom.
 class LensScreenText extends ConsumerStatefulWidget {
-  const LensScreenText({super.key, required this.agentId});
+  const LensScreenText({super.key, required this.agentId, this.height = 280});
 
   final String agentId;
+
+  /// Its well's height: the Lens gives it most of the room.
+  final double height;
 
   @override
   ConsumerState<LensScreenText> createState() => _LensScreenTextState();
@@ -237,20 +244,29 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
         ),
         const SizedBox(height: 8),
         Container(
-          constraints: const BoxConstraints(maxHeight: 320),
-          padding: const EdgeInsets.all(12),
+          key: const Key('lens-screen-well'),
+          // As tall as what it shows, up to the room the Lens gives it: a short screen is not a tall empty well.
+          constraints: BoxConstraints(minHeight: 96, maxHeight: widget.height),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           decoration: BoxDecoration(color: c.sunken, borderRadius: BorderRadius.circular(12)),
           child: note != null
-              ? Text(
-                  note,
-                  style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.textDim),
+              ? Align(
+                  alignment: Alignment.bottomLeft,
+                  heightFactor: 1,
+                  child: Text(
+                    note,
+                    style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textDim),
+                  ),
                 )
               : SingleChildScrollView(
-                  reverse: true, // the newest lines in view
-                  child: SelectableText(
-                    screen.lines.join('\n'), // mono 11/16: the screen, as it is
-                    key: const Key('lens-screen-text'),
-                    style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textMuted),
+                  reverse: true, // the newest lines in view, at the bottom, as in a terminal
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SelectableText(
+                      tidyScreen(screen.lines).join('\n'), // mono 12/17: the screen, its padding trimmed
+                      key: const Key('lens-screen-text'),
+                      style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textMuted),
+                    ),
                   ),
                 ),
         ),
@@ -259,19 +275,57 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
   }
 }
 
-/// The keys an agent's dialog is answered with (screen 07): what is shown, what is typed. A picker without numbers (Claude
-/// Code's "trust this folder") is answered with the arrows and Enter.
-const _dialogKeys = <(String, String)>[
-  ('1', '1'),
-  ('2', '2'),
-  ('3', '3'),
-  ('y', 'y'),
-  ('n', 'n'),
-  ('up', '{Up}'),
-  ('down', '{Down}'),
-  ('enter', '{Enter}'),
-  ('esc', '{Esc}'),
+/// The keys an agent's dialog is answered with (screen 07), in two balanced rows: what is shown, what is typed. A picker
+/// without numbers (Claude Code's "trust this folder") is answered with the arrows and Enter.
+const _keyRows = <List<(String, String)>>[
+  [('1', '1'), ('2', '2'), ('3', '3'), ('y', 'y'), ('n', 'n')],
+  [('up', '{Up}'), ('down', '{Down}'), ('enter', '{Enter}'), ('esc', '{Esc}')],
 ];
+
+/// The keys as an even grid: each row's keys share its width, 44 high, 8 apart; never a key alone on a line.
+class LensKeyGrid extends StatelessWidget {
+  const LensKeyGrid({super.key, required this.keyPrefix, required this.onKey});
+
+  /// The keys' own keys' prefix (`key-`, `run-key-`), for tests.
+  final String keyPrefix;
+
+  /// What a key sends; null: the keys are disabled.
+  final ValueChanged<String>? onKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      key: Key('${keyPrefix}grid'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (r, row) in _keyRows.indexed) ...[
+          if (r > 0) const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final (i, (name, keys)) in row.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _KeyButton(
+                    key: Key('$keyPrefix$name'),
+                    label: switch (name) {
+                      'enter' => l10n.keyEnter,
+                      'esc' => l10n.keyEsc,
+                      'up' => '↑',
+                      'down' => '↓',
+                      _ => name,
+                    },
+                    onPressed: onKey == null ? null : () => onKey!(keys),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 /// Screen 07: a blocked agent's own dialog, answered from the Lens with your keys (the sysop never answers it).
 /// Each answer asks for the step-up first (the box needs it into a blocked agent); a cancelled one sends nothing.
@@ -352,29 +406,13 @@ class _LensDialogState extends ConsumerState<LensDialog> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (name, keys) in _dialogKeys)
-                _KeyButton(
-                  key: Key('key-$name'),
-                  label: switch (name) {
-                    'enter' => l10n.keyEnter,
-                    'esc' => l10n.keyEsc,
-                    'up' => '↑',
-                    'down' => '↓',
-                    _ => name,
-                  },
-                  onPressed: can ? () => _send(keys) : null,
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _Field(
+          LensKeyGrid(keyPrefix: 'key-', onKey: can ? _send : null),
+          const SizedBox(height: 8),
+          _InputBar(
             fieldKey: const Key('dialog-words'),
             controller: _words,
             hint: l10n.blockedAnswerHint,
+            sendLabel: l10n.dockSend,
             enabled: can,
             onSubmitted: (text) => text.trim().isEmpty ? null : _send(text.trim(), words: true),
           ),
@@ -401,23 +439,28 @@ class _KeyButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         backgroundColor: c.quiet,
         foregroundColor: c.text,
-        minimumSize: const Size(44, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        disabledBackgroundColor: c.quiet,
+        disabledForegroundColor: c.textDim,
+        minimumSize: const Size(0, 44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap, // 44 is the key: no invisible margin around it
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w600),
         elevation: 0,
       ),
-      child: Text(label),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
     );
   }
 }
 
-/// A one-line field on the quiet colour, 44 high.
-class _Field extends StatelessWidget {
-  const _Field({
+/// What you type into the tab, as a terminal's prompt: `›`, the line, and Send (an arrow) when there is text; 44 high on
+/// the quiet colour.
+class _InputBar extends StatelessWidget {
+  const _InputBar({
     required this.fieldKey,
     required this.controller,
     required this.hint,
+    required this.sendLabel,
     required this.enabled,
     required this.onSubmitted,
   });
@@ -425,6 +468,7 @@ class _Field extends StatelessWidget {
   final Key fieldKey;
   final TextEditingController controller;
   final String hint;
+  final String sendLabel;
   final bool enabled;
   final ValueChanged<String> onSubmitted;
 
@@ -433,33 +477,65 @@ class _Field extends StatelessWidget {
     final c = SbColors.of(context);
     return Container(
       constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.only(left: 12),
       decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
-      child: TextField(
-        key: fieldKey,
-        controller: controller,
-        enabled: enabled,
-        textInputAction: TextInputAction.send,
-        onSubmitted: onSubmitted,
-        cursorColor: c.accent,
-        style: SbTheme.mono(fontSize: 12.5, color: c.text),
-        decoration: InputDecoration(
-          isCollapsed: true,
-          border: InputBorder.none,
-          hintText: hint,
-          hintStyle: SbTheme.mono(fontSize: 12.5, color: c.textDim),
-        ),
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: Text(
+              '›',
+              style: SbTheme.mono(fontSize: 14, fontWeight: FontWeight.w700, color: c.accentBright),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: fieldKey,
+              controller: controller,
+              enabled: enabled,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.send,
+              onSubmitted: onSubmitted,
+              cursorColor: c.accent,
+              style: SbTheme.mono(fontSize: 12.5, height: 19 / 12.5, color: c.text),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: hint,
+                hintMaxLines: 1,
+                hintStyle: SbTheme.mono(fontSize: 12.5, height: 19 / 12.5, color: c.textDim),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              final can = enabled && controller.text.trim().isNotEmpty;
+              return IconButton(
+                key: Key('${(fieldKey as ValueKey<String>).value}-send'),
+                tooltip: sendLabel,
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                padding: EdgeInsets.zero,
+                onPressed: can ? () => onSubmitted(controller.text) : null,
+                icon: SbIcon('send', color: can ? c.accentBright : c.textDim),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A line to run in the tab (`send` mode run), when it is not blocked: what you type goes to the tab as yours.
+/// A line to run in the tab (`send` mode run), when it is not blocked: what you type goes to the tab as yours, right
+/// under its screen. The keys (for a dialog the agent does not report as blocked: a first-run question, a picker) are
+/// folded behind Keys, and open by themselves when the sysop says the agent waits for an answer ([keysOpen]).
 class LensRun extends ConsumerStatefulWidget {
-  const LensRun({super.key, required this.agentId});
+  const LensRun({super.key, required this.agentId, this.keysOpen = false});
 
   final String agentId;
+  final bool keysOpen;
 
   @override
   ConsumerState<LensRun> createState() => _LensRunState();
@@ -470,6 +546,9 @@ class _LensRunState extends ConsumerState<LensRun> {
   bool _busy = false;
   String? _said;
   bool _alarm = false;
+
+  /// Opened or closed by the person; null: as [LensRun.keysOpen] says.
+  bool? _keys;
 
   @override
   void dispose() {
@@ -505,47 +584,93 @@ class _LensRunState extends ConsumerState<LensRun> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final unable = ref.watch(unableProvider);
+    final can = unable == null && !_busy;
+    final open = _keys ?? widget.keysOpen;
     final line = _busy ? l10n.sending : (_said ?? (unable == null ? null : context.unableWords(unable)));
     return Column(
       key: const Key('lens-run'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Field(
-          fieldKey: const Key('run-line'),
-          controller: _line,
-          hint: l10n.runHint,
-          enabled: unable == null && !_busy,
-          onSubmitted: (text) => unawaited(_run(text)),
-        ),
-        // The keys, for a dialog the agent does not report as blocked (a first-run question, a picker): sent as they are.
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        Row(
           children: [
-            for (final (name, keys) in _dialogKeys)
-              _KeyButton(
-                key: Key('run-key-$name'),
-                label: switch (name) {
-                  'enter' => l10n.keyEnter,
-                  'esc' => l10n.keyEsc,
-                  'up' => '↑',
-                  'down' => '↓',
-                  _ => name,
-                },
-                onPressed: unable == null && !_busy ? () => unawaited(_run(keys, keys: true)) : null,
+            Expanded(
+              child: _InputBar(
+                fieldKey: const Key('run-line'),
+                controller: _line,
+                hint: l10n.runHint,
+                sendLabel: l10n.runSend,
+                enabled: can,
+                onSubmitted: (text) => unawaited(_run(text)),
               ),
+            ),
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              toggled: open,
+              label: l10n.keysToggle,
+              excludeSemantics: true,
+              child: GestureDetector(
+                key: const Key('run-keys-toggle'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _keys = !open),
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: open ? c.accentBg : c.quiet,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SbIcon('keys-sm', size: 16, color: open ? c.accentBright : c.textMuted),
+                      const SizedBox(width: 6),
+                      Text(
+                        l10n.keysToggle, // mono 12 · 600
+                        style: SbTheme.mono(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: open ? c.accentBright : c.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
+        if (open) ...[
+          const SizedBox(height: 8),
+          LensKeyGrid(keyPrefix: 'run-key-', onKey: can ? (keys) => unawaited(_run(keys, keys: true)) : null),
+        ],
         if (line != null)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 8),
             child: Text(
               line,
+              key: const Key('run-line-state'),
               style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: _alarm && !_busy ? c.danger : c.textDim),
             ),
           ),
       ],
     );
   }
+}
+
+/// A screen as the Lens shows it: without the blank lines a full-screen agent pads it with (Claude Code leaves dozens
+/// above its prompt), at the top and the bottom, and a run of blank lines kept to one.
+List<String> tidyScreen(List<String> lines) {
+  final out = <String>[];
+  var blank = 0;
+  for (final line in lines) {
+    if (line.trim().isEmpty) {
+      blank++;
+      continue;
+    }
+    if (out.isNotEmpty && blank > 0) out.add('');
+    blank = 0;
+    out.add(line);
+  }
+  return out;
 }

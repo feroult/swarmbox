@@ -18,7 +18,17 @@ Future<TestLink> _openLens(WidgetTester tester, String agentId, {TestLink? link,
   return test;
 }
 
-String _plain(WidgetTester tester, Key key) => tester.widget<Text>(find.byKey(key)).textSpan?.toPlainText() ?? '';
+String _plain(WidgetTester tester, Key key) {
+  final text = tester.widget<Text>(find.byKey(key));
+  return text.data ?? text.textSpan?.toPlainText() ?? '';
+}
+
+/// Scrolls the Lens until [key] is built and in view: what is under its tall screen is below the fold.
+Future<void> _reveal(WidgetTester tester, Key key) async {
+  await tester.scrollUntilVisible(find.byKey(key), 200, scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(find.byKey(key)); // whole, not a sliver of it at the edge
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('the summary on top', () {
@@ -30,7 +40,15 @@ void main() {
 
     testWidgets('a stale one is dimmed: the tab has moved on since', (tester) async {
       await _openLens(tester, 't1');
-      expect(_plain(tester, const Key('lens-summary-text')), endsWith('the tab has moved on since'));
+      expect(_plain(tester, const Key('lens-summary-stale')), 'the tab has moved on since');
+      expect(
+        tester
+            .widget<Opacity>(
+              find.ancestor(of: find.byKey(const Key('lens-summary-text')), matching: find.byType(Opacity)),
+            )
+            .opacity,
+        lessThan(1),
+      );
     });
 
     testWidgets('Refresh asks for one now, and it comes', (tester) async {
@@ -83,7 +101,7 @@ void main() {
     testWidgets('a key, after the step-up, goes to the tab: it is no longer blocked', (tester) async {
       final stepUp = FakeStepUp();
       final link = await _openLens(tester, 't2', stepUp: stepUp);
-      await tester.ensureVisible(find.byKey(const Key('key-1')));
+      await _reveal(tester, const Key('key-1'));
       await tester.tap(find.byKey(const Key('key-1')));
       await tester.pumpAndSettle();
       expect(stepUp.asked, ["Send 1 to Backoff Cap's dialog?"]);
@@ -95,7 +113,7 @@ void main() {
 
     testWidgets('the step-up cancelled: nothing is sent', (tester) async {
       final link = await _openLens(tester, 't2', stepUp: FakeStepUp(passes: false));
-      await tester.ensureVisible(find.byKey(const Key('key-esc')));
+      await _reveal(tester, const Key('key-esc'));
       await tester.tap(find.byKey(const Key('key-esc')));
       await tester.pumpAndSettle();
       expect(link.stepUps, isEmpty);
@@ -105,7 +123,7 @@ void main() {
 
     testWidgets('on the web: the sheet shows exactly the keys', (tester) async {
       final link = await _openLens(tester, 't2', stepUp: FakeStepUp(kind_: StepUpKind.confirm));
-      await tester.ensureVisible(find.byKey(const Key('dialog-words')));
+      await _reveal(tester, const Key('dialog-words'));
       await tester.enterText(find.byKey(const Key('dialog-words')), 'yes');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
@@ -119,7 +137,7 @@ void main() {
 
   testWidgets('a line to run in a tab that is not blocked', (tester) async {
     final link = await _openLens(tester, 't3');
-    await tester.ensureVisible(find.byKey(const Key('run-line')));
+    await _reveal(tester, const Key('run-line'));
     await tester.enterText(find.byKey(const Key('run-line')), 'make test');
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pumpAndSettle();
@@ -129,7 +147,10 @@ void main() {
 
   testWidgets('keys for a dialog the agent does not report as blocked, with no step-up', (tester) async {
     final link = await _openLens(tester, 't3');
-    await tester.ensureVisible(find.byKey(const Key('run-key-1')));
+    await _reveal(tester, const Key('run-keys-toggle'));
+    await tester.tap(find.byKey(const Key('run-keys-toggle')));
+    await tester.pumpAndSettle();
+    await _reveal(tester, const Key('run-key-1'));
     await tester.tap(find.byKey(const Key('run-key-1')));
     await tester.pumpAndSettle();
     expect(link.stepUps, [false]);

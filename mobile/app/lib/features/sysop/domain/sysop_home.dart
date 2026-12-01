@@ -21,6 +21,15 @@ final class SummaryNote {
   final DateTime at;
 }
 
+/// What the sysop is doing, as the head says it (the Studio's states: `approval` is `allow?`, `countdown` sending).
+enum SysopActivity { off, idle, queued, working, approval, countdown, done, stopped, failed, unknown }
+
+/// How much the sysop does alone (the Studio's autonomy levels), from the most to the least.
+enum AutonomyLevel { fullAuto, auto, confirmRisky, confirmAll, unknown }
+
+/// Why an agent is in Needs you: its own dialog is open, its summary says it waits for you, or it failed.
+enum AgentNeed { blocked, waiting, failed }
+
 /// Where the state on screen comes from, when it is not a paired box: the demo, or a read-only view of the Studio.
 enum SourceMark { none, demo, readOnly }
 
@@ -37,7 +46,19 @@ final class SysopHome {
     this.lastLive,
     this.notes = const [],
     this.unable,
+    this.sysopActivity = SysopActivity.unknown,
+    this.sysopSentence,
+    this.autonomy = AutonomyLevel.unknown,
   });
+
+  /// What the sysop is doing now (the head's second line); [SysopActivity.unknown] without a sysop.
+  final SysopActivity sysopActivity;
+
+  /// One line of what it is doing, in its words.
+  final String? sysopSentence;
+
+  /// How much it does alone.
+  final AutonomyLevel autonomy;
 
   /// The sysop's folded lines about agents that need you, oldest first.
   final List<SummaryNote> notes;
@@ -71,9 +92,29 @@ final class SysopHome {
   /// An action waits for Allow (the head says `allow?`).
   bool get allowPending => turns.any((t) => t.held != null);
 
-  /// Something waits for you: an action, a question, a blocked agent (the bell's dot; 03 §3.5).
-  bool get needsYou =>
-      allowPending || turns.any((t) => t.question != null) || agents.any((a) => a.status == AgentStatus.blocked);
+  /// Why [agent] needs you, if it does: its own dialog first, then what its summary says (waiting, failed).
+  static AgentNeed? needOf(AgentCard agent) {
+    if (agent.status == AgentStatus.blocked) return AgentNeed.blocked;
+    return switch (agent.summary?.attention) {
+      Attention.waiting when !agent.summary!.stale => AgentNeed.waiting,
+      Attention.failed when !agent.summary!.stale => AgentNeed.failed,
+      _ => null,
+    };
+  }
+
+  /// The agents that need you, in the rail's order (Activity's Needs you).
+  List<(AgentCard, AgentNeed)> get agentsInNeed => [
+    for (final a in agents)
+      if (needOf(a) case final need?) (a, need),
+  ];
+
+  /// How many things wait for you: held actions, open questions, agents that need you (the bell's count, Activity's
+  /// Needs you; 03 §3.5).
+  int get needsYouCount =>
+      turns.where((t) => t.held != null).length + turns.where((t) => t.question != null).length + agentsInNeed.length;
+
+  /// Something waits for you (the bell's dot).
+  bool get needsYou => needsYouCount > 0;
 
   /// A goal is queued, running or held: Stop shows, and the capsule steers it.
   bool get goalLive => turns.any((t) => t.live);

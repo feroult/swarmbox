@@ -64,6 +64,9 @@ for golden tests.
 
 ## The double tap, implemented
 
+> **Superseded (2026-11-30):** a tap now opens an agent and a long press offers "Point the sysop at it" first
+> ([ux §4](../ux/README.md#4-navigation-and-gestures), [09-skeleton](09-skeleton.md) decision 38). Kept for the record.
+
 The concept opens an agent with a **double tap**. Three implementation facts the UX track needs:
 
 1. **Delay.** A widget with both `onTap` and `onDoubleTap` delays every single tap by `kDoubleTapTimeout` (300 ms). So the single tap
