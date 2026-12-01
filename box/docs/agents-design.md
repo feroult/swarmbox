@@ -337,8 +337,9 @@ Cancel allowed a permission request. Codex 0.172.0 accepts its top-level flags b
 
 Where it differs from the plan, and why:
 
-- **One statusline renderer** (section 3.4) was not done: Claude Code keeps `swarmbox-statusline` and agy its own `statusline.sh`. They draw
-  different data (agy adds tokens, cost, quotas and a two-line layout) under exact tests; merging them is a visual change of its own.
+- **One statusline renderer** (section 3.4) came later (2026-11-30) and simpler than planned: `swarmbox-statusline` reads both Claude Code's
+  and agy's input in one jq pass, with no per-agent extractor, and draws one line. `antigravity/statusline.sh` only hands its input to it, for
+  settings seeded with that path before.
 - **agy and OpenCode declare no `ANSWER_*` keys, no `NAMER` and no `BRAIN`**: their dialogs and one-shot modes could not be run here (no login
   in the development box). Their Allow / Cancel card asks to answer in the terminal (it typed `y`/`n` before, unverified); the sysop's
   brain and namer use Claude Code's when it is in the box.

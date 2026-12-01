@@ -1,5 +1,6 @@
 {
-  "statusLine": { "type": "command", "command": "{addon_dir}/statusline.sh" },
+  "statusLine": { "type": "command", "command": "swarmbox-statusline" },
+  "altScreenMode": "never",
   "colorScheme": "tokyo night",
   "showFeedbackSurvey": false,
   "allowNonWorkspaceAccess": true

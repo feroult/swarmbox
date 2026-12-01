@@ -2,11 +2,9 @@
 
 The real install (the vendor's release server) is in tests/slow/test_addon_real.py. Run with: python3 -W error tests/fast/test_addon_antigravity.py
 """
-import colorsys
 import hashlib
 import json
 import os
-import re
 import shutil
 import stat
 import subprocess
@@ -23,23 +21,8 @@ ADDON = os.path.join(ROOT, "container", "addons", "antigravity")
 INSTALL = os.path.join(ADDON, "install.sh")
 MCP_SH = os.path.join(ADDON, "agent", "mcp.sh")
 ADDON_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
-STATUSLINE = os.path.join(ADDON, "statusline.sh")
+STATUSLINE = os.path.join(ADDON, "statusline.sh")   # kept for settings seeded with its path
 LIB = os.path.join(ROOT, "container", "scripts")
-SGR = re.compile(r"\x1b\[[0-9;]*m")
-VIOLET, LAVENDER, FUCHSIA, ROSE = 147, 189, 177, 204
-
-
-def plain(text):
-    return SGR.sub("", text)
-
-
-def rgb256(n):
-    if n >= 232:
-        v = 8 + 10 * (n - 232)
-        return (v, v, v)
-    n -= 16
-    lv = (0, 95, 135, 175, 215, 255)
-    return (lv[n // 36], lv[n // 6 % 6], lv[n % 6])
 
 # the fake vendor server: the manifest names the tarball by a path under FAKE_SERVER; every call is recorded
 FAKE_CURL = r"""#!/bin/sh
@@ -173,127 +156,6 @@ class InstallTest(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(os.path.dirname(agy))], ["agy"])  # no temporary file is left
 
 
-@unittest.skipUnless(shutil.which("jq") and shutil.which("git"), "needs jq and git")
-class StatuslineTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        """one repository for the class (the statusline only reads it); the test that dirties it puts the file back"""
-        cls.tmp = tempfile.mkdtemp(prefix="agy-statusline-")
-        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
-        cls.home = os.path.join(cls.tmp, "home")
-        cls.repo = os.path.join(cls.home, "work", "a", "swarmbox")
-        os.makedirs(cls.repo)
-        git = lambda *a: subprocess.run(("git", "-c", "user.email=t@t", "-c", "user.name=t") + a, cwd=cls.repo, check=True, capture_output=True)
-        git("init", "-q", "-b", "main", ".")
-        with open(os.path.join(cls.repo, "f"), "w") as f:
-            f.write("x\n")
-        git("add", "f")
-        git("commit", "-q", "-m", "first")
-
-    def run_line(self, doc, raw=None, **env):
-        e = {"PATH": os.environ["PATH"], "HOME": self.home, "LANG": "C.UTF-8"}
-        e.update(env)
-        r = subprocess.run(["bash", STATUSLINE], input=raw if raw is not None else json.dumps(doc), env=e, capture_output=True, text=True, timeout=30)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stderr, "")
-        return r.stdout.rstrip("\n")
-
-    def doc(self, ctx=34, in_tok=88244, out_tok=61074, cost=None, quota=None, cwd=None, model="Gemini 4 Neon (High)", width=None, subagents=None, tasks=None):
-        d = {
-            "product": "antigravity",
-            "workspace": {"current_dir": cwd or self.repo},
-            "model": {"display_name": model},
-            "context_window": {"used_percentage": ctx, "total_input_tokens": in_tok, "total_output_tokens": out_tok},
-        }
-        if cost is not None:
-            d["cost"] = {"total_usd": cost}
-        if quota is not None:
-            d["quota"] = quota
-        if width is not None:
-            d["terminal_width"] = width
-        if subagents is not None:
-            d["subagents"] = subagents
-        if tasks is not None:
-            d["task_count"] = tasks
-        return d
-
-    def test_renders_directory_branch_model_context_bar_and_tokens(self):
-        out = plain(self.run_line(self.doc(34.4)))
-        self.assertEqual(out, "╶─ …/a/swarmbox ─ main ─ Gemini 4 Neon (High) ─ ▰▰▰▱▱▱▱▱▱▱ 34% 149k")
-
-    def test_formats_millions_of_tokens_and_dirty_repo_and_home_tilde(self):
-        def clean():
-            with open(os.path.join(self.repo, "f"), "w") as f:
-                f.write("x\n")
-        self.addCleanup(clean)
-        with open(os.path.join(self.repo, "f"), "a") as f:
-            f.write("changed\n")
-        out = plain(self.run_line(self.doc(62, in_tok=950000, out_tok=300000)))
-        self.assertIn("main ! ─", out)
-        self.assertIn("62% 1.2M", out)
-        self.assertEqual(plain(self.run_line(self.doc(ctx=12, in_tok=0, out_tok=0, cwd=self.home))),
-                         "╶─ ~ ─ Gemini 4 Neon (High) ─ ▰▱▱▱▱▱▱▱▱▱ 12%")
-
-    def test_renders_cost_quotas_and_active_background_work(self):
-        quota = {
-            "gemini-weekly": {"remaining_fraction": 0.9378, "reset_in_seconds": 560580},
-            "gemini-5h": {"remaining_fraction": 0.25, "reset_in_seconds": 7200},
-            "ignored-disabled": {"remaining_fraction": 0.1, "disabled": True},
-        }
-        subagents = [{"name": "a", "status": "running"}, {"name": "b", "status": "completed"}]
-        out = plain(self.run_line(self.doc(14.2, cost=0.4213, quota=quota, subagents=subagents, tasks=2)))
-        self.assertTrue(out.endswith("14% 149k ─ $0.42 ─ 5h 75% ─ 7d 6% ─ 1 sub 2 task"), out)
-
-    def test_colors_escalate_violet_to_fuchsia_to_rose_with_no_orange(self):
-        def codes(doc):
-            return {int(n) for n in re.findall(r"\x1b\[38;5;(\d+)m", self.run_line(doc))}
-        self.assertIn(VIOLET, codes(self.doc(69)))
-        self.assertNotIn(FUCHSIA, codes(self.doc(69)))
-        self.assertIn(FUCHSIA, codes(self.doc(70)))
-        self.assertNotIn(ROSE, codes(self.doc(89)))
-        self.assertIn(ROSE, codes(self.doc(90)))
-        self.assertIn(FUCHSIA, codes(self.doc(10, quota={"gemini-5h": {"remaining_fraction": 0.28}})))
-        self.assertIn(ROSE, codes(self.doc(10, quota={"gemini-weekly": {"remaining_fraction": 0.05}})))
-        for ctx, rem in ((0, 1.0), (34, 0.5), (70, 0.3), (95, 0.05)):
-            for n in codes(self.doc(ctx, cost=1.5, quota={"gemini-weekly": {"remaining_fraction": rem}})):
-                r, g, b = (c / 255 for c in rgb256(n))
-                h, s, _ = colorsys.rgb_to_hsv(r, g, b)
-                self.assertFalse(15 <= h * 360 <= 50 and s > 0.35, "color %d is orange/amber" % n)
-
-    def test_fits_terminal_width_and_wraps_to_two_lines_on_narrow_screens_keeping_model_and_context(self):
-        quota = {"gemini-5h": {"remaining_fraction": 0.3}, "gemini-weekly": {"remaining_fraction": 0.6}}
-        full = plain(self.run_line(self.doc(82, cost=1.25, quota=quota, tasks=1)))
-        self.assertIn("1 task", full)
-        self.assertEqual(len(full.splitlines()), 1)
-        trimmed = plain(self.run_line(self.doc(82, cost=1.25, quota=quota, tasks=1, width=len(full) - 2)))
-        self.assertNotIn("1 task", trimmed)
-        self.assertIn("7d", trimmed)
-        self.assertEqual(len(trimmed.splitlines()), 1)
-        # Phone width (56 cols): wraps cleanly into two lines so folder, active model, and context stay visible
-        phone = plain(self.run_line(self.doc(82, cost=1.25, quota=quota, tasks=1, width=56)))
-        lines = phone.splitlines()
-        self.assertEqual(len(lines), 2, phone)
-        self.assertIn("swarmbox", lines[0])
-        self.assertIn("Gemini 4 Neon (High)", lines[1])
-        self.assertIn("82%", lines[1])
-        for ln in lines:
-            self.assertLessEqual(len(ln), 56, ln)
-        # Very narrow (40 cols): shrinks the bar to 5 cells and still keeps folder, model, and context %
-        tiny = plain(self.run_line(self.doc(82, cost=1.25, quota=quota, tasks=1, width=40)))
-        tlines = tiny.splitlines()
-        self.assertEqual(len(tlines), 2, tiny)
-        self.assertIn("Gemini 4 Neon (High)", tlines[1])
-        self.assertIn("82%", tlines[1])
-        self.assertIn("▰▰▰▰▱", tlines[1])
-
-    def test_no_color_and_bad_json_never_fail(self):
-        out = self.run_line(self.doc(95), NO_COLOR="1")
-        self.assertEqual(SGR.findall(out), [])
-        self.assertIn("95%", out)
-        self.assertEqual(self.run_line(None, raw="not json"), "")
-        self.assertEqual(self.run_line(None, raw=""), "")
-
-
 @unittest.skipUnless(shutil.which("jq"), "needs jq")
 class PrepareTest(unittest.TestCase):
     def setUp(self):
@@ -323,7 +185,8 @@ class PrepareTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.settings))
         self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o600)
         cfg = self.read_settings()
-        self.assertEqual(cfg["statusLine"], {"type": "command", "command": STATUSLINE})
+        self.assertEqual(cfg["statusLine"], {"type": "command", "command": "swarmbox-statusline"})
+        self.assertEqual(cfg["altScreenMode"], "never")   # the whole conversation scrolls, the input with it
         self.assertEqual(cfg["colorScheme"], "tokyo night")
         self.assertIs(cfg["showFeedbackSurvey"], False)
         self.assertIs(cfg["allowNonWorkspaceAccess"], True)
@@ -360,7 +223,7 @@ class PrepareTest(unittest.TestCase):
         # Deleting the file completely re-seeds SwarmBox defaults
         os.unlink(self.settings)
         self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read_settings()["statusLine"]["command"], STATUSLINE)
+        self.assertEqual(self.read_settings()["statusLine"]["command"], "swarmbox-statusline")
 
     def test_broken_settings_json_is_left_untouched_and_reports_error(self):
         os.makedirs(os.path.dirname(self.settings), exist_ok=True)
