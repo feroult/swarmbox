@@ -536,6 +536,44 @@ class _LensDialogState extends ConsumerState<LensDialog> {
     }
   }
 
+  /// Responds to a structured L2 [dialog] with [option] (1-gesture, atomic `dialog_id`), asking for step-up first.
+  Future<void> _respondDialog(AgentDialog dialog, AgentDialogOption option) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final commands = ref.read(sysopCommandsProvider);
+    final question = l10n.stepUpSend(option.label, widget.card.title);
+    final ok = await commands.attest(
+      reason: question,
+      confirm: () async => mounted && await confirmExactly(context, question: question, action: option.label),
+    );
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _line = l10n.stepUpCancelled;
+        _alarm = true;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _line = null;
+    });
+    try {
+      await commands.respondDialog(widget.card.agentId, option.id, dialogId: dialog.dialogId, stepUp: true);
+      if (mounted) {
+        _line = l10n.sentToTab;
+        _alarm = false;
+      }
+    } on CommandFailure catch (f) {
+      if (mounted) {
+        _line = context.failureWords(f.kind);
+        _alarm = true;
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// Its screen shows a permission dialog with a numbered Yes (Claude Code's `❯ 1. Yes`): Allow is `1`, Deny is Esc.
   static final _numberedYes = RegExp(r'^\s*(?:❯|>)?\s*1\.\s*Yes\b', multiLine: true);
 
@@ -546,8 +584,8 @@ class _LensDialogState extends ConsumerState<LensDialog> {
     final unable = ref.watch(unableProvider);
     final can = unable == null && !_busy;
     final card = widget.card;
+    final dialog = card.dialog;
     final screen = ref.watch(screenProvider(card.agentId));
-    final permission = _numberedYes.hasMatch(screen.lines.join('\n'));
     final footer = _busy ? l10n.sending : (_line ?? (unable == null ? null : context.unableWords(unable)));
     final keys = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -564,6 +602,81 @@ class _LensDialogState extends ConsumerState<LensDialog> {
         ),
       ],
     );
+
+    if (dialog != null && dialog.isStructured) {
+      final primary =
+          dialog.options.where((o) => o.tone == DialogOptionTone.primary).firstOrNull ?? dialog.options.first;
+      final secondary =
+          dialog.options.where((o) => o.id != primary.id && o.tone == DialogOptionTone.danger).firstOrNull ??
+          dialog.options.where((o) => o.id != primary.id).lastOrNull;
+      final extras = [
+        for (final o in dialog.options)
+          if (o.id != primary.id && o.id != secondary?.id) o,
+      ];
+      return SbDecisionBlock(
+        key: const Key('lens-dialog'),
+        warn: true,
+        question: dialog.title,
+        command: dialog.detail ?? card.message,
+        primaryLabel: primary.label,
+        primaryHoldHint: l10n.holdToAllow,
+        onPrimaryTapHint: () => ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(l10n.holdToAllow), duration: const Duration(seconds: 2))),
+        onPrimary: can ? () => unawaited(_respondDialog(dialog, primary)) : null,
+        secondaryLabel: secondary?.label,
+        onSecondary: can && secondary != null ? () => unawaited(_respondDialog(dialog, secondary)) : null,
+        after: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (extras.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final o in extras)
+                    OutlinedButton(
+                      key: Key('dialog-option-${o.id}'),
+                      onPressed: can ? () => unawaited(_respondDialog(dialog, o)) : null,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        foregroundColor: c.text,
+                        side: BorderSide(color: c.separatorStrong),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(o.label, style: SbTheme.sans(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('dialog-more-keys'),
+                onPressed: () => setState(() => _moreKeys = !_moreKeys),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  foregroundColor: c.accentBright,
+                ),
+                child: Text(
+                  _moreKeys ? l10n.fewerKeys : l10n.moreKeys,
+                  style: SbTheme.mono(fontSize: 11, color: c.accentBright),
+                ),
+              ),
+            ),
+            if (_moreKeys) ...[const SizedBox(height: 4), keys],
+          ],
+        ),
+        footer: footer,
+        footerAlarm: _alarm && !_busy && _line != null,
+      );
+    }
+
+    final permission = _numberedYes.hasMatch(screen.lines.join('\n'));
     if (!permission) {
       return SbDecisionBlock(
         key: const Key('lens-dialog'),

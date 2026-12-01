@@ -28,7 +28,7 @@ import tempfile
 import threading
 import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import busclient
 from . import config as vconfig
@@ -48,6 +48,10 @@ STATES = {"nothing_heard": (200, "Nothing heard."),
           "busy": (503, "The listener is busy."),
           "bus_down": (503, "The bus of the box is not answering.")}
 LOOPBACK = ("127.0.0.1", "localhost", "[::1]", "::1")
+RISKY_HINT_RE = re.compile(
+    r"\b(rm\s+-rf|force\s+push|push\s+--force|reset\s+--hard|drop\s+table|delete\s+all|destroy|sudo|format|apaga\s+tudo|deletar\s+tudo)\b",
+    re.IGNORECASE,
+)
 
 
 class HttpError(Exception):
@@ -95,14 +99,66 @@ class Service:
         status, message = STATES[name]
         return status, {"ok": False, "state": name, "message": message}
 
+    def _clean_text(self, text):
+        # invisible format characters (zero-width, direction marks, ZWJ) are common in transcripts
+        text = "".join(" " if unicodedata.category(c) == "Cc" else c for c in str(text or "") if unicodedata.category(c) != "Cf")
+        return " ".join(text.split())[:MAX_GOAL]
+
+    def transcribe_with_confidence(self, wav):
+        """WAV bytes -> (text, confidence float 0..1)."""
+        try:
+            stt.check_wav(wav)
+            stt.check_speech(wav)
+            if not self.places.acquire(timeout=QUEUE_WAIT):
+                raise HttpError(503, "stt_busy", "the recognizer has been busy for %g s" % QUEUE_WAIT)
+            try:
+                with tempfile.TemporaryDirectory(prefix="swarmbox-voice-") as folder:
+                    path = os.path.join(folder, "audio.wav")
+                    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                        f.write(wav)
+                    if self.transcribe_fn is stt.transcribe:
+                        return stt.transcribe_with_confidence(path, self.cfg.language, self.cfg.stt_model, self.cfg.stt_vocabulary)
+                    res = self.transcribe_fn(path, self.cfg.language, self.cfg.stt_model, self.cfg.stt_vocabulary)
+                    if isinstance(res, tuple) and len(res) == 2:
+                        txt, conf = res
+                    elif isinstance(res, dict):
+                        txt, conf = res.get("text", ""), res.get("confidence", stt.estimate_confidence(res.get("text", "")))
+                    else:
+                        txt, conf = res, stt.estimate_confidence(res)
+                    conf_f = float(conf) if isinstance(conf, (int, float)) else 0.0
+                    return str(txt), round(max(0.0, min(1.0, conf_f)), 4)
+            finally:
+                self.places.release()
+        except stt.SttError as e:
+            status = {"too_large": 413, "bad_audio": 400, "no_speech": 422, "no_whisper": 502, "no_model": 502}.get(e.code, 422)
+            raise HttpError(status, "stt_" + e.code, e.message) from None
+
     def goal(self, text):
         """Publish `text` as a goal. Returns the state: sent, nothing_heard, no_listener, busy or bus_down."""
-        # invisible format characters (zero-width, direction marks, ZWJ) are common in transcripts
-        text = "".join(" " if unicodedata.category(c) == "Cc" else c for c in text if unicodedata.category(c) != "Cf")
-        text = " ".join(text.split())
+        text = self._clean_text(text)
         if not text:
             return "nothing_heard"
-        return self.publish_fn(text[:MAX_GOAL])
+        return self.publish_fn(text)
+
+    def preview(self, wav):
+        """WAV -> {ok, state, text, confidence, risky_hint, message} WITHOUT publishing a goal."""
+        try:
+            raw_text, confidence = self.transcribe_with_confidence(wav)
+        except HttpError as e:
+            if e.code == "stt_no_speech":
+                return 200, {"ok": False, "state": "nothing_heard", "text": "", "confidence": 0.0, "risky_hint": False, "message": "Nothing heard."}
+            raise HttpError(e.status, e.code, AUDIO_MESSAGES.get(e.code, "The speech could not be recognized.")) from None
+        text = self._clean_text(raw_text)
+        if not text:
+            return 200, {"ok": False, "state": "nothing_heard", "text": "", "confidence": 0.0, "risky_hint": False, "message": "Nothing heard."}
+        return 200, {
+            "ok": True,
+            "state": "transcribed",
+            "text": text,
+            "confidence": confidence,
+            "risky_hint": bool(RISKY_HINT_RE.search(text)),
+            "message": None,
+        }
 
     def audio(self, wav):
         """WAV -> text -> goal on the bus, one call. Returns (status, body); the body is a state and never the transcript."""
@@ -169,11 +225,16 @@ def make_handler(service, allow_hosts=()):
 
         def _route(self, method):
             self._guard()
-            path = urlsplit(self.path).path
+            parts = urlsplit(self.path)
+            path = parts.path
             if method == "GET" and path == "/voice/health":
                 return 200, service.health()
             if method == "POST" and path == "/voice/audio":
-                return service.audio(self._body(stt.MAX_WAV_BYTES, AUDIO_TYPES))
+                mode = (parse_qs(parts.query).get("mode") or [""])[0]
+                wav = self._body(stt.MAX_WAV_BYTES, AUDIO_TYPES)
+                if mode == "preview":
+                    return service.preview(wav)
+                return service.audio(wav)
             if path in ("/voice/health", "/voice/audio"):
                 raise HttpError(405, "not_found", "no such endpoint or method")
             raise HttpError(404, "not_found", "no such endpoint")

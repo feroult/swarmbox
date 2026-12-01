@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
+import '../storage/local_cache.dart';
 import 'known_boxes.dart';
 import 'link_status.dart';
 import 'paired_link.dart';
@@ -101,6 +103,43 @@ abstract interface class BoxLink {
   /// with it (sent, nothing heard, nobody listening, busy) is the result, not a refusal.
   Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint});
 
+  /// Deterministic agent/shell creation (0 LLM).
+  Future<CreateAgentResult> createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+  });
+
+  /// Deterministic tab close.
+  Future<void> closeAgent(String agentId, {bool? dropPin});
+
+  /// Deterministic tab rename.
+  Future<void> renameAgent(String agentId, String title);
+
+  /// Deterministic tab interrupt (Ctrl+C).
+  Future<void> interruptAgent(String agentId);
+
+  /// Deterministic structured dialog response (1-gesture, atomic dialog_id).
+  Future<void> respondDialog(String agentId, String optionId, {required String dialogId, bool stepUp = false});
+
+  /// Deterministic wake of a parked session (0 LLM).
+  Future<WakeParkedResult> wakeParked(String pinId, {String? worktreeChoice});
+
+  /// Deterministic worktree merge (0 LLM); returns conflict info without dirtying the repo.
+  Future<MergeWorktreeResult> mergeWorktree(String worktreeId, {bool? squash, bool? clean});
+
+  /// Resets the sysop conversation (new session).
+  Future<void> resetSysop();
+
+  /// Updates the sysop's autonomy configuration.
+  Future<void> updateSysopConfig(Autonomy autonomy);
+
+  /// Preview-only voice transcription (returns text + confidence + riskyHint without publishing a goal).
+  /// Generates a fresh signed request on every call/retry.
+  Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint});
+
   Future<void> close();
 }
 
@@ -145,14 +184,72 @@ final boxLinkSettledProvider = Provider<bool>((ref) {
   return overridden || !ref.watch(knownBoxesProvider).isLoading;
 });
 
-/// The linked box's state, live; null without a box.
-final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) async* {
+/// The linked box's state, live (or restored from offline cache until the box answers); null without a box.
+final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) {
   final link = ref.watch(boxLinkProvider);
-  if (link == null) {
-    yield null;
-    return;
+  if (link == null) return Stream.value(null);
+
+  final cache = ref.read(localCacheStoreProvider);
+  final key = snapshotCacheKey(link.meta.boxId);
+  final controller = StreamController<Snapshot?>();
+  var gotLive = false;
+
+  void persist(Snapshot snap) {
+    try {
+      unawaited(cache.write(key, jsonEncode(snap.toJson())));
+    } on Object {
+      // Best-effort offline cache.
+    }
   }
+
+  // Subscribe synchronously before any async cache read so broadcast events from link.changes are never missed.
+  final sub = link.changes.listen(
+    (snap) {
+      gotLive = true;
+      persist(snap);
+      if (!controller.isClosed) controller.add(snap);
+    },
+    onError: (Object e, StackTrace st) {
+      if (!controller.isClosed) controller.addError(e, st);
+    },
+    onDone: () {
+      if (!controller.isClosed) unawaited(controller.close());
+    },
+  );
+
+  ref.onDispose(() {
+    unawaited(sub.cancel());
+    if (!controller.isClosed) unawaited(controller.close());
+  });
+
   final first = link.snapshot;
-  if (first != null) yield first;
-  yield* link.changes;
+  if (first != null) {
+    gotLive = true;
+    persist(first);
+    controller.add(first);
+  } else {
+    unawaited(() async {
+      final raw = await cache.read(key);
+      if (gotLive || controller.isClosed) return;
+      final liveNow = link.snapshot;
+      if (liveNow != null) {
+        gotLive = true;
+        persist(liveNow);
+        controller.add(liveNow);
+        return;
+      }
+      if (raw != null) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, Object?> && !gotLive && !controller.isClosed) {
+            controller.add(Snapshot.fromJson(decoded));
+          }
+        } on Object {
+          // Ignore corrupted cache entry.
+        }
+      }
+    }());
+  }
+
+  return controller.stream;
 });

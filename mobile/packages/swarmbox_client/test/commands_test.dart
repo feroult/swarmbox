@@ -203,4 +203,88 @@ void main() {
     expect(server.commands, isEmpty, reason: 'the failure answered before the route');
     expect(server.box.snapshot.sysop!.goals.where((g) => g.text == 'hello'), isEmpty);
   });
+  group('deterministic commands (1.7)', () {
+    test('createAgent opens a tab; its id comes back', () async {
+      final r = await session.createAgent(kind: 'shell', cwd: '~/shop-api', title: 'Logs');
+      final c = server.commands.single;
+      expect((c.path, c.refused), ('/m/v1/agents', null));
+      expect(c.json, {'kind': 'shell', 'cwd': '~/shop-api', 'title': 'Logs'});
+      expect(server.box.agent(r.agentId).title, 'Logs');
+    });
+
+    test('close, rename and interrupt', () async {
+      await session.renameAgent('t3', 'Renamed');
+      expect(server.box.agent('t3').title, 'Renamed');
+      await session.interruptAgent('t1');
+      expect(server.box.agent('t1').state, AgentState.idle);
+      await session.closeAgent('t3', dropPin: true);
+      expect(server.commands.last.json, {'drop_pin': true});
+      expect(server.box.snapshot.agents.where((a) => a.agentId == 't3'), isEmpty);
+    });
+
+    test('a dialog answered in one gesture with step-up; a stale one is dialog_expired', () async {
+      const dialog = DialogDescriptor(
+        dialogId: 'dlg_t2_1',
+        kind: DialogKind.permission,
+        title: 'Run it',
+        risk: Risk.medium,
+        options: [DialogOption(id: 'allow_once', label: 'Allow once', style: DialogOptionStyle.primary)],
+      );
+      server.box.emit(
+        const EventData.agentDialogOpened(AgentDialogOpened(agentId: 't2', dialog: dialog)),
+        subject: const EventSubject(agentId: 't2'),
+      );
+      await expectLater(session.respondDialog('t2', 'allow_once', dialogId: 'dlg_t2_1'), refused('step_up_required'));
+      await session.respondDialog('t2', 'allow_once', dialogId: 'dlg_t2_1', stepUp: true);
+      final c = server.commands.last;
+      expect((c.path, c.signature!.stepUp), ('/m/v1/agents/t2/dialog/allow_once', true));
+      expect(c.json, {'dialog_id': 'dlg_t2_1'});
+      expect(server.box.agent('t2').dialog, isNull);
+      await expectLater(
+        session.respondDialog('t2', 'allow_once', dialogId: 'dlg_t2_1', stepUp: true),
+        refused('dialog_expired'),
+      );
+    });
+
+    test('a parked session wakes with no goal', () async {
+      final r = await session.wakeParked('p_5f3a90');
+      expect((r.ok, r.alreadyLive, r.goalId), (true, false, null));
+      expect(server.box.snapshot.parked, isEmpty);
+      expect(server.box.snapshot.sysop!.goals.where((g) => g.text.contains('wake')), isEmpty);
+    });
+
+    test('a clean merge, and a conflict as a result', () async {
+      server.box.emit(
+        EventData.worktreeUpdated(
+          server.box.snapshot.worktrees.single.copyWith(worktreeId: 'wt_c', canMerge: false, conflicts: 1),
+        ),
+      );
+      final bad = await session.mergeWorktree('wt_c');
+      expect((bad.ok, bad.merged, bad.conflict), (false, false, true));
+      expect(bad.files, ['conflict-1']);
+      final good = await session.mergeWorktree('wt_retry-jitter', squash: true);
+      expect((good.ok, good.merged), (true, true));
+      expect(server.commands.last.json, {'squash': true});
+    });
+
+    test('reset and config (PATCH)', () async {
+      await session.updateSysopConfig(Autonomy.confirmAll);
+      expect(server.box.snapshot.sysop!.autonomy, Autonomy.confirmAll);
+      expect(server.commands.last.json, {'autonomy': 'confirm-all'});
+      await session.resetSysop();
+      expect(server.box.snapshot.sysop!.sentence, 'new conversation');
+    });
+
+    test('a transcription makes no goal, and every call (a retry too) has a new key', () async {
+      server.voiceConfidence = 0.5;
+      final goals = server.box.snapshot.sysop!.goals.length;
+      final r = await session.transcribeVoice(_wav(), agentHint: 't1');
+      expect((r.text, r.confidence, r.riskyHint), ('run the tests here', 0.5, false));
+      await session.transcribeVoice(_wav());
+      expect(server.box.snapshot.sysop!.goals, hasLength(goals));
+      final keys = server.commands.map((c) => c.signature!.key).toSet();
+      expect(keys, hasLength(2));
+      expect(server.commands.first.query['agent_hint'], 't1');
+    });
+  });
 }

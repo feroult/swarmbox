@@ -789,8 +789,88 @@ export function readSysopSnapshot(terminals) {
     context: up ? readContextState(stateSysop, terminals, status) : null,
     steps: steps.slice(-40),
     blocked,
-    settings: up && status.settings && typeof status.settings === 'object' ? status.settings : {},
+    settings: (() => {
+      const base = up && status.settings && typeof status.settings === 'object' ? { ...status.settings } : {};
+      const cfg = readJsonSafe(path.join(stateSysop, 'config.json'));
+      if (cfg && typeof cfg.autonomy === 'string' && AUTONOMY_LEVELS.has(cfg.autonomy)) {
+        base.autonomy = cfg.autonomy;
+      }
+      return base;
+    })(),
   };
+}
+
+export const AUTONOMY_LEVELS = new Set(['confirm-all', 'confirm-risky', 'auto', 'full-auto']);
+
+/**
+ * Append one JSON line to the sysop audit log (<XDG_STATE_HOME>/swarmbox/sysop/events.jsonl) fail-closed.
+ * Throws an Error when the line cannot be written (e.g. disk full, read-only dir, symlink).
+ */
+export function requireAudit(event, fields = {}, {
+  source = 'mobile',
+  goal = null,
+  file = path.join(SB_STATE_DIR, 'sysop', 'events.jsonl'),
+  now = () => Date.now(),
+} = {}) {
+  const ms = now();
+  const rec = {
+    t: Math.round(ms) / 1000,
+    time: new Date(ms).toISOString(),
+    goal,
+    source,
+    event,
+    ...(fields && typeof fields === 'object' ? fields : {}),
+  };
+  const line = Buffer.from(`${JSON.stringify(rec)}\n`, 'utf8');
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
+  const fd = fs.openSync(file, flags, 0o600);
+  try {
+    const st = fs.fstatSync(fd);
+    if ((st.mode & 0o077) !== 0) {
+      try { fs.fchmodSync(fd, 0o600); } catch (_) {}
+    }
+    const written = fs.writeSync(fd, line, 0, line.length);
+    if (written !== line.length) {
+      throw new Error(`short audit write (${written} of ${line.length} bytes)`);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Persist sysop config updates (e.g. autonomy) atomically and reflect them in status.json when present. */
+export function writeSysopConfig({ autonomy }, {
+  by = 'mobile',
+  file = path.join(SB_STATE_DIR, 'sysop', 'config.json'),
+  statusFile = path.join(SB_RUN_DIR, 'sysop', 'status.json'),
+  now = () => Date.now(),
+} = {}) {
+  if (!AUTONOMY_LEVELS.has(autonomy)) {
+    throw new Error(`invalid autonomy: ${autonomy}`);
+  }
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const payload = {
+    autonomy,
+    updated_at: Math.floor(now() / 1000),
+    updated_by: String(by || 'mobile'),
+  };
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, file);
+  // Best-effort mirror into live status.json so readers inspecting status.json directly see it right away.
+  try {
+    const st = readJsonSafe(statusFile);
+    if (st && typeof st === 'object' && !Array.isArray(st)) {
+      const next = { ...st, settings: { ...(st.settings && typeof st.settings === 'object' ? st.settings : {}), autonomy } };
+      const stTmp = `${statusFile}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(stTmp, `${JSON.stringify(next)}\n`, { mode: 0o600 });
+      fs.renameSync(stTmp, statusFile);
+    }
+  } catch (_) {}
+  return payload;
 }
 
 // The sysop's summary of each tab (box/docs/sysop-first-design.md §3.6): <state>/sysop/summaries.json, written by the sysop

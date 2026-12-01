@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../wire/converters.dart';
 import '../wire/seq.dart';
+import 'enums.dart';
 
 part 'commands.freezed.dart';
 part 'commands.g.dart';
@@ -125,4 +126,144 @@ abstract class VoiceResult with _$VoiceResult {
   }) = _VoiceResult;
 
   factory VoiceResult.fromJson(Map<String, Object?> json) => _$VoiceResultFromJson(json);
+}
+
+/// `POST /m/v1/agents` (1.7): opens a tab: a shell or an agent. Optional fields are omitted when absent.
+@freezed
+abstract class CreateAgentRequest with _$CreateAgentRequest {
+  const factory CreateAgentRequest({
+    required String kind,
+    @JsonKey(includeIfNull: false) String? cwd,
+    @JsonKey(includeIfNull: false) String? title,
+    @JsonKey(includeIfNull: false) String? worktreeChoice,
+    @JsonKey(includeIfNull: false) String? resume,
+  }) = _CreateAgentRequest;
+
+  factory CreateAgentRequest.fromJson(Map<String, Object?> json) => _$CreateAgentRequestFromJson(json);
+}
+
+/// `POST /m/v1/agents`'s answer (1.7): the tab opened.
+@freezed
+abstract class CreateAgentResult with _$CreateAgentResult {
+  const factory CreateAgentResult({
+    @TimestampConverter() required DateTime serverTime,
+    @SeqConverter() required Seq seq,
+    required bool ok,
+    required String agentId,
+    String? goalId,
+  }) = _CreateAgentResult;
+
+  factory CreateAgentResult.fromJson(Map<String, Object?> json) => _$CreateAgentResultFromJson(json);
+}
+
+/// `POST /m/v1/agents/{id}/close` (1.7).
+@freezed
+abstract class CloseAgentRequest with _$CloseAgentRequest {
+  const factory CloseAgentRequest({@JsonKey(includeIfNull: false) bool? dropPin}) = _CloseAgentRequest;
+
+  factory CloseAgentRequest.fromJson(Map<String, Object?> json) => _$CloseAgentRequestFromJson(json);
+}
+
+/// `POST /m/v1/agents/{id}/rename` (1.7).
+@freezed
+abstract class RenameAgentRequest with _$RenameAgentRequest {
+  const factory RenameAgentRequest({required String title}) = _RenameAgentRequest;
+
+  factory RenameAgentRequest.fromJson(Map<String, Object?> json) => _$RenameAgentRequestFromJson(json);
+}
+
+/// `POST /m/v1/agents/{id}/dialog/{option_id}` (1.7): the dialog answered is the one named, or the box refuses
+/// (`dialog_expired`).
+@freezed
+abstract class RespondDialogRequest with _$RespondDialogRequest {
+  const factory RespondDialogRequest({required String dialogId}) = _RespondDialogRequest;
+
+  factory RespondDialogRequest.fromJson(Map<String, Object?> json) => _$RespondDialogRequestFromJson(json);
+}
+
+/// `POST /m/v1/parked/{pin_id}/wake` (1.7).
+@freezed
+abstract class WakeParkedRequest with _$WakeParkedRequest {
+  const factory WakeParkedRequest({@JsonKey(includeIfNull: false) String? worktreeChoice}) = _WakeParkedRequest;
+
+  factory WakeParkedRequest.fromJson(Map<String, Object?> json) => _$WakeParkedRequestFromJson(json);
+}
+
+/// `POST /m/v1/parked/{pin_id}/wake`'s answer (1.7).
+@freezed
+abstract class WakeParkedResult with _$WakeParkedResult {
+  const factory WakeParkedResult({
+    @TimestampConverter() required DateTime serverTime,
+    @SeqConverter() required Seq seq,
+    required bool ok,
+    required String agentId,
+    required bool alreadyLive,
+    String? goalId,
+  }) = _WakeParkedResult;
+
+  factory WakeParkedResult.fromJson(Map<String, Object?> json) => _$WakeParkedResultFromJson(json);
+}
+
+/// `POST /m/v1/worktrees/{id}/merge` (1.7).
+@freezed
+abstract class MergeWorktreeRequest with _$MergeWorktreeRequest {
+  const factory MergeWorktreeRequest({
+    @JsonKey(includeIfNull: false) bool? squash,
+    @JsonKey(includeIfNull: false) bool? clean,
+  }) = _MergeWorktreeRequest;
+
+  factory MergeWorktreeRequest.fromJson(Map<String, Object?> json) => _$MergeWorktreeRequestFromJson(json);
+}
+
+/// `POST /m/v1/worktrees/{id}/merge`'s answer (1.7): merged, or a conflict (the repository stays clean) for the
+/// person to hand to the sysop.
+@freezed
+abstract class MergeWorktreeResult with _$MergeWorktreeResult {
+  const factory MergeWorktreeResult({
+    @TimestampConverter() required DateTime serverTime,
+    @SeqConverter() required Seq seq,
+    required bool ok,
+    required bool merged,
+    required bool conflict,
+    @Default(<String>[]) List<String> files,
+    String? message,
+  }) = _MergeWorktreeResult;
+
+  factory MergeWorktreeResult.fromJson(Map<String, Object?> json) => _$MergeWorktreeResultFromJson(json);
+}
+
+/// `PATCH /m/v1/sysop/config` (1.7).
+@freezed
+abstract class UpdateSysopConfigRequest with _$UpdateSysopConfigRequest {
+  const factory UpdateSysopConfigRequest({@JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy}) =
+      _UpdateSysopConfigRequest;
+
+  factory UpdateSysopConfigRequest.fromJson(Map<String, Object?> json) => _$UpdateSysopConfigRequestFromJson(json);
+}
+
+/// What the box did with a recording's words in preview (1.7).
+enum VoiceTranscribeState {
+  transcribed,
+  @JsonValue('nothing_heard')
+  nothingHeard,
+  unknown,
+}
+
+/// `POST /m/v1/voice/transcribe`'s answer (1.7): the words and how sure the box is, no goal made.
+@freezed
+abstract class VoiceTranscriptResult with _$VoiceTranscriptResult {
+  const factory VoiceTranscriptResult({
+    @TimestampConverter() required DateTime serverTime,
+    @SeqConverter() required Seq seq,
+    required bool ok,
+    required String text,
+    required double confidence,
+    @Default(false) bool riskyHint,
+    @JsonKey(unknownEnumValue: VoiceTranscribeState.unknown)
+    @Default(VoiceTranscribeState.transcribed)
+    VoiceTranscribeState state,
+    String? message,
+  }) = _VoiceTranscriptResult;
+
+  factory VoiceTranscriptResult.fromJson(Map<String, Object?> json) => _$VoiceTranscriptResultFromJson(json);
 }

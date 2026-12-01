@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 
 import '../../../core/connection/box_link.dart';
 import '../../../core/connection/link_status.dart';
@@ -78,6 +79,54 @@ class SysopCommands {
   /// Asks the sysop for a summary of a tab now.
   Future<void> requestSummary(String agentId) => _run(() => _link.requestSummary(agentId));
 
+  /// Opens a new agent or shell deterministically (0 LLM). Returns the new `agentId`.
+  Future<String> createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+  }) =>
+      _run(() => _link.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume))
+          .then((r) => r.agentId);
+
+  /// Closes a tab deterministically.
+  Future<void> closeAgent(String agentId, {bool? dropPin}) => _run(() => _link.closeAgent(agentId, dropPin: dropPin));
+
+  /// Renames a tab deterministically.
+  Future<void> renameAgent(String agentId, String title) => _run(() => _link.renameAgent(agentId, title));
+
+  /// Interrupts a tab deterministically.
+  Future<void> interruptAgent(String agentId) => _run(() => _link.interruptAgent(agentId));
+
+  /// Responds to a structured L2 agent dialog with atomic [dialogId].
+  Future<void> respondDialog(String agentId, String optionId, {required String dialogId, bool stepUp = false}) =>
+      _run(() => _link.respondDialog(agentId, optionId, dialogId: dialogId, stepUp: stepUp));
+
+  /// Wakes a parked session deterministically (0 LLM). Returns the woken `agentId`.
+  Future<String> wakeParked(String pinId, {String? worktreeChoice}) =>
+      _run(() => _link.wakeParked(pinId, worktreeChoice: worktreeChoice)).then((r) => r.agentId);
+
+  /// Merges a worktree deterministically (0 LLM); returns conflict info when manual/sysop resolution is needed.
+  Future<MergeOutcome> mergeWorktree(String worktreeId, {bool? squash, bool? clean}) => _run(() async {
+    final res = await _link.mergeWorktree(worktreeId, squash: squash, clean: clean);
+    return MergeOutcome(merged: res.merged, conflict: res.conflict, files: res.files, message: res.message);
+  });
+
+  /// Resets the sysop conversation (new session).
+  Future<void> resetSysop() => _run(_link.resetSysop);
+
+  /// Updates the sysop's autonomy setting.
+  Future<void> updateSysopConfig(AutonomyLevel level) => _run(
+    () => _link.updateSysopConfig(switch (level) {
+      AutonomyLevel.fullAuto => wire.Autonomy.fullAuto,
+      AutonomyLevel.auto => wire.Autonomy.auto,
+      AutonomyLevel.confirmRisky => wire.Autonomy.confirmRisky,
+      AutonomyLevel.confirmAll => wire.Autonomy.confirmAll,
+      AutonomyLevel.unknown => wire.Autonomy.unknown,
+    }),
+  );
+
   /// The step-up before a risky command: the platform's biometric or PIN, saying [reason], on a phone; elsewhere
   /// [confirm], the screen's explicit confirmation of the exact action. False: cancelled, and nothing is sent.
   Future<bool> attest({required String reason, required Future<bool> Function() confirm}) async {
@@ -97,11 +146,25 @@ class SysopCommands {
   }
 }
 
+/// Outcome of a deterministic worktree merge.
+final class MergeOutcome {
+  const MergeOutcome({required this.merged, required this.conflict, this.files = const [], this.message});
+
+  final bool merged;
+  final bool conflict;
+  final List<String> files;
+  final String? message;
+}
+
 /// What a refusal's code means to a person (04 §4.1, sysop-first-design §11).
 CommandFailureKind failureOf(String code) => switch (code) {
   'read_only' => CommandFailureKind.readOnly,
-  'approval_expired' => CommandFailureKind.expired,
-  'no_such_approval' || 'already_decided' || 'no_such_question' => CommandFailureKind.gone,
+  'approval_expired' || 'dialog_expired' => CommandFailureKind.expired,
+  'no_such_approval' ||
+  'already_decided' ||
+  'no_such_question' ||
+  'no_such_worktree' ||
+  'no_such_pin' => CommandFailureKind.gone,
   'step_up_required' => CommandFailureKind.stepUpNeeded,
   'sysop_down' => CommandFailureKind.sysopDown,
   'busy_tab' => CommandFailureKind.busy,

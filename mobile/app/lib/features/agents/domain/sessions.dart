@@ -22,8 +22,15 @@ final class SessionRow {
 
 /// A worktree that waits to be merged (design.css `.wrow`).
 final class WorktreeRow {
-  const WorktreeRow({required this.branch, required this.base, required this.ahead, required this.canMerge});
+  const WorktreeRow({
+    required this.worktreeId,
+    required this.branch,
+    required this.base,
+    required this.ahead,
+    required this.canMerge,
+  });
 
+  final String worktreeId;
   final String branch;
   final String base;
   final int ahead;
@@ -33,7 +40,9 @@ final class WorktreeRow {
 /// A repository, or a folder, and its agents (design.css `.group-h`).
 final class SessionGroup {
   const SessionGroup({
+    required this.folderId,
     required this.name,
+    required this.path,
     required this.accent,
     required this.git,
     required this.rows,
@@ -45,7 +54,9 @@ final class SessionGroup {
     this.uncommitted,
   });
 
+  final String folderId;
   final String name;
+  final String path;
 
   /// Its position among the groups: the Studio's accent comes from it.
   final int accent;
@@ -69,8 +80,15 @@ final class SessionGroup {
 
 /// A session the box can wake (design.css `.srow.parked`).
 final class ParkedRow {
-  const ParkedRow({required this.title, required this.sprite, required this.place, required this.continues});
+  const ParkedRow({
+    required this.pinId,
+    required this.title,
+    required this.sprite,
+    required this.place,
+    required this.continues,
+  });
 
+  final String pinId;
   final String title;
   final String sprite;
 

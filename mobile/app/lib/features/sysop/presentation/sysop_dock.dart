@@ -121,10 +121,22 @@ class _SysopDockState extends ConsumerState<SysopDock> {
     final speakUnable = ref.watch(speakUnableProvider);
     final speech = ref.watch(speakProvider);
     final speak = ref.read(speakProvider.notifier);
+
+    ref.listen<Speech>(speakProvider, (_, next) {
+      if (next case SpeechReview(:final text)) {
+        _text.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+        speak.acknowledgeReview();
+      }
+    });
+
     final target = widget.target == null ? null : SbTarget(sprite: widget.target!.sprite, name: widget.target!.title);
 
     final isRecording = speech is SpeechRecording;
     final isTranscribing = speech is SpeechSending;
+    final canRetryVoice = speech is SpeechDone && speech.canRetry;
 
     final (String?, Color?) voiceLine = switch (speech) {
       SpeechDone(:final outcome) => (
@@ -174,16 +186,71 @@ class _SysopDockState extends ConsumerState<SysopDock> {
             )
           else if (isTranscribing)
             SbTranscribingBar(label: l10n.voiceTranscribing)
+          else if (speech case SpeechUndo(:final text))
+            Padding(
+              key: const Key('voice-undo-bar'),
+              padding: const EdgeInsets.fromLTRB(16, 8, 12, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.text),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    key: const Key('voice-undo'),
+                    onPressed: speak.undo,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 28),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      backgroundColor: c.accentBg,
+                      foregroundColor: c.accent,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                    ),
+                    child: Text('Undo', style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ),
+            )
           else ...[
             if (widget.topBanner != null) widget.topBanner!,
             if (text != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  text,
-                  key: const Key('dock-line'),
-                  style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: color),
-                ),
+                child: canRetryVoice
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              text,
+                              key: const Key('dock-line'),
+                              style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: color),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            key: const Key('voice-retry'),
+                            onPressed: speak.retry,
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 28),
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              backgroundColor: c.accentBg,
+                              foregroundColor: c.accent,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                            ),
+                            child: Text('Retry', style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        text,
+                        key: const Key('dock-line'),
+                        style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: color),
+                      ),
               ),
           ],
           // The gold prototype's capsule (the field with the mic inside) whenever nothing else needs room: no agent

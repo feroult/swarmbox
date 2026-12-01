@@ -8,6 +8,7 @@ import 'package:swarmbox/core/connection/box_clock.dart';
 import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
 import 'package:swarmbox/core/security/step_up.dart';
+import 'package:swarmbox/core/storage/local_cache.dart';
 import 'package:swarmbox/features/settings/application/theme_flavor.dart';
 import 'package:swarmbox/features/voice/data/microphone.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
@@ -67,6 +68,7 @@ Future<void> pumpApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        localCacheStoreProvider.overrideWithValue(MemoryLocalCacheStore()),
         ...overrides,
         phoneClockProvider.overrideWithValue(() => designMoment),
         initialFlavorProvider.overrideWithValue(flavor),

@@ -96,6 +96,77 @@ class DemoLink implements BoxLink {
     );
   }
 
+  @override
+  Future<CreateAgentResult> createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+  }) async {
+    final agent = _refusals(
+      () => box.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume),
+    );
+    return CreateAgentResult(
+      serverTime: box.meta.serverTime,
+      seq: box.snapshot.headSeq,
+      ok: true,
+      agentId: agent.agentId,
+    );
+  }
+
+  @override
+  Future<void> closeAgent(String agentId, {bool? dropPin}) async =>
+      _refusals(() => box.closeAgent(agentId, dropPin: dropPin));
+
+  @override
+  Future<void> renameAgent(String agentId, String title) async => _refusals(() => box.renameAgent(agentId, title));
+
+  @override
+  Future<void> interruptAgent(String agentId) async => _refusals(() => box.interruptAgent(agentId));
+
+  @override
+  Future<void> respondDialog(String agentId, String optionId, {required String dialogId, bool stepUp = false}) async =>
+      _refusals(() => box.respondDialog(agentId, optionId, dialogId: dialogId));
+
+  @override
+  Future<WakeParkedResult> wakeParked(String pinId, {String? worktreeChoice}) async {
+    final res = _refusals(() => box.wakeParked(pinId, worktreeChoice: worktreeChoice));
+    return WakeParkedResult(
+      serverTime: box.meta.serverTime,
+      seq: box.snapshot.headSeq,
+      ok: true,
+      agentId: res.agent.agentId,
+      alreadyLive: res.alreadyLive,
+    );
+  }
+
+  @override
+  Future<MergeWorktreeResult> mergeWorktree(String worktreeId, {bool? squash, bool? clean}) async =>
+      _refusals(() => box.mergeWorktree(worktreeId, squash: squash, clean: clean));
+
+  @override
+  Future<void> resetSysop() async => _refusals(box.resetSysop);
+
+  @override
+  Future<void> updateSysopConfig(Autonomy autonomy) async => _refusals(() => box.updateSysopConfig(autonomy));
+
+  @override
+  Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async {
+    final heard = wav.length > 44 + 16000;
+    if (!heard) {
+      return VoiceTranscriptResult(
+        serverTime: box.meta.serverTime,
+        seq: box.snapshot.headSeq,
+        ok: false,
+        text: '',
+        confidence: 0,
+        state: VoiceTranscribeState.nothingHeard,
+      );
+    }
+    return _refusals(() => box.transcribeVoice(demoTranscript));
+  }
+
   /// The fake box's refusals as every link reports them.
   static T _refusals<T>(T Function() command) {
     try {

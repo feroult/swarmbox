@@ -18,6 +18,7 @@ import '../../pairing/presentation/connect_screen.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/unread_provider.dart';
 import '../domain/sysop_home.dart';
+import 'command_words.dart';
 import 'new_session_sheet.dart';
 import 'sysop_dock.dart';
 import 'sysop_head.dart';
@@ -65,7 +66,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                 key: const Key('home-list'),
                 padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
                 children: [
-                  _SysopPinnedCard(home: home, unreadCount: unread.length),
+                  _SysopPinnedCard(
+                    home: home,
+                    unreadCount: unread.length,
+                    onLongPress: () => _confirmResetSysop(context),
+                  ),
                   const SizedBox(height: 6),
                   for (final group in groups) ...[
                     _RepoGroupSection(
@@ -81,7 +86,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                         ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
                         openLens(context, agent);
                       },
-                      onMergeWorktree: (w) => _askSysop(context, 'Merge ${w.branch} into ${w.base}'),
+                      onMergeWorktree: (w) => _mergeWorktree(context, w),
                     ),
                   ],
                   if (shells.isNotEmpty || parked.isNotEmpty) ...[
@@ -100,10 +105,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                         const SizedBox(height: 6),
                       ],
                       for (final p in parked) ...[
-                        _ParkedSessionRow(
-                          parked: p,
-                          onWake: () => _askSysop(context, 'Wake parked session ${p.title}'),
-                        ),
+                        _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
                         const SizedBox(height: 6),
                       ],
                     ],
@@ -125,6 +127,127 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     );
   }
 
+  Future<void> _mergeWorktree(BuildContext context, WorktreeRow w) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await ref.read(sysopCommandsProvider).mergeWorktree(w.worktreeId);
+      if (!context.mounted) return;
+      if (result.conflict) {
+        final escalate = await showDialog<bool>(
+          context: context,
+          builder: (dialog) {
+            final c = SbColors.of(dialog);
+            final fileList = result.files.isEmpty ? '' : '\n\n${result.files.join('\n')}';
+            return AlertDialog(
+              key: const Key('merge-conflict-dialog'),
+              backgroundColor: c.surfaceRaised,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              title: Text(
+                'Merge conflict',
+                style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
+              ),
+              content: Text(
+                '${w.branch} → ${w.base} has conflicts and was left clean.$fileList',
+                style: SbTheme.sans(fontSize: 14, color: c.textMuted),
+              ),
+              actions: [
+                TextButton(
+                  key: const Key('merge-conflict-cancel'),
+                  onPressed: () => Navigator.of(dialog).pop(false),
+                  child: Text(dialog.l10n.cancel),
+                ),
+                FilledButton(
+                  key: const Key('merge-conflict-escalate'),
+                  onPressed: () => Navigator.of(dialog).pop(true),
+                  child: const Text('Resolve with Sysop'),
+                ),
+              ],
+            );
+          },
+        );
+        if (escalate == true && context.mounted) {
+          final filesHint = result.files.isEmpty ? '' : ' (conflicts: ${result.files.join(', ')})';
+          await _askSysop(context, 'Resolve merge conflict for ${w.branch} into ${w.base}$filesHint');
+        }
+        return;
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Merged ${w.branch} into ${w.base}'), duration: const Duration(seconds: 2)),
+        );
+    } on CommandFailure catch (f) {
+      if (!context.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(context.failureWords(f.kind)), duration: const Duration(seconds: 3)));
+    }
+  }
+
+  Future<void> _wakeParked(BuildContext context, ParkedRow p) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(sysopCommandsProvider).wakeParked(p.pinId);
+      if (!context.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('Woke ${p.title}'), duration: const Duration(seconds: 2)));
+    } on CommandFailure catch (f) {
+      if (!context.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(context.failureWords(f.kind)), duration: const Duration(seconds: 3)));
+    }
+  }
+
+  Future<void> _confirmResetSysop(BuildContext context) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) {
+        final c = SbColors.of(dialog);
+        return AlertDialog(
+          key: const Key('sysop-reset-dialog'),
+          backgroundColor: c.surfaceRaised,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Text(
+            'New Sysop conversation?',
+            style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
+          ),
+          content: Text(
+            'Starts a fresh Sysop session. Running agents stay open.',
+            style: SbTheme.sans(fontSize: 14, color: c.textMuted),
+          ),
+          actions: [
+            TextButton(
+              key: const Key('sysop-reset-cancel'),
+              onPressed: () => Navigator.of(dialog).pop(false),
+              child: Text(dialog.l10n.cancel),
+            ),
+            FilledButton(
+              key: const Key('sysop-reset-confirm'),
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: const Text('New conversation'),
+            ),
+          ],
+        );
+      },
+    );
+    if (sure != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(sysopCommandsProvider).resetSysop();
+      if (!context.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Started new Sysop conversation'), duration: Duration(seconds: 2)));
+    } on CommandFailure catch (f) {
+      if (!context.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(context.failureWords(f.kind)), duration: const Duration(seconds: 3)));
+    }
+  }
+
   Future<void> _askSysop(BuildContext context, String text) async {
     try {
       await ref.read(sysopCommandsProvider).sendGoal(text);
@@ -137,10 +260,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
 
 /// Pinned Sysop card at the top of Home: opens the full-screen Sysop multi-agent conversation.
 class _SysopPinnedCard extends ConsumerWidget {
-  const _SysopPinnedCard({required this.home, required this.unreadCount});
+  const _SysopPinnedCard({required this.home, required this.unreadCount, this.onLongPress});
 
   final SysopHome home;
   final int unreadCount;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -158,6 +282,7 @@ class _SysopPinnedCard extends ConsumerWidget {
       key: const Key('sysop-pinned-card'),
       borderRadius: BorderRadius.circular(16),
       onTap: () => context.push(Routes.sysopChat),
+      onLongPress: onLongPress,
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -344,6 +469,7 @@ class _RepoGroupSection extends ConsumerWidget {
                   ),
                   const SizedBox(width: 8),
                   TextButton(
+                    key: Key('merge-${w.worktreeId}'),
                     onPressed: () => onMergeWorktree(w),
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 28),
@@ -685,6 +811,7 @@ class _ParkedSessionRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           TextButton(
+            key: Key('wake-${parked.pinId}'),
             onPressed: onWake,
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 28),

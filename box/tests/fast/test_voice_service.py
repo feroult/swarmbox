@@ -526,5 +526,90 @@ class ServeStops(unittest.TestCase):
             self.assertNotIn("Traceback", err)
 
 
+class PreviewModeTests(Base):
+    """Wave 3 voice preview mode (POST /voice/audio?mode=preview) returns text + confidence without publishing a goal."""
+
+    def _post_preview(self, port, wav_bytes):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            c.request("POST", "/voice/audio?mode=preview", body=wav_bytes, headers={"Content-Type": "audio/wav"})
+            r = c.getresponse()
+            return r.status, json.loads(r.read().decode("utf-8"))
+        finally:
+            c.close()
+
+    def _start_srv(self, svc):
+        srv = server.make_server(svc, port=0)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        def stop():
+            srv.shutdown()
+            srv.server_close()
+            t.join(timeout=2)
+        self.addCleanup(stop)
+        return srv.server_address[1]
+
+    def test_preview_returns_text_and_confidence_without_publishing(self):
+        published = []
+        port = self._start_srv(
+            Service(
+                cfg=config.load({"SWARMBOX_VOICE_MODEL": "small"}),
+                transcribe=lambda *a: ("run the test suite", 0.94),
+                publish=lambda text: published.append(text) or "sent",
+            )
+        )
+        status, body = self._post_preview(port, wav_samples([1000] * 1600))
+        self.assertEqual(status, 200)
+        self.assertEqual(body["ok"], True)
+        self.assertEqual(body["state"], "transcribed")
+        self.assertEqual(body["text"], "run the test suite")
+        self.assertAlmostEqual(body["confidence"], 0.94, places=4)
+        self.assertEqual(body["risky_hint"], False)
+        self.assertEqual(published, [])
+
+    def test_preview_flags_risky_hint_and_handles_silence(self):
+        published = []
+        port = self._start_srv(
+            Service(
+                cfg=config.load({"SWARMBOX_VOICE_MODEL": "small"}),
+                transcribe=lambda *a: ("please run rm -rf build now", 0.88),
+                publish=lambda text: published.append(text) or "sent",
+            )
+        )
+        status, body = self._post_preview(port, wav_samples([1000] * 1600))
+        self.assertEqual(status, 200)
+        self.assertEqual(body["ok"], True)
+        self.assertEqual(body["risky_hint"], True)
+        self.assertEqual(published, [])
+
+        # Silence -> nothing_heard without error
+        status2, body2 = self._post_preview(port, wav_samples([0] * 1600))
+        self.assertEqual(status2, 200)
+        self.assertEqual(body2["ok"], False)
+        self.assertEqual(body2["state"], "nothing_heard")
+        self.assertEqual(body2["text"], "")
+        self.assertEqual(body2["confidence"], 0.0)
+        self.assertEqual(published, [])
+
+    def test_stt_transcribe_with_confidence_reads_whisper_json_probs(self):
+        fake_whisper = os.path.join(self.tmp, "whisper-json")
+        with open(fake_whisper, "w", encoding="utf-8") as f:
+            f.write(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "of = sys.argv[sys.argv.index('-of') + 1]\n"
+                "with open(of + '.json', 'w') as out:\n"
+                "    json.dump({'transcription': [{'tokens': [{'text': 'hello', 'p': 0.9}, {'text': 'world', 'p': 0.7}, {'text': '[_BEG_]', 'p': 1.0}]}]}, out)\n"
+                "print('hello world')\n"
+            )
+        os.chmod(fake_whisper, 0o755)
+        wav_path = os.path.join(self.tmp, "clip.wav")
+        with open(wav_path, "wb") as f:
+            f.write(wav_samples([1000] * 1600))
+        text, conf = stt.transcribe_with_confidence(wav_path, "en", "small", binary=fake_whisper, models=self.tmp)
+        self.assertEqual(text, "hello world")
+        self.assertAlmostEqual(conf, 0.8, places=4)
+
+
 if __name__ == "__main__":
     unittest.main()

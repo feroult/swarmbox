@@ -232,7 +232,10 @@ async function capabilities(snapshot, m) {
   out.push('agents.manage');
   out.push('dialogs');
   try {
-    if (await m.voiceUp()) out.push('voice.box_stt');
+    if (await m.voiceUp()) {
+      out.push('voice.box_stt');
+      out.push('voice.transcribe');
+    }
   } catch (_) {}
   return out;
 }

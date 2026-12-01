@@ -18,6 +18,8 @@ const B64U = /^[A-Za-z0-9_-]+$/;
 export const SIGNATURE_SKEW_SECONDS = 60;
 export const SIGNATURE_KEY_KEPT_MS = 10 * 60 * 1000;
 export const MAX_SEEN_KEYS = 10_000;
+export const STEP_UP_LEASE_MS = 30_000;
+export const MAX_STEP_UP_LEASES = 1000;
 // v1 ts=<unix seconds> key=<22 base64url> [step_up=1] sig=<P1363, 64 bytes as 86 base64url>: the one spelling, nothing else.
 const SIGNATURE_HEADER = /^v1 ts=(0|[1-9][0-9]{0,11}) key=([A-Za-z0-9_-]{22})( step_up=1)? sig=([A-Za-z0-9_-]{86})$/;
 
@@ -114,7 +116,13 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
   const failures = createRateLimit({ limit: 30, windowMs: 60_000, now });
   const perDevice = new Map(); // deviceId -> budget of its challenges and logins
   const seenKeys = new Map(); // `${deviceId} ${key}` -> when it may be used again (a signed command's key, once)
+  const stepUpLeases = new Map(); // `${deviceId}\0${agentId}` -> expires ms (strictly for terminal.write / dialog on that pair; NEVER approve.high)
   const PER_DEVICE = { limit: 30, windowMs: 60_000, now };
+
+  function dropDeviceLeases(deviceId) {
+    const prefix = `${deviceId}\0`;
+    for (const k of stepUpLeases.keys()) if (k.startsWith(prefix)) stepUpLeases.delete(k);
+  }
 
   function sweep() {
     const t = now();
@@ -122,6 +130,11 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
     for (const [k, v] of tokens) if (v.expires <= t) tokens.delete(k);
     for (const id of perDevice.keys()) if (!store.device(id)) perDevice.delete(id);
     for (const [k, until] of seenKeys) if (until <= t) seenKeys.delete(k);
+    for (const [k, until] of stepUpLeases) {
+      const sep = k.indexOf('\0');
+      const devId = sep >= 0 ? k.slice(0, sep) : '';
+      if (until <= t || !store.device(devId)) stepUpLeases.delete(k);
+    }
   }
 
   const busy = (budget, why) =>
@@ -219,6 +232,7 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
       if (!found) throw new AuthError(401, 'token_expired', 'the access token is unknown or ended: log in again');
       if (!store.device(found.deviceId)) {
         for (const [token, value] of tokens) if (value.deviceId === found.deviceId) tokens.delete(token);
+        dropDeviceLeases(found.deviceId);
         throw new AuthError(403, 'device_revoked', 'this device was unpaired');
       }
       if (!found.scopes.includes(scope)) throw new AuthError(403, 'scope_denied', `this device may not ${scope}`);
@@ -261,6 +275,42 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
       while (seenKeys.size >= MAX_SEEN_KEYS) seenKeys.delete(seenKeys.keys().next().value);
       seenKeys.set(seen, now() + SIGNATURE_KEY_KEPT_MS);
       return { stepUp: header.stepUp };
+    },
+
+    /**
+     * Grants a 30s step-up lease scoped strictly to (deviceId, agentId).
+     * Accepted ONLY for terminal.write / dialog/:option_id on that same pair; NEVER for approve.high.
+     */
+    grantStepUpLease(deviceId, agentId) {
+      if (typeof deviceId !== 'string' || !deviceId || typeof agentId !== 'string' || !agentId) return;
+      sweep();
+      const k = `${deviceId}\0${agentId}`;
+      stepUpLeases.delete(k);
+      while (stepUpLeases.size >= MAX_STEP_UP_LEASES) stepUpLeases.delete(stepUpLeases.keys().next().value);
+      stepUpLeases.set(k, now() + STEP_UP_LEASE_MS);
+    },
+
+    /** Whether (deviceId, agentId) holds an active, non-expired step-up lease and the device is still paired. */
+    hasStepUpLease(deviceId, agentId) {
+      if (typeof deviceId !== 'string' || !deviceId || typeof agentId !== 'string' || !agentId) return false;
+      sweep();
+      if (!store.device(deviceId)) {
+        dropDeviceLeases(deviceId);
+        return false;
+      }
+      const until = stepUpLeases.get(`${deviceId}\0${agentId}`);
+      return typeof until === 'number' && until > now();
+    },
+
+    /** Revokes step-up lease(s) for an agent (or a specific (deviceId, agentId) pair). */
+    revokeStepUpLease(agentId, deviceId = null) {
+      if (typeof agentId !== 'string' || !agentId) return;
+      if (deviceId) {
+        stepUpLeases.delete(`${deviceId}\0${agentId}`);
+        return;
+      }
+      const suffix = `\0${agentId}`;
+      for (const k of stepUpLeases.keys()) if (k.endsWith(suffix)) stepUpLeases.delete(k);
     },
   };
 }

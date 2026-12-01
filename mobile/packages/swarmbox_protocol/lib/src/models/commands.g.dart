@@ -170,3 +170,212 @@ const _$VoiceStateEnumMap = {
   VoiceState.busDown: 'bus_down',
   VoiceState.unknown: 'unknown',
 };
+
+_CreateAgentRequest _$CreateAgentRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_CreateAgentRequest', json, ($checkedConvert) {
+      final val = _CreateAgentRequest(
+        kind: $checkedConvert('kind', (v) => v as String),
+        cwd: $checkedConvert('cwd', (v) => v as String?),
+        title: $checkedConvert('title', (v) => v as String?),
+        worktreeChoice: $checkedConvert('worktree_choice', (v) => v as String?),
+        resume: $checkedConvert('resume', (v) => v as String?),
+      );
+      return val;
+    }, fieldKeyMap: const {'worktreeChoice': 'worktree_choice'});
+
+Map<String, dynamic> _$CreateAgentRequestToJson(_CreateAgentRequest instance) => <String, dynamic>{
+  'kind': instance.kind,
+  'cwd': ?instance.cwd,
+  'title': ?instance.title,
+  'worktree_choice': ?instance.worktreeChoice,
+  'resume': ?instance.resume,
+};
+
+_CreateAgentResult _$CreateAgentResultFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_CreateAgentResult', json, ($checkedConvert) {
+      final val = _CreateAgentResult(
+        serverTime: $checkedConvert('server_time', (v) => const TimestampConverter().fromJson(v as String)),
+        seq: $checkedConvert('seq', (v) => const SeqConverter().fromJson(v as String)),
+        ok: $checkedConvert('ok', (v) => v as bool),
+        agentId: $checkedConvert('agent_id', (v) => v as String),
+        goalId: $checkedConvert('goal_id', (v) => v as String?),
+      );
+      return val;
+    }, fieldKeyMap: const {'serverTime': 'server_time', 'agentId': 'agent_id', 'goalId': 'goal_id'});
+
+Map<String, dynamic> _$CreateAgentResultToJson(_CreateAgentResult instance) => <String, dynamic>{
+  'server_time': const TimestampConverter().toJson(instance.serverTime),
+  'seq': const SeqConverter().toJson(instance.seq),
+  'ok': instance.ok,
+  'agent_id': instance.agentId,
+  'goal_id': instance.goalId,
+};
+
+_CloseAgentRequest _$CloseAgentRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_CloseAgentRequest', json, ($checkedConvert) {
+      final val = _CloseAgentRequest(dropPin: $checkedConvert('drop_pin', (v) => v as bool?));
+      return val;
+    }, fieldKeyMap: const {'dropPin': 'drop_pin'});
+
+Map<String, dynamic> _$CloseAgentRequestToJson(_CloseAgentRequest instance) => <String, dynamic>{
+  'drop_pin': ?instance.dropPin,
+};
+
+_RenameAgentRequest _$RenameAgentRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_RenameAgentRequest', json, ($checkedConvert) {
+      final val = _RenameAgentRequest(title: $checkedConvert('title', (v) => v as String));
+      return val;
+    });
+
+Map<String, dynamic> _$RenameAgentRequestToJson(_RenameAgentRequest instance) => <String, dynamic>{
+  'title': instance.title,
+};
+
+_RespondDialogRequest _$RespondDialogRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_RespondDialogRequest', json, ($checkedConvert) {
+      final val = _RespondDialogRequest(dialogId: $checkedConvert('dialog_id', (v) => v as String));
+      return val;
+    }, fieldKeyMap: const {'dialogId': 'dialog_id'});
+
+Map<String, dynamic> _$RespondDialogRequestToJson(_RespondDialogRequest instance) => <String, dynamic>{
+  'dialog_id': instance.dialogId,
+};
+
+_WakeParkedRequest _$WakeParkedRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_WakeParkedRequest', json, ($checkedConvert) {
+      final val = _WakeParkedRequest(worktreeChoice: $checkedConvert('worktree_choice', (v) => v as String?));
+      return val;
+    }, fieldKeyMap: const {'worktreeChoice': 'worktree_choice'});
+
+Map<String, dynamic> _$WakeParkedRequestToJson(_WakeParkedRequest instance) => <String, dynamic>{
+  'worktree_choice': ?instance.worktreeChoice,
+};
+
+_WakeParkedResult _$WakeParkedResultFromJson(Map<String, dynamic> json) => $checkedCreate(
+  '_WakeParkedResult',
+  json,
+  ($checkedConvert) {
+    final val = _WakeParkedResult(
+      serverTime: $checkedConvert('server_time', (v) => const TimestampConverter().fromJson(v as String)),
+      seq: $checkedConvert('seq', (v) => const SeqConverter().fromJson(v as String)),
+      ok: $checkedConvert('ok', (v) => v as bool),
+      agentId: $checkedConvert('agent_id', (v) => v as String),
+      alreadyLive: $checkedConvert('already_live', (v) => v as bool),
+      goalId: $checkedConvert('goal_id', (v) => v as String?),
+    );
+    return val;
+  },
+  fieldKeyMap: const {
+    'serverTime': 'server_time',
+    'agentId': 'agent_id',
+    'alreadyLive': 'already_live',
+    'goalId': 'goal_id',
+  },
+);
+
+Map<String, dynamic> _$WakeParkedResultToJson(_WakeParkedResult instance) => <String, dynamic>{
+  'server_time': const TimestampConverter().toJson(instance.serverTime),
+  'seq': const SeqConverter().toJson(instance.seq),
+  'ok': instance.ok,
+  'agent_id': instance.agentId,
+  'already_live': instance.alreadyLive,
+  'goal_id': instance.goalId,
+};
+
+_MergeWorktreeRequest _$MergeWorktreeRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_MergeWorktreeRequest', json, ($checkedConvert) {
+      final val = _MergeWorktreeRequest(
+        squash: $checkedConvert('squash', (v) => v as bool?),
+        clean: $checkedConvert('clean', (v) => v as bool?),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$MergeWorktreeRequestToJson(_MergeWorktreeRequest instance) => <String, dynamic>{
+  'squash': ?instance.squash,
+  'clean': ?instance.clean,
+};
+
+_MergeWorktreeResult _$MergeWorktreeResultFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_MergeWorktreeResult', json, ($checkedConvert) {
+      final val = _MergeWorktreeResult(
+        serverTime: $checkedConvert('server_time', (v) => const TimestampConverter().fromJson(v as String)),
+        seq: $checkedConvert('seq', (v) => const SeqConverter().fromJson(v as String)),
+        ok: $checkedConvert('ok', (v) => v as bool),
+        merged: $checkedConvert('merged', (v) => v as bool),
+        conflict: $checkedConvert('conflict', (v) => v as bool),
+        files: $checkedConvert(
+          'files',
+          (v) => (v as List<dynamic>?)?.map((e) => e as String).toList() ?? const <String>[],
+        ),
+        message: $checkedConvert('message', (v) => v as String?),
+      );
+      return val;
+    }, fieldKeyMap: const {'serverTime': 'server_time'});
+
+Map<String, dynamic> _$MergeWorktreeResultToJson(_MergeWorktreeResult instance) => <String, dynamic>{
+  'server_time': const TimestampConverter().toJson(instance.serverTime),
+  'seq': const SeqConverter().toJson(instance.seq),
+  'ok': instance.ok,
+  'merged': instance.merged,
+  'conflict': instance.conflict,
+  'files': instance.files,
+  'message': instance.message,
+};
+
+_UpdateSysopConfigRequest _$UpdateSysopConfigRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_UpdateSysopConfigRequest', json, ($checkedConvert) {
+      final val = _UpdateSysopConfigRequest(
+        autonomy: $checkedConvert('autonomy', (v) => $enumDecode(_$AutonomyEnumMap, v, unknownValue: Autonomy.unknown)),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$UpdateSysopConfigRequestToJson(_UpdateSysopConfigRequest instance) => <String, dynamic>{
+  'autonomy': _$AutonomyEnumMap[instance.autonomy]!,
+};
+
+const _$AutonomyEnumMap = {
+  Autonomy.confirmAll: 'confirm-all',
+  Autonomy.confirmRisky: 'confirm-risky',
+  Autonomy.auto: 'auto',
+  Autonomy.fullAuto: 'full-auto',
+  Autonomy.unknown: 'unknown',
+};
+
+_VoiceTranscriptResult _$VoiceTranscriptResultFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_VoiceTranscriptResult', json, ($checkedConvert) {
+      final val = _VoiceTranscriptResult(
+        serverTime: $checkedConvert('server_time', (v) => const TimestampConverter().fromJson(v as String)),
+        seq: $checkedConvert('seq', (v) => const SeqConverter().fromJson(v as String)),
+        ok: $checkedConvert('ok', (v) => v as bool),
+        text: $checkedConvert('text', (v) => v as String),
+        confidence: $checkedConvert('confidence', (v) => (v as num).toDouble()),
+        riskyHint: $checkedConvert('risky_hint', (v) => v as bool? ?? false),
+        state: $checkedConvert(
+          'state',
+          (v) =>
+              $enumDecodeNullable(_$VoiceTranscribeStateEnumMap, v, unknownValue: VoiceTranscribeState.unknown) ??
+              VoiceTranscribeState.transcribed,
+        ),
+        message: $checkedConvert('message', (v) => v as String?),
+      );
+      return val;
+    }, fieldKeyMap: const {'serverTime': 'server_time', 'riskyHint': 'risky_hint'});
+
+Map<String, dynamic> _$VoiceTranscriptResultToJson(_VoiceTranscriptResult instance) => <String, dynamic>{
+  'server_time': const TimestampConverter().toJson(instance.serverTime),
+  'seq': const SeqConverter().toJson(instance.seq),
+  'ok': instance.ok,
+  'text': instance.text,
+  'confidence': instance.confidence,
+  'risky_hint': instance.riskyHint,
+  'state': _$VoiceTranscribeStateEnumMap[instance.state]!,
+  'message': instance.message,
+};
+
+const _$VoiceTranscribeStateEnumMap = {
+  VoiceTranscribeState.transcribed: 'transcribed',
+  VoiceTranscribeState.nothingHeard: 'nothing_heard',
+  VoiceTranscribeState.unknown: 'unknown',
+};

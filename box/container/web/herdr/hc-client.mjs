@@ -507,6 +507,9 @@ export {
   readSysopSnapshot,
   readSummaries,
   readSentinel,
+  requireAudit,
+  writeSysopConfig,
+  AUTONOMY_LEVELS,
   runCommand,
   runCommandEnv,
 } from './sysop-store.mjs';

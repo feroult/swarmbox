@@ -336,6 +336,49 @@ class PairedLink implements BoxLink {
   Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) =>
       _command(() => _session.sendVoice(wav, agentHint: agentHint));
 
+  @override
+  Future<CreateAgentResult> createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+  }) => _command(
+    () => _session.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume),
+  );
+
+  @override
+  Future<void> closeAgent(String agentId, {bool? dropPin}) =>
+      _command(() => _session.closeAgent(agentId, dropPin: dropPin));
+
+  @override
+  Future<void> renameAgent(String agentId, String title) => _command(() => _session.renameAgent(agentId, title));
+
+  @override
+  Future<void> interruptAgent(String agentId) => _command(() => _session.interruptAgent(agentId));
+
+  @override
+  Future<void> respondDialog(String agentId, String optionId, {required String dialogId, bool stepUp = false}) =>
+      _command(() => _session.respondDialog(agentId, optionId, dialogId: dialogId, stepUp: stepUp));
+
+  @override
+  Future<WakeParkedResult> wakeParked(String pinId, {String? worktreeChoice}) =>
+      _command(() => _session.wakeParked(pinId, worktreeChoice: worktreeChoice));
+
+  @override
+  Future<MergeWorktreeResult> mergeWorktree(String worktreeId, {bool? squash, bool? clean}) =>
+      _command(() => _session.mergeWorktree(worktreeId, squash: squash, clean: clean));
+
+  @override
+  Future<void> resetSysop() => _command(_session.resetSysop);
+
+  @override
+  Future<void> updateSysopConfig(Autonomy autonomy) => _command(() => _session.updateSysopConfig(autonomy));
+
+  @override
+  Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) =>
+      _command(() => _session.transcribeVoice(wav, agentHint: agentHint));
+
   /// A call to the box, its failures as every link reports them. A revoked device stops the link, as a read does.
   Future<T> _command<T>(Future<T> Function() call) async {
     if (_closed) throw const LinkRefusal('closed', 'the link to this box is closed');

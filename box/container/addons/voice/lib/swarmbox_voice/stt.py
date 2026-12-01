@@ -11,12 +11,14 @@ Paths: <addon prefix>/libexec/whisper-cli and <addon prefix>/models/ggml-<model>
 SWARMBOX_TEST_WHISPER (a fake that prints a transcript) and the models folder with SWARMBOX_TEST_MODELS.
 """
 import array
+import json
 import math
 import os
 import re
 import struct
 import subprocess
 import sys
+import tempfile
 
 MAX_WAV_BYTES = 8 * 1024 * 1024          # about four minutes of 16 kHz mono
 SAMPLE_RATE = 16000
@@ -116,6 +118,79 @@ def check_speech(data):
 
 def clean(text):
     return " ".join(NOISE.sub(" ", text).split())
+
+
+def estimate_confidence(text, raw_text=None):
+    """Fallback confidence in [0.0, 1.0] when whisper-cli JSON token probabilities are unavailable."""
+    cleaned = clean(text or "")
+    if not cleaned:
+        return 0.0
+    words = cleaned.split()
+    base = 0.92 if len(words) >= 3 else (0.85 if len(words) == 2 else 0.72)
+    if raw_text is not None and NOISE.search(raw_text):
+        base -= 0.15
+    return round(max(0.0, min(1.0, base)), 4)
+
+
+def _confidence_from_whisper_json(json_path):
+    """Extract mean token probability in [0.0, 1.0] from whisper-cli `-ojf` output, or None if absent/unusable."""
+    try:
+        with open(json_path, "r", encoding="utf-8", errors="replace") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    probs = []
+    for seg in data.get("transcription") or []:
+        if not isinstance(seg, dict):
+            continue
+        for tok in seg.get("tokens") or []:
+            if not isinstance(tok, dict):
+                continue
+            txt = str(tok.get("text") or "").strip()
+            if not txt or (txt.startswith("[_") and txt.endswith("]")):
+                continue
+            p = tok.get("p")
+            if isinstance(p, (int, float)) and math.isfinite(p) and 0.0 <= p <= 1.0:
+                probs.append(float(p))
+    if not probs:
+        return None
+    return round(max(0.0, min(1.0, sum(probs) / len(probs))), 4)
+
+
+def transcribe_with_confidence(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180):
+    """Like transcribe(), but also returns a confidence float in [0.0, 1.0] (from Whisper token probabilities when available)."""
+    exe = binary or whisper_bin()
+    mpath = model_path(model, models)
+    if not os.access(exe, os.X_OK):
+        raise SttError("no_whisper", "whisper-cli is not installed (run `swarmbox addon install voice`)")
+    if not os.path.isfile(mpath):
+        raise SttError("no_model", "the model %s is missing (run `swarmbox-voice model fetch %s`)" % (model, model))
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
+    env.update({k: v for k, v in os.environ.items() if k.startswith("SWARMBOX_TEST_")})
+    with tempfile.TemporaryDirectory(prefix="swarmbox-whisper-json-") as jdir:
+        out_base = os.path.join(jdir, "out")
+        cmd = [exe, "-m", mpath, "-f", wav_path, "-l", language or "auto", "-nt", "-np", "-ojf", "-of", out_base]
+        if vocabulary:
+            cmd += ["--prompt", vocabulary]
+        try:
+            p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+                               timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise SttError("timeout", "the recognizer took longer than %gs" % timeout) from None
+        except OSError as e:
+            raise SttError("no_whisper", "cannot start whisper-cli: %s" % e) from None
+        if p.returncode != 0:
+            raise SttError("failed", "whisper-cli exited with %d: %s" % (p.returncode, p.stderr.decode("utf-8", "replace").strip()[-200:]))
+        raw = p.stdout.decode("utf-8", "replace")
+        text = clean(raw)
+        if not text:
+            raise SttError("no_speech", "no speech was recognized")
+        conf = _confidence_from_whisper_json(out_base + ".json")
+        if conf is None:
+            conf = estimate_confidence(text, raw)
+        return text[:2000], conf
 
 
 def transcribe(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180):

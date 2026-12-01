@@ -247,7 +247,7 @@ try {
   let r = await raw('GET', '/m/v1/meta');
   out('meta', r.data);
   assert.equal(r.data.api_version, '1.6');
-  assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'worktrees', 'agents.manage', 'dialogs', 'voice.box_stt']);
+  assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'worktrees', 'agents.manage', 'dialogs', 'voice.box_stt', 'voice.transcribe']);
 
   // ---- Refusals before anything runs.
   const goal = { text: 'run the tests here and tell me what fails', agent_hint: 't1k' };
@@ -643,6 +643,396 @@ class MobileCommandsTests(unittest.TestCase):
         self.assertEqual({name for _, name, _ in answers}, {"meta", "error", "ack", "screen", "voice-result", "snapshot", "event"})
         for _, name, body in answers:
             self.assertEqual(contract.errors(name, json.loads(body)), [], f"{name}: {body}")
+
+    def test_wave3_deterministic_commands_lease_and_voice_preview(self):
+        web = os.path.join(self.tmp, "herdr-w3")
+        stage_herdr_web(web)
+        os.symlink(MODULES[0], os.path.join(web, "node_modules"))
+        with open(os.path.join(web, "run_w3.mjs"), "w", encoding="utf-8") as f:
+            f.write(WAVE3_HARNESS)
+        fake = os.path.join(self.tmp, "fake-w3")
+        os.makedirs(fake)
+        bins = {}
+        for name in ("sysop", "tabs", "bus"):
+            bins[name] = os.path.join(fake, name)
+            with open(bins[name], "w", encoding="utf-8") as f:
+                f.write(FAKE)
+            os.chmod(bins[name], 0o755)
+        home = os.path.join(self.tmp, "home-w3")
+        os.makedirs(home)
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": home,
+            "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+            "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
+            "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
+            "SB_RUN_DIR": os.path.join(self.tmp, "run-w3"),
+            "SWARMBOX_TEST_SYSOP_BIN": bins["sysop"],
+            "SWARMBOX_TEST_TABS_BIN": bins["tabs"],
+            "REAL_TABS": os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py"),
+            "SWARMBOX_TEST_BUS_BIN": bins["bus"],
+            "SWARMBOX_TEST_VOICE_PORT": "1",
+            "FAKE_DIR": fake,
+            "PYTHON": sys.executable,
+            "CLI": CLI,
+            "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),
+        }
+        p = subprocess.run(["node", "--preserve-symlinks", "run_w3.mjs"], cwd=web, env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout[-6000:], p.stderr[-6000:]))
+        self.assertIn("WAVE3_COMMANDS_OK", p.stdout)
+
+
+WAVE3_HARNESS = r"""
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { createGateway } from './server.mjs';
+import { commandSignedText } from './mobile-auth.mjs';
+import { createMobileSide } from './routes-mobile.mjs';
+
+const { subtle } = globalThis.crypto;
+const home = process.env.HOME;
+const fake = process.env.FAKE_DIR;
+const run = process.env.SB_RUN_DIR;
+const state = path.join(home, '.local', 'state', 'swarmbox');
+const nowS = () => Math.floor(Date.now() / 1000);
+
+// Set up sysop with a pending high-risk approval (for the step-up lease security test)
+const sysopRun = path.join(run, 'sysop');
+fs.mkdirSync(sysopRun, { recursive: true });
+fs.writeFileSync(path.join(sysopRun, 'status.json'), JSON.stringify({
+  pid: process.pid, current: 'g_9', bus: 'connected',
+  queue: [], settings: { autonomy: 'confirm-risky' },
+}));
+const goalDir = path.join(state, 'sysop', 'goals', 'g_9');
+fs.mkdirSync(goalDir, { recursive: true });
+fs.writeFileSync(path.join(goalDir, 'state.json'), JSON.stringify({
+  state: 'running', text: 'deploy', source: 'app', created: nowS(), started: nowS(),
+}));
+fs.writeFileSync(path.join(goalDir, 'pending_action.json'), JSON.stringify({
+  id: 'g_9:p1', mode: 'approve', kind: 'run', risk: 'high', tab: 't1k',
+  command: 'rm -rf /tmp/x', deadline: nowS() + 600, reasons: ['rm'],
+}));
+
+// Set up sentinel.json with open dialogs on t1k and t2m
+const sentinelFile = path.join(sysopRun, 'sentinel.json');
+fs.writeFileSync(sentinelFile, JSON.stringify({
+  schema: 1,
+  dialogs: {
+    t1k: {
+      dialog_id: 'dlg_t1k_1',
+      kind: 'permission',
+      title: 'Run shell command',
+      detail: 'git push origin main',
+      risk: 'medium',
+      options: [
+        { option_id: 'allow_once', label: 'Allow once', key: '1', style: 'primary' },
+        { option_id: 'deny', label: 'Deny', key: '3', style: 'danger' },
+      ],
+      fallback: null,
+    },
+    t2m: {
+      dialog_id: 'dlg_t2m_1',
+      kind: 'permission',
+      title: 'Write file',
+      detail: 'edit config',
+      risk: 'low',
+      options: [
+        { option_id: 'allow_once', label: 'Allow', key: 'y', style: 'primary' },
+      ],
+      fallback: null,
+    },
+  },
+  stalled: {},
+  pulses: {},
+}));
+
+// Set up a parked pin on disk
+const pinsDir = path.join(home, '.config', 'swarmbox');
+fs.mkdirSync(pinsDir, { recursive: true });
+const parkedCwd = path.join(home, 'proj');
+fs.mkdirSync(parkedCwd, { recursive: true });
+fs.writeFileSync(path.join(pinsDir, 'pins.json'), JSON.stringify({
+  version: 1,
+  pins: [
+    { id: 'p_112233', title: 'parked-claude', agent: 'shell', cwd: parkedCwd, resume: 'continue', autostart: false, created_at: nowS(), updated_at: nowS() },
+  ],
+}));
+
+// Fake voice server supporting /voice/audio?mode=preview
+const voiceCalls = [];
+let voiceReply = { status: 200, body: { ok: true, state: 'transcribed', text: 'run the tests', confidence: 0.93, risky_hint: false, message: null } };
+const voiceSrv = http.createServer((req, res) => {
+  const chunks = [];
+  req.on('data', (c) => chunks.push(c));
+  req.on('end', () => {
+    voiceCalls.push({ method: req.method, url: req.url, bytes: Buffer.concat(chunks).length });
+    if (req.url === '/voice/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: true }));
+    }
+    res.writeHead(voiceReply.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(voiceReply.body));
+  });
+});
+await new Promise((r) => voiceSrv.listen(0, '127.0.0.1', r));
+const voicePort = voiceSrv.address().port;
+
+// Fake HerdrClient supporting terminal.run, terminal.label, terminal.interrupt, terminal.kill
+class FakeHc extends EventEmitter {
+  constructor() {
+    super();
+    this.nextId = 3;
+    this.calls = [];
+    this.terminals = new Map([
+      ['t1k', { address: 't1k', name: 'claude', cwd: home, state: 'live', status: { state: 'blocked', kind: 'permission', msg: 'push?' }, labels: { 'swarmbox.title': 'work', 'swarmbox.agent': 'claude' } }],
+      ['t2m', { address: 't2m', name: 'codex', cwd: home, state: 'live', status: { state: 'blocked', kind: 'permission', msg: 'write?' }, labels: { 'swarmbox.title': 'other', 'swarmbox.agent': 'codex' } }],
+    ]);
+  }
+  listSnapshot() { return [...this.terminals.values()]; }
+  async call(method, params) {
+    this.calls.push({ method, params });
+    if (method === 'terminal.run') {
+      const addr = `t${this.nextId++}x`;
+      const term = { address: addr, name: params.name, cwd: params.cwd, state: 'live', status: { state: 'idle' }, labels: params.labels || {} };
+      this.terminals.set(addr, term);
+      return { terminal: term };
+    }
+    if (method === 'terminal.label') {
+      const t = this.terminals.get(params.terminal);
+      if (t) t.labels = { ...(t.labels || {}), ...(params.labels || {}) };
+      return { ok: true };
+    }
+    if (method === 'terminal.interrupt') {
+      return { ok: true };
+    }
+    if (method === 'terminal.kill' || method === 'terminal.remove') {
+      this.terminals.delete(params.terminal);
+      return { ok: true };
+    }
+    return { ok: true };
+  }
+  close() {}
+}
+
+// Fake runWorktreeCmd: clean merge for wt_clean, merge_conflict for wt_conflict
+const wtCalls = [];
+const wtList = [
+  { id: 'wt_clean', path: '/tmp/wt-clean', branch: 'feat/clean', base: 'main', repo_root: parkedCwd, repo_name: 'proj', ahead: 2, can_merge: true, conflict_files: [], created_at: nowS() },
+  { id: 'wt_conflict', path: '/tmp/wt-conflict', branch: 'feat/conflict', base: 'main', repo_root: parkedCwd, repo_name: 'proj', ahead: 1, can_merge: false, conflict_files: ['app.py'], created_at: nowS() },
+];
+async function fakeRunWt(args) {
+  wtCalls.push(args);
+  if (args[0] === 'list') return wtList;
+  if (args[0] === 'merge' && args[1] === '/tmp/wt-clean') {
+    return { ok: true, merged: true, branch: 'feat/clean', base: 'main', repo_root: parkedCwd };
+  }
+  if (args[0] === 'merge' && args[1] === '/tmp/wt-conflict') {
+    const err = new Error('merge conflict with main in: app.py');
+    err.code = 'merge_conflict';
+    err.data = { conflict_files: ['app.py'] };
+    throw err;
+  }
+  return { ok: true };
+}
+
+const hc = new FakeHc();
+const mobile = createMobileSide({ env: { ...process.env, SWARMBOX_TEST_VOICE_PORT: String(voicePort) } });
+const gw = createGateway({ hc, mobile, runWorktreeCmd: fakeRunWt, sysopPollMs: 60000, liveFallbackMs: 60000 });
+await new Promise((r) => gw.server.listen(0, '127.0.0.1', r));
+const port = gw.server.address().port;
+
+async function req(method, urlPath, { body, headers = {} } = {}) {
+  const raw = body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+  const h = { ...headers };
+  if (raw.length && !h['Content-Type']) h['Content-Type'] = 'application/json';
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: h }, (res) => {
+      const c = [];
+      res.on('data', (x) => c.push(x));
+      res.on('end', () => {
+        const text = Buffer.concat(c).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch (_) {}
+        resolve({ status: res.statusCode, json, text });
+      });
+    });
+    r.on('error', reject);
+    if (raw.length) r.write(raw);
+    r.end();
+  });
+}
+
+const b64u = (buf) => Buffer.from(buf).toString('base64url');
+const sign = async (priv, text) => b64u(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, new TextEncoder().encode(text)));
+
+// Pair device
+const pairOut = JSON.parse(execFileSync(process.env.PYTHON, [process.env.CLI, 'pair', '--json'], { encoding: 'utf8' }));
+const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+const pub = b64u(await subtle.exportKey('spki', kp.publicKey));
+const paired = await req('POST', '/m/v1/pair', { body: { code: pairOut.code, device_public_key: pub, device_name: 'Pixel', platform: 'android' } });
+assert.equal(paired.status, 200);
+const { device_id: deviceId, box_id: boxId } = paired.json;
+const ch = await req('POST', '/m/v1/auth/challenge', { body: { device_id: deviceId } });
+const tok = await req('POST', '/m/v1/auth/token', {
+  body: { device_id: deviceId, nonce: ch.json.nonce, signature: await sign(kp.privateKey, `${ch.json.nonce}.${deviceId}.${boxId}`) },
+});
+const access = tok.json.access_token;
+
+let keySeq = 0;
+async function cmd(method, urlPath, { body, stepUp = false, contentType } = {}) {
+  const raw = body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+  const key = `w3key${String(++keySeq).padStart(17, '0')}`;
+  const ts = nowS();
+  const sig = await sign(kp.privateKey, commandSignedText({ method, path: urlPath, body: raw, key, ts, deviceId, boxId }));
+  const sigHeader = `v1 ts=${ts} key=${key}${stepUp ? ' step_up=1' : ''} sig=${sig}`;
+  const headers = { Authorization: `Bearer ${access}`, 'X-SB-Signature': sigHeader };
+  if (contentType) headers['Content-Type'] = contentType;
+  return req(method, urlPath, { body: raw, headers });
+}
+
+const callsLog = () => {
+  try {
+    return fs.readFileSync(path.join(fake, 'calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  } catch (_) { return []; }
+};
+const auditLines = () => fs.readFileSync(path.join(state, 'sysop', 'events.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+
+// 1. Deterministic POST /m/v1/agents, rename, interrupt, close (0 sysop calls)
+let r = await cmd('POST', '/m/v1/agents', { body: { kind: 'shell', cwd: '~', title: 'quick-shell' } });
+assert.equal(r.status, 201, r.text);
+assert.equal(r.json.ok, true);
+assert.match(r.json.agent_id, /^t[0-9a-z]+$/);
+const createdId = r.json.agent_id;
+
+r = await cmd('POST', `/m/v1/agents/${createdId}/rename`, { body: { title: 'renamed-shell' } });
+assert.equal(r.status, 200, r.text);
+assert.equal(hc.terminals.get(createdId).labels['swarmbox.title'], 'renamed-shell');
+
+r = await cmd('POST', `/m/v1/agents/${createdId}/interrupt`, { body: {} });
+assert.equal(r.status, 200, r.text);
+assert.ok(hc.calls.some((c) => c.method === 'terminal.interrupt' && c.params.terminal === createdId));
+
+r = await cmd('POST', `/m/v1/agents/${createdId}/close`, { body: {} });
+assert.equal(r.status, 200, r.text);
+assert.equal(hc.terminals.has(createdId), false);
+
+// 2. Deterministic POST /m/v1/parked/:pin_id/wake
+r = await cmd('POST', '/m/v1/parked/p_112233/wake', { body: {} });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, true);
+assert.equal(r.json.already_live, false);
+assert.match(r.json.agent_id, /^t[0-9a-z]+$/);
+const wokeId = r.json.agent_id;
+r = await cmd('POST', '/m/v1/parked/p_112233/wake', { body: {} });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.already_live, true);
+assert.equal(r.json.agent_id, wokeId);
+
+// 3. Deterministic POST /m/v1/worktrees/:id/merge (clean + conflict without dirtying repo)
+r = await cmd('POST', '/m/v1/worktrees/wt_clean/merge', { body: {} });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, true);
+assert.equal(r.json.merged, true);
+assert.equal(r.json.conflict, false);
+assert.deepEqual(r.json.files, []);
+
+r = await cmd('POST', '/m/v1/worktrees/wt_conflict/merge', { body: {} });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, false);
+assert.equal(r.json.merged, false);
+assert.equal(r.json.conflict, true);
+assert.deepEqual(r.json.files, ['app.py']);
+
+// 4. Deterministic POST /m/v1/sysop/reset and PATCH /m/v1/sysop/config
+r = await cmd('POST', '/m/v1/sysop/reset', { body: {} });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, true);
+
+r = await cmd('PATCH', '/m/v1/sysop/config', { body: { autonomy: 'confirm-all' } });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, true);
+const snapAfterCfg = await req('GET', '/m/v1/snapshot', { headers: { Authorization: `Bearer ${access}` } });
+assert.equal(snapAfterCfg.status, 200);
+assert.equal(snapAfterCfg.json.sysop.autonomy, 'confirm-all');
+
+r = await cmd('PATCH', '/m/v1/sysop/config', { body: { autonomy: 'bogus' } });
+assert.equal(r.status, 400);
+assert.equal(r.json.error.code, 'bad_body');
+
+// Verify 0 calls to swarmbox-sysop CLI for all deterministic operations above!
+assert.equal(callsLog().filter((c) => c.name === 'sysop').length, 0, 'deterministic ops must not invoke sysop brain');
+
+// 5. POST /m/v1/agents/:id/dialog/:option_id + 30s step-up lease + SECURITY INVARIANT
+// Without step_up=1 -> 403 step_up_required
+r = await cmd('POST', '/m/v1/agents/t1k/dialog/allow_once', { body: { dialog_id: 'dlg_t1k_1' }, stepUp: false });
+assert.equal(r.status, 403, r.text);
+assert.equal(r.json.error.code, 'step_up_required');
+
+// With step_up=1 but mismatched dialog_id -> 409 dialog_expired (no lease granted)
+r = await cmd('POST', '/m/v1/agents/t1k/dialog/allow_once', { body: { dialog_id: 'dlg_stale_99' }, stepUp: true });
+assert.equal(r.status, 409, r.text);
+assert.equal(r.json.error.code, 'dialog_expired');
+
+// With step_up=1 and matching dialog_id -> 200 ok + grants 30s lease for (deviceId, t1k)
+r = await cmd('POST', '/m/v1/agents/t1k/dialog/allow_once', { body: { dialog_id: 'dlg_t1k_1' }, stepUp: true });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, true);
+
+// Follow-up dialog & send on SAME (deviceId, t1k) WITHOUT step_up=1 -> 200 ok via lease!
+r = await cmd('POST', '/m/v1/agents/t1k/dialog/deny', { body: { dialog_id: 'dlg_t1k_1' }, stepUp: false });
+assert.equal(r.status, 200, r.text);
+r = await cmd('POST', '/m/v1/agents/t1k/send', { body: { mode: 'input', text: '1' }, stepUp: false });
+assert.equal(r.status, 200, r.text);
+
+// Follow-up dialog on DIFFERENT agent (t2m) WITHOUT step_up=1 -> 403 step_up_required!
+r = await cmd('POST', '/m/v1/agents/t2m/dialog/allow_once', { body: { dialog_id: 'dlg_t2m_1' }, stepUp: false });
+assert.equal(r.status, 403, r.text);
+assert.equal(r.json.error.code, 'step_up_required');
+
+// SECURITY TEST: Active dialog lease on (deviceId, t1k) MUST NOT authorize POST /m/v1/approvals/:id (risk=high)!
+r = await cmd('POST', '/m/v1/approvals/g_9%3Ap1', { body: { decision: 'allow' }, stepUp: false });
+assert.equal(r.status, 403, r.text);
+assert.equal(r.json.error.code, 'step_up_required');
+
+// 6. POST /m/v1/voice/transcribe (preview mode: returns text + confidence, no goal published) + meta capability
+const metaRes = await req('GET', '/m/v1/meta');
+assert.equal(metaRes.status, 200);
+assert.ok(metaRes.json.capabilities.includes('voice.box_stt'), 'meta missing voice.box_stt');
+assert.ok(metaRes.json.capabilities.includes('voice.transcribe'), 'meta missing voice.transcribe');
+
+const fakeWav = Buffer.from('RIFFxxxxWAVEfmt ');
+r = await cmd('POST', '/m/v1/voice/transcribe', { body: fakeWav, contentType: 'audio/wav' });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, true);
+assert.equal(r.json.text, 'run the tests');
+assert.equal(r.json.confidence, 0.93);
+assert.equal(r.json.risky_hint, false);
+assert.equal(r.json.state, 'transcribed');
+assert.equal(voiceCalls[voiceCalls.length - 1].url, '/voice/audio?mode=preview');
+
+voiceReply = { status: 200, body: { ok: false, state: 'nothing_heard', text: '', confidence: 0.0, risky_hint: false, message: 'Nothing heard.' } };
+r = await cmd('POST', '/m/v1/voice/transcribe', { body: fakeWav, contentType: 'audio/wav' });
+assert.equal(r.status, 200, r.text);
+assert.equal(r.json.ok, false);
+assert.equal(r.json.state, 'nothing_heard');
+assert.equal(r.json.text, '');
+assert.equal(r.json.confidence, 0);
+
+// Verify audit entries were recorded for all deterministic mutations
+const audited = new Set(auditLines().map((e) => e.event));
+for (const ev of ['mobile.agent.create', 'mobile.agent.rename', 'mobile.agent.interrupt', 'mobile.agent.close',
+  'mobile.parked.wake', 'mobile.worktree.merge', 'mobile.sysop.reset', 'mobile.sysop.config', 'mobile.dialog.respond']) {
+  assert.ok(audited.has(ev), `missing audit event ${ev}`);
+}
+
+voiceSrv.close();
+gw.shutdown();
+console.log('WAVE3_COMMANDS_OK');
+"""
 
 
 @unittest.skipUnless(os.path.isdir(SYSOP_LIB), "needs the sysop addon")

@@ -150,6 +150,67 @@ class BoxSession {
   Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) =>
       _signedCall((sign) => _authed.voice(wav, agentHint: agentHint, sign: sign));
 
+  /// `POST /agents` (1.7): opens a shell or an agent; its id comes back at once (the tab itself through the journal).
+  Future<CreateAgentResult> createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+  }) => _commandAs(
+    'agents',
+    CreateAgentRequest(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume).toJson(),
+    CreateAgentResult.fromJson,
+  );
+
+  /// `POST /agents/{id}/close` (1.7).
+  Future<CommandAck> closeAgent(String agentId, {bool? dropPin}) =>
+      _command('agents/${Uri.encodeComponent(agentId)}/close', CloseAgentRequest(dropPin: dropPin).toJson());
+
+  /// `POST /agents/{id}/rename` (1.7).
+  Future<CommandAck> renameAgent(String agentId, String title) =>
+      _command('agents/${Uri.encodeComponent(agentId)}/rename', RenameAgentRequest(title: title).toJson());
+
+  /// `POST /agents/{id}/interrupt` (1.7): Esc to the tab, whatever it does.
+  Future<CommandAck> interruptAgent(String agentId) =>
+      _command('agents/${Uri.encodeComponent(agentId)}/interrupt', const {});
+
+  /// `POST /agents/{id}/dialog/{option_id}` (1.7): answers the agent's open dialog [dialogId] with one of its options
+  /// in one gesture; `dialog_expired` if it is no longer the one open. [stepUp]: the person passed the step-up.
+  Future<CommandAck> respondDialog(String agentId, String optionId, {required String dialogId, bool stepUp = false}) =>
+      _command(
+        'agents/${Uri.encodeComponent(agentId)}/dialog/${Uri.encodeComponent(optionId)}',
+        RespondDialogRequest(dialogId: dialogId).toJson(),
+        stepUp: stepUp,
+      );
+
+  /// `POST /parked/{pin_id}/wake` (1.7): wakes a parked session (no goal, no sysop).
+  Future<WakeParkedResult> wakeParked(String pinId, {String? worktreeChoice}) => _commandAs(
+    'parked/${Uri.encodeComponent(pinId)}/wake',
+    WakeParkedRequest(worktreeChoice: worktreeChoice).toJson(),
+    WakeParkedResult.fromJson,
+  );
+
+  /// `POST /worktrees/{id}/merge` (1.7): merges a pending worktree. A conflict is a result (`conflict: true`, the
+  /// repository left clean), not an error.
+  Future<MergeWorktreeResult> mergeWorktree(String worktreeId, {bool? squash, bool? clean}) => _commandAs(
+    'worktrees/${Uri.encodeComponent(worktreeId)}/merge',
+    MergeWorktreeRequest(squash: squash, clean: clean).toJson(),
+    MergeWorktreeResult.fromJson,
+  );
+
+  /// `POST /sysop/reset` (1.7): a new conversation with the sysop.
+  Future<CommandAck> resetSysop() => _command('sysop/reset', const {});
+
+  /// `PATCH /sysop/config` (1.7): what the sysop may do alone.
+  Future<CommandAck> updateSysopConfig(Autonomy autonomy) =>
+      _command('sysop/config', UpdateSysopConfigRequest(autonomy: autonomy).toJson(), method: 'PATCH');
+
+  /// `POST /voice/transcribe` (1.7): a recording's words and confidence, to show before they become a goal. Signed
+  /// anew at each call: a retry is a new command with a new key.
+  Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) =>
+      _signedCall((sign) => _authed.transcribe(wav, agentHint: agentHint, sign: sign));
+
   /// Signs with the device key in the box's time (the skew its last answer showed).
   late final CommandSigner _signer = CommandSigner(
     key: pairing.key,
@@ -160,6 +221,9 @@ class BoxSession {
 
   Future<CommandAck> _command(String path, Map<String, Object?>? body, {bool stepUp = false, String method = 'POST'}) =>
       _signedCall((sign) => _authed.command(path, body, sign, method: method), stepUp: stepUp);
+
+  Future<T> _commandAs<T>(String path, Map<String, Object?> body, T Function(Map<String, Object?>) read) =>
+      _signedCall((sign) => _authed.commandAs(path, body, sign, read));
 
   /// A signed command, sent again only when the box surely did not apply it: a new login after an ended token, or once
   /// more with a fresh ts after `stale_signature` (the box's clock, learned from that answer). Each try has a new key.
