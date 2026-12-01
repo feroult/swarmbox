@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/core/connection/link_status.dart';
 import 'package:swarmbox/core/security/step_up.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
@@ -226,6 +227,57 @@ void main() {
       await tester.tap(find.byKey(const Key('back')));
       await tester.pumpAndSettle();
       expect(link.sizes.last, isNull, reason: 'released');
+    });
+
+    testWidgets('in the colours the box gave: bold brightens, reverse swaps, a painted space stays', (tester) async {
+      final link = TestLink()
+        ..screenAs = (
+          ['ok  done', r'$ ls', 'sel   '],
+          [
+            [const ScreenRun(at: 0, len: 2, fg: 1, bold: true), const ScreenRun(at: 4, len: 4, fg: '#a6e3a1')],
+            [],
+            [const ScreenRun(at: 0, len: 6, inverse: true)],
+          ],
+        );
+      await _openLens(tester, 't3', link: link);
+      await tester.tap(find.byKey(const Key('open-agent-terminal')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 800));
+      final spans = <TextSpan>[];
+      tester.widget<Text>(find.byKey(const Key('lens-screen-text'))).textSpan!.visitChildren((s) {
+        if (s is TextSpan && s.text != null) spans.add(s);
+        return true;
+      });
+      TextSpan span(String t) => spans.firstWhere((s) => s.text == t);
+      expect(span('ok').style!.color, mochaTermPalette.ansi16[9], reason: 'bold red is bright red');
+      expect(span('ok').style!.fontWeight, FontWeight.w700);
+      expect(span('done').style!.color, const Color(0xFFA6E3A1));
+      expect(span('sel   ').style!.backgroundColor, mochaTermPalette.fg, reason: 'reversed, its spaces painted');
+      expect(spans.map((s) => s.text).join(), contains(r'$ ls'));
+    });
+
+    testWidgets('a tap on the screen puts the keyboard up in the field; offline, the field keeps it', (tester) async {
+      final link = await _openLens(tester, 't3');
+      await tester.tap(find.byKey(const Key('open-agent-terminal')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 800));
+      EditableText field() => tester.widget<EditableText>(
+        find.descendant(of: find.byKey(const Key('shell-input')), matching: find.byType(EditableText)),
+      );
+      expect(field().focusNode.hasFocus, isFalse);
+      await tester.tap(find.byKey(const Key('lens-screen-text')));
+      await tester.pump();
+      expect(field().focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.enterText(find.byKey(const Key('shell-input')), 'ls');
+      link.setHealth(LinkHealth.degraded);
+      await tester.pump();
+      expect(field().focusNode.hasFocus, isTrue, reason: 'a moment offline never closes the keyboard');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+      expect(find.byKey(const Key('shell-line')), findsOneWidget);
+      expect(link.sends, isEmpty, reason: 'not sent while offline');
+      expect(field().controller.text, 'ls', reason: 'kept, to send again');
     });
 
     testWidgets('into a blocked agent, what is typed asks for the step-up first', (tester) async {

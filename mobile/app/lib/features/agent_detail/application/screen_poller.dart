@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 
 import '../../../core/connection/box_link.dart';
 import '../domain/lens.dart';
@@ -86,14 +87,27 @@ class ScreenPoller extends Notifier<ScreenText> {
       final screen = await link.screen(agentId, lines: lensScreenLines, since: _sig);
       if (!ref.mounted) return;
       if (screen == null) {
-        if (state.failed) state = ScreenText(lines: state.lines, loaded: state.loaded, altScreen: state.altScreen);
+        if (state.failed) {
+          state = ScreenText(
+            lines: state.lines,
+            styles: state.styles,
+            loaded: state.loaded,
+            altScreen: state.altScreen,
+          );
+        }
         return;
       }
       _sig = screen.sig;
-      state = ScreenText(lines: screen.lines, loaded: true, altScreen: screen.altScreen);
+      state = screenText(screen);
     } on LinkRefusal {
       if (ref.mounted) {
-        state = ScreenText(lines: state.lines, loaded: state.loaded, failed: true, altScreen: state.altScreen);
+        state = ScreenText(
+          lines: state.lines,
+          styles: state.styles,
+          loaded: state.loaded,
+          failed: true,
+          altScreen: state.altScreen,
+        );
       }
     } finally {
       _reading = false;
@@ -103,4 +117,46 @@ class ScreenPoller extends Notifier<ScreenText> {
       }
     }
   }
+}
+
+/// The box's screen as the app shows it: its colours when it gave them (1.5), else its marks read.
+ScreenText screenText(wire.AgentScreen s) {
+  final styles = s.styles;
+  if (styles == null) {
+    final read = [for (final l in s.lines) markedLine(l)];
+    return ScreenText(
+      lines: [for (final r in read) r.$1],
+      styles: [for (final r in read) r.$2],
+      loaded: true,
+      altScreen: s.altScreen,
+    );
+  }
+  TermColor? color(Object? c) => switch (c) {
+    final int i when i >= 0 && i <= 255 => TermColor.index(i),
+    final String h when RegExp(r'^#[0-9a-f]{6}$').hasMatch(h) => TermColor.rgb(int.parse(h.substring(1), radix: 16)),
+    _ => null,
+  };
+  return ScreenText(
+    lines: s.lines,
+    styles: [
+      for (var i = 0; i < s.lines.length; i++)
+        [
+          if (i < styles.length)
+            for (final r in styles[i])
+              TermRun(
+                at: r.at,
+                len: r.len,
+                fg: color(r.fg),
+                bg: color(r.bg),
+                bold: r.bold ?? false,
+                dim: r.dim ?? false,
+                italic: r.italic ?? false,
+                underline: r.underline ?? false,
+                inverse: r.inverse ?? false,
+              ),
+        ],
+    ],
+    loaded: true,
+    altScreen: s.altScreen,
+  );
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:swarmbox/core/connection/box_link.dart';
@@ -13,7 +14,18 @@ import 'app_harness.dart';
 class TestLink extends DemoLink {
   TestLink({this.health = LinkHealth.live, this.only}) : super(box: FakeBox.design(clock: () => designMoment));
 
-  final LinkHealth health;
+  /// The link's health now.
+  LinkHealth health;
+  final _healths = StreamController<LinkStatus>.broadcast();
+
+  /// The link becomes [health], as a live one would say it.
+  void setHealth(LinkHealth health) {
+    this.health = health;
+    _healths.add(status);
+  }
+
+  @override
+  Stream<LinkStatus> get statusChanges => _healths.stream;
 
   /// The box's capabilities instead of the demo's.
   final Set<String>? only;
@@ -81,10 +93,15 @@ class TestLink extends DemoLink {
   @override
   Future<void> releaseSize(String agentId) async => sizes.add(null);
 
+  /// While set, the screen has these lines and styles (the box's colours, 1.5), not the demo's.
+  (List<String>, List<List<ScreenRun>>?)? screenAs;
+
   @override
-  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) {
+  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async {
     screenReads++;
-    return super.screen(agentId, lines: lines, since: since);
+    final screen = await super.screen(agentId, lines: lines, since: since);
+    final as = screenAs;
+    return as == null ? screen : screen?.copyWith(lines: as.$1, styles: as.$2, sig: 'c0102030405060708');
   }
 
   @override
