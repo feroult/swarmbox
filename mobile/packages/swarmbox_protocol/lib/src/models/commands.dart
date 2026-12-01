@@ -53,6 +53,14 @@ abstract class SendRequest with _$SendRequest {
   factory SendRequest.fromJson(Map<String, Object?> json) => _$SendRequestFromJson(json);
 }
 
+/// `PUT /m/v1/agents/{id}/size`: the tab's PTY at the app's full-screen terminal, the app its active device (1.4).
+@freezed
+abstract class SizeRequest with _$SizeRequest {
+  const factory SizeRequest({required int cols, required int rows}) = _SizeRequest;
+
+  factory SizeRequest.fromJson(Map<String, Object?> json) => _$SizeRequestFromJson(json);
+}
+
 /// A command the box took; what follows comes through the journal (1.3).
 @freezed
 abstract class CommandAck with _$CommandAck {

@@ -7,7 +7,7 @@
   "name": "devbox",
   "epoch": "e7",
   "head_seq": "e7:10452",
-  "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations"],
+  "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations", "terminal.size"],
   "min_app_version": "0.1.0",
   "sysop": { "autonomy": "confirm-risky" }
 }
