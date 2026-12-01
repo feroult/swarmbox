@@ -37,13 +37,14 @@
       "minLength": 1
     },
     "source": {
-      "description": "Where it came from: the app (app, app.voice, app.explain), the Studio (web, panel), the cockpit, the voice addon, the command line, another agent, an automation (schedule, trigger). other: a source the contract does not name yet.",
+      "description": "Where it came from: the app (app, app.voice, app.explain), the Studio (web, panel, ui), the cockpit, the voice addon, the command line, another agent, an automation (schedule, trigger). other: a source the contract does not name yet.",
       "enum": [
         "app",
         "app.voice",
         "app.explain",
         "web",
         "panel",
+        "ui",
         "cockpit",
         "voice",
         "cli",

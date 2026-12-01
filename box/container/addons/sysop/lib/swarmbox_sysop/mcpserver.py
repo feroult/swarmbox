@@ -72,10 +72,16 @@ PROMPT_ENDS = ("$ ", "# ", "% ", "> ", "\u276f ", "\u00bb ")
 
 def typed_on_prompt(scr):
     """What is already typed on the command line of a shell, from the screen: the text left of the cursor after the last prompt mark ($ # % > ...).
-    "" when it cannot be told (no cursor, no mark)."""
+    When cursor is [0, 0] (e.g. HerdrBackend, which does not report cursor coordinates), falls back to the last non-empty line of the screen.
+    "" when it cannot be told (no mark)."""
     try:
         x, y = (scr.get("cursor") or [0, 0])[:2]
-        line = scr["text"].split("\n")[int(y)][:int(x)]
+        x, y = int(x), int(y)
+        lines = scr["text"].split("\n")
+        if x == 0 and y == 0:
+            line = next((l for l in reversed(lines) if l.strip()), "")
+        else:
+            line = lines[y][:x]
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         return ""
     cut = max((line.rfind(m) + len(m) for m in PROMPT_ENDS if line.rfind(m) >= 0), default=-1)
@@ -390,7 +396,7 @@ class Server:
             a.require("decision", decision="allowed", why="no countdown", kind=kind, tab=tab["tab"], text=text, verdict=verdict.as_dict())
             return "allowed"
         self.seq += 1
-        pid = "p%d" % self.seq
+        pid = "%s:p%d" % (self.ctx.goal, self.seq)
         now = self.clock()
         pdir = self.ctx.goal_dir
         pend, dec = os.path.join(pdir, "pending_action.json"), os.path.join(pdir, "decision.json")
@@ -400,9 +406,9 @@ class Server:
         ipc.write_json(pend, {"id": pid, "goal": self.ctx.goal, "tab": tab["tab"], "label": tab.get("label", tab["tab"]), "kind": kind, "text": text,
                               "risk": verdict.level, "reasons": verdict.reasons[:8], "mode": mode, "created": now, "deadline": deadline})
         a.append("decision", decision="waiting", mode=mode, id=pid, kind=kind, tab=tab["tab"], text=text, verdict=verdict.as_dict(), seconds=route.seconds)
-        self.emit("approval", id=self.call_id, state="waiting", mode=mode, risk=verdict.level, reasons=verdict.reasons[:8], text=text[:2000],
-                  tab=tab["tab"], label=tab.get("label", tab["tab"]), kind=kind, deadline=deadline)
-        outcome, ignored = None, False
+        self.emit("approval", id=self.call_id, approval_id=pid, state="waiting", mode=mode, risk=verdict.level, reasons=verdict.reasons[:8],
+                  text=text[:2000], tab=tab["tab"], label=tab.get("label", tab["tab"]), kind=kind, deadline=deadline)
+        outcome, decided_by, ignored = None, None, False
         try:
             while outcome is None:
                 if self.stopped():
@@ -418,6 +424,7 @@ class Server:
                         ipc.remove(dec)
                     else:
                         outcome = d["decision"]
+                        decided_by = str(d.get("by") or "").strip() or None
                         break
                 now = self.clock()
                 if self.ctx.deadline is not None and now >= self.ctx.deadline:
@@ -427,10 +434,28 @@ class Server:
                 else:
                     self.sleep(min(0.05, max(0.0, deadline - now)))
         finally:
+            if outcome == "approve" or (outcome == "timeout" and mode == "veto"):
+                resolved_outcome = "allowed"
+            elif outcome in ("veto", "deny", "stopped"):
+                resolved_outcome = "cancelled"
+            else:
+                resolved_outcome = "expired"
+            actor = decided_by if outcome in ("approve", "veto", "deny") else None
+            try:
+                ipc.append_jsonl(os.path.join(pdir, "approvals.jsonl"), {
+                    "approval_id": pid,
+                    "outcome": resolved_outcome,
+                    "decided_by": actor,
+                    "mode": mode,
+                    "decided_at": self.clock(),
+                })
+            except OSError:
+                pass
             ipc.remove(pend)
             ipc.remove(dec)
-        self.emit("approval", id=self.call_id, state={"approve": "approved", "veto": "vetoed", "deny": "denied", "goal_deadline": "timed_out"}.get(
-            outcome, "allowed" if (outcome == "timeout" and mode == "veto") else ("timed_out" if outcome == "timeout" else outcome)))
+        self.emit("approval", id=self.call_id, approval_id=pid, state={"approve": "approved", "veto": "vetoed", "deny": "denied", "goal_deadline": "timed_out"}.get(
+            outcome, "allowed" if (outcome == "timeout" and mode == "veto") else ("timed_out" if outcome == "timeout" else outcome)),
+            decided_by=actor, outcome=resolved_outcome)
         if outcome == "approve" or (outcome == "timeout" and mode == "veto"):
             a.require("decision", decision="approved" if outcome == "approve" else "allowed", why="user approved" if outcome == "approve" else "countdown ended",
                       id=pid, kind=kind, tab=tab["tab"])

@@ -342,7 +342,7 @@ def _small(args):
 # the events the MCP server may send, with the fields kept for each (anything else it writes is dropped)
 MCP_EVENTS = {
     "call": ("id", "fn", "args"),
-    "approval": ("id", "state", "mode", "risk", "reasons", "text", "tab", "label", "kind", "deadline"),
+    "approval": ("id", "approval_id", "state", "mode", "risk", "reasons", "text", "tab", "label", "kind", "deadline", "decided_by", "outcome"),
     "call.end": ("id", "fn", "ok", "summary"),
     "say": ("text",),
     "done": ("summary",),

@@ -403,7 +403,8 @@ async function sendGoal(text, opts = {}) {
 async function handleApproval(decision) {
   if (!state.currentApproval) return;
   const route = decision === 'allow' ? '/api/sysop/approve' : '/api/sysop/veto';
-  await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const payload = state.currentApproval.id ? { id: state.currentApproval.id } : {};
+  await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 }
 
 // ---- Layout Controls ----------------------------------------------------------------------

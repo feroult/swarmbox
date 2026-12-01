@@ -68,13 +68,15 @@ _GoalRequest _$GoalRequestFromJson(Map<String, dynamic> json) =>
       final val = _GoalRequest(
         text: $checkedConvert('text', (v) => v as String),
         agentHint: $checkedConvert('agent_hint', (v) => v as String?),
+        clientId: $checkedConvert('client_id', (v) => v as String?),
       );
       return val;
-    }, fieldKeyMap: const {'agentHint': 'agent_hint'});
+    }, fieldKeyMap: const {'agentHint': 'agent_hint', 'clientId': 'client_id'});
 
 Map<String, dynamic> _$GoalRequestToJson(_GoalRequest instance) => <String, dynamic>{
   'text': instance.text,
   'agent_hint': instance.agentHint,
+  'client_id': ?instance.clientId,
 };
 
 _DecisionRequest _$DecisionRequestFromJson(Map<String, dynamic> json) =>

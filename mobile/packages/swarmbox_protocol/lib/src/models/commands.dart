@@ -46,7 +46,11 @@ abstract class ScreenRun with _$ScreenRun {
 /// `POST /m/v1/sysop/goals`: a goal in words; [agentHint] is the pointed agent (1.3).
 @freezed
 abstract class GoalRequest with _$GoalRequest {
-  const factory GoalRequest({required String text, required String? agentHint}) = _GoalRequest;
+  const factory GoalRequest({
+    required String text,
+    required String? agentHint,
+    @JsonKey(includeIfNull: false) String? clientId,
+  }) = _GoalRequest;
 
   factory GoalRequest.fromJson(Map<String, Object?> json) => _$GoalRequestFromJson(json);
 }

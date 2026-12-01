@@ -1086,6 +1086,63 @@ class Flow(Base):
         self.assertEqual(self.wait_state(gid)["state"], "done")
         self.assertEqual(self.tabs.sent, [("@1", {"run": "rm -rf build"})])
 
+    def test_atomic_approve_and_veto_with_id_and_by(self):
+        from swarmbox_sysop import actions
+        env = dict(self.e.env, PYTHONPATH=os.path.dirname(os.path.dirname(cli.__file__)))
+        self.script([{"tool": "run", "args": {"tab": "@1", "command": "rm -rf build"}}, {"tool": "done", "args": {"summary": "done"}}])
+        self.start(approval_timeout=20, autonomy="auto")
+        gid = self.goal("clean")
+        st = self.wait_state(gid, ("waiting_approval",))
+        aid = st["pending"]["id"]
+        self.assertEqual(aid, "%s:p1" % gid)
+        gdir = os.path.join(self.e.paths.goals, gid)
+        dec = os.path.join(gdir, "decision.json")
+        # Mismatched --id on approve & veto: exit 8, approval_expired, no decision.json, running goal not stopped
+        for cmd in ("approve", "veto"):
+            p = subprocess.run([sys.executable, "-m", "swarmbox_sysop", cmd, "--id", "wrong:p9", "--by", "web"],
+                               env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(p.returncode, actions.EXIT_APPROVAL_EXPIRED, p.stderr)
+            self.assertIn("approval_expired", p.stderr)
+            self.assertFalse(os.path.exists(dec))
+        # Goal is still waiting for the real approval
+        self.assertEqual(ipc.read_json(os.path.join(gdir, "pending_action.json"))["id"], aid)
+        # Matching --id and --by approves cleanly and records decided_by + outcome
+        p = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "approve", "--id", aid, "--by", "d_12345678"],
+                           env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.wait_state(gid)["state"], "done")
+        recs = ipc.read_jsonl(os.path.join(gdir, "approvals.jsonl"))
+        self.assertEqual([(r["approval_id"], r["outcome"], r["decided_by"]) for r in recs], [(aid, "allowed", "d_12345678")])
+
+    def test_agent_source_steers_running_interactive_goal(self):
+        self.assertIn("agent", service.INTERACTIVE)
+        step, release = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        a = self.goal("first", "web")
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        b = self.goal("steer from agent", "agent")
+        steer = os.path.join(self.e.paths.goals, a, "steer.jsonl")
+        self.assertTrue(_wait_for(lambda: os.path.exists(steer) and b in read(steer), 10))
+        release()
+        self.assertEqual(self.wait_state(a)["state"], "done")
+
+    def test_goal_client_id_persisted_in_state_json(self):
+        env = dict(self.e.env, PYTHONPATH=os.path.dirname(os.path.dirname(cli.__file__)))
+        self.script([{"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        cid = "01941234-5678-7abc-8def-0123456789ab"
+        p = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "goal", "--source", "app", "--client-id", cid, "hi"],
+                           env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        gid = p.stdout.strip().splitlines()[-1]
+        st = self.wait_state(gid)
+        self.assertEqual(st["client_id"], cid)
+        # Invalid --client-id rejected with exit 2
+        bad = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "goal", "--client-id", "bad id!", "hi"],
+                             env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(bad.returncode, 2)
+
 
 class Accept(Base):
     """What the reader does with an envelope (Service.accept): the label of the source, the goals that are refused, the queue limit. No brain runs."""

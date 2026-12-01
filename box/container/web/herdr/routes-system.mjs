@@ -102,9 +102,12 @@ async function stackStatus(terminals) {
 }
 
 /** A goal for the sysop, as the Studio sends it (also the mobile API's): `terminal` first becomes the active tab. */
-export function runSysopGoal(text, source, terminal = '') {
+export function runSysopGoal(text, source, terminal = '', clientId = '') {
   if (terminal) writeActiveTab(terminal);
-  return runCommand(SYSOP_BIN, ['goal', '--source', source, '--', '-'], text + '\n');
+  const args = ['goal', '--source', source];
+  if (clientId) args.push('--client-id', clientId);
+  args.push('--', '-');
+  return runCommand(SYSOP_BIN, args, text + '\n');
 }
 
 /** The answer to the sysop's question `qid` (q<N>; another id answers the open question), as the Studio sends it. */
@@ -378,17 +381,39 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub }) {
   }
 
   if (pathname === '/api/sysop/approve' && req.method === 'POST') {
-    const r = await runCommand(SYSOP_BIN, ['approve']);
+    const body = await readBody(req).catch(() => ({}));
+    const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
+    const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
+    const args = ['approve'];
+    if (approvalId) args.push('--id', approvalId);
+    args.push('--by', 'web');
+    const r = await runCommand(SYSOP_BIN, args);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) { sendJson(res, 409, { error: 'approve_failed', message: r.stderr || r.stdout || 'nothing waiting' }); return true; }
+    if (!r.ok) {
+      const msg = r.stderr || r.stdout || 'nothing waiting';
+      const expired = r.code === 8 || /\bapproval_expired\b/.test(msg);
+      sendJson(res, 409, { error: expired ? 'approval_expired' : 'approve_failed', message: msg });
+      return true;
+    }
     sendJson(res, 200, { ok: true, message: r.stdout || 'allowed' });
     return true;
   }
 
   if (pathname === '/api/sysop/veto' && req.method === 'POST') {
-    const r = await runCommand(SYSOP_BIN, ['veto']);
+    const body = await readBody(req).catch(() => ({}));
+    const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
+    const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
+    const args = ['veto'];
+    if (approvalId) args.push('--id', approvalId);
+    args.push('--by', 'web');
+    const r = await runCommand(SYSOP_BIN, args);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) { sendJson(res, 409, { error: 'veto_failed', message: r.stderr || r.stdout || 'nothing waiting' }); return true; }
+    if (!r.ok) {
+      const msg = r.stderr || r.stdout || 'nothing waiting';
+      const expired = r.code === 8 || /\bapproval_expired\b/.test(msg);
+      sendJson(res, 409, { error: expired ? 'approval_expired' : 'veto_failed', message: msg });
+      return true;
+    }
     sendJson(res, 200, { ok: true, message: r.stdout || 'cancelled' });
     return true;
   }

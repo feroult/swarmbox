@@ -627,6 +627,12 @@ class RunOnTopOfTheCommandLine(unittest.TestCase):
         self.assertEqual(mcpserver.typed_on_prompt({"text": "x", "cursor": None}), "")
         self.assertEqual(mcpserver.typed_on_prompt({}), "")
 
+    def test_typed_on_prompt_falls_back_when_cursor_is_zero(self):
+        scr = {"text": "old output\nuser@h:~/p$ rm -rf   \n\n", "cursor": [0, 0]}
+        self.assertEqual(mcpserver.typed_on_prompt(scr), "rm -rf")
+        self.assertEqual(mcpserver.typed_on_prompt({"text": "user@h:~/p$ \n", "cursor": [0, 0]}), "")
+        self.assertEqual(mcpserver.typed_on_prompt({"text": "no prompt mark here\n", "cursor": [0, 0]}), "")
+
 
 if __name__ == "__main__":
     unittest.main()

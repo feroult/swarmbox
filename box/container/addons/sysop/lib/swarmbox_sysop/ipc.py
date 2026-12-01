@@ -8,21 +8,23 @@ In the run folder (paths.Paths.run):
   stop.request       written by `swarmbox-sysop stop` and by the panel's stop key: {"goal": id or null (the running one and the queue), "time"}.
                      The service takes it (reads and deletes it) within 0.2 s, kills the process group of the brain and ends the goal as `stopped`.
 In the goal folder (state/goals/<id>/):
-  state.json         written by the service only: {"id", "source", "text", "state", "created", "started", "ended", "say": [{"t", "text"}],
+  state.json         written by the service only: {"id", "source", "client_id", "text", "state", "created", "started", "ended", "say": [{"t", "text"}],
                      "calls": the last 12 [{"t", "tool", "args", "verdict", "is_error", "summary"}], "pending": the pending action or null,
                      "summary", "error", "note", "steps", "brain": {"pid", "exit", "turns", "cost"}}.
                      state is queued | running | waiting_approval | done | stopped | failed
   context.json       what the MCP server needs (settings of the policy, the budgets, the deadline); written before the brain starts
   calls.jsonl, say.jsonl, done.json   appended by the MCP server (calls and says as they happen; done once)
   pending_action.json  written by the MCP server when a run or input must wait for the user:
-                     {"id": "p1", "goal", "tab": "@3", "label": "1:api", "kind": "run"|"input", "text", "risk": "low"|"medium"|"high",
+                     {"id": "<goal>:p1", "goal", "tab": "@3", "label": "1:api", "kind": "run"|"input", "text", "risk": "low"|"medium"|"high",
                       "reasons": [...], "mode": "veto" (a countdown: it is sent at the deadline unless vetoed) |
                       "approve" (it is NOT sent unless approved before the deadline), "created", "deadline"}   (epochs, seconds)
-  decision.json      written by the PANEL: {"id": the id of the pending action, "decision": "approve" | "deny" | "veto", "by": "panel", "word": "run"}.
+  decision.json      written by the PANEL / CLI / gateway: {"id": the id of the pending action, "decision": "approve" | "deny" | "veto", "by": actor, "word": "run"}.
                      approve is the word `run` typed in the panel: for mode approve the file MUST carry "word": "run" (the MCP server checks it and
                      ignores an approval without it); in mode veto an approve sends the action now. veto is the key `c` in a countdown, deny
-                     refuses an approval. A decision with another id, or another word in "decision", is ignored. The MCP server deletes both
-                     files when it is done.
+                     refuses an approval. A decision with another id, or another word in "decision", is ignored. The MCP server appends the resolved
+                     record to approvals.jsonl and deletes both files when it is done.
+  approvals.jsonl    appended by the MCP server (before removing pending_action.json):
+                     {"approval_id": "<goal>:p1", "outcome": "allowed"|"cancelled"|"expired", "decided_by": actor|null, "mode": "approve"|"veto", "decided_at"}
   stopped            created by the service when the goal is stopped; the MCP server refuses every call once it exists
   events.jsonl       the live log of the goal (events.py): one event per line with a growing `seq`, written by the service only (the brain's
                      output through its adapter, the MCP server's events, the states). The Web Studio tails it.

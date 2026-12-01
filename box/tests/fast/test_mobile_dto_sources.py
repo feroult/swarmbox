@@ -19,9 +19,32 @@ DTO = os.path.join(ROOT, "container", "web", "herdr", "mobile-dto.mjs")
 
 HARNESS = r"""
 import { mobileSnapshot } from DTO_PATH;
-const sources = ['app', 'app.voice', 'app.explain', 'web', 'voice', 'cli', 'schedule', 'telegram'];
-const s = { home: '/home/agent', terminals: [], sysop: { up: true, bus: 'connected', state: 'idle',
-  turns: sources.map((source, i) => ({ id: `g${i}`, prompt: `goal ${i}`, source, state: 'done', started: 1796078283000 + i })) } };
+const sources = ['app', 'app.voice', 'app.explain', 'web', 'ui', 'voice', 'cli', 'schedule', 'telegram'];
+const cid = '01937d6b-4a20-7c10-8a11-123456789abc';
+const s = {
+  home: '/home/agent',
+  terminals: [
+    { address: 't1k', name: 'claude', title: 'work', cwd: '/home/agent/repo', state: 'live', argv: ['claude'],
+      foreground: { name: 'claude', cwd: '/home/agent/repo' }, labels: {}, status: { state: 'working' }, created_ms: 1 },
+  ],
+  sysop: {
+    up: true, bus: 'connected', state: 'allow?', goal_id: 'g0',
+    pending: { id: 'g0:p1', mode: 'approve', kind: 'input', risk: 'medium', tab: 't1k', text: 'y', deadline: 1796079000, reasons: ['confirm'] },
+    turns: sources.map((source, i) => ({
+      id: `g${i}`,
+      client_id: i === 0 ? cid : (i === 1 ? 'not-a-uuid' : ''),
+      prompt: `goal ${i}`,
+      source,
+      state: 'done',
+      started: 1796078283000 + i,
+      actions: i === 0 ? [
+        { ts: 1796078284000, ok: true, fn: 'read_tab', tab: 't1k', label: 'read tab t1k' },
+        { ts: 1796078285000, ok: true, fn: 'read_tab', tab: 't9z', label: 'read tab t9z' },
+      ] : [],
+      notes: i === 0 ? ['interim note'] : [],
+    })),
+  },
+};
 const snap = mobileSnapshot(s, { seq: 'e1:1', now: 1796078300000, env: {} });
 console.log(JSON.stringify(snap));
 """
@@ -40,7 +63,13 @@ class MobileDtoSourceTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         snap = json.loads(p.stdout)
         self.assertEqual([g["source"] for g in snap["sysop"]["goals"]],
-                         ["app", "app.voice", "app.explain", "web", "voice", "cli", "schedule", "other"])
+                         ["app", "app.voice", "app.explain", "web", "ui", "voice", "cli", "schedule", "other"])
+        g0, g1 = snap["sysop"]["goals"][0], snap["sysop"]["goals"][1]
+        self.assertEqual(g0["client_id"], "01937d6b-4a20-7c10-8a11-123456789abc")
+        self.assertIsNone(g1["client_id"])
+        self.assertNotIn("notes", g0)
+        self.assertEqual([st["agent_id"] for st in g0["steps"]], ["t1k", None])
+        self.assertEqual(snap["pending"]["approvals"][0]["action"], "input")
         self.assertEqual(contract.errors("snapshot", snap), [])
 
 

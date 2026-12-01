@@ -398,7 +398,8 @@ class TriggerWatch:
     def look(self, x, row, screen, now):
         key = x["id"]
         was = self.seen.get(key)
-        state = ((row or {}).get("status") or {}).get("state") if row else None
+        raw_state = ((row or {}).get("status") or {}).get("state") if row else None
+        state = raw_state.split(":", 1)[0] if isinstance(raw_state, str) else raw_state
         present = None
         if x.get("when") == "text" and screen is not None:
             try:

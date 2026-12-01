@@ -71,6 +71,7 @@ import WebSocket from 'ws';
 import { createGateway } from './server.mjs';
 import { commandSignedText, parseSignatureHeader, verifySignature } from './mobile-auth.mjs';
 import { createMobileSide } from './routes-mobile.mjs';
+import { readSysopSnapshot } from './sysop-store.mjs';
 
 const { subtle } = globalThis.crypto;
 const home = process.env.HOME;
@@ -84,11 +85,19 @@ const nowS = () => Math.floor(Date.now() / 1000);
 // The sysop is up (its status names this process, alive) with a goal that holds a high-risk action and asks a question.
 const sysopRun = path.join(run, 'sysop');
 fs.mkdirSync(sysopRun, { recursive: true });
-fs.writeFileSync(path.join(sysopRun, 'status.json'), JSON.stringify({ pid: process.pid, current: 'g_7', bus: 'connected', queue: [], settings: { autonomy: 'confirm-risky' } }));
+fs.writeFileSync(path.join(sysopRun, 'status.json'), JSON.stringify({
+  pid: process.pid, current: 'g_7', bus: 'connected',
+  queue: [{ id: 'g_8', source: 'web', text: 'check deploy logs', queued: nowS() }],
+  settings: { autonomy: 'confirm-risky' },
+}));
 const goalDir = path.join(state, 'sysop', 'goals', 'g_7');
 fs.mkdirSync(goalDir, { recursive: true });
-fs.writeFileSync(path.join(goalDir, 'state.json'), JSON.stringify({ state: 'running', text: 'clean the build', created: nowS(), started: nowS() }));
-fs.writeFileSync(path.join(goalDir, 'pending_action.json'), JSON.stringify({ id: 'ap_1', mode: 'approve', risk: 'high', tab: 't1k', text: 'rm -rf build/', deadline: nowS() + 600, reasons: ['rm'] }));
+fs.writeFileSync(path.join(goalDir, 'state.json'), JSON.stringify({
+  state: 'running', text: 'clean the build', source: 'app',
+  client_id: '01937d6b-4a20-7c10-8a11-123456789abc', created: nowS(), started: nowS(),
+}));
+fs.writeFileSync(path.join(goalDir, 'calls.jsonl'), JSON.stringify({ t: nowS(), ['too' + 'l']: 'read_tab', args: { tab: 't1k' }, ok: true }) + '\n');
+fs.writeFileSync(path.join(goalDir, 'pending_action.json'), JSON.stringify({ id: 'g_7:p1', mode: 'approve', kind: 'input', risk: 'high', tab: 't1k', text: 'rm -rf build/', deadline: nowS() + 600, reasons: ['rm'] }));
 fs.writeFileSync(path.join(goalDir, 'pending_question.json'), JSON.stringify({ id: 'q3', goal: 'g_7', question: 'Which branch?', options: ['main', 'dev'], deadline: nowS() + 600 }));
 const summariesFile = path.join(state, 'sysop', 'summaries.json');
 const summary = (text) => ({ text, attention: 'waiting', at: '2026-11-30T14:02:11Z', trigger: 'turn', state: 'working', prompt: 1 });
@@ -154,7 +163,7 @@ function raw(method, p, { headers = {}, body } = {}) {
         const text = Buffer.concat(chunks).toString('utf8');
         let data = null;
         try { data = JSON.parse(text); } catch (_) {}
-        if (data && data.error) out('error', data);
+        if (p.startsWith('/m/v1/') && data && data.error) out('error', data);
         resolve({ status: res.statusCode, data, text });
       });
     });
@@ -261,12 +270,12 @@ try {
   assert.equal(calls().filter((c) => c.name === 'sysop').length, 1, 'no refused command ran');
   r = await cmd(phone, 'POST', '/m/v1/sysop/goals', 'x'.repeat(9000));
   assert.equal(r.status, 413); assert.equal(code(r), 'too_large');
-  for (const body of [{ text: '' , agent_hint: null }, { text: 'x' }, { text: 'x', agent_hint: 'bad id' }, { text: 'x', agent_hint: null, extra: 1 }, '[1]', '{']) {
+  for (const body of [{ text: '' , agent_hint: null }, { text: 'x' }, { text: 'x', agent_hint: 'bad id' }, { text: 'x', agent_hint: null, client_id: null }, { text: 'x', agent_hint: null, client_id: 'not-uuidv7' }, { text: 'x', agent_hint: null, extra: 1 }, '[1]', '{']) {
     r = await cmd(phone, 'POST', '/m/v1/sysop/goals', body);
     assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(code(r), 'bad_body');
   }
 
-  // ---- A goal: the hint becomes the active tab, the text goes on stdin, the sysop's goal id comes back; a key once.
+  // ---- A goal: the hint becomes the active tab, the text goes on stdin, optional client_id forwards --client-id, the sysop's goal id comes back; a key once.
   const once = b64key();
   r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { key: once });
   ack(r);
@@ -274,6 +283,9 @@ try {
   assert.deepEqual(lastCall('sysop').argv, ['goal', '--source', 'app', '--', '-']);
   assert.equal(lastCall('sysop').stdin, `${goal.text}\n`);
   assert.equal(activeTab(), 't1k');
+  const cid = '01937d6b-4a20-7c10-8a11-123456789abc';
+  ack(await cmd(phone, 'POST', '/m/v1/sysop/goals', { text: 'check status', agent_hint: null, client_id: cid }));
+  assert.deepEqual(lastCall('sysop').argv, ['goal', '--source', 'app', '--client-id', cid, '--', '-']);
   r = await cmd(phone, 'POST', '/m/v1/sysop/goals', goal, { key: once });
   assert.equal(r.status, 409); assert.equal(code(r), 'idempotency_conflict');
   r = await cmd(phone, 'POST', '/m/v1/sysop/goals', { text: 'what is going on', agent_hint: 't9z' });
@@ -296,23 +308,35 @@ try {
   assert.deepEqual(lastCall('sysop').argv, ['stop']);
   ack(await cmd(phone, 'POST', '/m/v1/sysop/stop'), 200);
 
-  // ---- Approvals: only the held one; allow of a high risk needs approve.high and step-up.
-  r = await cmd(phone, 'POST', '/m/v1/approvals/ap_0', { decision: 'allow' });
+  // ---- Approvals: only the held one; allow of a high risk needs approve.high and step-up; percent-encoded <gid>:p<seq> works.
+  r = await cmd(phone, 'POST', '/m/v1/approvals/g_7%3Ap0', { decision: 'allow' });
   assert.equal(r.status, 409); assert.equal(code(r), 'approval_expired');
-  r = await cmd(phone, 'POST', '/m/v1/approvals/ap_1', { decision: 'maybe' });
+  r = await cmd(phone, 'POST', '/m/v1/approvals/g_7%3Ap1', { decision: 'maybe' });
   assert.equal(code(r), 'bad_body');
-  r = await cmd(phone, 'POST', '/m/v1/approvals/ap_1', { decision: 'allow' });
+  r = await cmd(phone, 'POST', '/m/v1/approvals/g_7%3Ap1', { decision: 'allow' });
   assert.equal(r.status, 403); assert.equal(code(r), 'step_up_required');
-  r = await cmd(lowly, 'POST', '/m/v1/approvals/ap_1', { decision: 'allow' }, { stepUp: true });
+  r = await cmd(lowly, 'POST', '/m/v1/approvals/g_7%3Ap1', { decision: 'allow' }, { stepUp: true });
   assert.equal(r.status, 403); assert.equal(code(r), 'scope_denied');
-  r = await cmd(reader, 'POST', '/m/v1/approvals/ap_1', { decision: 'cancel' });
+  r = await cmd(reader, 'POST', '/m/v1/approvals/g_7%3Ap1', { decision: 'cancel' });
   assert.equal(code(r), 'scope_denied');
   const before = calls().length;
-  ack(await cmd(phone, 'POST', '/m/v1/approvals/ap_1', { decision: 'allow' }, { stepUp: true }));
+  ack(await cmd(phone, 'POST', '/m/v1/approvals/g_7%3Ap1', { decision: 'allow' }, { stepUp: true }));
   assert.equal(calls().length, before + 1);
-  assert.deepEqual(lastCall('sysop').argv, ['approve']);
-  ack(await cmd(lowly, 'POST', '/m/v1/approvals/ap_1', { decision: 'cancel' }));
-  assert.deepEqual(lastCall('sysop').argv, ['veto']);
+  assert.deepEqual(lastCall('sysop').argv, ['approve', '--id', 'g_7:p1', '--by', phone.id]);
+  ack(await cmd(lowly, 'POST', '/m/v1/approvals/g_7:p1', { decision: 'cancel' }));
+  assert.deepEqual(lastCall('sysop').argv, ['veto', '--id', 'g_7:p1', '--by', lowly.id]);
+  // Atomic mismatch on CLI (exit 8 / approval_expired) returns 409 approval_expired.
+  plan('sysop', { approve: { rc: 8, out: '', err: 'swarmbox-sysop: approval_expired: that action is no longer waiting' } });
+  r = await cmd(phone, 'POST', '/m/v1/approvals/g_7%3Ap1', { decision: 'allow' }, { stepUp: true });
+  assert.equal(r.status, 409); assert.equal(code(r), 'approval_expired');
+  // Studio /api/sysop/{approve,veto} pass --id and --by web and return 409 approval_expired on mismatch.
+  r = await raw('POST', '/api/sysop/approve', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'g_7:p1' }) });
+  assert.equal(r.status, 409); assert.equal(r.data.error, 'approval_expired');
+  assert.deepEqual(lastCall('sysop').argv, ['approve', '--id', 'g_7:p1', '--by', 'web']);
+  plan('sysop', {});
+  r = await raw('POST', '/api/sysop/veto', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'g_7:p1' }) });
+  assert.equal(r.status, 200);
+  assert.deepEqual(lastCall('sysop').argv, ['veto', '--id', 'g_7:p1', '--by', 'web']);
 
   // ---- Questions: only the open one.
   r = await cmd(phone, 'POST', '/m/v1/questions/q9', { answer: 'main' });
@@ -454,13 +478,19 @@ try {
   r = await cmd(phone, 'POST', '/m/v1/voice/audio', wav, { type: 'audio/wav' });
   assert.equal(r.status, 503); assert.equal(code(r), 'voice_unavailable');
 
-  // ---- Summaries in the snapshot: a valid entry as the contract's, an invalid one dropped.
+  // ---- Summaries, step.agent_id, approval.action, client_id, and Studio sysop.queue in the snapshot.
+  const studioSysop = readSysopSnapshot(terminals);
+  assert.deepEqual(studioSysop.queue.map((q) => ({ id: q.id, text: q.text })), [{ id: 'g_8', text: 'check deploy logs' }]);
   r = await raw('GET', '/m/v1/snapshot', { headers: { Authorization: `Bearer ${phone.token}` } });
   out('snapshot', r.data);
   const byId = Object.fromEntries(r.data.agents.map((a) => [a.agent_id, a]));
   assert.deepEqual(byId.t1k.summary, summary('Ran the retry tests: 140 of 142 pass. It asks whether to raise the limit.'));
   assert.equal(byId.t1m.summary, null);
   assert.equal(byId.t1p.summary, null);
+  const g7 = r.data.sysop.goals.find((g) => g.goal_id === 'g_7');
+  assert.equal(g7.client_id, '01937d6b-4a20-7c10-8a11-123456789abc');
+  assert.equal(g7.steps[0].agent_id, 't1k');
+  assert.equal(r.data.pending.approvals[0].action, 'input');
 
   // ---- watching.json while a phone watches; a new summary is one agent.updated.
   const watching = path.join(run, 'mobile', 'watching.json');

@@ -5,6 +5,8 @@
 // tells an app to load /snapshot again (reset new_epoch). Bounded: the last JOURNAL_KEEP events; an older seq gets
 // reset too_old.
 
+import { MOBILE_META } from './mobile-dto.mjs';
+
 export const JOURNAL_KEEP = 2000;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -46,20 +48,36 @@ function listChanges(prev, next, key, type, subjectOf = () => ({})) {
 }
 
 const goalSubject = (g) => (g.target_agent_id ? { goal_id: g.goal_id, agent_id: g.target_agent_id } : { goal_id: g.goal_id });
+const goalOrigin = (g, created = false) => {
+  const cid = g.client_id || null;
+  if (!cid) return SYSOP;
+  const fromApp = created && typeof g.source === 'string' && (g.source === 'app' || g.source.startsWith('app.'));
+  return { source: fromApp ? 'app' : 'sysop', device_id: null, client_id: cid };
+};
 
-function goalChanges(prev, next) {
+function goalChanges(prev, next, prevNotesMap = {}, nextNotesMap = {}) {
   const out = [];
   const before = byId(prev, 'goal_id');
   for (const g of next || []) {
     const p = before.get(g.goal_id);
     const subject = goalSubject(g);
+    const prevNotes = Array.isArray(prevNotesMap[g.goal_id]) ? prevNotesMap[g.goal_id] : [];
+    const nextNotes = Array.isArray(nextNotesMap[g.goal_id]) ? nextNotesMap[g.goal_id] : [];
+    const origin = goalOrigin(g, false);
     if (!p) {
-      out.push({ type: 'goal.created', subject, data: g, origin: SYSOP });
+      out.push({ type: 'goal.created', subject, data: g, origin: goalOrigin(g, true) });
+      if (!ENDED.has(g.state)) {
+        for (const text of nextNotes) {
+          if (typeof text === 'string' && text) {
+            out.push({ type: 'goal.say', subject, data: { goal_id: g.goal_id, text }, origin });
+          }
+        }
+      }
       continue;
     }
-    if (same(p, g)) continue;
+    if (same(p, g) && same(prevNotes, nextNotes)) continue;
     if (g.state === 'running' && p.state !== 'running') {
-      out.push({ type: 'goal.started', subject, data: { goal_id: g.goal_id }, origin: SYSOP });
+      out.push({ type: 'goal.started', subject, data: { goal_id: g.goal_id }, origin });
     }
     const steps = byId(p.steps, 'step_id');
     for (const s of g.steps || []) {
@@ -68,16 +86,22 @@ function goalChanges(prev, next) {
           type: 'goal.step',
           subject: s.agent_id ? { goal_id: g.goal_id, agent_id: s.agent_id } : { goal_id: g.goal_id },
           data: s,
-          origin: SYSOP,
+          origin,
         });
       }
     }
     const ended = ENDED.has(g.state) && !ENDED.has(p.state);
-    if (g.reply !== p.reply && g.reply && !ended) {
-      out.push({ type: 'goal.say', subject, data: { goal_id: g.goal_id, text: g.reply }, origin: SYSOP });
+    if (nextNotes.length > prevNotes.length) {
+      for (const text of nextNotes.slice(prevNotes.length)) {
+        if (typeof text === 'string' && text) {
+          out.push({ type: 'goal.say', subject, data: { goal_id: g.goal_id, text }, origin });
+        }
+      }
+    } else if (nextNotes.length === 0 && g.reply !== p.reply && g.reply && !ended) {
+      out.push({ type: 'goal.say', subject, data: { goal_id: g.goal_id, text: g.reply }, origin });
     }
     if (ended) {
-      out.push({ type: 'goal.ended', subject, data: { goal_id: g.goal_id, state: g.state, reply: g.reply }, origin: SYSOP });
+      out.push({ type: 'goal.ended', subject, data: { goal_id: g.goal_id, state: g.state, reply: g.reply }, origin });
     }
   }
   return out;
@@ -94,7 +118,9 @@ function approvalOutcome(a, goals, now) {
   return goal && (goal.state === 'stopped' || goal.state === 'failed') ? 'cancelled' : 'allowed';
 }
 
-function pendingChanges(prev, next, goals, now) {
+const OUTCOMES = new Set(['allowed', 'cancelled', 'expired']);
+
+function pendingChanges(prev, next, goals, now, approvalResolutions = {}) {
   const out = [];
   const subjectOf = (x) => (x.agent_id ? { goal_id: x.goal_id, agent_id: x.agent_id } : { goal_id: x.goal_id });
   const approvals = byId(prev.approvals, 'approval_id');
@@ -104,11 +130,17 @@ function pendingChanges(prev, next, goals, now) {
   }
   for (const [id, a] of approvals) {
     if (nextApprovals.has(id)) continue;
+    const res = approvalResolutions && typeof approvalResolutions[id] === 'object' ? approvalResolutions[id] : null;
+    const state = res && OUTCOMES.has(res.outcome) ? res.outcome : approvalOutcome(a, goals, now);
+    const decidedBy = res && typeof res.decided_by === 'string' && res.decided_by.trim() ? res.decided_by.trim() : null;
+    const origin = decidedBy && decidedBy.startsWith('d_')
+      ? { source: 'app', device_id: decidedBy, client_id: null }
+      : SYSOP;
     out.push({
       type: 'approval.resolved',
       subject: subjectOf(a),
-      data: { approval_id: id, state: approvalOutcome(a, goals, now), decided_by: null },
-      origin: SYSOP,
+      data: { approval_id: id, state, decided_by: decidedBy },
+      origin,
     });
   }
   const questions = byId(prev.questions, 'question_id');
@@ -136,7 +168,7 @@ const SYSOP_STATE = ['up', 'bus', 'state', 'sentence', 'autonomy', 'queue_len'];
  * one by one: folders before the agents in them, an agent that stops being the active one before the one that becomes it,
  * goals before their approvals and questions, removals last.
  */
-export function diffSnapshots(prev, next, { now = Date.now() } = {}) {
+export function diffSnapshots(prev, next, { now = Date.now(), prevMeta = prev?.[MOBILE_META], nextMeta = next?.[MOBILE_META] } = {}) {
   const out = [];
   const folders = listChanges(prev.folders, next.folders, 'folder_id', 'folder');
   out.push(...folders.filter((e) => e.type.endsWith('.updated')));
@@ -160,9 +192,9 @@ export function diffSnapshots(prev, next, { now = Date.now() } = {}) {
     if (!same(pick(prev.sysop), pick(next.sysop))) {
       out.push({ type: 'sysop.state', subject: {}, data: pick(next.sysop), origin: SYSOP });
     }
-    out.push(...goalChanges(prev.sysop?.goals, next.sysop.goals));
+    out.push(...goalChanges(prev.sysop?.goals, next.sysop.goals, prevMeta?.goalNotes, nextMeta?.goalNotes));
   }
-  out.push(...pendingChanges(prev.pending, next.pending, next.sysop?.goals, now));
+  out.push(...pendingChanges(prev.pending, next.pending, next.sysop?.goals, now, nextMeta?.approvalResolutions));
 
   for (const id of before.keys()) {
     if (!after.has(id)) out.push({ type: 'agent.removed', subject: { agent_id: id }, data: { agent_id: id }, origin: BOX });

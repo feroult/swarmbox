@@ -3,6 +3,7 @@
 Any front-end (terminal keybindings, panel, web gateway, mobile client, CLI) calls these directly without depending on the multiplexer.
 """
 import os
+import re
 import time
 from collections import namedtuple
 
@@ -10,6 +11,9 @@ from . import config, ipc, service
 
 ActionResult = namedtuple("ActionResult", "ok rc message")
 STOP_POLL = 0.05        # seconds between two looks of stop() at the stop request (the tests make it shorter)
+EXIT_APPROVAL_EXPIRED = 8
+CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+ACTOR_RE = re.compile(r"^[A-Za-z0-9._:@-]{1,64}$")
 
 
 def pending_of(pth):
@@ -29,26 +33,43 @@ def is_live(p, wall=None):
         return False
 
 
-def veto(pth, by="key", wall=None):
+def veto(pth, by="key", wall=None, approval_id=None):
     """Refuse what waits (a countdown is vetoed, an approval is denied). Returns ActionResult."""
     gid, p = pending_of(pth)
-    if not p or not is_live(p, wall):
+    if approval_id is not None:
+        if not p or not is_live(p, wall) or str(p["id"]) != str(approval_id):
+            return ActionResult(False, EXIT_APPROVAL_EXPIRED, "approval_expired: that action is no longer waiting")
+        # Re-check pending_action.json immediately before writing to narrow any TOCTOU window
+        cur = ipc.read_json(os.path.join(pth.goal_dir(gid), "pending_action.json"))
+        if not isinstance(cur, dict) or str(cur.get("id")) != str(approval_id) or not is_live(cur, wall):
+            return ActionResult(False, EXIT_APPROVAL_EXPIRED, "approval_expired: that action is no longer waiting")
+        p = cur
+    elif not p or not is_live(p, wall):
         return ActionResult(False, 1, "nothing is waiting for a veto")
     mode = "veto" if p.get("mode") == "veto" else "deny"
+    target_id = str(approval_id) if approval_id is not None else str(p["id"])
     try:
-        ipc.write_json(os.path.join(pth.goal_dir(gid), "decision.json"), {"id": str(p["id"]), "decision": mode, "by": by})
+        ipc.write_json(os.path.join(pth.goal_dir(gid), "decision.json"), {"id": target_id, "decision": mode, "by": by})
     except OSError as e:
         return ActionResult(False, 1, "could not write the decision: %s" % (e.strerror or e))
     return ActionResult(True, 0, "vetoed: it will not be sent" if mode == "veto" else "refused")
 
 
-def approve(pth, by="key", wall=None):
+def approve(pth, by="key", wall=None, approval_id=None):
     """Allow what waits (a countdown is sent now; a high-risk action is approved). Returns ActionResult."""
     gid, p = pending_of(pth)
-    if not p or not is_live(p, wall):
+    if approval_id is not None:
+        if not p or not is_live(p, wall) or str(p["id"]) != str(approval_id):
+            return ActionResult(False, EXIT_APPROVAL_EXPIRED, "approval_expired: that action is no longer waiting")
+        cur = ipc.read_json(os.path.join(pth.goal_dir(gid), "pending_action.json"))
+        if not isinstance(cur, dict) or str(cur.get("id")) != str(approval_id) or not is_live(cur, wall):
+            return ActionResult(False, EXIT_APPROVAL_EXPIRED, "approval_expired: that action is no longer waiting")
+        p = cur
+    elif not p or not is_live(p, wall):
         return ActionResult(False, 1, "nothing is waiting for you")
+    target_id = str(approval_id) if approval_id is not None else str(p["id"])
     try:
-        ipc.write_json(os.path.join(pth.goal_dir(gid), "decision.json"), {"id": str(p["id"]), "decision": "approve", "by": by, "word": "run"})
+        ipc.write_json(os.path.join(pth.goal_dir(gid), "decision.json"), {"id": target_id, "decision": "approve", "by": by, "word": "run"})
     except OSError as e:
         return ActionResult(False, 1, "could not write the decision: %s" % (e.strerror or e))
     return ActionResult(True, 0, "allowed")
@@ -67,14 +88,20 @@ def stop(pth, goal_id=None, wait=5.0):
     return ActionResult(False, 1, "stop requested, the service has not taken it yet")
 
 
-def publish_goal(bus, text, source="cli", topic=None):
+def publish_goal(bus, text, source="cli", topic=None, client_id=None):
     """Publish a goal on the bus. Returns (goal_id, None) or raises BusError / ConfigError / ValueError."""
     text = text.strip()
     if not text:
         raise ValueError("no text")
     if len(text) > service.MAX_GOAL_TEXT:
         raise ValueError("%d characters, at most %d" % (len(text), service.MAX_GOAL_TEXT))
-    rep = bus.pub(topic or config.goal_topic(), {"text": text}, source)
+    body = {"text": text}
+    if client_id is not None:
+        cid = str(client_id).strip()
+        if not CLIENT_ID_RE.fullmatch(cid):
+            raise ValueError("invalid client_id")
+        body["client_id"] = cid
+    rep = bus.pub(topic or config.goal_topic(), body, source)
     return service.sanitize(rep.get("id"), ""), rep
 
 

@@ -1051,6 +1051,8 @@ class __$ScreenRunCopyWithImpl<$Res> implements _$ScreenRunCopyWith<$Res> {
 mixin _$GoalRequest {
   String get text;
   String? get agentHint;
+  @JsonKey(includeIfNull: false)
+  String? get clientId;
 
   /// Create a copy of GoalRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -1069,20 +1071,21 @@ mixin _$GoalRequest {
         (other.runtimeType == runtimeType &&
             other is GoalRequest &&
             (identical(other.text, _this.text) || other.text == _this.text) &&
-            (identical(other.agentHint, _this.agentHint) || other.agentHint == _this.agentHint));
+            (identical(other.agentHint, _this.agentHint) || other.agentHint == _this.agentHint) &&
+            (identical(other.clientId, _this.clientId) || other.clientId == _this.clientId));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as GoalRequest;
-    return Object.hash(runtimeType, _this.text, _this.agentHint);
+    return Object.hash(runtimeType, _this.text, _this.agentHint, _this.clientId);
   }
 
   @override
   String toString() {
     final _this = this as GoalRequest;
-    return 'GoalRequest(text: ${_this.text}, agentHint: ${_this.agentHint})';
+    return 'GoalRequest(text: ${_this.text}, agentHint: ${_this.agentHint}, clientId: ${_this.clientId})';
   }
 }
 
@@ -1090,7 +1093,7 @@ mixin _$GoalRequest {
 abstract mixin class $GoalRequestCopyWith<$Res> {
   factory $GoalRequestCopyWith(GoalRequest value, $Res Function(GoalRequest) _then) = _$GoalRequestCopyWithImpl;
   @useResult
-  $Res call({String text, String? agentHint});
+  $Res call({String text, String? agentHint, @JsonKey(includeIfNull: false) String? clientId});
 }
 
 /// @nodoc
@@ -1104,7 +1107,7 @@ class _$GoalRequestCopyWithImpl<$Res> implements $GoalRequestCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? text = null, Object? agentHint = freezed}) {
+  $Res call({Object? text = null, Object? agentHint = freezed, Object? clientId = freezed}) {
     return _then(
       GoalRequest(
         text: null == text
@@ -1114,6 +1117,10 @@ class _$GoalRequestCopyWithImpl<$Res> implements $GoalRequestCopyWith<$Res> {
         agentHint: freezed == agentHint
             ? _self.agentHint
             : agentHint // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        clientId: freezed == clientId
+            ? _self.clientId
+            : clientId // ignore: cast_nullable_to_non_nullable
                   as String?,
       ),
     );
@@ -1209,13 +1216,13 @@ extension GoalRequestPatterns on GoalRequest {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(String text, String? agentHint)? $default, {
+    TResult Function(String text, String? agentHint, @JsonKey(includeIfNull: false) String? clientId)? $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _GoalRequest() when $default != null:
-        return $default(_that.text, _that.agentHint);
+        return $default(_that.text, _that.agentHint, _that.clientId);
       case _:
         return orElse();
     }
@@ -1235,11 +1242,13 @@ extension GoalRequestPatterns on GoalRequest {
   /// ```
 
   @optionalTypeArgs
-  TResult when<TResult extends Object?>(TResult Function(String text, String? agentHint) $default) {
+  TResult when<TResult extends Object?>(
+    TResult Function(String text, String? agentHint, @JsonKey(includeIfNull: false) String? clientId) $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _GoalRequest():
-        return $default(_that.text, _that.agentHint);
+        return $default(_that.text, _that.agentHint, _that.clientId);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -1258,11 +1267,13 @@ extension GoalRequestPatterns on GoalRequest {
   /// ```
 
   @optionalTypeArgs
-  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String text, String? agentHint)? $default) {
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(String text, String? agentHint, @JsonKey(includeIfNull: false) String? clientId)? $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _GoalRequest() when $default != null:
-        return $default(_that.text, _that.agentHint);
+        return $default(_that.text, _that.agentHint, _that.clientId);
       case _:
         return null;
     }
@@ -1272,13 +1283,16 @@ extension GoalRequestPatterns on GoalRequest {
 /// @nodoc
 @JsonSerializable()
 class _GoalRequest implements GoalRequest {
-  const _GoalRequest({required this.text, required this.agentHint});
+  const _GoalRequest({required this.text, required this.agentHint, @JsonKey(includeIfNull: false) this.clientId});
   factory _GoalRequest.fromJson(Map<String, dynamic> json) => _$GoalRequestFromJson(json);
 
   @override
   final String text;
   @override
   final String? agentHint;
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? clientId;
 
   /// Create a copy of GoalRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -1298,18 +1312,19 @@ class _GoalRequest implements GoalRequest {
         (other.runtimeType == runtimeType &&
             other is _GoalRequest &&
             (identical(other.text, text) || other.text == text) &&
-            (identical(other.agentHint, agentHint) || other.agentHint == agentHint));
+            (identical(other.agentHint, agentHint) || other.agentHint == agentHint) &&
+            (identical(other.clientId, clientId) || other.clientId == clientId));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, text, agentHint);
+    return Object.hash(runtimeType, text, agentHint, clientId);
   }
 
   @override
   String toString() {
-    return 'GoalRequest(text: $text, agentHint: $agentHint)';
+    return 'GoalRequest(text: $text, agentHint: $agentHint, clientId: $clientId)';
   }
 }
 
@@ -1318,7 +1333,7 @@ abstract mixin class _$GoalRequestCopyWith<$Res> implements $GoalRequestCopyWith
   factory _$GoalRequestCopyWith(_GoalRequest value, $Res Function(_GoalRequest) _then) = __$GoalRequestCopyWithImpl;
   @override
   @useResult
-  $Res call({String text, String? agentHint});
+  $Res call({String text, String? agentHint, @JsonKey(includeIfNull: false) String? clientId});
 }
 
 /// @nodoc
@@ -1332,7 +1347,7 @@ class __$GoalRequestCopyWithImpl<$Res> implements _$GoalRequestCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? text = null, Object? agentHint = freezed}) {
+  $Res call({Object? text = null, Object? agentHint = freezed, Object? clientId = freezed}) {
     return _then(
       _GoalRequest(
         text: null == text
@@ -1342,6 +1357,10 @@ class __$GoalRequestCopyWithImpl<$Res> implements _$GoalRequestCopyWith<$Res> {
         agentHint: freezed == agentHint
             ? _self.agentHint
             : agentHint // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        clientId: freezed == clientId
+            ? _self.clientId
+            : clientId // ignore: cast_nullable_to_non_nullable
                   as String?,
       ),
     );
