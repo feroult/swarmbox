@@ -9,7 +9,7 @@ import http from 'node:http';
 
 import { SYSOP_BIN, runCommand, writeActiveTab } from './hc-client.mjs';
 import { AuthError } from './mobile-auth.mjs';
-import { mobileSnapshot } from './mobile-dto.mjs';
+import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
 
 export const TABS_BIN = process.env.SWARMBOX_TEST_TABS_BIN || 'swarmbox-tabs';
@@ -80,6 +80,7 @@ function sysopError(r, fallback) {
   if (r.code === 3) return new AuthError(503, 'sysop_down', 'the sysop is not running', { retryable: true });
   if (r.code === 4) return new AuthError(503, 'bus_down', 'the bus of the box is not answering', { retryable: true });
   if (r.code === 7) return new AuthError(423, 'sysop_busy_queue_full', 'the sysop is busy: try again in a moment', { retryable: true });
+  if (r.code === 8 || /\bapproval_expired\b/.test(message)) return new AuthError(409, 'approval_expired', 'that action is no longer waiting');
   if (r.code === 5) return new AuthError(422, 'too_large', message);
   if (r.code === 124) return new AuthError(503, 'sysop_down', 'the sysop did not answer in time', { retryable: true });
   return new AuthError(fallback.status, fallback.code, message, { retryable: Boolean(fallback.retryable) });
@@ -261,13 +262,15 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     const { raw } = await signed('goal');
     const body = jsonObject(raw);
     const agentHint = body.agent_hint;
-    if (!only(body, ['text', 'agent_hint']) || !text(body.text, 4000) ||
-      !(agentHint === null || (typeof agentHint === 'string' && AGENT_ID.test(agentHint)))) {
-      throw new AuthError(400, 'bad_body', 'a goal is {text, agent_hint}: text of 1 to 4000 characters, agent_hint an agent id or null');
+    const hasClientId = Object.prototype.hasOwnProperty.call(body, 'client_id');
+    if (!only(body, ['text', 'agent_hint', 'client_id']) || !text(body.text, 4000) ||
+      !(agentHint === null || (typeof agentHint === 'string' && AGENT_ID.test(agentHint))) ||
+      (hasClientId && !isClientId(body.client_id))) {
+      throw new AuthError(400, 'bad_body', 'a goal is {text, agent_hint, client_id?}: text of 1 to 4000 characters, agent_hint an agent id or null, optional client_id UUIDv7');
     }
     const snap = snapshot();
     const target = agentHint && agentOf(snap, agentHint) ? agentHint : '';
-    const r = await runSysopGoal(body.text.trim(), 'app', target);
+    const r = await runSysopGoal(body.text.trim(), 'app', target, hasClientId ? body.client_id : '');
     if (!r.ok) throw sysopError(r, { status: 502, code: 'sysop_goal_failed', message: 'the goal was not taken', retryable: true });
     changed();
     const id = r.stdout.split('\n').pop().trim();
@@ -285,17 +288,23 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
   let p = /^\/approvals\/([^/]+)$/.exec(pathname);
   if (method === 'POST' && p) {
     const { who, raw, stepUp } = await signed('approve');
+    let approvalId;
+    try {
+      approvalId = decodeURIComponent(p[1]);
+    } catch (_) {
+      throw new AuthError(400, 'bad_body', 'bad approval id');
+    }
     const body = jsonObject(raw);
     if (!only(body, ['decision']) || !['allow', 'cancel'].includes(body.decision)) {
       throw new AuthError(400, 'bad_body', 'a decision is {decision: allow|cancel}');
     }
-    const held = snapshot().pending.approvals.find((a) => a.approval_id === p[1] && a.state === 'pending');
+    const held = snapshot().pending.approvals.find((a) => a.approval_id === approvalId && a.state === 'pending');
     if (!held) throw new AuthError(409, 'approval_expired', 'that action is no longer waiting');
     if (body.decision === 'allow' && held.risk === 'high') {
       if (!who.scopes.includes('approve.high')) throw new AuthError(403, 'scope_denied', 'this device may not approve.high');
       if (!stepUp) throw new AuthError(403, 'step_up_required', 'allowing a high risk needs step-up (or the Studio)');
     }
-    const r = await runCommand(SYSOP_BIN, [body.decision === 'allow' ? 'approve' : 'veto']);
+    const r = await runCommand(SYSOP_BIN, [body.decision === 'allow' ? 'approve' : 'veto', '--id', approvalId, '--by', who.deviceId]);
     changed();
     if (!r.ok) throw sysopError(r, { status: 409, code: 'approval_expired', message: 'that action is no longer waiting' });
     return ack();

@@ -195,8 +195,12 @@ def cmd_goal(args):
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", args.source):
         print("swarmbox-sysop: goal: --source is a short lowercase label (cli, panel, voice)", file=sys.stderr)
         return 2
+    client_id = getattr(args, "client_id", None)
+    if client_id is not None and not actions.CLIENT_ID_RE.fullmatch(client_id.strip()):
+        print("swarmbox-sysop: goal: --client-id must be 1..128 characters of [A-Za-z0-9._:-]", file=sys.stderr)
+        return 2
     try:
-        gid, _ = actions.publish_goal(busclient.Bus(), text, source=args.source)
+        gid, _ = actions.publish_goal(busclient.Bus(), text, source=args.source, client_id=client_id)
     except config.ConfigError as e:
         print("swarmbox-sysop: %s" % e, file=sys.stderr)
         return 2
@@ -266,19 +270,29 @@ def cmd_stop(args):
 
 
 def cmd_veto(args):
-    """Cancel: refuse what waits; with nothing waiting, stop the goal that runs (one button for "no" and for "enough")."""
+    """Cancel: refuse what waits; with nothing waiting (and no --id), stop the goal that runs (one button for "no" and for "enough")."""
+    by = getattr(args, "by", "key") or "key"
+    if not actions.ACTOR_RE.fullmatch(by):
+        print("swarmbox-sysop: veto: --by must be 1..64 characters of [A-Za-z0-9._:@-]", file=sys.stderr)
+        return 2
+    aid = getattr(args, "id", None)
     pth = paths.Paths()
-    gid, p = actions.pending_of(pth)
-    if gid and not (p and actions.is_live(p)):
-        args.goal = None
-        return cmd_stop(args)
-    res = actions.veto(pth, by="key")
+    if aid is None:
+        gid, p = actions.pending_of(pth)
+        if gid and not (p and actions.is_live(p)):
+            args.goal = None
+            return cmd_stop(args)
+    res = actions.veto(pth, by=by, approval_id=aid)
     ui_host.notify(res.message)
     return res.rc
 
 
-def cmd_approve(_args):
-    res = actions.approve(paths.Paths(), by="key")
+def cmd_approve(args):
+    by = getattr(args, "by", "key") or "key"
+    if not actions.ACTOR_RE.fullmatch(by):
+        print("swarmbox-sysop: approve: --by must be 1..64 characters of [A-Za-z0-9._:@-]", file=sys.stderr)
+        return 2
+    res = actions.approve(paths.Paths(), by=by, approval_id=getattr(args, "id", None))
     ui_host.notify(res.message)
     return res.rc
 
@@ -416,6 +430,7 @@ def main(argv=None):
     s.set_defaults(fn=cmd_serve)
     g = sub.add_parser("goal")
     g.add_argument("--source", default="cli")
+    g.add_argument("--client-id", default=None)
     g.add_argument("--wait", action="store_true")
     g.add_argument("--timeout", type=int, default=600)
     g.add_argument("text", nargs="*")
@@ -429,6 +444,8 @@ def main(argv=None):
     p.set_defaults(fn=cmd_stop)
     for name, fn in (("veto", cmd_veto), ("approve", cmd_approve)):
         k = sub.add_parser(name)
+        k.add_argument("--id", default=None)
+        k.add_argument("--by", default="key")
         k.set_defaults(fn=fn)
     an = sub.add_parser("answer", help="answer the question the running goal asks")
     an.add_argument("--id", default=None)

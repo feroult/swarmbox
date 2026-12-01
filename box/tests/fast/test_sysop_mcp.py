@@ -677,6 +677,27 @@ class Approval(Rig):
         self.assertEqual(self.tabs.sent, [])
         self.assertFalse(os.path.exists(os.path.join(self.gdir, "pending_action.json")))
 
+    def test_approval_id_is_globally_unique_and_persists_outcome_and_decided_by(self):
+        decisions = {
+            "g1:p1": {"decision": "approve", "by": "d_a1b2c3d4", "word": "run"},
+            "g1:p2": {"decision": "deny", "by": "web"},
+            "g1:p3": None,
+        }
+        self.panel(lambda p: decisions.get(p["id"]))
+        self.ok("run", tab="@1", command="rm x")
+        self.fail("run", tab="@1", command="rm y")
+        self.fail("run", tab="@1", command="rm z")
+        recs = ipc.read_jsonl(os.path.join(self.gdir, "approvals.jsonl"))
+        self.assertEqual(
+            [(r["approval_id"], r["outcome"], r["decided_by"]) for r in recs],
+            [("g1:p1", "allowed", "d_a1b2c3d4"), ("g1:p2", "cancelled", "web"), ("g1:p3", "expired", None)],
+        )
+        # Countdown expiry -> allowed with decided_by None
+        self.build(countdown=5)
+        self.ok("run", tab="@1", command="ls")
+        recs2 = ipc.read_jsonl(os.path.join(self.gdir, "approvals.jsonl"))
+        self.assertEqual((recs2[-1]["approval_id"], recs2[-1]["outcome"], recs2[-1]["decided_by"]), ("g1:p1", "allowed", None))
+
     def test_the_goal_deadline_ends_the_wait(self):
         self.srv.policy.approval_timeout = 30
         self.srv.ctx.deadline = self.clock() + 0.4

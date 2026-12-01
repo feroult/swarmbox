@@ -292,10 +292,12 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
   for (const c of calls) {
     if (c && c[FN_KEY] !== 'done' && c[FN_KEY] !== 'say') {
       lastCall = c;
+      const args = c.args && typeof c.args === 'object' ? c.args : {};
       actions.push({
         ts: (c.t || 0) * 1000,
         ok: c.ok !== false && c.is_error !== true,
         fn: String(c[FN_KEY] || ''),
+        tab: typeof args.tab === 'string' ? args.tab.slice(0, 40) : '',
         label: formatCallStep(c),
       });
     }
@@ -346,8 +348,17 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     }
   }
 
+  const resolvedApprovals = readJsonlSafe(path.join(gdir, 'approvals.jsonl'), 40)
+    .filter((a) => a && typeof a.approval_id === 'string' && a.approval_id)
+    .map((a) => ({
+      approval_id: a.approval_id,
+      outcome: typeof a.outcome === 'string' ? a.outcome : '',
+      decided_by: typeof a.decided_by === 'string' && a.decided_by.trim() ? a.decided_by.trim() : null,
+    }));
+
   return {
     id: gid,
+    client_id: typeof goal.client_id === 'string' ? goal.client_id : '',
     source,
     automation: String(goal.automation || ''),
     auto_head: autoHead,
@@ -358,6 +369,7 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     ended: Number(goal.ended || 0) * 1000,
     running,
     actions,
+    approvals: resolvedApprovals,
     live_action: running ? (lastCall ? liveActionLabel(lastCall) : 'Thinking…') : '',
     live_target: liveTarget,
     notes,
@@ -741,6 +753,7 @@ export function readSysopSnapshot(terminals) {
       ? {
           id: String(pending.id),
           mode: pending.mode === 'veto' ? 'veto' : 'approve',
+          kind: String(pending.kind || ''),
           risk: String(pending.risk || ''),
           tab: String(pending.tab || ''),
           text: String(pending.text || ''),
@@ -748,6 +761,15 @@ export function readSysopSnapshot(terminals) {
           reasons: Array.isArray(pending.reasons) ? pending.reasons : [],
         }
       : null,
+    queue: queue
+      .filter((q) => q && typeof q === 'object')
+      .map((q) => ({
+        id: sanitizeGoalId(q.id),
+        source: String(q.source || ''),
+        text: String(q.text || ''),
+        queued: Number(q.queued || 0) * 1000,
+      }))
+      .filter((q) => q.id || q.text),
     queue_len: queue.length,
     question: question
       ? {

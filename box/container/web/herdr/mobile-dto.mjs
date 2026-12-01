@@ -5,6 +5,10 @@
 import { detectAgent, resolveAgent } from './agents.mjs';
 
 const STATE = new Set(['idle', 'working', 'blocked', 'done', 'error']);
+export const MOBILE_META = Symbol.for('swarmbox.mobile.meta');
+const CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const isClientId = (v) => typeof v === 'string' && CLIENT_ID.test(v);
+const clientId = (v) => (isClientId(v) ? v : null);
 
 const str = (v) => (typeof v === 'string' ? v : null);
 const nonEmpty = (v) => (typeof v === 'string' && v.trim() ? v : null);
@@ -173,7 +177,22 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
   const ids = new Set(agents.map((a) => a.agent_id));
   const tab = (v) => (typeof v === 'string' && ids.has(v) ? v : null);
 
-  return {
+  const goalNotes = {};
+  const approvalResolutions = {};
+  for (const t of arr(sysop?.turns).map(obj).filter((x) => x && str(x.id))) {
+    const notes = arr(t.notes).map(nonEmpty).filter(Boolean);
+    if (notes.length) goalNotes[t.id] = notes;
+    for (const a of arr(t.approvals).map(obj).filter(Boolean)) {
+      if (str(a.approval_id)) {
+        approvalResolutions[a.approval_id] = {
+          outcome: nonEmpty(a.outcome),
+          decided_by: nonEmpty(a.decided_by),
+        };
+      }
+    }
+  }
+
+  const out = {
     server_time: isoTime(now),
     seq,
     epoch: seq.split(':')[0],
@@ -186,6 +205,11 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env }
     sysop: sysop ? mobileSysop(sysop, tab) : null,
     pending: mobilePending(sysop, tab),
   };
+  Object.defineProperty(out, MOBILE_META, {
+    value: { goalNotes, approvalResolutions },
+    enumerable: false,
+  });
+  return out;
 }
 
 const ATTENTION = new Set(['none', 'waiting', 'failed', 'review']);
@@ -211,7 +235,7 @@ export function mobileSummary(v) {
 }
 
 const SYSOP_STATE = { 'allow?': 'approval', sending: 'countdown' };
-const SOURCES = new Set(['app', 'app.voice', 'app.explain', 'web', 'panel', 'cockpit', 'voice', 'cli', 'agent', 'schedule', 'trigger']);
+const SOURCES = new Set(['app', 'app.voice', 'app.explain', 'web', 'ui', 'panel', 'cockpit', 'voice', 'cli', 'agent', 'schedule', 'trigger']);
 const GOAL_STATE = { queued: 'queued', running: 'running', waiting_approval: 'waiting', done: 'done', stopped: 'stopped', failed: 'failed' };
 
 function mobileSysop(s, tab) {
@@ -237,7 +261,7 @@ function mobileGoal(t, tab) {
   const running = t.running === true;
   return {
     goal_id: t.id,
-    client_id: null,
+    client_id: clientId(t.client_id),
     text: nonEmpty(t.prompt) || nonEmpty(t.ui_label) || '…',
     source: SOURCES.has(t.source) ? t.source : 'other',
     target_agent_id: tab(t.live_target),
@@ -251,7 +275,7 @@ function mobileGoal(t, tab) {
       goal_id: t.id,
       fn: fn(a.fn),
       label: nonEmpty(a.label) || str(a.fn) || 'step',
-      agent_id: null,
+      agent_id: tab(a.tab),
       state: a.ok === true ? 'ok' : a.ok === false ? 'failed' : running && i === actions.length - 1 ? 'running' : 'ok',
       at: fromMs(a.ts) || isoTime(0),
     })),

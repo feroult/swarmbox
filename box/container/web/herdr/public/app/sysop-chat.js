@@ -25,7 +25,7 @@ export function renderApprovalCard(sysop) {
 
   if (pending) {
     const isVeto = pending.mode === 'veto';
-    state.currentApproval = { kind: 'sysop', deadline: pending.deadline };
+    state.currentApproval = { id: pending.id || '', kind: 'sysop', deadline: pending.deadline };
     dom.approvalCardEl.classList.remove('hidden');
     dom.mobileApprovalEl.classList.remove('hidden');
     const badge = isVeto ? 'Sending…' : 'Confirm action';

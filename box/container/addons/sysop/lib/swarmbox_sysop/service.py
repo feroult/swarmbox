@@ -43,8 +43,8 @@ RETRY_WRITES = 2.0       # seconds between two tries to write the end of a goal 
 BACKOFF = (1.0, 5.0)       # the bus is on a unix socket of the same box (a try costs nothing), and its supervisor can give up and be restarted by hand: the wait is short
 FREE_TOOLS = ("say", "done")
 # the sources a person types or speaks in: a goal of one of them that arrives while another such goal runs is given to that goal (steering).
-# Not cli or agent: a script that sends goals expects a queue
-INTERACTIVE = ("web", "panel", "cockpit", "voice", "ui")
+# Not cli: a script that sends goals expects a queue
+INTERACTIVE = ("web", "panel", "cockpit", "voice", "ui", "agent")
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
 LOST = "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)"
 
@@ -72,8 +72,8 @@ def sanitize(s, default):
 
 
 class Goal:
-    def __init__(self, gid, source, text, clock=time.time):
-        self.id, self.source, self.text = gid, source, text
+    def __init__(self, gid, source, text, clock=time.time, client_id=None):
+        self.id, self.source, self.text, self.client_id = gid, source, text, client_id
         self.state, self.created, self.started, self.ended = "queued", clock(), None, None
         self.say, self.calls, self.pending = [], [], None
         self.summary, self.error, self.note, self.steps = "", "", "", 0
@@ -83,9 +83,9 @@ class Goal:
         self._written = None
 
     def as_dict(self):
-        return {"id": self.id, "source": self.source, "text": self.text, "state": self.state, "created": self.created, "started": self.started,
-                "ended": self.ended, "say": self.say, "calls": self.calls, "pending": self.pending, "summary": self.summary, "error": self.error,
-                "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation}
+        return {"id": self.id, "source": self.source, "client_id": self.client_id, "text": self.text, "state": self.state, "created": self.created,
+                "started": self.started, "ended": self.ended, "say": self.say, "calls": self.calls, "pending": self.pending, "summary": self.summary,
+                "error": self.error, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation}
 
 
 def running(paths):
@@ -363,8 +363,10 @@ class Service:
         source = sanitize(str(env.get("source") or "unknown").lower(), "unknown")[:32]
         body = env.get("body")
         text = body.get("text") if isinstance(body, dict) else body
+        raw_cid = body.get("client_id") if isinstance(body, dict) else None
+        client_id = raw_cid.strip() if isinstance(raw_cid, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", raw_cid.strip()) else None
         gid = self.new_id(env.get("id"))
-        goal = Goal(gid, source, text if isinstance(text, str) else "", self.clock)
+        goal = Goal(gid, source, text if isinstance(text, str) else "", self.clock, client_id=client_id)
         aud = self.audit.bind(gid, source)
         gdir = self.paths.goal_dir(gid)
         pathsmod.private_dir(gdir)
@@ -644,6 +646,18 @@ class Service:
         if res.session_id:
             goal.brain["session_id"] = res.session_id
         goal.pending = None
+        leftover = ipc.read_json(os.path.join(gdir, "pending_action.json"))
+        if isinstance(leftover, dict) and leftover.get("id"):
+            try:
+                ipc.append_jsonl(os.path.join(gdir, "approvals.jsonl"), {
+                    "approval_id": str(leftover["id"]),
+                    "outcome": "cancelled",
+                    "decided_by": None,
+                    "mode": leftover.get("mode") or "approve",
+                    "decided_at": self.clock(),
+                })
+            except OSError:
+                pass
         for name in ("pending_action.json", "decision.json"):
             ipc.remove(os.path.join(gdir, name))
         if res.outcome == "failed" and disk_low(gdir):

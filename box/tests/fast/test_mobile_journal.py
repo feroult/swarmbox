@@ -19,11 +19,13 @@ import contract  # noqa: E402
 from helpers import ROOT  # noqa: E402
 
 JOURNAL = os.path.join(ROOT, "container", "web", "herdr", "mobile-journal.mjs")
+DTO = os.path.join(ROOT, "container", "web", "herdr", "mobile-dto.mjs")
 BOX = os.path.join(contract.EXAMPLES, "snapshot", "the-design-box.json")
 
 HARNESS = r"""
 import fs from 'node:fs';
 import { createJournal, diffSnapshots } from JOURNAL_PATH;
+import { mobileSnapshot } from DTO_PATH;
 
 const box = JSON.parse(fs.readFileSync(process.env.BOX, 'utf8'));
 const copy = () => structuredClone(box);
@@ -89,6 +91,36 @@ diff('a question is asked, then answered', (s) => {
 out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(); s.pending.approvals = []; return s; })(),
   { now: Date.parse(box.pending.approvals[0].deadline) + 1000 });
 
+// Live goal.say via internal turn.notes, client_id in origin, and real approval decided_by + outcome.
+{
+  const cid = '01937d6b-4a20-7c10-8a11-123456789abc';
+  const baseStudio = (turn, pending = null) => ({
+    home: '/home/agent',
+    terminals: [{ address: 't1', name: 'claude', title: 'api', cwd: '/home/agent/api', state: 'live', argv: ['claude'],
+      foreground: { name: 'claude', cwd: '/home/agent/api' }, labels: {}, status: { state: 'working' }, created_ms: 1 }],
+    sysop: { up: true, bus: 'connected', state: pending ? 'allow?' : 'working', goal_id: 'g99', pending, turns: [turn] },
+  });
+  const s0 = mobileSnapshot(baseStudio({
+    id: 'g99', client_id: cid, source: 'app', prompt: 'check tests', state: 'running', running: true, started: now - 5000,
+    actions: [], notes: [], reply: '', approvals: [],
+  }), { seq: 'e1:0', now, env: {} });
+  const s1 = mobileSnapshot(baseStudio({
+    id: 'g99', client_id: cid, source: 'app', prompt: 'check tests', state: 'running', running: true, started: now - 5000,
+    actions: [{ ts: now - 3000, ok: true, fn: 'read_tab', tab: 't1', label: 'read tab t1' }],
+    notes: ['Running pytest now…'], reply: '', approvals: [],
+  }, { id: 'g99:p1', mode: 'approve', kind: 'input', risk: 'high', tab: 't1', text: 'y', deadline: Math.floor(now / 1000) + 60, reasons: ['confirm'] }),
+  { seq: 'e1:1', now: now + 1000, env: {} });
+  const s2 = mobileSnapshot(baseStudio({
+    id: 'g99', client_id: cid, source: 'app', prompt: 'check tests', state: 'running', running: true, started: now - 5000,
+    actions: [{ ts: now - 3000, ok: true, fn: 'read_tab', tab: 't1', label: 'read tab t1' }],
+    notes: ['Running pytest now…', 'Found 1 failure in auth.'], reply: '',
+    approvals: [{ approval_id: 'g99:p1', outcome: 'cancelled', decided_by: 'd_a1b2c3d4' }],
+  }), { seq: 'e1:2', now: now + 2000, env: {} });
+  out['running goal emits live say and approval'] = diffSnapshots(s0, s1, { now: now + 1000 });
+  out['second note and resolved approval with decided_by'] = diffSnapshots(s1, s2, { now: now + 2000 });
+  out['snapshot has no leaked notes'] = Object.prototype.hasOwnProperty.call(s1.sysop.goals[0], 'notes');
+}
+
 // The journal: dense seq, resume, reset.
 let state = copy();
 let fail = false;
@@ -123,7 +155,7 @@ class MobileJournalTests(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, tmp, True)
         run = os.path.join(tmp, "run.mjs")
         with open(run, "w", encoding="utf-8") as f:
-            f.write(HARNESS.replace("JOURNAL_PATH", json.dumps(JOURNAL)))
+            f.write(HARNESS.replace("JOURNAL_PATH", json.dumps(JOURNAL)).replace("DTO_PATH", json.dumps(DTO)))
         p = subprocess.run(["node", run], env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "BOX": BOX},
                            capture_output=True, text=True, timeout=60)
         if p.returncode != 0:
@@ -138,7 +170,7 @@ class MobileJournalTests(unittest.TestCase):
     def test_every_event_is_valid_against_the_contract(self):
         n = 0
         for case, events in self.out.items():
-            if case == "journal":
+            if case in ("journal", "snapshot has no leaked notes"):
                 continue
             for e in events:
                 n += 1
@@ -185,6 +217,27 @@ class MobileJournalTests(unittest.TestCase):
         self.assertEqual(state("the approval is allowed"), ["allowed"])
         self.assertEqual(state("the approval of a stopped goal"), ["cancelled"])
         self.assertEqual(state("the approval expired"), ["expired"])
+
+    def test_live_goal_say_client_id_and_real_approval_resolution(self):
+        self.assertFalse(self.out["snapshot has no leaked notes"])
+        ev1 = self.out["running goal emits live say and approval"]
+        say1 = [e for e in ev1 if e["type"] == "goal.say"]
+        self.assertEqual(len(say1), 1)
+        self.assertEqual(say1[0]["data"], {"goal_id": "g99", "text": "Running pytest now…"})
+        self.assertEqual(say1[0]["origin"]["client_id"], "01937d6b-4a20-7c10-8a11-123456789abc")
+        step1 = [e for e in ev1 if e["type"] == "goal.step"]
+        self.assertEqual(step1[0]["data"]["agent_id"], "t1")
+        pend1 = [e for e in ev1 if e["type"] == "approval.pending"]
+        self.assertEqual(pend1[0]["data"]["action"], "input")
+
+        ev2 = self.out["second note and resolved approval with decided_by"]
+        say2 = [e for e in ev2 if e["type"] == "goal.say"]
+        self.assertEqual(len(say2), 1)
+        self.assertEqual(say2[0]["data"], {"goal_id": "g99", "text": "Found 1 failure in auth."})
+        res2 = [e for e in ev2 if e["type"] == "approval.resolved"]
+        self.assertEqual(len(res2), 1)
+        self.assertEqual(res2[0]["data"], {"approval_id": "g99:p1", "state": "cancelled", "decided_by": "d_a1b2c3d4"})
+        self.assertEqual(res2[0]["origin"], {"source": "app", "device_id": "d_a1b2c3d4", "client_id": None})
 
     def test_a_question(self):
         self.assertIn("question.pending", self.types("a question is asked, then answered"))

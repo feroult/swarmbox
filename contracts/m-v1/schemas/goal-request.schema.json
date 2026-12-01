@@ -24,6 +24,10 @@
           "type": "null"
         }
       ]
+    },
+    "client_id": {
+      "description": "Optional UUIDv7 made by the client to correlate its optimistic record; omitted when absent (never null).",
+      "$ref": "common.schema.json#/$defs/client_id"
     }
   },
   "additionalProperties": false

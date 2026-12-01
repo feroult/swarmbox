@@ -109,6 +109,14 @@ class Rules(unittest.TestCase):
         w.look(t, row("working"), None, self.now + 80)
         self.assertIsNotNone(w.look(t, row("blocked"), None, self.now + 83))
 
+    def test_blocked_with_reason_matches_blocked_trigger(self):
+        t = A.new_trigger(self.d, self.now, "go on", "@2", "1:agent", "blocked", cooldown="60s")
+        w = A.TriggerWatch()
+        row = lambda state: {"tab": "@2", "status": {"state": state}}       # noqa: E731
+        self.assertIsNone(w.look(t, row("working"), None, self.now))
+        self.assertIn("became blocked", w.look(t, row("blocked:permission"), None, self.now + 3))
+        self.assertIsNone(w.look(t, row("blocked:question"), None, self.now + 6), "still blocked, must not re-fire")
+
     def test_text_and_gone_triggers(self):
         txt = A.new_trigger(self.d, self.now, "p", "@2", "1:agent", "text", text=r"limit reached|quota")
         gone = A.new_trigger(self.d, self.now, "p", "@2", "1:agent", "gone")
