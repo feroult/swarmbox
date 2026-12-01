@@ -7,6 +7,7 @@ import 'package:swarmbox/core/security/step_up.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
 import '../support/fakes.dart';
@@ -180,6 +181,19 @@ void main() {
   });
 
   group('the full-screen terminal', () {
+    testWidgets('the SwarmBox loader until the screen came and the PTY was sized for it', (tester) async {
+      await _openLens(tester, 't3');
+      await tester.tap(find.byKey(const Key('open-agent-terminal')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SbStageLoader), findsOneWidget);
+      expect(find.text('Reading the screen…'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 800)); // the program's moment to redraw at its new size
+      expect(find.byType(SbStageLoader), findsNothing);
+      expect(find.byKey(const Key('lens-screen-text')), findsOneWidget);
+    });
+
     testWidgets('>_ opens it: a key goes to the tab, with no step-up, and the screen is read again', (tester) async {
       final link = await _openLens(tester, 't3');
       await tester.tap(find.byKey(const Key('open-agent-terminal')));
@@ -202,11 +216,13 @@ void main() {
       expect(cols, inInclusiveRange(40, 70), reason: 'a phone\'s width of mono 12');
       expect(rows, greaterThan(20));
       tester.view.physicalSize = const Size(844, 390) * tester.view.devicePixelRatio; // turned
-      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400)); // the pause before the box is told
       expect(link.sizes.last!.$2, greaterThan(cols));
       expect(link.sizes.last!.$3, lessThan(rows));
       tester.view.resetPhysicalSize();
-      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const Key('back')));
       await tester.pumpAndSettle();
       expect(link.sizes.last, isNull, reason: 'released');

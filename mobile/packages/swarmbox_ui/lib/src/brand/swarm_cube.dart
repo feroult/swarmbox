@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/sb_colors.dart';
+import '../theme/sb_theme.dart';
 import 'brand.dart';
 
 /// One polygon of the logo on its 32-unit grid (`site/favicon.svg`): its points, its colour and whether it is an
@@ -358,7 +360,10 @@ class SbCubeMark extends StatelessWidget {
 }
 
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter();
+  const _MarkPainter({this.agentAlpha});
+
+  /// Each agent's opacity (1–4), for the loader's sparks; null: all whole.
+  final double Function(int agent)? agentAlpha;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -372,7 +377,8 @@ class _MarkPainter extends CustomPainter {
         path.lineTo((p[i] - 16) * s + size.width / 2, (p[i + 1] - 16) * s + size.height / 2);
       }
       path.close();
-      canvas.drawPath(path, paint..color = face.color);
+      final alpha = face.agent == 0 || agentAlpha == null ? 1.0 : agentAlpha!(face.agent);
+      canvas.drawPath(path, paint..color = face.color.withValues(alpha: alpha));
       // The three faces meet edge to edge: a hairline of their own colour closes the seam antialiasing leaves.
       if (face.agent == 0 && face.color != SbBrand.ink) {
         canvas.drawPath(
@@ -387,5 +393,145 @@ class _MarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MarkPainter old) => false;
+  bool shouldRepaint(_MarkPainter old) => agentAlpha != null || old.agentAlpha != null;
+}
+
+/// The Studio's loader (its `.term-stage-loader`): the cube on its tile, floating, its agents blinking, over a track a
+/// light sweeps along; [label] under it. Still under reduced motion.
+class SbStageLoader extends StatefulWidget {
+  const SbStageLoader({super.key, this.label});
+
+  final String? label;
+
+  @override
+  State<SbStageLoader> createState() => _SbStageLoaderState();
+}
+
+class _SbStageLoaderState extends State<SbStageLoader> with SingleTickerProviderStateMixin {
+  // One clock for every part: 6.6 s holds whole cycles of the float (2.2), the pulse (1.5 ≈), the sparks (1.8 ≈) and
+  // the sweep (1.35 ≈) closely enough for the eye.
+  late final AnimationController _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 6600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (still) {
+      _t.stop();
+    } else if (!_t.isAnimating) {
+      _t.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  /// A CSS `steps(2, end)` blink of [period] seconds from [delay]: [high] the first half, [low] the second.
+  static double _blink(double secs, double period, double delay, double high, double low) {
+    final phase = ((secs - delay) % period) / period;
+    return phase < 0.5 ? high : low;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final label = widget.label;
+    return Semantics(
+      label: label,
+      liveRegion: true,
+      child: AnimatedBuilder(
+        animation: _t,
+        builder: (context, _) {
+          final secs = _t.value * 6.6;
+          final still = !_t.isAnimating;
+          final lift = still ? 0.0 : -3 * (0.5 - 0.5 * math.cos(2 * math.pi * secs / 2.2));
+          double alpha(int agent) => still
+              ? 1
+              : switch (agent) {
+                  1 => _blink(secs, 1.5, 0, 1, 0.55),
+                  2 => _blink(secs, 1.8, 0, 0.9, 0.2),
+                  3 => _blink(secs, 1.8, 0.55, 0.9, 0.2),
+                  _ => _blink(secs, 1.8, 1.1, 0.9, 0.2),
+                };
+          final sweep = (secs % 1.35) / 1.35;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Transform.translate(
+                offset: Offset(0, lift),
+                child: Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: c.separatorStrong),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color.lerp(c.surfaceRaised, c.accent, 0.14)!, c.surface],
+                    ),
+                    boxShadow: [
+                      const BoxShadow(color: Color(0x80000000), blurRadius: 44, offset: Offset(0, 18)),
+                      BoxShadow(color: c.accent.withValues(alpha: 0.35), blurRadius: 32),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: SizedBox.square(
+                    dimension: 38,
+                    child: CustomPaint(painter: _MarkPainter(agentAlpha: alpha)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: SizedBox(
+                  width: 112,
+                  height: 2,
+                  child: ColoredBox(
+                    color: const Color(0x14FFFFFF),
+                    child: still
+                        ? null
+                        : FractionallySizedBox(
+                            // translateX(-110%) to 330% of its own width (44% of the track): its left edge, as Alignment's x.
+                            alignment: Alignment(
+                              2 * (-0.484 + 1.936 * Curves.fastOutSlowIn.transform(sweep)) / 0.56 - 1,
+                              0,
+                            ),
+                            widthFactor: 0.44,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    const Color(0x00000000),
+                                    c.accentBright,
+                                    SbBrand.agentCyan,
+                                    const Color(0x00000000),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              if (label != null) ...[
+                const SizedBox(height: 12),
+                ExcludeSemantics(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: SbTheme.mono(fontSize: 11, color: c.textDim),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
 }

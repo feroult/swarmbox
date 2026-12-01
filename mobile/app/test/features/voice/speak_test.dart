@@ -1,6 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
+import 'package:swarmbox/router/router.dart';
+import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import '../../support/app_harness.dart';
@@ -37,6 +40,25 @@ Future<void> _speak(WidgetTester tester, FakeMicrophone mic, {double seconds = 1
 }
 
 void main() {
+  testWidgets('in the full-screen terminal the mic speaks to the sysop about that tab', (tester) async {
+    final mic = FakeMicrophone();
+    final link = await pumpDemoApp(tester, microphone: mic);
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.terminal('t5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('terminal-speak')));
+    await _untilRecording(tester, mic);
+    mic.feed();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('LISTENING'), findsOneWidget);
+    expect(find.byKey(const Key('shell-key-grid')), findsNothing, reason: 'the voice bar takes the keys\' place');
+    await tester.tap(find.byKey(const Key('voice-send')));
+    await tester.pumpAndSettle();
+    final goal = link.box.snapshot.sysop!.goals.last;
+    expect((goal.source, goal.targetAgentId), (GoalSource.appVoice, 't5'));
+    expect(find.text('Sent to the sysop'), findsOneWidget);
+    expect(find.byKey(const Key('shell-key-grid')), findsOneWidget);
+  });
+
   testWidgets('tap Speak to record (LISTENING, target, timer), tap Send to send as a goal', (tester) async {
     final mic = FakeMicrophone();
     final link = await pumpDemoApp(tester, microphone: mic);
