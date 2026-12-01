@@ -16,9 +16,31 @@ abstract class AgentScreen with _$AgentScreen {
     @Default(<String>[]) List<String> lines,
     required String sig,
     required bool altScreen,
+
+    /// The lines' colours (1.5), one list of runs per line, when the box has them; null: plain text with marks.
+    @JsonKey(includeIfNull: false) List<List<ScreenRun>>? styles,
   }) = _AgentScreen;
 
   factory AgentScreen.fromJson(Map<String, Object?> json) => _$AgentScreenFromJson(json);
+}
+
+/// Characters of a screen's line with one style (1.5): from [at], [len] of them (code points). A colour is a palette
+/// index (an `int`, 0 to 255) or `#rrggbb` (a `String`); the flags are true or absent.
+@freezed
+abstract class ScreenRun with _$ScreenRun {
+  const factory ScreenRun({
+    required int at,
+    required int len,
+    @JsonKey(includeIfNull: false) Object? fg,
+    @JsonKey(includeIfNull: false) Object? bg,
+    @JsonKey(includeIfNull: false) bool? bold,
+    @JsonKey(includeIfNull: false) bool? dim,
+    @JsonKey(includeIfNull: false) bool? italic,
+    @JsonKey(includeIfNull: false) bool? underline,
+    @JsonKey(includeIfNull: false) bool? inverse,
+  }) = _ScreenRun;
+
+  factory ScreenRun.fromJson(Map<String, Object?> json) => _$ScreenRunFromJson(json);
 }
 
 /// `POST /m/v1/sysop/goals`: a goal in words; [agentHint] is the pointed agent (1.3).

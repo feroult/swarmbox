@@ -23,6 +23,10 @@ mixin _$AgentScreen {
   String get sig;
   bool get altScreen;
 
+  /// The lines' colours (1.5), one list of runs per line, when the box has them; null: plain text with marks.
+  @JsonKey(includeIfNull: false)
+  List<List<ScreenRun>>? get styles;
+
   /// Create a copy of AgentScreen
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -44,7 +48,8 @@ mixin _$AgentScreen {
             (identical(other.agentId, _this.agentId) || other.agentId == _this.agentId) &&
             const DeepCollectionEquality().equals(other.lines, _this.lines) &&
             (identical(other.sig, _this.sig) || other.sig == _this.sig) &&
-            (identical(other.altScreen, _this.altScreen) || other.altScreen == _this.altScreen));
+            (identical(other.altScreen, _this.altScreen) || other.altScreen == _this.altScreen) &&
+            const DeepCollectionEquality().equals(other.styles, _this.styles));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -59,13 +64,14 @@ mixin _$AgentScreen {
       const DeepCollectionEquality().hash(_this.lines),
       _this.sig,
       _this.altScreen,
+      const DeepCollectionEquality().hash(_this.styles),
     );
   }
 
   @override
   String toString() {
     final _this = this as AgentScreen;
-    return 'AgentScreen(serverTime: ${_this.serverTime}, seq: ${_this.seq}, agentId: ${_this.agentId}, lines: ${_this.lines}, sig: ${_this.sig}, altScreen: ${_this.altScreen})';
+    return 'AgentScreen(serverTime: ${_this.serverTime}, seq: ${_this.seq}, agentId: ${_this.agentId}, lines: ${_this.lines}, sig: ${_this.sig}, altScreen: ${_this.altScreen}, styles: ${_this.styles})';
   }
 }
 
@@ -80,6 +86,7 @@ abstract mixin class $AgentScreenCopyWith<$Res> {
     List<String> lines,
     String sig,
     bool altScreen,
+    @JsonKey(includeIfNull: false) List<List<ScreenRun>>? styles,
   });
 }
 
@@ -101,6 +108,7 @@ class _$AgentScreenCopyWithImpl<$Res> implements $AgentScreenCopyWith<$Res> {
     Object? lines = null,
     Object? sig = null,
     Object? altScreen = null,
+    Object? styles = freezed,
   }) {
     return _then(
       AgentScreen(
@@ -128,6 +136,10 @@ class _$AgentScreenCopyWithImpl<$Res> implements $AgentScreenCopyWith<$Res> {
             ? _self.altScreen
             : altScreen // ignore: cast_nullable_to_non_nullable
                   as bool,
+        styles: freezed == styles
+            ? _self.styles
+            : styles // ignore: cast_nullable_to_non_nullable
+                  as List<List<ScreenRun>>?,
       ),
     );
   }
@@ -229,6 +241,7 @@ extension AgentScreenPatterns on AgentScreen {
       List<String> lines,
       String sig,
       bool altScreen,
+      @JsonKey(includeIfNull: false) List<List<ScreenRun>>? styles,
     )?
     $default, {
     required TResult orElse(),
@@ -236,7 +249,15 @@ extension AgentScreenPatterns on AgentScreen {
     final _that = this;
     switch (_that) {
       case _AgentScreen() when $default != null:
-        return $default(_that.serverTime, _that.seq, _that.agentId, _that.lines, _that.sig, _that.altScreen);
+        return $default(
+          _that.serverTime,
+          _that.seq,
+          _that.agentId,
+          _that.lines,
+          _that.sig,
+          _that.altScreen,
+          _that.styles,
+        );
       case _:
         return orElse();
     }
@@ -264,13 +285,22 @@ extension AgentScreenPatterns on AgentScreen {
       List<String> lines,
       String sig,
       bool altScreen,
+      @JsonKey(includeIfNull: false) List<List<ScreenRun>>? styles,
     )
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _AgentScreen():
-        return $default(_that.serverTime, _that.seq, _that.agentId, _that.lines, _that.sig, _that.altScreen);
+        return $default(
+          _that.serverTime,
+          _that.seq,
+          _that.agentId,
+          _that.lines,
+          _that.sig,
+          _that.altScreen,
+          _that.styles,
+        );
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -297,13 +327,22 @@ extension AgentScreenPatterns on AgentScreen {
       List<String> lines,
       String sig,
       bool altScreen,
+      @JsonKey(includeIfNull: false) List<List<ScreenRun>>? styles,
     )?
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _AgentScreen() when $default != null:
-        return $default(_that.serverTime, _that.seq, _that.agentId, _that.lines, _that.sig, _that.altScreen);
+        return $default(
+          _that.serverTime,
+          _that.seq,
+          _that.agentId,
+          _that.lines,
+          _that.sig,
+          _that.altScreen,
+          _that.styles,
+        );
       case _:
         return null;
     }
@@ -320,7 +359,9 @@ class _AgentScreen implements AgentScreen {
     List<String> lines = const <String>[],
     required this.sig,
     required this.altScreen,
-  }) : _lines = lines;
+    @JsonKey(includeIfNull: false) List<List<ScreenRun>>? styles,
+  }) : _lines = lines,
+       _styles = styles;
   factory _AgentScreen.fromJson(Map<String, dynamic> json) => _$AgentScreenFromJson(json);
 
   @override
@@ -345,6 +386,20 @@ class _AgentScreen implements AgentScreen {
   @override
   final bool altScreen;
 
+  /// The lines' colours (1.5), one list of runs per line, when the box has them; null: plain text with marks.
+  final List<List<ScreenRun>>? _styles;
+
+  /// The lines' colours (1.5), one list of runs per line, when the box has them; null: plain text with marks.
+  @override
+  @JsonKey(includeIfNull: false)
+  List<List<ScreenRun>>? get styles {
+    final value = _styles;
+    if (value == null) return null;
+    if (_styles is EqualUnmodifiableListView) return _styles;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(value);
+  }
+
   /// Create a copy of AgentScreen
   /// with the given fields replaced by the non-null parameter values.
   @override
@@ -367,7 +422,8 @@ class _AgentScreen implements AgentScreen {
             (identical(other.agentId, agentId) || other.agentId == agentId) &&
             const DeepCollectionEquality().equals(other.lines, _lines) &&
             (identical(other.sig, sig) || other.sig == sig) &&
-            (identical(other.altScreen, altScreen) || other.altScreen == altScreen));
+            (identical(other.altScreen, altScreen) || other.altScreen == altScreen) &&
+            const DeepCollectionEquality().equals(other.styles, _styles));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -381,12 +437,13 @@ class _AgentScreen implements AgentScreen {
       const DeepCollectionEquality().hash(_lines),
       sig,
       altScreen,
+      const DeepCollectionEquality().hash(_styles),
     );
   }
 
   @override
   String toString() {
-    return 'AgentScreen(serverTime: $serverTime, seq: $seq, agentId: $agentId, lines: $lines, sig: $sig, altScreen: $altScreen)';
+    return 'AgentScreen(serverTime: $serverTime, seq: $seq, agentId: $agentId, lines: $lines, sig: $sig, altScreen: $altScreen, styles: $styles)';
   }
 }
 
@@ -402,6 +459,7 @@ abstract mixin class _$AgentScreenCopyWith<$Res> implements $AgentScreenCopyWith
     List<String> lines,
     String sig,
     bool altScreen,
+    @JsonKey(includeIfNull: false) List<List<ScreenRun>>? styles,
   });
 }
 
@@ -423,6 +481,7 @@ class __$AgentScreenCopyWithImpl<$Res> implements _$AgentScreenCopyWith<$Res> {
     Object? lines = null,
     Object? sig = null,
     Object? altScreen = null,
+    Object? styles = freezed,
   }) {
     return _then(
       _AgentScreen(
@@ -450,6 +509,539 @@ class __$AgentScreenCopyWithImpl<$Res> implements _$AgentScreenCopyWith<$Res> {
             ? _self.altScreen
             : altScreen // ignore: cast_nullable_to_non_nullable
                   as bool,
+        styles: freezed == styles
+            ? _self._styles
+            : styles // ignore: cast_nullable_to_non_nullable
+                  as List<List<ScreenRun>>?,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$ScreenRun {
+  int get at;
+  int get len;
+  @JsonKey(includeIfNull: false)
+  Object? get fg;
+  @JsonKey(includeIfNull: false)
+  Object? get bg;
+  @JsonKey(includeIfNull: false)
+  bool? get bold;
+  @JsonKey(includeIfNull: false)
+  bool? get dim;
+  @JsonKey(includeIfNull: false)
+  bool? get italic;
+  @JsonKey(includeIfNull: false)
+  bool? get underline;
+  @JsonKey(includeIfNull: false)
+  bool? get inverse;
+
+  /// Create a copy of ScreenRun
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $ScreenRunCopyWith<ScreenRun> get copyWith => _$ScreenRunCopyWithImpl<ScreenRun>(this as ScreenRun, _$identity);
+
+  /// Serializes this ScreenRun to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as ScreenRun;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is ScreenRun &&
+            (identical(other.at, _this.at) || other.at == _this.at) &&
+            (identical(other.len, _this.len) || other.len == _this.len) &&
+            const DeepCollectionEquality().equals(other.fg, _this.fg) &&
+            const DeepCollectionEquality().equals(other.bg, _this.bg) &&
+            (identical(other.bold, _this.bold) || other.bold == _this.bold) &&
+            (identical(other.dim, _this.dim) || other.dim == _this.dim) &&
+            (identical(other.italic, _this.italic) || other.italic == _this.italic) &&
+            (identical(other.underline, _this.underline) || other.underline == _this.underline) &&
+            (identical(other.inverse, _this.inverse) || other.inverse == _this.inverse));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as ScreenRun;
+    return Object.hash(
+      runtimeType,
+      _this.at,
+      _this.len,
+      const DeepCollectionEquality().hash(_this.fg),
+      const DeepCollectionEquality().hash(_this.bg),
+      _this.bold,
+      _this.dim,
+      _this.italic,
+      _this.underline,
+      _this.inverse,
+    );
+  }
+
+  @override
+  String toString() {
+    final _this = this as ScreenRun;
+    return 'ScreenRun(at: ${_this.at}, len: ${_this.len}, fg: ${_this.fg}, bg: ${_this.bg}, bold: ${_this.bold}, dim: ${_this.dim}, italic: ${_this.italic}, underline: ${_this.underline}, inverse: ${_this.inverse})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $ScreenRunCopyWith<$Res> {
+  factory $ScreenRunCopyWith(ScreenRun value, $Res Function(ScreenRun) _then) = _$ScreenRunCopyWithImpl;
+  @useResult
+  $Res call({
+    int at,
+    int len,
+    @JsonKey(includeIfNull: false) Object? fg,
+    @JsonKey(includeIfNull: false) Object? bg,
+    @JsonKey(includeIfNull: false) bool? bold,
+    @JsonKey(includeIfNull: false) bool? dim,
+    @JsonKey(includeIfNull: false) bool? italic,
+    @JsonKey(includeIfNull: false) bool? underline,
+    @JsonKey(includeIfNull: false) bool? inverse,
+  });
+}
+
+/// @nodoc
+class _$ScreenRunCopyWithImpl<$Res> implements $ScreenRunCopyWith<$Res> {
+  _$ScreenRunCopyWithImpl(this._self, this._then);
+
+  final ScreenRun _self;
+  final $Res Function(ScreenRun) _then;
+
+  /// Create a copy of ScreenRun
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({
+    Object? at = null,
+    Object? len = null,
+    Object? fg = freezed,
+    Object? bg = freezed,
+    Object? bold = freezed,
+    Object? dim = freezed,
+    Object? italic = freezed,
+    Object? underline = freezed,
+    Object? inverse = freezed,
+  }) {
+    return _then(
+      ScreenRun(
+        at: null == at
+            ? _self.at
+            : at // ignore: cast_nullable_to_non_nullable
+                  as int,
+        len: null == len
+            ? _self.len
+            : len // ignore: cast_nullable_to_non_nullable
+                  as int,
+        fg: freezed == fg ? _self.fg : fg,
+        bg: freezed == bg ? _self.bg : bg,
+        bold: freezed == bold
+            ? _self.bold
+            : bold // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        dim: freezed == dim
+            ? _self.dim
+            : dim // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        italic: freezed == italic
+            ? _self.italic
+            : italic // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        underline: freezed == underline
+            ? _self.underline
+            : underline // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        inverse: freezed == inverse
+            ? _self.inverse
+            : inverse // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [ScreenRun].
+extension ScreenRunPatterns on ScreenRun {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(TResult Function(_ScreenRun value)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _ScreenRun() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_ScreenRun value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _ScreenRun():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_ScreenRun value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _ScreenRun() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(
+      int at,
+      int len,
+      @JsonKey(includeIfNull: false) Object? fg,
+      @JsonKey(includeIfNull: false) Object? bg,
+      @JsonKey(includeIfNull: false) bool? bold,
+      @JsonKey(includeIfNull: false) bool? dim,
+      @JsonKey(includeIfNull: false) bool? italic,
+      @JsonKey(includeIfNull: false) bool? underline,
+      @JsonKey(includeIfNull: false) bool? inverse,
+    )?
+    $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _ScreenRun() when $default != null:
+        return $default(
+          _that.at,
+          _that.len,
+          _that.fg,
+          _that.bg,
+          _that.bold,
+          _that.dim,
+          _that.italic,
+          _that.underline,
+          _that.inverse,
+        );
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(
+      int at,
+      int len,
+      @JsonKey(includeIfNull: false) Object? fg,
+      @JsonKey(includeIfNull: false) Object? bg,
+      @JsonKey(includeIfNull: false) bool? bold,
+      @JsonKey(includeIfNull: false) bool? dim,
+      @JsonKey(includeIfNull: false) bool? italic,
+      @JsonKey(includeIfNull: false) bool? underline,
+      @JsonKey(includeIfNull: false) bool? inverse,
+    )
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _ScreenRun():
+        return $default(
+          _that.at,
+          _that.len,
+          _that.fg,
+          _that.bg,
+          _that.bold,
+          _that.dim,
+          _that.italic,
+          _that.underline,
+          _that.inverse,
+        );
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(
+      int at,
+      int len,
+      @JsonKey(includeIfNull: false) Object? fg,
+      @JsonKey(includeIfNull: false) Object? bg,
+      @JsonKey(includeIfNull: false) bool? bold,
+      @JsonKey(includeIfNull: false) bool? dim,
+      @JsonKey(includeIfNull: false) bool? italic,
+      @JsonKey(includeIfNull: false) bool? underline,
+      @JsonKey(includeIfNull: false) bool? inverse,
+    )?
+    $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _ScreenRun() when $default != null:
+        return $default(
+          _that.at,
+          _that.len,
+          _that.fg,
+          _that.bg,
+          _that.bold,
+          _that.dim,
+          _that.italic,
+          _that.underline,
+          _that.inverse,
+        );
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _ScreenRun implements ScreenRun {
+  const _ScreenRun({
+    required this.at,
+    required this.len,
+    @JsonKey(includeIfNull: false) this.fg,
+    @JsonKey(includeIfNull: false) this.bg,
+    @JsonKey(includeIfNull: false) this.bold,
+    @JsonKey(includeIfNull: false) this.dim,
+    @JsonKey(includeIfNull: false) this.italic,
+    @JsonKey(includeIfNull: false) this.underline,
+    @JsonKey(includeIfNull: false) this.inverse,
+  });
+  factory _ScreenRun.fromJson(Map<String, dynamic> json) => _$ScreenRunFromJson(json);
+
+  @override
+  final int at;
+  @override
+  final int len;
+  @override
+  @JsonKey(includeIfNull: false)
+  final Object? fg;
+  @override
+  @JsonKey(includeIfNull: false)
+  final Object? bg;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? bold;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? dim;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? italic;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? underline;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? inverse;
+
+  /// Create a copy of ScreenRun
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$ScreenRunCopyWith<_ScreenRun> get copyWith => __$ScreenRunCopyWithImpl<_ScreenRun>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$ScreenRunToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _ScreenRun &&
+            (identical(other.at, at) || other.at == at) &&
+            (identical(other.len, len) || other.len == len) &&
+            const DeepCollectionEquality().equals(other.fg, fg) &&
+            const DeepCollectionEquality().equals(other.bg, bg) &&
+            (identical(other.bold, bold) || other.bold == bold) &&
+            (identical(other.dim, dim) || other.dim == dim) &&
+            (identical(other.italic, italic) || other.italic == italic) &&
+            (identical(other.underline, underline) || other.underline == underline) &&
+            (identical(other.inverse, inverse) || other.inverse == inverse));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      at,
+      len,
+      const DeepCollectionEquality().hash(fg),
+      const DeepCollectionEquality().hash(bg),
+      bold,
+      dim,
+      italic,
+      underline,
+      inverse,
+    );
+  }
+
+  @override
+  String toString() {
+    return 'ScreenRun(at: $at, len: $len, fg: $fg, bg: $bg, bold: $bold, dim: $dim, italic: $italic, underline: $underline, inverse: $inverse)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$ScreenRunCopyWith<$Res> implements $ScreenRunCopyWith<$Res> {
+  factory _$ScreenRunCopyWith(_ScreenRun value, $Res Function(_ScreenRun) _then) = __$ScreenRunCopyWithImpl;
+  @override
+  @useResult
+  $Res call({
+    int at,
+    int len,
+    @JsonKey(includeIfNull: false) Object? fg,
+    @JsonKey(includeIfNull: false) Object? bg,
+    @JsonKey(includeIfNull: false) bool? bold,
+    @JsonKey(includeIfNull: false) bool? dim,
+    @JsonKey(includeIfNull: false) bool? italic,
+    @JsonKey(includeIfNull: false) bool? underline,
+    @JsonKey(includeIfNull: false) bool? inverse,
+  });
+}
+
+/// @nodoc
+class __$ScreenRunCopyWithImpl<$Res> implements _$ScreenRunCopyWith<$Res> {
+  __$ScreenRunCopyWithImpl(this._self, this._then);
+
+  final _ScreenRun _self;
+  final $Res Function(_ScreenRun) _then;
+
+  /// Create a copy of ScreenRun
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({
+    Object? at = null,
+    Object? len = null,
+    Object? fg = freezed,
+    Object? bg = freezed,
+    Object? bold = freezed,
+    Object? dim = freezed,
+    Object? italic = freezed,
+    Object? underline = freezed,
+    Object? inverse = freezed,
+  }) {
+    return _then(
+      _ScreenRun(
+        at: null == at
+            ? _self.at
+            : at // ignore: cast_nullable_to_non_nullable
+                  as int,
+        len: null == len
+            ? _self.len
+            : len // ignore: cast_nullable_to_non_nullable
+                  as int,
+        fg: freezed == fg ? _self.fg : fg,
+        bg: freezed == bg ? _self.bg : bg,
+        bold: freezed == bold
+            ? _self.bold
+            : bold // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        dim: freezed == dim
+            ? _self.dim
+            : dim // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        italic: freezed == italic
+            ? _self.italic
+            : italic // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        underline: freezed == underline
+            ? _self.underline
+            : underline // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        inverse: freezed == inverse
+            ? _self.inverse
+            : inverse // ignore: cast_nullable_to_non_nullable
+                  as bool?,
       ),
     );
   }

@@ -1,0 +1,25 @@
+{
+  "server_time": "2026-12-01T13:40:02Z",
+  "seq": "e7:10460",
+  "agent_id": "t1",
+  "lines": [
+    "~/demo on main",
+    "❯ pytest -q",
+    "FAILED tests/test_retry.py::test_jitter",
+    "1 failed, 141 passed in 12.31s"
+  ],
+  "sig": "5b0e9d3a71c2f468",
+  "alt_screen": false,
+  "styles": [
+    [
+      {
+        "at": 0,
+        "len": 0,
+        "bold": true
+      }
+    ],
+    [],
+    [],
+    []
+  ]
+}

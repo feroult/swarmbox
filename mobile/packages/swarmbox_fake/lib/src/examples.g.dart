@@ -621,6 +621,61 @@ const Map<String, String> contractExamples = {
     "files.read"
   ]
 }''',
+  'screen/a-shell-in-colour.json': r'''{
+  "server_time": "2026-12-01T13:40:02Z",
+  "seq": "e7:10460",
+  "agent_id": "t1",
+  "lines": [
+    "~/demo on main",
+    "❯ pytest -q",
+    "FAILED tests/test_retry.py::test_jitter",
+    "1 failed, 141 passed in 12.31s"
+  ],
+  "sig": "5b0e9d3a71c2f468",
+  "alt_screen": false,
+  "styles": [
+    [
+      {
+        "at": 0,
+        "len": 6,
+        "fg": 6,
+        "bold": true
+      },
+      {
+        "at": 10,
+        "len": 4,
+        "fg": "#a6e3a1"
+      }
+    ],
+    [
+      {
+        "at": 0,
+        "len": 1,
+        "fg": 2
+      }
+    ],
+    [
+      {
+        "at": 0,
+        "len": 6,
+        "fg": 1,
+        "bold": true
+      }
+    ],
+    [
+      {
+        "at": 0,
+        "len": 8,
+        "fg": 1
+      },
+      {
+        "at": 10,
+        "len": 10,
+        "fg": 2
+      }
+    ]
+  ]
+}''',
   'screen/a-test-run.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",

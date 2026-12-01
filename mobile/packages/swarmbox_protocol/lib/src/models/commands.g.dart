@@ -16,6 +16,12 @@ _AgentScreen _$AgentScreenFromJson(Map<String, dynamic> json) => $checkedCreate(
     lines: $checkedConvert('lines', (v) => (v as List<dynamic>?)?.map((e) => e as String).toList() ?? const <String>[]),
     sig: $checkedConvert('sig', (v) => v as String),
     altScreen: $checkedConvert('alt_screen', (v) => v as bool),
+    styles: $checkedConvert(
+      'styles',
+      (v) => (v as List<dynamic>?)
+          ?.map((e) => (e as List<dynamic>).map((e) => ScreenRun.fromJson(e as Map<String, dynamic>)).toList())
+          .toList(),
+    ),
   );
   return val;
 }, fieldKeyMap: const {'serverTime': 'server_time', 'agentId': 'agent_id', 'altScreen': 'alt_screen'});
@@ -27,6 +33,34 @@ Map<String, dynamic> _$AgentScreenToJson(_AgentScreen instance) => <String, dyna
   'lines': instance.lines,
   'sig': instance.sig,
   'alt_screen': instance.altScreen,
+  'styles': ?instance.styles?.map((e) => e.map((e) => e.toJson()).toList()).toList(),
+};
+
+_ScreenRun _$ScreenRunFromJson(Map<String, dynamic> json) => $checkedCreate('_ScreenRun', json, ($checkedConvert) {
+  final val = _ScreenRun(
+    at: $checkedConvert('at', (v) => (v as num).toInt()),
+    len: $checkedConvert('len', (v) => (v as num).toInt()),
+    fg: $checkedConvert('fg', (v) => v),
+    bg: $checkedConvert('bg', (v) => v),
+    bold: $checkedConvert('bold', (v) => v as bool?),
+    dim: $checkedConvert('dim', (v) => v as bool?),
+    italic: $checkedConvert('italic', (v) => v as bool?),
+    underline: $checkedConvert('underline', (v) => v as bool?),
+    inverse: $checkedConvert('inverse', (v) => v as bool?),
+  );
+  return val;
+});
+
+Map<String, dynamic> _$ScreenRunToJson(_ScreenRun instance) => <String, dynamic>{
+  'at': instance.at,
+  'len': instance.len,
+  'fg': ?instance.fg,
+  'bg': ?instance.bg,
+  'bold': ?instance.bold,
+  'dim': ?instance.dim,
+  'italic': ?instance.italic,
+  'underline': ?instance.underline,
+  'inverse': ?instance.inverse,
 };
 
 _GoalRequest _$GoalRequestFromJson(Map<String, dynamic> json) =>
