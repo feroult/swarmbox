@@ -37,6 +37,7 @@ class SysopScreen extends ConsumerWidget {
             Expanded(child: Conversation(home: home)),
             SysopDock(
               placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
+              targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
               target: pointed,
               onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
               showStop: home.goalLive,
@@ -49,7 +50,7 @@ class SysopScreen extends ConsumerWidget {
   }
 }
 
-/// A box linked, its first state on its way: its name and a quiet line.
+/// A box linked, its first state on its way: the cube assembling, and its name.
 class _Reaching extends StatelessWidget {
   const _Reaching({required this.name});
 
@@ -59,18 +60,24 @@ class _Reaching extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SbSprite('sysop', size: 48),
-            const SizedBox(height: 16),
-            Text(
-              context.l10n.reachingBox(name), // prose: sans 14/21, muted
-              key: const Key('reaching'),
-              style: SbTheme.sans(fontSize: 14, height: 21 / 14, color: c.textMuted),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SbSwarmCube(size: 160),
+                const SizedBox(height: 24),
+                Text(
+                  context.l10n.reachingBox(name), // mono 12.5/19, muted: a state, said once
+                  key: const Key('reaching'),
+                  textAlign: TextAlign.center,
+                  style: SbTheme.mono(fontSize: 12.5, height: 19 / 12.5, color: c.textMuted),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

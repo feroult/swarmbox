@@ -4,16 +4,6 @@
   "@appTitle": {
     "description": "The app's name: the window and task switcher title. A brand: keep it as is."
   },
-  "switchTheme": "Switch to {theme}",
-  "@switchTheme": {
-    "description": "The theme row's label for screen readers. {theme} is the other theme's name, Mocha or Latte (Catppuccin flavours: not translated).",
-    "placeholders": {
-      "theme": {
-        "type": "String",
-        "example": "Latte"
-      }
-    }
-  },
   "demoBadge": "DEMO",
   "@demoBadge": {
     "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono."
@@ -37,10 +27,6 @@
   "notFoundTitle": "Nothing here",
   "@notFoundTitle": {
     "description": "The title of the screen for a link the app does not know."
-  },
-  "sysopWord": "SYSOP",
-  "@sysopWord": {
-    "description": "Screen 04's word mark, top left: the sysop. Upper case, mono."
   },
   "sysopAllowAsk": "allow?",
   "@sysopAllowAsk": {
@@ -340,24 +326,6 @@
       }
     }
   },
-  "lensSysopHere": "THE SYSOP HERE",
-  "@lensSysopHere": {
-    "description": "The section of the Lens with what the sysop did in this tab. Upper case, mono."
-  },
-  "lensSysopActions": "{count, plural, =0{no sysop action} =1{1 sysop action} other{{count} sysop actions}}",
-  "@lensSysopActions": {
-    "description": "The row at the end of the Lens: how many actions the sysop took in this tab today.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "3"
-      }
-    }
-  },
-  "today": "today",
-  "@today": {
-    "description": "Right of the Lens's last row: the count is for today."
-  },
   "askAbout": "Ask about {agent}…",
   "@askAbout": {
     "description": "The empty capsule of the Lens: a goal about this agent.",
@@ -496,14 +464,6 @@
   "@sessionsEmpty": {
     "description": "Sessions on a box without tabs."
   },
-  "connectHero": "Your sysop,\nin your pocket",
-  "@connectHero": {
-    "description": "Screen 01's title on first run, on two lines: the sysop (the box's assistant) is reachable from the phone."
-  },
-  "connectLead": "Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.",
-  "@connectLead": {
-    "description": "Screen 01's line under the title."
-  },
   "connectWithCode": "Connect to a box",
   "@connectWithCode": {
     "description": "Screen 01's main button: opens the form with the box's address (the pairing code only when the box asks)."
@@ -535,10 +495,6 @@
   "connectCancel": "Cancel",
   "@connectCancel": {
     "description": "Closes the form."
-  },
-  "connectFine": "No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere",
-  "@connectFine": {
-    "description": "Screen 01's fine print, mono: no code through the Cloudflare login, and the command (not translated) that gives one elsewhere. Two spaces around the command."
   },
   "connectPairedOn": "paired {date}",
   "@connectPairedOn": {
@@ -602,10 +558,6 @@
   "deviceComputer": "Computer",
   "@deviceComputer": {
     "description": "The default name for the box when the app runs on a computer."
-  },
-  "settingsTheme": "Theme",
-  "@settingsTheme": {
-    "description": "Screen 10's row that switches the theme."
   },
   "reachingBox": "Reaching {name}…",
   "@reachingBox": {
@@ -1076,5 +1028,289 @@
         "example": "04"
       }
     }
+  },
+  "connectTagline": "Your sysop and its agents, in your pocket.",
+  "@connectTagline": {
+    "description": "Screen 01, under the SwarmBox word mark: what the app is, in one short line."
+  },
+  "connectFineAccess": "No code needed behind your Cloudflare login.",
+  "@connectFineAccess": {
+    "description": "Screen 01's fine print, first line: through the box's Cloudflare Access login a phone pairs without a code."
+  },
+  "connectFineElsewhere": "Elsewhere, run {command} on the box.",
+  "@connectFineElsewhere": {
+    "description": "Screen 01's fine print, second line: where the box is not behind its login, a command on the box prints a one-time code. {command} is the command, kept on one line by the app.",
+    "placeholders": {
+      "command": {
+        "type": "String",
+        "example": "swarmbox mobile pair"
+      }
+    }
+  },
+  "connectDeviceNameOther": "This device's name",
+  "@connectDeviceNameOther": {
+    "description": "The pairing form's field for the name the box will know this device by, on a computer or in a browser (on a phone: connectDeviceName)."
+  },
+  "cubeLabel": "SwarmBox: a swarm of pixels that makes the SwarmBox cube",
+  "@cubeLabel": {
+    "description": "What a screen reader says of the animated logo on screen 01."
+  },
+  "headSysop": "{state, select, off{sysop off} idle{sysop idle} queued{sysop queued} working{sysop working} approval{sysop waits} countdown{sysop sending} done{sysop done} stopped{sysop stopped} failed{sysop failed} other{sysop}}",
+  "@headSysop": {
+    "description": "In the head of screen 04, under the box's name: what the sysop is doing, in one or two words. Mono, lower case.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "working"
+      }
+    }
+  },
+  "headNoSysop": "no sysop",
+  "@headNoSysop": {
+    "description": "In the head of screen 04 when the box has no sysop installed."
+  },
+  "activityNeedsYouCount": "Activity, {count, plural, =0{nothing needs you} =1{1 thing needs you} other{{count} things need you}}",
+  "@activityNeedsYouCount": {
+    "description": "The bell's label for screen readers: it opens Activity, and says how many things wait for you.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "quickPoint": "Point the sysop at it",
+  "@quickPoint": {
+    "description": "Quick actions of an agent (a long press): make it the target of what you say next to the sysop."
+  },
+  "quickUnpoint": "Stop pointing at it",
+  "@quickUnpoint": {
+    "description": "Quick actions of an agent that is pointed at already: clear the target."
+  },
+  "quickOpen": "Open its Lens",
+  "@quickOpen": {
+    "description": "Quick actions of an agent: open its Lens (screen 06)."
+  },
+  "keysToggle": "Keys",
+  "@keysToggle": {
+    "description": "The Lens's input bar: shows or hides the keys (1 2 3 y n, arrows, Enter, Esc) for the tab's own dialogs."
+  },
+  "runSend": "Run",
+  "@runSend": {
+    "description": "The Lens's input bar: sends the typed line to the tab (a screen reader's label; the button is an arrow)."
+  },
+  "lensSysopHereToday": "THE SYSOP HERE · {count} TODAY",
+  "@lensSysopHereToday": {
+    "description": "The Lens's section of what the sysop did in this tab, with how many of its actions were today. Upper case, mono.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "activityKind": "what needs you, what happened today",
+  "@activityKind": {
+    "description": "Next to Activity's title: what the screen holds. Lower case, mono."
+  },
+  "activityNeedsYou": "NEEDS YOU",
+  "@activityNeedsYou": {
+    "description": "Activity's first section: what waits for you. Upper case, mono."
+  },
+  "activityToday": "TODAY",
+  "@activityToday": {
+    "description": "Activity's section of the day's goals. Upper case, mono."
+  },
+  "activitySysop": "THE SYSOP",
+  "@activitySysop": {
+    "description": "Activity's section about the sysop itself: its state and how much it does alone. Upper case, mono."
+  },
+  "activityEmpty": "Nothing needs you, and nothing was asked of the sysop today.",
+  "@activityEmpty": {
+    "description": "Activity when it has nothing to show."
+  },
+  "activityEmptyHint": "What you tell the sysop, and what it does, shows here.",
+  "@activityEmptyHint": {
+    "description": "Activity when it has nothing to show, under the first line."
+  },
+  "activityNothingNeedsYou": "Nothing needs you.",
+  "@activityNothingNeedsYou": {
+    "description": "Activity's Needs-you section when it is empty (the day has goals)."
+  },
+  "activityAgentNeeds": "{why, select, blocked{{agent} is blocked} waiting{{agent} waits for you} failed{{agent} failed} other{{agent}}}",
+  "@activityAgentNeeds": {
+    "description": "A row of Activity's Needs you: an agent and why it is there. A tap opens its Lens.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "blocked"
+      },
+      "agent": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
+    }
+  },
+  "activityDialogOpen": "its own dialog is open",
+  "@activityDialogOpen": {
+    "description": "Under a blocked agent in Activity's Needs you, when the sysop has no reading of it."
+  },
+  "goalState": "{state, select, queued{queued} running{running} waiting{waits for you} done{done} failed{failed} stopped{stopped} other{unknown}}",
+  "@goalState": {
+    "description": "A goal's state in Activity's Today. Mono, lower case.",
+    "placeholders": {
+      "state": {
+        "type": "String",
+        "example": "done"
+      }
+    }
+  },
+  "goalLine": "{origin} · {state}",
+  "@goalLine": {
+    "description": "Under a goal in Activity's Today: where it came from and its state.",
+    "placeholders": {
+      "origin": {
+        "type": "String",
+        "example": "voice"
+      },
+      "state": {
+        "type": "String",
+        "example": "done"
+      }
+    }
+  },
+  "autonomyName": "{level, select, fullAuto{Full auto} auto{Auto} confirmRisky{Confirm risky} confirmAll{Confirm all} other{Unknown}}",
+  "@autonomyName": {
+    "description": "The sysop's autonomy level, as the Studio names it.",
+    "placeholders": {
+      "level": {
+        "type": "String",
+        "example": "confirmRisky"
+      }
+    }
+  },
+  "autonomyMeaning": "{level, select, fullAuto{Everything runs at once, and is logged.} auto{Low risk runs at once, medium after a few seconds; high risk asks you.} confirmRisky{Low risk runs after a few seconds; medium and high risk ask you.} confirmAll{Everything asks you first.} other{The box did not say.}}",
+  "@autonomyMeaning": {
+    "description": "What an autonomy level means, in one line.",
+    "placeholders": {
+      "level": {
+        "type": "String",
+        "example": "confirmRisky"
+      }
+    }
+  },
+  "autonomyLine": "Autonomy: {level}",
+  "@autonomyLine": {
+    "description": "Activity's sysop section: how much the sysop does alone.",
+    "placeholders": {
+      "level": {
+        "type": "String",
+        "example": "Confirm risky"
+      }
+    }
+  },
+  "settingsBoxSection": "THIS BOX",
+  "@settingsBoxSection": {
+    "description": "Settings' section about the box the app follows. Upper case, mono."
+  },
+  "settingsAppearance": "APPEARANCE",
+  "@settingsAppearance": {
+    "description": "Settings' section of the theme. Upper case, mono."
+  },
+  "settingsSysopSection": "SYSOP AUTONOMY",
+  "@settingsSysopSection": {
+    "description": "Settings' section about the sysop: how much it does alone. Upper case, mono."
+  },
+  "settingsDeviceSection": "THIS DEVICE",
+  "@settingsDeviceSection": {
+    "description": "Settings' section about this phone (or computer). Upper case, mono."
+  },
+  "settingsAboutSection": "ABOUT",
+  "@settingsAboutSection": {
+    "description": "Settings' last section: versions. Upper case, mono."
+  },
+  "settingsName": "Name",
+  "@settingsName": {
+    "description": "A Settings row: a name (the box's, this device's)."
+  },
+  "settingsAddress": "Address",
+  "@settingsAddress": {
+    "description": "A Settings row: where the box is."
+  },
+  "settingsInTheApp": "in the app",
+  "@settingsInTheApp": {
+    "description": "The demo box's address in Settings: it lives in the app."
+  },
+  "settingsAutonomy": "Autonomy",
+  "@settingsAutonomy": {
+    "description": "A Settings row: how much the sysop does alone."
+  },
+  "settingsAutonomyWhere": "Changed on the box, in the Studio's sysop settings.",
+  "@settingsAutonomyWhere": {
+    "description": "Under the autonomy in Settings: the app only shows it."
+  },
+  "settingsNoSysop": "This box has no sysop.",
+  "@settingsNoSysop": {
+    "description": "Settings' sysop section when the box has none."
+  },
+  "settingsDeviceId": "Device",
+  "@settingsDeviceId": {
+    "description": "A Settings row: this device's id for the box (what swarmbox mobile devices lists)."
+  },
+  "settingsPaired": "Paired",
+  "@settingsPaired": {
+    "description": "A Settings row: when this device was paired with the box."
+  },
+  "settingsForget": "Forget this box",
+  "@settingsForget": {
+    "description": "Settings: unpair this device from the box, here only, and go back to Connect."
+  },
+  "settingsForgetLine": "This device stops following the box. The box keeps it listed until you remove it there.",
+  "@settingsForgetLine": {
+    "description": "Under Forget this box in Settings."
+  },
+  "settingsForgetNotHere": "The demo box lives in the app: there is nothing to forget.",
+  "@settingsForgetNotHere": {
+    "description": "Settings, This device, for the demo box or the read-only Studio view: nothing is paired."
+  },
+  "forgetTitle": "Forget {box}?",
+  "@forgetTitle": {
+    "description": "The confirmation of Forget this box.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
+  },
+  "forgetBody": "This device forgets its pairing with {box} and returns to Connect. To come back, pair it again.",
+  "@forgetBody": {
+    "description": "The confirmation of Forget this box: what happens.",
+    "placeholders": {
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
+    }
+  },
+  "forgetConfirm": "Forget",
+  "@forgetConfirm": {
+    "description": "The confirmation of Forget this box: the button that forgets it."
+  },
+  "settingsAppVersion": "App",
+  "@settingsAppVersion": {
+    "description": "A Settings row: this app's version."
+  },
+  "settingsApiVersion": "Box API",
+  "@settingsApiVersion": {
+    "description": "A Settings row: the version of the box's Mobile API."
+  },
+  "settingsBoxVersion": "Box",
+  "@settingsBoxVersion": {
+    "description": "A Settings row: the box's version."
+  },
+  "dockTellTarget": "Tell it…",
+  "@dockTellTarget": {
+    "description": "The capsule's placeholder when an agent is pointed at (its chip is in the capsule, before this): what you say next is about it. Short: the chip takes most of the room."
   }
 }

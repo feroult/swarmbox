@@ -8,10 +8,9 @@ import 'state_dot.dart';
 
 /// An agent on the sysop's rail (design.css `.acard`, screen 04): its sprite, its name, its state.
 ///
-/// The gestures of 05-design-system: a **tap points** at it (the target of what you say next) and a **double tap
-/// opens** it. Flutter delays a single tap by the double-tap timeout, so the tile answers at once on touch-down (it
-/// darkens) and points when the timeout has passed. A **long press** asks for its quick actions. With a screen reader
-/// (`accessibleNavigation`), activating it opens it, and pointing and opening are named actions.
+/// The gestures of ux §4: a **tap opens** it (its Lens), a **long press** asks for its quick actions, the first of
+/// them pointing the sysop at it. A screen reader activates it to open it (the tap's hint says "Open"), and has
+/// "Point at" as a named action.
 class SbAgentTile extends StatefulWidget {
   const SbAgentTile({
     super.key,
@@ -29,7 +28,11 @@ class SbAgentTile extends StatefulWidget {
     this.note,
     this.noteTone = SbTone.plain,
     this.noteDim = false,
+    this.width = SbAgentTile.designWidth,
   });
+
+  /// Its width: the design's 152, or what the rail gives it.
+  final double width;
 
   /// A line under the state: the sysop's summary in its first sentence (or the agent's own message), two lines at most.
   final String? note;
@@ -54,7 +57,7 @@ class SbAgentTile extends StatefulWidget {
   /// What a screen reader says: name, agent, state, branch.
   final String semanticsLabel;
 
-  /// The names of the two actions for a screen reader ("Point at", "Open").
+  /// The names of the two actions for a screen reader: "Point at" (a named action) and "Open" (the tap's hint).
   final String pointLabel;
   final String openLabel;
 
@@ -63,7 +66,7 @@ class SbAgentTile extends StatefulWidget {
   final VoidCallback? onLongPress;
 
   /// The design's width.
-  static const width = 152.0;
+  static const designWidth = 152.0;
 
   @override
   State<SbAgentTile> createState() => _SbAgentTileState();
@@ -79,7 +82,6 @@ class _SbAgentTileState extends State<SbAgentTile> {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    final reader = MediaQuery.accessibleNavigationOf(context);
     final tone = switch (widget.dot) {
       SbDot.blocked => c.warning,
       SbDot.working => c.accentBright,
@@ -90,7 +92,7 @@ class _SbAgentTileState extends State<SbAgentTile> {
     };
     final tile = AnimatedContainer(
       duration: const Duration(milliseconds: 100),
-      width: SbAgentTile.width,
+      width: widget.width,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _pressed ? c.surfaceHover : c.surfaceRaised,
@@ -152,10 +154,11 @@ class _SbAgentTileState extends State<SbAgentTile> {
       button: true,
       selected: widget.pointed,
       label: widget.semanticsLabel,
-      onTap: reader ? widget.onOpen : widget.onPoint,
+      onTap: widget.onOpen,
+      onTapHint: widget.openLabel,
+      onLongPress: widget.onLongPress,
       customSemanticsActions: {
         if (widget.onPoint != null) CustomSemanticsAction(label: widget.pointLabel): widget.onPoint!,
-        if (widget.onOpen != null) CustomSemanticsAction(label: widget.openLabel): widget.onOpen!,
       },
       child: ExcludeSemantics(
         child: GestureDetector(
@@ -163,8 +166,7 @@ class _SbAgentTileState extends State<SbAgentTile> {
           onTapDown: (_) => _press(true),
           onTapUp: (_) => _press(false),
           onTapCancel: () => _press(false),
-          onTap: reader ? widget.onOpen : widget.onPoint,
-          onDoubleTap: reader ? null : widget.onOpen,
+          onTap: widget.onOpen,
           onLongPress: widget.onLongPress,
           child: tile,
         ),

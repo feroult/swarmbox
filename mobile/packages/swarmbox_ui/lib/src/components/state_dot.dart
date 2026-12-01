@@ -30,6 +30,9 @@ class SbStateDot extends StatefulWidget {
 
   final SbDot dot;
 
+  /// The faintest a pulsing dot gets, as a share of its colour.
+  static const minPulse = 0.55;
+
   @override
   State<SbStateDot> createState() => _SbStateDotState();
 }
@@ -94,11 +97,12 @@ class _SbStateDotState extends State<SbStateDot> with SingleTickerProviderStateM
     return AnimatedBuilder(
       animation: _pulse,
       builder: (context, _) {
-        // ease-in-out down to .3 at the middle and back: the design's `@keyframes pulse { 50% { opacity: .3 } }`.
+        // ease-in-out down to [minPulse] at the middle and back. The design breathes down to .3, which on a 6 pt dot
+        // reads as gone half of the time (Latte above all): the dot stays readable at every moment.
         final t = _pulse.value;
         final dip = Curves.easeInOut.transform(t < 0.5 ? t * 2 : (1 - t) * 2);
         return Opacity(
-          opacity: rest * (1 - 0.7 * dip),
+          opacity: rest * (1 - (1 - SbStateDot.minPulse) * dip),
           child: SizedBox.square(
             dimension: 6,
             child: DecoratedBox(

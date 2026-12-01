@@ -1,19 +1,22 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
-import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/screen_frame.dart';
 import '../../sysop/presentation/sysop_dock.dart';
 import '../application/lens_provider.dart';
 import '../domain/lens.dart';
 import 'lens_sections.dart';
 
-/// 06 · an agent's Lens (design.css `.lens-head`, `.lens-body`): its state large, its facts, the sysop's summary
-/// (Refresh asks for one), its own dialog to answer when it is blocked (07) or a line to run, its redacted screen (read
-/// every 2 s while seen), what the sysop did in this tab; the dock asks the sysop about it. The live terminal comes
-/// with its wave (mobile/docs/plan.md).
+/// 06 · an agent's Lens (design.css `.lens-head`, `.lens-body`): its state large and its facts, the sysop's summary
+/// (Refresh asks for one), then the tab's redacted screen, the main surface for seeing what goes on (read every 2 s
+/// while seen), with what you type into the tab right under it, as in a terminal: its own dialog to answer when it is
+/// blocked (07), else a line to run with the keys at hand; last, what the sysop did in this tab. The dock asks the
+/// sysop about it.
 class LensScreen extends ConsumerWidget {
   const LensScreen({super.key, required this.agentId});
 
@@ -39,25 +42,39 @@ class LensScreen extends ConsumerWidget {
                         style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
                       ),
                     )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                      children: [
-                        _Hero(lens: lens),
-                        const SizedBox(height: 16),
-                        _Facts(lens: lens),
-                        const SizedBox(height: 24),
-                        LensSummary(lens: lens),
-                        const SizedBox(height: 24),
-                        if (lens.card.status == AgentStatus.blocked)
-                          LensDialog(card: lens.card)
-                        else
-                          LensRun(agentId: agentId),
-                        const SizedBox(height: 24),
-                        LensScreenText(agentId: agentId),
-                        if (lens.steps.isNotEmpty) ...[const SizedBox(height: 24), _SysopHere(lens: lens)],
-                        const SizedBox(height: 24),
-                        _Row(lens: lens),
-                      ],
+                  : Builder(
+                      builder: (context) {
+                        final blocked = lens.card.status == AgentStatus.blocked;
+                        // The screen is the main surface: 45 % of the phone's height, at least 280, at most 55 %.
+                        final viewport = MediaQuery.sizeOf(context).height;
+                        // Blocked, it keeps to 280 so its dialog, right under it, is reached sooner.
+                        final screenHeight = blocked
+                            ? 280.0
+                            : math.min(math.max(280.0, viewport * 0.45), viewport * 0.55).roundToDouble();
+                        return ListView(
+                          key: const Key('lens-body'),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          children: [
+                            _Hero(lens: lens),
+                            const SizedBox(height: 16),
+                            _Facts(lens: lens),
+                            const SizedBox(height: 24),
+                            LensSummary(lens: lens), // ends with Refresh's row, or its room
+                            const SizedBox(height: 12),
+                            LensScreenText(agentId: agentId, height: screenHeight),
+                            const SizedBox(height: 8),
+                            if (blocked)
+                              LensDialog(card: lens.card)
+                            else
+                              LensRun(
+                                agentId: agentId,
+                                // The keys at hand when the agent waits for an answer, folded away otherwise.
+                                keysOpen: lens.card.summary?.attention == Attention.waiting,
+                              ),
+                            if (lens.steps.isNotEmpty) ...[const SizedBox(height: 24), _SysopHere(lens: lens)],
+                          ],
+                        );
+                      },
                     ),
             ),
             if (lens != null)
@@ -77,39 +94,11 @@ class _LensHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = SbColors.of(context);
     final card = lens?.card;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56), // .lens-head, taller with larger text
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
-          children: [
-            const BackToSysop(),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: card?.title ?? agentId, // .name: mono 15/20 · 700
-                      style: SbTheme.mono(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
-                    ),
-                    if (card != null)
-                      TextSpan(
-                        text: '  ${context.l10n.lensKind(card.kindName, card.index)}', // .kind: mono 11, dim
-                        style: SbTheme.mono(fontSize: 11, color: c.textDim),
-                      ),
-                  ],
-                ),
-                key: const Key('lens-title'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return ScreenHead(
+      title: card?.title ?? agentId,
+      titleKey: const Key('lens-title'),
+      after: [if (card != null) TextSpan(text: context.l10n.lensKind(card.kindName, card.index))],
     );
   }
 }
@@ -260,7 +249,7 @@ class _Facts extends StatelessWidget {
   }
 }
 
-/// What the sysop did in this tab: the design's `.section-h` and the conversation's marks.
+/// What the sysop did in this tab: the design's `.section-h` with today's count, and the conversation's marks.
 class _SysopHere extends StatelessWidget {
   const _SysopHere({required this.lens});
 
@@ -273,10 +262,8 @@ class _SysopHere extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          context.l10n.lensSysopHere, // .section-h: mono 10.5 · +0.1em
-          style: SbTheme.mono(fontSize: 10.5, height: 16 / 10.5, color: c.textDim).copyWith(letterSpacing: 1.05),
-        ),
+        // .section-h, with how many of its actions were today (the design's footer row, folded in).
+        LensSectionHead(label: context.l10n.lensSysopHereToday(lens.stepsToday), key: const Key('lens-actions')),
         const SizedBox(height: 8),
         for (final step in lens.steps)
           Padding(
@@ -300,34 +287,6 @@ class _SysopHere extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// `.row`: how many actions the sysop took here today.
-class _Row extends StatelessWidget {
-  const _Row({required this.lens});
-
-  final Lens lens;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = SbColors.of(context);
-    final l10n = context.l10n;
-    final style = SbTheme.mono(fontSize: 11.5, color: c.textMuted);
-    return Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.separator)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(l10n.lensSysopActions(lens.stepsToday), key: const Key('lens-actions'), style: style),
-          ),
-          Text(l10n.today, style: style.copyWith(color: c.textDim)),
-        ],
-      ),
     );
   }
 }

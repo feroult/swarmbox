@@ -1,22 +1,23 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
-import '../../../router/routes.dart';
-import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/screen_frame.dart';
 import '../../sysop/application/sysop_home_provider.dart';
+import '../../sysop/presentation/sysop_dock.dart';
 import '../application/sessions_provider.dart';
 import '../domain/agent_card.dart';
 import '../domain/sessions.dart';
+import 'agent_actions.dart';
 import 'agent_words.dart';
 
 enum _Filter { all, agents, shells }
 
 /// 05 · Sessions (design.css `.list-head`, `.filters`, `.groups`): every tab of the box as the Studio's sidebar
-/// groups it, agents by repository, then the shells, then the parked sessions. A tap points, a double tap opens.
+/// groups it, agents by repository, then the shells, then the parked sessions. A tap opens a row's Lens, a long press
+/// offers its quick actions (point the sysop at it first).
 class SessionsScreen extends ConsumerStatefulWidget {
   const SessionsScreen({super.key});
 
@@ -44,11 +45,11 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
               Expanded(
                 child: _Body(sessions: sessions, filter: _filter),
               ),
-              SbDock(
+              SysopDock(
                 placeholder: l10n.dockTell, // the design's 05: Sessions has no Stop, and says Tell the sysop
-                target: pointed == null ? null : SbTarget(sprite: pointed.sprite, name: pointed.title),
+                targetPlaceholder: l10n.dockTellTarget,
+                target: pointed,
                 onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
-                speakLabel: l10n.speak,
                 speakWithLabel: true,
               ),
             ] else
@@ -77,46 +78,24 @@ class _Head extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
-          children: [
-            const BackToSysop(),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: l10n.sessionsTitle, // .name: mono 15/20 · 700
-                      style: SbTheme.mono(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
-                    ),
-                    if (sessions != null) ...[
-                      TextSpan(
-                        text: '  ${sessions!.boxName} · ',
-                        style: SbTheme.mono(fontSize: 11, color: c.textDim),
-                      ),
-                      TextSpan(
-                        text: l10n.sessionsBusy(sessions!.busy),
-                        style: SbTheme.mono(fontSize: 11, color: c.accentBright),
-                      ),
-                    ],
-                  ],
-                ),
-                key: const Key('sessions-title'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            IconButton(
-              tooltip: l10n.newAgent,
-              onPressed: () => _notYet(context),
-              icon: SbIcon('plus', color: c.textMuted),
-            ),
-          ],
-        ),
+    return ScreenHead(
+      title: l10n.sessionsTitle,
+      titleKey: const Key('sessions-title'),
+      after: [
+        if (sessions != null) ...[
+          TextSpan(text: '${sessions!.boxName} · '),
+          TextSpan(
+            text: l10n.sessionsBusy(sessions!.busy),
+            style: TextStyle(color: c.accentBright),
+          ),
+        ],
+      ],
+      trailing: IconButton(
+        tooltip: l10n.newAgent,
+        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+        padding: EdgeInsets.zero,
+        onPressed: () => _notYet(context),
+        icon: SbIcon('plus', color: c.textMuted),
       ),
     );
   }
@@ -192,8 +171,9 @@ class _Body extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final pointedId = sessions.pointed?.agentId;
-    void point(AgentCard a) => ref.read(pointedAgentProvider.notifier).toggle(a.agentId, current: pointedId);
-    void open(AgentCard a) => context.push(Routes.lens(a.agentId));
+    void point(AgentCard a) => togglePoint(ref, a, pointedId: pointedId);
+    void open(AgentCard a) => openLens(context, a);
+    void actions(AgentCard a) => showAgentActions(context, ref, a, pointedId: pointedId);
     return ListView(
       key: const Key('sessions'),
       padding: const EdgeInsets.only(bottom: 8),
@@ -208,13 +188,21 @@ class _Body extends ConsumerWidget {
                 hairline: i > 0,
                 onPoint: () => point(r.card),
                 onOpen: () => open(r.card),
+                onActions: () => actions(r.card),
               ),
             for (final w in g.worktrees) _WorktreeRowView(row: w),
           ],
         if (filter != _Filter.agents && sessions.shells.isNotEmpty) ...[
           _PlainHead(label: l10n.groupShells, count: sessions.shells.length),
           for (final (i, s) in sessions.shells.indexed)
-            _ShellRow(card: s, hairline: i > 0, onPoint: () => point(s), onOpen: () => open(s)),
+            _ShellRow(
+              card: s,
+              hairline: i > 0,
+              pointed: s.agentId == pointedId,
+              onPoint: () => point(s),
+              onOpen: () => open(s),
+              onActions: () => actions(s),
+            ),
         ],
         if (filter == _Filter.all && sessions.parked.isNotEmpty) ...[
           _PlainHead(label: l10n.groupParked, count: sessions.parked.length),
@@ -383,6 +371,7 @@ class _AgentRow extends StatelessWidget {
     required this.hairline,
     required this.onPoint,
     required this.onOpen,
+    required this.onActions,
   });
 
   final SessionRow row;
@@ -390,6 +379,7 @@ class _AgentRow extends StatelessWidget {
   final bool hairline;
   final VoidCallback onPoint;
   final VoidCallback onOpen;
+  final VoidCallback onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -410,6 +400,7 @@ class _AgentRow extends StatelessWidget {
       pointed: pointed,
       onPoint: onPoint,
       onOpen: onOpen,
+      onActions: onActions,
       child: Column(
         children: [
           if (hairline && !pointed) const _Hairline(),
@@ -580,12 +571,21 @@ class _WorktreeRowView extends StatelessWidget {
 
 /// `.srow`: a shell, its folder or what it runs, its tab.
 class _ShellRow extends StatelessWidget {
-  const _ShellRow({required this.card, required this.hairline, required this.onPoint, required this.onOpen});
+  const _ShellRow({
+    required this.card,
+    required this.hairline,
+    required this.pointed,
+    required this.onPoint,
+    required this.onOpen,
+    required this.onActions,
+  });
 
   final AgentCard card;
   final bool hairline;
+  final bool pointed;
   final VoidCallback onPoint;
   final VoidCallback onOpen;
+  final VoidCallback onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -594,14 +594,16 @@ class _ShellRow extends StatelessWidget {
     return _Pointable(
       key: Key('row-${card.agentId}'),
       semanticsLabel: card.semanticsLabel(context),
-      pointed: false,
+      pointed: pointed,
       onPoint: onPoint,
       onOpen: onOpen,
+      onActions: onActions,
       child: Column(
         children: [
-          if (hairline) const _Hairline(),
-          SizedBox(
+          if (hairline && !pointed) const _Hairline(),
+          Container(
             height: 48,
+            color: pointed ? c.accentBg : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
@@ -692,7 +694,8 @@ class _ParkedRowView extends StatelessWidget {
   }
 }
 
-/// A row that points on a tap and opens on a double tap, like the rail's tiles, named for a screen reader.
+/// A row that opens its Lens on a tap and offers its quick actions on a long press, like the rail's tiles; for a screen
+/// reader, its tap opens and "Point at" is a named action.
 class _Pointable extends StatelessWidget {
   const _Pointable({
     super.key,
@@ -700,6 +703,7 @@ class _Pointable extends StatelessWidget {
     required this.pointed,
     required this.onPoint,
     required this.onOpen,
+    required this.onActions,
     required this.child,
   });
 
@@ -707,29 +711,23 @@ class _Pointable extends StatelessWidget {
   final bool pointed;
   final VoidCallback onPoint;
   final VoidCallback onOpen;
+  final VoidCallback onActions;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final reader = MediaQuery.accessibleNavigationOf(context);
     final l10n = context.l10n;
     return Semantics(
       container: true,
       button: true,
       selected: pointed,
       label: semanticsLabel,
-      onTap: reader ? onOpen : onPoint,
-      customSemanticsActions: {
-        CustomSemanticsAction(label: l10n.pointAt): onPoint,
-        CustomSemanticsAction(label: l10n.open): onOpen,
-      },
+      onTap: onOpen,
+      onTapHint: l10n.open,
+      onLongPress: onActions,
+      customSemanticsActions: {CustomSemanticsAction(label: l10n.pointAt): onPoint},
       child: ExcludeSemantics(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: reader ? onOpen : onPoint,
-          onDoubleTap: reader ? null : onOpen,
-          child: child,
-        ),
+        child: InkWell(onTap: onOpen, onLongPress: onActions, child: child),
       ),
     );
   }

@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,20 +79,27 @@ void main() {
     expect(find.byKey(const Key('row-t6')), findsOneWidget);
   });
 
-  testWidgets('a tap points at an agent (the dock\'s target), a double tap opens its Lens', (tester) async {
+  testWidgets('a tap opens a row\'s Lens; a long press points the sysop at it (the dock\'s target)', (tester) async {
     await _openSessions(tester);
-    await tester.tap(find.byKey(const Key('row-t2')));
-    await tester.pump(kDoubleTapTimeout);
+    await tester.longPress(find.byKey(const Key('row-t2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quick-point')));
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: find.byKey(const Key('dock-target')), matching: find.text('Backoff Cap')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const Key('row-t4')));
-    await tester.pump(kDoubleTapMinTime);
+    expect(find.text('Tell it…'), findsOneWidget, reason: 'with a chip, the placeholder is short');
     await tester.tap(find.byKey(const Key('row-t4')));
     await tester.pumpAndSettle();
     expect(_rich('Rate Limits  opencode · tab 4'), findsOneWidget);
+  });
+
+  testWidgets('a shell row opens its Lens too', (tester) async {
+    await _openSessions(tester);
+    await tester.tap(find.byKey(const Key('row-t6')));
+    await tester.pumpAndSettle();
+    expect(_rich('podman  shell · tab 6'), findsOneWidget);
   });
 
   testWidgets('a control of a later version says so', (tester) async {

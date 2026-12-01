@@ -33,6 +33,10 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final boxes = ref.watch(boxEntriesProvider);
+    // The command never breaks inside: its spaces do not wrap.
+    const command = 'swarmbox\u00A0mobile\u00A0pair';
+    final elsewhere = l10n.connectFineElsewhere(command).split(command);
+    final fine = SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim);
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -42,7 +46,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
               // field's is an estimate).
               constraints: BoxConstraints(minHeight: viewport.maxHeight),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 34),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,30 +54,34 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                     if (!widget.home)
                       const Align(alignment: Alignment.centerLeft, child: BackToSysop())
                     else
-                      const SizedBox(height: 48),
+                      const SizedBox(height: 24),
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const SbSprite('sysop', size: 64),
-                          const SizedBox(height: 24),
-                          Text(
-                            l10n.connectHero, // h2: sans 26/32 · 600 · −0.015em
-                            style: SbTheme.sans(
-                              fontSize: 26,
-                              height: 32 / 26,
-                              fontWeight: FontWeight.w600,
-                              color: c.text,
-                            ).copyWith(letterSpacing: -0.39),
+                          // The cube of swarmbox.dev: a finger pushes its pixels; smaller while the form is open.
+                          SbSwarmCube(
+                            key: const Key('connect-cube'),
+                            size: _form ? 144 : 240,
+                            semanticLabel: l10n.cubeLabel,
                           ),
                           const SizedBox(height: 8),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 300),
-                            child: Text(
-                              l10n.connectLead, // prose: sans 15/22, muted
-                              style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
-                            ),
+                          Text(
+                            l10n.appTitle, // the word mark: sans 30/36 · 700 · −0.02em
+                            key: const Key('connect-wordmark'),
+                            textAlign: TextAlign.center,
+                            style: SbTheme.sans(
+                              fontSize: 30,
+                              height: 36 / 30,
+                              fontWeight: FontWeight.w700,
+                              color: c.text,
+                            ).copyWith(letterSpacing: -0.6),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            l10n.connectTagline, // prose: sans 15/22, muted
+                            textAlign: TextAlign.center,
+                            style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
                           ),
                         ],
                       ),
@@ -98,10 +106,27 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                           _KnownBoxes(boxes: boxes, onLinked: _linked),
                         ],
                         const SizedBox(height: 16),
+                        // Fine print: mono 11/16, dim, centred, in two lines composed as two sentences.
                         Text(
-                          l10n.connectFine, // fine print: mono 11/16, dim, centred
+                          l10n.connectFineAccess,
+                          key: const Key('connect-fine'),
                           textAlign: TextAlign.center,
-                          style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+                          style: fine,
+                        ),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: elsewhere.first),
+                              TextSpan(
+                                text: command,
+                                style: TextStyle(color: c.textMuted),
+                              ),
+                              if (elsewhere.length > 1) TextSpan(text: elsewhere.last),
+                            ],
+                          ),
+                          key: const Key('connect-fine-command'),
+                          textAlign: TextAlign.center,
+                          style: fine,
                         ),
                       ],
                     ),
@@ -188,7 +213,15 @@ class _PairFormState extends ConsumerState<_PairForm> {
             ),
           ],
           const SizedBox(height: 12),
-          _Field(key: const Key('connect-name'), controller: name, label: l10n.connectDeviceName, onChanged: typing),
+          _Field(
+            key: const Key('connect-name'),
+            controller: name,
+            label: switch (ref.read(devicePlatformProvider)) {
+              DevicePlatform.ios || DevicePlatform.android => l10n.connectDeviceName,
+              _ => l10n.connectDeviceNameOther,
+            },
+            onChanged: typing,
+          ),
           if (state.failure != null) ...[
             const SizedBox(height: 12),
             Text(

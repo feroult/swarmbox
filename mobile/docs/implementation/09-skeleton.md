@@ -206,6 +206,51 @@ Each point below is missing from the design docs, or differs from them, and was 
     foreground (`screenProvider`, polled by the widget's route and lifecycle), newest lines in view. Its dock asks the
     sysop with the agent as the hint.
 
+38. **A tap opens, a long press points (2026-11-30, the owner's review; supersedes the tap/double tap of 2.2 and 36).**
+    A tap on a rail tile, a Sessions row (agents and shells) or a sysop line about an agent opens its Lens at once; a long
+    press opens its quick actions (`agents/presentation/agent_actions.dart`): "Point the sysop at it" first ("Stop pointing
+    at it" when it is), then "Open its Lens". Screen readers: the tap opens (hint "Open"), "Point at" is a custom action,
+    the long press the menu. Inside the Lens the dock already asks about that agent. With a chip in the capsule its
+    placeholder is short ("Tell it…"; "Steer…" while a goal runs) so it is never cut.
+39. **The SwarmBox cube is the identity.** `SbSwarmCube` (swarmbox_ui `brand/`) ports the site's hero (`site/main.js`): the
+    favicon's eight polygons sampled on its 32 grid every 0.5 unit, the pixels fly in, the four agents last, then the cube
+    floats and they bob; a pointer or finger (`Listener`, and `MouseRegion` hover) pushes pixels within 5 units. It steps at a
+    fixed 60 Hz from a `Ticker`, which `TickerMode` mutes on a hidden route; after 12 s untouched the float fades out and
+    the ticker stops (no frame, no battery, and `pumpAndSettle` settles); a touch wakes it. Reduced motion or
+    `animate: false`: assembled and still. `SbCubeMark` draws the eight polygons as vectors for small sizes. The logo's
+    colours are `SbBrand` constants, theme-independent. Used on Connect (240, 144 while the form is open, the word mark
+    "SwarmBox" sans 30 · 700 and one line), on "Reaching devbox…" (160), and as 04's head mark. The web build has the
+    site's `favicon.svg`, PNG icons rendered from it, and `theme-color` #11111b.
+40. **Screen 04's head** is the cube, the **box's name** as the title (mono 15/20 · 700, as every screen's title), and under
+    it what the sysop does (`sysop working`, `sysop waits`, …) · DEMO · the link · `allow?`; a tap opens the diagnostics.
+    The gear opens Settings, the bell Activity, both 44 square. The bell's badge is the **Needs-you count**
+    (`SysopHome.needsYouCount`: held actions, open questions, agents blocked or whose fresh summary says waiting or failed),
+    the same list Activity shows. The rail's tiles are sized so two and 40 % of the third show (152 on a 390 phone), a
+    deliberate peek; "all" is a 44 high target.
+41. **Every screen opened from the sysop shares one head** (`ScreenHead`: Back, mono 15/20 · 700, what it holds in mono 11),
+    and lists use the design's set styles (`SetHead`, `SetGroup`, `SetRow` in `common/presentation/set_list.dart`).
+42. **The Lens (06/07) puts the screen first among the facts:** hero, facts, the summary (stale on a line of its own, never
+    wrapped into the prose; Refresh 44 high), then the redacted screen, 45 % of the phone's height (at least 280, at most
+    55 %; 280 while blocked so the dialog is reached sooner), mono 12/17, newest at the bottom; right under it the input,
+    as a terminal's prompt (`›`, the line, an arrow to send) with **Keys**: the keys in two even rows (`1 2 3 y n`,
+    `↑ ↓ Enter Esc`, `LensKeyGrid`), open by themselves when the summary says the agent waits for an answer, folded
+    otherwise. A blocked agent's dialog block replaces the input and uses the same grid, open. "THE SYSOP HERE · 2 TODAY"
+    carries today's count; the footer row that repeated it is gone.
+43. **Activity (09)** is made from 04's state (`activityProvider`): NEEDS YOU (the held action with Allow and Cancel and the
+    open question, the same blocks as home; then the agents that need you, each opening its Lens), TODAY (the goals asked
+    today, newest first: text, origin and target, state, time; read only), THE SYSOP (its sentence and autonomy; opens
+    Settings). With nothing needing you and nothing asked today it says so, under the cube. Automations and notes come
+    with their waves.
+44. **Settings (10):** THIS BOX (name, address, Connection with its state → diagnostics), APPEARANCE (Mocha | Latte, a
+    segmented control, `SbSegmented`), SYSOP AUTONOMY (the level and what it means, read only: it is changed on the box),
+    THIS DEVICE (the name it gave itself, its device id, when it paired, **Forget this box**), ABOUT (app, box API, box).
+    Forget asks first, then `KnownBoxesNotifier.forget` removes the pairing, its key and its Access refresh token here and
+    the app returns to Connect; the box keeps the device listed until it is removed there. The demo and the Studio view
+    have nothing to forget and say so. `KnownBox` now keeps `device_name` (absent in older records).
+45. **The working dot breathes down to 55 %**, not the design's 30 %, so it never reads as gone (Latte above all).
+46. **Connect's fine print** is two composed lines; the command is joined by non-breaking spaces so it never breaks. The
+    device-name field says "This phone's name" on iOS and Android, "This device's name" elsewhere.
+
 ## Try it
 
 ```sh

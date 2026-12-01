@@ -9,15 +9,16 @@ architecture and technology are in [../architecture/](../architecture/) and [../
 **The sysop is the app.** You open it and you are talking to the operator of your box: you say or type what you want, it does it
 through the tabs, and you watch, steer, approve or stop. The agents (Claude Code, Codex, Antigravity, OpenCode) and the shells are
 not screens you navigate between; they are **items** in the sysop's world: tiles above the conversation, rows in the sessions list.
-A **tap** points at an agent ("this one"), a **double tap** opens its **Lens** to understand what is happening, a **press and hold**
-offers quick actions. What you ask about an agent still goes through the sysop and the host's risk rules; answering an agent's own
+A **tap** opens an agent's **Lens** to understand what is happening, a **press and hold** offers quick actions, the first of
+them pointing the sysop at it ("this one"). What you ask about an agent still goes through the sysop and the host's risk rules; answering an agent's own
 dialog is the one thing that is always yours.
 
 ## 2. Principles
 
 1. **One centre.** Home is the conversation with the sysop. Every other screen is one step away and comes back to it.
 2. **Voice first, text always.** Speak is the strongest control wherever you talk to the sysop; the text field is beside it.
-3. **Point, then speak.** A tap on an agent makes it the target of what you say next. No menu to name a tab.
+3. **Point, then speak.** Pointing at an agent (a press and hold, "Point the sysop at it") makes it the target of what you say
+   next; inside its Lens the target is that agent already. No menu to name a tab.
 4. **Understand before acting.** The Lens opens with the sysop's explanation, then the raw truth (the live screen).
 5. **The same names as the Studio.** Tab titles are the sysop's (at most 18 characters, by subject), states are the Studio's words
    (`working 83%`, `blocked`, `done`, `idle`), repos carry the same signals (context, `↑2` to push, `● 3` uncommitted, `⑂ 3`
@@ -37,36 +38,46 @@ The design ([../design/index.html](../design/index.html)) reads left to right, 0
 | 03 | The sysop asks | The sysop's `ask`: the question, one row per option (the shells, with tab and state), or an answer in your words. |
 | 04 | Sysop (home) | The agents' tiles, your goal, the sysop's actions, and one action held for approval: `Allow in shop-api?`. |
 | 05 | Sessions | From "all": the Studio's model. Repo groups (context, commits to push, worktrees, `+`), agents in three lines (title, message, branch · context · tab), pending worktrees with `merge`, shells, parked sessions with `wake`. |
-| 06 | Agent Lens | Double tap on an agent: state and progress, branch and commits, context, the sysop's reading, the live screen, actions. |
+| 06 | Agent Lens | A tap on an agent: state and facts, the sysop's reading, then the screen as the main surface with what you type right under it (a line to run, the keys), what the sysop did here. |
 | 07 | Blocked | An agent's own permission dialog as three plain options; the sysop explains the risk but never answers. |
 | 08 | Notifications | The lock screen: the live goal (Steer, Stop), an approval (Cancel, Allow…), an agent that waits, a goal done. |
-| 09 | Activity | Needs you, the events of the day, automations with pause and cancel, the sysop's notes. |
-| 10 | Settings | The box, the sysop's autonomy (what each level costs), and what belongs to the phone. |
+| 09 | Activity | Needs you (the held action with Allow and Cancel, the open question, the agents that wait, are blocked or failed), the goals of the day, the sysop's state and autonomy; automations and notes later. |
+| 10 | Settings | This box (name, address, Connection), Appearance (Mocha or Latte), the sysop's autonomy and what it means, this device (its name, Forget this box), About (versions). |
 
 ## 4. Navigation and gestures
 
 ```
  01 Connect ──▶ 04 SYSOP (home) ──"all"──▶ 05 Sessions
-                  │   ▲    │                   │ double tap
+                  │   ▲    │                   │ tap
           hold    │   │    │ bell              ▼
           Speak   ▼   │    ▼               06 Lens ──▶ 07 Blocked (when its agent waits)
               02 Voice │  09 Activity
                        │
      03 asks / approval: inline, in the conversation      08 Notifications deep-link to 03, 04, 06, 07
-     10 Settings: from the autonomy line and the box
+     10 Settings: the gear in 04's head, and Activity's sysop line
 ```
 
 There is no tab bar: it would make the sysop one destination among others. Back always returns towards the sysop.
 
-| Gesture | On an agent | Elsewhere |
+| Gesture | On an agent (a tile, a Sessions row, a sysop line about it) | Elsewhere |
 |---|---|---|
-| Tap | Point at it: it becomes the target chip in the capsule; tap again to clear | Buttons, rows |
-| Double tap | Open its Lens | – |
-| Press and hold | Quick actions: Lens, ask the sysop, rename, merge, close (high risk) | On Speak: talk |
+| Tap | Open its Lens | Buttons, rows |
+| Press and hold | Quick actions: **Point the sysop at it** (it becomes the target chip in the capsule; "Stop pointing at it" when it is), Open its Lens; later rename, merge, close (high risk) | On Speak: talk |
 | Swipe | – | Back to the sysop; on Speak, ← discard and → hands-free |
 
-Why a double tap to open: pointing is what you do most while talking ("run the tests" here), so it must be instant and harmless.
-Opening changes context, so it gets the deliberate gesture. Screen readers get both as named actions ("Point at", "Open").
+Why a tap opens (changed on 2026-11-30, after the owner tried the first build): a tap that only drew an outline read as broken,
+and the double tap that opened was not found. Opening is what a tap means everywhere else; pointing is rarer than it seemed,
+because inside a Lens the dock already asks about that agent, and the live goal's target is pointed at by itself. So pointing
+moved to the press and hold, first in its menu. Screen readers: activating an agent opens it (the hint says "Open"), and
+"Point at" is a named action.
+
+### Identity
+
+The SwarmBox cube of swarmbox.dev is the app's mark: a swarm of square pixels assembles it on Connect (01) and while a box is
+being reached, as the site's hero does; a finger pushes the pixels away and they come back; it rests after a few seconds,
+and under reduced motion it is the cube, still. A small cube (`SbCubeMark`) opens 04's head, before the box's name, which
+is the title (the sysop stays the voice of the conversation: its sprite and "Sysop" on its turns). The cube's colours are
+the brand's (`SbBrand`), the same in both themes, and nothing else uses them.
 
 ## 5. Flows
 
@@ -109,7 +120,7 @@ sysop's own lines, never as your words; Activity lists them with pause and cance
 | allow? | the sysop holds an action | peach in the sysop's header and in Needs you |
 | parked | a saved session without a tab | faded sprite, `wake` |
 | pending worktree | a repo's worktree without a tab | branch icon, `→ main · 2 commits`, `merge` |
-| pointed | your tap | a 1 pt mauve outline; the target chip in the capsule |
+| pointed | your press and hold, "Point the sysop at it" | a 1 pt mauve outline; the target chip in the capsule |
 
 Context, as the Studio shows it: the repo's context (book, its age, `writing`, or amber when it failed), and per session whether it
 started with it (green book) or without (amber, `no context`).

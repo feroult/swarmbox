@@ -15,7 +15,7 @@
   <p>The main screens on the Web Studio's system and data model (the sysop's tab titles, repo groups with context, commits to push and worktrees, shells, parked sessions), reduced to what carries meaning: Catppuccin, the Studio's default theme (Mocha dark, Latte light), JetBrains Mono for the chrome and Inter / SF for prose, the agents' pixel sprites. One surface level, hairlines only where they separate, colour only for state and risk; no glows, gradients or ornaments. 390 × 844 pt, 4 pt grid, 16 pt gutters. Read it left to right as one story: pair the phone, speak a goal, answer the sysop, allow its action, look at the sessions, open an agent, answer its dialog, get notified, review the activity, set the autonomy.</p>
 </header>
 
-<div class="board-bar"><button class="sw-btn" data-theme="dark" aria-pressed="true">MOCHA</button><button class="sw-btn" data-theme="light" aria-pressed="false">LATTE</button><span class="hint">one story, 01 → 10 · tap points · double-tap opens the Lens</span></div>
+<div class="board-bar"><button class="sw-btn" data-theme="dark" aria-pressed="true">MOCHA</button><button class="sw-btn" data-theme="light" aria-pressed="false">LATTE</button><span class="hint">one story, 01 → 10 · a tap opens the Lens · a long press points</span></div>
 <div class="board-row flow" id="flow"></div>
 
 <!-- ======================= CONNECT ======================= -->
@@ -621,6 +621,9 @@
     'branch-sm': s('<circle cx="4.5" cy="3.5" r="1.8"/><circle cx="11.5" cy="5.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><path d="M4.5 5.3v5.4M11.5 7.3c0 2.5-7 1.8-7 3.4"/>', 12),
     'refresh-sm': s('<path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.4"/><path d="M13.2 2.8v2.7h-2.7"/>', 12, 1.8),
     'merge-sm': s('<circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="11.5" cy="8" r="1.8"/><path d="M4.5 5.3v5.4M4.5 5.3c0 2.2 2.6 2.7 5.2 2.7"/>', 12),
+    'gear': s('<path d="M12.78 6.52 L14.50 6.88 L14.50 9.12 L12.78 9.48 L12.42 10.33 L13.39 11.81 L11.81 13.39 L10.33 12.42 L9.48 12.78 L9.12 14.50 L6.88 14.50 L6.52 12.78 L5.67 12.42 L4.19 13.39 L2.61 11.81 L3.58 10.33 L3.22 9.48 L1.50 9.12 L1.50 6.88 L3.22 6.52 L3.58 5.67 L2.61 4.19 L4.19 2.61 L5.67 3.58 L6.52 3.22 L6.88 1.50 L9.12 1.50 L9.48 3.22 L10.33 3.58 L11.81 2.61 L13.39 4.19 L12.42 5.67Z"/><circle cx="8" cy="8" r="2"/>'),
+    'send': s('<path d="M8 13V3.5M4 7.5 8 3.5l4 4"/>', 16, 1.8),
+    'keys-sm': s('<rect x="1.8" y="3.8" width="12.4" height="8.4" rx="1.6"/><path d="M4.6 6.6h.1M7 6.6h.1M9.4 6.6h.1M11.6 6.6h.1M5.4 9.4h5.2"/>', 12),
     'status': '<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg>' +
       '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0Z M3.3 6.7a6.6 6.6 0 0 1 9.4 0l-1.4 1.4a4.6 4.6 0 0 0-6.6 0Z M1 4.4a9.9 9.9 0 0 1 14 0l-1.4 1.4a7.9 7.9 0 0 0-11.2 0Z" fill="currentColor"/></svg>' +
       '<svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2.4" fill="currentColor"/><path d="M25 4.5v4a2 2 0 0 0 0-4Z" fill="currentColor" opacity=".45"/></svg>'
@@ -632,7 +635,7 @@
     ['tpl-ask', 'THE SYSOP ASKS', 'a question with options, or your own words'],
     ['tpl-sysop', 'SYSOP', 'home · an action held for your approval'],
     ['tpl-agents', 'SESSIONS', 'repo groups, shells, parked · from "all"'],
-    ['tpl-lens', 'AGENT LENS', 'double tap on Auth Retry Fix'],
+    ['tpl-lens', 'AGENT LENS', 'a tap on Auth Retry Fix'],
     ['tpl-blocked', 'BLOCKED', "an agent's own dialog: your decision"],
     ['tpl-lock', 'NOTIFICATIONS', 'live goal, approval, blocked, done'],
     ['tpl-activity', 'ACTIVITY', 'needs you, events, automations, notes'],
@@ -664,23 +667,22 @@
     el.outerHTML = ICO[el.dataset.ico] || '';
   });
 
-  // Tap = point at an agent (it becomes the target chip); double tap = open its Lens (here: jump to it).
+  // Tap = open its Lens (here: jump to it); long press (or right click) = point the sysop at it (the target chip).
   document.querySelectorAll('.acard, .arow[data-agent], .srow[data-agent]').forEach(function (card) {
-    var t = null;
+    var held = null, long = false;
+    var point = function () {
+      var screen = card.closest('.screen');
+      screen.querySelectorAll('.acard, .arow[data-agent], .srow[data-agent]').forEach(function (c) { c.classList.toggle('is-pointed', c === card); });
+      var chip = screen.querySelector('[data-target]');
+      if (!chip) return;
+      chip.querySelector('.n').textContent = card.dataset.agent;
+      chip.querySelector('.px').innerHTML = card.querySelector('.px svg').outerHTML;
+    };
+    card.addEventListener('pointerdown', function () { long = false; held = setTimeout(function () { long = true; point(); }, 500); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (e) { card.addEventListener(e, function () { clearTimeout(held); }); });
+    card.addEventListener('contextmenu', function (ev) { ev.preventDefault(); point(); });
     card.addEventListener('click', function () {
-      if (t) return;
-      t = setTimeout(function () {
-        t = null;
-        var screen = card.closest('.screen');
-        screen.querySelectorAll('.acard, .arow[data-agent], .srow[data-agent]').forEach(function (c) { c.classList.toggle('is-pointed', c === card); });
-        var chip = screen.querySelector('[data-target]');
-        if (!chip) return;
-        chip.querySelector('.n').textContent = card.dataset.agent;
-        chip.querySelector('.px').innerHTML = card.querySelector('.px svg').outerHTML;
-      }, 250);
-    });
-    card.addEventListener('dblclick', function () {
-      clearTimeout(t); t = null;
+      if (long) return;
       var lens = document.getElementById('lens');
       lens.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
       lens.querySelector('.phone').animate([{ boxShadow: '0 0 0 0 rgba(167,139,250,.0)' }, { boxShadow: '0 0 0 6px rgba(167,139,250,.55)' }, { boxShadow: '0 0 0 0 rgba(167,139,250,.0)' }], { duration: 900 });

@@ -97,12 +97,6 @@ abstract class AppLocalizations {
   /// **'SwarmBox'**
   String get appTitle;
 
-  /// The theme row's label for screen readers. {theme} is the other theme's name, Mocha or Latte (Catppuccin flavours: not translated).
-  ///
-  /// In en, this message translates to:
-  /// **'Switch to {theme}'**
-  String switchTheme(String theme);
-
   /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono.
   ///
   /// In en, this message translates to:
@@ -138,12 +132,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing here'**
   String get notFoundTitle;
-
-  /// Screen 04's word mark, top left: the sysop. Upper case, mono.
-  ///
-  /// In en, this message translates to:
-  /// **'SYSOP'**
-  String get sysopWord;
 
   /// Next to the box's name in the head of screen 04 when an action waits for Allow.
   ///
@@ -385,24 +373,6 @@ abstract class AppLocalizations {
   /// **'{state, select, ready{context} preparing{preparing context…} off{context off} other{no context}}'**
   String contextState(String state);
 
-  /// The section of the Lens with what the sysop did in this tab. Upper case, mono.
-  ///
-  /// In en, this message translates to:
-  /// **'THE SYSOP HERE'**
-  String get lensSysopHere;
-
-  /// The row at the end of the Lens: how many actions the sysop took in this tab today.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{no sysop action} =1{1 sysop action} other{{count} sysop actions}}'**
-  String lensSysopActions(int count);
-
-  /// Right of the Lens's last row: the count is for today.
-  ///
-  /// In en, this message translates to:
-  /// **'today'**
-  String get today;
-
   /// The empty capsule of the Lens: a goal about this agent.
   ///
   /// In en, this message translates to:
@@ -505,18 +475,6 @@ abstract class AppLocalizations {
   /// **'No tabs yet.'**
   String get sessionsEmpty;
 
-  /// Screen 01's title on first run, on two lines: the sysop (the box's assistant) is reachable from the phone.
-  ///
-  /// In en, this message translates to:
-  /// **'Your sysop,\nin your pocket'**
-  String get connectHero;
-
-  /// Screen 01's line under the title.
-  ///
-  /// In en, this message translates to:
-  /// **'Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.'**
-  String get connectLead;
-
   /// Screen 01's main button: opens the form with the box's address (the pairing code only when the box asks).
   ///
   /// In en, this message translates to:
@@ -564,12 +522,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel'**
   String get connectCancel;
-
-  /// Screen 01's fine print, mono: no code through the Cloudflare login, and the command (not translated) that gives one elsewhere. Two spaces around the command.
-  ///
-  /// In en, this message translates to:
-  /// **'No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere'**
-  String get connectFine;
 
   /// A known box's line on screen 01: when it was paired. {date} is a short date.
   ///
@@ -648,12 +600,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Computer'**
   String get deviceComputer;
-
-  /// Screen 10's row that switches the theme.
-  ///
-  /// In en, this message translates to:
-  /// **'Theme'**
-  String get settingsTheme;
 
   /// Screen 04 while a paired box has not answered yet. {name} is the box's name.
   ///
@@ -1110,6 +1056,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{m}:{s}'**
   String voiceTime(int m, String s);
+
+  /// Screen 01, under the SwarmBox word mark: what the app is, in one short line.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sysop and its agents, in your pocket.'**
+  String get connectTagline;
+
+  /// Screen 01's fine print, first line: through the box's Cloudflare Access login a phone pairs without a code.
+  ///
+  /// In en, this message translates to:
+  /// **'No code needed behind your Cloudflare login.'**
+  String get connectFineAccess;
+
+  /// Screen 01's fine print, second line: where the box is not behind its login, a command on the box prints a one-time code. {command} is the command, kept on one line by the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Elsewhere, run {command} on the box.'**
+  String connectFineElsewhere(String command);
+
+  /// The pairing form's field for the name the box will know this device by, on a computer or in a browser (on a phone: connectDeviceName).
+  ///
+  /// In en, this message translates to:
+  /// **'This device\'s name'**
+  String get connectDeviceNameOther;
+
+  /// What a screen reader says of the animated logo on screen 01.
+  ///
+  /// In en, this message translates to:
+  /// **'SwarmBox: a swarm of pixels that makes the SwarmBox cube'**
+  String get cubeLabel;
+
+  /// In the head of screen 04, under the box's name: what the sysop is doing, in one or two words. Mono, lower case.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, off{sysop off} idle{sysop idle} queued{sysop queued} working{sysop working} approval{sysop waits} countdown{sysop sending} done{sysop done} stopped{sysop stopped} failed{sysop failed} other{sysop}}'**
+  String headSysop(String state);
+
+  /// In the head of screen 04 when the box has no sysop installed.
+  ///
+  /// In en, this message translates to:
+  /// **'no sysop'**
+  String get headNoSysop;
+
+  /// The bell's label for screen readers: it opens Activity, and says how many things wait for you.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity, {count, plural, =0{nothing needs you} =1{1 thing needs you} other{{count} things need you}}'**
+  String activityNeedsYouCount(int count);
+
+  /// Quick actions of an agent (a long press): make it the target of what you say next to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the sysop at it'**
+  String get quickPoint;
+
+  /// Quick actions of an agent that is pointed at already: clear the target.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop pointing at it'**
+  String get quickUnpoint;
+
+  /// Quick actions of an agent: open its Lens (screen 06).
+  ///
+  /// In en, this message translates to:
+  /// **'Open its Lens'**
+  String get quickOpen;
+
+  /// The Lens's input bar: shows or hides the keys (1 2 3 y n, arrows, Enter, Esc) for the tab's own dialogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys'**
+  String get keysToggle;
+
+  /// The Lens's input bar: sends the typed line to the tab (a screen reader's label; the button is an arrow).
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get runSend;
+
+  /// The Lens's section of what the sysop did in this tab, with how many of its actions were today. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'THE SYSOP HERE · {count} TODAY'**
+  String lensSysopHereToday(int count);
+
+  /// Next to Activity's title: what the screen holds. Lower case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'what needs you, what happened today'**
+  String get activityKind;
+
+  /// Activity's first section: what waits for you. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'NEEDS YOU'**
+  String get activityNeedsYou;
+
+  /// Activity's section of the day's goals. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'TODAY'**
+  String get activityToday;
+
+  /// Activity's section about the sysop itself: its state and how much it does alone. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'THE SYSOP'**
+  String get activitySysop;
+
+  /// Activity when it has nothing to show.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you, and nothing was asked of the sysop today.'**
+  String get activityEmpty;
+
+  /// Activity when it has nothing to show, under the first line.
+  ///
+  /// In en, this message translates to:
+  /// **'What you tell the sysop, and what it does, shows here.'**
+  String get activityEmptyHint;
+
+  /// Activity's Needs-you section when it is empty (the day has goals).
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you.'**
+  String get activityNothingNeedsYou;
+
+  /// A row of Activity's Needs you: an agent and why it is there. A tap opens its Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'{why, select, blocked{{agent} is blocked} waiting{{agent} waits for you} failed{{agent} failed} other{{agent}}}'**
+  String activityAgentNeeds(String why, String agent);
+
+  /// Under a blocked agent in Activity's Needs you, when the sysop has no reading of it.
+  ///
+  /// In en, this message translates to:
+  /// **'its own dialog is open'**
+  String get activityDialogOpen;
+
+  /// A goal's state in Activity's Today. Mono, lower case.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, queued{queued} running{running} waiting{waits for you} done{done} failed{failed} stopped{stopped} other{unknown}}'**
+  String goalState(String state);
+
+  /// Under a goal in Activity's Today: where it came from and its state.
+  ///
+  /// In en, this message translates to:
+  /// **'{origin} · {state}'**
+  String goalLine(String origin, String state);
+
+  /// The sysop's autonomy level, as the Studio names it.
+  ///
+  /// In en, this message translates to:
+  /// **'{level, select, fullAuto{Full auto} auto{Auto} confirmRisky{Confirm risky} confirmAll{Confirm all} other{Unknown}}'**
+  String autonomyName(String level);
+
+  /// What an autonomy level means, in one line.
+  ///
+  /// In en, this message translates to:
+  /// **'{level, select, fullAuto{Everything runs at once, and is logged.} auto{Low risk runs at once, medium after a few seconds; high risk asks you.} confirmRisky{Low risk runs after a few seconds; medium and high risk ask you.} confirmAll{Everything asks you first.} other{The box did not say.}}'**
+  String autonomyMeaning(String level);
+
+  /// Activity's sysop section: how much the sysop does alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Autonomy: {level}'**
+  String autonomyLine(String level);
+
+  /// Settings' section about the box the app follows. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'THIS BOX'**
+  String get settingsBoxSection;
+
+  /// Settings' section of the theme. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'APPEARANCE'**
+  String get settingsAppearance;
+
+  /// Settings' section about the sysop: how much it does alone. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SYSOP AUTONOMY'**
+  String get settingsSysopSection;
+
+  /// Settings' section about this phone (or computer). Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'THIS DEVICE'**
+  String get settingsDeviceSection;
+
+  /// Settings' last section: versions. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'ABOUT'**
+  String get settingsAboutSection;
+
+  /// A Settings row: a name (the box's, this device's).
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get settingsName;
+
+  /// A Settings row: where the box is.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get settingsAddress;
+
+  /// The demo box's address in Settings: it lives in the app.
+  ///
+  /// In en, this message translates to:
+  /// **'in the app'**
+  String get settingsInTheApp;
+
+  /// A Settings row: how much the sysop does alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Autonomy'**
+  String get settingsAutonomy;
+
+  /// Under the autonomy in Settings: the app only shows it.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed on the box, in the Studio\'s sysop settings.'**
+  String get settingsAutonomyWhere;
+
+  /// Settings' sysop section when the box has none.
+  ///
+  /// In en, this message translates to:
+  /// **'This box has no sysop.'**
+  String get settingsNoSysop;
+
+  /// A Settings row: this device's id for the box (what swarmbox mobile devices lists).
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get settingsDeviceId;
+
+  /// A Settings row: when this device was paired with the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Paired'**
+  String get settingsPaired;
+
+  /// Settings: unpair this device from the box, here only, and go back to Connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget this box'**
+  String get settingsForget;
+
+  /// Under Forget this box in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'This device stops following the box. The box keeps it listed until you remove it there.'**
+  String get settingsForgetLine;
+
+  /// Settings, This device, for the demo box or the read-only Studio view: nothing is paired.
+  ///
+  /// In en, this message translates to:
+  /// **'The demo box lives in the app: there is nothing to forget.'**
+  String get settingsForgetNotHere;
+
+  /// The confirmation of Forget this box.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {box}?'**
+  String forgetTitle(String box);
+
+  /// The confirmation of Forget this box: what happens.
+  ///
+  /// In en, this message translates to:
+  /// **'This device forgets its pairing with {box} and returns to Connect. To come back, pair it again.'**
+  String forgetBody(String box);
+
+  /// The confirmation of Forget this box: the button that forgets it.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget'**
+  String get forgetConfirm;
+
+  /// A Settings row: this app's version.
+  ///
+  /// In en, this message translates to:
+  /// **'App'**
+  String get settingsAppVersion;
+
+  /// A Settings row: the version of the box's Mobile API.
+  ///
+  /// In en, this message translates to:
+  /// **'Box API'**
+  String get settingsApiVersion;
+
+  /// A Settings row: the box's version.
+  ///
+  /// In en, this message translates to:
+  /// **'Box'**
+  String get settingsBoxVersion;
+
+  /// The capsule's placeholder when an agent is pointed at (its chip is in the capsule, before this): what you say next is about it. Short: the chip takes most of the room.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell it…'**
+  String get dockTellTarget;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1,6 +1,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
@@ -41,33 +42,31 @@ Future<void> _pump(WidgetTester tester, Widget tile, {bool screenReader = false}
 );
 
 void main() {
-  testWidgets('a tap points, after the double-tap timeout, and does not open', (tester) async {
+  testWidgets('a tap opens at once, and does not point', (tester) async {
     var points = 0, opens = 0;
     await _pump(tester, _tile(onPoint: () => points++, onOpen: () => opens++));
     await tester.tap(find.byType(SbAgentTile));
-    expect(points, 0, reason: 'a single tap waits for a possible second one');
-    await tester.pump(kDoubleTapTimeout);
-    expect((points, opens), (1, 0));
+    expect((points, opens), (0, 1), reason: 'no wait for a second tap: a tap is the open');
   });
 
-  testWidgets('a double tap opens, and does not point', (tester) async {
+  testWidgets('a double tap is two opens of the same Lens, never a point', (tester) async {
     var points = 0, opens = 0;
     await _pump(tester, _tile(onPoint: () => points++, onOpen: () => opens++));
     await tester.tap(find.byType(SbAgentTile));
     await tester.pump(kDoubleTapMinTime);
     await tester.tap(find.byType(SbAgentTile));
     await tester.pumpAndSettle();
-    expect((points, opens), (0, 1));
+    expect(points, 0);
   });
 
-  testWidgets('a long press asks for the quick actions', (tester) async {
-    var long = 0;
-    await _pump(tester, _tile(onLongPress: () => long++, onPoint: () {}));
+  testWidgets('a long press asks for the quick actions, and does not open', (tester) async {
+    var long = 0, opens = 0;
+    await _pump(tester, _tile(onLongPress: () => long++, onOpen: () => opens++, onPoint: () {}));
     await tester.longPress(find.byType(SbAgentTile));
-    expect(long, 1);
+    expect((long, opens), (1, 0));
   });
 
-  testWidgets('touch-down answers at once: the tile darkens before the tap is decided', (tester) async {
+  testWidgets('touch-down answers at once: the tile darkens under the finger', (tester) async {
     await _pump(tester, _tile(onPoint: () {}, onOpen: () {}));
     Color background() =>
         ((tester.widget<AnimatedContainer>(find.byType(AnimatedContainer)).decoration!) as BoxDecoration).color!;
@@ -76,26 +75,37 @@ void main() {
     await tester.pump(kPressTimeout);
     expect(background(), isNot(rest));
     await gesture.up();
-    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
     expect(background(), rest);
   });
 
-  testWidgets('a screen reader hears name, agent, state and branch, and has Point at and Open', (tester) async {
+  testWidgets('a screen reader hears name, agent, state and branch; its tap opens, Point at is an action', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
-    await _pump(tester, _tile(onPoint: () {}, onOpen: () {}, pointed: true));
+    var points = 0, opens = 0, long = 0;
+    await _pump(
+      tester,
+      _tile(onPoint: () => points++, onOpen: () => opens++, onLongPress: () => long++, pointed: true),
+      screenReader: true,
+    );
     final node = tester.getSemantics(find.byType(SbAgentTile));
     expect(node.label, 'Auth Retry Fix, claude, working 83%, auth-retry');
-    expect(node.getSemanticsData().customSemanticsActionIds, hasLength(2));
     expect(node.flagsCollection.isSelected, Tristate.isTrue);
+    final data = node.getSemanticsData();
+    // The tap's hint ("Open") is carried as an override, and Point at as the one named action.
+    final named = {
+      for (final id in data.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label ?? 'hint': id,
+    };
+    expect(named.keys, containsAll(['Point at', 'hint']));
+    expect(CustomSemanticsAction.getAction(named['hint']!)!.hint, 'Open');
+    final tile = find.semantics.byLabel('Auth Retry Fix, claude, working 83%, auth-retry');
+    tester.semantics
+      ..tap(tile)
+      ..customAction(tile, const CustomSemanticsAction(label: 'Point at'))
+      ..longPress(tile);
+    expect((opens, points, long), (1, 1, 1));
     semantics.dispose();
-  });
-
-  testWidgets('with a screen reader, activating it opens it', (tester) async {
-    var points = 0, opens = 0;
-    await _pump(tester, _tile(onPoint: () => points++, onOpen: () => opens++), screenReader: true);
-    await tester.tap(find.byType(SbAgentTile));
-    await tester.pumpAndSettle();
-    expect((points, opens), (0, 1));
   });
 
   testWidgets('the rail\'s tiles', (tester) async {

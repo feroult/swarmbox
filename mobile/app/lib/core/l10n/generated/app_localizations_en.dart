@@ -13,11 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'SwarmBox';
 
   @override
-  String switchTheme(String theme) {
-    return 'Switch to $theme';
-  }
-
-  @override
   String get demoBadge => 'DEMO';
 
   @override
@@ -34,9 +29,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notFoundTitle => 'Nothing here';
-
-  @override
-  String get sysopWord => 'SYSOP';
 
   @override
   String get sysopAllowAsk => 'allow?';
@@ -232,24 +224,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get lensSysopHere => 'THE SYSOP HERE';
-
-  @override
-  String lensSysopActions(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count sysop actions',
-      one: '1 sysop action',
-      zero: 'no sysop action',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get today => 'today';
-
-  @override
   String askAbout(String agent) {
     return 'Ask about $agent…';
   }
@@ -330,13 +304,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionsEmpty => 'No tabs yet.';
 
   @override
-  String get connectHero => 'Your sysop,\nin your pocket';
-
-  @override
-  String get connectLead =>
-      'Pair this phone with a box. The sysop and the agents run there; the phone is how you talk to them.';
-
-  @override
   String get connectWithCode => 'Connect to a box';
 
   @override
@@ -359,9 +326,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectCancel => 'Cancel';
-
-  @override
-  String get connectFine => 'No code behind your Cloudflare login.  swarmbox mobile pair  gives one elsewhere';
 
   @override
   String connectPairedOn(DateTime date) {
@@ -409,9 +373,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deviceComputer => 'Computer';
-
-  @override
-  String get settingsTheme => 'Theme';
 
   @override
   String reachingBox(String name) {
@@ -751,4 +712,230 @@ class AppLocalizationsEn extends AppLocalizations {
   String voiceTime(int m, String s) {
     return '$m:$s';
   }
+
+  @override
+  String get connectTagline => 'Your sysop and its agents, in your pocket.';
+
+  @override
+  String get connectFineAccess => 'No code needed behind your Cloudflare login.';
+
+  @override
+  String connectFineElsewhere(String command) {
+    return 'Elsewhere, run $command on the box.';
+  }
+
+  @override
+  String get connectDeviceNameOther => 'This device\'s name';
+
+  @override
+  String get cubeLabel => 'SwarmBox: a swarm of pixels that makes the SwarmBox cube';
+
+  @override
+  String headSysop(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'off': 'sysop off',
+      'idle': 'sysop idle',
+      'queued': 'sysop queued',
+      'working': 'sysop working',
+      'approval': 'sysop waits',
+      'countdown': 'sysop sending',
+      'done': 'sysop done',
+      'stopped': 'sysop stopped',
+      'failed': 'sysop failed',
+      'other': 'sysop',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get headNoSysop => 'no sysop';
+
+  @override
+  String activityNeedsYouCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count things need you',
+      one: '1 thing needs you',
+      zero: 'nothing needs you',
+    );
+    return 'Activity, $_temp0';
+  }
+
+  @override
+  String get quickPoint => 'Point the sysop at it';
+
+  @override
+  String get quickUnpoint => 'Stop pointing at it';
+
+  @override
+  String get quickOpen => 'Open its Lens';
+
+  @override
+  String get keysToggle => 'Keys';
+
+  @override
+  String get runSend => 'Run';
+
+  @override
+  String lensSysopHereToday(int count) {
+    return 'THE SYSOP HERE · $count TODAY';
+  }
+
+  @override
+  String get activityKind => 'what needs you, what happened today';
+
+  @override
+  String get activityNeedsYou => 'NEEDS YOU';
+
+  @override
+  String get activityToday => 'TODAY';
+
+  @override
+  String get activitySysop => 'THE SYSOP';
+
+  @override
+  String get activityEmpty => 'Nothing needs you, and nothing was asked of the sysop today.';
+
+  @override
+  String get activityEmptyHint => 'What you tell the sysop, and what it does, shows here.';
+
+  @override
+  String get activityNothingNeedsYou => 'Nothing needs you.';
+
+  @override
+  String activityAgentNeeds(String why, String agent) {
+    String _temp0 = intl.Intl.selectLogic(why, {
+      'blocked': '$agent is blocked',
+      'waiting': '$agent waits for you',
+      'failed': '$agent failed',
+      'other': '$agent',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get activityDialogOpen => 'its own dialog is open';
+
+  @override
+  String goalState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'queued': 'queued',
+      'running': 'running',
+      'waiting': 'waits for you',
+      'done': 'done',
+      'failed': 'failed',
+      'stopped': 'stopped',
+      'other': 'unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goalLine(String origin, String state) {
+    return '$origin · $state';
+  }
+
+  @override
+  String autonomyName(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'fullAuto': 'Full auto',
+      'auto': 'Auto',
+      'confirmRisky': 'Confirm risky',
+      'confirmAll': 'Confirm all',
+      'other': 'Unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String autonomyMeaning(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'fullAuto': 'Everything runs at once, and is logged.',
+      'auto': 'Low risk runs at once, medium after a few seconds; high risk asks you.',
+      'confirmRisky': 'Low risk runs after a few seconds; medium and high risk ask you.',
+      'confirmAll': 'Everything asks you first.',
+      'other': 'The box did not say.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String autonomyLine(String level) {
+    return 'Autonomy: $level';
+  }
+
+  @override
+  String get settingsBoxSection => 'THIS BOX';
+
+  @override
+  String get settingsAppearance => 'APPEARANCE';
+
+  @override
+  String get settingsSysopSection => 'SYSOP AUTONOMY';
+
+  @override
+  String get settingsDeviceSection => 'THIS DEVICE';
+
+  @override
+  String get settingsAboutSection => 'ABOUT';
+
+  @override
+  String get settingsName => 'Name';
+
+  @override
+  String get settingsAddress => 'Address';
+
+  @override
+  String get settingsInTheApp => 'in the app';
+
+  @override
+  String get settingsAutonomy => 'Autonomy';
+
+  @override
+  String get settingsAutonomyWhere => 'Changed on the box, in the Studio\'s sysop settings.';
+
+  @override
+  String get settingsNoSysop => 'This box has no sysop.';
+
+  @override
+  String get settingsDeviceId => 'Device';
+
+  @override
+  String get settingsPaired => 'Paired';
+
+  @override
+  String get settingsForget => 'Forget this box';
+
+  @override
+  String get settingsForgetLine =>
+      'This device stops following the box. The box keeps it listed until you remove it there.';
+
+  @override
+  String get settingsForgetNotHere => 'The demo box lives in the app: there is nothing to forget.';
+
+  @override
+  String forgetTitle(String box) {
+    return 'Forget $box?';
+  }
+
+  @override
+  String forgetBody(String box) {
+    return 'This device forgets its pairing with $box and returns to Connect. To come back, pair it again.';
+  }
+
+  @override
+  String get forgetConfirm => 'Forget';
+
+  @override
+  String get settingsAppVersion => 'App';
+
+  @override
+  String get settingsApiVersion => 'Box API';
+
+  @override
+  String get settingsBoxVersion => 'Box';
+
+  @override
+  String get dockTellTarget => 'Tell it…';
 }

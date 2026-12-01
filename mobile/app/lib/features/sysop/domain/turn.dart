@@ -3,6 +3,9 @@ import '../../agents/domain/agent_card.dart';
 /// Where a goal came from, as the screens say it (the meta line under your words: `voice · Auth Retry Fix · 09:41`).
 enum GoalOrigin { voice, typed, studio, cockpit, cli, agent, schedule, trigger, other }
 
+/// Where a goal is: waiting in the queue, running, held for you (an approval or a question), or ended.
+enum GoalPhase { queued, running, waiting, done, failed, stopped, unknown }
+
 /// The state of one action of the sysop: ✓, ●, ✕.
 enum StepMark { done, live, failed }
 
@@ -60,6 +63,7 @@ final class Turn {
     required this.createdAt,
     required this.live,
     required this.steps,
+    this.phase = GoalPhase.unknown,
     this.target,
     this.reply,
     this.held,
@@ -73,6 +77,9 @@ final class Turn {
 
   /// Queued, running or held.
   final bool live;
+
+  /// Where it is now, in Activity's words.
+  final GoalPhase phase;
   final List<StepLine> steps;
 
   /// The tab the goal named.

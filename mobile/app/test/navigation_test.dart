@@ -26,7 +26,7 @@ void main() {
     Routes.sessions: 'Sessions',
     Routes.activity: 'Activity',
     Routes.settings: 'Settings',
-    Routes.connect: 'Your sysop',
+    Routes.connect: 'Your sysop and its agents',
   };
 
   for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This tab is closed.'}.entries) {

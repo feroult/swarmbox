@@ -17,6 +17,7 @@ class SysopDock extends ConsumerStatefulWidget {
   const SysopDock({
     super.key,
     required this.placeholder,
+    this.targetPlaceholder,
     this.target,
     this.onClearTarget,
     this.agentHint,
@@ -25,6 +26,9 @@ class SysopDock extends ConsumerStatefulWidget {
   });
 
   final String placeholder;
+
+  /// The placeholder while an agent is pointed at: shorter, as its chip takes most of the capsule.
+  final String? targetPlaceholder;
 
   /// The agent pointed at: the chip in the capsule.
   final AgentCard? target;
@@ -140,7 +144,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
             ),
           ),
         SbDock(
-          placeholder: widget.placeholder,
+          placeholder: target == null ? widget.placeholder : (widget.targetPlaceholder ?? widget.placeholder),
           target: target,
           onClearTarget: widget.onClearTarget,
           controller: _text,

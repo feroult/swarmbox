@@ -90,6 +90,26 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
     lastLive: status.lastLive,
     notes: ref.watch(summaryNotesProvider),
     unable: ref.watch(unableProvider),
+    sysopActivity: switch (snapshot.sysop?.state) {
+      null || wire.SysopState.unknown => SysopActivity.unknown,
+      wire.SysopState.off => SysopActivity.off,
+      wire.SysopState.idle => SysopActivity.idle,
+      wire.SysopState.queued => SysopActivity.queued,
+      wire.SysopState.working => SysopActivity.working,
+      wire.SysopState.approval => SysopActivity.approval,
+      wire.SysopState.countdown => SysopActivity.countdown,
+      wire.SysopState.done => SysopActivity.done,
+      wire.SysopState.stopped => SysopActivity.stopped,
+      wire.SysopState.failed => SysopActivity.failed,
+    },
+    sysopSentence: snapshot.sysop?.sentence,
+    autonomy: switch (snapshot.sysop?.autonomy) {
+      null || wire.Autonomy.unknown => AutonomyLevel.unknown,
+      wire.Autonomy.fullAuto => AutonomyLevel.fullAuto,
+      wire.Autonomy.auto => AutonomyLevel.auto,
+      wire.Autonomy.confirmRisky => AutonomyLevel.confirmRisky,
+      wire.Autonomy.confirmAll => AutonomyLevel.confirmAll,
+    },
   );
 });
 
@@ -119,6 +139,15 @@ Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
     },
     createdAt: g.createdAt,
     live: g.isLive,
+    phase: switch (g.state) {
+      wire.GoalState.queued => GoalPhase.queued,
+      wire.GoalState.running => GoalPhase.running,
+      wire.GoalState.waiting => GoalPhase.waiting,
+      wire.GoalState.done => GoalPhase.done,
+      wire.GoalState.failed => GoalPhase.failed,
+      wire.GoalState.stopped => GoalPhase.stopped,
+      wire.GoalState.unknown => GoalPhase.unknown,
+    },
     steps: [
       for (final step in g.steps)
         StepLine(step.label, switch (step.state) {

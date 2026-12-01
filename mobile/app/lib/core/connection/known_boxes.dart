@@ -21,6 +21,7 @@ final class KnownBox {
     required this.pairedAt,
     this.revoked = false,
     this.access,
+    this.deviceName,
   });
 
   factory KnownBox.fromJson(Map<String, Object?> json) => KnownBox(
@@ -34,17 +35,20 @@ final class KnownBox {
     access: json['access'] is Map<String, Object?>
         ? AccessClient.fromJson(json['access']! as Map<String, Object?>)
         : null,
+    deviceName: json['device_name'] as String?,
   );
 
-  factory KnownBox.of(Pairing pairing, {required DateTime pairedAt, AccessClient? access}) => KnownBox(
-    base: pairing.base,
-    boxId: pairing.boxId,
-    deviceId: pairing.deviceId,
-    privateHex: pairing.key.privateHex,
-    name: pairing.name,
-    pairedAt: pairedAt,
-    access: access,
-  );
+  factory KnownBox.of(Pairing pairing, {required DateTime pairedAt, AccessClient? access, String? deviceName}) =>
+      KnownBox(
+        base: pairing.base,
+        boxId: pairing.boxId,
+        deviceId: pairing.deviceId,
+        privateHex: pairing.key.privateHex,
+        name: pairing.name,
+        pairedAt: pairedAt,
+        access: access,
+        deviceName: deviceName,
+      );
 
   /// `https://<host>/m/v1`.
   final Uri base;
@@ -61,6 +65,10 @@ final class KnownBox {
   /// is kept apart ([accessRefreshKey]): it rotates every few minutes, and this record should not.
   final AccessClient? access;
 
+  /// The name this device gave itself for the box (what `swarmbox mobile devices` lists); null for a pairing kept
+  /// before the app remembered it.
+  final String? deviceName;
+
   Pairing get pairing =>
       Pairing(base: base, boxId: boxId, deviceId: deviceId, key: DeviceKey.fromPrivateHex(privateHex), name: name);
 
@@ -73,6 +81,7 @@ final class KnownBox {
     pairedAt: pairedAt,
     revoked: true,
     access: access,
+    deviceName: deviceName,
   );
 
   @override
@@ -85,11 +94,12 @@ final class KnownBox {
       other.name == name &&
       other.pairedAt == pairedAt &&
       other.revoked == revoked &&
+      other.deviceName == deviceName &&
       jsonEncode(other.access?.toJson()) == jsonEncode(access?.toJson());
 
   @override
   int get hashCode =>
-      Object.hash(base, boxId, deviceId, privateHex, name, pairedAt, revoked, jsonEncode(access?.toJson()));
+      Object.hash(base, boxId, deviceId, privateHex, name, pairedAt, revoked, deviceName, jsonEncode(access?.toJson()));
 
   /// This record with [client] as its Access client.
   KnownBox withAccess(AccessClient client) => KnownBox(
@@ -101,6 +111,7 @@ final class KnownBox {
     pairedAt: pairedAt,
     revoked: revoked,
     access: client,
+    deviceName: deviceName,
   );
 
   Map<String, Object?> toJson() => {
@@ -112,6 +123,7 @@ final class KnownBox {
     'paired_at': pairedAt.toUtc().toIso8601String(),
     'revoked': revoked,
     if (access != null) 'access': access!.toJson(),
+    if (deviceName != null) 'device_name': deviceName,
   };
 }
 
@@ -275,7 +287,7 @@ class KnownBoxesNotifier extends AsyncNotifier<KnownBoxes> {
         gate.close();
       }
     }
-    final box = KnownBox.of(pairing, pairedAt: DateTime.now().toUtc(), access: access);
+    final box = KnownBox.of(pairing, pairedAt: DateTime.now().toUtc(), access: access, deviceName: deviceName);
     final store = ref.read(pairingStoreProvider);
     if (access != null) await store.writeKey(accessRefreshKey(box.boxId), refresh);
     final now = await future;
@@ -310,6 +322,20 @@ class KnownBoxesNotifier extends AsyncNotifier<KnownBoxes> {
     await _save(
       KnownBoxes([
         for (final b in now.boxes) b.boxId == boxId ? b.asRevoked() : b,
+      ], currentId: now.currentId == boxId ? null : now.currentId),
+    );
+  }
+
+  /// Forgets a box here, as if it had never been paired: its record, its key and its Access refresh token go, and the
+  /// app is linked to nothing if it was the current one (back to Connect). The box keeps the device listed until it is
+  /// removed there (`swarmbox mobile devices`).
+  Future<void> forget(String boxId) async {
+    final now = await future;
+    await ref.read(pairingStoreProvider).writeKey(accessRefreshKey(boxId), null);
+    await _save(
+      KnownBoxes([
+        for (final b in now.boxes)
+          if (b.boxId != boxId) b,
       ], currentId: now.currentId == boxId ? null : now.currentId),
     );
   }
