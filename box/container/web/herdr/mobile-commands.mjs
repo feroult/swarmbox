@@ -128,6 +128,39 @@ export function screenLines(textIn, n) {
   return lines.slice(-n).map((l) => (l.length > SCREEN_LINE_CHARS ? l.slice(0, SCREEN_LINE_CHARS) : l));
 }
 
+/**
+ * swarmbox-tabs redact-styled's answer as the contract's lines and styles (1.5): the last `n`, a line that still holds a
+ * control character cleaned and left plain, each cut to SCREEN_LINE_CHARS with its runs, the runs checked.
+ */
+export function styledLines(answer, n) {
+  const inLines = Array.isArray(answer?.lines) ? answer.lines : [];
+  const inStyles = Array.isArray(answer?.styles) ? answer.styles : [];
+  const first = Math.max(0, inLines.length - n);
+  const lines = [];
+  const styles = [];
+  const color = (c) => (Number.isInteger(c) && c >= 0 && c <= 255) || (typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c));
+  for (let i = first; i < inLines.length; i++) {
+    const raw = String(inLines[i] ?? '');
+    const [clean] = screenLines(raw, 1);
+    const line = clean ?? '';
+    const runs = [];
+    if (line === raw || line === raw.slice(0, SCREEN_LINE_CHARS)) {
+      const width = [...line].length;
+      for (const r of Array.isArray(inStyles[i]) ? inStyles[i] : []) {
+        if (!r || !Number.isInteger(r.at) || !Number.isInteger(r.len) || r.at < 0 || r.len < 1 || r.at >= width) continue;
+        const run = { at: r.at, len: Math.min(r.len, width - r.at) };
+        if (color(r.fg)) run.fg = r.fg;
+        if (color(r.bg)) run.bg = r.bg;
+        for (const k of ['bold', 'dim', 'italic', 'underline', 'inverse']) if (r[k] === true) run[k] = true;
+        if (Object.keys(run).length > 2) runs.push(run);
+      }
+    }
+    lines.push(line);
+    styles.push(runs);
+  }
+  return { lines, styles };
+}
+
 /** Whether the voice service answers its health (for meta's voice.box_stt), cached a few seconds. */
 export function createVoiceProbe({ address = voiceAddress(), ttlMs = 10_000, timeoutMs = 400 } = {}) {
   let at = 0;
@@ -342,21 +375,35 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
   }
 
   if (p && method === 'GET' && p[2] === 'screen') {
-    m.auth.authenticate(req, 'terminal.read');
+    const who = m.auth.authenticate(req, 'terminal.read');
     const linesArg = url.searchParams.get('lines');
     const n = linesArg === null ? 80 : /^[1-9][0-9]{0,2}$/.test(linesArg) ? Number(linesArg) : 0;
     if (n < 1 || n > SCREEN_LINES_MAX) throw new AuthError(400, 'bad_request', 'lines is 1 to 200');
     if (!agentOf(snapshot(), p[1])) throw new AuthError(404, 'no_such_agent', `no agent ${p[1]}`);
-    const screen = await tabs(['screen', p[1], '--lines', String(n)]);
-    const lines = screenLines(screen.text, n);
-    const alt = screen.alternate === true;
-    const sig = createHash('sha256').update(`${alt ? 1 : 0}\n${lines.join('\n')}`).digest('hex').slice(0, 16);
+    // The tab this device holds (its full-screen terminal, 1.4): the screen its own stream painted, in colour (1.5),
+    // through the same secrets filter. Else the plain screen with marks.
+    let held = ctx.ptyBridge?.heldScreen?.(p[1], `mobile:${who.deviceId}`, n);
+    if (held && Buffer.byteLength(held.text) > 1_000_000) held = null; // swarmbox-tabs reads 1 MiB at most
+    let lines, styles, alt;
+    if (held) {
+      const styled = await tabs(['redact-styled'], `${held.text}\n`);
+      ({ lines, styles } = styledLines(styled, n));
+      alt = held.alt === true;
+    } else {
+      const screen = await tabs(['screen', p[1], '--lines', String(n)]);
+      lines = screenLines(screen.text, n);
+      alt = screen.alternate === true;
+    }
+    const sig = createHash('sha256')
+      .update(`${alt ? 1 : 0}\n${lines.join('\n')}${styles ? `\n${JSON.stringify(styles)}` : ''}`)
+      .digest('hex')
+      .slice(0, 16);
     if (url.searchParams.get('since') === sig) {
       res.writeHead(304, { 'Cache-Control': 'no-store' });
       res.end();
       return true;
     }
-    return send(200, { ...envelope(), agent_id: p[1], lines, sig, alt_screen: alt });
+    return send(200, { ...envelope(), agent_id: p[1], lines, sig, alt_screen: alt, ...(styles ? { styles } : {}) });
   }
 
   if (method === 'POST' && pathname === '/voice/audio') {

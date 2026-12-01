@@ -885,6 +885,19 @@ class TestCommand(Base):
         rc, got, _ = self.cli_inproc("redact", "extra")
         self.assertEqual((rc, got["err"]), (2, "usage"))
 
+    def test_redact_styled_gives_the_colours_as_runs_that_follow_the_secrets_filter(self):
+        raw = ("\x1b[0;1;38;5;0mblack\x1b[0m API_KEY=\x1b[0;38;2;166;227;161mhunter2hunter2\x1b[0m \x1b[3;4;7mx\x1b[0m   \n"
+               "\x1b[0;48;5;236m  \x1b[0m   \n\x07tab\n\n")
+        rc, got, _ = self.cli_inproc("redact-styled", stdin=raw.encode(), SB_TABS_HC_BIN="/nonexistent/hc")
+        self.assertEqual(rc, 0)
+        self.assertEqual(got["lines"], ["black API_KEY=[REDACTED] x", "  ", " tab"])
+        self.assertEqual(got["styles"], [
+            [{"at": 0, "len": 5, "fg": 0, "bold": True},                  # palette 0 is a colour, not "none"
+             {"at": 14, "len": 10, "fg": "#a6e3a1"},                       # the secret's replacement keeps its style
+             {"at": 25, "len": 1, "italic": True, "underline": True, "inverse": True}],
+            [{"at": 0, "len": 2, "bg": 236}],                              # painted spaces stay, plain ones go
+            []])
+
     def test_list_active_screen(self):
         rc, out, err = self.ft.cli("list")
         self.assertEqual((rc, err), (0, ""))

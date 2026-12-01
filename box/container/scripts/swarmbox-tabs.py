@@ -16,6 +16,9 @@ a command line and, at the same time, the library the addons can import by path.
   swarmbox-tabs close TAB                                end the program of TAB and remove the tab
   swarmbox-tabs redact                                   the text on stdin with the secrets removed, as a screen is: {"text": ...}
                                                          (the sysop's read_file uses it; no herdr-core needed)
+  swarmbox-tabs redact-styled                            a screen with its colours on stdin (lines of text and SGR sequences), the secrets
+                                                         removed: {"lines": [...], "styles": [[run...]...]} (see styled_lines; the
+                                                         Mobile API's full-screen terminal; no herdr-core needed)
 
 Output: JSON on stdout, always. Success: the object or list above; send answers {"ok":true,"tab":"t3","pane":"t3","submitted":BOOL}, plus "verified":BOOL after a text submitted to an agent. A
 failure is {"err":CODE,"msg":TEXT} (also on stdout, so a program has one place to read) and a non-zero exit.
@@ -293,13 +296,21 @@ def _sgr(params, st, colon=False):
     while i < len(params):
         n = params[i]
         if n == 0:
-            st.update(rev=False, bold=False, dim=False, fg=None, bg=None)
+            st.update(rev=False, bold=False, dim=False, fg=None, bg=None, italic=False, under=False)
         elif n == 1:
             st["bold"] = True
         elif n == 2:
             st["dim"] = True
         elif n == 22:
             st["bold"] = st["dim"] = False
+        elif n == 3:
+            st["italic"] = True
+        elif n == 23:
+            st["italic"] = False
+        elif n == 4:
+            st["under"] = True
+        elif n == 24:
+            st["under"] = False
         elif n == 7:
             st["rev"] = True
         elif n == 27:
@@ -432,6 +443,78 @@ def to_marked(raw):
     with a single `[`. The secrets filter is NOT applied here: the screen runs it on the plain text between _parse and _render, so that a
     marker in the middle of a secret cannot hide it."""
     return _render(*_parse(raw))
+
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\x80-\x9f]")
+_RUN_KEYS = (("fg", "fg"), ("bg", "bg"), ("bold", "bold"), ("dim", "dim"), ("italic", "italic"), ("under", "underline"), ("rev", "inverse"))
+
+
+def _style_key(st):
+    return tuple(st.get(k) if k in ("fg", "bg") else (True if st.get(k) else None) for k, _ in _RUN_KEYS)
+
+
+def _color(c):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, v)) for v in c[1:]) if isinstance(c, tuple) else max(0, min(255, c))
+
+
+def styled_lines(raw, max_line=MAX_LINE):
+    """a screen with its colours (lines of text and SGR sequences, as the Mobile API's full-screen terminal reads them) -> (lines, styles):
+    the text of each line, the secrets removed as a screen's are (whole lines, whatever the colours; a replacement takes the style of what
+    it replaced), and per line its runs {"at", "len", "fg", "bg", "bold", "dim", "italic", "underline", "inverse"} (code points; only
+    the styled ones; a colour is a palette index or #rrggbb). A control character becomes a space; the spaces at the end of a line go
+    unless a background or reverse video paints them; a line longer than max_line is cut."""
+    parts, org = [], []
+    st = dict(rev=False, bold=False, dim=False, fg=None, bg=None, italic=False, under=False)
+    for li, line in enumerate(raw.replace("\r\n", "\n").split("\n")):
+        if li:
+            parts.append("\n")
+            org.append(None)
+        pos = 0
+
+        def add(text):
+            text = _CONTROL.sub(" ", text)
+            parts.append(text)
+            org.extend([_style_key(st)] * len(text))
+        for m in _ESC.finditer(line):
+            if m.start() > pos:
+                add(line[pos:m.start()])
+            pos = m.end()
+            if m.group(2) == "m":
+                try:
+                    p = m.group(1) or ""
+                    _sgr([int(x) if x else 0 for x in re.split(r"[;:]", p)], st, ":" in p)
+                except ValueError:
+                    pass
+        if pos < len(line):
+            add(line[pos:])
+    text, org = redact_tracked("".join(parts), org)
+    lines, styles, pos = [], [], 0
+    for line in text.split("\n"):
+        keys = org[pos:pos + len(line)]
+        pos += len(line) + 1
+        end = len(line)
+        while end and line[end - 1] == " " and not (keys[end - 1] and (keys[end - 1][1] is not None or keys[end - 1][6])):
+            end -= 1
+        line, keys = line[:min(end, max_line)], keys[:min(end, max_line)]
+        runs, i = [], 0
+        while i < len(line):
+            j = i + 1
+            while j < len(line) and keys[j] == keys[i]:
+                j += 1
+            k = keys[i]
+            if k and any(v is not None for v in k):
+                run = {"at": i, "len": j - i}
+                for (_, name), v in zip(_RUN_KEYS, k):
+                    if v is not None:
+                        run[name] = _color(v) if name in ("fg", "bg") else True
+                runs.append(run)
+            i = j
+        lines.append(line)
+        styles.append(runs)
+    while len(lines) > 1 and not lines[-1] and not styles[-1]:
+        lines.pop()
+        styles.pop()
+    return lines, styles
 
 
 # ---------------------------------------------------------------------------------------------------------------- keys in braces
@@ -1542,6 +1625,12 @@ def run(argv, tabs=None):
         if rest:
             raise usage_error("redact takes no argument: the text is on stdin")
         return {"text": redact(read_stdin())}
+    if cmd == "redact-styled":
+        opts, rest = parse_args(a, (), ())
+        if rest:
+            raise usage_error("redact-styled takes no argument: the screen is on stdin")
+        lines, styles = styled_lines(read_stdin())
+        return {"lines": lines, "styles": styles}
     tabs = tabs or Tabs()
     if cmd in ("list", "active"):
         opts, rest = parse_args(a, (), ())
