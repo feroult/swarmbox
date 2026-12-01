@@ -185,6 +185,8 @@ export const state = {
   sysopContext: null,
   sysopView: 'chat',
   lastSysopSnap: null,
+  summaries: {},
+  sentinel: { dialogs: {}, stalled: {}, pulses: {} },
 };
 
 // Late-bound cross-domain callbacks wired by public/app.js so modules form a strict DAG with zero circular imports.

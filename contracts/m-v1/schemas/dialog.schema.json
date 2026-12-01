@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/dialog.schema.json",
+  "title": "DialogDescriptor",
+  "description": "A structured interactive dialog open in a blocked agent tab (1.6). When options cannot be extracted with confidence, options is empty and fallback is 'raw_lens'.",
+  "type": "object",
+  "required": [
+    "dialog_id",
+    "kind",
+    "title",
+    "detail",
+    "risk",
+    "options",
+    "fallback"
+  ],
+  "properties": {
+    "dialog_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "kind": {
+      "$ref": "#/$defs/kind"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "detail": {
+      "description": "Extra context such as the command or file path, or null.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "risk": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "style"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "style": {
+            "$ref": "#/$defs/option_style"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "fallback": {
+      "description": "Null when options are structured; 'raw_lens' when the client should fall back to known shortcuts or the raw Lens.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/fallback"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "kind": {
+      "enum": [
+        "permission",
+        "question",
+        "auth",
+        "other"
+      ]
+    },
+    "option_style": {
+      "enum": [
+        "primary",
+        "secondary",
+        "danger"
+      ]
+    },
+    "fallback": {
+      "enum": [
+        "raw_lens"
+      ]
+    }
+  }
+}

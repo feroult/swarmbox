@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../wire/converters.dart';
+import 'dialog.dart';
 import 'enums.dart';
 
 part 'agent.freezed.dart';
@@ -41,6 +42,9 @@ abstract class Agent with _$Agent {
 
     /// The sysop's summary of this tab, or null (none yet, or summaries off) (1.3).
     AgentSummary? summary,
+
+    /// The structured dialog currently open in this tab, or null (1.6).
+    DialogDescriptor? dialog,
   }) = _Agent;
 
   factory Agent.fromJson(Map<String, Object?> json) => _$AgentFromJson(json);

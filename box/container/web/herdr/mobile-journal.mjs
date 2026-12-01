@@ -176,13 +176,49 @@ export function diffSnapshots(prev, next, { now = Date.now(), prevMeta = prev?.[
   const before = byId(prev.agents, 'agent_id');
   const after = byId(next.agents, 'agent_id');
   const changed = [];
+  const sentinelEvents = [];
   for (const [id, a] of after) {
     const p = before.get(id);
-    if (!p) changed.push({ type: 'agent.added', data: a, active: a.is_active });
-    else if (!same(p, a)) changed.push({ ...agentChange(p, a), active: a.is_active });
+    if (!p) {
+      changed.push({ type: 'agent.added', data: a, active: a.is_active });
+    } else if (!same(p, a)) {
+      changed.push({ ...agentChange(p, a), active: a.is_active });
+      const prevDlg = p.dialog || null;
+      const nextDlg = a.dialog || null;
+      if (prevDlg && (!nextDlg || nextDlg.dialog_id !== prevDlg.dialog_id)) {
+        sentinelEvents.push({
+          type: 'agent.dialog.resolved',
+          subject: { agent_id: id },
+          data: { agent_id: id, dialog_id: prevDlg.dialog_id, option_id: null, by: null },
+          origin: BOX,
+        });
+      }
+      if (nextDlg && (!prevDlg || prevDlg.dialog_id !== nextDlg.dialog_id)) {
+        sentinelEvents.push({
+          type: 'agent.dialog.opened',
+          subject: { agent_id: id },
+          data: { agent_id: id, dialog: nextDlg },
+          origin: BOX,
+        });
+      }
+      if (a.state === 'stalled' && p.state !== 'stalled') {
+        const info = nextMeta?.stalledInfo?.[id];
+        const silentFor = info && Number.isInteger(info.silent_for_s) && info.silent_for_s >= 1 ? info.silent_for_s : 600;
+        const lastAct = info && typeof info.last_activity === 'string' && info.last_activity.trim()
+          ? info.last_activity.trim()
+          : (typeof a.message === 'string' && a.message.trim() ? a.message.trim() : null);
+        sentinelEvents.push({
+          type: 'agent.stalled',
+          subject: { agent_id: id },
+          data: { agent_id: id, silent_for_s: silentFor, last_activity: lastAct },
+          origin: BOX,
+        });
+      }
+    }
   }
   changed.sort((x, y) => Number(x.active) - Number(y.active));
   for (const c of changed) out.push({ type: c.type, subject: { agent_id: c.data.agent_id }, data: c.data, origin: BOX });
+  out.push(...sentinelEvents);
 
   out.push(...listChanges(prev.worktrees, next.worktrees, 'worktree_id', 'worktree').filter((e) => e.type.endsWith('.updated')));
   out.push(...listChanges(prev.parked, next.parked, 'pin_id', 'parked').filter((e) => e.type.endsWith('.updated')));

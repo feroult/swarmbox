@@ -60,7 +60,9 @@
           "automations",
           "worktrees",
           "summaries",
-          "terminal.size"
+          "terminal.size",
+          "dialogs",
+          "agents.manage"
         ]
       }
     },

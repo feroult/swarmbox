@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "seq": "e7:10485",
+  "ts": "2026-11-30T09:55:00Z",
+  "type": "agent.dialog.opened",
+  "subject": {
+    "agent_id": "t2"
+  },
+  "data": {
+    "agent_id": "t2",
+    "dialog": {
+      "dialog_id": "dlg_t2_1733071800_c3d4",
+      "kind": "question",
+      "title": "Select deployment target",
+      "detail": null,
+      "risk": "low",
+      "options": [],
+      "fallback": "raw_lens"
+    }
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

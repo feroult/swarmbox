@@ -16,6 +16,7 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
     wire.AgentState.blocked => AgentStatus.blocked,
     wire.AgentState.done => AgentStatus.done,
     wire.AgentState.error => AgentStatus.error,
+    wire.AgentState.stalled => AgentStatus.blocked,
     wire.AgentState.unknown => AgentStatus.unknown,
   },
   progress: a.progress,

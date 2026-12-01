@@ -50,6 +50,9 @@ mixin _$Agent {
   /// The sysop's summary of this tab, or null (none yet, or summaries off) (1.3).
   AgentSummary? get summary;
 
+  /// The structured dialog currently open in this tab, or null (1.6).
+  DialogDescriptor? get dialog;
+
   /// Create a copy of Agent
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -82,14 +85,15 @@ mixin _$Agent {
             (identical(other.isActive, _this.isActive) || other.isActive == _this.isActive) &&
             (identical(other.stateSince, _this.stateSince) || other.stateSince == _this.stateSince) &&
             (identical(other.pinId, _this.pinId) || other.pinId == _this.pinId) &&
-            (identical(other.summary, _this.summary) || other.summary == _this.summary));
+            (identical(other.summary, _this.summary) || other.summary == _this.summary) &&
+            (identical(other.dialog, _this.dialog) || other.dialog == _this.dialog));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as Agent;
-    return Object.hash(
+    return Object.hashAll([
       runtimeType,
       _this.agentId,
       _this.index,
@@ -109,13 +113,14 @@ mixin _$Agent {
       _this.stateSince,
       _this.pinId,
       _this.summary,
-    );
+      _this.dialog,
+    ]);
   }
 
   @override
   String toString() {
     final _this = this as Agent;
-    return 'Agent(agentId: ${_this.agentId}, index: ${_this.index}, title: ${_this.title}, kind: ${_this.kind}, state: ${_this.state}, progress: ${_this.progress}, message: ${_this.message}, blockedKind: ${_this.blockedKind}, program: ${_this.program}, cwd: ${_this.cwd}, folderId: ${_this.folderId}, branch: ${_this.branch}, worktree: ${_this.worktree}, context: ${_this.context}, isActive: ${_this.isActive}, stateSince: ${_this.stateSince}, pinId: ${_this.pinId}, summary: ${_this.summary})';
+    return 'Agent(agentId: ${_this.agentId}, index: ${_this.index}, title: ${_this.title}, kind: ${_this.kind}, state: ${_this.state}, progress: ${_this.progress}, message: ${_this.message}, blockedKind: ${_this.blockedKind}, program: ${_this.program}, cwd: ${_this.cwd}, folderId: ${_this.folderId}, branch: ${_this.branch}, worktree: ${_this.worktree}, context: ${_this.context}, isActive: ${_this.isActive}, stateSince: ${_this.stateSince}, pinId: ${_this.pinId}, summary: ${_this.summary}, dialog: ${_this.dialog})';
   }
 }
 
@@ -142,10 +147,12 @@ abstract mixin class $AgentCopyWith<$Res> {
     @NullableTimestampConverter() DateTime? stateSince,
     String? pinId,
     AgentSummary? summary,
+    DialogDescriptor? dialog,
   });
 
   $AgentWorktreeCopyWith<$Res>? get worktree;
   $AgentSummaryCopyWith<$Res>? get summary;
+  $DialogDescriptorCopyWith<$Res>? get dialog;
 }
 
 /// @nodoc
@@ -178,6 +185,7 @@ class _$AgentCopyWithImpl<$Res> implements $AgentCopyWith<$Res> {
     Object? stateSince = freezed,
     Object? pinId = freezed,
     Object? summary = freezed,
+    Object? dialog = freezed,
   }) {
     return _then(
       Agent(
@@ -253,6 +261,10 @@ class _$AgentCopyWithImpl<$Res> implements $AgentCopyWith<$Res> {
             ? _self.summary
             : summary // ignore: cast_nullable_to_non_nullable
                   as AgentSummary?,
+        dialog: freezed == dialog
+            ? _self.dialog
+            : dialog // ignore: cast_nullable_to_non_nullable
+                  as DialogDescriptor?,
       ),
     );
   }
@@ -282,6 +294,20 @@ class _$AgentCopyWithImpl<$Res> implements $AgentCopyWith<$Res> {
 
     return $AgentSummaryCopyWith<$Res>(_self.summary!, (value) {
       return _then(_self.copyWith(summary: value));
+    });
+  }
+
+  /// Create a copy of Agent
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $DialogDescriptorCopyWith<$Res>? get dialog {
+    if (_self.dialog == null) {
+      return null;
+    }
+
+    return $DialogDescriptorCopyWith<$Res>(_self.dialog!, (value) {
+      return _then(_self.copyWith(dialog: value));
     });
   }
 }
@@ -391,6 +417,7 @@ extension AgentPatterns on Agent {
       @NullableTimestampConverter() DateTime? stateSince,
       String? pinId,
       AgentSummary? summary,
+      DialogDescriptor? dialog,
     )?
     $default, {
     required TResult orElse(),
@@ -417,6 +444,7 @@ extension AgentPatterns on Agent {
           _that.stateSince,
           _that.pinId,
           _that.summary,
+          _that.dialog,
         );
       case _:
         return orElse();
@@ -457,6 +485,7 @@ extension AgentPatterns on Agent {
       @NullableTimestampConverter() DateTime? stateSince,
       String? pinId,
       AgentSummary? summary,
+      DialogDescriptor? dialog,
     )
     $default,
   ) {
@@ -482,6 +511,7 @@ extension AgentPatterns on Agent {
           _that.stateSince,
           _that.pinId,
           _that.summary,
+          _that.dialog,
         );
       case _:
         throw StateError('Unexpected subclass');
@@ -521,6 +551,7 @@ extension AgentPatterns on Agent {
       @NullableTimestampConverter() DateTime? stateSince,
       String? pinId,
       AgentSummary? summary,
+      DialogDescriptor? dialog,
     )?
     $default,
   ) {
@@ -546,6 +577,7 @@ extension AgentPatterns on Agent {
           _that.stateSince,
           _that.pinId,
           _that.summary,
+          _that.dialog,
         );
       case _:
         return null;
@@ -575,6 +607,7 @@ class _Agent implements Agent {
     @NullableTimestampConverter() this.stateSince,
     this.pinId,
     this.summary,
+    this.dialog,
   });
   factory _Agent.fromJson(Map<String, dynamic> json) => _$AgentFromJson(json);
 
@@ -632,6 +665,10 @@ class _Agent implements Agent {
   @override
   final AgentSummary? summary;
 
+  /// The structured dialog currently open in this tab, or null (1.6).
+  @override
+  final DialogDescriptor? dialog;
+
   /// Create a copy of Agent
   /// with the given fields replaced by the non-null parameter values.
   @override
@@ -666,13 +703,14 @@ class _Agent implements Agent {
             (identical(other.isActive, isActive) || other.isActive == isActive) &&
             (identical(other.stateSince, stateSince) || other.stateSince == stateSince) &&
             (identical(other.pinId, pinId) || other.pinId == pinId) &&
-            (identical(other.summary, summary) || other.summary == summary));
+            (identical(other.summary, summary) || other.summary == summary) &&
+            (identical(other.dialog, dialog) || other.dialog == dialog));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(
+    return Object.hashAll([
       runtimeType,
       agentId,
       index,
@@ -692,12 +730,13 @@ class _Agent implements Agent {
       stateSince,
       pinId,
       summary,
-    );
+      dialog,
+    ]);
   }
 
   @override
   String toString() {
-    return 'Agent(agentId: $agentId, index: $index, title: $title, kind: $kind, state: $state, progress: $progress, message: $message, blockedKind: $blockedKind, program: $program, cwd: $cwd, folderId: $folderId, branch: $branch, worktree: $worktree, context: $context, isActive: $isActive, stateSince: $stateSince, pinId: $pinId, summary: $summary)';
+    return 'Agent(agentId: $agentId, index: $index, title: $title, kind: $kind, state: $state, progress: $progress, message: $message, blockedKind: $blockedKind, program: $program, cwd: $cwd, folderId: $folderId, branch: $branch, worktree: $worktree, context: $context, isActive: $isActive, stateSince: $stateSince, pinId: $pinId, summary: $summary, dialog: $dialog)';
   }
 }
 
@@ -725,12 +764,15 @@ abstract mixin class _$AgentCopyWith<$Res> implements $AgentCopyWith<$Res> {
     @NullableTimestampConverter() DateTime? stateSince,
     String? pinId,
     AgentSummary? summary,
+    DialogDescriptor? dialog,
   });
 
   @override
   $AgentWorktreeCopyWith<$Res>? get worktree;
   @override
   $AgentSummaryCopyWith<$Res>? get summary;
+  @override
+  $DialogDescriptorCopyWith<$Res>? get dialog;
 }
 
 /// @nodoc
@@ -763,6 +805,7 @@ class __$AgentCopyWithImpl<$Res> implements _$AgentCopyWith<$Res> {
     Object? stateSince = freezed,
     Object? pinId = freezed,
     Object? summary = freezed,
+    Object? dialog = freezed,
   }) {
     return _then(
       _Agent(
@@ -838,6 +881,10 @@ class __$AgentCopyWithImpl<$Res> implements _$AgentCopyWith<$Res> {
             ? _self.summary
             : summary // ignore: cast_nullable_to_non_nullable
                   as AgentSummary?,
+        dialog: freezed == dialog
+            ? _self.dialog
+            : dialog // ignore: cast_nullable_to_non_nullable
+                  as DialogDescriptor?,
       ),
     );
   }
@@ -867,6 +914,20 @@ class __$AgentCopyWithImpl<$Res> implements _$AgentCopyWith<$Res> {
 
     return $AgentSummaryCopyWith<$Res>(_self.summary!, (value) {
       return _then(_self.copyWith(summary: value));
+    });
+  }
+
+  /// Create a copy of Agent
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $DialogDescriptorCopyWith<$Res>? get dialog {
+    if (_self.dialog == null) {
+      return null;
+    }
+
+    return $DialogDescriptorCopyWith<$Res>(_self.dialog!, (value) {
+      return _then(_self.copyWith(dialog: value));
     });
   }
 }

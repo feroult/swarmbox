@@ -291,6 +291,8 @@ function connectEvents() {
     if (msg.repo_statuses && typeof msg.repo_statuses === 'object') state.repoStatuses = msg.repo_statuses;
     if (msg.worktree_prefs && typeof msg.worktree_prefs === 'object') state.worktreePrefs = msg.worktree_prefs;
     if (msg.session_prefs && typeof msg.session_prefs === 'object') state.sessionPrefs = msg.session_prefs;
+    if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
+    if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
     if (Array.isArray(msg.installed_agents)) {
       state.installedAgents = msg.installed_agents;
       // an agent addon installed since the page loaded: fetch the registry again (its name, colour, icon)

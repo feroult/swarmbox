@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../models/dialog.dart';
 import '../models/enums.dart';
 import '../wire/converters.dart';
 
@@ -122,4 +123,29 @@ abstract class QuestionResolved with _$QuestionResolved {
   }) = _QuestionResolved;
 
   factory QuestionResolved.fromJson(Map<String, Object?> json) => _$QuestionResolvedFromJson(json);
+}
+
+/// `agent.dialog.opened`: a structured dialog opened in a blocked tab (1.6).
+@freezed
+abstract class AgentDialogOpened with _$AgentDialogOpened {
+  const factory AgentDialogOpened({required String agentId, required DialogDescriptor dialog}) = _AgentDialogOpened;
+
+  factory AgentDialogOpened.fromJson(Map<String, Object?> json) => _$AgentDialogOpenedFromJson(json);
+}
+
+/// `agent.dialog.resolved`: a structured dialog was resolved or dismissed (1.6).
+@freezed
+abstract class AgentDialogResolved with _$AgentDialogResolved {
+  const factory AgentDialogResolved({required String agentId, required String dialogId, String? optionId, String? by}) =
+      _AgentDialogResolved;
+
+  factory AgentDialogResolved.fromJson(Map<String, Object?> json) => _$AgentDialogResolvedFromJson(json);
+}
+
+/// `agent.stalled`: a working tab showed zero progress for the stall threshold (1.6).
+@freezed
+abstract class AgentStalled with _$AgentStalled {
+  const factory AgentStalled({required String agentId, required int silentForS, String? lastActivity}) = _AgentStalled;
+
+  factory AgentStalled.fromJson(Map<String, Object?> json) => _$AgentStalledFromJson(json);
 }

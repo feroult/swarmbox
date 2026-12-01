@@ -121,6 +121,45 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
   out['snapshot has no leaked notes'] = Object.prototype.hasOwnProperty.call(s1.sysop.goals[0], 'notes');
 }
 
+// Wave 2 v1.6: sentinel dialogs (opened / resolved) and stalled state.
+{
+  const studioWithSentinel = (sentinel) => ({
+    home: '/home/agent',
+    terminals: [{ address: 't1', name: 'codex', title: 'api', cwd: '/home/agent/api', state: 'live', argv: ['codex'],
+      foreground: { name: 'codex', cwd: '/home/agent/api' }, labels: {}, status: { state: 'working', msg: 'pytest -q' }, created_ms: 1 }],
+    sysop: null,
+    sentinel,
+  });
+  const sBase = mobileSnapshot(studioWithSentinel({ dialogs: {}, stalled: {}, pulses: {} }), { seq: 'e1:0', now, env: {} });
+  const sDialog = mobileSnapshot(studioWithSentinel({
+    dialogs: {
+      t1: {
+        dialog_id: 'dlg_t1_1733071200_a1b2',
+        kind: 'permission',
+        title: 'Run shell command',
+        detail: 'git push origin main',
+        risk: 'medium',
+        options: [
+          { id: 'allow_once', label: 'Allow once', style: 'primary' },
+          { id: 'deny', label: 'Deny', style: 'danger' },
+        ],
+        fallback: null,
+      },
+    },
+    stalled: {},
+    pulses: {},
+  }), { seq: 'e1:1', now: now + 1000, env: {} });
+  const sStalled = mobileSnapshot(studioWithSentinel({
+    dialogs: {},
+    stalled: {
+      t1: { since: Math.floor(now / 1000) - 600, silent_for_s: 615, last_activity: 'pytest tests/webhooks/' },
+    },
+    pulses: {},
+  }), { seq: 'e1:2', now: now + 2000, env: {} });
+  out['sentinel dialog opened'] = diffSnapshots(sBase, sDialog, { now: now + 1000 });
+  out['sentinel dialog resolved and stalled'] = diffSnapshots(sDialog, sStalled, { now: now + 2000 });
+}
+
 // The journal: dense seq, resume, reset.
 let state = copy();
 let fail = false;
@@ -241,6 +280,22 @@ class MobileJournalTests(unittest.TestCase):
 
     def test_a_question(self):
         self.assertIn("question.pending", self.types("a question is asked, then answered"))
+
+    def test_sentinel_dialog_and_stalled_v16_events(self):
+        opened = self.out["sentinel dialog opened"]
+        dlg_open = [e for e in opened if e["type"] == "agent.dialog.opened"]
+        self.assertEqual(len(dlg_open), 1)
+        self.assertEqual(dlg_open[0]["data"]["agent_id"], "t1")
+        self.assertEqual(dlg_open[0]["data"]["dialog"]["dialog_id"], "dlg_t1_1733071200_a1b2")
+        self.assertEqual(dlg_open[0]["data"]["dialog"]["options"][0]["id"], "allow_once")
+
+        after = self.out["sentinel dialog resolved and stalled"]
+        dlg_res = [e for e in after if e["type"] == "agent.dialog.resolved"]
+        self.assertEqual(len(dlg_res), 1)
+        self.assertEqual(dlg_res[0]["data"], {"agent_id": "t1", "dialog_id": "dlg_t1_1733071200_a1b2", "option_id": None, "by": None})
+        stalled = [e for e in after if e["type"] == "agent.stalled"]
+        self.assertEqual(len(stalled), 1)
+        self.assertEqual(stalled[0]["data"], {"agent_id": "t1", "silent_for_s": 615, "last_activity": "pytest tests/webhooks/"})
 
     def test_the_journal_s_seq_is_dense_and_its_listeners_hear_each_batch(self):
         j = self.out["journal"]

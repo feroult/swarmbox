@@ -99,11 +99,11 @@ def build_prompt(inp):
     return head + body + "--- SCREEN START ---\n%s\n--- SCREEN END ---\n" % str(inp.get("screen") or "")[-SCREEN_CHARS:]
 
 
-def default_reader(inp, env=None, timeout=TIMEOUT):
+def default_reader(inp, env=None, timeout=TIMEOUT, brain_home=None, log=None):
     """A one-shot call of the namer an agent declares, with SUMMARIZER as its system prompt. The raw answer; SummaryError when it fails."""
     try:
         cmd, stdin = autoname.namer_argv(build_prompt(inp), env=env, system_prompt=SUMMARIZER)
-        return autoname.run_oneshot(cmd, stdin, env, timeout)
+        return autoname.run_oneshot(cmd, stdin, env, timeout, brain_home=brain_home, log=log, task="summary")
     except autoname.NamerError as e:
         raise SummaryError(str(e))
 
@@ -155,12 +155,51 @@ def iso(t):
 
 
 def read_watching(path, now):
-    """True while the gateway's watching.json says {"until": E} with E later than `now`."""
+    """True while a presence file says {"until": E} (or per-client {"web": E, "mobile": E} / {"clients": {...}}) with E > `now`."""
     d = ipc.read_json(path)
-    try:
-        return isinstance(d, dict) and float(d.get("until")) > float(now)
-    except (TypeError, ValueError):
+    if not isinstance(d, dict):
         return False
+    now_f = float(now)
+    try:
+        if d.get("until") is not None and float(d.get("until")) > now_f:
+            return True
+    except (TypeError, ValueError):
+        pass
+    for key in ("web", "mobile", "studio"):
+        if d.get(key) is not None:
+            try:
+                if float(d[key]) > now_f:
+                    return True
+            except (TypeError, ValueError):
+                pass
+    clients = d.get("clients")
+    if isinstance(clients, dict):
+        for val in clients.values():
+            try:
+                if float(val) > now_f:
+                    return True
+            except (TypeError, ValueError):
+                pass
+    return False
+
+
+def watching_paths(paths):
+    """All client presence files that keep `sysop.summaries=auto` active: Mobile + Web Studio unified presence."""
+    out = []
+    w = getattr(paths, "watching", None)
+    if w:
+        out.append(w)
+        run_root = os.path.dirname(os.path.dirname(w))
+        for sub in ("sysop", "web"):
+            cand = os.path.join(run_root, sub, "watching.json")
+            if cand not in out:
+                out.append(cand)
+    run_dir = getattr(paths, "run", None)
+    if run_dir:
+        cand = os.path.join(run_dir, "watching.json")
+        if cand not in out:
+            out.append(cand)
+    return out
 
 
 def load(path):
@@ -195,10 +234,11 @@ class Summarizer:
         self.audit = audit
         self.tabs = tabs or tabsclient.Tabs()
         self.env = os.environ if env is None else env
-        self.reader = reader or (lambda inp: default_reader(inp, env=env))
+        self.log = log or (lambda m: None)
+        bhome = getattr(paths, "brain_home", None)
+        self.reader = reader or (lambda inp: default_reader(inp, env=env, brain_home=bhome, log=self.log))
         self.clock = clock
         self.requests = requests or (lambda agent, cwd: usermsgs.recent(agent, cwd, now=self.clock()))
-        self.log = log or (lambda m: None)
         self.backoff = backoff
         self.poll = float(poll)
         self.tab_interval = float(tab_interval)
@@ -293,12 +333,13 @@ class Summarizer:
     # ---------------------------------------------------------------- gate 1
 
     def watching(self, now=None):
-        """Gate 1: may summaries be made now (sysop.summaries, and with auto a phone that watches)."""
+        """Gate 1: may summaries be made now (sysop.summaries, and with auto any client — Web Studio or Mobile — watching)."""
         if self.setting == "off":
             return False
         if self.setting == "on":
             return True
-        return read_watching(self.paths.watching, self.clock() if now is None else now)
+        ts = self.clock() if now is None else now
+        return any(read_watching(p, ts) for p in watching_paths(self.paths))
 
     def _nobody(self):
         return "sysop.summaries is off" if self.setting == "off" else "nobody watches (sysop.summaries auto)"

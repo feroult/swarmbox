@@ -1,0 +1,7 @@
+{
+  "type": "agent.pulse",
+  "agent_id": "t1",
+  "kind": "test",
+  "label": "pytest -q (12/14)",
+  "progress": 86
+}

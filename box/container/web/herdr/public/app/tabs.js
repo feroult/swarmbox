@@ -10,6 +10,7 @@ import {
   tabTitleParts,
   tabState,
   tabSubtitle,
+  tabSummaryText,
   tabAgentKind,
   pixelIconHtml,
   makeMiniPixelIcon,
@@ -349,6 +350,10 @@ export function tabsRenderKey() {
     pins: state.pins,
     pendingWorktrees: state.pendingWorktrees,
     repoStatuses: state.repoStatuses,
+    summaries: state.summaries,
+    sentinel: state.sentinel
+      ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
+      : null,
     terminals: state.terminals.map((t) => [
       t.address,
       tabState(t),
@@ -416,7 +421,10 @@ export function renderTabs(force = false) {
       card.dataset.agent = agentKind;
       applyAgentColor(card, agentKind);
       card.dataset.state = tState;
-      card.title = `${label} — ${agentLabel(agentKind)} (${tState})`;
+      const summaryText = tabSummaryText(t);
+      card.title = summaryText
+        ? `${label} — ${agentLabel(agentKind)} (${tState})\n${summaryText}`
+        : `${label} — ${agentLabel(agentKind)} (${tState})`;
 
       const main = document.createElement('div');
       main.className = 'agent-card-main';
@@ -517,6 +525,7 @@ export function renderTabs(force = false) {
       const cMsg = document.createElement('div');
       cMsg.className = 'agent-card-msg';
       cMsg.textContent = subText || (t.address || '');
+      if (summaryText) cMsg.title = summaryText;
 
       // its launcher waits for the first context of the repository: the card says so, and counts
       const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;

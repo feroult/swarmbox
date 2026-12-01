@@ -34,7 +34,8 @@
       "trigger": "turn",
       "state": "idle",
       "prompt": 1
-    }
+    },
+    "dialog": null
   },
   "origin": {
     "source": "box",

@@ -97,7 +97,8 @@ const Map<String, String> contractExamples = {
     "is_active": false,
     "state_since": "2026-11-30T08:55:00Z",
     "pin_id": null,
-    "summary": null
+    "summary": null,
+    "dialog": null
   },
   "origin": {
     "source": "box",
@@ -141,7 +142,8 @@ const Map<String, String> contractExamples = {
       "trigger": "turn",
       "state": "idle",
       "prompt": 1
-    }
+    },
+    "dialog": null
   },
   "origin": {
     "source": "box",
@@ -544,7 +546,127 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/22-agent.dialog.opened.json': r'''{
+  "v": 1,
+  "seq": "e7:10482",
+  "ts": "2026-11-30T09:44:10Z",
+  "type": "agent.dialog.opened",
+  "subject": {
+    "agent_id": "t2"
+  },
+  "data": {
+    "agent_id": "t2",
+    "dialog": {
+      "dialog_id": "dlg_t2_1733071200_a1b2",
+      "kind": "permission",
+      "title": "Run shell command",
+      "detail": "git push origin backoff-cap",
+      "risk": "medium",
+      "options": [
+        {
+          "id": "allow_once",
+          "label": "Allow once",
+          "style": "primary"
+        },
+        {
+          "id": "allow_session",
+          "label": "Allow for session",
+          "style": "secondary"
+        },
+        {
+          "id": "deny",
+          "label": "Deny",
+          "style": "danger"
+        }
+      ],
+      "fallback": null
+    }
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/23-agent.dialog.resolved.json': r'''{
+  "v": 1,
+  "seq": "e7:10483",
+  "ts": "2026-11-30T09:44:22Z",
+  "type": "agent.dialog.resolved",
+  "subject": {
+    "agent_id": "t2"
+  },
+  "data": {
+    "agent_id": "t2",
+    "dialog_id": "dlg_t2_1733071200_a1b2",
+    "option_id": "allow_once",
+    "by": "d_7c1f09a2"
+  },
+  "origin": {
+    "source": "app",
+    "device_id": "d_7c1f09a2",
+    "client_id": null
+  }
+}''',
+  'event/24-agent.stalled.json': r'''{
+  "v": 1,
+  "seq": "e7:10484",
+  "ts": "2026-11-30T09:54:22Z",
+  "type": "agent.stalled",
+  "subject": {
+    "agent_id": "t1"
+  },
+  "data": {
+    "agent_id": "t1",
+    "silent_for_s": 600,
+    "last_activity": "pytest tests/webhooks/"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/25-agent.dialog.opened-fallback.json': r'''{
+  "v": 1,
+  "seq": "e7:10485",
+  "ts": "2026-11-30T09:55:00Z",
+  "type": "agent.dialog.opened",
+  "subject": {
+    "agent_id": "t2"
+  },
+  "data": {
+    "agent_id": "t2",
+    "dialog": {
+      "dialog_id": "dlg_t2_1733071800_c3d4",
+      "kind": "question",
+      "title": "Select deployment target",
+      "detail": null,
+      "risk": "low",
+      "options": [],
+      "fallback": "raw_lens"
+    }
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'frame/ack.json': r'''{ "type": "ack", "seq": "e7:10460" }''',
+  'frame/agent-pulse-progress.json': r'''{
+  "type": "agent.pulse",
+  "agent_id": "t1",
+  "kind": "test",
+  "label": "pytest -q (12/14)",
+  "progress": 86
+}''',
+  'frame/agent-pulse.json': r'''{
+  "type": "agent.pulse",
+  "agent_id": "t1",
+  "kind": "edit",
+  "label": "Editing access_gate.dart"
+}''',
   'frame/hello.json': r'''{ "type": "hello", "head_seq": "e7:10452", "epoch": "e7", "server_time": "2026-11-30T14:02:11Z", "heartbeat_s": 25 }''',
   'frame/ping.json': r'''{ "type": "ping" }''',
   'frame/presence-background.json': r'''{ "type": "presence", "state": "background" }''',
@@ -557,6 +679,11 @@ const Map<String, String> contractExamples = {
   "text": "run the tests here and tell me what fails",
   "agent_hint": "t1"
 }''',
+  'goal-request/with-client-id.json': r'''{
+  "text": "run the tests here and tell me what fails",
+  "agent_hint": "t1",
+  "client_id": "019ad4f2-6c1e-7a3b-9f20-5b8e1c0d7a44"
+}''',
   'meta/box-with-sysop.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",
@@ -566,7 +693,7 @@ const Map<String, String> contractExamples = {
   "name": "devbox",
   "epoch": "e7",
   "head_seq": "e7:10452",
-  "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations", "terminal.size"],
+  "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations", "terminal.size", "dialogs", "agents.manage"],
   "min_app_version": "0.1.0",
   "sysop": { "autonomy": "confirm-risky" }
 }''',
@@ -748,7 +875,8 @@ const Map<String, String> contractExamples = {
       "is_active": true,
       "state_since": "2026-11-30T09:38:02Z",
       "pin_id": "p_1c9e2a",
-      "summary": null
+      "summary": null,
+      "dialog": null
     },
     {
       "agent_id": "t2",
@@ -778,7 +906,8 @@ const Map<String, String> contractExamples = {
         "trigger": "blocked",
         "state": "blocked",
         "prompt": 1
-      }
+      },
+      "dialog": null
     },
     {
       "agent_id": "t3",
@@ -801,7 +930,8 @@ const Map<String, String> contractExamples = {
       "is_active": false,
       "state_since": null,
       "pin_id": "p_8d21f4",
-      "summary": null
+      "summary": null,
+      "dialog": null
     },
     {
       "agent_id": "t4",
@@ -828,7 +958,8 @@ const Map<String, String> contractExamples = {
         "trigger": "done",
         "state": "done",
         "prompt": 1
-      }
+      },
+      "dialog": null
     },
     {
       "agent_id": "t5",
@@ -848,7 +979,8 @@ const Map<String, String> contractExamples = {
       "is_active": false,
       "state_since": null,
       "pin_id": null,
-      "summary": null
+      "summary": null,
+      "dialog": null
     },
     {
       "agent_id": "t6",
@@ -868,7 +1000,8 @@ const Map<String, String> contractExamples = {
       "is_active": false,
       "state_since": "2026-11-30T08:55:00Z",
       "pin_id": null,
-      "summary": null
+      "summary": null,
+      "dialog": null
     }
   ],
   "folders": [

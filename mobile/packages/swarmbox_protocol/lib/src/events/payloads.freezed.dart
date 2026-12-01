@@ -3589,3 +3589,984 @@ class __$QuestionResolvedCopyWithImpl<$Res> implements _$QuestionResolvedCopyWit
     );
   }
 }
+
+/// @nodoc
+mixin _$AgentDialogOpened {
+  String get agentId;
+  DialogDescriptor get dialog;
+
+  /// Create a copy of AgentDialogOpened
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentDialogOpenedCopyWith<AgentDialogOpened> get copyWith =>
+      _$AgentDialogOpenedCopyWithImpl<AgentDialogOpened>(this as AgentDialogOpened, _$identity);
+
+  /// Serializes this AgentDialogOpened to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as AgentDialogOpened;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentDialogOpened &&
+            (identical(other.agentId, _this.agentId) || other.agentId == _this.agentId) &&
+            (identical(other.dialog, _this.dialog) || other.dialog == _this.dialog));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as AgentDialogOpened;
+    return Object.hash(runtimeType, _this.agentId, _this.dialog);
+  }
+
+  @override
+  String toString() {
+    final _this = this as AgentDialogOpened;
+    return 'AgentDialogOpened(agentId: ${_this.agentId}, dialog: ${_this.dialog})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentDialogOpenedCopyWith<$Res> {
+  factory $AgentDialogOpenedCopyWith(AgentDialogOpened value, $Res Function(AgentDialogOpened) _then) =
+      _$AgentDialogOpenedCopyWithImpl;
+  @useResult
+  $Res call({String agentId, DialogDescriptor dialog});
+
+  $DialogDescriptorCopyWith<$Res> get dialog;
+}
+
+/// @nodoc
+class _$AgentDialogOpenedCopyWithImpl<$Res> implements $AgentDialogOpenedCopyWith<$Res> {
+  _$AgentDialogOpenedCopyWithImpl(this._self, this._then);
+
+  final AgentDialogOpened _self;
+  final $Res Function(AgentDialogOpened) _then;
+
+  /// Create a copy of AgentDialogOpened
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? agentId = null, Object? dialog = null}) {
+    return _then(
+      AgentDialogOpened(
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        dialog: null == dialog
+            ? _self.dialog
+            : dialog // ignore: cast_nullable_to_non_nullable
+                  as DialogDescriptor,
+      ),
+    );
+  }
+
+  /// Create a copy of AgentDialogOpened
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $DialogDescriptorCopyWith<$Res> get dialog {
+    return $DialogDescriptorCopyWith<$Res>(_self.dialog, (value) {
+      return _then(_self.copyWith(dialog: value));
+    });
+  }
+}
+
+/// Adds pattern-matching-related methods to [AgentDialogOpened].
+extension AgentDialogOpenedPatterns on AgentDialogOpened {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_AgentDialogOpened value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogOpened() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_AgentDialogOpened value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogOpened():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_AgentDialogOpened value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogOpened() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(String agentId, DialogDescriptor dialog)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogOpened() when $default != null:
+        return $default(_that.agentId, _that.dialog);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(String agentId, DialogDescriptor dialog) $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogOpened():
+        return $default(_that.agentId, _that.dialog);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String agentId, DialogDescriptor dialog)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogOpened() when $default != null:
+        return $default(_that.agentId, _that.dialog);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _AgentDialogOpened implements AgentDialogOpened {
+  const _AgentDialogOpened({required this.agentId, required this.dialog});
+  factory _AgentDialogOpened.fromJson(Map<String, dynamic> json) => _$AgentDialogOpenedFromJson(json);
+
+  @override
+  final String agentId;
+  @override
+  final DialogDescriptor dialog;
+
+  /// Create a copy of AgentDialogOpened
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$AgentDialogOpenedCopyWith<_AgentDialogOpened> get copyWith =>
+      __$AgentDialogOpenedCopyWithImpl<_AgentDialogOpened>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$AgentDialogOpenedToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _AgentDialogOpened &&
+            (identical(other.agentId, agentId) || other.agentId == agentId) &&
+            (identical(other.dialog, dialog) || other.dialog == dialog));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, agentId, dialog);
+  }
+
+  @override
+  String toString() {
+    return 'AgentDialogOpened(agentId: $agentId, dialog: $dialog)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$AgentDialogOpenedCopyWith<$Res> implements $AgentDialogOpenedCopyWith<$Res> {
+  factory _$AgentDialogOpenedCopyWith(_AgentDialogOpened value, $Res Function(_AgentDialogOpened) _then) =
+      __$AgentDialogOpenedCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String agentId, DialogDescriptor dialog});
+
+  @override
+  $DialogDescriptorCopyWith<$Res> get dialog;
+}
+
+/// @nodoc
+class __$AgentDialogOpenedCopyWithImpl<$Res> implements _$AgentDialogOpenedCopyWith<$Res> {
+  __$AgentDialogOpenedCopyWithImpl(this._self, this._then);
+
+  final _AgentDialogOpened _self;
+  final $Res Function(_AgentDialogOpened) _then;
+
+  /// Create a copy of AgentDialogOpened
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? agentId = null, Object? dialog = null}) {
+    return _then(
+      _AgentDialogOpened(
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        dialog: null == dialog
+            ? _self.dialog
+            : dialog // ignore: cast_nullable_to_non_nullable
+                  as DialogDescriptor,
+      ),
+    );
+  }
+
+  /// Create a copy of AgentDialogOpened
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $DialogDescriptorCopyWith<$Res> get dialog {
+    return $DialogDescriptorCopyWith<$Res>(_self.dialog, (value) {
+      return _then(_self.copyWith(dialog: value));
+    });
+  }
+}
+
+/// @nodoc
+mixin _$AgentDialogResolved {
+  String get agentId;
+  String get dialogId;
+  String? get optionId;
+  String? get by;
+
+  /// Create a copy of AgentDialogResolved
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentDialogResolvedCopyWith<AgentDialogResolved> get copyWith =>
+      _$AgentDialogResolvedCopyWithImpl<AgentDialogResolved>(this as AgentDialogResolved, _$identity);
+
+  /// Serializes this AgentDialogResolved to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as AgentDialogResolved;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentDialogResolved &&
+            (identical(other.agentId, _this.agentId) || other.agentId == _this.agentId) &&
+            (identical(other.dialogId, _this.dialogId) || other.dialogId == _this.dialogId) &&
+            (identical(other.optionId, _this.optionId) || other.optionId == _this.optionId) &&
+            (identical(other.by, _this.by) || other.by == _this.by));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as AgentDialogResolved;
+    return Object.hash(runtimeType, _this.agentId, _this.dialogId, _this.optionId, _this.by);
+  }
+
+  @override
+  String toString() {
+    final _this = this as AgentDialogResolved;
+    return 'AgentDialogResolved(agentId: ${_this.agentId}, dialogId: ${_this.dialogId}, optionId: ${_this.optionId}, by: ${_this.by})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentDialogResolvedCopyWith<$Res> {
+  factory $AgentDialogResolvedCopyWith(AgentDialogResolved value, $Res Function(AgentDialogResolved) _then) =
+      _$AgentDialogResolvedCopyWithImpl;
+  @useResult
+  $Res call({String agentId, String dialogId, String? optionId, String? by});
+}
+
+/// @nodoc
+class _$AgentDialogResolvedCopyWithImpl<$Res> implements $AgentDialogResolvedCopyWith<$Res> {
+  _$AgentDialogResolvedCopyWithImpl(this._self, this._then);
+
+  final AgentDialogResolved _self;
+  final $Res Function(AgentDialogResolved) _then;
+
+  /// Create a copy of AgentDialogResolved
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? agentId = null, Object? dialogId = null, Object? optionId = freezed, Object? by = freezed}) {
+    return _then(
+      AgentDialogResolved(
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        dialogId: null == dialogId
+            ? _self.dialogId
+            : dialogId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        optionId: freezed == optionId
+            ? _self.optionId
+            : optionId // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        by: freezed == by
+            ? _self.by
+            : by // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [AgentDialogResolved].
+extension AgentDialogResolvedPatterns on AgentDialogResolved {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_AgentDialogResolved value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogResolved() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_AgentDialogResolved value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogResolved():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_AgentDialogResolved value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogResolved() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(String agentId, String dialogId, String? optionId, String? by)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogResolved() when $default != null:
+        return $default(_that.agentId, _that.dialogId, _that.optionId, _that.by);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(String agentId, String dialogId, String? optionId, String? by) $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogResolved():
+        return $default(_that.agentId, _that.dialogId, _that.optionId, _that.by);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(String agentId, String dialogId, String? optionId, String? by)? $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _AgentDialogResolved() when $default != null:
+        return $default(_that.agentId, _that.dialogId, _that.optionId, _that.by);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _AgentDialogResolved implements AgentDialogResolved {
+  const _AgentDialogResolved({required this.agentId, required this.dialogId, this.optionId, this.by});
+  factory _AgentDialogResolved.fromJson(Map<String, dynamic> json) => _$AgentDialogResolvedFromJson(json);
+
+  @override
+  final String agentId;
+  @override
+  final String dialogId;
+  @override
+  final String? optionId;
+  @override
+  final String? by;
+
+  /// Create a copy of AgentDialogResolved
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$AgentDialogResolvedCopyWith<_AgentDialogResolved> get copyWith =>
+      __$AgentDialogResolvedCopyWithImpl<_AgentDialogResolved>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$AgentDialogResolvedToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _AgentDialogResolved &&
+            (identical(other.agentId, agentId) || other.agentId == agentId) &&
+            (identical(other.dialogId, dialogId) || other.dialogId == dialogId) &&
+            (identical(other.optionId, optionId) || other.optionId == optionId) &&
+            (identical(other.by, by) || other.by == by));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, agentId, dialogId, optionId, by);
+  }
+
+  @override
+  String toString() {
+    return 'AgentDialogResolved(agentId: $agentId, dialogId: $dialogId, optionId: $optionId, by: $by)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$AgentDialogResolvedCopyWith<$Res> implements $AgentDialogResolvedCopyWith<$Res> {
+  factory _$AgentDialogResolvedCopyWith(_AgentDialogResolved value, $Res Function(_AgentDialogResolved) _then) =
+      __$AgentDialogResolvedCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String agentId, String dialogId, String? optionId, String? by});
+}
+
+/// @nodoc
+class __$AgentDialogResolvedCopyWithImpl<$Res> implements _$AgentDialogResolvedCopyWith<$Res> {
+  __$AgentDialogResolvedCopyWithImpl(this._self, this._then);
+
+  final _AgentDialogResolved _self;
+  final $Res Function(_AgentDialogResolved) _then;
+
+  /// Create a copy of AgentDialogResolved
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? agentId = null, Object? dialogId = null, Object? optionId = freezed, Object? by = freezed}) {
+    return _then(
+      _AgentDialogResolved(
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        dialogId: null == dialogId
+            ? _self.dialogId
+            : dialogId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        optionId: freezed == optionId
+            ? _self.optionId
+            : optionId // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        by: freezed == by
+            ? _self.by
+            : by // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// @nodoc
+mixin _$AgentStalled {
+  String get agentId;
+  int get silentForS;
+  String? get lastActivity;
+
+  /// Create a copy of AgentStalled
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentStalledCopyWith<AgentStalled> get copyWith =>
+      _$AgentStalledCopyWithImpl<AgentStalled>(this as AgentStalled, _$identity);
+
+  /// Serializes this AgentStalled to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as AgentStalled;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentStalled &&
+            (identical(other.agentId, _this.agentId) || other.agentId == _this.agentId) &&
+            (identical(other.silentForS, _this.silentForS) || other.silentForS == _this.silentForS) &&
+            (identical(other.lastActivity, _this.lastActivity) || other.lastActivity == _this.lastActivity));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as AgentStalled;
+    return Object.hash(runtimeType, _this.agentId, _this.silentForS, _this.lastActivity);
+  }
+
+  @override
+  String toString() {
+    final _this = this as AgentStalled;
+    return 'AgentStalled(agentId: ${_this.agentId}, silentForS: ${_this.silentForS}, lastActivity: ${_this.lastActivity})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentStalledCopyWith<$Res> {
+  factory $AgentStalledCopyWith(AgentStalled value, $Res Function(AgentStalled) _then) = _$AgentStalledCopyWithImpl;
+  @useResult
+  $Res call({String agentId, int silentForS, String? lastActivity});
+}
+
+/// @nodoc
+class _$AgentStalledCopyWithImpl<$Res> implements $AgentStalledCopyWith<$Res> {
+  _$AgentStalledCopyWithImpl(this._self, this._then);
+
+  final AgentStalled _self;
+  final $Res Function(AgentStalled) _then;
+
+  /// Create a copy of AgentStalled
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? agentId = null, Object? silentForS = null, Object? lastActivity = freezed}) {
+    return _then(
+      AgentStalled(
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        silentForS: null == silentForS
+            ? _self.silentForS
+            : silentForS // ignore: cast_nullable_to_non_nullable
+                  as int,
+        lastActivity: freezed == lastActivity
+            ? _self.lastActivity
+            : lastActivity // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [AgentStalled].
+extension AgentStalledPatterns on AgentStalled {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_AgentStalled value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentStalled() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_AgentStalled value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentStalled():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_AgentStalled value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _AgentStalled() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(String agentId, int silentForS, String? lastActivity)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _AgentStalled() when $default != null:
+        return $default(_that.agentId, _that.silentForS, _that.lastActivity);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(String agentId, int silentForS, String? lastActivity) $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _AgentStalled():
+        return $default(_that.agentId, _that.silentForS, _that.lastActivity);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(String agentId, int silentForS, String? lastActivity)? $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _AgentStalled() when $default != null:
+        return $default(_that.agentId, _that.silentForS, _that.lastActivity);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _AgentStalled implements AgentStalled {
+  const _AgentStalled({required this.agentId, required this.silentForS, this.lastActivity});
+  factory _AgentStalled.fromJson(Map<String, dynamic> json) => _$AgentStalledFromJson(json);
+
+  @override
+  final String agentId;
+  @override
+  final int silentForS;
+  @override
+  final String? lastActivity;
+
+  /// Create a copy of AgentStalled
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$AgentStalledCopyWith<_AgentStalled> get copyWith => __$AgentStalledCopyWithImpl<_AgentStalled>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$AgentStalledToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _AgentStalled &&
+            (identical(other.agentId, agentId) || other.agentId == agentId) &&
+            (identical(other.silentForS, silentForS) || other.silentForS == silentForS) &&
+            (identical(other.lastActivity, lastActivity) || other.lastActivity == lastActivity));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, agentId, silentForS, lastActivity);
+  }
+
+  @override
+  String toString() {
+    return 'AgentStalled(agentId: $agentId, silentForS: $silentForS, lastActivity: $lastActivity)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$AgentStalledCopyWith<$Res> implements $AgentStalledCopyWith<$Res> {
+  factory _$AgentStalledCopyWith(_AgentStalled value, $Res Function(_AgentStalled) _then) = __$AgentStalledCopyWithImpl;
+  @override
+  @useResult
+  $Res call({String agentId, int silentForS, String? lastActivity});
+}
+
+/// @nodoc
+class __$AgentStalledCopyWithImpl<$Res> implements _$AgentStalledCopyWith<$Res> {
+  __$AgentStalledCopyWithImpl(this._self, this._then);
+
+  final _AgentStalled _self;
+  final $Res Function(_AgentStalled) _then;
+
+  /// Create a copy of AgentStalled
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? agentId = null, Object? silentForS = null, Object? lastActivity = freezed}) {
+    return _then(
+      _AgentStalled(
+        agentId: null == agentId
+            ? _self.agentId
+            : agentId // ignore: cast_nullable_to_non_nullable
+                  as String,
+        silentForS: null == silentForS
+            ? _self.silentForS
+            : silentForS // ignore: cast_nullable_to_non_nullable
+                  as int,
+        lastActivity: freezed == lastActivity
+            ? _self.lastActivity
+            : lastActivity // ignore: cast_nullable_to_non_nullable
+                  as String?,
+      ),
+    );
+  }
+}

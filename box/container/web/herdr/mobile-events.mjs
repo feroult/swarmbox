@@ -11,6 +11,50 @@ export const CLOSE_TOKEN_ENDED = 4401;
 export const CLOSE_REVOKED = 4403;
 export const CLOSE_SILENT = 4408;
 
+const AGENT_ID_RE = /^t[0-9a-z]+$/;
+const PULSE_KINDS = new Set(['edit', 'shell', 'test', 'search', 'think', 'other']);
+
+/** Build a contract-valid non-journalled `agent.pulse` ControlFrame (frame.schema.json), or null if invalid. */
+export function formatPulseFrame(agentId, raw) {
+  if (typeof agentId !== 'string' || !AGENT_ID_RE.test(agentId) || !raw || typeof raw !== 'object') return null;
+  const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, 160) : '';
+  if (!label) return null;
+  const kind = PULSE_KINDS.has(raw.kind) ? raw.kind : 'other';
+  const frame = { type: 'agent.pulse', agent_id: agentId, kind, label };
+  if (typeof raw.progress === 'number' && Number.isFinite(raw.progress)) {
+    frame.progress = Math.min(100, Math.max(0, Math.round(raw.progress)));
+  }
+  return frame;
+}
+
+/**
+ * Broadcasts ephemeral `agent.pulse` ControlFrames directly to connected mobile sockets without touching the journal or
+ * incrementing `seq`. Deduplicates repeated polls of the same sentinel.json snapshot.
+ */
+export function createPulseBroadcaster(m) {
+  const seen = new Map();
+  return function emitPulses(pulses) {
+    const map = pulses && typeof pulses === 'object' && !Array.isArray(pulses) ? pulses : {};
+    for (const id of [...seen.keys()]) {
+      if (!Object.prototype.hasOwnProperty.call(map, id)) seen.delete(id);
+    }
+    if (!m || !m.sockets || m.sockets.size === 0) return;
+    for (const [id, raw] of Object.entries(map)) {
+      const frame = formatPulseFrame(id, raw);
+      if (!frame) continue;
+      const sig = `${raw && raw.at !== undefined ? raw.at : ''}:${JSON.stringify(frame)}`;
+      if (seen.get(id) === sig) continue;
+      seen.set(id, sig);
+      const wire = JSON.stringify(frame);
+      for (const ws of m.sockets) {
+        if (ws.readyState === 1) {
+          try { ws.send(wire); } catch (_) {}
+        }
+      }
+    }
+  };
+}
+
 let mobileWss = null;
 
 /** The upgrade's refusal as plain HTTP (the socket is not open yet): the status and the contract's error code. */

@@ -208,7 +208,7 @@ class EventSocket {
         _reset(reason);
       case PingFrame():
         _send(const ControlFrame.pong());
-      case PongFrame() || PresenceFrame() || AckFrame() || UnknownFrame():
+      case PongFrame() || PresenceFrame() || AckFrame() || AgentPulseFrame() || UnknownFrame():
         break;
     }
   }

@@ -560,6 +560,28 @@ class AskTest(Base):
         self.assertIsNone(namer.handle_event(ev("blocked", state="blocked", title_source="")))
         self.assertEqual(called, [])
 
+    def test_web_studio_and_unified_presence_activate_summaries_keeping_dedup(self):
+        s = self.make(setting="auto")
+        self.assertFalse(s.watching())
+        # Unified presence in <SB_RUN_DIR>/sysop/watching.json (e.g. Web Studio watching without mobile)
+        sysop_watch = os.path.join(self.paths.run, "watching.json")
+        os.makedirs(os.path.dirname(sysop_watch), exist_ok=True)
+        with open(sysop_watch, "w") as f:
+            json.dump({"web": self.now + 60}, f)
+        self.assertTrue(s.watching())
+        s.handle_event(ev("turn", tab="t1"))
+        out = s.tick()
+        self.assertEqual(len(out), 1)
+        self.assertEqual(len(self.calls), 1)
+        # Same input is still deduped by hash
+        self.now += 30
+        s.handle_event(ev("turn", tab="t1"))
+        self.assertEqual(s.tick(), [None])
+        self.assertEqual(len(self.calls), 1)
+        # Expired web presence stops summaries again
+        self.now += 100
+        self.assertFalse(s.watching())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -97,6 +97,30 @@ extension ApplyEvent on Snapshot {
             if (x.pinId != pinId) x,
         ],
       ),
+      AgentDialogOpenedEvent(:final opened) => next.copyWith(
+        agents: [
+          for (final a in agents)
+            if (a.agentId == opened.agentId)
+              a.copyWith(state: AgentState.blocked, dialog: opened.dialog, stateSince: event.ts)
+            else
+              a,
+        ],
+      ),
+      AgentDialogResolvedEvent(:final resolved) => next.copyWith(
+        agents: [
+          for (final a in agents)
+            if (a.agentId == resolved.agentId && (a.dialog == null || a.dialog!.dialogId == resolved.dialogId))
+              a.copyWith(dialog: null)
+            else
+              a,
+        ],
+      ),
+      AgentStalledEvent(:final stalled) => next.copyWith(
+        agents: [
+          for (final a in agents)
+            if (a.agentId == stalled.agentId) a.copyWith(state: AgentState.stalled, stateSince: event.ts) else a,
+        ],
+      ),
       UnknownEvent() => next,
     };
   }

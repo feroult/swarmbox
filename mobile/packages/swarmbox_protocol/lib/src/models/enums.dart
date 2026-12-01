@@ -3,7 +3,23 @@
 import 'package:json_annotation/json_annotation.dart';
 
 /// The OSC 7501 state of a tab (agent.schema.json `state`).
-enum AgentState { idle, working, blocked, done, error, unknown }
+enum AgentState { idle, working, blocked, done, error, stalled, unknown }
+
+/// What kind of interactive dialog an agent opened (dialog.schema.json `kind`, 1.6).
+enum DialogKind { permission, question, auth, other, unknown }
+
+/// Visual emphasis of a dialog option (dialog.schema.json `options[].style`, 1.6).
+enum DialogOptionStyle { primary, secondary, danger, unknown }
+
+/// Fallback strategy when a dialog's options could not be structured (dialog.schema.json `fallback`, 1.6).
+enum DialogFallback {
+  @JsonValue('raw_lens')
+  rawLens,
+  unknown,
+}
+
+/// Kind of ephemeral activity pulse (frame.schema.json `agent.pulse`, 1.6).
+enum PulseKind { edit, shell, test, search, think, other, unknown }
 
 /// Whether a tab's summary needs the person: going on, waits for them, failed, or finished with something to look at.
 enum SummaryAttention { none, waiting, failed, review, unknown }

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HC_BIN, HerdrClient, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
-import { handleMobileUpgrade } from './mobile-events.mjs';
+import { createPulseBroadcaster, handleMobileUpgrade } from './mobile-events.mjs';
 import { createMobileSide, isMobilePath } from './routes-mobile.mjs';
 import {
   checkSameOrigin,
@@ -95,12 +95,20 @@ export function createGateway(options = {}) {
   });
   // The mobile API /m/v1 (routes-mobile.mjs), inert until a phone is paired; its journal follows the hub's changes.
   const mobile = options.mobile || createMobileSide();
+  const emitPulses = createPulseBroadcaster(mobile);
   hub = createSessionHub({
     hc,
     eventClients,
     worktreeHub,
     ptyBridge,
-    options: { ...options, onBroadcast: () => mobile.changed(), watching: () => mobile.watching() },
+    options: {
+      ...options,
+      onBroadcast: () => mobile.changed(),
+      onPulse: emitPulses,
+      watching: () => mobile.watching(),
+      onStudioConnect: (ws) => mobile.watchStudio?.(ws),
+      onStudioDisconnect: (ws) => mobile.unwatchStudio?.(ws),
+    },
   });
   mobile.attach(hub);
 

@@ -952,7 +952,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 
 /* Per-agent color identity: set inline from each agent's COLOR (applyAgentColor in app.js, the registry); an agent without one keeps
    the theme's colours through the var() fallbacks above */
-.agent-card[data-state="blocked"] {
+.agent-card[data-state="blocked"],
+.agent-card[data-state="stalled"] {
   --ac-border: rgba(251, 191, 36, 0.55);
   --ac-strong: rgba(251, 191, 36, 0.9);
   --ac-bg: rgba(251, 191, 36, 0.1);
@@ -1015,7 +1016,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   color: #fde68a;
   border-color: var(--ac-strong, var(--accent));
 }
-.agent-card[data-state="blocked"] .pixel-corner {
+.agent-card[data-state="blocked"] .pixel-corner,
+.agent-card[data-state="stalled"] .pixel-corner {
   color: #1c1305;
   background: var(--amber);
   border-color: var(--amber);
@@ -1054,7 +1056,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   color: var(--text-muted);
 }
 .agent-card[data-state="working"] .agent-state-box { color: var(--ac-accent, var(--accent-bright)); }
-.agent-card[data-state="blocked"] .agent-state-box { color: var(--amber); border-color: rgba(251, 191, 36, 0.55); }
+.agent-card[data-state="blocked"] .agent-state-box,
+.agent-card[data-state="stalled"] .agent-state-box { color: var(--amber); border-color: rgba(251, 191, 36, 0.55); }
 .agent-card[data-state="done"] .agent-state-box { color: var(--green); border-color: rgba(74, 222, 128, 0.42); }
 .agent-card-right {
   position: relative;
@@ -1152,7 +1155,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-overflow: ellipsis;
 }
 .agent-card[data-state="working"] .agent-card-msg { color: var(--ac-accent, var(--accent-bright)); }
-.agent-card[data-state="blocked"] .agent-card-msg { color: var(--amber); }
+.agent-card[data-state="blocked"] .agent-card-msg,
+.agent-card[data-state="stalled"] .agent-card-msg { color: var(--amber); }
 
 .agent-card-foot {
   display: flex;
@@ -1445,7 +1449,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   color: var(--text-dim);
 }
 .term-ctx-state[data-state="working"] { color: var(--accent-bright); border-color: var(--border-strong); background: var(--accent-bg); }
-.term-ctx-state[data-state="blocked"] { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
+.term-ctx-state[data-state="blocked"],
+.term-ctx-state[data-state="stalled"] { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
 .term-ctx-state[data-state="done"] { color: var(--green); border-color: rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.1); }
 
 .stage-statusbar {
@@ -1720,6 +1725,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   animation: sb-pulse 1.4s ease-in-out infinite;
 }
 .status-dot[data-state="blocked"],
+.status-dot[data-state="stalled"],
 .status-dot[data-state="allow?"],
 .status-dot[data-state="sending"] {
   opacity: 1;

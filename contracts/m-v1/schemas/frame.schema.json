@@ -53,6 +53,19 @@
         "seq": { "$ref": "common.schema.json#/$defs/seq" }
       },
       "additionalProperties": false
+    },
+    {
+      "title": "agent.pulse (box to app, ephemeral): live agent activity, never journalled (1.6)",
+      "type": "object",
+      "required": ["type", "agent_id", "kind", "label"],
+      "properties": {
+        "type": { "const": "agent.pulse" },
+        "agent_id": { "$ref": "common.schema.json#/$defs/agent_id" },
+        "kind": { "enum": ["edit", "shell", "test", "search", "think", "other"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "progress": { "type": "integer", "minimum": 0, "maximum": 100 }
+      },
+      "additionalProperties": false
     }
   ]
 }

@@ -69,6 +69,9 @@ extension EventDataPatterns on EventData {
     TResult Function(WorktreeRemoved value)? worktreeRemoved,
     TResult Function(ParkedUpdated value)? parkedUpdated,
     TResult Function(ParkedRemoved value)? parkedRemoved,
+    TResult Function(AgentDialogOpenedEvent value)? agentDialogOpened,
+    TResult Function(AgentDialogResolvedEvent value)? agentDialogResolved,
+    TResult Function(AgentStalledEvent value)? agentStalled,
     TResult Function(UnknownEvent value)? unknown,
     required TResult orElse(),
   }) {
@@ -114,6 +117,12 @@ extension EventDataPatterns on EventData {
         return parkedUpdated(_that);
       case ParkedRemoved() when parkedRemoved != null:
         return parkedRemoved(_that);
+      case AgentDialogOpenedEvent() when agentDialogOpened != null:
+        return agentDialogOpened(_that);
+      case AgentDialogResolvedEvent() when agentDialogResolved != null:
+        return agentDialogResolved(_that);
+      case AgentStalledEvent() when agentStalled != null:
+        return agentStalled(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -156,6 +165,9 @@ extension EventDataPatterns on EventData {
     required TResult Function(WorktreeRemoved value) worktreeRemoved,
     required TResult Function(ParkedUpdated value) parkedUpdated,
     required TResult Function(ParkedRemoved value) parkedRemoved,
+    required TResult Function(AgentDialogOpenedEvent value) agentDialogOpened,
+    required TResult Function(AgentDialogResolvedEvent value) agentDialogResolved,
+    required TResult Function(AgentStalledEvent value) agentStalled,
     required TResult Function(UnknownEvent value) unknown,
   }) {
     final _that = this;
@@ -200,6 +212,12 @@ extension EventDataPatterns on EventData {
         return parkedUpdated(_that);
       case ParkedRemoved():
         return parkedRemoved(_that);
+      case AgentDialogOpenedEvent():
+        return agentDialogOpened(_that);
+      case AgentDialogResolvedEvent():
+        return agentDialogResolved(_that);
+      case AgentStalledEvent():
+        return agentStalled(_that);
       case UnknownEvent():
         return unknown(_that);
     }
@@ -239,6 +257,9 @@ extension EventDataPatterns on EventData {
     TResult? Function(WorktreeRemoved value)? worktreeRemoved,
     TResult? Function(ParkedUpdated value)? parkedUpdated,
     TResult? Function(ParkedRemoved value)? parkedRemoved,
+    TResult? Function(AgentDialogOpenedEvent value)? agentDialogOpened,
+    TResult? Function(AgentDialogResolvedEvent value)? agentDialogResolved,
+    TResult? Function(AgentStalledEvent value)? agentStalled,
     TResult? Function(UnknownEvent value)? unknown,
   }) {
     final _that = this;
@@ -283,6 +304,12 @@ extension EventDataPatterns on EventData {
         return parkedUpdated(_that);
       case ParkedRemoved() when parkedRemoved != null:
         return parkedRemoved(_that);
+      case AgentDialogOpenedEvent() when agentDialogOpened != null:
+        return agentDialogOpened(_that);
+      case AgentDialogResolvedEvent() when agentDialogResolved != null:
+        return agentDialogResolved(_that);
+      case AgentStalledEvent() when agentStalled != null:
+        return agentStalled(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -324,6 +351,9 @@ extension EventDataPatterns on EventData {
     TResult Function(WorktreeRef worktree)? worktreeRemoved,
     TResult Function(Parked parked)? parkedUpdated,
     TResult Function(ParkedRef parked)? parkedRemoved,
+    TResult Function(AgentDialogOpened opened)? agentDialogOpened,
+    TResult Function(AgentDialogResolved resolved)? agentDialogResolved,
+    TResult Function(AgentStalled stalled)? agentStalled,
     TResult Function(String type, Map<String, Object?> data)? unknown,
     required TResult orElse(),
   }) {
@@ -369,6 +399,12 @@ extension EventDataPatterns on EventData {
         return parkedUpdated(_that.parked);
       case ParkedRemoved() when parkedRemoved != null:
         return parkedRemoved(_that.parked);
+      case AgentDialogOpenedEvent() when agentDialogOpened != null:
+        return agentDialogOpened(_that.opened);
+      case AgentDialogResolvedEvent() when agentDialogResolved != null:
+        return agentDialogResolved(_that.resolved);
+      case AgentStalledEvent() when agentStalled != null:
+        return agentStalled(_that.stalled);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -411,6 +447,9 @@ extension EventDataPatterns on EventData {
     required TResult Function(WorktreeRef worktree) worktreeRemoved,
     required TResult Function(Parked parked) parkedUpdated,
     required TResult Function(ParkedRef parked) parkedRemoved,
+    required TResult Function(AgentDialogOpened opened) agentDialogOpened,
+    required TResult Function(AgentDialogResolved resolved) agentDialogResolved,
+    required TResult Function(AgentStalled stalled) agentStalled,
     required TResult Function(String type, Map<String, Object?> data) unknown,
   }) {
     final _that = this;
@@ -455,6 +494,12 @@ extension EventDataPatterns on EventData {
         return parkedUpdated(_that.parked);
       case ParkedRemoved():
         return parkedRemoved(_that.parked);
+      case AgentDialogOpenedEvent():
+        return agentDialogOpened(_that.opened);
+      case AgentDialogResolvedEvent():
+        return agentDialogResolved(_that.resolved);
+      case AgentStalledEvent():
+        return agentStalled(_that.stalled);
       case UnknownEvent():
         return unknown(_that.type, _that.data);
     }
@@ -494,6 +539,9 @@ extension EventDataPatterns on EventData {
     TResult? Function(WorktreeRef worktree)? worktreeRemoved,
     TResult? Function(Parked parked)? parkedUpdated,
     TResult? Function(ParkedRef parked)? parkedRemoved,
+    TResult? Function(AgentDialogOpened opened)? agentDialogOpened,
+    TResult? Function(AgentDialogResolved resolved)? agentDialogResolved,
+    TResult? Function(AgentStalled stalled)? agentStalled,
     TResult? Function(String type, Map<String, Object?> data)? unknown,
   }) {
     final _that = this;
@@ -538,6 +586,12 @@ extension EventDataPatterns on EventData {
         return parkedUpdated(_that.parked);
       case ParkedRemoved() when parkedRemoved != null:
         return parkedRemoved(_that.parked);
+      case AgentDialogOpenedEvent() when agentDialogOpened != null:
+        return agentDialogOpened(_that.opened);
+      case AgentDialogResolvedEvent() when agentDialogResolved != null:
+        return agentDialogResolved(_that.resolved);
+      case AgentStalledEvent() when agentStalled != null:
+        return agentStalled(_that.stalled);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -2018,6 +2072,233 @@ class _$ParkedRemovedCopyWithImpl<$Res> implements $ParkedRemovedCopyWith<$Res> 
   $ParkedRefCopyWith<$Res> get parked {
     return $ParkedRefCopyWith<$Res>(_self.parked, (value) {
       return _then(_self.copyWith(parked: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class AgentDialogOpenedEvent extends EventData {
+  const AgentDialogOpenedEvent(this.opened) : super._();
+
+  final AgentDialogOpened opened;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentDialogOpenedEventCopyWith<AgentDialogOpenedEvent> get copyWith =>
+      _$AgentDialogOpenedEventCopyWithImpl<AgentDialogOpenedEvent>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentDialogOpenedEvent &&
+            (identical(other.opened, opened) || other.opened == opened));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, opened);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.agentDialogOpened(opened: $opened)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentDialogOpenedEventCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $AgentDialogOpenedEventCopyWith(AgentDialogOpenedEvent value, $Res Function(AgentDialogOpenedEvent) _then) =
+      _$AgentDialogOpenedEventCopyWithImpl;
+  @useResult
+  $Res call({AgentDialogOpened opened});
+
+  $AgentDialogOpenedCopyWith<$Res> get opened;
+}
+
+/// @nodoc
+class _$AgentDialogOpenedEventCopyWithImpl<$Res> implements $AgentDialogOpenedEventCopyWith<$Res> {
+  _$AgentDialogOpenedEventCopyWithImpl(this._self, this._then);
+
+  final AgentDialogOpenedEvent _self;
+  final $Res Function(AgentDialogOpenedEvent) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? opened = null}) {
+    return _then(
+      AgentDialogOpenedEvent(
+        null == opened
+            ? _self.opened
+            : opened // ignore: cast_nullable_to_non_nullable
+                  as AgentDialogOpened,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $AgentDialogOpenedCopyWith<$Res> get opened {
+    return $AgentDialogOpenedCopyWith<$Res>(_self.opened, (value) {
+      return _then(_self.copyWith(opened: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class AgentDialogResolvedEvent extends EventData {
+  const AgentDialogResolvedEvent(this.resolved) : super._();
+
+  final AgentDialogResolved resolved;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentDialogResolvedEventCopyWith<AgentDialogResolvedEvent> get copyWith =>
+      _$AgentDialogResolvedEventCopyWithImpl<AgentDialogResolvedEvent>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentDialogResolvedEvent &&
+            (identical(other.resolved, resolved) || other.resolved == resolved));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, resolved);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.agentDialogResolved(resolved: $resolved)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentDialogResolvedEventCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $AgentDialogResolvedEventCopyWith(
+    AgentDialogResolvedEvent value,
+    $Res Function(AgentDialogResolvedEvent) _then,
+  ) = _$AgentDialogResolvedEventCopyWithImpl;
+  @useResult
+  $Res call({AgentDialogResolved resolved});
+
+  $AgentDialogResolvedCopyWith<$Res> get resolved;
+}
+
+/// @nodoc
+class _$AgentDialogResolvedEventCopyWithImpl<$Res> implements $AgentDialogResolvedEventCopyWith<$Res> {
+  _$AgentDialogResolvedEventCopyWithImpl(this._self, this._then);
+
+  final AgentDialogResolvedEvent _self;
+  final $Res Function(AgentDialogResolvedEvent) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? resolved = null}) {
+    return _then(
+      AgentDialogResolvedEvent(
+        null == resolved
+            ? _self.resolved
+            : resolved // ignore: cast_nullable_to_non_nullable
+                  as AgentDialogResolved,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $AgentDialogResolvedCopyWith<$Res> get resolved {
+    return $AgentDialogResolvedCopyWith<$Res>(_self.resolved, (value) {
+      return _then(_self.copyWith(resolved: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class AgentStalledEvent extends EventData {
+  const AgentStalledEvent(this.stalled) : super._();
+
+  final AgentStalled stalled;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $AgentStalledEventCopyWith<AgentStalledEvent> get copyWith =>
+      _$AgentStalledEventCopyWithImpl<AgentStalledEvent>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is AgentStalledEvent &&
+            (identical(other.stalled, stalled) || other.stalled == stalled));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, stalled);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.agentStalled(stalled: $stalled)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $AgentStalledEventCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $AgentStalledEventCopyWith(AgentStalledEvent value, $Res Function(AgentStalledEvent) _then) =
+      _$AgentStalledEventCopyWithImpl;
+  @useResult
+  $Res call({AgentStalled stalled});
+
+  $AgentStalledCopyWith<$Res> get stalled;
+}
+
+/// @nodoc
+class _$AgentStalledEventCopyWithImpl<$Res> implements $AgentStalledEventCopyWith<$Res> {
+  _$AgentStalledEventCopyWithImpl(this._self, this._then);
+
+  final AgentStalledEvent _self;
+  final $Res Function(AgentStalledEvent) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? stalled = null}) {
+    return _then(
+      AgentStalledEvent(
+        null == stalled
+            ? _self.stalled
+            : stalled // ignore: cast_nullable_to_non_nullable
+                  as AgentStalled,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $AgentStalledCopyWith<$Res> get stalled {
+    return $AgentStalledCopyWith<$Res>(_self.stalled, (value) {
+      return _then(_self.copyWith(stalled: value));
     });
   }
 }

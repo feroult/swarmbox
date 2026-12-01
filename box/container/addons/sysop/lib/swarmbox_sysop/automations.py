@@ -26,7 +26,8 @@ MAX_PROMPT = 2000
 DAY = 86400
 DEFAULT_EXPIRES = {"schedule": 7 * DAY, "trigger": DAY}
 MAX_EXPIRES = 30 * DAY
-WHEN = ("blocked", "idle", "working", "done", "text", "gone")
+WHEN = ("blocked", "idle", "working", "done", "stalled", "text", "gone")
+STATE_WHEN = ("blocked", "idle", "working", "done", "stalled", "gone")
 STATES = ("active", "paused", "ended")
 
 
@@ -419,6 +420,30 @@ class TriggerWatch:
         if w == "text":
             return ("the text /%s/ appeared on the screen" % x["text"]) if present and was["present"] is False else None
         return ("the tab became %s (it was %s)" % (w, was["state"] or "unknown")) if state == w and was["state"] != w and not was["gone"] else None
+
+    def on_event(self, x, ev_state, gone, now):
+        """Evaluate a state/gone/stalled trigger from a `box.events` / `tab.events` transition (zero polling).
+
+        Unlike `look()`, an explicit bus event represents a real transition that just occurred, so it can fire
+        even if this trigger had no prior snapshot in `self.seen`.
+        """
+        key = x["id"]
+        was = self.seen.get(key)
+        state = ev_state.split(":", 1)[0] if isinstance(ev_state, str) else ev_state
+        self.seen[key] = {"gone": bool(gone), "state": state, "present": (was or {}).get("present")}
+        if x.get("last") and now - x["last"] < x.get("cooldown", DEFAULT_COOLDOWN):
+            return None
+        w = x.get("when")
+        if w == "gone":
+            return "the tab went away" if gone and (was is None or not was["gone"]) else None
+        if gone:
+            return None
+        if w == "text":
+            return None
+        prev_state = (was or {}).get("state")
+        if state == w and (was is None or (prev_state != w and not was["gone"])):
+            return "the tab became %s (it was %s)" % (w, prev_state or "unknown")
+        return None
 
     def forget(self, aid):
         self.seen.pop(aid, None)

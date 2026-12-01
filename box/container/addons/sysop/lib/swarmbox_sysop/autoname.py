@@ -23,7 +23,7 @@ import subprocess
 import threading
 import time
 
-from . import busclient, tabsclient, usermsgs
+from . import brain_adapter, busclient, tabsclient, usermsgs
 from .agents import pick, registry
 
 TOPIC = "tab.events"
@@ -207,35 +207,28 @@ def namer_argv(prompt, model=None, env=None, system_prompt=SYSTEM_PROMPT):
     return argv, stdin
 
 
-def default_namer(cwd, agent, title, screen_text, requests=None, model=None, env=None, timeout=20.0):
+def default_namer(cwd, agent, title, screen_text, requests=None, model=None, env=None, timeout=20.0, brain_home=None, log=None):
     """A 1-shot call of the namer an agent declares (Claude Code's: its print mode with its own small system prompt, no tools, no MCP, no
     settings or hooks). Returns the raw answer (a title or KEEP); raises NamerError when the call fails, so the caller can say why."""
     prompt = build_prompt(cwd, agent, title, screen_text, requests)
     cmd, stdin = namer_argv(prompt, model, env)
-    return run_oneshot(cmd, stdin, env, timeout)
+    return run_oneshot(cmd, stdin, env, timeout, brain_home=brain_home, log=log)
 
 
-def run_oneshot(cmd, stdin, env=None, timeout=20.0):
-    """Run a one-shot call made by namer_argv: its standard output, stripped; NamerError when it fails or takes longer than `timeout`."""
-    what = "%s %s" % (os.path.basename(cmd[0]), cmd[1] if len(cmd) > 1 and cmd[1].startswith("-") else "")
+def run_oneshot(cmd, stdin, env=None, timeout=20.0, brain_home=None, log=None, task="autoname"):
+    """Run a one-shot call made by namer_argv via unified `brain_adapter.run_fast`: its standard output, stripped; NamerError on failure."""
     try:
-        p = subprocess.run(
+        return brain_adapter.run_fast(
             cmd,
-            input=(stdin or "").encode("utf-8", "replace"),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=os.environ if env is None else env,
+            stdin,
+            task=task,
+            env=env,
             timeout=timeout,
+            brain_home=brain_home,
+            log=log,
         )
-    except subprocess.TimeoutExpired:
-        raise NamerError("%s timed out after %.0fs" % (what.strip(), timeout))
-    except OSError as e:
-        raise NamerError("cannot run %s: %s" % (cmd[0], e))
-    out = p.stdout.decode("utf-8", "replace").strip()
-    if p.returncode != 0:
-        why = (p.stderr.decode("utf-8", "replace").strip() or out).splitlines()
-        raise NamerError("%s exit %d: %s" % (what.strip(), p.returncode, why[-1][:200] if why else "no output"))
-    return out
+    except brain_adapter.FastRunError as e:
+        raise NamerError(str(e))
 
 
 def _agent_kind(name):
@@ -264,9 +257,11 @@ class AutoNamer:
         self.audit = audit
         self.tabs = tabs or tabsclient.Tabs()
         self.is_busy = is_busy or (lambda: False)
-        self.namer = namer or default_namer
-        self.clock = clock
         self.log = log or (lambda m: None)
+        bhome = getattr(paths, "brain_home", None)
+        self.namer = namer or (lambda cwd, agent, title, text, requests=None: default_namer(
+            cwd, agent, title, text, requests=requests, brain_home=bhome, log=self.log))
+        self.clock = clock
         self.cooldowns = tuple(float(c) for c in cooldowns) or (0.0,)
         self.recheck = float(recheck)
         self.grace = float(grace)
