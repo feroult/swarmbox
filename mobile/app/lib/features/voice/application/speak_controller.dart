@@ -22,26 +22,43 @@ const speechDeniedShown = Duration(seconds: 10);
 /// How many levels the wave keeps.
 const speechLevels = 13;
 
+/// How long the high-confidence Undo bar stays before auto-sending.
+const speechUndoWindow = Duration(seconds: 2);
+
+/// Minimum Whisper confidence for auto-send with 2 s Undo (below this, populate dock for review).
+const speechHighConfidence = 0.85;
+
 /// Speak (screen 02; sysop-first-design §11): hold to record, release to send, slide left to discard. The recording
 /// is 16 kHz mono 16-bit PCM, wrapped as WAV here, at most [voiceMaxLength] (it sends by itself then).
+///
+/// Retained WAV bytes stay in memory until confirmed by the box, so failures offer a Retry action (each retry generates
+/// a fresh signed request via [BoxLink]). When the box advertises `voice.transcribe`, high-confidence non-risky
+/// transcripts show a 2 s Undo bar before sending, while low-confidence or risky ones populate the dock for review.
 final speakProvider = NotifierProvider<SpeakController, Speech>(SpeakController.new);
 
 class SpeakController extends Notifier<Speech> {
   bool _held = false;
   String? _hint;
   BytesBuilder _pcm = BytesBuilder(copy: false);
+  Uint8List? _pendingWav;
+  String? _pendingHint;
   final List<double> _levels = [];
   StreamSubscription<Uint8List>? _audio;
   Timer? _ticker;
   Timer? _clear;
+  Timer? _undoTimer;
   int _ticks = 0;
   bool _discarding = false;
+
+  /// Whether a failed recording's WAV buffer is retained in memory for retry.
+  bool get hasPendingAudio => _pendingWav != null;
 
   @override
   Speech build() {
     ref.onDispose(() {
       _ticker?.cancel();
       _clear?.cancel();
+      _undoTimer?.cancel();
       unawaited(_audio?.cancel());
       if (_held) unawaited(_mic.stop());
     });
@@ -54,6 +71,9 @@ class SpeakController extends Notifier<Speech> {
   Future<void> press({String? agentHint}) async {
     if (state is SpeechRecording || state is SpeechSending || state is SpeechAsking) return;
     _clear?.cancel();
+    _undoTimer?.cancel();
+    _pendingWav = null;
+    _pendingHint = null;
     _held = true;
     _hint = agentHint;
     state = const SpeechAsking();
@@ -129,34 +149,146 @@ class SpeakController extends Notifier<Speech> {
     await _mic.stop();
     if (discard || _discarding) return _done(SpeechOutcome.discarded);
     if (elapsed < speechMinimum) return _done(SpeechOutcome.tooShort);
+    // Retain WAV bytes in memory until confirmed by the box so failures offer Retry.
+    _pendingWav = wavOf(_pcm.takeBytes());
+    _pendingHint = _hint;
+    await _dispatchPending();
+  }
+
+  /// Retries sending the retained WAV recording with a fresh signed request via [BoxLink].
+  Future<void> retry() async {
+    if (_pendingWav == null || state is SpeechSending || state is SpeechRecording) return;
+    await _dispatchPending();
+  }
+
+  /// Cancels the 2 s Undo auto-send and moves the transcript to the dock text field for review.
+  void undo() {
+    final current = state;
+    if (current is! SpeechUndo) return;
+    _undoTimer?.cancel();
+    _undoTimer = null;
+    state = SpeechReview(text: current.text, agentHint: current.agentHint);
+  }
+
+  /// Called by [SysopDock] once it has populated the text field from [SpeechReview].
+  void acknowledgeReview() {
+    if (state is SpeechReview) state = const SpeechIdle();
+  }
+
+  /// Clears any retained audio and returns to idle.
+  void dismissRetry() {
+    _pendingWav = null;
+    _pendingHint = null;
+    _clear?.cancel();
+    if (state is SpeechDone) state = const SpeechIdle();
+  }
+
+  Future<void> _dispatchPending() async {
+    final wav = _pendingWav;
+    if (wav == null) return;
     final link = ref.read(boxLinkProvider);
-    if (link == null) return _done(SpeechOutcome.failed);
+    if (link == null) return _done(SpeechOutcome.failed, canRetry: true);
+    state = const SpeechSending();
+    if (link.capabilities.contains('voice.transcribe')) {
+      await _transcribePreview(link, wav, agentHint: _pendingHint);
+    } else {
+      await _sendDirect(link, wav, agentHint: _pendingHint);
+    }
+  }
+
+  Future<void> _transcribePreview(BoxLink link, Uint8List wav, {String? agentHint}) async {
+    try {
+      final result = await link.transcribeVoice(wav, agentHint: agentHint);
+      if (result.state == wire.VoiceTranscribeState.nothingHeard || !result.ok || result.text.trim().isEmpty) {
+        _pendingWav = null;
+        _pendingHint = null;
+        _done(SpeechOutcome.nothingHeard);
+        return;
+      }
+      final text = result.text.trim();
+      _pendingWav = null;
+      _pendingHint = null;
+      if (result.confidence >= speechHighConfidence && !result.riskyHint) {
+        state = SpeechUndo(text: text, agentHint: agentHint);
+        _undoTimer?.cancel();
+        _undoTimer = Timer(speechUndoWindow, () => unawaited(_commitUndo(text, agentHint: agentHint)));
+      } else {
+        state = SpeechReview(text: text, agentHint: agentHint);
+      }
+    } on LinkRefusal catch (r) {
+      final outcome = _outcomeForCode(r.code);
+      final retryable = outcome != SpeechOutcome.unavailable;
+      if (!retryable) {
+        _pendingWav = null;
+        _pendingHint = null;
+      }
+      _done(outcome, canRetry: retryable);
+    }
+  }
+
+  Future<void> _commitUndo(String text, {String? agentHint}) async {
+    if (state is! SpeechUndo) return;
+    final link = ref.read(boxLinkProvider);
+    if (link == null) {
+      state = SpeechReview(text: text, agentHint: agentHint);
+      return;
+    }
     state = const SpeechSending();
     try {
-      final result = await link.sendVoice(wavOf(_pcm.takeBytes()), agentHint: _hint);
-      _done(switch (result.state) {
+      await link.sendGoal(text, agentHint: agentHint);
+      _done(SpeechOutcome.sent);
+    } on LinkRefusal {
+      // Keep the transcribed words in the dock field if sending the goal failed.
+      state = SpeechReview(text: text, agentHint: agentHint);
+    }
+  }
+
+  Future<void> _sendDirect(BoxLink link, Uint8List wav, {String? agentHint}) async {
+    try {
+      final result = await link.sendVoice(wav, agentHint: agentHint);
+      final outcome = switch (result.state) {
         wire.VoiceState.sent => SpeechOutcome.sent,
         wire.VoiceState.nothingHeard => SpeechOutcome.nothingHeard,
         wire.VoiceState.noListener => SpeechOutcome.noListener,
         wire.VoiceState.busy => SpeechOutcome.busy,
         wire.VoiceState.busDown => SpeechOutcome.busDown,
         wire.VoiceState.unknown => result.ok ? SpeechOutcome.sent : SpeechOutcome.failed,
-      });
+      };
+      final retryable =
+          outcome == SpeechOutcome.busy ||
+          outcome == SpeechOutcome.busDown ||
+          outcome == SpeechOutcome.noListener ||
+          outcome == SpeechOutcome.failed;
+      if (!retryable) {
+        _pendingWav = null;
+        _pendingHint = null;
+      }
+      _done(outcome, canRetry: retryable);
     } on LinkRefusal catch (r) {
-      _done(switch (r.code) {
-        'voice_unavailable' => SpeechOutcome.unavailable,
-        'sysop_down' => SpeechOutcome.noListener,
-        'busy' || 'busy_tab' => SpeechOutcome.busy,
-        _ => SpeechOutcome.failed,
-      });
+      final outcome = _outcomeForCode(r.code);
+      final retryable = outcome != SpeechOutcome.unavailable;
+      if (!retryable) {
+        _pendingWav = null;
+        _pendingHint = null;
+      }
+      _done(outcome, canRetry: retryable);
     }
   }
 
-  void _done(SpeechOutcome outcome) {
-    state = SpeechDone(outcome);
+  static SpeechOutcome _outcomeForCode(String code) => switch (code) {
+    'voice_unavailable' => SpeechOutcome.unavailable,
+    'sysop_down' => SpeechOutcome.noListener,
+    'busy' || 'busy_tab' => SpeechOutcome.busy,
+    _ => SpeechOutcome.failed,
+  };
+
+  void _done(SpeechOutcome outcome, {bool canRetry = false}) {
+    state = SpeechDone(outcome, canRetry: canRetry);
     _clear?.cancel();
-    _clear = Timer(outcome == SpeechOutcome.denied ? speechDeniedShown : speechShown, () {
-      if (state is SpeechDone) state = const SpeechIdle();
-    });
+    if (!canRetry) {
+      _clear = Timer(outcome == SpeechOutcome.denied ? speechDeniedShown : speechShown, () {
+        if (state is SpeechDone) state = const SpeechIdle();
+      });
+    }
   }
 }

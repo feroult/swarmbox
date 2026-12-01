@@ -25,6 +25,35 @@ import {
 import { readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
 import { buildCommitPrompt, buildResolveConflictPrompt } from './worktree-ops.mjs';
 
+/** Shared deterministic worktree merge handler used by both POST /api/worktrees/merge and POST /m/v1/worktrees/:id/merge. */
+export async function mergeWorktreeByPath(wtPath, opts = {}, { hc, hub, worktreeHub, runWt }) {
+  const { squash = false, clean = false, verify = false, push = false, tid = '', terminal: t = null } = opts;
+  const args = ['merge', wtPath];
+  if (squash) args.push('--squash');
+  if (clean) args.push('--clean');
+  const resMerge = await runWt(args);
+  if (clean) {
+    const pinId = (t && t.labels && t.labels['swarmbox.pin_id']) || '';
+    worktreeHub.purgePinsForWorktree(wtPath, pinId);
+    worktreeHub.forgetCachedWorktree(wtPath);
+    if (tid) await worktreeHub.closeTerminalCleanly(tid);
+  }
+  const repoRoot = (resMerge && resMerge.repo_root) || (t && t.labels && t.labels['swarmbox.repo']) || '';
+  if (repoRoot) await worktreeHub.refreshRepoStatus(repoRoot).catch(() => {});
+  let handoff = null;
+  if (verify && repoRoot) {
+    handoff = await worktreeHub.runHybridVerifyAndPush(repoRoot, {
+      mergedBranches: resMerge && resMerge.branch ? [resMerge.branch] : [],
+      commitsSummary: (resMerge && Array.isArray(resMerge.commits_list)) ? resMerge.commits_list : [],
+      files: (resMerge && Array.isArray(resMerge.files)) ? resMerge.files : [],
+      push: Boolean(push),
+    });
+  }
+  worktreeHub.refreshPendingWorktrees();
+  hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
+  return handoff ? { ...resMerge, handoff } : resMerge;
+}
+
 export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, worktreeHub, ptyBridge, runWt }) {
   if (pathname === '/api/worktrees' && req.method === 'GET') {
     try {
@@ -144,33 +173,20 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const tid = body.terminal ? String(body.terminal) : '';
     const { target: wtPath, terminal: t } = resolveWorktreeTarget(body.path, tid, hc);
     if (!wtPath) { sendJson(res, 400, { error: 'bad_arg', message: 'path or terminal required' }); return true; }
-    const args = ['merge', wtPath];
-    if (body.squash) args.push('--squash');
-    if (body.clean) args.push('--clean');
     try {
-      const resMerge = await runWt(args);
-      if (body.clean) {
-        const pinId = (t && t.labels && t.labels['swarmbox.pin_id']) || '';
-        worktreeHub.purgePinsForWorktree(wtPath, pinId);
-        worktreeHub.forgetCachedWorktree(wtPath);
-        if (tid) await worktreeHub.closeTerminalCleanly(tid);
-      }
-      const repoRoot = (resMerge && resMerge.repo_root) || (t && t.labels && t.labels['swarmbox.repo']) || '';
-      if (repoRoot) await worktreeHub.refreshRepoStatus(repoRoot).catch(() => {});
-      const doVerify = Boolean(body.verify || body.verify_and_push);
-      const doPush = Boolean(body.push || body.verify_and_push);
-      let handoff = null;
-      if (doVerify && repoRoot) {
-        handoff = await worktreeHub.runHybridVerifyAndPush(repoRoot, {
-          mergedBranches: resMerge && resMerge.branch ? [resMerge.branch] : [],
-          commitsSummary: (resMerge && Array.isArray(resMerge.commits_list)) ? resMerge.commits_list : [],
-          files: (resMerge && Array.isArray(resMerge.files)) ? resMerge.files : [],
-          push: doPush,
-        });
-      }
-      worktreeHub.refreshPendingWorktrees();
-      hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-      sendJson(res, 200, handoff ? { ...resMerge, handoff } : resMerge);
+      const out = await mergeWorktreeByPath(
+        wtPath,
+        {
+          squash: Boolean(body.squash),
+          clean: Boolean(body.clean),
+          verify: Boolean(body.verify || body.verify_and_push),
+          push: Boolean(body.push || body.verify_and_push),
+          tid,
+          terminal: t,
+        },
+        { hc, hub, worktreeHub, runWt },
+      );
+      sendJson(res, 200, out);
     } catch (err) {
       sendJson(res, 409, { error: err.code || 'merge_failed', message: err.message, ...(err.data || {}) });
     }

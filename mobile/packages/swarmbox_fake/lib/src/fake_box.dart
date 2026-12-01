@@ -91,6 +91,7 @@ class FakeBox {
   final List<BoxEvent> _journal = [];
   final StreamController<BoxEvent> _live = StreamController<BoxEvent>.broadcast(sync: true);
   int _ids = 0;
+  int _tabs = 0;
 
   /// The state now (`GET /snapshot`).
   Snapshot get snapshot => _snapshot.copyWith(serverTime: _clock(), seq: _snapshot.headSeq);
@@ -430,6 +431,165 @@ class FakeBox {
     ],
     _ => ['> ${a.title.toLowerCase()}', '', if (a.message != null) '● ${a.message}', '', '> '],
   };
+
+  // ---- Deterministic commands (1.7): what the box does with no sysop, no goal ----
+
+  /// Opens a tab (`POST /agents`): a shell or an agent, in [cwd] (the first folder's when absent).
+  Agent createAgent({required String kind, String? cwd, String? title, String? worktreeChoice, String? resume}) {
+    final agentKind = switch (kind) {
+      'shell' => AgentKind.shell,
+      'claude' => AgentKind.claude,
+      'codex' => AgentKind.codex,
+      'opencode' => AgentKind.opencode,
+      'agy' => AgentKind.agy,
+      'agent' => AgentKind.claude,
+      _ => throw FakeBoxRefusal('bad_body', 'no such kind: $kind'),
+    };
+    final folder = cwd == null
+        ? _snapshot.folders.firstOrNull
+        : _snapshot.folders.where((f) => f.path == cwd).firstOrNull ?? _snapshot.folders.firstOrNull;
+    final highest = _snapshot.agents.fold<int>(0, (m, a) {
+      final n = int.tryParse(a.agentId.substring(1), radix: 36) ?? 0;
+      return n > m ? n : m;
+    });
+    final next = [highest, _tabs].reduce((a, b) => a > b ? a : b) + 1;
+    _tabs = next;
+    final agent = Agent(
+      agentId: 't${next.toRadixString(36)}',
+      index: _snapshot.agents.fold<int>(0, (m, a) => a.index > m ? a.index : m) + 1,
+      title: (title == null || title.trim().isEmpty) ? (kind == 'shell' ? 'Shell' : 'New session') : title.trim(),
+      kind: agentKind,
+      state: AgentState.idle,
+      cwd: cwd ?? folder?.path ?? '~',
+      folderId: folder?.folderId ?? 'f_demo',
+      isActive: false,
+      stateSince: _clock(),
+    );
+    openTab(agent);
+    return agent;
+  }
+
+  /// Closes a tab (`POST /agents/{id}/close`).
+  BoxEvent closeAgent(String agentId, {bool? dropPin}) => closeTab(agentId);
+
+  /// Renames a tab (`POST /agents/{id}/rename`): 1 to 60 characters.
+  BoxEvent renameAgent(String agentId, String title) {
+    final a = agent(agentId);
+    final t = title.trim();
+    if (t.isEmpty || t.length > 60) throw FakeBoxRefusal('bad_body', 'a title of 1 to 60 characters');
+    return emit(
+      EventData.agentUpdated(a.copyWith(title: t)),
+      subject: EventSubject(agentId: agentId),
+      origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+    );
+  }
+
+  /// Esc into a tab (`POST /agents/{id}/interrupt`): a working agent goes idle.
+  BoxEvent interruptAgent(String agentId) {
+    final a = agent(agentId);
+    if (a.state != AgentState.working) {
+      return setStatus(agentId, a.state, progress: a.progress, message: a.message, blockedKind: a.blockedKind);
+    }
+    return setStatus(agentId, AgentState.idle, message: 'interrupted');
+  }
+
+  /// Answers the open dialog of a tab with one of its options (`POST /agents/{id}/dialog/{option_id}`): refused
+  /// (`dialog_expired`) when [dialogId] is not the dialog open now.
+  BoxEvent respondDialog(String agentId, String optionId, {required String dialogId, String deviceId = 'd_demo'}) {
+    final a = agent(agentId);
+    final dialog = a.dialog;
+    if (dialog == null || dialog.dialogId != dialogId) {
+      throw FakeBoxRefusal('dialog_expired', 'that dialog is no longer open');
+    }
+    if (!dialog.options.any((o) => o.id == optionId)) throw FakeBoxRefusal('bad_body', 'no option $optionId');
+    final resolved = emit(
+      EventData.agentDialogResolved(
+        AgentDialogResolved(agentId: agentId, dialogId: dialogId, optionId: optionId, by: deviceId),
+      ),
+      subject: EventSubject(agentId: agentId),
+      origin: EventOrigin(source: OriginSource.app, deviceId: deviceId),
+    );
+    setStatus(agentId, AgentState.working, message: 'answered: $optionId');
+    return resolved;
+  }
+
+  /// Wakes a parked session (`POST /parked/{pin_id}/wake`): its tab opens and the parked record goes.
+  ({Agent agent, bool alreadyLive}) wakeParked(String pinId, {String? worktreeChoice}) {
+    final live = _snapshot.agents.where((a) => a.pinId == pinId).firstOrNull;
+    if (live != null) return (agent: live, alreadyLive: true);
+    final p = _snapshot.parked.firstWhere(
+      (p) => p.pinId == pinId,
+      orElse: () => throw FakeBoxRefusal('no_such_pin', 'no parked session $pinId'),
+    );
+    if (p.missingCwd) throw FakeBoxRefusal('cwd_missing', 'its folder is gone');
+    emit(
+      EventData.parkedRemoved(ParkedRef(pinId: pinId)),
+      origin: const EventOrigin(source: OriginSource.app),
+    );
+    final opened = createAgent(kind: p.kind.name, cwd: p.cwd, title: p.title, worktreeChoice: worktreeChoice);
+    final woken = opened.copyWith(pinId: pinId, folderId: p.folderId ?? opened.folderId, worktree: p.worktree);
+    emit(EventData.agentUpdated(woken), subject: EventSubject(agentId: woken.agentId));
+    return (agent: woken, alreadyLive: false);
+  }
+
+  /// Merges a pending worktree (`POST /worktrees/{id}/merge`): clean, it is removed; with a conflict it stays and the
+  /// result says so (the repository is left as it was).
+  MergeWorktreeResult mergeWorktree(String worktreeId, {bool? squash, bool? clean}) {
+    final w = _snapshot.worktrees.firstWhere(
+      (w) => w.worktreeId == worktreeId,
+      orElse: () => throw FakeBoxRefusal('no_such_worktree', 'no worktree $worktreeId'),
+    );
+    if (!w.canMerge || w.conflicts > 0) {
+      return MergeWorktreeResult(
+        serverTime: _clock(),
+        seq: _snapshot.headSeq,
+        ok: false,
+        merged: false,
+        conflict: true,
+        files: [for (var i = 1; i <= w.conflicts; i++) 'conflict-$i'],
+        message: '${w.conflicts} file(s) conflict with ${w.base}',
+      );
+    }
+    emit(
+      EventData.worktreeRemoved(WorktreeRef(worktreeId: worktreeId)),
+      origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+    );
+    return MergeWorktreeResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, merged: true, conflict: false);
+  }
+
+  /// A new conversation with the sysop (`POST /sysop/reset`).
+  BoxEvent resetSysop() => setSysop(state: SysopState.idle, sentence: 'new conversation', queueLen: 0);
+
+  /// What the sysop may do alone (`PATCH /sysop/config`).
+  BoxEvent updateSysopConfig(Autonomy autonomy) {
+    final s = _snapshot.sysop ?? (throw FakeBoxRefusal('sysop_down', 'this box has no sysop', retryable: true));
+    if (autonomy == Autonomy.unknown) throw FakeBoxRefusal('bad_body', 'no such autonomy');
+    return emit(
+      EventData.sysopState(
+        SysopStatus(
+          up: s.up,
+          bus: s.bus,
+          state: s.state,
+          sentence: s.sentence,
+          autonomy: autonomy,
+          queueLen: s.queueLen,
+        ),
+      ),
+      origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+    );
+  }
+
+  /// A recording's words in preview (`POST /voice/transcribe`): the transcript and its confidence, no goal made.
+  VoiceTranscriptResult transcribeVoice(String transcript, {double confidence = 0.94, bool riskyHint = false}) =>
+      VoiceTranscriptResult(
+        serverTime: _clock(),
+        seq: _snapshot.headSeq,
+        ok: transcript.trim().isNotEmpty,
+        text: transcript,
+        confidence: confidence,
+        riskyHint: riskyHint,
+        state: transcript.trim().isEmpty ? VoiceTranscribeState.nothingHeard : VoiceTranscribeState.transcribed,
+      );
 
   /// Ends the live events: each listener gets its done event. It does not wait for them, so a listener that is
   /// never cancelled (a provider still alive) cannot hold it.

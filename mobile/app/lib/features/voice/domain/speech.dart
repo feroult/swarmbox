@@ -68,8 +68,26 @@ final class SpeechSending extends Speech {
 }
 
 /// The box answered, or it did not go: what the line says for a few seconds.
+/// When [canRetry] is true, the recorded WAV is retained in memory so the user can retry with a fresh signature.
 final class SpeechDone extends Speech {
-  const SpeechDone(this.outcome);
+  const SpeechDone(this.outcome, {this.canRetry = false});
 
   final SpeechOutcome outcome;
+  final bool canRetry;
+}
+
+/// High-confidence transcription preview: auto-sends after 2 s unless the user taps Undo.
+final class SpeechUndo extends Speech {
+  const SpeechUndo({required this.text, this.agentHint});
+
+  final String text;
+  final String? agentHint;
+}
+
+/// Low-confidence or risky transcription: populates the dock text field for human review.
+final class SpeechReview extends Speech {
+  const SpeechReview({required this.text, this.agentHint});
+
+  final String text;
+  final String? agentHint;
 }

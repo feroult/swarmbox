@@ -7,10 +7,30 @@
 import { createHash } from 'node:crypto';
 import http from 'node:http';
 
-import { SYSOP_BIN, runCommand, writeActiveTab } from './hc-client.mjs';
+import {
+  AUTONOMY_LEVELS,
+  HOME,
+  SYSOP_BIN,
+  cleanSessionTitle,
+  normalizeAgentName,
+  readSentinel,
+  requireAudit,
+  runCommand,
+  startNewConversation,
+  writeActiveTab,
+  writeSysopConfig,
+} from './hc-client.mjs';
 import { AuthError } from './mobile-auth.mjs';
 import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
+import {
+  closeTabSession,
+  createTabSession,
+  interruptTabSession,
+  renameTabSession,
+  wakePinSession,
+} from './routes-tabs.mjs';
+import { mergeWorktreeByPath } from './routes-worktrees.mjs';
 
 export const TABS_BIN = process.env.SWARMBOX_TEST_TABS_BIN || 'swarmbox-tabs';
 export const COMMAND_BODY_LIMIT = 8 * 1024;
@@ -19,6 +39,9 @@ export const VOICE_TIMEOUT_MS = 180_000; // a recording may wait for Whisper, as
 const AUDIO_TYPES = new Set(['audio/wav', 'audio/x-wav', 'audio/wave']);
 const VOICE_STATES = new Set(['sent', 'nothing_heard', 'no_listener', 'busy', 'bus_down']);
 const AGENT_ID = /^t[0-9a-z]+$/;
+const PIN_ID = /^p_[0-9a-f]{6}$/;
+const DIALOG_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const OPTION_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const SCREEN_LINES_MAX = 200;
 const SCREEN_LINE_CHARS = 2000;
 
@@ -190,8 +213,8 @@ export function createVoiceProbe({ address = voiceAddress(), ttlMs = 10_000, tim
   };
 }
 
-/** POST /voice/audio of the voice service with the WAV, as the voice front forwards it: {status, answer} or an error. */
-function forwardVoice(address, wav, contentType, timeoutMs = VOICE_TIMEOUT_MS) {
+/** POST /voice/audio (or /voice/audio?mode=preview) of the voice service with the WAV: {status, answer} or an error. */
+function forwardVoice(address, wav, contentType, timeoutMs = VOICE_TIMEOUT_MS, voicePath = '/voice/audio') {
   return new Promise((resolve, reject) => {
     const loop = `${address.host}:${address.port}`;
     const r = http.request(
@@ -199,7 +222,7 @@ function forwardVoice(address, wav, contentType, timeoutMs = VOICE_TIMEOUT_MS) {
         host: address.host,
         port: address.port,
         method: 'POST',
-        path: '/voice/audio',
+        path: voicePath,
         headers: { Host: loop, Connection: 'close', 'Content-Type': contentType, 'Content-Length': String(wav.length) },
         timeout: timeoutMs,
       },
@@ -257,6 +280,24 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     // the pointed agent becomes the active tab (what "this one" means for the sysop), only when it is one of the box's
     if (typeof id === 'string' && agentOf(snap, id)) writeActiveTab(id);
   };
+  /** Fail-closed audit write: refuses the mutation if the audit log cannot be written. */
+  const auditOrFail = (event, fields) => {
+    try {
+      requireAudit(event, fields, { source: 'mobile', now: m.now });
+    } catch (err) {
+      m.log(`mobile: audit write failed for ${event}: ${err && err.message ? err.message : err}`);
+      throw new AuthError(503, 'audit_failed', 'audit log cannot be written', { retryable: true });
+    }
+  };
+  const expandCwd = (rawCwd) => {
+    if (rawCwd === undefined) return HOME;
+    if (typeof rawCwd !== 'string' || !rawCwd.trim()) throw new AuthError(400, 'bad_body', 'cwd must be a non-empty path');
+    const s = rawCwd.trim();
+    if (s === '~') return HOME;
+    if (s.startsWith('~/')) return `${HOME}${s.slice(1)}`;
+    if (!s.startsWith('/')) throw new AuthError(400, 'bad_body', 'cwd must be an absolute path or start with ~');
+    return s;
+  };
 
   if (method === 'POST' && pathname === '/sysop/goals') {
     const { raw } = await signed('goal');
@@ -283,6 +324,60 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     changed();
     if (!r.ok) throw sysopError(r, { status: 409, code: 'nothing_to_stop', message: 'nothing to stop' });
     return ack();
+  }
+
+  if (method === 'POST' && pathname === '/sysop/reset') {
+    const { who, raw } = await signed('goal');
+    const body = jsonObject(raw);
+    if (!only(body, [])) throw new AuthError(400, 'bad_body', 'reset takes an empty object');
+    auditOrFail('mobile.sysop.reset', { device_id: who.deviceId });
+    startNewConversation();
+    changed();
+    return ack();
+  }
+
+  if (method === 'PATCH' && pathname === '/sysop/config') {
+    const { who, raw } = await signed('goal');
+    const body = jsonObject(raw);
+    if (!only(body, ['autonomy']) || typeof body.autonomy !== 'string' || !AUTONOMY_LEVELS.has(body.autonomy)) {
+      throw new AuthError(400, 'bad_body', 'config takes {autonomy: confirm-all|confirm-risky|auto|full-auto}');
+    }
+    auditOrFail('mobile.sysop.config', { device_id: who.deviceId, autonomy: body.autonomy });
+    writeSysopConfig({ autonomy: body.autonomy }, { by: who.deviceId, now: m.now });
+    changed();
+    return ack();
+  }
+
+  if (method === 'POST' && pathname === '/agents') {
+    const { who, raw } = await signed('agents.manage');
+    const body = jsonObject(raw);
+    const kindOk = typeof body.kind === 'string' &&
+      (body.kind === 'shell' || body.kind === 'agent' || Boolean(normalizeAgentName(body.kind)));
+    if (!only(body, ['kind', 'cwd', 'title', 'worktree_choice', 'resume']) ||
+      !kindOk ||
+      (body.title !== undefined && !text(body.title, 60)) ||
+      (body.worktree_choice !== undefined && !['new', 'same'].includes(body.worktree_choice)) ||
+      (body.resume !== undefined && !['continue', 'fresh'].includes(body.resume))) {
+      throw new AuthError(400, 'bad_body', 'create agent takes {kind, cwd?, title?, worktree_choice?, resume?}');
+    }
+    const cwd = expandCwd(body.cwd);
+    const title = body.title !== undefined ? cleanSessionTitle(body.title) : '';
+    if (body.title !== undefined && !title) throw new AuthError(400, 'bad_body', 'title cannot be empty');
+    auditOrFail('mobile.agent.create', { device_id: who.deviceId, kind: body.kind, cwd, title: title || null });
+    const reqBody = {
+      preset: body.kind === 'shell' ? 'shell' : 'agent',
+      ...(body.kind !== 'shell' && body.kind !== 'agent' ? { agent: body.kind } : {}),
+      cwd,
+      ...(title ? { title } : {}),
+      ...(body.worktree_choice ? { worktree_choice: body.worktree_choice } : {}),
+      ...(body.resume ? { resume: body.resume } : {}),
+    };
+    const out = await createTabSession(reqBody, ctx);
+    if (out.status >= 400) {
+      throw new AuthError(out.status, out.body?.error || 'create_failed', out.body?.message || 'could not create agent');
+    }
+    const agentId = out.body?.terminal?.address || out.body?.address || '';
+    return send(201, { ...envelope(), ok: true, agent_id: agentId, goal_id: null });
   }
 
   let p = /^\/approvals\/([^/]+)$/.exec(pathname);
@@ -350,7 +445,7 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
   }
 
   if (p && method === 'POST' && p[2] === 'send') {
-    const { raw, stepUp } = await signed('terminal.write');
+    const { who, raw, stepUp } = await signed('terminal.write');
     const body = jsonObject(raw);
     if (!only(body, ['mode', 'text']) || !['run', 'input'].includes(body.mode) || typeof body.text !== 'string' ||
       body.text === '' || codePoints(body.text) > 4000) {
@@ -358,11 +453,171 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     }
     const agent = agentOf(snapshot(), p[1]);
     if (!agent) throw new AuthError(404, 'no_such_agent', `no agent ${p[1]}`);
-    // Into a blocked agent is an answer to its own dialog (a permission): the app attests a step-up for it.
-    if (agent.state === 'blocked' && !stepUp) throw new AuthError(403, 'step_up_required', 'answering an agent\'s dialog needs step-up');
+    // Into a blocked agent is an answer to its own dialog (a permission): needs step-up or an active 30s lease for (device, agent).
+    const leased = m.auth.hasStepUpLease(who.deviceId, p[1]);
+    if (agent.state === 'blocked' && !stepUp && !leased) {
+      throw new AuthError(403, 'step_up_required', 'answering an agent\'s dialog needs step-up');
+    }
     // The text on stdin (`-`): any text, however it starts; swarmbox-tabs drops the one newline added here.
     await tabs(['send', p[1], body.mode === 'run' ? '--run' : '--input', '-'], `${body.text}\n`);
+    if (agent.state === 'blocked' && stepUp) {
+      m.auth.grantStepUpLease(who.deviceId, p[1]);
+    }
     return ack();
+  }
+
+  const agentAct = /^\/agents\/([^/]+)\/(close|rename|interrupt)$/.exec(pathname);
+  if (agentAct && method === 'POST') {
+    const [, agentId, act] = agentAct;
+    const scope = act === 'interrupt' ? 'terminal.write' : 'agents.manage';
+    const { who, raw } = await signed(scope);
+    const body = jsonObject(raw);
+    if (!agentOf(snapshot(), agentId)) throw new AuthError(404, 'no_such_agent', `no agent ${agentId}`);
+    if (act === 'close') {
+      if (!only(body, ['drop_pin']) || (body.drop_pin !== undefined && typeof body.drop_pin !== 'boolean')) {
+        throw new AuthError(400, 'bad_body', 'close takes {} or {drop_pin: boolean}');
+      }
+      auditOrFail('mobile.agent.close', { device_id: who.deviceId, agent_id: agentId, drop_pin: Boolean(body.drop_pin) });
+      await closeTabSession(agentId, { dropPin: Boolean(body.drop_pin) }, ctx);
+      m.auth.revokeStepUpLease(agentId);
+      return ack();
+    }
+    if (act === 'rename') {
+      if (!only(body, ['title']) || !text(body.title, 60)) {
+        throw new AuthError(400, 'bad_body', 'rename takes {title}: 1 to 60 characters');
+      }
+      const title = cleanSessionTitle(body.title);
+      if (!title) throw new AuthError(400, 'bad_body', 'title cannot be empty');
+      auditOrFail('mobile.agent.rename', { device_id: who.deviceId, agent_id: agentId, title });
+      const out = await renameTabSession(agentId, { title }, ctx);
+      if (out.status >= 400) throw new AuthError(out.status, out.body?.error || 'rename_failed', out.body?.message || 'rename failed');
+      return ack();
+    }
+    if (!only(body, [])) throw new AuthError(400, 'bad_body', 'interrupt takes an empty object');
+    auditOrFail('mobile.agent.interrupt', { device_id: who.deviceId, agent_id: agentId });
+    await interruptTabSession(agentId, ctx);
+    return ack();
+  }
+
+  const dlgMatch = /^\/agents\/([^/]+)\/dialog\/([^/]+)$/.exec(pathname);
+  if (dlgMatch && method === 'POST') {
+    const [, agentId, rawOptId] = dlgMatch;
+    const { who, raw, stepUp } = await signed('terminal.write');
+    let optionId;
+    try {
+      optionId = decodeURIComponent(rawOptId);
+    } catch (_) {
+      throw new AuthError(400, 'bad_body', 'bad option id');
+    }
+    if (!OPTION_ID_RE.test(optionId)) throw new AuthError(400, 'bad_body', 'bad option id');
+    const body = jsonObject(raw);
+    if (!only(body, ['dialog_id']) || typeof body.dialog_id !== 'string' || !DIALOG_ID_RE.test(body.dialog_id)) {
+      throw new AuthError(400, 'bad_body', 'dialog response takes {dialog_id}');
+    }
+    if (!agentOf(snapshot(), agentId)) throw new AuthError(404, 'no_such_agent', `no agent ${agentId}`);
+    const leased = m.auth.hasStepUpLease(who.deviceId, agentId);
+    if (!stepUp && !leased) {
+      throw new AuthError(403, 'step_up_required', 'answering an agent\'s dialog needs step-up');
+    }
+    // Validate dialog_id atomically against the current sentinel.json on disk.
+    const sentinel = readSentinel();
+    const openDialog = sentinel && sentinel.dialogs && typeof sentinel.dialogs === 'object' ? sentinel.dialogs[agentId] : null;
+    if (!openDialog || openDialog.dialog_id !== body.dialog_id) {
+      throw new AuthError(409, 'dialog_expired', 'that dialog is no longer open');
+    }
+    const options = Array.isArray(openDialog.options) ? openDialog.options : [];
+    const opt = options.find((o) => o && (o.id === optionId || o.option_id === optionId));
+    if (!opt) throw new AuthError(409, 'dialog_expired', 'that dialog option is no longer valid');
+    const key = typeof opt.key === 'string' && opt.key ? opt.key : optionId;
+    auditOrFail('mobile.dialog.respond', {
+      device_id: who.deviceId,
+      agent_id: agentId,
+      dialog_id: body.dialog_id,
+      option_id: optionId,
+      key,
+    });
+    if (Array.isArray(opt.keys) && opt.keys.length > 0) {
+      await ctx.hc.call('terminal.keys', { terminal: agentId, keys: opt.keys.map(String) });
+    } else {
+      await tabs(['send', agentId, '--input', '-'], `${key}\n`);
+    }
+    if (stepUp) {
+      m.auth.grantStepUpLease(who.deviceId, agentId);
+    }
+    changed();
+    return ack();
+  }
+
+  const wakeMatch = /^\/parked\/([^/]+)\/wake$/.exec(pathname);
+  if (wakeMatch && method === 'POST') {
+    const [, pinId] = wakeMatch;
+    const { who, raw } = await signed('agents.manage');
+    const body = jsonObject(raw);
+    if (!PIN_ID.test(pinId)) throw new AuthError(404, 'no_such_pin', `no parked session ${pinId}`);
+    if (!only(body, ['worktree_choice']) || (body.worktree_choice !== undefined && !['new', 'same'].includes(body.worktree_choice))) {
+      throw new AuthError(400, 'bad_body', 'wake takes {} or {worktree_choice: new|same}');
+    }
+    auditOrFail('mobile.parked.wake', { device_id: who.deviceId, pin_id: pinId });
+    const out = await wakePinSession(pinId, body, ctx);
+    if (out.status >= 400) {
+      throw new AuthError(out.status, out.body?.error || 'wake_failed', out.body?.message || 'could not wake parked session');
+    }
+    const agentId = out.body?.terminal?.address || out.body?.address || '';
+    return send(200, { ...envelope(), ok: true, agent_id: agentId, already_live: Boolean(out.body?.already_live), goal_id: null });
+  }
+
+  const wtMergeMatch = /^\/worktrees\/([^/]+)\/merge$/.exec(pathname);
+  if (wtMergeMatch && method === 'POST') {
+    const { who, raw } = await signed('agents.manage');
+    let worktreeId;
+    try {
+      worktreeId = decodeURIComponent(wtMergeMatch[1]);
+    } catch (_) {
+      throw new AuthError(400, 'bad_body', 'bad worktree id');
+    }
+    const body = jsonObject(raw);
+    if (!only(body, ['squash', 'clean']) ||
+      (body.squash !== undefined && typeof body.squash !== 'boolean') ||
+      (body.clean !== undefined && typeof body.clean !== 'boolean')) {
+      throw new AuthError(400, 'bad_body', 'merge takes {} or {squash?: boolean, clean?: boolean}');
+    }
+    const rawSnap = ctx.hub.buildSnapshot();
+    let wt = (Array.isArray(rawSnap.worktrees) ? rawSnap.worktrees : []).find((w) => w && w.id === worktreeId);
+    if (!wt && typeof ctx.runWt === 'function') {
+      try {
+        const list = await ctx.runWt(['list']);
+        if (Array.isArray(list)) wt = list.find((w) => w && w.id === worktreeId);
+      } catch (_) {}
+    }
+    if (!wt || !wt.path) throw new AuthError(404, 'no_such_worktree', `no worktree ${worktreeId}`);
+    auditOrFail('mobile.worktree.merge', {
+      device_id: who.deviceId,
+      worktree_id: worktreeId,
+      path: wt.path,
+      squash: Boolean(body.squash),
+      clean: Boolean(body.clean),
+    });
+    try {
+      await mergeWorktreeByPath(
+        wt.path,
+        { squash: Boolean(body.squash), clean: Boolean(body.clean) },
+        ctx,
+      );
+      return send(200, { ...envelope(), ok: true, merged: true, conflict: false, files: [], message: null });
+    } catch (err) {
+      if (err && err.code === 'merge_conflict') {
+        const files = Array.isArray(err.data?.conflict_files) ? err.data.conflict_files.map(String) : [];
+        return send(200, {
+          ...envelope(),
+          ok: false,
+          merged: false,
+          conflict: true,
+          files,
+          message: typeof err.message === 'string' && err.message ? err.message : 'merge conflict',
+        });
+      }
+      throw new AuthError(409, (err && err.code) || 'merge_failed', (err && err.message) || 'merge failed');
+    }
   }
 
   const sized = /^\/agents\/([^/]+)\/size$/.exec(pathname);
@@ -413,6 +668,39 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
       return true;
     }
     return send(200, { ...envelope(), agent_id: p[1], lines, sig, alt_screen: alt, ...(styles ? { styles } : {}) });
+  }
+
+  if (method === 'POST' && pathname === '/voice/transcribe') {
+    const ctype = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    m.auth.authenticate(req, 'goal');
+    if (!AUDIO_TYPES.has(ctype)) throw new AuthError(415, 'bad_content_type', 'a recording is audio/wav');
+    const { raw } = await signed('goal', VOICE_BODY_LIMIT);
+    if (raw.length === 0) throw new AuthError(400, 'bad_body', 'the recording is empty');
+    hint(snapshot(), url.searchParams.get('agent_hint'));
+    const { status, answer } = await forwardVoice(m.voice, raw, ctype, VOICE_TIMEOUT_MS, '/voice/audio?mode=preview');
+    if (answer.state === 'nothing_heard') {
+      const message = typeof answer.message === 'string' && answer.message.trim() ? answer.message.slice(0, 200) : 'Nothing heard.';
+      return send(200, { ...envelope(), ok: false, text: '', confidence: 0, risky_hint: false, state: 'nothing_heard', message });
+    }
+    if (answer.ok === true && typeof answer.text === 'string') {
+      const confNum = typeof answer.confidence === 'number' && Number.isFinite(answer.confidence)
+        ? Math.max(0, Math.min(1, answer.confidence))
+        : 0;
+      const message = typeof answer.message === 'string' && answer.message.trim() ? answer.message.slice(0, 200) : null;
+      return send(200, {
+        ...envelope(),
+        ok: true,
+        text: answer.text,
+        confidence: confNum,
+        risky_hint: answer.risky_hint === true,
+        state: 'transcribed',
+        message,
+      });
+    }
+    const code = typeof answer.error === 'string' && /^[a-z][a-z0-9_]*$/.test(answer.error) ? answer.error : 'voice_unavailable';
+    const message = typeof answer.message === 'string' && answer.message.trim() ? answer.message.slice(0, 200) : 'the voice service failed';
+    const st = status >= 400 && status < 600 ? status : 502;
+    throw new AuthError(st, code, message, { retryable: st >= 500 });
   }
 
   if (method === 'POST' && pathname === '/voice/audio') {

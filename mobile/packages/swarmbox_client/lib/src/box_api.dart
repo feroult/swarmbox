@@ -115,6 +115,32 @@ class BoxApi {
         return _read(response, VoiceResult.fromJson);
       });
 
+  /// A signed command (1.7) whose answer is not a plain ack: [read] its body as [T] (a new tab's id, a merge's result).
+  Future<T> commandAs<T>(
+    String path,
+    Map<String, Object?>? body,
+    CommandSigning sign,
+    T Function(Map<String, Object?>) read, {
+    String method = 'POST',
+  }) => _signed(
+    _uri(path),
+    body == null ? Uint8List(0) : Uint8List.fromList(utf8.encode(jsonEncode(body))),
+    'application/json',
+    sign,
+    (r) => _read(r, read),
+    method: method,
+  );
+
+  /// `POST /voice/transcribe?agent_hint=` (1.7): a WAV recording, signed over its bytes, answered with its words and
+  /// the box's confidence, no goal made. Each call is signed anew by [sign] (a retry is a new command).
+  Future<VoiceTranscriptResult> transcribe(Uint8List wav, {String? agentHint, required CommandSigning sign}) => _signed(
+    _uri('voice/transcribe', {'agent_hint': ?agentHint}),
+    wav,
+    'audio/wav',
+    sign,
+    (r) => _read(r, VoiceTranscriptResult.fromJson),
+  );
+
   Future<T> _signed<T>(
     Uri uri,
     Uint8List body,

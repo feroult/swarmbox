@@ -174,7 +174,7 @@ class FakeBoxServer {
       });
     }
     final command = _commandRoute.firstMatch(path);
-    if (command != null && request.method == 'POST') return _command(request, command);
+    if (command != null && (request.method == 'POST' || request.method == 'PATCH')) return _command(request, command);
     final screen = _screenRoute.firstMatch(path);
     if (screen != null && request.method == 'GET') return _screen(request, screen.group(1)!);
     if (auth && request.method == 'POST') return _authRoute(request, path);
@@ -360,7 +360,7 @@ class FakeBoxServer {
   // ---- The commands of 1.3 (contracts/README.md, "Signed commands") ----
 
   static final _commandRoute = RegExp(
-    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary))$',
+    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|worktrees/(?<wt>[^/]+)/merge|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<transcribe>voice/transcribe))$',
   );
   static final _screenRoute = RegExp(r'^/m/v1/agents/([^/]+)/screen$');
 
@@ -376,6 +376,12 @@ class FakeBoxServer {
 
   /// The words the fake Whisper hears in any recording.
   String voiceTranscript = 'run the tests here';
+
+  /// How sure the fake Whisper is of [voiceTranscript] in `voice/transcribe` (1.7).
+  double voiceConfidence = 0.94;
+
+  /// Whether `voice/transcribe` hints that the words ask for something risky (1.7).
+  bool voiceRisky = false;
 
   /// The signature keys seen (the box keeps them ten minutes to refuse a replay).
   final Set<String> _seenKeys = {};
@@ -422,7 +428,7 @@ class FakeBoxServer {
     record.deviceId = device;
 
     final Map<String, Object?> body;
-    if (route.group(1) == 'voice/audio') {
+    if (route.group(1) == 'voice/audio' || route.namedGroup('transcribe') != null) {
       body = const {};
     } else {
       try {
@@ -433,6 +439,12 @@ class FakeBoxServer {
     }
     String? goalId;
     try {
+      final deterministic = _deterministic(route, body, device, signature, record);
+      if (deterministic != null) {
+        final refusal = deterministic.refusal;
+        if (refusal != null) return await refuse(refusal.$1, refusal.$2);
+        return await _json(request, deterministic.status, deterministic.answer!);
+      }
       switch (route.group(1)!) {
         case 'sysop/goals':
           final text = body['text'];
@@ -492,6 +504,103 @@ class FakeBoxServer {
     });
   }
 
+  /// The commands of 1.7: null when [route] is not one of them.
+  _Deterministic? _deterministic(
+    RegExpMatch route,
+    Map<String, Object?> body,
+    String device,
+    CommandSignature signature,
+    FakeCommand record,
+  ) {
+    Map<String, Object?> envelope() => {'server_time': _now, 'seq': box.snapshot.headSeq.toString()};
+    Map<String, Object?> ack() => {...envelope(), 'ok': true, 'goal_id': null};
+    String? id(String name) => route.namedGroup(name) == null ? null : Uri.decodeComponent(route.namedGroup(name)!);
+    if (route.namedGroup('newtab') != null) {
+      final kind = body['kind'];
+      if (kind is! String) return _Deterministic.refused(400, 'bad_body');
+      final a = box.createAgent(
+        kind: kind,
+        cwd: body['cwd'] as String?,
+        title: body['title'] as String?,
+        worktreeChoice: body['worktree_choice'] as String?,
+        resume: body['resume'] as String?,
+      );
+      return _Deterministic.answered({...envelope(), 'ok': true, 'agent_id': a.agentId, 'goal_id': null}, status: 201);
+    }
+    if (id('tab') case final tab?) {
+      switch (route.namedGroup('tabact')) {
+        case 'close':
+          box.closeAgent(tab, dropPin: body['drop_pin'] as bool?);
+        case 'rename':
+          final title = body['title'];
+          if (title is! String) return _Deterministic.refused(400, 'bad_body');
+          box.renameAgent(tab, title);
+        default:
+          box.interruptAgent(tab);
+      }
+      return _Deterministic.answered(ack());
+    }
+    if (id('dtab') case final tab?) {
+      final dialogId = body['dialog_id'];
+      if (dialogId is! String) return _Deterministic.refused(400, 'bad_body');
+      if (!signature.stepUp) return _Deterministic.refused(403, 'step_up_required');
+      box.respondDialog(tab, id('opt')!, dialogId: dialogId, deviceId: device);
+      return _Deterministic.answered(ack());
+    }
+    if (id('pin') case final pin?) {
+      final woken = box.wakeParked(pin, worktreeChoice: body['worktree_choice'] as String?);
+      return _Deterministic.answered({
+        ...envelope(),
+        'ok': true,
+        'agent_id': woken.agent.agentId,
+        'already_live': woken.alreadyLive,
+        'goal_id': null,
+      });
+    }
+    if (id('wt') case final wt?) {
+      final r = box.mergeWorktree(wt, squash: body['squash'] as bool?, clean: body['clean'] as bool?);
+      return _Deterministic.answered({
+        ...envelope(),
+        'ok': r.ok,
+        'merged': r.merged,
+        'conflict': r.conflict,
+        'files': r.files,
+        'message': r.message,
+      });
+    }
+    if (route.namedGroup('reset') != null) {
+      box.resetSysop();
+      return _Deterministic.answered(ack());
+    }
+    if (route.namedGroup('config') != null) {
+      final autonomy = Autonomy.values.where((a) => a != Autonomy.unknown).where((a) {
+        final wire = switch (a) {
+          Autonomy.confirmAll => 'confirm-all',
+          Autonomy.confirmRisky => 'confirm-risky',
+          Autonomy.fullAuto => 'full-auto',
+          _ => a.name,
+        };
+        return wire == body['autonomy'];
+      }).firstOrNull;
+      if (autonomy == null) return _Deterministic.refused(400, 'bad_body');
+      box.updateSysopConfig(autonomy);
+      return _Deterministic.answered(ack());
+    }
+    if (route.namedGroup('transcribe') != null) {
+      final r = box.transcribeVoice(voiceTranscript, confidence: voiceConfidence, riskyHint: voiceRisky);
+      return _Deterministic.answered({
+        ...envelope(),
+        'ok': r.ok,
+        'text': r.text,
+        'confidence': r.confidence,
+        'risky_hint': r.riskyHint,
+        'state': r.state == VoiceTranscribeState.nothingHeard ? 'nothing_heard' : 'transcribed',
+        'message': null,
+      });
+    }
+    return null;
+  }
+
   Future<void> _voice(HttpRequest request, FakeCommand record, Uint8List wav, String device) async {
     if (!box.meta.has('voice.box_stt')) {
       record.refused = 'voice_unavailable';
@@ -523,7 +632,7 @@ class FakeBoxServer {
   }
 
   static int _statusOf(String code) => switch (code) {
-    'approval_expired' || 'already_decided' || 'busy_tab' || 'dialog_open' => 409,
+    'approval_expired' || 'already_decided' || 'busy_tab' || 'dialog_open' || 'dialog_expired' => 409,
     'sysop_down' || 'voice_unavailable' => 503,
     final c when c.startsWith('no_such_') => 404,
     _ => 400,
@@ -625,4 +734,14 @@ final class FakeCommand {
 
   /// The body as JSON (not for a recording).
   Map<String, Object?> get json => jsonDecode(utf8.decode(body)) as Map<String, Object?>;
+}
+
+/// What a command of 1.7 answers: a body, or a refusal.
+final class _Deterministic {
+  _Deterministic.answered(this.answer, {this.status = 200}) : refusal = null;
+  _Deterministic.refused(int status, String code) : answer = null, status = status, refusal = (status, code);
+
+  final Map<String, Object?>? answer;
+  final int status;
+  final (int, String)? refusal;
 }

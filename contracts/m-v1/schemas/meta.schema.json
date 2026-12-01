@@ -55,6 +55,7 @@
         "enum": [
           "sysop",
           "voice.box_stt",
+          "voice.transcribe",
           "terminal",
           "push.relay",
           "automations",

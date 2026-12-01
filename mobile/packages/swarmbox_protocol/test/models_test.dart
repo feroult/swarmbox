@@ -161,6 +161,35 @@ void main() {
     expect(goal.copyWith(state: GoalState.done).isLive, isFalse);
   });
 
+  test('the commands of 1.7 write the wire the box reads, omitting what is absent', () {
+    expect(const CreateAgentRequest(kind: 'shell', cwd: '~/x').toJson(), {'kind': 'shell', 'cwd': '~/x'});
+    expect(const CloseAgentRequest().toJson(), isEmpty);
+    expect(const RespondDialogRequest(dialogId: 'dlg_1').toJson(), {'dialog_id': 'dlg_1'});
+    expect(const UpdateSysopConfigRequest(autonomy: Autonomy.confirmRisky).toJson(), {'autonomy': 'confirm-risky'});
+    final merge = MergeWorktreeResult.fromJson({
+      'server_time': '2026-11-30T14:02:11Z',
+      'seq': 'e7:10452',
+      'ok': false,
+      'merged': false,
+      'conflict': true,
+      'files': ['a.dart'],
+      'message': null,
+    });
+    expect((merge.conflict, merge.message), (true, null));
+    expect(merge.files, ['a.dart']);
+    final heard = VoiceTranscriptResult.fromJson({
+      'server_time': '2026-11-30T14:02:11Z',
+      'seq': 'e7:10452',
+      'ok': true,
+      'text': 'hi',
+      'confidence': 1,
+      'risky_hint': false,
+      'state': 'telepathy',
+      'message': null,
+    });
+    expect((heard.confidence, heard.state), (1.0, VoiceTranscribeState.unknown));
+  });
+
   test('the app speaks the v1 major of the path', () {
     expect(apiBasePath, '/m/v${protocolVersion.split('.').first}');
   });

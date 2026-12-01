@@ -70,29 +70,39 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
     return sub.isEmpty ? repo : '$repo/$sub';
   }
 
+  String? _resolveCwd(List<SessionGroup> groups) {
+    if (_homeSelected || groups.isEmpty) return '~';
+    final name = _repoName ?? groups.first.name;
+    final group = groups.where((g) => g.name == name).firstOrNull ?? groups.first;
+    final sub = _customSubfolder ? _subfolder.text.trim() : '';
+    if (sub.isEmpty) return group.path;
+    if (sub.startsWith('/') || sub.startsWith('~')) return sub;
+    final base = group.path.endsWith('/') ? group.path.substring(0, group.path.length - 1) : group.path;
+    return '$base/$sub';
+  }
+
   Future<void> _launch() async {
     if (_submitting) return;
     final sessions = ref.read(sessionsProvider);
-    final repoNames = <String>[for (final g in sessions?.groups ?? const <SessionGroup>[]) g.name];
+    final groups = sessions?.groups ?? const <SessionGroup>[];
+    final repoNames = <String>[for (final g in groups) g.name];
     final kind = _kind;
     final place = _placeLabel(repoNames);
+    final cwd = _resolveCwd(groups);
     final task = _task.text.trim();
-    final isGit = !_homeSelected && repoNames.isNotEmpty;
-
-    final goal = kind == 'shell'
-        ? 'Open a new shell in $place'
-        : [
-            'Open a new $kind agent in $place',
-            if (isGit) _newWorktree ? 'in a new worktree' : 'in the same folder',
-            if (task.isNotEmpty) 'and ask it to: $task',
-          ].join(' ');
+    final isGit = !_homeSelected && groups.isNotEmpty;
+    final worktreeChoice = kind != 'shell' && isGit ? (_newWorktree ? 'new' : 'same') : null;
 
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
-      await ref.read(sysopCommandsProvider).sendGoal(goal);
+      final commands = ref.read(sysopCommandsProvider);
+      final agentId = await commands.createAgent(kind: kind, cwd: cwd, worktreeChoice: worktreeChoice);
+      if (kind != 'shell' && task.isNotEmpty) {
+        await commands.send(agentId, input: false, text: task);
+      }
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       final msg = context.l10n.newSessionRequested(kind, place);

@@ -110,6 +110,43 @@ class StudioLink implements BoxLink {
   Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) async => _readOnly();
 
   @override
+  Future<CreateAgentResult> createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+  }) async => _readOnly();
+
+  @override
+  Future<void> closeAgent(String agentId, {bool? dropPin}) async => _readOnly();
+
+  @override
+  Future<void> renameAgent(String agentId, String title) async => _readOnly();
+
+  @override
+  Future<void> interruptAgent(String agentId) async => _readOnly();
+
+  @override
+  Future<void> respondDialog(String agentId, String optionId, {required String dialogId, bool stepUp = false}) async =>
+      _readOnly();
+
+  @override
+  Future<WakeParkedResult> wakeParked(String pinId, {String? worktreeChoice}) async => _readOnly();
+
+  @override
+  Future<MergeWorktreeResult> mergeWorktree(String worktreeId, {bool? squash, bool? clean}) async => _readOnly();
+
+  @override
+  Future<void> resetSysop() async => _readOnly();
+
+  @override
+  Future<void> updateSysopConfig(Autonomy autonomy) async => _readOnly();
+
+  @override
+  Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async => _readOnly();
+
+  @override
   Future<void> close() async {
     await _connected.cancel();
     await _statuses.close();

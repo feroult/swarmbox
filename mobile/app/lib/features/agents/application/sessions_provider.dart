@@ -30,7 +30,9 @@ final sessionsProvider = Provider<Sessions?>((ref) {
     if (agents.isEmpty && waiting.isEmpty) continue;
     groups.add(
       SessionGroup(
+        folderId: f.folderId,
         name: f.name,
+        path: f.path,
         accent: groups.length,
         git: f.git,
         rows: [
@@ -50,7 +52,8 @@ final sessionsProvider = Provider<Sessions?>((ref) {
             ),
         ],
         worktrees: [
-          for (final w in waiting) WorktreeRow(branch: w.branch, base: w.base, ahead: w.ahead, canMerge: w.canMerge),
+          for (final w in waiting)
+            WorktreeRow(worktreeId: w.worktreeId, branch: w.branch, base: w.base, ahead: w.ahead, canMerge: w.canMerge),
         ],
         worktreeCount: agents.where((a) => a.worktree != null).length + waiting.length,
         context: switch (f.context?.state) {
@@ -77,6 +80,7 @@ final sessionsProvider = Provider<Sessions?>((ref) {
     parked: [
       for (final p in snapshot.parked)
         ParkedRow(
+          pinId: p.pinId,
           title: p.title,
           sprite: spriteOf(p.kind),
           place: folders[p.folderId]?.name ?? p.cwd,

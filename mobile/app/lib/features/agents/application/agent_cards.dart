@@ -25,6 +25,28 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
   base: a.worktree?.base,
   blockedKind: a.blockedKind,
   summary: a.summary == null ? null : tabSummary(a.summary!, a),
+  dialog: a.dialog == null ? null : agentDialog(a.dialog!),
+);
+
+/// Maps a wire [wire.DialogDescriptor] to a plain [AgentDialog].
+AgentDialog agentDialog(wire.DialogDescriptor d) => AgentDialog(
+  dialogId: d.dialogId,
+  title: d.title,
+  detail: d.detail,
+  rawLensFallback: d.fallback == wire.DialogFallback.rawLens,
+  options: [
+    for (final o in d.options)
+      AgentDialogOption(
+        id: o.id,
+        label: o.label,
+        tone: switch (o.style) {
+          wire.DialogOptionStyle.primary => DialogOptionTone.primary,
+          wire.DialogOptionStyle.secondary => DialogOptionTone.secondary,
+          wire.DialogOptionStyle.danger => DialogOptionTone.danger,
+          wire.DialogOptionStyle.unknown => DialogOptionTone.unknown,
+        },
+      ),
+  ],
 );
 
 /// A tab's summary as the screens show it: stale when the tab changed state after it was written.

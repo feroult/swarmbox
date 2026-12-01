@@ -294,4 +294,99 @@ void main() {
       expect((goal.source, goal.targetAgentId), (GoalSource.appVoice, 't1'));
     });
   });
+  group('deterministic commands (1.7)', () {
+    Matcher refusal(String code) => throwsA(isA<FakeBoxRefusal>().having((r) => r.error.code, 'code', code));
+
+    test('createAgent opens a tab with a fresh id, in the known folder, and everything is valid', () {
+      final box = _box(_Clock());
+      final sent = <BoxEvent>[];
+      box.events.listen(sent.add);
+      final a = box.createAgent(kind: 'shell', cwd: '~/shop-api', title: 'Logs');
+      expect((a.kind, a.title, a.folderId), (AgentKind.shell, 'Logs', 'f_3a9c1e07b2d4f611'));
+      expect(box.snapshot.agents.map((x) => x.agentId).toSet(), hasLength(box.snapshot.agents.length));
+      expect(box.createAgent(kind: 'claude').agentId, isNot(a.agentId));
+      expect(() => box.createAgent(kind: 'emacs'), refusal('bad_body'));
+      for (final e in sent) {
+        expect(contractErrors('event', e.toJson()), isEmpty, reason: e.type);
+      }
+    });
+
+    test('closeAgent, renameAgent and interruptAgent', () {
+      final box = _box(_Clock());
+      box.renameAgent('t3', ' New name ');
+      expect(box.agent('t3').title, 'New name');
+      expect(() => box.renameAgent('t3', ' '), refusal('bad_body'));
+      box.interruptAgent('t1');
+      expect(box.agent('t1').state, AgentState.idle);
+      box.closeAgent('t3');
+      expect(() => box.agent('t3'), refusal('no_such_agent'));
+    });
+
+    test('respondDialog needs the dialog open now; then the tab goes on working', () {
+      final box = _box(_Clock());
+      const dialog = DialogDescriptor(
+        dialogId: 'dlg_t2_1',
+        kind: DialogKind.permission,
+        title: 'Run it',
+        risk: Risk.medium,
+        options: [
+          DialogOption(id: 'allow_once', label: 'Allow once', style: DialogOptionStyle.primary),
+          DialogOption(id: 'deny', label: 'Deny', style: DialogOptionStyle.danger),
+        ],
+      );
+      box.emit(
+        const EventData.agentDialogOpened(AgentDialogOpened(agentId: 't2', dialog: dialog)),
+        subject: const EventSubject(agentId: 't2'),
+      );
+      expect(() => box.respondDialog('t2', 'allow_once', dialogId: 'dlg_old'), refusal('dialog_expired'));
+      expect(() => box.respondDialog('t2', 'nope', dialogId: 'dlg_t2_1'), refusal('bad_body'));
+      box.respondDialog('t2', 'allow_once', dialogId: 'dlg_t2_1', deviceId: 'd_2');
+      expect((box.agent('t2').dialog, box.agent('t2').state), (null, AgentState.working));
+      expect(() => box.respondDialog('t2', 'deny', dialogId: 'dlg_t2_1'), refusal('dialog_expired'));
+    });
+
+    test('wakeParked opens its tab and removes the record; waking again says it is live', () {
+      final box = _box(_Clock());
+      final woken = box.wakeParked('p_5f3a90');
+      expect(woken.alreadyLive, isFalse);
+      expect(box.snapshot.parked, isEmpty);
+      expect(box.agent(woken.agent.agentId).pinId, 'p_5f3a90');
+      expect(box.wakeParked('p_5f3a90').alreadyLive, isTrue);
+      expect(() => box.wakeParked('p_nope'), refusal('no_such_pin'));
+    });
+
+    test('mergeWorktree: clean removes it; a conflict leaves it and says so', () {
+      final box = _box(_Clock());
+      final conflicted = box.snapshot.worktrees.single.copyWith(worktreeId: 'wt_c', canMerge: false, conflicts: 2);
+      box.emit(EventData.worktreeUpdated(conflicted));
+      final bad = box.mergeWorktree('wt_c');
+      expect((bad.ok, bad.merged, bad.conflict, bad.files.length), (false, false, true, 2));
+      expect(box.snapshot.worktrees, hasLength(2));
+      final good = box.mergeWorktree('wt_retry-jitter');
+      expect((good.ok, good.merged, good.conflict), (true, true, false));
+      expect(box.snapshot.worktrees.map((w) => w.worktreeId), ['wt_c']);
+      expect(() => box.mergeWorktree('wt_nope'), refusal('no_such_worktree'));
+    });
+
+    test('resetSysop and updateSysopConfig', () {
+      final box = _box(_Clock());
+      box.updateSysopConfig(Autonomy.fullAuto);
+      expect(box.snapshot.sysop!.autonomy, Autonomy.fullAuto);
+      expect(() => box.updateSysopConfig(Autonomy.unknown), refusal('bad_body'));
+      box.resetSysop();
+      expect((box.snapshot.sysop!.state, box.snapshot.sysop!.queueLen), (SysopState.idle, 0));
+    });
+
+    test('transcribeVoice answers words and confidence and makes no goal', () {
+      final box = _box(_Clock());
+      final goals = box.snapshot.sysop!.goals.length;
+      final r = box.transcribeVoice('run the tests', confidence: 0.4, riskyHint: true);
+      expect(
+        (r.text, r.confidence, r.riskyHint, r.state),
+        ('run the tests', 0.4, true, VoiceTranscribeState.transcribed),
+      );
+      expect(box.transcribeVoice(' ').state, VoiceTranscribeState.nothingHeard);
+      expect(box.snapshot.sysop!.goals, hasLength(goals));
+    });
+  });
 }

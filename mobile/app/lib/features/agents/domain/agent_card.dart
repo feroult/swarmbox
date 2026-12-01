@@ -2,6 +2,63 @@
 /// 02-project-structure).
 enum AgentStatus { idle, working, blocked, done, error, unknown }
 
+/// Visual tone of a structured dialog option.
+enum DialogOptionTone { primary, secondary, danger, unknown }
+
+/// One selectable option in an agent's structured L2 dialog.
+final class AgentDialogOption {
+  const AgentDialogOption({required this.id, required this.label, required this.tone});
+
+  final String id;
+  final String label;
+  final DialogOptionTone tone;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentDialogOption && other.id == id && other.label == label && other.tone == tone;
+
+  @override
+  int get hashCode => Object.hash(id, label, tone);
+}
+
+/// A structured L2 dialog currently open in a blocked agent tab.
+final class AgentDialog {
+  const AgentDialog({
+    required this.dialogId,
+    required this.title,
+    this.detail,
+    required this.options,
+    this.rawLensFallback = false,
+  });
+
+  final String dialogId;
+  final String title;
+  final String? detail;
+  final List<AgentDialogOption> options;
+  final bool rawLensFallback;
+
+  bool get isStructured => !rawLensFallback && options.isNotEmpty;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! AgentDialog) return false;
+    if (other.dialogId != dialogId ||
+        other.title != title ||
+        other.detail != detail ||
+        other.rawLensFallback != rawLensFallback ||
+        other.options.length != options.length) {
+      return false;
+    }
+    for (var i = 0; i < options.length; i++) {
+      if (other.options[i] != options[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(dialogId, title, detail, rawLensFallback, Object.hashAll(options));
+}
+
 /// One tab of the box, for a tile or a row.
 final class AgentCard {
   const AgentCard({
@@ -18,6 +75,7 @@ final class AgentCard {
     this.base,
     this.summary,
     this.blockedKind,
+    this.dialog,
   });
 
   final String agentId;
@@ -46,11 +104,48 @@ final class AgentCard {
   /// While blocked: what it waits for, as the program says (`permission`).
   final String? blockedKind;
 
+  /// Structured L2 dialog currently open in this tab, if any.
+  final AgentDialog? dialog;
+
   /// What its second line says: the summary's first sentence when there is one, else its own status message.
   String? get line => summary?.firstSentence ?? message;
 
   /// Working or blocked: what "2 busy" counts (shells excluded by the caller).
   bool get isBusy => status == AgentStatus.working || status == AgentStatus.blocked;
+
+  Map<String, Object?> toJson() => {
+    'agent_id': agentId,
+    'index': index,
+    'title': title,
+    'sprite': sprite,
+    'kind_name': kindName,
+    'is_shell': isShell,
+    'status': status.name,
+    if (progress != null) 'progress': progress,
+    if (message != null) 'message': message,
+    if (branch != null) 'branch': branch,
+    if (base != null) 'base': base,
+    if (summary != null) 'summary': summary!.toJson(),
+    if (blockedKind != null) 'blocked_kind': blockedKind,
+  };
+
+  factory AgentCard.fromJson(Map<String, Object?> json) => AgentCard(
+    agentId: json['agent_id']! as String,
+    index: (json['index']! as num).toInt(),
+    title: json['title']! as String,
+    sprite: json['sprite']! as String,
+    kindName: json['kind_name']! as String,
+    isShell: json['is_shell'] == true,
+    status: AgentStatus.values.where((s) => s.name == json['status']).firstOrNull ?? AgentStatus.unknown,
+    progress: (json['progress'] as num?)?.toInt(),
+    message: json['message'] as String?,
+    branch: json['branch'] as String?,
+    base: json['base'] as String?,
+    summary: json['summary'] is Map<String, Object?>
+        ? TabSummary.fromJson(json['summary']! as Map<String, Object?>)
+        : null,
+    blockedKind: json['blocked_kind'] as String?,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -65,11 +160,12 @@ final class AgentCard {
       other.branch == branch &&
       other.base == base &&
       other.summary == summary &&
-      other.blockedKind == blockedKind;
+      other.blockedKind == blockedKind &&
+      other.dialog == dialog;
 
   @override
   int get hashCode =>
-      Object.hash(agentId, index, title, sprite, status, progress, message, branch, base, summary, blockedKind);
+      Object.hash(agentId, index, title, sprite, status, progress, message, branch, base, summary, blockedKind, dialog);
 }
 
 /// Whether a summary needs you: going on, it waits for you, it failed, or it finished with something to look at.
@@ -106,6 +202,22 @@ final class TabSummary {
 
   /// It waits for you, failed or has something to look at: what the conversation tells you of.
   bool get needsYou => attention != Attention.none;
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    'attention': attention.name,
+    'at': at.toUtc().toIso8601String(),
+    'cause': cause.name,
+    'stale': stale,
+  };
+
+  factory TabSummary.fromJson(Map<String, Object?> json) => TabSummary(
+    text: json['text']! as String,
+    attention: Attention.values.where((a) => a.name == json['attention']).firstOrNull ?? Attention.none,
+    at: DateTime.parse(json['at']! as String).toUtc(),
+    cause: SummaryCause.values.where((c) => c.name == json['cause']).firstOrNull ?? SummaryCause.other,
+    stale: json['stale'] == true,
+  );
 
   @override
   bool operator ==(Object other) =>

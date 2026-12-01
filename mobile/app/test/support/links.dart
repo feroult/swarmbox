@@ -56,10 +56,72 @@ class TestLink extends DemoLink {
     if (code != null) throw LinkRefusal(code, 'refused on purpose');
   }
 
+  /// Goals sent to the sysop: (text, agentHint).
+  final List<(String, String?)> goals = [];
+
+  /// Deterministic calls recorded by this test link.
+  final List<String> createdKinds = [];
+  final List<String> wokenPins = [];
+  final List<String> mergedWorktrees = [];
+  final List<(String, String, String, bool)> dialogResponses = [];
+  int resetCount = 0;
+  int voiceSendCalls = 0;
+  int voiceTranscribeCalls = 0;
+
+  /// Optional scripted merge result (e.g. to simulate a conflict).
+  MergeWorktreeResult? mergeResultOverride;
+
+  /// Optional scripted voice transcript result.
+  VoiceTranscriptResult? transcribeResultOverride;
+
   @override
   Future<String?> sendGoal(String text, {String? agentHint}) async {
+    goals.add((text, agentHint));
     _maybe('goal');
     return super.sendGoal(text, agentHint: agentHint);
+  }
+
+  @override
+  Future<CreateAgentResult> createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+  }) async {
+    createdKinds.add(kind);
+    _maybe('createAgent');
+    return super.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume);
+  }
+
+  @override
+  Future<WakeParkedResult> wakeParked(String pinId, {String? worktreeChoice}) async {
+    wokenPins.add(pinId);
+    _maybe('wakeParked');
+    return super.wakeParked(pinId, worktreeChoice: worktreeChoice);
+  }
+
+  @override
+  Future<MergeWorktreeResult> mergeWorktree(String worktreeId, {bool? squash, bool? clean}) async {
+    mergedWorktrees.add(worktreeId);
+    _maybe('mergeWorktree');
+    if (mergeResultOverride != null) return mergeResultOverride!;
+    return super.mergeWorktree(worktreeId, squash: squash, clean: clean);
+  }
+
+  @override
+  Future<void> respondDialog(String agentId, String optionId, {required String dialogId, bool stepUp = false}) async {
+    dialogResponses.add((agentId, optionId, dialogId, stepUp));
+    stepUps.add(stepUp);
+    _maybe('respondDialog');
+    return super.respondDialog(agentId, optionId, dialogId: dialogId, stepUp: stepUp);
+  }
+
+  @override
+  Future<void> resetSysop() async {
+    resetCount++;
+    _maybe('resetSysop');
+    return super.resetSysop();
   }
 
   @override
@@ -106,12 +168,21 @@ class TestLink extends DemoLink {
 
   @override
   Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint}) async {
+    voiceSendCalls++;
     _maybe('voice');
     final answer = voiceAnswer;
     if (answer != null) {
       return VoiceResult(serverTime: designMoment, seq: box.snapshot.headSeq, ok: false, state: answer);
     }
     return super.sendVoice(wav, agentHint: agentHint);
+  }
+
+  @override
+  Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async {
+    voiceTranscribeCalls++;
+    _maybe('transcribe');
+    if (transcribeResultOverride != null) return transcribeResultOverride!;
+    return super.transcribeVoice(wav, agentHint: agentHint);
   }
 
   /// What the voice service answers instead of the demo's (null: the demo's).
