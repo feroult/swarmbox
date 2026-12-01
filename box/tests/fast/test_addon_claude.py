@@ -1,4 +1,4 @@
-"""What `swarmbox-addon prepare` does for the claude addon (serve's step 7): its agent/settings.json seeds the status line of the box in
+"""What `swarmbox-addon prepare` does for the claude addon (serve's step 7): its agent/settings.json seeds the status line of the box (and the classic renderer) in
 ~/.claude/settings.json, once, without overwriting the user; its agent/mcp.sh copies the box's MCP servers to ~/.claude/mcp-servers.json,
 the file the claude function passes with --mcp-config.
 
@@ -22,6 +22,7 @@ MCP_SH = os.path.join(ADDON, "agent", "mcp.sh")
 ADDON_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
 LIB = os.path.join(ROOT, "container", "scripts")
 STATUSLINE = {"type": "command", "command": "swarmbox-statusline"}
+TUI = "default"   # the classic renderer: the whole conversation scrolls, the input with it (not "fullscreen")
 
 
 class PrepareTest(unittest.TestCase):
@@ -54,18 +55,18 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "")
         self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o600)
-        self.assertEqual(self.read(), {"statusLine": STATUSLINE})
+        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI})
 
     def test_keeps_every_key_the_user_has_and_adds_the_status_line(self):
         self.write({"theme": "dark", "skipDangerousModePermissionPrompt": True})
         self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"theme": "dark", "skipDangerousModePermissionPrompt": True, "statusLine": STATUSLINE})
+        self.assertEqual(self.read(), {"theme": "dark", "skipDangerousModePermissionPrompt": True, "statusLine": STATUSLINE, "tui": TUI})
 
-    def test_the_users_own_status_line_wins(self):
+    def test_the_users_own_status_line_and_renderer_win(self):
         mine = {"type": "command", "command": "/my/line.sh"}
-        self.write({"statusLine": mine})
+        self.write({"statusLine": mine, "tui": "fullscreen"})
         self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"statusLine": mine})
+        self.assertEqual(self.read(), {"statusLine": mine, "tui": "fullscreen"})
 
     def test_seeds_only_once_so_a_removed_status_line_stays_removed(self):
         self.assertEqual(self.run_prepare().returncode, 0)
@@ -74,7 +75,7 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(self.read(), {"theme": "dark"})
         os.unlink(self.settings)
         self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"statusLine": STATUSLINE})
+        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI})
 
     def test_a_broken_settings_file_is_left_untouched_and_reported(self):
         os.makedirs(os.path.dirname(self.settings))

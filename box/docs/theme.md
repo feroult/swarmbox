@@ -66,6 +66,7 @@ palette as the browser terminal (`tests/fast/test_theme.py` checks that they agr
   and `error` for bypass permissions (the rose of the palette, which is also the rose of an error).
 - **The bars above and below the input box** are `promptBorder` (and `promptBorderShimmer` when it moves); in the bash mode the box takes `bashBorder`.
 - **The status line** is a line you configure: Claude Code runs a command and prints what it prints. See [The status line of the agents](#the-status-line-of-the-agents).
+- **The renderer:** the `claude` addon seeds `"tui": "default"`, the classic renderer, so the whole conversation scrolls in the terminal, the input with it; `"fullscreen"` (or `CLAUDE_CODE_NO_FLICKER=1`) is the alternate screen, where the input stays pinned at the bottom.
 
 ## The status line of the agents
 
