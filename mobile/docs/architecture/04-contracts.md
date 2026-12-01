@@ -50,7 +50,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
 | `GET /events?since=e7:10400&limit=500` | new (journal) | a page of events; same envelope as the stream; `410 gone` with `reset: true` when `since` is older than retention or of another epoch |
 | `GET /agents` / `GET /agents/{id}` | snapshot terminals | `GET /agents/{id}` adds `recent_steps`, `worktree`, `pending` |
-| `GET /agents/{id}/screen?lines=80` | `swarmbox-tabs screen` | redacted text with `[sel]`, `[bg]`, `[err]` marks; `alt_screen: bool` |
+| `GET /agents/{id}/screen?lines=80` | `swarmbox-tabs screen` | redacted text with `[sel]`, `[bg]`, `[err]` marks; `alt_screen: bool`. While this device holds the tab's size (1.5): the box's own stream of the tab, the text without marks and `styles`, its colours as runs per line (through `swarmbox-tabs redact-styled`, the same secrets filter) |
 | `POST /agents` | `POST /api/tabs` | open an agent or shell: `{kind, folder, worktree?, name?}` |
 | `POST /agents/{id}/send` | `swarmbox-tabs send` | `{mode: run|input, text, queue?}`: the **safe** direct path (lock, dialog and busy checks, slash refused); signed when `mode=input` while `blocked` |
 | `PUT /agents/{id}/size`, `DELETE` | the Studio's PTY sizing (`pty-bridge.mjs`) | `{cols, rows}` (1.4, capability `terminal.size`): the app shows the terminal full screen and becomes the PTY's active device; held 60 s, renewed by the next `PUT`, given back by `DELETE`; signed, never step-up |
