@@ -19,6 +19,38 @@ const CLEAR_SCROLLBACK_BUF = Buffer.from('\x1b[3J');
 const MAX_SYNC_FRAME_BYTES = 512 * 1024;
 const MAX_SYNC_FRAME_MS = 120;
 
+/** @xterm/headless's Terminal, loaded once; null when the module is not there. */
+let headlessTerminal;
+async function loadHeadless() {
+  if (headlessTerminal === undefined) {
+    try {
+      const m = await import('@xterm/headless');
+      headlessTerminal = m.Terminal || m.default?.Terminal || null;
+    } catch (_) {
+      headlessTerminal = null;
+    }
+  }
+  return headlessTerminal;
+}
+
+/** One cell's style as one SGR sequence, from a reset: what swarmbox-tabs redact-styled reads back. */
+export function cellSgr(cell) {
+  const p = [0];
+  if (cell.isBold()) p.push(1);
+  if (cell.isDim()) p.push(2);
+  if (cell.isItalic()) p.push(3);
+  if (cell.isUnderline()) p.push(4);
+  if (cell.isInverse()) p.push(7);
+  for (const [rgb, palette, color, base] of [
+    [cell.isFgRGB(), cell.isFgPalette(), cell.getFgColor(), 38],
+    [cell.isBgRGB(), cell.isBgPalette(), cell.getBgColor(), 48],
+  ]) {
+    if (rgb) p.push(base, 2, (color >> 16) & 255, (color >> 8) & 255, color & 255);
+    else if (palette) p.push(base, 5, color);
+  }
+  return `\x1b[${p.join(';')}m`;
+}
+
 export function createSyncOutputCoalescer(onEmit, opts = {}) {
   const maxMs = Number(opts.maxMs) || MAX_SYNC_FRAME_MS;
   const maxBytes = Number(opts.maxBytes) || MAX_SYNC_FRAME_BYTES;
@@ -291,6 +323,9 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
   // closes and herdr-core applies a remaining one's size. A Studio window joins at the phone's size until typed in.
   const SIZE_HOLD_MS = 60_000;
   const holders = new Map(); // `${termId}\n${holder}` -> rec
+  // What the held stream paints goes into a headless xterm of the PTY's size (and HELD_HISTORY lines above it): the
+  // app's screen in colour (heldScreen). None when @xterm/headless is not there: the app reads the plain screen.
+  const HELD_HISTORY = 200;
   async function holdSize(termId, holder, cols, rows, { holdMs = SIZE_HOLD_MS } = {}) {
     const id = `${termId}\n${holder}`;
     const room = getPtyRoom(termId);
@@ -303,14 +338,23 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       try {
         const before = getCurrentPtySize(termId, rec.wantCols, rec.wantRows);
         if (before.cols !== rec.wantCols || before.rows !== rec.wantRows) maskRoomPeers(room, rec);
-        rec.stream = await hc.attach(termId, rec.wantCols, rec.wantRows, {}, 0);
+        const Term = await loadHeadless();
+        if (Term) rec.xterm = new Term({ cols: rec.wantCols, rows: rec.wantRows, scrollback: HELD_HISTORY, allowProposedApi: true });
+        const onData = (buf) => {
+          if (!rec.xterm) return;
+          rec.xterm.write(buf);
+          rec.painted = true;
+        };
+        rec.stream = await hc.attach(termId, rec.wantCols, rec.wantRows, { onData }, rec.xterm ? HELD_HISTORY : 0);
       } catch (err) {
+        disposeHeadless(rec);
         holders.delete(id);
         room.clients.delete(rec);
         if (room.clients.size === 0) ptyRooms.delete(termId);
         throw err;
       }
       if (holders.get(id) !== rec) { // released while attaching
+        disposeHeadless(rec);
         rec.stream.close();
         return { cols: rec.wantCols, rows: rec.wantRows };
       }
@@ -320,6 +364,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     const wasOwner = room.owner === rec;
     claimPtyOwnership(room, rec, { cols, rows });
     if (!wasOwner && rec.stream) rec.stream.focus(true);
+    fitHeadless(rec, room);
     if (rec.timer) clearTimeout(rec.timer);
     rec.timer = setTimeout(() => releaseSize(termId, holder), holdMs);
     if (rec.timer.unref) rec.timer.unref();
@@ -342,7 +387,58 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       rec.stream.close();
       rec.stream = null;
     }
+    disposeHeadless(rec);
     return true;
+  }
+
+  function fitHeadless(rec, room) {
+    if (!rec.xterm) return;
+    const cols = room.ptyCols || rec.wantCols;
+    const rows = room.ptyRows || rec.wantRows;
+    if (rec.xterm.cols !== cols || rec.xterm.rows !== rows) {
+      try { rec.xterm.resize(cols, rows); } catch (_) {}
+    }
+  }
+
+  function disposeHeadless(rec) {
+    if (!rec.xterm) return;
+    try { rec.xterm.dispose(); } catch (_) {}
+    rec.xterm = null;
+  }
+
+  /**
+   * The screen `holder` holds (holdSize), as its stream painted it: the last `n` lines down to the screen's foot, as text
+   * with SGR sequences only (colours, bold, dim, italic, underline, reverse; no cursor move), for swarmbox-tabs
+   * redact-styled. Null when it holds no stream of the tab, or nothing was painted yet (the app reads the plain screen).
+   */
+  function heldScreen(termId, holder, n = 80) {
+    const rec = holders.get(`${termId}\n${holder}`);
+    if (!rec || !rec.xterm || !rec.painted) return null;
+    const buf = rec.xterm.buffer.active;
+    const end = buf.baseY + rec.xterm.rows;
+    const cell = buf.getNullCell();
+    const out = [];
+    for (let y = Math.max(0, end - n); y < end; y++) {
+      const line = buf.getLine(y);
+      let row = '';
+      let last = '\x1b[0m';
+      if (line) {
+        for (let x = 0; x < line.length; x++) {
+          line.getCell(x, cell);
+          if (cell.getWidth() === 0) continue;
+          let ch = cell.getChars() || ' ';
+          if (cell.isInvisible() || ch.charCodeAt(0) < 0x20) ch = ' ';
+          const sgr = cellSgr(cell);
+          if (sgr !== last) {
+            row += sgr;
+            last = sgr;
+          }
+          row += ch;
+        }
+      }
+      out.push(row);
+    }
+    return { text: out.join('\n'), alt: buf.type === 'alternate' };
   }
 
   function onSizeEvent(event) {
@@ -351,6 +447,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       if (room) {
         if (Number(event.data.cols) > 0) room.ptyCols = clampCols(event.data.cols);
         if (Number(event.data.rows) > 0) room.ptyRows = clampRows(event.data.rows);
+        for (const rec of room.clients) if (rec.xterm) fitHeadless(rec, room);
       }
     }
   }
@@ -774,6 +871,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     typePrompt,
     holdSize,
     releaseSize,
+    heldScreen,
     onSizeEvent,
     handlePtyConnection,
   };

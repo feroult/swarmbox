@@ -1,0 +1,1 @@
+- Added: the app's full-screen terminal is in colour (mobile API 1.5): while the app holds a tab's size, the box reads the screen from its own stream of the tab and gives the app its colours, through the same secrets filter.

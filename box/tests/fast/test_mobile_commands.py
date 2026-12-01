@@ -49,6 +49,9 @@ out = plan.get("out")
 if out is None and name == "tabs" and sys.argv[1:2] == ["screen"]:
     with open(os.path.join(fake, "screen.json")) as f:
         out = f.read()
+if out is None and name == "tabs" and sys.argv[1:2] == ["redact-styled"]:
+    import subprocess
+    out = subprocess.run([sys.executable, os.environ["REAL_TABS"], "redact-styled"], input=stdin, capture_output=True, text=True).stdout
 if out is None:
     out = default.get(sys.argv[1] if len(sys.argv) > 1 else "", "")
 sys.stdout.write(out)
@@ -108,8 +111,8 @@ class FakeHc extends EventEmitter {
   listSnapshot() { return terminals; }
   async call() { return { terminals }; }
   // An attach stream that records what it is told: its size, focus and close (the full-screen terminal's hold).
-  async attach(terminal, cols, rows) {
-    const st = { terminal, sizes: [[cols, rows]], focus: [], closed: false };
+  async attach(terminal, cols, rows, handlers = {}) {
+    const st = { terminal, sizes: [[cols, rows]], focus: [], closed: false, paint: (t) => handlers.onData?.(Buffer.from(t)) };
     streams.push(st);
     return { write() {}, resize: (c, r) => st.sizes.push([c, r]), focus: (f) => st.focus.push(f), close: () => { st.closed = true; } };
   }
@@ -396,6 +399,15 @@ try {
   assert.equal(r.status, 200, r.text);
   assert.equal(streams.length, 1, 'a renewal is the same stream');
   assert.deepEqual(streams[0].sizes.at(-1), [60, 30], 'a new size resizes it');
+  // In colour (1.5): what the held stream painted, through swarmbox-tabs redact-styled (the same secrets filter).
+  streams[0].paint('\u001b[1;32mok\u001b[0m API_KEY=\u001b[31mhunter2hunter2\u001b[0m\r\n$ ');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  r = await screenGet(phone, '');
+  assert.equal(r.status, 200, r.text);
+  out('screen', r.data);
+  assert.equal(lastCall('tabs').argv[0], 'redact-styled');
+  assert.deepEqual(r.data.lines, ['ok API_KEY=[REDACTED]', '$']);
+  assert.deepEqual(r.data.styles, [[{ at: 0, len: 2, fg: 2, bold: true }, { at: 11, len: 10, fg: 1 }], []]);
   for (const bad of [{ cols: 12, rows: 30 }, { cols: 52.5, rows: 30 }, { cols: 52 }, { cols: 52, rows: 30, x: 1 }]) {
     assert.equal(code(await cmd(phone, 'PUT', '/m/v1/agents/t1k/size', bad)), 'bad_body', JSON.stringify(bad));
   }
@@ -405,6 +417,9 @@ try {
   r = await cmd(phone, 'DELETE', '/m/v1/agents/t1k/size');
   assert.equal(r.status, 200, r.text);
   assert.equal(streams[0].closed, true, 'given back: the stream closes, herdr-core applies another stream size');
+  r = await screenGet(phone, '');
+  assert.equal(lastCall('tabs').argv[0], 'screen', 'given back: the plain screen again');
+  assert.equal(r.data.styles, undefined);
 
   // ---- Voice: the WAV to the voice service as the front forwards it; its answer as a voice-result.
   const wav = Buffer.concat([Buffer.from('RIFF$\u0000\u0000\u0000WAVEfmt '), Buffer.alloc(4000, 7)]);
@@ -581,6 +596,7 @@ class MobileCommandsTests(unittest.TestCase):
             "SB_RUN_DIR": os.path.join(self.tmp, "run"),
             "SWARMBOX_TEST_SYSOP_BIN": bins["sysop"],
             "SWARMBOX_TEST_TABS_BIN": bins["tabs"],
+            "REAL_TABS": os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py"),
             "SWARMBOX_TEST_BUS_BIN": bins["bus"],
             "SWARMBOX_TEST_VOICE_PORT": "1",
             "FAKE_DIR": fake,
