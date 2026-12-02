@@ -79,7 +79,7 @@ export function handleMobileUpgrade(req, socket, head, m) {
     socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
     socket.destroy();
   };
-  if (!m || !m.enabled || !m.open() || !m.journal) return notThere();
+  if (!m || !m.enabled || !m.journal) return notThere();
   const url = new URL(req.url, 'http://box');
   if (req.method !== 'GET' || url.pathname !== '/m/v1/events/ws' || /%|\\/.test(url.pathname)) return notThere();
   if (fromBrowser(req)) return refuseUpgrade(socket, 403, 'bad_origin');

@@ -1,5 +1,5 @@
 // The mobile side's authentication (mobile/docs/architecture/06-auth-and-security.md §6.2–6.3; the contract's pairing and
-// signing rules in contracts/README.md). A device holds an ECDSA P-256 key; it pairs once with a one-time code, then logs in
+// signing rules in contracts/README.md). A device holds an ECDSA P-256 key; it pairs once, without a code, then logs in
 // by signing a nonce, for an opaque access token of 15 minutes. Nonces and tokens live in this process only: a restart of
 // the gateway means one more challenge. Node's WebCrypto only, no package.
 import { createHash, randomBytes, timingSafeEqual, webcrypto } from 'node:crypto';
@@ -114,6 +114,8 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
   const challenges = new Map(); // nonce -> { deviceId, expires }
   const tokens = new Map(); // token -> { deviceId, scopes, expires }
   const failures = createRateLimit({ limit: 30, windowMs: 60_000, now });
+  // New devices, shared: pairing needs no code, so this keeps a looping client from filling devices.json.
+  const pairings = createRateLimit({ limit: 30, windowMs: 60_000, now });
   const perDevice = new Map(); // deviceId -> budget of its challenges and logins
   const seenKeys = new Map(); // `${deviceId} ${key}` -> when it may be used again (a signed command's key, once)
   const stepUpLeases = new Map(); // `${deviceId}\0${agentId}` -> expires ms (strictly for terminal.write / dialog on that pair; NEVER approve.high)
@@ -159,16 +161,16 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
 
   return {
     /**
-     * POST /pair: a P-256 key, with a code used once, or with the `person` Access let through (no code: plan D-n, checked
-     * by the caller, mobile-access.mjs); the device record.
+     * POST /pair: a P-256 key, no code (m-v1 1.8), with the `person` Access let through when it came that way (checked by
+     * the caller, mobile-access.mjs); the device record.
      */
-    async pair({ code, device_public_key: publicKey, device_name: name, platform }, person = null) {
+    async pair({ device_public_key: publicKey, device_name: name, platform }, person = null) {
       gate();
       if (!(await isP256PublicKey(publicKey))) {
         throw failed(new AuthError(400, 'bad_body', 'device_public_key is not a P-256 SPKI key'));
       }
-      if (!person && !store.consumeCode(code)) throw failed(new AuthError(403, 'bad_code', 'the pairing code is wrong, used or ended'));
-      const through = person ? { pairedBy: 'access', email: person.email || person.sub } : { pairedBy: 'code' };
+      if (!pairings.take()) throw busy(pairings, 'too many new devices: wait');
+      const through = person ? { pairedBy: 'access', email: person.email || person.sub } : { pairedBy: 'local' };
       const device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, ...through });
       const who = person ? ` through Access as ${JSON.stringify(through.email)}` : '';
       log(`mobile: paired ${device.device_id} (${JSON.stringify(name)}, ${platform})${who}; unpair: swarmbox mobile revoke ${device.device_id}`);

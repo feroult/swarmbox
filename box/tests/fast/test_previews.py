@@ -235,8 +235,8 @@ class TestGatewayWiring(Harness):
         self.assertEqual((status, json.loads(body)["url"]), (200, "/m/v1/meta"))
         s = self.upgrade("%d.localhost" % self.app, "/m/v1/events/ws")
         self.assertIn("host=127.0.0.1:%d" % self.app, self.read_until(s, b"host=127.0.0.1:%d\n" % self.app))
-        status, _, _ = self.get("127.0.0.1:%d" % self.front, "/m/v1/meta")
-        self.assertEqual(status, 404, "the Studio's own /m/v1 is shut: no phone is paired")
+        status, _, body = self.get("127.0.0.1:%d" % self.front, "/m/v1/meta")
+        self.assertEqual((status, "api_version" in json.loads(body)), (200, True), "the Studio's own /m/v1 is the mobile API's")
 
 
     def test_open_url_takes_the_path_of_an_existing_file_only(self):

@@ -7,7 +7,7 @@ autoname ignores; the contract's command vector. Every /m/v1 answer is checked a
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient, fake swarmbox-sysop / swarmbox-tabs / swarmbox-bus
 programs that log what they were asked, a fake voice service (node http on 127.0.0.1:0), a hermetic HOME and run folder,
-and the real swarmbox-mobile for the pairing code.
+and the real swarmbox-mobile.
 
 Run: python3 tests/fast/test_mobile_commands.py
 """
@@ -23,7 +23,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import contract  # noqa: E402
 from helpers import ROOT, stage_herdr_web  # noqa: E402
 
-CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-mobile.py")
 WEB = os.path.join(ROOT, "container", "web", "herdr")
 MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB, "node_modules"))
            if os.path.isdir(os.path.join(p, "ws"))]
@@ -61,7 +60,6 @@ sys.exit(plan.get("rc", 0))
 
 HARNESS = r"""
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -171,7 +169,6 @@ function raw(method, p, { headers = {}, body } = {}) {
     r.end(body);
   });
 }
-const cli = (...args) => execFileSync(process.env.PYTHON, [process.env.CLI, ...args], { env: process.env, encoding: 'utf8' });
 async function key() {
   const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const spki = Buffer.from(await subtle.exportKey('spki', pair.publicKey)).toString('base64url');
@@ -182,12 +179,11 @@ const b64key = () => Buffer.from(globalThis.crypto.getRandomValues(new Uint8Arra
 
 /** A paired, logged-in device: its id, key and token (with `scopes` when given: written in devices.json before the login). */
 async function device(scopes) {
-  const offer = JSON.parse(cli('pair', '--json'));
   const k = await key();
   const p = await raw('POST', '/m/v1/pair', { headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: offer.code, device_public_key: k.spki, device_name: 'Phone', platform: 'ios' }) });
+    body: JSON.stringify({ device_public_key: k.spki, device_name: 'Phone', platform: 'ios' }) });
   assert.equal(p.status, 200, p.text);
-  const id = p.data.device_id;
+  const { device_id: id, box_id: boxId } = p.data;
   if (scopes) {
     const file = path.join(state, 'mobile', 'devices.json');
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -195,11 +191,11 @@ async function device(scopes) {
     fs.writeFileSync(file, JSON.stringify(d));
   }
   const ch = await raw('POST', '/m/v1/auth/challenge', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: id }) });
-  const sig = await k.sign(`${ch.data.nonce}.${id}.${offer.box_id}`);
+  const sig = await k.sign(`${ch.data.nonce}.${id}.${boxId}`);
   const t = await raw('POST', '/m/v1/auth/token', { headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ device_id: id, nonce: ch.data.nonce, signature: sig }) });
   assert.equal(t.status, 200, t.text);
-  return { id, key: k, token: t.data.access_token, boxId: offer.box_id };
+  return { id, key: k, token: t.data.access_token, boxId };
 }
 
 /** A command as the app sends it: the token and X-SB-Signature over the method, the path as sent, the body and the rest. */
@@ -246,7 +242,7 @@ try {
   // ---- meta: the sysop is up, its summaries, v1.6 capabilities, the box's speech (the voice service answers its health).
   let r = await raw('GET', '/m/v1/meta');
   out('meta', r.data);
-  assert.equal(r.data.api_version, '1.7');
+  assert.equal(r.data.api_version, '1.8');
   assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'worktrees', 'agents.manage', 'dialogs', 'briefing', 'push.relay', 'voice.box_stt', 'voice.transcribe']);
 
   // ---- Refusals before anything runs.
@@ -632,7 +628,6 @@ class MobileCommandsTests(unittest.TestCase):
             "SWARMBOX_TEST_VOICE_PORT": "1",
             "FAKE_DIR": fake,
             "PYTHON": sys.executable,
-            "CLI": CLI,
             "VECTOR": os.path.join(contract.VECTORS, "command-signature.json"),
             "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),
         }
@@ -674,7 +669,6 @@ class MobileCommandsTests(unittest.TestCase):
             "SWARMBOX_TEST_VOICE_PORT": "1",
             "FAKE_DIR": fake,
             "PYTHON": sys.executable,
-            "CLI": CLI,
             "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),
         }
         p = subprocess.run(["node", "--preserve-symlinks", "run_w3.mjs"], cwd=web, env=env, capture_output=True, text=True, timeout=120)
@@ -684,7 +678,6 @@ class MobileCommandsTests(unittest.TestCase):
 
 WAVE3_HARNESS = r"""
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -870,10 +863,9 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const sign = async (priv, text) => b64u(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, new TextEncoder().encode(text)));
 
 // Pair device
-const pairOut = JSON.parse(execFileSync(process.env.PYTHON, [process.env.CLI, 'pair', '--json'], { encoding: 'utf8' }));
 const kp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 const pub = b64u(await subtle.exportKey('spki', kp.publicKey));
-const paired = await req('POST', '/m/v1/pair', { body: { code: pairOut.code, device_public_key: pub, device_name: 'Pixel', platform: 'android' } });
+const paired = await req('POST', '/m/v1/pair', { body: { device_public_key: pub, device_name: 'Pixel', platform: 'android' } });
 assert.equal(paired.status, 200);
 const { device_id: deviceId, box_id: boxId } = paired.json;
 const ch = await req('POST', '/m/v1/auth/challenge', { body: { device_id: deviceId } });
