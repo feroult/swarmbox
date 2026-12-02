@@ -986,6 +986,8 @@ class HerdrBackend(TabsBackend):
             out["msg"] = str(st["msg"])[:160]
         if st.get("app"):
             out["app"] = str(st["app"])[:32]
+        if isinstance(st.get("background"), int) and st["background"] > 0:
+            out["background"] = st["background"]
         return out
 
     def tab_foreground(self, tab):

@@ -362,6 +362,7 @@ export function tabsRenderKey() {
       tabState(t),
       t.status && t.status.msg,
       t.status && t.status.progress,
+      t.status && t.status.background,
       t.status && t.status.kind,
       tabTitleParts(t),
       tabAgentKind(t),

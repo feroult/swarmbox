@@ -302,7 +302,7 @@ class TestSend(Base):
         """Claude Code says `working` with "1 shell still running" once a turn that left a server running is over: it waits for the user"""
         self.add("t3", "srv", reported=True, status={"state": "working", "msg": "1 shell still running", "app": "claude-code"}, **claude_term())
         d = self.ft.driver(pause=0)
-        self.assertEqual(d.list_tabs()[2]["status"], {"state": "idle", "msg": "1 shell still running", "app": "claude-code"})
+        self.assertEqual(d.list_tabs()[2]["status"], {"state": "idle", "msg": "1 shell still running", "app": "claude-code", "background": 1})
         d.send_body("t3", {"run": "next"})
         self.assertEqual(self.typed("t3"), ["next", "<enter>"])
 

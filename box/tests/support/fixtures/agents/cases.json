@@ -50,8 +50,8 @@
     {"agent": "antigravity", "resume": "fresh", "env": {}, "context": false, "want": ["/bin/bash", "-lic", "SWARMBOX_WORKTREE_GUARD=0 SWARMBOX_CONTEXT=0 agy; exec /bin/bash -l"]}
   ],
   "status": [
-    {"status": {"app": "claude-code", "state": "working", "msg": "1 shell still running"}, "want": "idle"},
-    {"status": {"app": "claude-code", "state": "working", "msg": "3 Shells still running "}, "want": "idle"},
+    {"status": {"app": "claude-code", "state": "working", "msg": "1 shell still running"}, "want": "idle", "background": 1},
+    {"status": {"app": "claude-code", "state": "working", "msg": "3 Shells still running "}, "want": "idle", "background": 3},
     {"status": {"app": "claude-code", "state": "working"}, "want": "working"},
     {"status": {"app": "claude-code", "state": "working", "msg": "1 agent still running"}, "want": "working"},
     {"status": {"app": "claude-code", "state": "working", "msg": "Running: 1 shell still running"}, "want": "working"},
