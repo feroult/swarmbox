@@ -55,6 +55,7 @@ import {
   openCollisionPopover,
   openWorktreePopover,
   openPendingWorktreesPopover,
+  requestCloseTab,
 } from './app/worktrees.js';
 import { initTabs, renderTabs } from './app/tabs.js';
 import {
@@ -578,6 +579,7 @@ registerActions({
   openWorktreePopover,
   renderTabs,
   renderTopbarCtx,
+  requestCloseTab,
   sendGoal,
   sendPtyInput,
   setDesktopSidebar,

@@ -2038,5 +2038,81 @@ assert.equal(uiFallback.find((e) => e.className === 'turn-ui-cmd-label').textCon
         self.assertEqual(p.returncode, 0, p.stderr)
 
 
+    def test_close_tab_asks_about_a_worktree_with_pending_work(self):
+        app_dir = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+        js = r"""
+import assert from 'node:assert/strict';
+class FakeEl {
+  constructor(tag) { this.tagName = tag; this.className = ''; this.children = []; this.listeners = {}; this.attrs = {}; this.dataset = {}; this.classList = { add() {}, remove() {}, toggle() {} }; this.style = {}; this.textContent = ''; this.innerHTML = ''; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  appendChild(c) { this.children.push(c); return c; }
+  append(...c) { this.children.push(...c); }
+  addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
+  querySelector() { return new FakeEl('span'); }
+  find(pred) {
+    if (pred(this)) return this;
+    for (const c of this.children) { const hit = c && c.find && c.find(pred); if (hit) return hit; }
+    return null;
+  }
+}
+globalThis.window = { SWARMBOX_AGENTS: { list: [], shells: [] } };
+globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+globalThis.requestAnimationFrame = () => {};
+globalThis.document = { createElement: (t) => new FakeEl(t), createDocumentFragment: () => new FakeEl('#frag'), getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
+
+const { state, dom } = await import(%(state)s);
+const { requestCloseTab } = await import(%(wt)s);
+let shown = null;
+dom.popoverEl = { set innerHTML(_) {}, appendChild(n) { shown = n; }, querySelector: () => null };
+dom.popoverBackdropEl = { classList: { add() {}, remove() {} }, setAttribute() {} };
+
+let wt = {};
+let calls = [];
+globalThis.fetch = async (url, init = {}) => {
+  calls.push(`${init.method || 'GET'} ${url}`);
+  if (url.endsWith('/worktree')) return { ok: true, json: async () => wt };
+  return { ok: true, json: async () => ({}) };
+};
+const wtTab = (address, pin) => ({ address, labels: { 'swarmbox.worktree': '1', 'swarmbox.branch': 'sb/wt-1', ...(pin ? { 'swarmbox.pin_id': pin } : {}) } });
+state.terminals = [{ address: 'plain', labels: {} }, wtTab('wt'), wtTab('manual', 'p1')];
+state.pins = [{ id: 'p1', auto: false }];
+const base = { path: '/w', branch: 'sb/wt-1', base: 'main', ahead: 0, behind: 0, dirty: false, can_merge: true };
+
+// Not a worktree, or a manual pin: closes at once
+for (const id of ['plain', 'manual']) {
+  calls = []; shown = null;
+  await requestCloseTab(id);
+  assert.deepEqual(calls, [`DELETE /api/tabs/${id}`]);
+  assert.equal(shown, null);
+}
+
+// Empty clean worktree: closes at once (the server removes it)
+wt = { ...base }; calls = []; shown = null;
+await requestCloseTab('wt');
+assert.deepEqual(calls, ['GET /api/tabs/wt/worktree', 'DELETE /api/tabs/wt']);
+assert.equal(shown, null);
+
+// Dirty worktree: the popover asks, and nothing closes until a choice
+wt = { ...base, dirty: true, uncommitted_count: 2 }; calls = []; shown = null;
+await requestCloseTab('wt');
+assert.ok(!calls.some((c) => c.startsWith('DELETE')), calls.join());
+assert.ok(shown && shown.find((e) => e.className === 'spop-sub spop-closing-note'));
+const keep = shown.find((e) => e.textContent === 'Close & keep worktree');
+assert.ok(keep);
+calls = [];
+await keep.listeners.click[0]();
+assert.deepEqual(calls, ['DELETE /api/tabs/wt']);
+
+// Commits ahead also asks, and its merge always cleans up
+wt = { ...base, ahead: 1, commits: [], repo_root: '' }; calls = []; shown = null;
+await requestCloseTab('wt');
+assert.ok(!calls.some((c) => c.startsWith('DELETE')), calls.join());
+assert.ok(shown.find((e) => e.textContent === 'Close & keep worktree'));
+assert.equal(shown.find((e) => e.textContent === 'Close & remove'), null);
+""" % {"state": json.dumps(os.path.join(app_dir, "state.js")), "wt": json.dumps(os.path.join(app_dir, "worktrees.js"))}
+        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
