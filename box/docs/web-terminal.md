@@ -36,6 +36,16 @@ what you copied elsewhere. An image pasted into the page is saved in the box and
 bus, which the `sysop` addon acts on when it is installed ([voice.md](voice.md)). The addon's front then owns the web port and passes
 everything but `/voice/health` and `/voice/audio` to the Studio.
 
+**Languages.** The box has two, in Settings → Box → Language, kept in `$SB_CONFIG_DIR/language.json` as
+`{"ui": ..., "agent": ..., "detected": ...}`. **Interface** is the language of the Studio's words: `Auto` lets each browser show its own
+language (English when it is not a supported one), `English` or `Português (Brasil)` makes every device show that one; changing it
+reloads the page. **Language with Agents** is the language of the prompts the Studio's buttons type and of the Sysop
+([worktrees-design.md](worktrees-design.md)); its default, `Same as interface`, is the interface's choice, or with `Auto` the browser that
+opened the Studio last. The words are in `public/app/i18n/<namespace>.js`, both languages side by side; the page reads them with
+`t('namespace.key')` (`public/app/i18n.js`), and static markup with `data-i18n`. A new language is a table in every namespace with the same
+keys, `{placeholders}` and plural forms (`tests/fast/test_ui_i18n.py` checks it) and its code in `UI_LOCALES`, `AGENT_LOCALES`, and
+`language.py`.
+
 **That local port has no login.** It is published on `127.0.0.1` only, and the server refuses cross-origin websockets and mutating API
 calls and forbids framing by another origin, but anything running on your machine can open it, and the shell has `sudo`. To reach it from
 elsewhere, put Cloudflare Access in front of it ([cloudflare.md](cloudflare.md)), and do not publish the port on `0.0.0.0`.

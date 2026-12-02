@@ -632,7 +632,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     await fetch(`/api/tabs/${encodeURIComponent(termId)}/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: `Push branch ${st.branch} and open a Pull Request targeting ${st.base}.`, force: true }),
+      body: JSON.stringify({ text: buildPushPrPrompt(st.branch, st.base), force: true }),
     });
     showTermToast(t('worktrees.asked_push_pr'));
   });
@@ -718,6 +718,13 @@ export function openPendingWorktreesPopover() {
   foot.appendChild(doneBtn);
   frag.append(head, sub, list, foot);
   openPopover(frag);
+}
+
+// Typed to the worktree's agent, so in the box's language for agents (not the interface's).
+export function buildPushPrPrompt(branch, base, locale = agentLocale()) {
+  return locale === 'pt-BR'
+    ? `Faça push da branch ${branch} e abra um Pull Request para ${base}.` // i18n-ok: agent language
+    : `Push branch ${branch} and open a Pull Request targeting ${base}.`; // i18n-ok: agent language
 }
 
 // The label is the user's line of the Sysop chat (the `[ui-action ...]` header), so it is in the box's language for agents.

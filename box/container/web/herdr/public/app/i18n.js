@@ -69,8 +69,9 @@ export function has(key) {
   return entry(current, key) !== undefined || entry(DEFAULT_LOCALE, key) !== undefined;
 }
 
+// Zero takes `zero` when there is one, else `other` ("0 abas", "0 files"): CLDR's Portuguese would say "0 aba".
 function pluralForm(loc, value, n) {
-  if (n === 0 && value.zero !== undefined) return value.zero;
+  if (Number(n) === 0) return value.zero !== undefined ? value.zero : value.other;
   if (!pluralRules.has(loc)) pluralRules.set(loc, new Intl.PluralRules(loc));
   const cat = pluralRules.get(loc).select(Number(n));
   return value[cat] !== undefined ? value[cat] : value.other;
