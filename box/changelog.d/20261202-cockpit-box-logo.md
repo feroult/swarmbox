@@ -1,0 +1,1 @@
+- Changed: replaced the SwarmBox cube logo with the new 3D Cockpit Box mark across the website, Web Studio (favicon, boot splash, stage loader), and mobile app (Flutter pixel-swarm, vector marks, loaders, and launcher icons).

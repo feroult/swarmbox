@@ -25,7 +25,7 @@
     <a href="#worktrees">Worktrees</a>
     <a href="#sysop">Sysop</a>
     <a href="#mobile">Mobile</a>
-    <a href="https://github.com/feroult/swarmbox/tree/main/docs">Docs</a>
+    <a href="https://github.com/feroult/swarmbox/tree/main/box/docs">Docs</a>
   </nav>
   <a class="nav-gh" href="https://github.com/feroult/swarmbox" aria-label="SwarmBox on GitHub">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -76,7 +76,7 @@
     </div>
 
     <div class="hero-art">
-      <canvas id="swarm" aria-label="A swarm of pixels assembling into the SwarmBox cube" role="img"></canvas>
+      <canvas id="swarm" aria-label="A swarm of pixels assembling into the SwarmBox cockpit logo" role="img"></canvas>
     </div>
   </div>
   <a class="scroll-cue" href="#run" aria-label="Scroll to the next section"><span></span></a>
@@ -88,7 +88,13 @@
     <div class="prose reveal">
       <p class="eyebrow"><b>01</b> · run</p>
       <h2>All an agent<br>needs to work.</h2>
-      <p class="body">Claude Code, Codex, OpenCode and Antigravity, ready in one box. They build, test and browse on their own, and your computer stays clean.</p>
+      <p class="body">Claude Code, Codex, OpenCode and Antigravity, ready in one persistent rootless box. Your computer stays clean.</p>
+      <ul class="facts">
+        <li><span class="fact-k">Nested Podman</span><span class="fact-v">Agents spin up containers, databases and test services inside the box.</span></li>
+        <li><span class="fact-k">Nix stacks</span><span class="fact-v">Each repo brings its own pinned toolchain — Go, Node, Python, Flutter.</span></li>
+        <li><span class="fact-k">Chromium</span><span class="fact-v">Headless browser built in, so agents inspect and test real UIs.</span></li>
+        <li><span class="fact-k">Previews</span><span class="fact-v">Open any dev server from your desk or phone, with zero exposed ports.</span></li>
+      </ul>
     </div>
 
     <div class="reveal" style="--d:.1s">
@@ -158,7 +164,7 @@
     <div class="center-copy reveal">
       <p class="eyebrow"><b>03</b> · sysop</p>
       <h2>An agent to help you<br>watch the others.</h2>
-      <p class="body">Ask what is going on, or hand it a goal. The Sysop keeps track of your agents, moves the work along, and asks you before anything risky.</p>
+      <p class="body">Ask what is going on, or hand it a goal. The Sysop tracks your agents, parks idle sessions at zero RAM, and asks you before anything risky.</p>
     </div>
 
     <div class="mock-stage reveal" style="--d:.1s" id="stage">
@@ -219,7 +225,7 @@
     <div class="prose reveal">
       <p class="eyebrow"><b>04</b> · mobile</p>
       <h2>The swarm<br>in your pocket.</h2>
-      <p class="body">Step away and stay in charge: talk to the Sysop, check on your agents, approve with a tap.</p>
+      <p class="body">Step away and stay in charge: dictate with local offline voice, check on your agents, approve with a tap — reached over Cloudflare Tunnel with zero open ports.</p>
       <ol class="road">
         <li class="road-now"><span class="road-k">Today</span><b>Mobile web</b><span class="road-v">the Studio in your phone's browser</span></li>
         <li><span class="road-k">Next</span><b>Native app</b><span class="road-v">built around the Sysop, with notifications</span></li>
@@ -289,8 +295,8 @@
     <div class="wrap foot-wrap">
       <span class="foot-brand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#cube"/></svg>swarmbox</span>
       <nav aria-label="Footer">
-        <a href="https://github.com/feroult/swarmbox/tree/main/docs">Docs</a>
-        <a href="https://github.com/feroult/swarmbox/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/feroult/swarmbox/tree/main/box/docs">Docs</a>
+        <a href="https://github.com/feroult/swarmbox/blob/main/box/CHANGELOG.md">Changelog</a>
         <a href="https://github.com/feroult/swarmbox/blob/main/SECURITY.md">Security</a>
         <a href="https://github.com/feroult/swarmbox/blob/main/LICENSE">Apache-2.0</a>
       </nav>
@@ -300,17 +306,17 @@
 
 </main>
 
-<!-- The SwarmBox cube, from the Web Studio favicon -->
+<!-- The SwarmBox cockpit box mark, matching favicon.svg -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="cube" viewBox="0 0 32 32">
-    <polygon points="16,2 29,9.5 16,17 3,9.5" fill="#c4b5fd"/>
-    <polygon points="3,9.5 16,17 16,30 3,22.5" fill="#7c3aed"/>
-    <polygon points="29,9.5 16,17 16,30 29,22.5" fill="#4c1d95"/>
-    <polygon points="16,4.5 24.8,9.5 16,14.5 7.2,9.5" fill="#140c24"/>
-    <polygon points="16,5.6 19.2,7.4 16,9.2 12.8,7.4" fill="#67e8f9"/>
-    <polygon points="12.2,7.8 15.4,9.6 12.2,11.4 9.0,9.6" fill="#f4a27f"/>
-    <polygon points="19.8,7.8 23.0,9.6 19.8,11.4 16.6,9.6" fill="#6ee7b7"/>
-    <polygon points="16,10.0 19.2,11.8 16,13.6 12.8,11.8" fill="#fbbf24"/>
+    <rect x="2.5" y="7.5" width="27" height="21" rx="6" fill="#3b1775"/>
+    <rect x="2.5" y="3.5" width="27" height="22" rx="6" fill="#7c3aed"/>
+    <path d="M8.5 3.5h15a6 6 0 0 1 5.8 4.4A6 6 0 0 0 23.5 5h-15a6 6 0 0 0-5.8 2.9 6 6 0 0 1 5.8-4.4Z" fill="#ddd6fe" opacity=".65"/>
+    <rect x="5.5" y="6.8" width="21" height="15.4" rx="3.6" fill="#11111b"/>
+    <rect x="7.9" y="11.2" width="3" height="6.6" rx="1.5" fill="#f4a27f"/>
+    <rect x="12.3" y="11.2" width="3" height="6.6" rx="1.5" fill="#67e8f9"/>
+    <rect x="16.7" y="11.2" width="3" height="6.6" rx="1.5" fill="#6ee7b7"/>
+    <rect x="21.1" y="11.2" width="3" height="6.6" rx="1.5" fill="#fbbf24"/>
   </symbol>
 </svg>
 
