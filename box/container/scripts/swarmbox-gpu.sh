@@ -5,9 +5,10 @@
 #            it removes what an earlier start wrote and ends. With it:
 #              1. the driver files of Windows (/usr/lib/wsl/lib, WSL2) go into the loader cache, so the programs of the box find libcuda;
 #              2. /run/opengl-driver/lib holds links to the driver libraries: where the CUDA programs of Nix look for them;
-#              3. nvidia-ctk writes the CDI spec of what the box has (/var/run/cdi/swarmbox-nvidia.yaml), so a nested
+#              3. nvidia-ctk writes the CDI spec of what the box has (/etc/cdi/swarmbox-nvidia.yaml), so a nested
 #                 `podman run --device nvidia.com/gpu=all` works; it is written again at every start, so a driver update on the
-#                 host never leaves a stale spec;
+#                 host never leaves a stale spec. /etc/cdi, not /var/run/cdi: `podman build` (buildah) reads only /etc/cdi, and
+#                 with the default device of step 4 every RUN of a nested build would fail on an unresolvable device;
 #              4. with SWARMBOX_GPU=auto, a containers.conf drop-in makes nvidia.com/gpu=all a default device of every nested container
 #                 (SWARMBOX_GPU=box: only the containers that ask for it).
 #            Exit 0, or 1 with one line on stderr per step that failed (serve makes each a W line).
@@ -21,7 +22,8 @@ R=${SWARMBOX_TEST_GPU_ROOT:-}
 SUDO=${SWARMBOX_TEST_GPU_SUDO-sudo -n}
 CTK=${SWARMBOX_TEST_NVIDIA_CTK:-nvidia-ctk}
 LDCONFIG=${SWARMBOX_TEST_LDCONFIG:-/sbin/ldconfig}
-SPEC=$R/var/run/cdi/swarmbox-nvidia.yaml
+SPEC=$R/etc/cdi/swarmbox-nvidia.yaml
+OLDSPEC=$R/var/run/cdi/swarmbox-nvidia.yaml   # where an earlier version wrote it: two specs of one device conflict
 DROPIN=$R/etc/containers/containers.conf.d/50-swarmbox-gpu.conf
 LDCONF=$R/etc/ld.so.conf.d/swarmbox-gpu.conf
 NIXDRV=$R/run/opengl-driver/lib
@@ -78,7 +80,7 @@ nix_links() {
 # clear: what an earlier start wrote, when the box no longer gets a GPU (a reset with GPU=off keeps nothing anyway: this is a restart).
 clear_all() {
     local p
-    for p in "$DROPIN" "$SPEC" "$LDCONF"; do
+    for p in "$DROPIN" "$SPEC" "$OLDSPEC" "$LDCONF"; do
         [ ! -e "$p" ] || as_root rm -f "$p"
     done
     [ ! -d "$NIXDRV" ] || as_root rm -rf "$NIXDRV"
@@ -111,6 +113,7 @@ setup() {
         [ ! -e "$DROPIN" ] || as_root rm -f "$DROPIN"
         return 1
     fi
+    [ ! -e "$OLDSPEC" ] || as_root rm -f "$OLDSPEC"
     as_root mkdir -p "${SPEC%/*}" || true
     if ! as_root "$CTK" cdi generate --output="$SPEC" > /dev/null 2>&1 || ! grep -q 'name: *"\{0,1\}all' "$SPEC" 2> /dev/null; then
         echo "gpu: nvidia-ctk could not write the CDI spec of the box; the nested containers get no GPU" >&2

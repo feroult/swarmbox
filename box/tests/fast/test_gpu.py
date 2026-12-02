@@ -16,7 +16,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-gpu.sh")
-SPEC = "var/run/cdi/swarmbox-nvidia.yaml"
+SPEC = "etc/cdi/swarmbox-nvidia.yaml"   # podman build (buildah) reads only /etc/cdi
+OLDSPEC = "var/run/cdi/swarmbox-nvidia.yaml"
 DROPIN = "etc/containers/containers.conf.d/50-swarmbox-gpu.conf"
 LDCONF = "etc/ld.so.conf.d/swarmbox-gpu.conf"
 NIXDRV = "run/opengl-driver/lib"
@@ -96,6 +97,13 @@ class GpuSetupTest(unittest.TestCase):
         os.remove(self.p("usr/lib/x86_64-linux-gnu/libnvidia-old.so.1"))
         self.assertEqual(self.setup().returncode, 0)
         self.assertEqual(sorted(self.links()), ["libcuda.so.1"])
+
+    def test_the_spec_an_earlier_version_left_in_var_run_cdi_is_removed_so_the_device_is_defined_once(self):
+        self.files("usr/lib/wsl/lib/libcuda.so.1", OLDSPEC)
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(self.p(SPEC)))
+        self.assertFalse(os.path.exists(self.p(OLDSPEC)))
 
     def test_gpu_box_writes_the_spec_but_no_default_device(self):
         self.files("usr/lib/wsl/lib/libcuda.so.1")

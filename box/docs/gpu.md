@@ -61,8 +61,9 @@ not reset by this change.
 1. on WSL2, `/usr/lib/wsl/lib` goes into the loader cache, so every program of the box finds `libcuda`;
 2. `/run/opengl-driver/lib` holds links to the driver's libraries: that is where the CUDA packages of Nix look for them, so the
    [stacks](stacks.md) work with no `nixGL`;
-3. `nvidia-ctk` (in the image) writes the CDI spec of what the box has, `/var/run/cdi/swarmbox-nvidia.yaml`. It is written again at
-   every start, so a driver update of the host never leaves a stale spec;
+3. `nvidia-ctk` (in the image) writes the CDI spec of what the box has, `/etc/cdi/swarmbox-nvidia.yaml`. It is written again at
+   every start, so a driver update of the host never leaves a stale spec. It is in `/etc/cdi` because `podman build` (buildah)
+   reads no other folder: with the default device of step 4, a spec only in `/var/run/cdi` made every `RUN` of a nested build fail;
 4. with `GPU=auto`, the drop-in `/etc/containers/containers.conf.d/50-swarmbox-gpu.conf` makes `nvidia.com/gpu=all` a default
    device of every nested container. It is written only when the spec was: a default device that cannot be resolved would make
    every nested `podman run` fail.
