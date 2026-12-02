@@ -1,8 +1,8 @@
-"""The mobile API /m/v1 through the real gateway: shut until a phone is paired, pairing with a one-time code, the device's
+"""The mobile API /m/v1 through the real gateway: there from the start, pairing without a code (m-v1 1.8), the device's
 login by a signed nonce, a token for the snapshot, unpairing, and every answer valid against the contract (contracts/m-v1).
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient (two tabs with base-36 addresses) and a hermetic HOME; the
-pairing code comes from the real swarmbox-mobile. The harness prints each answer; this test checks it against the schemas.
+real swarmbox-mobile lists and unpairs. The harness prints each answer; this test checks it against the schemas.
 
 Run: python3 tests/fast/test_mobile_web.py
 """
@@ -84,16 +84,13 @@ async function key() {
 }
 
 try {
-  // Shut: no phone, no code. /m/v1 is not there (the Studio's own 404), as on a box without it.
+  // No phone yet: /m/v1 is there for one to pair (no code), and /meta announces the code's deprecation.
   let r = await call('GET', '/meta');
-  assert.equal(r.status, 404);
-  assert.equal(r.data, null, 'not the mobile API answering');
-
-  const offer = JSON.parse(cli('pair', '--json', '--name', 'devbox'));
-  r = await call('GET', '/meta');
   assert.equal(r.status, 200);
   out('meta', r.data);
-  assert.equal(r.data.box_id, offer.box_id);
+  const boxId = r.data.box_id;
+  assert.match(boxId, /^bx_/);
+  assert.deepEqual(r.data.deprecations.map((d) => d.field), ['pair-request.code']);
   assert.equal((await call('GET', '/meta', { origin: 'http://evil.example' })).data.error.code, 'bad_origin');
   assert.equal((await call('GET', '/nowhere')).data.error.code, 'not_found');
   // A browser is refused by its fetch metadata too (a DNS-rebound page sends no foreign Origin on a GET).
@@ -113,29 +110,29 @@ try {
   // A device name with a control or format character is refused (it is printed in a terminal).
   const named = await key();
   for (const name of ['Ph\u001b[2Jone', 'Phone\u202e']) {
-    const t = await call('POST', '/pair', { body: { code: offer.code, device_public_key: named.spki, device_name: name, platform: 'ios' } });
+    const t = await call('POST', '/pair', { body: { device_public_key: named.spki, device_name: name, platform: 'ios' } });
     assert.equal(t.data.error.code, 'bad_body', JSON.stringify(name));
   }
 
-  // Pairing: a P-256 key with the code, once.
+  // Pairing: a P-256 key, no code; from the box's host, so the device is paired_by local.
   const phone = await key();
-  const pairBody = { code: offer.code, device_public_key: phone.spki, device_name: 'Phone', platform: 'ios' };
+  const pairBody = { device_public_key: phone.spki, device_name: 'Phone', platform: 'ios' };
   r = await call('POST', '/pair', { body: { ...pairBody, device_public_key: 'MCowBQYDK2VwAyEA' } });
   assert.equal(r.data.error.code, 'bad_body');
   r = await call('POST', '/pair', { body: pairBody });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   out('pair-response', r.data);
   const device = r.data.device_id;
-  assert.equal((await call('POST', '/pair', { body: pairBody })).data.error.code, 'bad_code', 'a code works once');
   const devicesFile = path.join(home, '.local', 'state', 'swarmbox', 'mobile', 'devices.json');
   assert.equal(fs.statSync(devicesFile).mode & 0o777, 0o600);
+  assert.equal(JSON.parse(fs.readFileSync(devicesFile, 'utf8')).devices[0].paired_by, 'local');
 
   // Login: no token, a wrong signature, a nonce used twice, then the device key's signature.
   assert.equal((await call('GET', '/snapshot')).data.error.code, 'bad_token');
   r = await call('POST', '/auth/challenge', { body: { device_id: device } });
   out('auth-challenge', r.data);
   const other = await key();
-  const message = (n) => `${n}.${device}.${offer.box_id}`;
+  const message = (n) => `${n}.${device}.${boxId}`;
   r = await call('POST', '/auth/token', { body: { device_id: device, nonce: r.data.nonce, signature: await other.sign(message(r.data.nonce)) } });
   assert.equal(r.data.error.code, 'bad_signature');
   const challenge = (await call('POST', '/auth/challenge', { body: { device_id: device } })).data;
@@ -162,8 +159,7 @@ try {
   const again = (await call('POST', '/auth/challenge', { body: { device_id: device } })).data;
   const token2 = (await call('POST', '/auth/token', { body: { device_id: device, nonce: again.nonce, signature: await phone.sign(message(again.nonce)) } })).data.access_token;
   const tablet = await key();
-  const second = JSON.parse(cli('pair', '--json'));
-  const tabletId = (await call('POST', '/pair', { body: { ...pairBody, code: second.code, device_public_key: tablet.spki } })).data.device_id;
+  const tabletId = (await call('POST', '/pair', { body: { ...pairBody, device_public_key: tablet.spki } })).data.device_id;
   assert.match(cli('devices'), new RegExp(`${device} .* seen 20`), 'a login notes last_seen');
   cli('revoke', device);
   assert.equal((await call('GET', '/snapshot', { token: token2 })).data.error.code, 'device_revoked');
@@ -177,12 +173,11 @@ try {
   }
   assert.ok(limited, 'the failures budget ran out');
   assert.ok(Number(limited.headers.get('retry-after')) >= 1);
-  const third = JSON.parse(cli('pair', '--json'));
-  const guessed = await call('POST', '/pair', { body: { ...pairBody, code: third.code, device_public_key: tablet.spki } });
+  const guessed = await call('POST', '/pair', { body: { ...pairBody, device_public_key: tablet.spki } });
   assert.equal(guessed.status, 429, 'pairing waits too');
   const tc = await call('POST', '/auth/challenge', { body: { device_id: tabletId } });
   assert.equal(tc.status, 200, JSON.stringify(tc.data));
-  const tm = `${tc.data.nonce}.${tabletId}.${offer.box_id}`;
+  const tm = `${tc.data.nonce}.${tabletId}.${boxId}`;
   const tt = await call('POST', '/auth/token', { body: { device_id: tabletId, nonce: tc.data.nonce, signature: await tablet.sign(tm) } });
   assert.equal(tt.status, 200, JSON.stringify(tt.data));
   // A paired device's own logins have a budget too.
@@ -193,25 +188,22 @@ try {
   }
   assert.ok(own, 'the device budget ran out');
   clock += 61 * 1000;
-  assert.equal((await call('POST', '/pair', { body: { ...pairBody, code: 'AAAAAAAAAAAAAAAAAAAAAA' } })).data.error.code, 'bad_code',
-    'a minute later guessing is answered again');
+  assert.equal((await call('POST', '/pair', { body: { ...pairBody, device_public_key: 'MCowBQYDK2VwAyEA' } })).data.error.code, 'bad_body',
+    'a minute later a wrong key is answered again');
   clock = Date.now() + 61 * 1000;
 
-  // The last phone unpaired, and no code open: for 30 days /m/v1 tells that phone so; then it is not there again.
+  // The last phone unpaired: it hears so, and /m/v1 stays there for the next phone to pair.
   cli('revoke', tabletId);
-  fs.writeFileSync(path.join(home, '.local', 'state', 'swarmbox', 'mobile', 'pairing.json'), '{"schema":1,"codes":[]}');
-  clock = Date.now();
-  assert.equal((await call('GET', '/meta')).status, 200);
-  assert.equal((await call('POST', '/auth/challenge', { body: { device_id: tabletId } })).data.error.code, 'device_revoked');
   clock = Date.now() + 31 * 24 * 3600 * 1000;
-  assert.equal((await call('GET', '/meta')).status, 404);
+  assert.equal((await call('POST', '/auth/challenge', { body: { device_id: tabletId } })).data.error.code, 'device_revoked');
+  assert.equal((await call('GET', '/meta')).status, 200);
 
   // The contract's vector: both sides verify it, and refuse the changed message.
   const vector = JSON.parse(fs.readFileSync(process.env.VECTOR, 'utf8'));
   assert.equal(await verifySignature(vector.public_key, vector.message, vector.signature), true);
   assert.equal(await verifySignature(vector.public_key, vector.refused_message, vector.signature), false);
 
-  // mobile.enabled=0: shut even with a code open.
+  // mobile.enabled=0: not there.
   const off = createGateway({ hc: new FakeHc(), mobile: createMobileSide({ env: { SWARMBOX_MOBILE_ENABLED: '0' } }) });
   await new Promise((resolve) => off.server.listen(0, '127.0.0.1', resolve));
   const offR = await new Promise((resolve) => http.get(`http://127.0.0.1:${off.server.address().port}/m/v1/meta`, resolve));
