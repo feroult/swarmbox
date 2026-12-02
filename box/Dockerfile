@@ -50,6 +50,26 @@ RUN apt-get update && \
     apt-get purge -y criu python3-pycriu python3-protobuf && \
     rm -rf /var/lib/apt/lists/*
 
+# The NVIDIA Container Toolkit's two programs, for the host's GPU in the nested containers (docs/gpu.md): nvidia-ctk writes the CDI
+# spec of the box at every start and nvidia-cdi-hook is what that spec runs for each nested container. Only these two files of the
+# release's nvidia-container-toolkit-base package (no postinst, no systemd units), pinned by the SHA-256 of the release archive.
+ARG NVIDIA_CTK_VERSION=1.20.2
+ARG NVIDIA_CTK_SHA256_AMD64=8faf7f3abbd13606d7a8519cec00f49fba407e136328850453ac1f0f94a0652f
+ARG NVIDIA_CTK_SHA256_ARM64=7c8cd2d655ce5470377f655640207eb257cba05068177133a17763106b2b9fac
+RUN case "$(dpkg --print-architecture)" in \
+        amd64) A=amd64; SHA256=$NVIDIA_CTK_SHA256_AMD64 ;; \
+        arm64) A=arm64; SHA256=$NVIDIA_CTK_SHA256_ARM64 ;; \
+        *) echo "nvidia-ctk: unsupported architecture $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac && \
+    T="nvidia-container-toolkit_${NVIDIA_CTK_VERSION}_deb_$A.tar.gz" && \
+    mkdir /tmp/nct && cd /tmp/nct && \
+    curl -fsSL -o "$T" "https://github.com/NVIDIA/nvidia-container-toolkit/releases/download/v${NVIDIA_CTK_VERSION}/$T" && \
+    echo "$SHA256  $T" | sha256sum -c - && \
+    tar -xzf "$T" --wildcards --no-anchored "nvidia-container-toolkit-base_${NVIDIA_CTK_VERSION}-1_$A.deb" && \
+    dpkg-deb -x "$(find . -name "nvidia-container-toolkit-base_*.deb")" root && \
+    install -m 755 root/usr/bin/nvidia-ctk root/usr/bin/nvidia-cdi-hook /usr/bin/ && \
+    cd / && rm -rf /tmp/nct && nvidia-ctk --version
+
 # Chromium, for the chrome-devtools MCP
 RUN apt-get update && \
     apt-get install -y chromium && \
@@ -212,6 +232,8 @@ COPY container/scripts/swarmbox-state.py /usr/local/bin/swarmbox-state
 COPY container/scripts/swarmbox-agents.py /usr/local/bin/swarmbox-agents
 COPY container/scripts/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agents.py
 COPY container/scripts/swarmbox-shim.sh /usr/local/bin/swarmbox-shim
+# The host's GPU in the box and its nested containers (docs/gpu.md): serve runs `swarmbox-gpu setup` at step 6d.
+COPY container/scripts/swarmbox-gpu.sh /usr/local/bin/swarmbox-gpu
 # Stacks: the command, the hook that agents' commands load (BASH_ENV), the pins and the recipes.
 COPY container/scripts/swarmbox-stack.py /usr/local/bin/swarmbox-stack
 COPY container/config/stack-env.sh /usr/local/lib/swarmbox/stack-env.sh
@@ -230,7 +252,7 @@ COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint
 RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
         /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
     chmod 755 /usr/local/bin/swarmbox-statusline /usr/local/bin/swarmbox-pubkey \
-        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
+        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
     ln -sf /usr/local/bin/swarmbox-open /usr/local/bin/xdg-open && \
     chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
     chmod 644 /usr/local/share/swarmbox/agent-notes.md /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \
