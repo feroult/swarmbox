@@ -816,7 +816,7 @@ class HerdrBackend(TabsBackend):
             addr = str(e.get("address") or "")
             if not addr:
                 continue
-            self._meta[addr] = e
+            self._meta[addr] = _read_status(e)
             name = str(e.get("name") or addr)
             cwd = str(e.get("cwd") or "")
             if home != "/" and (cwd == home or cwd.startswith(home + "/")):
@@ -845,7 +845,7 @@ class HerdrBackend(TabsBackend):
                 return cached
         res = self.hc("get", "--json", tab_id, check=False)
         if isinstance(res, dict) and res.get("address"):
-            self._meta[tab_id] = res
+            self._meta[tab_id] = _read_status(res)
             return res
         return self._meta.get(tab_id) or {}
 
@@ -1091,6 +1091,15 @@ class HerdrBackend(TabsBackend):
         if state in ("idle", "done", "error"):
             return True, "idle"
         return None
+
+
+def _read_status(term):
+    """A herdr-core terminal with the status the box reads (swarmbox_agents.effective_status: an agent whose turn is over but that left a
+    shell running says `working`; it is idle, so a send is typed at once and the sysop sees it waiting)."""
+    st = term.get("status")
+    if isinstance(st, dict):
+        term["status"] = swarmbox_agents.effective_status(st)
+    return term
 
 
 BACKENDS = {"herdr": HerdrBackend}
