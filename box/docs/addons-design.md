@@ -22,7 +22,7 @@ Two addons connect by one thing only: the same topic name in their settings. `vo
 
 ## Vocabulary
 
-- **Addon:** anything installable on demand in the box: `claude`, `antigravity`, `opencode`, `gcloud`, `clasp`, `voice`, `sysop`. A project's language toolchain is not an addon: it comes from the project's stack ([stacks.md](stacks.md)).
+- **Addon:** anything installable on demand in the box: `claude`, `antigravity`, `opencode`, `gcloud`, `voice`, `sysop`. A project's language toolchain is not an addon: it comes from the project's stack ([stacks.md](stacks.md)).
   The command is `swarmbox-addon list | install | remove | update` in the box, and `swarmbox addon ...` on the host, which forwards it into the box
   as it does `swarmbox bus` and `swarmbox tabs`.
 - **Agent:** an AI CLI you work with (`claude`, `antigravity` with the command `agy`, and `opencode`). It is an addon like any other; the word only names what it does.
@@ -57,7 +57,7 @@ The host only runs these files at the right moments (install, start of the box, 
 | Optional attribute | What the host does with it |
 |---|---|
 | `UPDATE` (`managed`, the default, or `self`) and `UPDATE_CMD` | `self` runs the addon's own update command |
-| `PORTS` | publishes the ports when the box is created (`clasp` uses it for the OAuth login) |
+| `PORTS` | publishes the ports when the box is created (no shipped addon uses it) |
 | `SHA256_amd64`, `SHA256_arm64` | passes `ADDON_SHA256` to `install.sh`, which checks the download |
 
 Rules: `VERSION` is `latest` (the newest release when the addon is installed) or a pinned version. `UPDATE=managed` (the default) means SwarmBox installs it again (`swarmbox addon install NAME --force`); `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest` (`claude update`).
@@ -65,7 +65,7 @@ Rules: `VERSION` is `latest` (the newest release when the addon is installed) or
 **Not in the manifest, on purpose:**
 
 - **How a command starts.** There is no key for it in the manifest. An addon that needs a shell function ships a `shell.sh`, which the box loads for
-  every installed addon (the `clasp` function adds a port only to `login`; OpenCode's adds `--auto` only for `opencode` and `opencode run`). An agent
+  every installed addon (OpenCode's adds `--auto` only for `opencode` and `opencode run`). An agent
   declares how it starts in its `agent/agent.conf` instead, and the box generates its function (below). The host sets `SWARMBOX_YOLO` (`0` turns
   auto-approve off). `yolo` runs the default agent: `AGENT` when it names an agent, else the first agent of `WITH`, else the first installed agent
   (the box resolves it; with none, `yolo` says there is no default agent).
@@ -191,7 +191,7 @@ anything else that can write a line of text (the panel of the sysop, `swarmbox-s
 | `claude` | `latest`, `UPDATE=self` | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`, `screen.py`) | nothing |
 | `antigravity` | `latest`, `UPDATE=self` | `install.sh`, `statusline.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`) | nothing |
 | `opencode` | `latest`, managed | `install.sh`, `shell.sh`, `prepare.sh`, `agent/` (`agent.conf`, `icon.svg`, `history.py`) | nothing |
-| `gcloud`, `clasp` | pinned (`clasp` has `PORTS`) | `install.sh` (`clasp` also `shell.sh`) | nothing |
+| `gcloud` | pinned | `install.sh` | nothing |
 | `voice` | pinned (whisper.cpp release) | `install.sh`, `prepare.sh`, the library | publishes on `voice.topic` |
 | `sysop` | pinned | `install.sh`, `prepare.sh`, the library, the panel | subscribes on `sysop.topic`; uses the `tabs` capability |
 

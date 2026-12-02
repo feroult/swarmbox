@@ -39,6 +39,10 @@ Or edit `devenv.nix` yourself, or ask an agent to: languages, services and optio
 [devenv.sh](https://devenv.sh/). The folder reloads by itself. Do not `sudo apt install` a project's programs: the next
 `swarmbox reset` loses them, and no other machine gets them.
 
+A Google Apps Script project: `swarmbox-stack add google-clasp` (or `@google/clasp` as a dev dependency of its
+`package.json`). Log in with `clasp login --no-localhost`: open the URL it prints on any device, allow, and paste back into
+the terminal the `localhost` address the browser then fails to load.
+
 ## A project you cloned
 
 Loading an environment runs the code of its `.envrc` and `devenv.nix`, so a project you did not create loads nothing until

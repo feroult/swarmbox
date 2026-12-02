@@ -164,18 +164,18 @@ class Absence(Base):
 
 
 class RealImageTree(Base):
-    def test_the_real_addons_tree_links_a_shim_per_addon_and_only_clasp_has_a_port(self):
+    def test_the_real_addons_tree_links_a_shim_per_addon_and_no_addon_has_a_port(self):
         shutil.rmtree(self.image)
         shutil.copytree(REAL_ADDONS, self.image)
         r = self.link("--system")
         self.assertEqual(r.returncode, 0, r.stderr)
-        for command in ("claude", "agy", "clasp", "gcloud"):
+        for command in ("claude", "agy", "gcloud"):
             self.assertIn(command, os.listdir(self.ishims))
         self.assertIn("claude claude\n", self.read(self.base, "lib", "index"))
         p = os.path.join(self.host, "addon-ports")
         self.assertTrue(os.path.isfile(p))
-        # 4b.3: clasp is the one shipped addon with a port; no other real addon declares PORTS
-        self.assertEqual(self.read(p), "clasp\t43323\n")
+        # no shipped addon declares PORTS: the file is written, empty
+        self.assertEqual(self.read(p), "")
 
 
 if __name__ == "__main__":

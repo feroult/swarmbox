@@ -98,7 +98,7 @@ _sb_worktree_guard() {
 }
 
 # --- The addons ---
-# The shell.sh of every addon is sourced: what an addon wants in the shell (a port for `clasp login`, the path of Go, an agent
+# The shell.sh of every addon is sourced: what an addon wants in the shell (OpenCode's environment, an agent
 # function that the registry's cannot express) is in its own file; this fragment reads no manifest. The user level (<config>/addons) wins over the
 # image level for the same name. A failing file does not stop the shell.
 _sb_seen=" "

@@ -166,7 +166,6 @@ managers can read: the `uses:` lines of the workflows and a literal `FROM` line.
 | `CHROME_DEVTOOLS_MCP_VERSION` | by hand | change the `ARG` and check its Node range against the base image |
 | `cloudflared image` | by hand | change the default in `container/host/swarmbox-host` AND `cloudflare-setup.py` together (the tests compare them) |
 | `container/addons/gcloud/addon.conf` | by hand, then the checksum script | change `VERSION`, then run `sh dev/record-checksums.sh gcloud` (it downloads the pinned archive for each architecture and records the computed `SHA256_amd64` and `SHA256_arm64`), commit both |
-| `container/addons/clasp/addon.conf` | by hand | change `VERSION` |
 | `container/addons/claude/addon.conf` | floating (nothing to bump) | `VERSION=latest`; the addon updates itself |
 | `container/addons/antigravity/addon.conf` | floating (nothing to bump) | `VERSION=latest`; the program updates itself (the installer reads the vendor's manifest, which is always the newest release) |
 | `container/addons/opencode/addon.conf` | floating (nothing to bump) | `VERSION=latest` |
