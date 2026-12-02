@@ -1,7 +1,7 @@
 #!/bin/sh
 # swarmbox-install (installed as /usr/local/bin/swarmbox-install, run by `swarmbox-entrypoint install`).
 #
-#   podman run --rm IMAGE install [--with ADDONS] [--image REF] | sh
+#   podman run --rm IMAGE install [--default AGENT] [--with ADDONS] [--image REF] | sh
 #
 # Prints, on standard output and only there, a small POSIX sh installer that carries the `swarmbox` script of this image (a quoted
 # here-doc). Run by sh, the installer writes the script to ${SWARMBOX_BIN_DIR:-$HOME/.local/bin}/swarmbox (mode 755, through a
@@ -28,25 +28,27 @@ die() { _rc=$1; shift; err "$*"; exit "$_rc"; }
 
 usage() {
     cat <<'USAGE'
-usage: podman run --rm IMAGE install [--with ADDONS] [--image REF] | sh
+usage: podman run --rm IMAGE install [--default AGENT] [--with ADDONS] [--image REF] | sh
   Prints an installer for the `swarmbox` command; sh runs it. Nothing is written until sh does.
-  --with ADDONS  addons to have ready (recorded as WITH in the config, for example claude,gcloud)
-  --image REF   the image to record (default: the name this image was started under)
+  --default AGENT  the agent the box starts by default (installed; others can be added later, for example claude)
+  --with ADDONS    more addons to have ready (recorded in WITH in the config, for example voice,gcloud)
+  --image REF      the image to record (default: the name this image was started under)
 USAGE
 }
 
 WITH=
+DEFAULT=
 IMAGE=
 while [ $# -gt 0 ]; do
     case $1 in
         -h|--help) usage; exit 0 ;;
-        --with|--image)
+        --with|--default|--image)
             [ $# -ge 2 ] || die 2 "$1 needs a value."
             _opt=$1
             _val=$2
             shift 2
             ;;
-        --with=*|--image=*)
+        --with=*|--default=*|--image=*)
             _opt=${1%%=*}
             _val=${1#*=}
             shift
@@ -60,6 +62,7 @@ while [ $# -gt 0 ]; do
     esac
     case $_opt in
         --with) WITH=$_val ;;
+        --default) DEFAULT=$_val ;;
         --image) IMAGE=$_val ;;
     esac
 done
@@ -100,6 +103,7 @@ set -eu
 BIN=\${SWARMBOX_BIN_DIR:-\${HOME:?HOME is not set}/.local/bin}
 IMAGE=$(quote "$IMAGE")
 WITH=$(quote "$WITH")
+DEFAULT=$(quote "$DEFAULT")
 mkdir -p "\$BIN"
 tmp=\$(mktemp "\$BIN/.swarmbox.XXXXXX")
 trap 'rm -f "\$tmp"' EXIT
@@ -111,5 +115,5 @@ $END
 chmod 755 "\$tmp"
 mv -f "\$tmp" "\$BIN/swarmbox"
 trap - EXIT
-exec "\$BIN/swarmbox" setup --image "\$IMAGE" \${WITH:+--with "\$WITH"} < /dev/null
+exec "\$BIN/swarmbox" setup --image "\$IMAGE" \${DEFAULT:+--default "\$DEFAULT"} \${WITH:+--with "\$WITH"} < /dev/null
 EOF

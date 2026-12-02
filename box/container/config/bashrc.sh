@@ -145,7 +145,7 @@ yolo() {
             echo "yolo: the default agent '$SWARMBOX_AGENT' is not an agent of this box, and no other agent is installed. Set the agent on the host (swarmbox config set AGENT claude, then swarmbox reset)." >&2
             return 127
         fi
-        echo "yolo: this box has no default agent. Set one on the host (swarmbox config set AGENT claude, then swarmbox reset) or create the box with --with claude." >&2
+        echo "yolo: this box has no default agent. Set one on the host (swarmbox config set AGENT claude, then swarmbox reset) or install with --default claude." >&2
         return 1
     fi
     if ! command -v "$_sb_agent" > /dev/null 2>&1; then

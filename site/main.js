@@ -119,7 +119,7 @@
 
   var P = '<span class="c-acc">❯</span> ';
   var boxLines = [
-    { pre: P, type: 'curl -fsSL swarmbox.dev/install.sh | sh -s -- --with claude', before: 500 },
+    { pre: P, type: 'curl -fsSL swarmbox.dev/install.sh | sh -s -- --default claude', before: 500 },
     { html: '<span class="c-green">✓</span> installed <span class="c-acc">swarmbox</span>', delay: 500 },
     { html: '' },
     { pre: P, type: 'swarmbox', before: 400 },

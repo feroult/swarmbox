@@ -1,0 +1,1 @@
+- Added: the installers take `--default AGENT` (for example `sh -s -- --default claude`) to pick the agent the box starts by default; other agents can still be added later with `swarmbox addon install`. `--with ADDONS` keeps working and the docs and site now show `--default`.

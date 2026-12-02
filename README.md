@@ -41,13 +41,13 @@ SwarmBox gives **Claude Code**, **Antigravity (`agy`)**, **OpenCode**, and **Ope
 Requires **Podman 4.3+** (Linux, WSL2 on the Linux filesystem, or macOS via a Podman machine).
 
 ```bash
-curl -fsSL https://github.com/feroult/swarmbox/releases/latest/download/install.sh | sh -s -- --with claude
+curl -fsSL https://github.com/feroult/swarmbox/releases/latest/download/install.sh | sh -s -- --default claude
 swarmbox          # pulls the image, creates the box, and opens the Terminal Cockpit (shortcut: sx)
 claude            # inside the box: launches Claude Code in auto-approve mode
 ```
 
 - **Web Studio:** run `swarmbox url` and open `http://127.0.0.1:7681`.
-- **Other agents & keys:** pass `--with antigravity`, `--with opencode`, or `--with codex`, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
+- **Other agents & keys:** `--default` only picks the agent the box starts first: pass `--default antigravity`, `--default opencode`, or `--default codex` instead, add more any time with `swarmbox addon install NAME` or from the Web Studio, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
 
 <br>
 

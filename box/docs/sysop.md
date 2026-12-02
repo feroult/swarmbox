@@ -190,7 +190,7 @@ The `claude` preset is a piece of text, so the sysop does not depend on the `cla
 
 ## Install and try
 
-The default brain is Claude Code, so first have the `claude` addon (`--with claude` when you install SwarmBox, or `swarmbox addon install claude` later) and a token for the brain: `claude setup-token` in a tab prints one, then `swarmbox env add CLAUDE_CODE_OAUTH_TOKEN` and `swarmbox reset` (the brain has a home of its own, so a login made in a tab with `claude` then `/login` serves the tabs and the tab names, not the brain).
+The default brain is Claude Code, so first have the `claude` addon (`--default claude` when you install SwarmBox, or `swarmbox addon install claude` later) and a token for the brain: `claude setup-token` in a tab prints one, then `swarmbox env add CLAUDE_CODE_OAUTH_TOKEN` and `swarmbox reset` (the brain has a home of its own, so a login made in a tab with `claude` then `/login` serves the tabs and the tab names, not the brain).
 
 ```bash
 swarmbox addon install sysop              # code of this repository, nothing is downloaded; the sysop starts at once and with every start of the box (the first `swarmbox-sysop` you type installs it too)

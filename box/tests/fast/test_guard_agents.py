@@ -36,12 +36,12 @@ _spec.loader.exec_module(REG)
 
 # (file glob, regular expression the line must match, reason)
 ALLOW = [
-    ("container/config/bashrc.sh", r"swarmbox config set AGENT claude|--with claude",
+    ("container/config/bashrc.sh", r"swarmbox config set AGENT claude|--default claude",
      "an example in the messages of `yolo` (the setting the user types on the host)"),
     ("container/host/swarmbox-host", r"for example: swarmbox claude|the name of an agent \(claude\)",
      "an example in the usage and in a message of the host, which cannot read the box's registry"),
     ("container/scripts/swarmbox-addon.sh", r"\(for example claude\)", "an example in the usage of swarmbox-addon"),
-    ("container/scripts/swarmbox-install.sh", r"for example claude,gcloud", "an example in the usage of the installer"),
+    ("container/scripts/swarmbox-install.sh", r"later, for example claude\)", "an example in the usage of the installer"),
     ("container/addons/clasp/install.sh", r"measured in 4b\.7: opencode wrote", "a measurement of what an npm postinstall writes, not agent logic"),
     ("container/web/herdr/mobile-dto.mjs", r"^const CONTRACT_KINDS = new Set\(\['claude', 'codex', 'opencode', 'agy'\]\);$",
      "the /m/v1 contract's closed set of agent kinds (contracts/m-v1, agent.schema.json): detection itself is the registry's"),

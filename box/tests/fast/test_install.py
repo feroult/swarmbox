@@ -359,6 +359,17 @@ class InstallRunTest(Base):
         self.assertEqual(self.run_installer().returncode, 0)
         self.assertNotIn("WITH", self.config())
 
+    def test_default_goes_first_in_with_once(self):
+        r = self.run_installer("--default", "codex", "--with", "claude,codex,voice")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("WITH=codex,claude,voice\n", self.config())
+
+    def test_default_takes_one_agent_name(self):
+        r = self.run_installer("--default", "claude,codex")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--default takes one agent name", r.stderr)
+        self.assertIsNone(self.config())
+
     def test_the_installed_script_works(self):
         self.run_installer("--with", "claude")
         for args, want in ((["version"], VERSION + "\n"), (["config", "get", "IMAGE"], IMG + "\n"), (["config", "get", "WITH"], "claude\n")):
@@ -548,6 +559,11 @@ class InstallShTest(Base):
             with open(log) as f:
                 want = "https://github.com/%s/releases/%s/swarmbox" % (DEFAULT_IMAGE_REPO.split("/", 1)[1], base)
                 self.assertEqual(f.read().splitlines()[-1], want)
+
+    def test_default_is_passed_to_the_setup(self):
+        r = self.run_sh("--image", IMG, "--default", "claude")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("WITH=claude\n", self.config())
 
     def test_bad_arguments_are_refused_before_any_download(self):
         for args in (["--version", "x"], ["--version", "2.0.0;id"], ["--image", "a b"], ["--nope", "1"], ["--with"]):
