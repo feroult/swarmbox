@@ -167,6 +167,19 @@ class StatusHostLinesTest(Base):
         self.assertEqual(calls[0][:2], ["container", "inspect"])
         self.assertEqual(calls[0][-1], self.CN)
 
+    def test_status_says_whether_the_box_pairs_the_phone_app_through_the_login(self):
+        self.cfg()
+        r, _ = self.run_with_podman([], "status")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("phone app: off", r.stdout)
+        state = os.path.join(self.home, "swarmbox", ".local", "state", "swarmbox")
+        os.makedirs(state)
+        with open(os.path.join(state, "mobile-access.json"), "w") as f:
+            json.dump({"team_domain": "team.cloudflareaccess.com", "aud": ["a" * 16]}, f)
+        r, _ = self.run_with_podman([], "status")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("phone app: the box pairs a phone signed in with the e-mail code", r.stdout)
+
     def test_status_says_so_when_podman_is_not_there(self):
         self.cfg()
         bindir = os.path.join(self.tmp, "bin-without-podman")
