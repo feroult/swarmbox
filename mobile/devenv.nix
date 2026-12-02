@@ -5,6 +5,10 @@ let
 in {
   # swarmbox-stack: packages (managed by `swarmbox-stack add/remove`; edit freely outside this block)
   packages = [
+    pkgs.xvfb
+    pkgs.x11vnc
+    pkgs.novnc
+    pkgs.openbox
   ];
   # swarmbox-stack: end
 
@@ -19,9 +23,11 @@ in {
     ndk.version = [ "28.2.13676358" ];
     cmake.version = [ "3.22.1" ];
     abis = [ "x86_64" ];
-    # The emulator and its system image are about 5 GB and need /dev/kvm in the box: set both to true to get them.
-    emulator.enable = false;
-    systemImages.enable = false;
+    # The emulator and a Google APIs x86_64 image per platform above (several GB); it runs only with /dev/kvm in the box
+    # (`swarmbox-stack doctor`). `sh scripts/emulator.sh` starts it and shows its screen in the browser.
+    emulator.enable = true;
+    systemImages.enable = true;
+    systemImageTypes = [ "google_apis" ];
     googleAPIs.enable = false;
     googleTVAddOns.enable = false;
     extras = [ ];
