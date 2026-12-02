@@ -12,3 +12,4 @@ screen in the Studio's theme (Mocha / Latte), wired through Riverpod and go_rout
 - Demo mode: the design's box in memory, alive: `?demo` on the web (`phone.html?demo`), `--dart-define=SB_DEMO=true`
   elsewhere
 - Web: `flutter build web` (`?theme=latte` opens in Latte) · Android: `flutter build apk --debug`
+- iPhone, from a Mac: `sh ../scripts/ios-device.sh [--demo]` (its `--help` says what it needs once)
