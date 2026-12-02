@@ -5,6 +5,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabDisplayName, tabAgentKind, pixelIconHtm
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents } from './sysop-events.js';
+import { t, errorText } from './i18n.js';
 
 const requestFitAndResize = () => {
   requestAnimationFrame(() => {
@@ -28,13 +29,13 @@ export function renderApprovalCard(sysop) {
     state.currentApproval = { id: pending.id || '', kind: 'sysop', deadline: pending.deadline };
     dom.approvalCardEl.classList.remove('hidden');
     dom.mobileApprovalEl.classList.remove('hidden');
-    const badge = isVeto ? 'Sending…' : 'Confirm action';
+    const badge = isVeto ? t('sysop.approval_sending') : t('sysop.approval_confirm');
     dom.approvalBadgeEl.textContent = badge;
     dom.mobileApprovalBadgeEl.textContent = badge;
     const pendingTabObj = pending.tab ? state.terminals.find((t) => t.address === pending.tab) : null;
     dom.approvalTabEl.textContent = pendingTabObj ? tabDisplayName(pendingTabObj) : (pending.label || pending.tab || 'sysop');
-    dom.approvalTextEl.textContent = pending.text || 'Pending action';
-    dom.mobileApprovalMsgEl.textContent = pending.text || 'Pending action';
+    dom.approvalTextEl.textContent = pending.text || t('sysop.approval_pending');
+    dom.mobileApprovalMsgEl.textContent = pending.text || t('sysop.approval_pending');
 
     if (pending.deadline) {
       const rem = Math.max(0, pending.deadline - Date.now() / 1000);
@@ -97,7 +98,7 @@ export function renderQuestionCard(sysop) {
   clearInterval(questionTimer);
   const tick = () => {
     const left = Math.max(0, Math.round(q.deadline - Date.now() / 1000));
-    dom.questionLeftEl.textContent = left > 90 ? `${Math.ceil(left / 60)} min left` : `${left}s left`;
+    dom.questionLeftEl.textContent = left > 90 ? t('sysop.question_left_min', { n: Math.ceil(left / 60) }) : t('sysop.question_left_secs', { n: left });
     if (left <= 0) clearInterval(questionTimer);
   };
   tick();
@@ -114,7 +115,7 @@ export async function sendAnswer(id, text) {
   const r = await fetch('/api/sysop/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer }) });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    showTermToast(data.message || 'The question is no longer waiting', 'error', 4000);
+    showTermToast(errorText(data, t('sysop.answer_not_waiting')), 'error', 4000);
     return;
   }
   dom.questionCardEl.classList.add('hidden');
@@ -159,8 +160,12 @@ export function showSysopNotice(ev) {
 const openTurnActions = new Set();   // turn ids whose action list the user expanded (survives the 600 ms re-renders)
 const openTurnPrompts = new Set();   // turn ids whose UI-action prompt details the user expanded
 let lastFeedKey = '';
-const SYSOP_SUGGESTIONS = ["What's running across my tabs?", 'Summarize the active agent', 'Check git status & tests'];
-const STATE_WORDS = { idle: 'ready', 'allow?': 'confirm', sending: 'sending', working: 'working', queued: 'queued', done: 'ready', failed: 'failed', stopped: 'ready', off: 'off' };
+// the suggestions are the words you would type yourself: in the interface's language, like what you type
+const SYSOP_SUGGESTIONS = [t('sysop.suggest_running'), t('sysop.suggest_summarize'), t('sysop.suggest_git')];
+const STATE_WORDS = {
+  idle: t('sysop.state_ready'), 'allow?': t('sysop.state_confirm'), sending: t('sysop.state_sending'), working: t('sysop.state_working'),
+  queued: t('sysop.state_queued'), done: t('sysop.state_ready'), failed: t('sysop.state_failed'), stopped: t('sysop.state_ready'), off: t('sysop.state_off'),
+};
 const MIC_SVG = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>';
 
 // Every tab a reply names (`shop-api`, t3, 1:shop-api, "shop-api (t3)") becomes the same chip: the agent's pixel icon and the tab's name.
@@ -227,10 +232,10 @@ export function tabChip(tab) {
   name.textContent = tab.name;
   chip.appendChild(name);
   if (!tab.live) {
-    chip.title = tab.unknown ? 'Tab no longer open' : `${tab.name} is closed`;
+    chip.title = tab.unknown ? t('sysop.tab_gone') : t('sysop.tab_closed', { name: tab.name });
     return chip;
   }
-  chip.title = `Switch to ${tab.name}`;
+  chip.title = t('sysop.tab_switch', { name: tab.name });
   chip.setAttribute('role', 'button');
   chip.tabIndex = 0;
   const go = () => {
@@ -283,7 +288,7 @@ export function linkTabs(text) {
             chip.type = 'button';
             chip.className = 'sysop-file-chip';
             chip.textContent = pm.text;
-            chip.title = 'Preview ' + pm.text + ' (Ctrl/Cmd+Click for new tab)';
+            chip.title = t('sysop.file_chip_title', { path: pm.text });
             chip.addEventListener('click', (ev) => {
               ev.preventDefault();
               if (typeof actions.openFilePreview === 'function') {
@@ -303,7 +308,7 @@ export function linkTabs(text) {
       chip.type = 'button';
       chip.className = 'sysop-file-chip';
       chip.textContent = seg.v;
-      chip.title = 'Preview ' + seg.v + ' (Ctrl/Cmd+Click for new tab)';
+      chip.title = t('sysop.file_chip_title', { path: seg.v });
       chip.addEventListener('click', (ev) => {
         ev.preventDefault();
         if (typeof actions.openFilePreview === 'function') {
@@ -552,7 +557,8 @@ function streamCursor() {
 
 // the phone's strip by the Stop button: only the state and the time (what it does is the last line of the turn, right above it)
 const stripText = (line, secs) => {
-  const word = /^Waiting for you/.test(line || '') ? 'Waiting for you' : 'Working';
+  const waiting = t('sysop.live_waiting_for_you');
+  const word = String(line || '').startsWith(waiting) ? waiting : t('sysop.strip_working');
   return secs >= 1 ? `${word} · ${fmtDur(secs)}` : word;
 };
 const fmtDur = (secs) => (secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`);
@@ -572,14 +578,14 @@ export function renderTurnFoot(turn, live) {
   if (turn.running) {
     foot.dataset.state = 'running';
     secs = turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0;
-    txt.textContent = live ? live.line : (turn.live_action || 'Thinking…');
+    txt.textContent = live ? live.line : (turn.live_action || t('sysop.live_thinking'));
     phase(mark, 1100);
     phase(txt, 2200);
   } else {
     const st = turn.state === 'failed' || turn.state === 'stopped' ? turn.state : 'done';
     foot.dataset.state = st;
     secs = turn.started && turn.ended > turn.started ? Math.round((turn.ended - turn.started) / 1000) : 0;
-    txt.textContent = st === 'stopped' ? 'Stopped · session kept' : (st === 'failed' ? 'Failed' : 'Done');
+    txt.textContent = st === 'stopped' ? t('sysop.foot_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
   }
   txt.title = txt.textContent;
   time.textContent = secs >= 1 ? fmtDur(secs) : '';
@@ -605,7 +611,7 @@ export function renderTurn(turn) {
     const head = document.createElement('div');
     head.className = 'turn-auto-head';
     const m = /^(a\d+) \((.*)$/.exec(turn.auto_head || '');
-    head.textContent = `${turn.source === 'trigger' ? 'Trigger' : 'Schedule'} ${m ? m[1] : (turn.automation || '')} · ${m ? m[2].replace(/\)(: |$)/, '$1') : 'ran'}`;
+    head.textContent = `${turn.source === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule')} ${m ? m[1] : (turn.automation || '')} · ${m ? m[2].replace(/\)(: |$)/, '$1') : t('sysop.auto_ran')}`;
     const body = document.createElement('div');
     body.className = 'turn-auto-prompt';
     body.textContent = turn.prompt;
@@ -628,7 +634,7 @@ export function renderTurn(turn) {
     headRow.className = 'turn-ui-cmd-head';
     const tag = document.createElement('span');
     tag.className = 'turn-ui-cmd-tag';
-    tag.textContent = 'Action';
+    tag.textContent = t('sysop.ui_action_tag');
     const lbl = document.createElement('span');
     lbl.className = 'turn-ui-cmd-label';
     lbl.textContent = turn.ui_label || String(turn.prompt || '').split('\n')[0].trim();
@@ -640,7 +646,7 @@ export function renderTurn(turn) {
       tog.type = 'button';
       tog.className = 'turn-ui-cmd-toggle';
       tog.setAttribute('aria-expanded', String(open));
-      tog.textContent = open ? '▾ prompt' : '▸ prompt';
+      tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.ui_action_prompt')}`;
       const body = document.createElement('pre');
       body.className = 'turn-ui-cmd-prompt';
       body.hidden = !open;
@@ -651,7 +657,7 @@ export function renderTurn(turn) {
         if (now) openTurnPrompts.add(turn.id);
         else openTurnPrompts.delete(turn.id);
         tog.setAttribute('aria-expanded', String(now));
-        tog.textContent = now ? '▾ prompt' : '▸ prompt';
+        tog.textContent = `${now ? '▾' : '▸'} ${t('sysop.ui_action_prompt')}`;
       });
       headRow.appendChild(tog);
       txt.appendChild(body);
@@ -695,7 +701,7 @@ export function renderTurn(turn) {
     tog.type = 'button';
     tog.className = 'turn-acts-toggle';
     tog.setAttribute('aria-expanded', String(open));
-    tog.textContent = `${open ? '▾' : '▸'} ${acts.length} action${acts.length === 1 ? '' : 's'}${failed ? ` · ${failed} failed` : ''}`;
+    tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.acts_count', { n: acts.length })}${failed ? ` · ${t('sysop.n_failed', { n: failed })}` : ''}`;
     list = document.createElement('ol');
     list.className = 'turn-acts';
     list.hidden = !open;
@@ -707,7 +713,7 @@ export function renderTurn(turn) {
       const mark = document.createElement('span');
       mark.className = 'turn-act-mark';
       mark.textContent = pending ? (a.state === 'waiting' ? '⏸' : '…') : (a.ok ? '✓' : '✕');
-      li.append(mark, linkTabs(a.label || a.fn || 'step'));
+      li.append(mark, linkTabs(a.label || a.fn || t('sysop.act_step')));
       list.appendChild(li);
     }
     tog.addEventListener('click', () => {
@@ -761,28 +767,26 @@ export function renderSysopEmpty(sysop) {
   icon.innerHTML = pixelIconHtml('sysop');
   const title = document.createElement('div');
   title.className = 'sysop-empty-title';
-  title.textContent = sysop.up ? 'Sysop Operator' : 'Sysop is offline';
+  title.textContent = sysop.up ? 'Sysop Operator' : t('sysop.empty_offline');
   const desc = document.createElement('p');
   desc.className = 'sysop-empty-desc';
   box.append(icon, title, desc);
   if (!sysop.up) {
-    desc.innerHTML = 'Install it from Settings › Addons, or run <code>swarmbox addon install sysop</code>.';
+    desc.innerHTML = t('sysop.empty_install', { cmd: '<code>swarmbox addon install sysop</code>' });
     const cta = document.createElement('button');
     cta.type = 'button';
     cta.className = 'sysop-offline-cta';
-    cta.textContent = 'Open Addons Settings →';
+    cta.textContent = t('sysop.empty_open_addons');
     cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('system'); });
     box.appendChild(cta);
     return box;
   }
   const policy = (sysop.settings && sysop.settings.autonomy) || '';
-  desc.textContent = policy === 'full-auto'
-    ? "Ask what's happening in your box or direct your agents — what you ask, it does."
-    : "Ask what's happening in your box or direct your agents — risky actions pause for you.";
+  desc.textContent = policy === 'full-auto' ? t('sysop.empty_desc_full_auto') : t('sysop.empty_desc_ask');
   if (policy) {
     const pol = document.createElement('div');
     pol.className = 'sysop-empty-policy';
-    pol.textContent = `policy · ${policy}`;
+    pol.textContent = t('sysop.empty_policy', { policy });
     box.appendChild(pol);
   }
   const sugg = document.createElement('div');
@@ -812,9 +816,9 @@ export function renderSysopFeed(sysop) {
   dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns || !sysop.up);
   const keyHint = window.innerWidth <= 860 ? '' : ' (Alt+G)';
   if (state.sysopRunning) {
-    dom.goalInputEl.placeholder = (window.innerWidth <= 860 ? 'Redirect or queue…' : 'Redirect or queue instruction…') + keyHint;
+    dom.goalInputEl.placeholder = (window.innerWidth <= 860 ? t('sysop.goal_redirect_short') : t('sysop.goal_redirect')) + keyHint;
   } else {
-    dom.goalInputEl.placeholder = (!hasTurns ? (window.innerWidth <= 860 ? 'Ask Sysop…' : 'Ask Sysop or direct an agent…') : 'Ask a follow-up…') + keyHint;
+    dom.goalInputEl.placeholder = (!hasTurns ? (window.innerWidth <= 860 ? t('sysop.goal_ask_short') : t('sysop.goal_ask')) : t('sysop.goal_follow_up')) + keyHint;
   }
   dom.btnSysopNew.classList.toggle('hidden', !hasTurns || !sysop.up);
   // the running turn drawn from its live events: the snapshot gives its prompt and start; a goal that ended leaves the live state
@@ -892,15 +896,15 @@ export function renderSysopQueue(queue) {
     row.className = 'sysop-queue-item';
     const tag = document.createElement('span');
     tag.className = 'sysop-queue-tag';
-    tag.textContent = 'Queued:';
+    tag.textContent = t('sysop.queue_tag');
     const txt = document.createElement('span');
     txt.className = 'sysop-queue-text';
     txt.textContent = String(q.text || '').trim();
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'sysop-queue-cancel';
-    cancel.title = 'Remove from queue';
-    cancel.setAttribute('aria-label', 'Remove from queue');
+    cancel.title = t('sysop.queue_remove');
+    cancel.setAttribute('aria-label', cancel.title);
     cancel.textContent = '×';
     cancel.addEventListener('click', () => stopSysop(q.id));
     row.append(tag, txt, cancel);
@@ -926,7 +930,7 @@ export function syncLiveStrip(running, turns, liveAction, elapsed) {
     const secs = last && last.started && last.ended > last.started ? Math.round((last.ended - last.started) / 1000) : 0;
     el.dataset.state = st;
     if (dom.sysopLiveStripTextEl) {
-      const word = st === 'stopped' ? 'Stopped' : (st === 'failed' ? 'Failed' : 'Done');
+      const word = st === 'stopped' ? t('sysop.end_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
       dom.sysopLiveStripTextEl.textContent = secs >= 1 ? `${word} · ${fmtDur(secs)}` : word;
     }
     clearTimeout(stripTimer);
@@ -956,7 +960,7 @@ export function renderSysop(sysop) {
   const turns = Array.isArray(sysop.turns) ? sysop.turns : [];
   const activeTurn = turns.find((t) => t && t.running) || null;
   const activeLive = activeTurn ? liveGoals.get(activeTurn.id) : null;
-  const liveAction = activeLive ? liveLine(activeLive, activeTurn) : ((activeTurn && activeTurn.live_action) || sysop.sentence || 'Working…');
+  const liveAction = activeLive ? liveLine(activeLive, activeTurn) : ((activeTurn && activeTurn.live_action) || sysop.sentence || t('sysop.live_working'));
   const elapsed = activeTurn && activeTurn.started ? Math.max(0, Math.floor((Date.now() - activeTurn.started) / 1000)) : 0;
 
   if (dom.mobileSysopBtn) dom.mobileSysopBtn.dataset.state = st;
@@ -972,7 +976,7 @@ export function renderSysop(sysop) {
   }
   if (dom.btnToggleSysop) dom.btnToggleSysop.dataset.state = st;
   if (dom.composerEl) dom.composerEl.dataset.running = running ? '1' : '0';
-  if (dom.sendLabelEl) dom.sendLabelEl.textContent = running ? 'Queue' : 'Send';
+  if (dom.sendLabelEl) dom.sendLabelEl.textContent = running ? t('sysop.send_queue') : t('sysop.send');
 
   if (dom.btnSysopStop) dom.btnSysopStop.classList.toggle('hidden', !running);
   if (dom.btnMobileDockStop) dom.btnMobileDockStop.classList.toggle('hidden', !running);
@@ -1076,13 +1080,13 @@ function syncVoiceItem() {
 
 // the recording went to be transcribed
 export function showVoiceTranscribing() {
-  setVoiceItem({ phase: 'transcribing', text: 'Transcribing', tone: '', known: new Set(lastTurns.keys()) }, 120000);
+  setVoiceItem({ phase: 'transcribing', text: t('sysop.voice_transcribing'), tone: '', known: new Set(lastTurns.keys()) }, 120000);
 }
 
 // the transcript went to the Sysop: the bubble says so (no more dots) until its turn is in the feed (a queued goal is in the queue strip instead)
 export function voiceGoalSent() {
   if (!voiceItem || voiceItem.phase !== 'transcribing') return;
-  setVoiceItem({ ...voiceItem, phase: 'sent', text: 'Sent' }, 5000);
+  setVoiceItem({ ...voiceItem, phase: 'sent', text: t('sysop.voice_sent') }, 5000);
 }
 
 // a note about the voice or a goal in the conversation, in place of the bubble (no message: no note)

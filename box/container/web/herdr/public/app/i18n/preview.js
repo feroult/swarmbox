@@ -2,7 +2,21 @@
 // (tests/fast/test_ui_i18n.py); en-US is the fallback of a missing key.
 export default {
   'en-US': {
+    check_output: 'Check output',
+    loading: 'Loading…',
+    loading_diff: 'Loading diff…',
+    error: 'Error',
+    diff_failed: 'Unable to load diff.',
+    truncated: 'truncated',
+    fetch_failed: 'Failed to fetch diff from server.',
   },
   'pt-BR': {
+    check_output: 'Saída da verificação',
+    loading: 'Carregando…',
+    loading_diff: 'Carregando diff…',
+    error: 'Erro',
+    diff_failed: 'Não foi possível carregar o diff.',
+    truncated: 'truncado',
+    fetch_failed: 'Não foi possível buscar o diff no servidor.',
   },
 };

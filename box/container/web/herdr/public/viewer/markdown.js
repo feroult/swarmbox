@@ -7,6 +7,7 @@ import {
   resolveRelativePath,
 } from './utils.js';
 import { highlightCode } from './highlight.js';
+import { t } from '../app/i18n.js';
 
 export function renderInlineMd(text, baseDir) {
   const tokens = [];
@@ -112,7 +113,7 @@ export function renderMarkdown(mdText, baseDir) {
           '<div class="sbv-md-codeblock sbv-md-mermaid" data-mermaid-state="pending">' +
           '<div class="sbv-md-codehead">' +
           '<span>mermaid</span>' +
-          '<button type="button" class="sbv-mini-btn sbv-copy-code">Copy</button>' +
+          '<button type="button" class="sbv-mini-btn sbv-copy-code">' + escHtml(t('viewer.copy')) + '</button>' +
           '</div>' +
           '<pre class="sbv-md-mermaid-src"><code>' + escHtml(codeStr) + '</code></pre>' +
           '</div>'
@@ -125,7 +126,7 @@ export function renderMarkdown(mdText, baseDir) {
         '<div class="sbv-md-codeblock">' +
         '<div class="sbv-md-codehead">' +
         '<span>' + escHtml(lang || 'code') + '</span>' +
-        '<button type="button" class="sbv-mini-btn sbv-copy-code">Copy</button>' +
+        '<button type="button" class="sbv-mini-btn sbv-copy-code">' + escHtml(t('viewer.copy')) + '</button>' +
         '</div>' +
         '<pre><code' + langAttr + '>' + highlighted + '</code></pre>' +
         '</div>'
