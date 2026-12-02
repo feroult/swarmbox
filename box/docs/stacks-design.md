@@ -140,7 +140,9 @@ a terminal and inside a project, shows a line after 1 s, `Loading the environmen
 load ends, before the agent writes anything. In a tab of the box (`HC_TERMINAL_ID`) it also leaves `$SB_RUN_DIR/stack-loading/<tab>`
 (`<project>\t<start>`) meanwhile; the Web Studio's snapshot carries the live tabs that have one (`stack_loading`, `stack-loading.mjs`)
 and covers that terminal with its own loader (the SwarmBox emblem, `Loading the environment of mobile/`, the seconds), while the tab's
-card says `STARTING · loading stack · 3s`. A mark older than 10 minutes, or of a tab that is gone, is ignored.
+card says `STARTING · loading stack · 3s`. In such a tab the line starts 2 s after the mark (`SWARMBOX_STACK_LINE_DELAY`): the
+Studio reads the marks at its 0.6 s poll, so it goes straight to its loader and the line, under it, never flashes first; a view of the
+tab without that loader (an attach) still gets the line. A mark older than 10 minutes, or of a tab that is gone, is ignored.
 
 ### 7.2 Agents and other commands without a terminal
 

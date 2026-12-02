@@ -170,9 +170,10 @@ if [ -x "$_sb_stack_profile/bin/direnv" ] && [ -r "$_sb_stack_hook" ]; then
                 if declare -F _direnv_hook > /dev/null 2>&1; then
                     # A first load in a folder (a new worktree) evaluates devenv.nix: seconds of a blank terminal before the agent
                     # appears. On a terminal, inside a project, a load still running after 1 s shows a line that counts the
-                    # seconds and is erased when the load ends. In a tab of the box (HC_TERMINAL_ID) it also leaves a mark,
+                    # seconds and is erased when the load ends. In a tab of the box (HC_TERMINAL_ID) it first leaves a mark,
                     # $SB_RUN_DIR/stack-loading/<tab> (project TAB start; SWARMBOX_STACK_LOADING_DIR in tests), so the Web Studio covers the terminal with its own loader
-                    # meanwhile. The spinner runs in $(...) so the shell announces no job.
+                    # meanwhile, and the line starts 2 s later (SWARMBOX_STACK_LINE_DELAY), under that loader: the Studio goes straight to
+                    # its loader, and a view without one (an attach) still gets the line. The spinner runs in $(...) so the shell announces no job.
                     _sb_spin=; _sb_mark=
                     _sb_d=${PWD%/}
                     while [ -n "$_sb_d" ] && [ ! -e "$_sb_d/.envrc" ]; do _sb_d=${_sb_d%/*}; done
@@ -187,6 +188,8 @@ if [ -x "$_sb_stack_profile/bin/direnv" ] && [ -r "$_sb_stack_hook" ]; then
                             sleep "${SWARMBOX_STACK_SPINNER_DELAY:-1}" & wait
                             if [ -n "$_sb_mark" ] && mkdir -p "${_sb_mark%/*}" 2>/dev/null; then
                                 printf '%s\t%s\n' "${_sb_d##*/}" "$(date +%s)" > "$_sb_mark.$$" 2>/dev/null && mv -f "$_sb_mark.$$" "$_sb_mark" 2>/dev/null
+                                # the Studio sees the mark at its next poll (0.6 s): the line waits longer, so it never shows before the loader
+                                sleep "${SWARMBOX_STACK_LINE_DELAY:-2}" & wait
                             fi
                             while :; do
                                 _sb_on=1

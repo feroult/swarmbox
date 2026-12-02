@@ -1,3 +1,0 @@
-- Fixed: a sysop goal that started the moment it arrived could have its record go back to `queued` in the audit log while it was already running; a goal now enters the queue only after its files say it is queued.
-- Fixed: a sysop goal sent right after `swarmbox-sysop stop` reported the stop as taken is no longer dropped as "stopped before it started", and a goal that arrived while the stop was being taken (queued, or typed for the running goal) is stopped instead of running anyway or going back to `queued`.
-- Fixed: two `swarmbox-addon prepare` runs at once could kill the sysop's new watcher with its own wake-up signal, leaving no sysop service ("the goal subscriber did not come up"); the watcher now listens for that signal before it announces itself.

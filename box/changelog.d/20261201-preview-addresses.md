@@ -1,2 +1,0 @@
-- Changed: a preview answers at `https://3030.<domain>` (and `http://3030.localhost:7681` at home) instead of `port3030.<domain>`; the old form still works, so links already given keep opening.
-- Added: `swarmbox-preview 3030 --name app` also shares the port at `https://app.<domain>` (and `app.localhost:7681`), an address that stays the same when the server moves to another port; a name belongs to one port at a time, and the box's own name and its Studio's host are never taken.
