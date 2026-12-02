@@ -2,13 +2,13 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:swarmbox_protocol/swarmbox_protocol.dart' show Briefing;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../application/sysop_home_provider.dart';
+import '../domain/briefing_catch_up.dart';
 import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
 import 'held_action.dart';
@@ -27,13 +27,9 @@ class Conversation extends StatelessWidget {
   final List<AgentCard> catchUp;
 
   /// Optional structured N4 briefing (`GET /m/v1/briefing`), enriching catch-up when capability `briefing` is present.
-  final Briefing? briefing;
+  final BriefingCatchUp? briefing;
 
-  bool get _hasBriefingCatchUp {
-    final b = briefing;
-    if (b == null || b.headline.isEmpty) return false;
-    return b.needsYou.isNotEmpty || b.completed.isNotEmpty || b.worktreesReady.isNotEmpty;
-  }
+  bool get _hasBriefingCatchUp => briefing != null;
 
   @override
   Widget build(BuildContext context) {
@@ -186,17 +182,13 @@ class _SysopNoticeLine extends StatelessWidget {
 class _BriefingCatchUp extends StatelessWidget {
   const _BriefingCatchUp({required this.briefing});
 
-  final Briefing briefing;
+  final BriefingCatchUp briefing;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final body = SbTheme.sans(fontSize: 14, height: 1.5, color: c.text);
-    final details = [
-      for (final item in briefing.needsYou) item.title,
-      for (final item in briefing.completed) item.title,
-      for (final w in briefing.worktreesReady) '${w.branch} → ${w.base}',
-    ];
+    final details = briefing.details;
     return Row(
       key: const Key('briefing-catch-up'),
       crossAxisAlignment: CrossAxisAlignment.start,

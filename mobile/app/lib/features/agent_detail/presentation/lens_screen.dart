@@ -3,16 +3,15 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:swarmbox_protocol/swarmbox_protocol.dart' show PresenceState;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
-import '../../../core/connection/box_link.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/sysop_dock.dart';
+import '../application/lens_presence.dart';
 import '../application/lens_provider.dart';
 import '../domain/lens.dart';
 import 'lens_sections.dart';
@@ -35,39 +34,32 @@ class LensScreen extends ConsumerStatefulWidget {
 
 class _LensScreenState extends ConsumerState<LensScreen> {
   bool _directMode = false;
-  BoxLink? _link;
-  ActiveLensTracker? _activeLens;
+  late LensPresence _presence;
 
   @override
   void initState() {
     super.initState();
-    _link = ref.read(boxLinkProvider);
-    final tracker = ref.read(activeLensProvider)..agentId = widget.agentId;
-    _activeLens = tracker;
-    _link?.sendPresence(PresenceState.foreground, agentId: widget.agentId);
+    _presence = ref.read(lensPresenceProvider);
+    _presence.show(widget.agentId);
   }
 
   @override
   void didUpdateWidget(covariant LensScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.agentId != widget.agentId) {
-      _activeLens?.agentId = widget.agentId;
-      _link?.sendPresence(PresenceState.foreground, agentId: widget.agentId);
+      _presence.show(widget.agentId);
     }
   }
 
   @override
   void dispose() {
-    if (_activeLens?.agentId == widget.agentId) {
-      _activeLens?.agentId = null;
-    }
-    _link?.sendPresence(PresenceState.foreground);
+    _presence.hide(widget.agentId);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    _link = ref.watch(boxLinkProvider);
+    _presence = ref.watch(lensPresenceProvider);
     final lens = ref.watch(lensProvider(widget.agentId));
     final c = SbColors.of(context);
     final l10n = context.l10n;
