@@ -46,11 +46,14 @@ A change here fails both sides in the same commit when one of them no longer agr
 
 ## Pairing and signing (06-auth-and-security §6.2, §6.3)
 
-- `swarmbox mobile pair` makes a **pair offer** (`pair-offer`: the QR): the box, where to reach it, and a one-time code of
-  128 random bits that ends after 5 minutes. The app creates its key pair and sends `pair-request` once.
-- **Through Access, no code** (plan D-n, 1.2): a `pair-request` without `code` pairs when it comes through the box's
-  Cloudflare Access login, which the box checks itself (the `Cf-Access-Jwt-Assertion` header, signed by the team's keys,
-  for an audience the box was told). Without that, the box answers `403 code_needed`, and the app asks for a code.
+- **No code** (1.8): a `pair-request` pairs whatever reaches the box's web port. Through the tunnel that is someone the
+  box's Cloudflare Access login let through (the box reads the `Cf-Access-Jwt-Assertion` header, checked against the
+  team's keys and an audience the box was told, and keeps the e-mail on the device); otherwise it is the box's own host,
+  where the Studio and its terminals open without a login anyway. The box is never published elsewhere, so a code would
+  guard nothing the Studio leaves open. The app creates its key pair and sends `pair-request` once.
+- Before 1.8 a pairing outside Access needed the one-time code of `swarmbox mobile pair` (`pair-offer`, `code`, the error
+  `code_needed`); a 1.8 box ignores a `code` and never answers `code_needed`, and `/meta` lists `pair-request.code` in
+  `deprecations`. `pair-offer` stays until `/m/v2`.
 - The device key is **ECDSA P-256**. Its public key travels as SubjectPublicKeyInfo DER, base64url without padding.
 - To log in, the app asks for a challenge and signs the UTF-8 bytes of `<nonce>.<device_id>.<box_id>` with **ECDSA
   P-256 / SHA-256**. The signature travels as **IEEE P1363** (`r ‖ s`, 64 bytes), base64url without padding: what
