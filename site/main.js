@@ -239,35 +239,43 @@
     whenVisible($('#phone'), phonePlay, true);
   }
 
-  /* ---------- Hero: a swarm of pixels assembles the SwarmBox cube ---------- */
+  /* ---------- Hero: a swarm of pixels assembles the SwarmBox cockpit ---------- */
   var canvas = $('#swarm');
   if (canvas && canvas.getContext) {
     var ctx = canvas.getContext('2d');
-    /* The favicon cube (32-unit grid); later polygons paint over earlier ones. */
-    var POLYS = [
-      [[16, 2, 29, 9.5, 16, 17, 3, 9.5], '#c4b5fd', 0],
-      [[3, 9.5, 16, 17, 16, 30, 3, 22.5], '#7c3aed', 0],
-      [[29, 9.5, 16, 17, 16, 30, 29, 22.5], '#4c1d95', 0],
-      [[16, 4.5, 24.8, 9.5, 16, 14.5, 7.2, 9.5], '#140c24', 0],
-      [[16, 5.6, 19.2, 7.4, 16, 9.2, 12.8, 7.4], '#67e8f9', 1],
-      [[12.2, 7.8, 15.4, 9.6, 12.2, 11.4, 9.0, 9.6], '#f4a27f', 2],
-      [[19.8, 7.8, 23.0, 9.6, 19.8, 11.4, 16.6, 9.6], '#6ee7b7', 3],
-      [[16, 10.0, 19.2, 11.8, 16, 13.6, 12.8, 11.8], '#fbbf24', 4]
-    ];
-    var inPoly = function (x, y, p) {
-      var inside = false;
-      for (var i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-        var xi = p[i], yi = p[i + 1], xj = p[j], yj = p[j + 1];
-        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
+    /* The favicon 3D Cockpit Box on an exact 64x64 pixel grid (STEP = 0.5 on 32x32) with 0 asymmetric pixels. */
+    var inRRect = function (x, y, x0, y0, x1, y1, r) {
+      if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+      var cx = x < x0 + r ? x0 + r : (x > x1 - r ? x1 - r : x);
+      var cy = y < y0 + r ? y0 + r : (y > y1 - r ? y1 - r : y);
+      var dx = x - cx, dy = y - cy;
+      return dx * dx + dy * dy <= r * r + 0.15;
     };
+    /* 4 identical 6x14 round-capped pills with exact 4-cell gaps and 3-cell side margins inside the 42-col visor (i = 11..52). */
+    var PILLS = [
+      [14, '#f4a27f', 1],
+      [24, '#67e8f9', 2],
+      [34, '#6ee7b7', 3],
+      [44, '#fbbf24', 4]
+    ];
     var STEP = 0.5, targets = [];
-    for (var gy = 1.25; gy < 31; gy += STEP) {
-      for (var gx = 2.25; gx < 30; gx += STEP) {
-        var col = null, agent = 0;
-        for (var k = 0; k < POLYS.length; k++) if (inPoly(gx, gy, POLYS[k][0])) { col = POLYS[k][1]; agent = POLYS[k][2]; }
-        if (col) targets.push({ x: gx, y: gy, c: col, a: agent });
+    for (var j = 7; j <= 56; j++) {
+      for (var i = 5; i <= 58; i++) {
+        var inBase = inRRect(i, j, 5, 15, 58, 56, 12);
+        var inFront = inRRect(i, j, 5, 7, 58, 50, 12);
+        if (!inBase && !inFront) continue;
+        var col = inFront ? '#7c3aed' : '#3b1775', agent = 0;
+        /* Crisp 65%-opacity #ddd6fe top crescent highlight blended over #7c3aed (#ba9ff9) */
+        if (inFront && j <= 15 && !inRRect(i, j, 5, 10, 58, 53, 12)) col = '#ba9ff9';
+        /* Deep recessed visor matching #11111b */
+        if (inFront && inRRect(i, j, 11, 14, 52, 43, 7)) col = '#0c0c15';
+        for (var k = 0; k < PILLS.length; k++) {
+          var px0 = PILLS[k][0];
+          if (inRRect(i, j, px0, 22, px0 + 5, 35, 2.5)) {
+            col = PILLS[k][1]; agent = PILLS[k][2];
+          }
+        }
+        targets.push({ x: (i + 0.5) * STEP, y: (j + 0.5) * STEP, c: col, a: agent });
       }
     }
     var W = 0, H = 0, unit = 1, ox = 0, oy = 0, dpr = 1, size = 4;
@@ -283,7 +291,7 @@
       W = r.width; H = r.height;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       unit = Math.min(W, H) * 0.86 / 28;      // the cube spans ~28 units
-      ox = (W - 32 * unit) / 2; oy = (H - 32 * unit) / 2 + unit * 0.5;
+      ox = (W - 32 * unit) / 2; oy = (H - 32 * unit) / 2;
       size = Math.max(2, STEP * unit * 0.78);
     };
     resize();
