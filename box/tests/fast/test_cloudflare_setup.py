@@ -357,6 +357,18 @@ class TestMobile(T):
         self.assertEqual([m for m, _ in FAKE.mutations()], ["PUT"])
         self.assertTrue(self.app(self.HOST + "/m/*")["oauth_configuration"]["enabled"])
 
+    def test_the_consent_page_says_swarmbox_and_an_old_name_is_renamed(self):
+        self.apply("--mobile")
+        self.assertEqual(self.app(self.HOST + "/m/*")["name"], "SwarmBox")
+        self.app(self.HOST + "/m/*")["name"] = "SwarmBox %s phone app" % DEFAULT_NAME
+        FAKE.log.clear()
+        self.apply()
+        self.assertEqual([m for m, _ in FAKE.mutations()], ["PUT"])
+        self.assertEqual(self.app(self.HOST + "/m/*")["name"], "SwarmBox")
+        code, _, err = self.apply("--mobile", "--name", "second", "--port", "7682")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.app("second.talkr.run/m/*")["name"], "SwarmBox second")
+
     def test_extra_fields_the_api_adds_are_not_drift(self):
         self.apply("--mobile")
         self.app(self.HOST + "/m/*")["oauth_configuration"]["dynamic_client_registration"]["client_ttl"] = "24h"
