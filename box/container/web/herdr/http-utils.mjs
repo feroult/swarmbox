@@ -10,8 +10,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const PUBLIC_DIR = path.join(__dirname, 'public');
 export const FONTS_DIR = path.join(__dirname, 'fonts');
 export const NODE_MODULES = path.join(__dirname, 'node_modules');
+export const VENDOR_DIR = path.join(__dirname, 'vendor');
 
-// Local xterm.js & full JetBrains Mono + Noto Symbols + Nerd Font vendor bundles (zero CDN dependency)
+// Local xterm.js, Mermaid & full JetBrains Mono + Noto Symbols + Nerd Font vendor bundles (zero CDN dependency)
 export const VENDOR_ASSETS = new Map([
   ['/vendor/xterm.js', path.join(NODE_MODULES, '@xterm/xterm/lib/xterm.js')],
   ['/vendor/xterm.css', path.join(NODE_MODULES, '@xterm/xterm/css/xterm.css')],
@@ -19,6 +20,7 @@ export const VENDOR_ASSETS = new Map([
   ['/vendor/addon-web-links.js', path.join(NODE_MODULES, '@xterm/addon-web-links/lib/addon-web-links.js')],
   ['/vendor/addon-canvas.js', path.join(NODE_MODULES, '@xterm/addon-canvas/lib/addon-canvas.js')],
   ['/vendor/addon-unicode11.js', path.join(NODE_MODULES, '@xterm/addon-unicode11/lib/addon-unicode11.js')],
+  ['/vendor/mermaid.js', path.join(VENDOR_DIR, 'mermaid.min.js')],
   ['/vendor/fonts/JetBrainsMono-Regular.woff2', path.join(FONTS_DIR, 'JetBrainsMono-Regular.woff2')],
   ['/vendor/fonts/JetBrainsMono-SemiBold.woff2', path.join(FONTS_DIR, 'JetBrainsMono-SemiBold.woff2')],
   ['/vendor/fonts/JetBrainsMono-Bold.woff2', path.join(FONTS_DIR, 'JetBrainsMono-Bold.woff2')],

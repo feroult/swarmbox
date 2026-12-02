@@ -3,6 +3,7 @@
 import { escHtml, fmtBytes } from './utils.js';
 import { highlightLines } from './highlight.js';
 import { renderMarkdown } from './markdown.js';
+import { renderMermaidBlocks } from './mermaid.js';
 
 export function buildShellHtml(mode) {
   return (
@@ -328,6 +329,7 @@ export function renderMarkdownView(ctx, data) {
     });
   });
   dom.bodyEl.appendChild(article);
+  renderMermaidBlocks(article);
 }
 
 export async function renderHtmlView(ctx, info) {
@@ -440,6 +442,7 @@ export function renderInlineView(ctx) {
     article.className = 'sbv-md';
     article.innerHTML = renderMarkdown(inl.content || '', '');
     dom.bodyEl.appendChild(article);
+    renderMermaidBlocks(article);
     return;
   }
   setSubbar(dom.subbarEl, [

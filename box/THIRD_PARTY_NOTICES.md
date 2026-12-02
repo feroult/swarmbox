@@ -201,6 +201,14 @@ in the image, where they were installed.
 - Source: https://github.com/JetBrains/JetBrainsMono
 - [verified: GitHub release v2.304 and repository OFL.txt; 2026-11-24]
 
+### mermaid
+
+- Version: 12.3.0 (`ARG MERMAID_VERSION`, the npm tarball with SHA-256 verified; only `dist/mermaid.min.js` is kept, at `/usr/local/share/swarmbox/herdr-web/vendor/`)
+- License: MIT. The bundle contains its dependencies, among them `d3` (ISC), `dompurify` (MPL-2.0 or Apache-2.0), `katex`, `cytoscape`, `dagre-d3-es`, `marked`, `lodash-es`, `roughjs`, `stylis` and `dayjs` (MIT); the bundle keeps their license comments.
+- Source: https://github.com/mermaid-js/mermaid
+- [verified: "license" and "repository" fields of the npm registry entry for 12.3.0 (`npm view`), and the "license" fields of the dependencies installed by `npm install mermaid@12.3.0`; 2026-12-01]
+- [owner-check: the license of every package inside the bundle was not read one by one; the list above names the main ones]
+
 ### Herdr Web Gateway & Terminal Cockpit npm packages (`ws`, `@xterm/xterm`, `@xterm/headless`, `@xterm/addon-canvas`, `@xterm/addon-fit`, `@xterm/addon-unicode11`, `@xterm/addon-web-links`, `@fontsource/noto-sans-symbols-2`, `@azurity/pure-nerd-font`)
 
 - Versions: `ws` 8.23.0, `@xterm/xterm` 5.5.0, `@xterm/headless` 5.5.0, `@xterm/addon-canvas` 0.7.0, `@xterm/addon-fit` 0.10.0, `@xterm/addon-unicode11` 0.9.0, `@xterm/addon-web-links` 0.11.0, `@fontsource/noto-sans-symbols-2` 5.3.0, `@azurity/pure-nerd-font` 3.0.5 (pinned in `container/web/herdr/package.json`)

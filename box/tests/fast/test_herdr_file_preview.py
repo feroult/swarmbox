@@ -157,6 +157,20 @@ class FilePreviewTests(unittest.TestCase):
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
 
+    def test_a_mermaid_fence_becomes_a_pending_diagram_block_with_its_escaped_source(self):
+        md = "```mermaid\ngraph TD\n  A[<b>x</b>] --> B\n```\n"
+        res = run_node_json(f"""
+            import './public/viewer.js';
+            import {{ VENDOR_ASSETS }} from './http-utils.mjs';
+            const html = globalThis.SwarmBoxViewer.renderMarkdown({json.dumps(md)}, '/home/agent');
+            console.log(JSON.stringify({{ html, vendor: VENDOR_ASSETS.get('/vendor/mermaid.js') || '' }}));
+        """)
+        html = res["html"]
+        self.assertIn('class="sbv-md-codeblock sbv-md-mermaid" data-mermaid-state="pending"', html)
+        self.assertIn('<pre class="sbv-md-mermaid-src"><code>graph TD\n  A[&lt;b&gt;x&lt;/b&gt;] --&gt; B</code></pre>', html)
+        self.assertNotIn("sbv-tok-", html)
+        self.assertTrue(res["vendor"].endswith("/vendor/mermaid.min.js"))
+
     def test_syntax_highlighting_code_and_markdown(self):
         md = (
             "# Code\n\n"

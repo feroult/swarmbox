@@ -1,0 +1,1 @@
+- Added: the File Viewer draws ```mermaid blocks in Markdown as diagrams in the colours of the active theme. Mermaid is served by the box itself and loaded only when a document has a diagram; a block it cannot draw keeps its source, with the error under it.

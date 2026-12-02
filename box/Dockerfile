@@ -150,6 +150,17 @@ RUN curl -fsSL -o /tmp/JetBrainsMono.zip \
         -d /usr/local/share/swarmbox/herdr-web/fonts && \
     rm -f /tmp/JetBrainsMono.zip
 
+# Mermaid (MIT), for the diagrams of the File Viewer's Markdown: only its self-contained browser bundle from the npm
+# tarball (pinned by SHA-256), not the package and its ~200 MB of dependencies. Served at /vendor/mermaid.js.
+ARG MERMAID_VERSION=12.3.0
+ARG MERMAID_SHA256=be0684e8d20bfc874df12c0f04927a5c482f57f2200eec54cca52a4583fd4040
+RUN curl -fsSL -o /tmp/mermaid.tgz "https://registry.npmjs.org/mermaid/-/mermaid-${MERMAID_VERSION}.tgz" && \
+    echo "${MERMAID_SHA256}  /tmp/mermaid.tgz" | sha256sum -c - && \
+    mkdir -p /usr/local/share/swarmbox/herdr-web/vendor && \
+    tar -xzf /tmp/mermaid.tgz -C /usr/local/share/swarmbox/herdr-web/vendor --strip-components=2 package/dist/mermaid.min.js && \
+    test -s /usr/local/share/swarmbox/herdr-web/vendor/mermaid.min.js && \
+    rm -f /tmp/mermaid.tgz
+
 # Python virtual environment at /opt/flow (the "(swarmbox)" prompt); the directory is created with agent as owner (no chown -R)
 RUN install -d -o agent -g agent -m 755 /opt/flow
 USER agent
