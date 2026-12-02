@@ -37,6 +37,7 @@ for (const c of job.vec.detect) out.detect.push([A.detectAgent(c.term, {}, base)
 for (const c of job.vec.launch) out.launch.push(A.launchScript(c.id, { resume: c.resume }, base));
 out.argv = job.vec.argv.map((c) => A.buildAgentArgv(c.agent, c.resume, { ...base, ...c.env }, { context: c.context !== false }));
 out.ids = A.listAgents(base).map((a) => a.id);
+out.status = job.vec.status.map((c) => A.effectiveStatus(c.status, base));
 out.parse = A.parseConf(job.conf_text);
 process.stdout.write(JSON.stringify(out));
 """
@@ -84,6 +85,7 @@ class RegistryVectors(unittest.TestCase):
                "detect": [[A.detect(c["term"], self.env), A.detect(c["term"], self.env, live=True)] for c in VEC["detect"]],
                "launch": [A.launch_script(c["id"], c["resume"], self.env) for c in VEC["launch"]],
                "argv": [A.build_argv(c["agent"], c["resume"], dict(self.env, **c["env"]), c.get("context", True)) for c in VEC["argv"]],
+               "status": [A.effective_status(c["status"], self.env) for c in VEC["status"]],
                "ids": A.ids(self.env)}
         vals, probs = A.parse_conf(TRICKY_CONF)
         out["parse"] = {"values": vals, "problems": probs}
@@ -101,6 +103,9 @@ class RegistryVectors(unittest.TestCase):
             self.assertEqual(g, c["want"], "%s launch %r" % (who, c))
         for c, g in zip(VEC["argv"], got["argv"]):
             self.assertEqual(g, c["want"], "%s argv %r" % (who, c))
+        # a turn that is over but left a shell running reads as idle, its msg kept; nothing else changes
+        for c, g in zip(VEC["status"], got["status"]):
+            self.assertEqual(g, dict(c["status"], state=c["want"]), "%s effective status %r" % (who, c["status"]))
         # the repository's agents (a new agent addon adds to them: nothing here names it) and the user-level one of the world
         self.assertTrue({"agy", "claude", "opencode", "fakebot"} <= set(got["ids"]), (who, got["ids"]))
         self.assertEqual(got["ids"], sorted(got["ids"]), who)
@@ -207,12 +212,14 @@ class CheckAndCommand(unittest.TestCase):
 
     def test_check_reports_every_kind_of_problem(self):
         d = self.addon('ID=bot\nCMD=other\nCOLOR=red\nFOO=1\nANSWER_ALLOW="Enter!"\nNAMER="x {nope}"\nRESUME_FAST_FAIL_S=soon\nSTATUS=maybe\nALIASES="Bad"\n'
-                       'BRAIN_FORMAT=json\nBRAIN_RESUME="--resume {sid}"\nBRAIN_STOP=KILL\nBRAIN_HOME_ENV="two words"\n',
+                       'BRAIN_FORMAT=json\nBRAIN_RESUME="--resume {sid}"\nBRAIN_STOP=KILL\nBRAIN_HOME_ENV="two words"\n'
+                       'IDLE_MSG="[0-9+ open"\n',
                        icon='<svg onload="alert(1)"></svg>', files={"screen.py": "def other():\n    pass\n", "settings.json": "[1]"})
         errs = "\n".join(A.check_dir(d))
         for frag in ("CMD 'other'", "COLOR", "unknown key FOO", "'Enter!' is not a key name", "{nope}", "RESUME_FAST_FAIL_S", "STATUS", "ALIASES entry 'Bad'",
                      "event handler", "does not define state()", "settings.json is not a JSON object", "needs SETTINGS_FILE",
-                     "BRAIN_FORMAT must be one of", "BRAIN_RESUME uses the unknown placeholder {sid}", "BRAIN_STOP must be one of", "BRAIN_HOME_ENV"):
+                     "BRAIN_FORMAT must be one of", "BRAIN_RESUME uses the unknown placeholder {sid}", "BRAIN_STOP must be one of", "BRAIN_HOME_ENV",
+                     "IDLE_MSG is not a regular expression"):
             self.assertIn(frag, errs)
 
     def test_how_the_sysop_runs_an_agents_brain_is_read_from_its_conf(self):

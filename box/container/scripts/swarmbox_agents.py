@@ -71,6 +71,7 @@ KEYS = {
     "RESUME_FAST_FAIL_S": "int",
     "RESUME_SCOPE": "enum:cwd|global",
     "STATUS": "enum:osc7501|none",
+    "IDLE_MSG": "regex",
     "RESERVED_PREFIXES": "words",
     "ANSWER_ALLOW": "keys",
     "ANSWER_DENY": "keys",
@@ -255,6 +256,7 @@ def _agent_from(dirpath, level, conf, values, env):
         "resume": {"args": _words(values.get("RESUME_ARGS")), "fast_fail_s": _int(values.get("RESUME_FAST_FAIL_S"), 4),
                    "scope": values.get("RESUME_SCOPE") or "cwd"},
         "status": values.get("STATUS") or "osc7501",
+        "idle_msg": values.get("IDLE_MSG", ""),
         "reserved_prefixes": _words(values["RESERVED_PREFIXES"]) if "RESERVED_PREFIXES" in values else ["/", "!"],
         "answer": {"allow": _words(values.get("ANSWER_ALLOW")), "deny": _words(values.get("ANSWER_DENY"))},
         "history": {"kind": values.get("HISTORY", ""), "file": values.get("HISTORY_FILE", ""), "file_env": values.get("HISTORY_FILE_ENV", ""),
@@ -430,6 +432,23 @@ def detect(term, env=None, live=False):
     return ""
 
 
+def effective_status(status, env=None):
+    """The OSC 7501 status as the box reads it: a `working` whose `msg` is all of the IDLE_MSG of the agent that reported it (its `app`)
+    is `idle`, its msg kept. Claude Code says `working` with "1 shell still running" after a turn that left a server running: the agent
+    waits for the user. Anything else is returned as it is."""
+    if not isinstance(status, dict) or status.get("state") != "working" or not status.get("msg"):
+        return status
+    a = get(resolve(status.get("app"), env), env)
+    pat = a.get("idle_msg") if a else ""
+    if not pat:
+        return status
+    try:
+        hit = re.fullmatch(pat, str(status["msg"]).strip(), re.I)
+    except re.error:
+        return status
+    return dict(status, state="idle") if hit else status
+
+
 def launch_script(aid, resume=True, env=None, context=True):
     """The bash -lic script that starts agent `aid` in a tab (through its shell function, so auto-approve and MCP apply): with `resume`
     and RESUME_ARGS, it first tries to continue; when that fails within RESUME_FAST_FAIL_S seconds (no conversation here, or a failure
@@ -540,6 +559,11 @@ def check_dir(addon_dir, commands=None):
             for w in v.split():
                 if not re.match(r"^[a-z0-9]+(?:\+[a-z0-9]+)*$", w):
                     errs.append("agent.conf: %s entry '%s' is not a key name (enter, esc, up, ctrl+c, 1, y...)" % (k, w))
+        elif kind == "regex":
+            try:
+                re.compile(v)
+            except re.error as e:
+                errs.append("agent.conf: %s is not a regular expression (%s)" % (k, e))
         elif kind == "words" and k == "ALIASES":
             for w in v.split():
                 if not ID_RE.match(w):
