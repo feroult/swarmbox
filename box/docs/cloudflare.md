@@ -49,8 +49,9 @@ app ── https://web.example.com/m/v1/... ──> Access (application for /m/*
   app's token opens only `/m/*`;
 - the route accepts that application's token at the origin too (its AUD beside the Studio's in `audTag`);
 - `mobile-access.json` in the box's state folder (the team and the application's AUD, nothing secret), so the box
-  trusts Access's assertion of the person and pairs a phone signed in with the e-mail code **without a pairing code**
-  (`container/web/herdr/mobile-access.mjs`). Without that file the box asks for a code (`swarmbox mobile pair`).
+  trusts Access's assertion of the person and keeps whose a phone is (the e-mail) when it pairs
+  (`container/web/herdr/mobile-access.mjs`). A phone pairs without a code either way; without that file the box just
+  does not know whose it is.
 
 In the app: Connect to a box, type the address (`web.example.com`), sign in with the e-mail code. The answer is
 remembered (and a setup that finds the application on Cloudflare keeps it); `--no-mobile` takes it away (the route

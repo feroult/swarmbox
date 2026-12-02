@@ -1,7 +1,7 @@
 {
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",
-  "api_version": "1.0",
+  "api_version": "1.8",
   "box_version": "0.1.3",
   "box_id": "bx_7f3a9c",
   "name": "devbox",
@@ -9,5 +9,8 @@
   "head_seq": "e7:10452",
   "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations", "terminal.size", "dialogs", "agents.manage"],
   "min_app_version": "0.1.0",
-  "sysop": { "autonomy": "confirm-risky" }
+  "sysop": { "autonomy": "confirm-risky" },
+  "deprecations": [
+    { "field": "pair-request.code", "since": "1.8", "note": "pairing needs no code: the box ignores it" }
+  ]
 }

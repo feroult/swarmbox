@@ -28,7 +28,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import contract  # noqa: E402
 from helpers import ROOT, stage_herdr_web  # noqa: E402
 
-CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-mobile.py")
 WEB = os.path.join(ROOT, "container", "web", "herdr")
 MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB, "node_modules"))
            if os.path.isdir(os.path.join(p, "ws"))]
@@ -49,7 +48,6 @@ print("ok")
 
 HARNESS = r"""
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -126,7 +124,6 @@ const gw = createGateway({ hc, mobile, sysopPollMs: 60 });
 await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const port = gw.server.address().port;
 const out = (schema, data) => console.log(`RESP ${schema} ${JSON.stringify(data)}`);
-const cli = (...args) => execFileSync(process.env.PYTHON, [process.env.CLI, ...args], { env: process.env, encoding: 'utf8' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function call(method, p, body, headers = {}) {
@@ -226,14 +223,13 @@ function writePending(pendingObj, goalId = 'g42') {
 
 try {
   // Pair a device and log in.
-  const offer = JSON.parse(cli('pair', '--json'));
   const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const spki = Buffer.from(await subtle.exportKey('spki', pair.publicKey)).toString('base64url');
   const sign = async (m) => Buffer.from(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(m))).toString('base64url');
-  const deviceId = (await call('POST', '/m/v1/pair', { code: offer.code, device_public_key: spki, device_name: 'Phone', platform: 'android' })).data.device_id;
+  const { device_id: deviceId, box_id: boxId } = (await call('POST', '/m/v1/pair', { device_public_key: spki, device_name: 'Phone', platform: 'android' })).data;
   const c = (await call('POST', '/m/v1/auth/challenge', { device_id: deviceId })).data;
   const token = (await call('POST', '/m/v1/auth/token', {
-    device_id: deviceId, nonce: c.nonce, signature: await sign(`${c.nonce}.${deviceId}.${offer.box_id}`),
+    device_id: deviceId, nonce: c.nonce, signature: await sign(`${c.nonce}.${deviceId}.${boxId}`),
   })).data.access_token;
   const authHdr = { Authorization: `Bearer ${token}` };
 
@@ -532,7 +528,6 @@ class AttentionEngineTests(unittest.TestCase):
                 "SB_RUN_DIR": run_dir,
                 "SWARMBOX_TEST_SYSOP_BIN": fake_sysop,
                 "FAKE_SYSOP_LOG": os.path.join(d, "sysop.log"),
-                "CLI": CLI,
                 "PYTHON": sys.executable,
             }
             p = subprocess.run(["node", os.path.join(web, "run.mjs")], env=env, capture_output=True, text=True, timeout=30)

@@ -5,16 +5,13 @@ enum PairFailure {
   /// The address is not one: nothing was sent.
   badAddress,
 
-  /// The code is wrong, used or ended (`bad_code`): make a new one on the box.
-  badCode,
-
-  /// The box pairs with a code here (`code_needed`: not reached through its Access login): ask for one.
-  codeNeeded,
+  /// The box still wants a pairing code (`code_needed`, `bad_code`: before m-v1 1.8): it needs an update.
+  boxTooOld,
 
   /// Nothing answered at the address.
   unreachable,
 
-  /// Something answered, but not a box with the mobile side open (no `/m/v1`, or no code open on it).
+  /// Something answered, but not a box with the mobile side open (no `/m/v1`).
   notABox,
 
   /// Too many tries (`rate_limited`): wait a minute.
@@ -56,13 +53,10 @@ final class BoxEntry {
 /// Where screen 01's form is.
 @immutable
 final class ConnectState {
-  const ConnectState({this.busy = false, this.failure, this.askCode = false});
+  const ConnectState({this.busy = false, this.failure});
 
   /// A pairing is on its way.
   final bool busy;
-
-  /// The box asked for a pairing code: the form shows its field (through Access, no code is needed: plan D-n).
-  final bool askCode;
 
   /// Why the last try failed.
   final PairFailure? failure;

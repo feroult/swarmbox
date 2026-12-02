@@ -7,8 +7,8 @@
 #   SB_DEV_LIVE_BUILD=0 sh scripts/dev-live.sh    to keep the last `flutter build web`
 #   SB_DEV_LIVE_SYSOP=1 sh scripts/dev-live.sh    the live box's sysop for real: goals, answers, approvals, summaries
 #
-# Then open the address it prints, "Connect to a box", type that same address (<N>.<domain>, no code: the dev proxy
-# stands in for the Access login, plan D-n). Ctrl-C stops everything.
+# Then open the address it prints, "Connect to a box", type that same address (<N>.<domain>; no code, m-v1 1.8).
+# Ctrl-C stops everything.
 #
 # Never a second writer of the live box: the gateway's herdr-core client refuses every command (only hello, the event
 # subscription, terminal.list and terminal.get pass), the bus and the sysop commands are /bin/true and /bin/false (no
@@ -93,8 +93,7 @@ if [ "${SB_DEV_LIVE_BUILD:-1}" != 0 ] || [ ! -f "$mobile/app/build/web/index.htm
   (cd "$mobile/app" && flutter build web --no-web-resources-cdn)
 fi
 
-node "$mobile/scripts/dev-studio.mjs" --host 127.0.0.1 --port "$port" --box "http://127.0.0.1:$(cat "$dir/gateway.port")" \
-  --mobile "env XDG_STATE_HOME=$dir/state python3 $repo/box/container/scripts/swarmbox-mobile.py" &
+node "$mobile/scripts/dev-studio.mjs" --host 127.0.0.1 --port "$port" --box "http://127.0.0.1:$(cat "$dir/gateway.port")" &
 pids="$pids $!"
 swarmbox-preview "$port" --name app >/dev/null
 url=$(swarmbox-preview url "$port")

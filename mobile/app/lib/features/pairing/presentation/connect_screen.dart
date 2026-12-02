@@ -33,9 +33,6 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final boxes = ref.watch(boxEntriesProvider);
-    // The command never breaks inside: its spaces do not wrap.
-    const command = 'swarmbox\u00A0mobile\u00A0pair';
-    final elsewhere = l10n.connectFineElsewhere(command).split(command);
     final fine = SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim);
     return Scaffold(
       body: SafeArea(
@@ -106,25 +103,10 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                           _KnownBoxes(boxes: boxes, onLinked: _linked),
                         ],
                         const SizedBox(height: 16),
-                        // Fine print: mono 11/16, dim, centred, in two lines composed as two sentences.
+                        // Fine print: mono 11/16, dim, centred.
                         Text(
                           l10n.connectFineAccess,
                           key: const Key('connect-fine'),
-                          textAlign: TextAlign.center,
-                          style: fine,
-                        ),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: elsewhere.first),
-                              TextSpan(
-                                text: command,
-                                style: TextStyle(color: c.textMuted),
-                              ),
-                              if (elsewhere.length > 1) TextSpan(text: elsewhere.last),
-                            ],
-                          ),
-                          key: const Key('connect-fine-command'),
                           textAlign: TextAlign.center,
                           style: fine,
                         ),
@@ -153,13 +135,11 @@ class _PairForm extends ConsumerStatefulWidget {
 
 class _PairFormState extends ConsumerState<_PairForm> {
   final _address = TextEditingController();
-  final _code = TextEditingController();
   TextEditingController? _name;
 
   @override
   void dispose() {
     _address.dispose();
-    _code.dispose();
     _name?.dispose();
     super.dispose();
   }
@@ -176,9 +156,7 @@ class _PairFormState extends ConsumerState<_PairForm> {
 
   Future<void> _pair() async {
     final name = _name!.text.trim().isEmpty ? _defaultName(context) : _name!.text;
-    final ok = await ref
-        .read(connectControllerProvider.notifier)
-        .pair(address: _address.text, code: _code.text, deviceName: name);
+    final ok = await ref.read(connectControllerProvider.notifier).pair(address: _address.text, deviceName: name);
     if (ok) widget.onLinked();
   }
 
@@ -201,17 +179,6 @@ class _PairFormState extends ConsumerState<_PairForm> {
             keyboard: TextInputType.url,
             onChanged: typing,
           ),
-          // The code only when the box asks for one: through its Access login it pairs without (plan D-n).
-          if (state.askCode) ...[
-            const SizedBox(height: 12),
-            _Field(
-              key: const Key('connect-code'),
-              controller: _code,
-              label: l10n.connectCode,
-              mono: true,
-              onChanged: typing,
-            ),
-          ],
           const SizedBox(height: 12),
           _Field(
             key: const Key('connect-name'),
@@ -261,8 +228,7 @@ String _failureText(BuildContext context, PairFailure failure) {
   final l10n = context.l10n;
   return switch (failure) {
     PairFailure.badAddress => l10n.pairBadAddress,
-    PairFailure.badCode => l10n.pairBadCode,
-    PairFailure.codeNeeded => l10n.pairCodeNeeded,
+    PairFailure.boxTooOld => l10n.pairBoxTooOld,
     PairFailure.unreachable => l10n.pairUnreachable,
     PairFailure.notABox => l10n.pairNotABox,
     PairFailure.busy => l10n.pairBusy,
@@ -273,29 +239,18 @@ String _failureText(BuildContext context, PairFailure failure) {
 
 /// A field of the form: label above, a filled box (surface-2, radius 12), no outline.
 class _Field extends StatelessWidget {
-  const _Field({
-    super.key,
-    required this.controller,
-    required this.label,
-    this.hint,
-    this.mono = false,
-    this.keyboard,
-    this.onChanged,
-  });
+  const _Field({super.key, required this.controller, required this.label, this.hint, this.keyboard, this.onChanged});
 
   final TextEditingController controller;
   final String label;
   final String? hint;
-  final bool mono;
   final TextInputType? keyboard;
   final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    final style = mono
-        ? SbTheme.mono(fontSize: 15, height: 22 / 15, color: c.text)
-        : SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.text);
+    final style = SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.text);
     final field = TextField(
       controller: controller,
       onChanged: onChanged,

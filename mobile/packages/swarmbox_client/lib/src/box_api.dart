@@ -57,7 +57,7 @@ class BoxApi {
   /// `GET /briefing` (1.6): structured N4 micro-briefing, optionally scoped since [since].
   Future<Briefing> briefing({Seq? since}) => _get('briefing', Briefing.fromJson, query: {'since': ?since?.toString()});
 
-  /// `POST /pair`: pairs this device with a one-time code, once. Never retried (a code works once).
+  /// `POST /pair`: pairs this device, once. Never retried (a second call would register a second device).
   Future<PairResponse> pair(PairRequest request) => _post('pair', request.toJson(), PairResponse.fromJson);
 
   /// `POST /auth/challenge`: a nonce to sign.

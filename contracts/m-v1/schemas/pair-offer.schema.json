@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/pair-offer.schema.json",
   "title": "The pairing QR",
-  "description": "What `swarmbox mobile pair` shows as a QR (06 §6.2): enough for the app to reach the box and pair once. It travels on a screen next to you.",
+  "description": "Deprecated since 1.8, with pairing codes: what the former `swarmbox mobile pair` showed as a QR (06 §6.2). No box of 1.8 or later makes one; the schema stays until /m/v2.",
   "type": "object",
   "required": [
     "v",

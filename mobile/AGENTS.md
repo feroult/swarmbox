@@ -35,6 +35,10 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - The app live with hot reload: `sh scripts/dev-web.sh` (port 9898, published by the box), `http://localhost:9898/phone.html`
   in a phone frame, `?demo` for the demo box (the design's box in memory, alive), `?theme=latte`;
   `flutter build apk --debug` for Android
+- The Android emulator with its screen in the browser: `sh scripts/emulator.sh up [PORT]` (needs `/dev/kvm` in the box)
+  makes the AVD `swarmbox` on the first run, boots it as `emulator-5554` (so `flutter run -d emulator-5554` and `adb`
+  reach it) and prints a preview address (noVNC, behind the box's login) to watch and use it; `sh scripts/emulator.sh
+  down` stops it. A screenshot without the browser: `adb exec-out screencap -p > shot.png`
 - On your iPhone, from a Mac with this checkout: `sh scripts/ios-device.sh [--demo]` checks Xcode, Flutter and
   CocoaPods, builds a release build signed with your Apple ID, installs and opens it; idempotent
 - A whole test box of this checkout for the app (the image built from the working tree in nested Podman, with the sysop,
@@ -42,7 +46,7 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
   app's preview address; `sh scripts/dev-box.sh down` removes it. The way to check the app end to end before a release.
 - The web app against this box for real, through `/m/v1` (plan D-n): `sh scripts/dev-live.sh [PORT]` runs this checkout's
   gateway beside the live box, read-only, builds the web app, and publishes it as a preview; open the address it prints,
-  Connect to a box, and type that same address (no code: the dev proxy stands in for the Access login)
+  Connect to a box, and type that same address (no code)
 - Your own box, read-only, before `/m/v1` (plan D-l): `flutter build web` in `app/`, then
   `node scripts/dev-studio.mjs` and `http://localhost:9898/phone.html?studio&name=<box>` (it forwards only the Studio's
   state socket); a native build reads one with `--dart-define=SB_STUDIO=ws://<studio>/ws/events`

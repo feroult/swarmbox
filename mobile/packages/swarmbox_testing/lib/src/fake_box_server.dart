@@ -86,15 +86,15 @@ class FakeBoxServer {
   /// Nothing more is sent on the sockets, pongs included.
   bool silent = false;
 
-  /// With it, the box's pairing and login (contracts/README.md, "Pairing and signing"): a code works once, a challenge
-  /// once, a signature is checked with the device's key, and `GET /snapshot` needs a token it gave.
+  /// With it, the box's pairing and login (contracts/README.md, "Pairing and signing"): pairing needs no code (1.8), a
+  /// challenge works once, a signature is checked with the device's key, and `GET /snapshot` needs a token it gave.
   bool auth = false;
-
-  /// The pairing codes still open.
-  final Set<String> codes = {};
 
   /// The paired devices: id → public key (SPKI, base64url).
   final Map<String, String> devices = {};
+
+  /// The bodies of `POST /m/v1/pair`, in order.
+  final List<Map<String, Object?>> pairRequests = [];
 
   final Map<String, String> _challenges = {};
   final Map<String, String> _tokens = {};
@@ -316,12 +316,8 @@ class FakeBoxServer {
     final envelope = {'server_time': _now, 'seq': box.snapshot.headSeq.toString()};
     switch (path) {
       case '/m/v1/pair':
-        // Without a code, only through Access (plan D-n: the box reads Access's assertion of the person).
-        if (body['code'] == null) {
-          if (!access) return _error(request, 403, 'code_needed');
-        } else if (!codes.remove(body['code'])) {
-          return _error(request, 403, 'bad_code');
-        }
+        // No code (1.8): whatever reaches the box passed Access, or is on the box's own host.
+        pairRequests.add(body);
         final id = 'd_${(devices.length + 1).toRadixString(16).padLeft(8, '0')}';
         devices[id] = body['device_public_key']! as String;
         return _json(request, 200, {
