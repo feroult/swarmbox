@@ -29,6 +29,7 @@ import {
   writePins,
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
+import { readStackLoading } from './stack-loading.mjs';
 
 export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, ptyBridge, options = {} }) {
   let currentTheme = readSavedTheme();
@@ -49,6 +50,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     // The sysop's summary of each tab (N2) and sentinel state (dialogs, stalled, pulses).
     const summaries = readSummaries();
     const sentinel = readSentinel();
+    // the tabs whose shell is loading a project's environment (bashrc.sh's marks): the Studio's loader covers them
+    const stack_loading = readStackLoading(rawTerminals);
     return {
       ...extra,
       terminals,
@@ -63,6 +66,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       installed_agents,
       summaries,
       sentinel,
+      stack_loading,
       home: HOME,
     };
   }
@@ -211,6 +215,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       repo_statuses: snap.repo_statuses,
       session_prefs: snap.session_prefs,
       summaries: snap.summaries,
+      stack_loading: snap.stack_loading,
       // Only dialogs and stalled affect the snapshot/journal; pulses are ephemeral ControlFrames.
       sentinel: snap.sentinel
         ? { dialogs: snap.sentinel.dialogs || {}, stalled: snap.sentinel.stalled || {} }

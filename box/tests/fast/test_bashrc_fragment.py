@@ -8,6 +8,7 @@ Interactive runs use `bash --norc -i` with `. <fragment>` and the commands on st
 without a terminal; its job-control complaints on standard error are ignored). Every run has a timeout.
 """
 import os
+import pty
 import shutil
 import subprocess
 import sys
@@ -125,6 +126,55 @@ class Stacks(Base):
         self.assertIn("BASH_ENV=" + os.path.join(ROOT, "container", "config", "stack-env.sh"), r.stdout)
         # run at once (stderr is silenced by the fragment, so the prompt command proves the hook is installed)
         self.assertIn("_direnv_hook", self.interactive('echo "$PROMPT_COMMAND"', SWARMBOX_STACK_PROFILE=prof).stdout)
+
+    def on_a_terminal(self, cwd):
+        """An interactive shell on a pseudo-terminal of tab t7 in cwd whose first direnv load takes 0.8 s (a cold devenv), the spinner
+        after 0.1 s; the terminal's whole output. The load copies the marks of the Studio's loader into stack-loading.seen as it ends."""
+        prof = os.path.join(self.tmp, "stack-profile")
+        self.run_dir = os.path.join(self.tmp, "run")
+        write(os.path.join(prof, "bin", "direnv"),
+              '#!/bin/sh\n[ "$1" = hook ] && echo \'_direnv_hook() { sleep 0.8; '
+              'cat "$SWARMBOX_STACK_LOADING_DIR"/* > "$SWARMBOX_STACK_LOADING_DIR.seen" 2>/dev/null; }\'\nexit 0\n', 0o755)
+        master, slave = pty.openpty()
+        p = subprocess.Popen(["bash", "--noprofile", "--norc", "-i", "-c", '. "$0"; echo AGENT-START', FRAGMENT], cwd=cwd,
+                             stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True,
+                             env=self.env(SWARMBOX_STACK_PROFILE=prof, SWARMBOX_STACK_SPINNER_DELAY="0.1",
+                                          HC_TERMINAL_ID="t7",
+                                          SWARMBOX_STACK_LOADING_DIR=os.path.join(self.run_dir, "stack-loading")))
+        os.close(slave)
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+        out = b""
+        while True:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+        os.close(master)
+        p.wait(timeout=TIMEOUT)
+        return out.decode("utf-8", "replace")
+
+    def test_a_slow_first_load_in_a_project_shows_a_line_that_is_erased_before_the_agent(self):
+        proj = os.path.join(self.tmp, "mobile")
+        write(os.path.join(proj, ".envrc"), "use devenv\n")
+        out = self.on_a_terminal(proj)
+        self.assertIn("Loading the environment of mobile/ (devenv)...", out)
+        self.assertIn("\r\033[KAGENT-START", out)
+
+    def test_a_slow_load_in_a_tab_leaves_a_mark_for_the_studio_while_it_runs(self):
+        proj = os.path.join(self.tmp, "mobile")
+        write(os.path.join(proj, ".envrc"), "use devenv\n")
+        self.on_a_terminal(proj)
+        with open(os.path.join(self.run_dir, "stack-loading.seen")) as f:
+            self.assertRegex(f.read(), r"^mobile\t[0-9]+\n$")
+        self.assertEqual(os.listdir(os.path.join(self.run_dir, "stack-loading")), [])
+
+    def test_outside_a_project_a_slow_hook_shows_no_line(self):
+        out = self.on_a_terminal(self.home)
+        self.assertNotIn("Loading", out)
+        self.assertIn("AGENT-START", out)
 
 
 class AddonShells(Base):

@@ -133,6 +133,15 @@ so the `.envrc` that `init` writes also drops those lines, and only those: an er
 `devenv.lock` changed) is announced by direnv after 20 s (`warn_timeout` in the `direnv.toml` that `setup` writes, and
 rewrites while it is SwarmBox's own).
 
+The first load of a shell that starts in a project (a Studio tab, an agent) runs before anything else shows, and in a folder devenv
+has never evaluated it costs seconds (measured: 5.5 to 7 s for `mobile/` in a new worktree, then about 0.2 s). devenv's cache cannot
+be carried from the main checkout: it is keyed by the project's absolute path (copying `.devenv` saves nothing). So `bashrc.sh`, on
+a terminal and inside a project, shows a line after 1 s, `Loading the environment of mobile/ (devenv)... 3s`, and erases it when the
+load ends, before the agent writes anything. In a tab of the box (`HC_TERMINAL_ID`) it also leaves `$SB_RUN_DIR/stack-loading/<tab>`
+(`<project>\t<start>`) meanwhile; the Web Studio's snapshot carries the live tabs that have one (`stack_loading`, `stack-loading.mjs`)
+and covers that terminal with its own loader (the SwarmBox emblem, `Loading the environment of mobile/`, the seconds), while the tab's
+card says `STARTING · loading stack · 3s`. A mark older than 10 minutes, or of a tab that is gone, is ignored.
+
 ### 7.2 Agents and other commands without a terminal
 
 Agents run their tool calls as `bash -c ...` (non-interactive), where no prompt hook runs. `bashrc.sh` exports

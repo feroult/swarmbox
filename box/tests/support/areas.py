@@ -31,6 +31,7 @@ AREAS = {
         "test_web_bundle.py",
         "test_addons_web.py",
         "test_stacks_web.py",
+        "test_stack_loading_web.py",
         "test_context_web.py",
         "test_pins.py",
         "test_pins_web.py",
@@ -142,6 +143,7 @@ AREAS = {
         "test_stack.py",
         "test_stack_hook.py",
         "test_stacks_web.py",
+        "test_stack_loading_web.py",
         "test_bashrc_fragment.py",
     ),
     "runner": (

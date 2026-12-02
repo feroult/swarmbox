@@ -187,6 +187,8 @@ export const state = {
   lastSysopSnap: null,
   summaries: {},
   sentinel: { dialogs: {}, stalled: {}, pulses: {} },
+  // the tabs whose shell is loading a project's environment (devenv): { <address>: { project, at } } (stack-loading.mjs)
+  stackLoading: {},
 };
 
 // Late-bound cross-domain callbacks wired by public/app.js so modules form a strict DAG with zero circular imports.

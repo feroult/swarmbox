@@ -4,6 +4,7 @@ import { state, dom, actions, isAgentId, agentLabel, applyAgentColor } from './s
 import {
   ICO_BRANCH_SVG,
   ICO_BOOK_SVG,
+  ICO_FOLDER_SVG,
   ICO_PLUS_SM_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
@@ -352,6 +353,7 @@ export function tabsRenderKey() {
     pendingWorktrees: state.pendingWorktrees,
     repoStatuses: state.repoStatuses,
     summaries: state.summaries,
+    stackLoading: state.stackLoading,
     sentinel: state.sentinel
       ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
       : null,
@@ -530,8 +532,21 @@ export function renderTabs(force = false) {
 
       // its launcher waits for the first context of the repository: the card says so, and counts
       const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
-      const ctxWaiting = Boolean(ctxSess && ctxSess.waiting);
-      if (ctxWaiting) {
+      const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
+      const ctxWaiting = Boolean(stackLoad || (ctxSess && ctxSess.waiting));
+      if (stackLoad) {
+        // before that, its shell loads the project's environment (devenv; the first time in a new worktree takes seconds)
+        cBadge.textContent = 'STARTING';
+        cBadge.classList.add('is-ctx-wait');
+        cMsg.className = 'agent-card-msg is-ctx-wait';
+        cMsg.innerHTML = ICO_FOLDER_SVG;
+        phase(cMsg.querySelector('svg'), 1400);
+        const since = document.createElement('span');
+        since.dataset.stackSince = String(stackLoad.at || Date.now());
+        since.textContent = `loading stack · ${Math.max(0, Math.round((Date.now() - (stackLoad.at || Date.now())) / 1000))}s`;
+        cMsg.appendChild(since);
+        cMsg.title = `Loading the environment of ${stackLoad.project}/ (devenv)`;
+      } else if (ctxWaiting) {
         cBadge.textContent = 'STARTING';
         cBadge.classList.add('is-ctx-wait');
         cMsg.className = 'agent-card-msg is-ctx-wait';
