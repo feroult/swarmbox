@@ -200,6 +200,76 @@ class AlwaysAppliedTest(Base):
         self.assertIn(("--security-opt", "label=disable"), pairs_of(darwin))
         self.assertNotIn(("--security-opt", "label=disable"), pairs_of(linux))
 
+# ============================================================================ the host's GPU (docs/gpu.md)
+
+class GpuTest(Base):
+    CDI = "cdiVersion: 0.5.0\nkind: nvidia.com/gpu\ndevices:\n- name: all\n"
+
+    def gpu_root(self, *files):
+        """A fake root under SWARMBOX_TEST_GPU_ROOT holding FILES ((path, text) pairs; a path ending in / is a folder)."""
+        root = os.path.join(self.tmp, "gpu-root")
+        for path, text in files:
+            full = os.path.join(root, path.lstrip("/"))
+            if path.endswith("/"):
+                os.makedirs(full, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(text)
+        return {"SWARMBOX_TEST_GPU_ROOT": root}
+
+    def test_a_cdi_spec_of_the_host_gives_the_box_the_cdi_device(self):
+        env = self.gpu_root(("/etc/cdi/nvidia.yaml", self.CDI))
+        got = pairs_of(self.flags(env=env))
+        self.assertIn(("--device", "nvidia.com/gpu=all"), got)
+        self.assertIn(("-e", "SWARMBOX_GPU=auto"), got)
+        self.assertNotIn(("--device", "/dev/dxg"), got)
+
+    def test_wsl_alone_gives_dxg_and_the_driver_files_read_only(self):
+        env = self.gpu_root(("/dev/dxg", ""), ("/usr/lib/wsl/lib/libcuda.so.1", ""))
+        got = pairs_of(self.flags(env=env))
+        self.assertIn(("--device", "/dev/dxg"), got)
+        self.assertIn(("-v", "/usr/lib/wsl:/usr/lib/wsl:ro"), got)
+        self.assertNotIn(("--device", "nvidia.com/gpu=all"), got)
+
+    def test_a_cdi_spec_wins_over_the_wsl_files(self):
+        env = self.gpu_root(("/var/run/cdi/nvidia.json", '{"kind":"nvidia.com/gpu"}'), ("/dev/dxg", ""), ("/usr/lib/wsl/lib/libcuda.so.1", ""))
+        got = pairs_of(self.flags(env=env))
+        self.assertIn(("--device", "nvidia.com/gpu=all"), got)
+        self.assertNotIn(("--device", "/dev/dxg"), got)
+
+    def test_wsl_with_a_gpu_of_another_vendor_gives_no_gpu(self):
+        env = self.gpu_root(("/dev/dxg", ""), ("/usr/lib/wsl/lib/libd3d12.so", ""))
+        self.assertEqual([l for l in self.flags(env=env) if "dxg" in l or "gpu" in l.lower()], [])
+
+    def test_gpu_box_is_passed_as_it_is(self):
+        env = dict(self.gpu_root(("/etc/cdi/nvidia.yaml", self.CDI)), SWARMBOX_GPU="box")
+        self.assertIn(("-e", "SWARMBOX_GPU=box"), pairs_of(self.flags(env=env)))
+
+    def test_off_and_macos_give_no_gpu_and_neither_does_a_spec_of_another_vendor(self):
+        def gpu_lines(env):
+            return [l for l in self.flags(env=env) if "gpu" in l.lower() or "dxg" in l]
+        nv = self.gpu_root(("/etc/cdi/nvidia.yaml", self.CDI))
+        for out in _par(gpu_lines, (dict(nv, SWARMBOX_GPU="off"), dict(nv, SWARMBOX_TEST_OS="Darwin"))):
+            self.assertEqual(out, [])
+        os.remove(os.path.join(nv["SWARMBOX_TEST_GPU_ROOT"], "etc", "cdi", "nvidia.yaml"))
+        self.assertEqual(gpu_lines(self.gpu_root(("/etc/cdi/amd.yaml", "kind: amd.com/gpu\n"))), [])
+
+    def test_an_nvidia_driver_without_a_spec_gets_the_command_and_the_box_starts_without(self):
+        env = self.gpu_root(("/proc/driver/nvidia/version", "NVRM version: 570\n"))
+        p = self.cf(env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml", p.stderr)
+        self.assertNotIn("nvidia.com/gpu=all", p.stdout)
+        self.assertNotIn("nvidia-ctk", self.run_h("fingerprint", env=env).stderr)   # only a creation says it
+
+    def test_the_fingerprint_names_the_gpu_only_when_the_box_gets_one(self):
+        self.assertEqual(self.fp(), fingerprint(self.fp_lines(), env_hash([])))
+        env = self.gpu_root(("/dev/dxg", ""), ("/usr/lib/wsl/lib/libcuda.so.1", ""))
+        self.assertEqual(self.fp(env=env), fingerprint(self.fp_lines() + ["GPU=auto:wsl"], env_hash([])))
+        self.assertEqual(self.fp(env=dict(env, SWARMBOX_GPU="off")), fingerprint(self.fp_lines(), env_hash([])))
+
+
 # ============================================================================ framing
 
 class FramingTest(Base):

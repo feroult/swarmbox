@@ -104,6 +104,7 @@ class Base(unittest.TestCase):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("SWARMBOX_", "XDG_"))}
         e["PATH"] = self.fake + os.pathsep + e["PATH"]
         e.update({"HOME": self.home, "SWARMBOX_NAME": NAME, "SWARMBOX_WORKSPACE": self.ws, "SWARMBOX_TEST_OS": "Linux",
+                  "SWARMBOX_TEST_GPU_ROOT": os.path.join(self.tmp, "gpu-root"),
                   "CONTAINERS_CONF": os.path.join(self.tmp, "containers.conf"),
                   "XDG_CONFIG_HOME": os.path.join(self.tmp, "xdgconf")})
         e.update(extra)

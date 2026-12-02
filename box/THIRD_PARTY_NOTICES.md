@@ -209,6 +209,14 @@ in the image, where they were installed.
 - [verified: "license" and "repository" fields of the npm registry entry for 12.3.0 (`npm view`), and the "license" fields of the dependencies installed by `npm install mermaid@12.3.0`; 2026-12-01]
 - [owner-check: the license of every package inside the bundle was not read one by one; the list above names the main ones]
 
+### NVIDIA Container Toolkit (`nvidia-ctk`, `nvidia-cdi-hook`)
+
+- version: 1.20.2 (`ARG NVIDIA_CTK_VERSION`, the release archive with SHA-256 verified per architecture; only the two programs of its `nvidia-container-toolkit-base` package are kept, in `/usr/bin`)
+- license: Apache-2.0
+- source: https://github.com/NVIDIA/nvidia-container-toolkit
+- used only when the host gives the box a GPU (docs/gpu.md): `nvidia-ctk` writes the CDI spec of the box, `nvidia-cdi-hook` is what that spec runs for each nested container. The NVIDIA driver is never in the image: it comes from the host.
+- [verified: LICENSE of tag v1.20.2, "Apache License Version 2.0, January 2004"; the checksums file of the v1.20.2 release; 2026-12-02]
+
 ### Herdr Web Gateway & Terminal Cockpit npm packages (`ws`, `@xterm/xterm`, `@xterm/headless`, `@xterm/addon-canvas`, `@xterm/addon-fit`, `@xterm/addon-unicode11`, `@xterm/addon-web-links`, `@fontsource/noto-sans-symbols-2`, `@azurity/pure-nerd-font`)
 
 - Versions: `ws` 8.23.0, `@xterm/xterm` 5.5.0, `@xterm/headless` 5.5.0, `@xterm/addon-canvas` 0.7.0, `@xterm/addon-fit` 0.10.0, `@xterm/addon-unicode11` 0.9.0, `@xterm/addon-web-links` 0.11.0, `@fontsource/noto-sans-symbols-2` 5.3.0, `@azurity/pure-nerd-font` 3.0.5 (pinned in `container/web/herdr/package.json`)
