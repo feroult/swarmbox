@@ -463,7 +463,8 @@ def step_mobile_app(api, account, host, name, session, idp_id, policy_id):
     existing = find_app(api, account, domain)
     desired = {
         "type": "self_hosted",
-        "name": "SwarmBox %s phone app" % name,
+        # what Access's consent page shows ("Signed in to SwarmBox"): the product, and the box only when it is not the default
+        "name": "SwarmBox" if name == DEFAULT_NAME else "SwarmBox %s" % name,
         "domain": domain,
         "session_duration": session,
         "allowed_idps": [idp_id],
@@ -481,6 +482,7 @@ def step_mobile_app(api, account, host, name, session, idp_id, policy_id):
             and existing.get("session_duration") == session
             and existing.get("allowed_idps") == [idp_id]
             and [p.get("id") for p in existing.get("policies") or []] == [policy_id]
+            and existing.get("name") == desired["name"]
             and holds(existing.get("oauth_configuration"), desired["oauth_configuration"]))
     if same:
         ok(label)
