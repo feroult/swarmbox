@@ -9,7 +9,7 @@ The box runs agents in auto-approve mode inside one persistent container. They c
 what they install that way is lost at the next `reset`, is the same version for every project, and differs from CI.
 
 The addon model ([addons-design.md](addons-design.md)) works well for what only SwarmBox can do: agents, the sysop, voice,
-CLIs that need a port. For language toolchains it does not scale:
+account-wide CLIs such as `gcloud`. For language toolchains it does not scale:
 
 - every stack becomes SwarmBox's work (checksums, version bumps, an `install.sh` each);
 - the version belongs to the project, not to SwarmBox. `go` gets this right only because Go's `GOTOOLCHAIN=auto` follows

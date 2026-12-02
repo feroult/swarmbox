@@ -1,0 +1,1 @@
+- Removed: the `clasp` addon and its published port 43323. A Google Apps Script project gets clasp from its stack (`swarmbox-stack add google-clasp`) at the version its lock pins, and logs in with `clasp login --no-localhost`, which works from any device, the phone included.

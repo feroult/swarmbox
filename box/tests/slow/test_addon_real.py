@@ -12,7 +12,7 @@ Two parts.
          and SwarmBox's own state; for npm addons /opt/npm-cache holds no files afterwards (the cache rule);
        - SURVIVES A RESET: the container is removed and a second one is created on the same volume: the addon runs again, installs
          nothing and the version is the same.
-     SWARMBOX_REAL_ADDONS=clasp,gcloud limits the table. A failed first call is retried once (network flakes); the retry is reported.
+     SWARMBOX_REAL_ADDONS=opencode,gcloud limits the table. A failed first call is retried once (network flakes); the retry is reported.
      claude is covered by tests/fast/test_addon_manifest.py (a different installer shape, fake curl).
 Run: SWARMBOX_TEST_NETWORK=1 SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/test_addon_real.py
 """
@@ -38,7 +38,6 @@ VERSION_RE = r"\d+\.\d+\.\d+"
 TABLE = {
     "opencode": (["opencode", "--version"], VERSION_RE, True),
     "codex": (["codex", "--version"], r"codex-cli " + VERSION_RE, True),
-    "clasp": (["clasp", "--version"], VERSION_RE, True),
     "gcloud": (["gcloud", "--version"], r"Google Cloud SDK " + VERSION_RE, False),
 }
 COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py"}
@@ -172,8 +171,8 @@ class Table(unittest.TestCase):
             f.write("#!/bin/sh\necho \"$*\" >> %s\n%s\n" % (log, fake_body))
         os.chmod(os.path.join(d, "podman"), 0o755)
         env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], SWARMBOX_TEST_NETWORK="1", SWARMBOX_IMAGE_BUILD="1",
-                   SWARMBOX_IMAGE_TAG="swarmbox-test-fake-img", SWARMBOX_REAL_ADDONS="clasp")
-        r = subprocess.run([sys.executable, os.path.abspath(__file__), "Real_clasp"], env=env, capture_output=True, text=True)
+                   SWARMBOX_IMAGE_TAG="swarmbox-test-fake-img", SWARMBOX_REAL_ADDONS="opencode")
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "Real_opencode"], env=env, capture_output=True, text=True)
         with open(log) as f:
             return r, f.read().splitlines()
 
@@ -364,16 +363,13 @@ def make_real_class(name):
             self.box.remove()
             new = Box(self.vol)
             self.boxes.append(new)
-            # the addon-ports file and the index live in the image: both exist again in the new container
+            # the index lives in the image: both exist again in the new container
             r = new.sh(cmd_text)
             self.assertEqual(r.returncode, 0, err(r))
             self.assertNotRegex(err(r), r"(?i)installing")
             self.assertEqual(out(r), out(self.first))
             lst = new.sh("swarmbox-addon list")
             self.assertIn(name, out(lst))
-            if name == "clasp":
-                ports = new.sh("cat /usr/local/share/swarmbox/host/addon-ports")
-                self.assertIn("43323", out(ports) + err(ports))
             if name == "opencode":
                 # observed only (the OpenCode 2.x shared background server must not be assumed): listening TCP sockets now
                 lis = new.sh("awk '$4==\"0A\"{print $2}' /proc/net/tcp /proc/net/tcp6 2>/dev/null")

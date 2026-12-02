@@ -109,7 +109,6 @@ AREAS = {
     "addons": (
         "test_addon_agent_shell.py",
         "test_addon_antigravity.py",
-        "test_addon_clasp.py",
         "test_addon_claude.py",
         "test_addon_doctor.py",
         "test_addon_gcloud.py",

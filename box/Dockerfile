@@ -1,4 +1,4 @@
-# SwarmBox 2.0 image. Slim: no agent, gcloud, clasp, Go or Poetry; addons arrive on demand.
+# SwarmBox 2.0 image. Slim: no agent, gcloud, Go or Poetry; addons arrive on demand.
 # Layer order: stable first (packages, Podman, pinned downloads), volatile last (scripts, configuration).
 ARG NODE_VERSION=24
 FROM node:${NODE_VERSION}-trixie-slim

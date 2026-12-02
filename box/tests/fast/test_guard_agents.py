@@ -42,7 +42,6 @@ ALLOW = [
      "an example in the usage and in a message of the host, which cannot read the box's registry"),
     ("container/scripts/swarmbox-addon.sh", r"\(for example claude\)", "an example in the usage of swarmbox-addon"),
     ("container/scripts/swarmbox-install.sh", r"later, for example claude\)", "an example in the usage of the installer"),
-    ("container/addons/clasp/install.sh", r"measured in 4b\.7: opencode wrote", "a measurement of what an npm postinstall writes, not agent logic"),
     ("container/web/herdr/mobile-dto.mjs", r"^const CONTRACT_KINDS = new Set\(\['claude', 'codex', 'opencode', 'agy'\]\);$",
      "the /m/v1 contract's closed set of agent kinds (contracts/m-v1, agent.schema.json): detection itself is the registry's"),
     ("container/addons/sysop/lib/swarmbox_sysop/digest.py", r'"claude\.md", "agents\.md"',

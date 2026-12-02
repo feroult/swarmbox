@@ -278,12 +278,6 @@ statements below are for people who bake them in or want to know the terms.
 - [verified: the contents of the repository's root and its `license` field through the GitHub API (no license; five entries: `.github`, `CHANGELOG.md`, `README.md`, a demo GIF and `examples`); the vendor's install script and release manifest of version 1.5.13; 2026-11-20]
 - [owner-check: the terms of service page was not read here (legal sufficiency is for the owner or a lawyer to confirm), nor whether the vendor allows redistribution inside an image]
 
-### clasp (`@google/clasp`, addon `clasp`)
-
-- License: Apache-2.0
-- Source: https://github.com/google/clasp
-- [verified: "license" field of the installed package.json and LICENSE on the master branch; `npm view` shows Apache-2.0 (version 3.4.1); 2026-11-08]
-
 ### OpenCode (`@opencode/cli`, addon `opencode`)
 
 - License: MIT

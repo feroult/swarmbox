@@ -30,7 +30,9 @@ FAKE_NPM = r"""#!/bin/bash
 echo "npm $*" >> "$FAKE_CALLS"
 echo "cwd=$PWD" >> "$FAKE_CALLS"
 echo "scratch=${npm_config_devdir:-unset}|${XDG_DATA_HOME:-unset}" >> "$FAKE_CALLS"
-[ -z "${XDG_DATA_HOME:-}" ] || { mkdir -p "$XDG_DATA_HOME/opencode/log"; echo l > "$XDG_DATA_HOME/opencode/log/opencode.log"; }
+# like the real postinstall (measured in 4b.7) it writes a log, and like node-gyp it unpacks headers: into the home unless redirected
+data=${XDG_DATA_HOME:-$HOME/.local/share}; mkdir -p "$data/opencode/log"; echo l > "$data/opencode/log/opencode.log"
+gyp=${npm_config_devdir:-$HOME/.cache/node-gyp}; mkdir -p "$gyp/24.0.0"; echo hdr > "$gyp/24.0.0/node.h"
 if [ "$1" = cache ]; then exit "${FAKE_CACHE_EXIT:-0}"; fi
 [ "$1" = install ] || exit 2
 [ -z "${FAKE_NPM_FAIL:-}" ] || { echo "npm ERR! network" >&2; exit 1; }
@@ -106,6 +108,17 @@ class InstallTest(unittest.TestCase):
         self.assertIn("npm cache clean --force", calls)
         self.assertLess(calls.index("npm cache clean --force"), len(calls))
         self.assertEqual(r.stdout, "")   # stdout belongs to the addon
+
+    def test_writes_nothing_outside_the_prefix(self):
+        r = self.install(TMPDIR=self.base)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        made = []
+        for root, dirs, files in os.walk(self.base):
+            for f in files + dirs:
+                p = os.path.join(root, f)
+                if not (p.startswith(self.prefix) or p.startswith(self.fakebin) or p == self.calls or p == self.home):
+                    made.append(os.path.relpath(p, self.base))
+        self.assertEqual(made, [])
 
     def test_amd64_prunes_the_other_builds_and_keeps_the_linked_one(self):
         r = self.install(arch="amd64")
