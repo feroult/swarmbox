@@ -1,1 +1,0 @@
-- Fixed: an open git or worktree popover in the Web Studio follows the repository again (every 4 seconds, and when the window gets focus); the live refresh was lost when the page script was split into modules.

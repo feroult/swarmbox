@@ -1,1 +1,0 @@
-- Changed: the welcome screen after install lights up like the Sysop's chat: it shows dimmed, then a beam sweeps across it and each character glows white, then light purple, and settles on its color, in under a second instead of about four line by line.

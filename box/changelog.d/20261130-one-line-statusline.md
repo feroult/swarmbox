@@ -1,3 +1,0 @@
-- Changed: Claude Code and the Antigravity CLI share one minimal status line, always on one line (directory, branch, model, context, and a usage limit only from 70%), drawn in the terminal's own 16 colors so it follows the Web Studio's theme.
-- Changed: the Antigravity CLI is seeded with `altScreenMode: "never"`, so the whole conversation scrolls with the input instead of keeping the input pinned at the bottom (new settings only; an existing one can add the key or use `/config`).
-- Changed: Claude Code is seeded with `"tui": "default"`, the classic renderer, so its input scrolls with the conversation instead of staying pinned at the bottom of a full screen (new settings only; an existing one can add the key).

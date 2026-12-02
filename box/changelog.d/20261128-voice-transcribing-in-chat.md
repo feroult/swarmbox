@@ -1,2 +1,0 @@
-- Changed: a voice message to the Sysop shows as a "Transcribing…" bubble at the end of its conversation instead of a status banner above it; it becomes your turn when the transcript arrives, and "Nothing heard" or an error takes its place.
-- Fixed: the Sysop's conversation stays at its end while you are there, even when the panel around it changes height (a voice note, the queue strip), and stays where you are when you scrolled up, instead of jumping back up when the feed is redrawn.
