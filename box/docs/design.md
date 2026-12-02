@@ -300,7 +300,7 @@ passed to the box as `SWARMBOX_SYSOP_*` only when they differ from the default.
 
 The `voice` addon (`swarmbox addon install voice`; [voice.md](voice.md)) is an input and nothing more. It builds whisper.cpp inside the box, and `swarmbox-web` puts its front on the web terminal port: two routes, `/voice/health` and `/voice/audio` (the microphone of the Web Studio), and everything else passed to the web server.
 Audio becomes text with Whisper and the text is published as `{"text": ...}` with source `voice` on the bus topic of `voice.topic` (default `goal`), through the socket of the bus. It has no planner, no panel and no code that reads or types into a tab. With nobody on the topic the page says so;
-the sysop hears it when `sysop.topic` is the same name. Settings: `voice.language`, `voice.stt.model`, `voice.stt.vocabulary`, `voice.web` and `voice.topic` (section 9).
+the sysop hears it when `sysop.topic` is the same name. On a box with an NVIDIA GPU it also fetches a CUDA build of whisper.cpp from the NixOS CUDA cache and transcribes there. Settings: `voice.language`, `voice.stt.model`, `voice.stt.device`, `voice.stt.vocabulary`, `voice.web` and `voice.topic` (section 9).
 
 ## 7. Web terminal and remote access
 
@@ -402,7 +402,8 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `IMAGE` | `<repo>:<version>` | image reference (letters, digits, `. _ / : @ -`, never starting with `-`); written by `update` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | unset | optional, mode 600 only, host only |
 | `voice.language` | `auto` | Whisper language of the `voice` addon: `auto` or a code such as `pt` (no `pt-br`); passed as `SWARMBOX_VOICE_LANGUAGE` |
-| `voice.stt.model` | `small` | multilingual Whisper model (`tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`), never `.en`; `SWARMBOX_VOICE_STT_MODEL` |
+| `voice.stt.model` | `auto` | multilingual Whisper model: `auto` (`large-v3-turbo-q5_0` on the GPU, `small` on the CPU) or `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`, `large-v3-turbo-q5_0`, never `.en`; `SWARMBOX_VOICE_STT_MODEL` |
+| `voice.stt.device` | `auto` | where the voice addon transcribes: `auto` (the NVIDIA GPU when the box has one with memory free, else the CPU), `gpu` or `cpu` (docs/voice.md, "The GPU"); `SWARMBOX_VOICE_STT_DEVICE` |
 | `voice.stt.vocabulary` | empty | words given to Whisper as its initial prompt (at most 500 characters); `SWARMBOX_VOICE_STT_VOCABULARY` |
 | `mobile.enabled` | `1` | `0` turns the mobile API `/m/v1` off for good; with `1` a phone pairs from the app, without a code; `SWARMBOX_MOBILE_ENABLED` |
 | `voice.web` | `1` | `0` keeps the voice front off: the web terminal port then goes straight to the Web Studio, with no microphone; `SWARMBOX_VOICE_WEB` |

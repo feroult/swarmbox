@@ -6,8 +6,10 @@
 # stderr only. Needs network, a C++ compiler (the image has build-essential) and python3 with venv; cmake comes from a pinned
 # PyPI wheel in a scratch venv, because the installer may not use apt. Both downloads are verified with SHA-256 BEFORE use.
 #
-# The model is $SWARMBOX_VOICE_STT_MODEL (default small; never an `.en` model: those only know English). Another model later:
-# `swarmbox-voice model fetch NAME`. Result: bin/swarmbox-voice, libexec/whisper-cli, models/ggml-<model>.bin, lib/.
+# The model is $SWARMBOX_VOICE_STT_MODEL (default auto, which is small on the CPU; never an `.en` model: those only know English).
+# Another model later: `swarmbox-voice model fetch NAME`. Result: bin/swarmbox-voice, libexec/whisper-cli, models/ggml-<model>.bin, lib/.
+# Then, when the box has an NVIDIA GPU and $SWARMBOX_VOICE_STT_DEVICE is not cpu, the GPU part (lib/swarmbox_voice/gpu.py: a CUDA build
+# from Nix in gpu/, and its model); when that fails the install still succeeds, the CPU works and the service tries it again later.
 set -euo pipefail
 
 : "${ADDON_PREFIX:?ADDON_PREFIX is not set}"
@@ -29,13 +31,15 @@ declare -A MODEL_SHA256=(
     [medium]=6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208
     [large-v3]=64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2
     [large-v3-turbo]=1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69
+    [large-v3-turbo-q5_0]=394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
 )
 
 if [ "$ADDON_VERSION" != "$WHISPER_VERSION_PINNED" ]; then
     echo "voice: this installer is pinned to whisper.cpp $WHISPER_VERSION_PINNED, not $ADDON_VERSION: update its checksum with the version" >&2
     exit 1
 fi
-model=${SWARMBOX_VOICE_STT_MODEL:-small}
+model=${SWARMBOX_VOICE_STT_MODEL:-auto}
+[ "$model" != auto ] || model=small   # the CPU model of auto (stt.CPU_MODEL)
 case "$model" in
     *.en) echo "voice: '$model' is an English-only model; use a multilingual one (small, medium, ...)" >&2; exit 1 ;;
 esac
@@ -105,3 +109,5 @@ SWARMBOX_VOICE_STT_MODEL=$model "$ADDON_PREFIX/bin/swarmbox-voice" --self-test >
     exit 1
 }
 echo "voice: installed whisper.cpp $ADDON_VERSION ($ADDON_ARCH) with the $model model" >&2
+"$ADDON_PREFIX/bin/swarmbox-voice" gpu install --if-present >&2 \
+    || echo "voice: the GPU part is not installed (the CPU is used); \`swarmbox-voice gpu install\` tries again" >&2

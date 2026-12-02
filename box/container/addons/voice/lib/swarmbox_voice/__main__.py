@@ -3,6 +3,7 @@
   swarmbox-voice serve [--listen 127.0.0.1:17682] [--allow-host NAME ...]   the HTTP service (loopback only)
   swarmbox-voice front [--listen 0.0.0.0:7681] -- SERVER ARGS...            health and audio on the web port, the web server behind
   swarmbox-voice model list | fetch NAME                                    the multilingual Whisper models
+  swarmbox-voice gpu status | install [--if-present] | remove               the GPU part (CUDA whisper.cpp from Nix, gpu.py)
   swarmbox-voice say TEXT...                                                publish a goal on the bus, as if it was spoken (no microphone)
   swarmbox-voice --self-test                                                checks the install without a model
 
@@ -15,7 +16,7 @@ import sys
 import threading
 
 from . import config as vconfig
-from . import front, models, server, stt
+from . import front, gpu, models, server, stt
 
 DEFAULT_LISTEN = "127.0.0.1:17682"
 
@@ -65,6 +66,7 @@ def cmd_serve(args):
         print("swarmbox-voice: %s" % e, file=sys.stderr)
         return 2
     signal.signal(signal.SIGTERM, term_handler(httpd))
+    gpu_in_background(svc.cfg, svc.log)
     print("swarmbox-voice: listening on http://%s:%d/voice/" % httpd.server_address[:2], file=sys.stderr)
     try:
         httpd.serve_forever(poll_interval=STOP_POLL)
@@ -73,6 +75,62 @@ def cmd_serve(args):
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_IGN)   # stopping already: a later SIGTERM (--die-with-parent) has nothing to do
         httpd.server_close()
+    return 0
+
+
+def gpu_wanted(cfg):
+    """True when the setting asks for the GPU, the box has one and the GPU part (build or model) is missing."""
+    if cfg.stt_device == "cpu" or not gpu.supported() or not gpu.present():
+        return False
+    model = stt.model_for(cfg.stt_model, "gpu")
+    return gpu.whisper_bin() is None or (model in models.MODELS and model not in models.installed(stt.models_dir()))
+
+
+def gpu_in_background(cfg, log, now=None):
+    """At the start of the service: fetch the GPU part when it is wanted and missing (a box that got its GPU after the install, a
+    device setting changed from cpu, an install of an older version). Recordings use the CPU meanwhile. A failure is logged and not
+    tried again by the service for gpu.RETRY_AFTER; `swarmbox-voice gpu install` tries at once. Returns the thread, or None."""
+    import time
+    if not gpu_wanted(cfg) or gpu.failed_recently(time.time() if now is None else now):
+        return None
+
+    def work():
+        try:
+            gpu.install(lambda m: log("gpu: " + m), stt.models_dir(), stt.model_for(cfg.stt_model, "gpu"))
+            gpu.mark_failed(False)
+        except (gpu.GpuError, OSError) as e:
+            gpu.mark_failed(True)
+            log("gpu: not installed, the CPU is used: %s" % e)
+    t = threading.Thread(target=work, name="swarmbox-voice-gpu", daemon=True)
+    t.start()
+    return t
+
+
+def cmd_gpu(args):
+    cfg = _cfg()
+    if args.action == "status":
+        free = gpu.free_mb()
+        exe = gpu.whisper_bin()
+        model = stt.model_for(cfg.stt_model, "gpu")
+        print("device setting  %s" % cfg.stt_device)
+        print("GPU             %s" % ("none" if free is None else "NVIDIA, %d MB free" % free))
+        print("GPU build       %s" % (exe or "not installed"))
+        print("GPU model       %s (%s)" % (model, "downloaded" if os.path.isfile(stt.model_path(model)) else "not downloaded"))
+        tries = stt.attempts(cfg.stt_model, cfg.stt_device) if exe or cfg.stt_device != "gpu" else []
+        print("now a recording %s" % (" then ".join("%s (%s)" % (w, m) for w, _, m in tries) or "fails: the GPU build is missing"))
+        return 0
+    if args.action == "remove":
+        print("swarmbox-voice: %s" % ("the GPU part is removed; `swarmbox-stack gc` frees its disk" if gpu.remove() else "the GPU part was not installed"),
+              file=sys.stderr)
+        return 0
+    if args.if_present and (cfg.stt_device == "cpu" or not gpu.supported() or not gpu.present()):
+        return 0
+    try:
+        gpu.install(lambda m: print("swarmbox-voice: " + m, file=sys.stderr), stt.models_dir(), stt.model_for(cfg.stt_model, "gpu"))
+    except gpu.GpuError as e:
+        print("swarmbox-voice: %s" % e, file=sys.stderr)
+        return 1
+    gpu.mark_failed(False)
     return 0
 
 
@@ -113,8 +171,9 @@ def self_test():
     exe = stt.whisper_bin()
     if not os.access(exe, os.X_OK):
         problems.append("whisper-cli is missing: %s" % exe)
-    if not os.path.isfile(stt.model_path(cfg.stt_model)):
-        problems.append("the model %s is not downloaded (swarmbox-voice model fetch %s)" % (cfg.stt_model, cfg.stt_model))
+    model = stt.model_for(cfg.stt_model, "cpu")
+    if not os.path.isfile(stt.model_path(model)):
+        problems.append("the model %s is not downloaded (swarmbox-voice model fetch %s)" % (model, model))
     for p in problems:
         print("swarmbox-voice: " + p, file=sys.stderr)
     print("swarmbox-voice: self-test %s" % ("FAILED" if problems else "ok"), file=sys.stderr)
@@ -134,6 +193,10 @@ def main(argv=None):
     m.add_argument("action", choices=("list", "fetch"))
     m.add_argument("name", nargs="?")
     m.set_defaults(fn=cmd_model)
+    g = sub.add_parser("gpu", help="the GPU part: status, install, remove")
+    g.add_argument("action", choices=("status", "install", "remove"))
+    g.add_argument("--if-present", action="store_true", help="install only when the box has an NVIDIA GPU and voice.stt.device is not cpu")
+    g.set_defaults(fn=cmd_gpu)
     f = sub.add_parser("front", help="serve the voice routes on the web port, with the web server command after --")
     front.add_arguments(f)
     sy = sub.add_parser("say", help="publish a goal on the bus, as if it was spoken",

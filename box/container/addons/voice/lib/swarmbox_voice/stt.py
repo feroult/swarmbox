@@ -1,6 +1,9 @@
 """Speech to text: Whisper (whisper.cpp), through ONE function.
 
-transcribe(wav_path, language, model, vocabulary, ...) -> text   raises SttError
+transcribe(wav_path, language, model, vocabulary, ..., device=...) -> text   raises SttError
+
+Where it runs: attempts() (the GPU build of gpu.py when device and the GPU allow it, else the CPU build of the install), with the model
+of model_for() (`auto` is a model per place) and, on the CPU, cpu_threads() threads.
 
 This is the only place that knows about the recognizer, so replacing Whisper later is a change of this module. The audio is a
 16 kHz mono 16-bit WAV (check_wav): the browser makes it, so no decoder (ffmpeg) is needed in the box.
@@ -19,6 +22,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+from . import gpu
 
 MAX_WAV_BYTES = 8 * 1024 * 1024          # about four minutes of 16 kHz mono
 SAMPLE_RATE = 16000
@@ -159,51 +164,61 @@ def _confidence_from_whisper_json(json_path):
     return round(max(0.0, min(1.0, sum(probs) / len(probs))), 4)
 
 
-def transcribe_with_confidence(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180):
-    """Like transcribe(), but also returns a confidence float in [0.0, 1.0] (from Whisper token probabilities when available)."""
-    exe = binary or whisper_bin()
+CPU_MODEL = "small"      # the model `auto` means on the CPU (gpu.MODEL on the GPU)
+GPU_THREADS = 4          # the CPU threads of a GPU run (it only feeds the GPU)
+GPU_TIMEOUT = 60         # a GPU run takes about a second: one that hangs this long goes to the CPU (auto)
+
+
+def model_for(model, where):
+    """The model a recording uses on `where` (gpu or cpu): `auto` is gpu.MODEL or CPU_MODEL, any other name is itself."""
+    if model == "auto":
+        return gpu.MODEL if where == "gpu" else CPU_MODEL
+    return model
+
+
+def cpu_threads():
+    """Half the CPUs this process may use, at most 8: in the benchmark of 2026-12-02 (16 cores, 32 threads) 8 threads took 3.7 s where
+    whisper-cli's own default of 4 took 5.3 s, and more than 8 gained little; half leaves the rest of the box its share."""
+    try:
+        n = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        n = os.cpu_count() or 2
+    return max(1, min(8, n // 2))
+
+
+def attempts(model, device, models=None, binary=None):
+    """Where to run a recording, in order: a list of (where, whisper-cli, model). device is auto, gpu or cpu (config.DEVICES).
+    auto uses the GPU only when its build is installed, its model is downloaded and the GPU has the memory free right now (a game may
+    hold it), and then keeps the CPU as the next try; gpu has no CPU try. An explicit binary (tests, the old callers) is the CPU."""
+    cpu = ("cpu", binary or whisper_bin(), model_for(model, "cpu"))
+    if binary or device == "cpu":
+        return [cpu]
+    exe, gmodel = gpu.whisper_bin(), model_for(model, "gpu")
+    if device == "gpu":
+        if exe is None:
+            raise SttError("no_gpu", "the GPU part is not installed (run `swarmbox-voice gpu install`)")
+        return [("gpu", exe, gmodel)]
+    if exe and os.path.isfile(model_path(gmodel, models)) and gpu.has_room(gmodel):
+        return [("gpu", exe, gmodel), cpu]
+    return [cpu]
+
+
+def _run(where, exe, model, wav_path, language, vocabulary, models, timeout, json_base):
     mpath = model_path(model, models)
     if not os.access(exe, os.X_OK):
         raise SttError("no_whisper", "whisper-cli is not installed (run `swarmbox addon install voice`)")
     if not os.path.isfile(mpath):
         raise SttError("no_model", "the model %s is missing (run `swarmbox-voice model fetch %s`)" % (model, model))
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
-    env.update({k: v for k, v in os.environ.items() if k.startswith("SWARMBOX_TEST_")})
-    with tempfile.TemporaryDirectory(prefix="swarmbox-whisper-json-") as jdir:
-        out_base = os.path.join(jdir, "out")
-        cmd = [exe, "-m", mpath, "-f", wav_path, "-l", language or "auto", "-nt", "-np", "-ojf", "-of", out_base]
-        if vocabulary:
-            cmd += ["--prompt", vocabulary]
-        try:
-            p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                               timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise SttError("timeout", "the recognizer took longer than %gs" % timeout) from None
-        except OSError as e:
-            raise SttError("no_whisper", "cannot start whisper-cli: %s" % e) from None
-        if p.returncode != 0:
-            raise SttError("failed", "whisper-cli exited with %d: %s" % (p.returncode, p.stderr.decode("utf-8", "replace").strip()[-200:]))
-        raw = p.stdout.decode("utf-8", "replace")
-        text = clean(raw)
-        if not text:
-            raise SttError("no_speech", "no speech was recognized")
-        conf = _confidence_from_whisper_json(out_base + ".json")
-        if conf is None:
-            conf = estimate_confidence(text, raw)
-        return text[:2000], conf
-
-
-def transcribe(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180):
-    exe = binary or whisper_bin()
-    mpath = model_path(model, models)
-    if not os.access(exe, os.X_OK):
-        raise SttError("no_whisper", "whisper-cli is not installed (run `swarmbox addon install voice`)")
-    if not os.path.isfile(mpath):
-        raise SttError("no_model", "the model %s is missing (run `swarmbox-voice model fetch %s`)" % (model, model))
-    cmd = [exe, "-m", mpath, "-f", wav_path, "-l", language or "auto", "-nt", "-np"]
+    threads = GPU_THREADS if where == "gpu" else cpu_threads()
+    cmd = [exe, "-m", mpath, "-f", wav_path, "-l", language or "auto", "-nt", "-np", "-t", str(threads)]
+    if json_base:
+        cmd += ["-ojf", "-of", json_base]
     if vocabulary:
         cmd += ["--prompt", vocabulary]
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
+    if where == "gpu":
+        env.update(gpu.env())
+        timeout = min(timeout, GPU_TIMEOUT)
     env.update({k: v for k, v in os.environ.items() if k.startswith("SWARMBOX_TEST_")})
     try:
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
@@ -214,7 +229,38 @@ def transcribe(wav_path, language, model, vocabulary="", binary=None, models=Non
         raise SttError("no_whisper", "cannot start whisper-cli: %s" % e) from None
     if p.returncode != 0:
         raise SttError("failed", "whisper-cli exited with %d: %s" % (p.returncode, p.stderr.decode("utf-8", "replace").strip()[-200:]))
-    text = clean(p.stdout.decode("utf-8", "replace"))
+    return p.stdout.decode("utf-8", "replace")
+
+
+def _recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, json_base):
+    """The raw output of the first attempt that runs. A GPU attempt that fails (driver, memory taken meanwhile) passes to the next."""
+    tries = attempts(model, device, models, binary)
+    for n, (where, exe, name) in enumerate(tries):
+        try:
+            return _run(where, exe, name, wav_path, language, vocabulary, models, timeout, json_base)
+        except SttError as e:
+            if n + 1 == len(tries) or e.code not in ("failed", "timeout", "no_whisper", "no_model"):
+                raise
+            if log:
+                log("the %s recognizer failed (%s): trying the %s" % (where, e.code, tries[n + 1][0]))
+
+
+def transcribe_with_confidence(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180, device="cpu", log=None):
+    """Like transcribe(), but also returns a confidence float in [0.0, 1.0] (from Whisper token probabilities when available)."""
+    with tempfile.TemporaryDirectory(prefix="swarmbox-whisper-json-") as jdir:
+        out_base = os.path.join(jdir, "out")
+        raw = _recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, out_base)
+        text = clean(raw)
+        if not text:
+            raise SttError("no_speech", "no speech was recognized")
+        conf = _confidence_from_whisper_json(out_base + ".json")
+        if conf is None:
+            conf = estimate_confidence(text, raw)
+        return text[:2000], conf
+
+
+def transcribe(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180, device="cpu", log=None):
+    text = clean(_recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, None))
     if not text:
         raise SttError("no_speech", "no speech was recognized")
     return text[:2000]

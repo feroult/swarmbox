@@ -841,11 +841,23 @@ export function renderVoiceSection() {
       title: t('settings.field_voice_model_title'),
       desc: t('settings.field_voice_model_desc'),
       options: [
+        { value: 'auto', label: t('settings.whisper_auto') },
         { value: 'tiny', label: t('settings.whisper_tiny') },
         { value: 'base', label: 'base' },
         { value: 'small', label: t('settings.whisper_small') },
         { value: 'medium', label: 'medium' },
+        { value: 'large-v3-turbo-q5_0', label: 'large-v3-turbo-q5_0' },
+        { value: 'large-v3-turbo', label: 'large-v3-turbo' },
         { value: 'large-v3', label: t('settings.whisper_large') },
+      ],
+    }),
+    makeHostSelectRow('voice', 'voice.stt.device', {
+      title: t('settings.field_voice_device_title'),
+      desc: t('settings.field_voice_device_desc'),
+      options: [
+        { value: 'auto', label: t('settings.device_auto') },
+        { value: 'gpu', label: t('settings.device_gpu') },
+        { value: 'cpu', label: t('settings.device_cpu') },
       ],
     }),
     makeHostInputRow('voice', 'voice.language', {

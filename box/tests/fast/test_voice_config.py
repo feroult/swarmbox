@@ -1,7 +1,8 @@
-"""Voice settings: the box-side module (the one place of the defaults), the four host keys of `swarmbox config`, and the docs.
+"""Voice settings: the box-side module (the one place of the defaults), the five host keys of `swarmbox config`, and the docs.
 
 The host helper runs as a real program with a cleared environment (the Base of test_host_create_flags: a mktemp HOME, a fixture
-addon-ports, no Podman). Keys: voice.language (auto), voice.stt.model (small), voice.stt.vocabulary (empty), voice.web (1).
+addon-ports, no Podman). Keys: voice.language (auto), voice.stt.model (auto), voice.stt.device (auto), voice.stt.vocabulary (empty),
+voice.web (1).
 (voice.planner and voice.planner.model are gone: voice only hears.) They reach the box as SWARMBOX_VOICE_* at creation, only when they differ from the
 default, so a box that never set one keeps its fingerprint. Run with: python3 -W error tests/fast/test_voice_config.py
 """
@@ -20,7 +21,8 @@ from swarmbox_voice import config  # noqa: E402
 # key -> (default, env name, a good value, bad values)
 KEYS = {
     "voice.language": ("auto", "SWARMBOX_VOICE_LANGUAGE", "pt", ["pt-br", "PT", "p", "portuguese", "p t", "a1"]),
-    "voice.stt.model": ("small", "SWARMBOX_VOICE_STT_MODEL", "medium", ["small.en", "tiny.en", "Small", "../x", "a b", "-x", "a/b"]),
+    "voice.stt.model": ("auto", "SWARMBOX_VOICE_STT_MODEL", "medium", ["small.en", "tiny.en", "Small", "../x", "a b", "-x", "a/b"]),
+    "voice.stt.device": ("auto", "SWARMBOX_VOICE_STT_DEVICE", "cpu", ["GPU", "cuda", "both", "0", "gpu cpu"]),
     "voice.stt.vocabulary": ("", "SWARMBOX_VOICE_STT_VOCABULARY", "kubectl, Podman, swarmbox", ["x" * 501]),
     "voice.web": ("1", "SWARMBOX_VOICE_WEB", "0", ["yes", "2", "true", "on", "00"]),
 }
@@ -35,10 +37,10 @@ def read(path):
 class BoxSideTests(unittest.TestCase):
     def test_defaults(self):
         c = config.load({})
-        self.assertEqual((c.language, c.stt_model, c.stt_vocabulary, c.web, c.topic), ("auto", "small", "", "1", "goal"))
-        self.assertEqual(sorted(c._fields), ["language", "stt_model", "stt_vocabulary", "topic", "web"], "no planner settings")
+        self.assertEqual((c.language, c.stt_model, c.stt_device, c.stt_vocabulary, c.web, c.topic), ("auto", "auto", "auto", "", "1", "goal"))
+        self.assertEqual(sorted(c._fields), ["language", "stt_device", "stt_model", "stt_vocabulary", "topic", "web"], "no planner settings")
         self.assertEqual(c, config.load({k: "" for _, (_, k, _, _) in KEYS.items()}), "empty means default")
-        self.assertEqual({v[0] for v in KEYS.values()}, {"auto", "small", "", "1"})
+        self.assertEqual({v[0] for v in KEYS.values()}, {"auto", "", "1"})
 
     def test_the_host_defaults_equal_the_box_defaults(self):
         for key, (default, env, _, _) in KEYS.items():
@@ -75,15 +77,15 @@ class HostKeyTests(cf.Base):
         p = self.run_h("config", "get", key, env=env, cfg=cfg)
         return p.returncode, p.stdout, p.stderr
 
-    def test_list_has_the_four_keys_before_the_sysop_ones_with_their_defaults(self):
+    def test_list_has_the_five_keys_before_the_sysop_ones_with_their_defaults(self):
         p = self.run_h("config", "list")
         self.assertEqual(p.returncode, 0, p.stderr)
         rows = p.stdout.splitlines()
         names = [r.split("=")[0] for r in rows]
         i = names.index("voice.language")
-        self.assertEqual(names[i:i + 4], ORDER)
-        self.assertEqual(names[i + 4], "voice.topic", "the topic follows the four (its test is in test_host_config)")
-        for row, key in zip(rows[i:i + 4], ORDER):
+        self.assertEqual(names[i:i + len(ORDER)], ORDER)
+        self.assertEqual(names[i + len(ORDER)], "voice.topic", "the topic follows the five (its test is in test_host_config)")
+        for row, key in zip(rows[i:i + len(ORDER)], ORDER):
             self.assertEqual(row, "%s=%s\tdefault" % (key, KEYS[key][0]))
 
     def test_get_set_roundtrip_and_empty_resets_to_the_default(self):
@@ -139,7 +141,7 @@ class CreateFlagsTests(cf.Base):
 
     def test_a_default_value_set_explicitly_changes_nothing(self):
         base = self.fp()
-        cfg = "voice.language=auto\nvoice.stt.model=small\nvoice.stt.vocabulary=\nvoice.web=1\n"
+        cfg = "voice.language=auto\nvoice.stt.model=auto\nvoice.stt.device=auto\nvoice.stt.vocabulary=\nvoice.web=1\n"
         self.assertEqual(self.fp(cfg=cfg), base)
         self.assertFalse([f for f in self.flags(cfg=cfg) if "VOICE" in f])
 

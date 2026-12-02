@@ -12,6 +12,11 @@ FIXTURES = os.path.join(ROOT, "tests", "support", "fixtures", "voice")
 
 WHISPER_FAKE = os.path.join(FIXTURES, "whisper-fake")
 
+# No voice test sees the GPU of the machine: a `serve` started by a test would fetch the GPU part (gpu.py, real Nix) into the source tree.
+# The children of the tests inherit this; test_voice_gpu.py sets its own values per test.
+GPU_OFF = {"SWARMBOX_TEST_GPU_FREE_MB": "none", "SWARMBOX_TEST_GPU_WHISPER": ""}   # for an environment a test builds from nothing
+os.environ.update(GPU_OFF)
+
 
 def wav_with(text):
     """A valid 16 kHz mono 16-bit WAV whose DATA chunk is `text` (what whisper-fake reads)."""

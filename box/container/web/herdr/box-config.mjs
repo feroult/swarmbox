@@ -237,7 +237,8 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
 
   const voiceSettings = {
     'voice.language': envField('SWARMBOX_VOICE_LANGUAGE', 'auto', env),
-    'voice.stt.model': envField('SWARMBOX_VOICE_STT_MODEL', 'small', env),
+    'voice.stt.model': envField('SWARMBOX_VOICE_STT_MODEL', 'auto', env),
+    'voice.stt.device': envField('SWARMBOX_VOICE_STT_DEVICE', 'auto', env),
     'voice.stt.vocabulary': envField('SWARMBOX_VOICE_STT_VOCABULARY', '', env),
     'voice.web': envField('SWARMBOX_VOICE_WEB', '1', env),
     'voice.topic': envField('SWARMBOX_VOICE_TOPIC', 'goal', env),

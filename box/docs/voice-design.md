@@ -14,12 +14,12 @@ Let you give a goal to the box by voice, from a phone or a browser, without typi
 browser (microphone) --audio--> web terminal port --> voice service (Whisper) --text--> bus topic (voice.topic) ...
 ```
 
-- **The `voice` addon.** Installed on demand (`swarmbox addon install voice`), inside the box. It holds `whisper.cpp` (built at install, CPU only), one multilingual Whisper model and a small service. Nothing is in the image, no nested Podman and no login are needed.
+- **The `voice` addon.** Installed on demand (`swarmbox addon install voice`), inside the box. It holds `whisper.cpp` (built at install for the CPU), one multilingual Whisper model and a small service; on a box with an NVIDIA GPU, also a CUDA build of whisper.cpp from Nix and its model ([voice.md](voice.md), "The GPU"). Nothing is in the image, no nested Podman and no login are needed.
 - **The microphone.** Part of the Web Studio, not of the addon (until version 2.3 the addon added its own page files to the ttyd page): `getUserMedia`, tap Speak, then Send or discard, under the goal input of the sysop panel. `getUserMedia` works on `localhost` and through the Cloudflare tunnel, since both are secure contexts. The Studio records and sends
   the audio; it shows only a short note (sent, nothing heard, nobody is listening, busy, error). No transcript, no plan, no confirmation: nothing on the voice path can make the box do anything.
 - **The audio entry.** The box publishes one port, the web terminal's, so `swarmbox-voice front` listens on it and starts the Web Studio and the service behind it. Under `/voice/` it has a **fixed table of two routes**: `GET /voice/health` and `POST /voice/audio`. Any other path
   under `/voice/` is a 404 from the front and never reaches the service; anything else is piped to the Web Studio unchanged, websockets included. The answers are filtered, so only a few booleans and short fixed strings come back. Details and limits are in [voice.md](voice.md).
-- **Whisper, fixed.** The recognizer is always Whisper, called through one function (`stt.transcribe`). Settings: `voice.stt.model` (`small` by default, multilingual only, never `.en`), `voice.language` (`auto` or a code such as `pt`; `auto` is passed as `-l auto`, because `whisper-cli` assumes English
+- **Whisper, fixed.** The recognizer is always Whisper, called through one function (`stt.transcribe`). Settings: `voice.stt.model` (`auto` by default: `large-v3-turbo-q5_0` on the GPU, `small` on the CPU; multilingual only, never `.en`), `voice.stt.device` (`auto`, `gpu` or `cpu`: the GPU is used only when it has the memory free, else the CPU), `voice.language` (`auto` or a code such as `pt`; `auto` is passed as `-l auto`, because `whisper-cli` assumes English
   without `-l`) and `voice.stt.vocabulary` (optional words given as the prompt). A recording that is quiet (no speech) is not given to Whisper, and a transcript of notes only (`[BLANK_AUDIO]`) is dropped, because Whisper turns silence into words and each would become a goal.
 - **The publication.** The service publishes `{"text": ...}` with `source` `voice` on the topic of `voice.topic` (default `goal`), speaking the socket of the bus directly. `pub` says how many received it: none is "nobody is listening" in the Studio, and a subscriber that is behind is "busy". `swarmbox-voice say TEXT`
   publishes the same goal without a microphone.
@@ -39,7 +39,7 @@ browser (microphone) --audio--> web terminal port --> voice service (Whisper) --
 
 ## Configuration
 
-`voice.language`, `voice.stt.model`, `voice.stt.vocabulary`, `voice.web` and `voice.topic`, with their defaults and variables, in [voice.md](voice.md) and in section 9 of [design.md](design.md). They reach the box as `SWARMBOX_VOICE_*` only when they differ from the default.
+`voice.language`, `voice.stt.model`, `voice.stt.device`, `voice.stt.vocabulary`, `voice.web` and `voice.topic`, with their defaults and variables, in [voice.md](voice.md) and in section 9 of [design.md](design.md). They reach the box as `SWARMBOX_VOICE_*` only when they differ from the default.
 
 ## Tests
 
@@ -48,6 +48,6 @@ the goal through the real bus and sysop to a real Claude Code in the active tab 
 
 ## Open questions
 
-- Whether the latency of `small` on CPU is acceptable (2 to 4 s on a short phrase in the tests), and whether `medium` is needed; and how Whisper hears real speech in the language you use (the tests only had a synthetic voice).
+- How Whisper hears your own speech, with its English terms inside Portuguese: the benchmark of voice.md had people reading Portuguese (FLEURS) and synthetic commands, not real spoken commands. The latency was answered by the GPU (under a second) and 8 CPU threads (3.7 s with `small`).
 - A host command that records the microphone of the host terminal (`swarmbox listen`): a terminal tab has no microphone in the box. Not built.
 - Whether the Studio should show a preview of the text next to the button. Decided no: the transcript is not shown anywhere, and nothing of it crosses the tunnel.

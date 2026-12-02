@@ -21,7 +21,8 @@ Without a subscriber on the topic (for instance the `sysop` addon is not install
 ## What exists
 
 - The addon: `swarmbox addon install voice` builds `whisper.cpp` inside the box (a few minutes, needs the network and the compiler of the image) and downloads one multilingual model (`small`, about 490 MB). Nothing is in the image. It needs no login and no other addon.
-- `swarmbox-voice`, in the box: `serve` (the service), `front` (the web port, below), `model list|fetch NAME`, `say "text"` and `--self-test`.
+- On a box with an NVIDIA GPU ([gpu.md](gpu.md)), the GPU part too: see "The GPU" below.
+- `swarmbox-voice`, in the box: `serve` (the service), `front` (the web port, below), `model list|fetch NAME`, `gpu status|install|remove`, `say "text"` and `--self-test`.
 - The microphone is part of the Web Studio (`container/web/herdr/public/app.js`), not of the addon: it shows its hint when `/voice/health` answers, records 16 kHz WAV and posts it to `/voice/audio`.
 - The service, on the loopback address of the box, `127.0.0.1:17682`. It is not published: the front starts it.
 - `swarmbox-voice front`: the web terminal port of the box, with the two voice routes in front of the Web Studio.
@@ -76,14 +77,35 @@ swarmbox reset
 | Key | Default | Meaning |
 |---|---|---|
 | `voice.language` | `auto` | `auto` lets Whisper detect the language. A code such as `pt` fixes it, which avoids wrong guesses on short phrases. There is no `pt-br`. |
-| `voice.stt.model` | `small` | a multilingual model: `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`. Never an `.en` model: those only know English. |
+| `voice.stt.model` | `auto` | `auto` is `large-v3-turbo-q5_0` on the GPU and `small` on the CPU. Or a multilingual model for both: `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`, `large-v3-turbo-q5_0`. Never an `.en` model: those only know English. |
+| `voice.stt.device` | `auto` | where a recording is transcribed: `auto` (the GPU when the box has one with enough memory free, else the CPU), `gpu` (the GPU only: a recording fails when it cannot run there) or `cpu` (the CPU only; the GPU part is never downloaded). See "The GPU". |
 | `voice.stt.vocabulary` | empty | words handed to Whisper as its prompt, so it prefers them (`kubectl, Podman`). At most 500 characters. Not an instruction to the agent. |
 | `voice.web` | `1` | `0` turns the front off (see "The front"): the web terminal port goes straight to the Web Studio and its microphone stays inactive. |
 | `voice.topic` | `goal` | the bus topic voice publishes its goals to (`[a-z0-9][a-z0-9._-]{0,62}`); the sysop hears it when its `sysop.topic` is the same name. Inside the box: `SWARMBOX_VOICE_TOPIC`. |
 
 Short phrases are where `auto` guesses wrong: in the end-to-end runs of version 1, with the speech of espeak-ng (a synthetic voice, harder than a person's), Whisper small wrote Portuguese as Italian-looking text or as a row of symbols with `auto`, and with `pt` still heard `palavra` as `palestra` in some runs and not in others. English came out right every time. Set `voice.language` when you speak one language, and expect the sysop to be told that a spoken goal can contain errors (it is, see [sysop.md](sysop.md)).
 
-A setting that equals its default is not passed to the box. Inside the box the service reads `SWARMBOX_VOICE_LANGUAGE`, `SWARMBOX_VOICE_STT_MODEL`, `SWARMBOX_VOICE_STT_VOCABULARY` and `SWARMBOX_VOICE_TOPIC`; `swarmbox-web` reads `SWARMBOX_VOICE_WEB` (`voice.web`; passed only when it is `0`). A model other than the one fetched at install is fetched with `swarmbox-voice model fetch medium` (the file is checked against a pinned SHA-256). The planner settings of earlier versions (`voice.planner`, `voice.planner.model`) are gone; what to do with a goal is a setting of the sysop (`sysop.*`).
+A setting that equals its default is not passed to the box. Inside the box the service reads `SWARMBOX_VOICE_LANGUAGE`, `SWARMBOX_VOICE_STT_MODEL`, `SWARMBOX_VOICE_STT_DEVICE`, `SWARMBOX_VOICE_STT_VOCABULARY` and `SWARMBOX_VOICE_TOPIC`; `swarmbox-web` reads `SWARMBOX_VOICE_WEB` (`voice.web`; passed only when it is `0`). A model other than the one fetched at install is fetched with `swarmbox-voice model fetch medium` (the file is checked against a pinned SHA-256). The planner settings of earlier versions (`voice.planner`, `voice.planner.model`) are gone; what to do with a goal is a setting of the sysop (`sysop.*`).
+
+## The GPU
+
+On a box with an NVIDIA GPU ([gpu.md](gpu.md)), voice transcribes on the GPU unless `voice.stt.device` is `cpu`. In the benchmark of 2026-12-02 (RTX 5070 Ti and Ryzen 9 9950X, 60 recordings: 40 people reading Portuguese from FLEURS and 20 synthetic commands), one recording took (an Android emulator was running beside it, so the CPU times are on the high side):
+
+| Where, model | Time (median) | Wrong words, people reading | GPU memory while it runs |
+|---|---|---|---|
+| CPU, `small`, 4 threads (before) | 5.3 s | 5.1% | none |
+| CPU, `small`, 8 threads (now, `auto` on the CPU) | 3.7 s | 5.1% | none |
+| CPU, `medium`, 8 threads | 10.1 s | 3.4% | none |
+| CPU, `large-v3-turbo`, 8 threads | 17.2 s | 3.2% | none |
+| GPU, `small` | 0.74 s | 5.1% | 1.2 GB |
+| GPU, `large-v3-turbo-q5_0` (`auto` on the GPU, the Nix build the addon installs) | 0.81 s | 3.1% | 1.2 GB |
+| GPU, `large-v3-turbo` | 1.04 s | 3.2% | 2.2 GB |
+| GPU, `large-v3` | 1.76 s | 2.9% | 4.3 GB |
+
+- **What it installs.** The whisper-cpp of nixpkgs built with CUDA: one pinned store path (`gpu.STORE_PATH`) from the CUDA binary cache of NixOS (`cache.nixos-cuda.org`, its signing key pinned), about 2.2 GB into the box's Nix store, once. Nothing is compiled in the box. It is downloaded by `swarmbox addon install voice` when the box has the GPU, by the service when it starts and finds the GPU part missing (a box that got its GPU later, `voice.stt.device` changed from `cpu`, an install of an older version: recordings use the CPU meanwhile, and a failure is tried again only after six hours), or by `swarmbox-voice gpu install`. Nix is installed first when the box has none (`swarmbox-stack setup`). CUDA is not free software. It is downloaded only here.
+- **The GPU stays yours.** Nothing runs between recordings: whisper-cli starts for a recording and exits with it, and the GPU memory goes back to what it was (within 4 MB in the benchmark). Before a recording, the service reads how much GPU memory is free (a read through NVML, it takes nothing). With too little free (a game holds it), the recording goes to the CPU. While it runs, about a second, the GPU is at most half busy.
+- **When the GPU fails** (driver, memory taken in the meantime, more than 60 s), `auto` runs the recording again on the CPU. `gpu` reports the error.
+- **Check and remove.** `swarmbox-voice gpu status` shows the GPU, its free memory, the GPU build, the model and where a recording would run now. `swarmbox-voice gpu remove` deletes the link that keeps the download (`<install>/gpu/whisper-cpp`, the garbage-collector root): the next `swarmbox-stack gc` frees the disk.
 
 ## The service
 
@@ -91,7 +113,7 @@ All paths are under `/voice/`, answers are JSON. The service listens on `127.0.0
 
 | Call | Does |
 |---|---|
-| `GET /voice/health` | `{"ok": true, "language": ..., "model": ...}` (through the front only `ok` comes back) |
+| `GET /voice/health` | `{"ok": true, "language": ..., "model": ..., "device": ...}` (through the front only `ok` comes back) |
 | `POST /voice/audio` | body: a 16 kHz mono 16-bit WAV (`Content-Type: audio/wav`). Transcribes and publishes the text on the topic. Answers one of the states below, and never the transcript, the goal or text from a pane |
 
 The answers of `POST /voice/audio`, with fixed texts:
@@ -114,7 +136,7 @@ What the service guarantees:
 - **Local only.** The service refuses to listen on anything but loopback, checks the `Host` and `Origin` headers for direct access (through the front they are rewritten to loopback, so that check protects only a direct connection, not a rebound host name: see the security notes), accepts only WAV bodies, and limits their size.
 - **The audio is not kept.** It lives in a private temporary folder while Whisper runs. The transcript is not logged.
 
-Whisper is called through one function (`stt.transcribe`), with `-l` from `voice.language` (`-l auto` for detection: the default of `whisper-cli` is English), the multilingual model, and `--prompt` only when a vocabulary is set.
+Whisper is called through one function (`stt.transcribe`), with `-l` from `voice.language` (`-l auto` for detection: the default of `whisper-cli` is English), the multilingual model, `-t` (half the CPUs, at most 8, on the CPU), and `--prompt` only when a vocabulary is set.
 
 ## Troubleshooting
 
@@ -132,6 +154,7 @@ What you see in the Web Studio (or from `swarmbox-voice say`, which prints the s
 | "The listener is busy."; `swarmbox-voice: The listener is busy.` and exit 7 | a subscriber is behind with an earlier message | wait a moment and say it again |
 | "The bus of the box is not answering."; exit 4 | the bus is away (it is restarted within seconds) | `swarmbox-bus ping`; `swarmbox-bus restart` |
 | "The speech recognizer is not installed." / "The speech model is missing." | `whisper-cli` or the model file is not in the install | `swarmbox addon install voice --force`; `swarmbox-voice model list` shows which models are there, `swarmbox-voice model fetch small` gets one |
+| "The GPU speech recognizer is not installed." | `voice.stt.device` is `gpu` and the GPU part is missing | `swarmbox-voice gpu install` (or `swarmbox-voice gpu status` to see why); `voice.stt.device` `auto` uses the CPU meanwhile |
 | "The speech recognizer is busy: try again in a moment." / "took too long." / "failed." / "The recording is too long." | a burst of recordings, a big model on a slow machine, or more than 8 MiB of audio | wait and try again; a smaller `voice.stt.model` (`base`, `small`); say less in one go |
 | the text came out in the wrong language, or as symbols | `voice.language` is `auto` and the phrase is short | `swarmbox config set voice.language pt` (a code, not `pt-br`) and `swarmbox reset` |
 | "Voice goal sent to Sysop.", but nothing happens | voice only publishes; what to do with a goal is for the listener | open its panel (`Alt+S` in the Web Studio), look at `swarmbox bus watch` in a tab, and see [sysop.md](sysop.md) |

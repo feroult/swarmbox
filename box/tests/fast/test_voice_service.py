@@ -382,7 +382,7 @@ class HttpTests(Base):
     def test_health(self):
         status, body, resp = self.call("GET", "/voice/health")
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"ok": True, "language": "auto", "model": "small"})
+        self.assertEqual(body, {"ok": True, "language": "auto", "model": "auto", "device": "auto"})
         self.assertEqual(resp.getheader("Cache-Control"), "no-store")
 
     def test_audio_over_http_publishes_the_goal_and_answers_sent(self):
@@ -484,7 +484,7 @@ class ServeStops(unittest.TestCase):
     ROUNDS = 2
 
     def start(self, tmp):
-        env = {"PATH": os.environ["PATH"], "HOME": tmp, "PYTHONPATH": os.path.join(voice_support.VOICE, "lib")}
+        env = {"PATH": os.environ["PATH"], "HOME": tmp, "PYTHONPATH": os.path.join(voice_support.VOICE, "lib"), **voice_support.GPU_OFF}
         p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "serve", "--listen", "127.0.0.1:0"], env=env,
                              stderr=subprocess.PIPE, text=True)
         line = p.stderr.readline()   # "swarmbox-voice: listening on http://127.0.0.1:PORT/voice/", printed after the handler is in place

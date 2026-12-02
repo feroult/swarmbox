@@ -2,7 +2,7 @@
 it never plans, shows or executes anything, and it does not know who handles the goal (whoever subscribes to the topic).
 
 Endpoints (under /voice/, answers are JSON, no caching):
-  GET  /voice/health   {"ok": true, "language", "model"}
+  GET  /voice/health   {"ok": true, "language", "model", "device"}
   POST /voice/audio    body: 16 kHz mono 16-bit WAV (Content-Type audio/wav). Transcribes, publishes {"text": ...} on the bus topic of the setting voice.topic (default goal) with
                        source `voice`, and answers ONLY a state, with a fixed text, never the transcript and never text from a pane:
                          200 {"ok": true,  "state": "sent"}
@@ -35,12 +35,13 @@ from . import config as vconfig
 from . import stt
 
 MAX_GOAL = 4000           # characters of one goal; a longer transcript is cut
-MAX_PARALLEL = 2          # recognizer processes at a time: each one loads the model (some 0.5 GB for small, 3 GB for large), so a burst of recordings must wait its turn
+MAX_PARALLEL = 2          # recognizer processes at a time: each one loads the model (some 0.5 GB for small, 3 GB for large, in RAM or GPU memory), so a burst of recordings must wait its turn
 QUEUE_WAIT = 25.0         # seconds a recording waits for a free place before the answer is "busy"
 AUDIO_TYPES = ("audio/wav", "audio/x-wav", "audio/wave")
 # what /voice/audio says when it fails: fixed texts by error code, never the text of the error itself (it could hold the transcript)
 AUDIO_MESSAGES = {"stt_busy": "The speech recognizer is busy: try again in a moment.", "stt_bad_audio": "The audio could not be read.", "stt_too_large": "The recording is too long.",
                   "stt_no_whisper": "The speech recognizer is not installed.", "stt_no_model": "The speech model is missing.",
+                  "stt_no_gpu": "The GPU speech recognizer is not installed.",
                   "stt_failed": "The speech recognizer failed.", "stt_timeout": "The speech recognizer took too long."}
 # the states of a goal that was not sent, by name: (HTTP status, fixed message). "sent" is the only ok one.
 STATES = {"nothing_heard": (200, "Nothing heard."),
@@ -71,7 +72,7 @@ class Service:
         self.places = threading.BoundedSemaphore(MAX_PARALLEL)
 
     def health(self):
-        return {"ok": True, "language": self.cfg.language, "model": self.cfg.stt_model}
+        return {"ok": True, "language": self.cfg.language, "model": self.cfg.stt_model, "device": self.cfg.stt_device}
 
     def transcribe(self, wav):
         """WAV bytes -> text. The audio lives in a private temporary folder only while the recognizer runs."""
@@ -85,11 +86,14 @@ class Service:
                     path = os.path.join(folder, "audio.wav")
                     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
                         f.write(wav)
+                    if self.transcribe_fn is stt.transcribe:
+                        return stt.transcribe(path, self.cfg.language, self.cfg.stt_model, self.cfg.stt_vocabulary,
+                                              device=self.cfg.stt_device, log=self.log)
                     return self.transcribe_fn(path, self.cfg.language, self.cfg.stt_model, self.cfg.stt_vocabulary)
             finally:
                 self.places.release()
         except stt.SttError as e:
-            status = {"too_large": 413, "bad_audio": 400, "no_speech": 422, "no_whisper": 502, "no_model": 502}.get(e.code, 422)
+            status = {"too_large": 413, "bad_audio": 400, "no_speech": 422, "no_whisper": 502, "no_model": 502, "no_gpu": 502}.get(e.code, 422)
             raise HttpError(status, "stt_" + e.code, e.message) from None
 
     def state(self, name):
@@ -117,7 +121,8 @@ class Service:
                     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
                         f.write(wav)
                     if self.transcribe_fn is stt.transcribe:
-                        return stt.transcribe_with_confidence(path, self.cfg.language, self.cfg.stt_model, self.cfg.stt_vocabulary)
+                        return stt.transcribe_with_confidence(path, self.cfg.language, self.cfg.stt_model, self.cfg.stt_vocabulary,
+                                                              device=self.cfg.stt_device, log=self.log)
                     res = self.transcribe_fn(path, self.cfg.language, self.cfg.stt_model, self.cfg.stt_vocabulary)
                     if isinstance(res, tuple) and len(res) == 2:
                         txt, conf = res
@@ -130,7 +135,7 @@ class Service:
             finally:
                 self.places.release()
         except stt.SttError as e:
-            status = {"too_large": 413, "bad_audio": 400, "no_speech": 422, "no_whisper": 502, "no_model": 502}.get(e.code, 422)
+            status = {"too_large": 413, "bad_audio": 400, "no_speech": 422, "no_whisper": 502, "no_model": 502, "no_gpu": 502}.get(e.code, 422)
             raise HttpError(status, "stt_" + e.code, e.message) from None
 
     def goal(self, text):
