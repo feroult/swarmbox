@@ -47,6 +47,8 @@ class Prompts(unittest.TestCase):
             "  resolve: L.buildResolveConflictPrompt('develop', loc),\n"
             "  verifyPush: L.buildVerifyHandoffPrompt({ mergedBranches: ['sb/wt-1'], base: 'develop', push: true }, 'npm test', loc),\n"
             "  verifyLocal: L.buildVerifyHandoffPrompt({ push: false, files: Array.from({ length: 10 }, (_, i) => 'f' + i) }, '', loc),\n"
+            "  fixPushHook: L.buildFixPushPrompt({ branch: 'develop', reason: 'tests failed', hook: '.githooks/pre-push' }, loc),\n"
+            "  fixPush: L.buildFixPushPrompt({ branch: 'develop', reason: 'rejected' }, loc),\n"
             "}));\n" % locale_js)
 
     def test_every_locale_has_every_key_with_the_same_placeholders(self):

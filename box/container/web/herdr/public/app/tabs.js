@@ -33,6 +33,7 @@ import {
   openWorktreePopover,
   requestCloseTab,
   openRepoWorktreesPopover,
+  shownPushJob,
   wakePin,
 } from './worktrees.js';
 
@@ -909,7 +910,16 @@ export function renderTabs(force = false) {
         let mainPillCls = '';
         let mainPillTitle = '';
         const brName = rs.branch || 'main';
-        if (rs.verify_job && rs.verify_job.state === 'running') {
+        const pj = shownPushJob(rs);
+        if (pj && pj.state === 'pushing') {
+          mainPillText = `↑ ${tr('tabs.pushing')}`;
+          mainPillCls = 'is-running';
+          mainPillTitle = tr('tabs.pushing_title', { branch: brName, upstream: pj.upstream || rs.upstream || 'origin' });
+        } else if (pj && pj.state === 'push_failed') {
+          mainPillText = tr('tabs.push_refused');
+          mainPillCls = 'is-failed';
+          mainPillTitle = tr('tabs.push_refused_title', { branch: brName });
+        } else if (rs.verify_job && rs.verify_job.state === 'running') {
           mainPillText = tr('tabs.checking');
           mainPillCls = 'is-running';
           mainPillTitle = tr('tabs.check_running_title', { cmd: rs.verify_job.cmd || tr('tabs.checks'), branch: brName });

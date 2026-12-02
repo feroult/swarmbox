@@ -306,9 +306,10 @@ function resolveWorktreeCommand() {
   return ['swarmbox-worktree', []];
 }
 
-export async function runWorktreeCmd(args, timeoutMs = 20000) {
+// opts.onStderr(text): what the command prints on stderr, as it comes (push --stream copies git's and the hook's output there)
+export async function runWorktreeCmd(args, timeoutMs = 20000, opts = {}) {
   const [bin, prefix] = resolveWorktreeCommand();
-  const r = await runCommand(bin, [...prefix, ...args], null, timeoutMs);
+  const r = await runCommand(bin, [...prefix, ...args], null, timeoutMs, opts.onStderr || null);
   let data = null;
   if (r.stdout) {
     try { data = JSON.parse(r.stdout); } catch (_) {}

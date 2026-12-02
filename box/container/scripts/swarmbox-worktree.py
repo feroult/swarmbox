@@ -14,18 +14,20 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree remove PATH [--force] [--keep-branch]
   swarmbox-worktree repo-status DIR
   swarmbox-worktree undo-merge DIR
-  swarmbox-worktree push DIR
+  swarmbox-worktree push DIR [--stream]
   swarmbox-worktree verify DIR [--cmd CMD]
   swarmbox-worktree prefs [get | set [--mode ask|auto|off] [--copy-env 0|1]]
   swarmbox-worktree guard [DIR] [--agent NAME] [--exclude TAB] [--shell]
 
 Output: JSON on stdout. Failures print {"err": CODE, "msg": TEXT} and exit non-zero (1 failure, 2 usage).
 """
+import codecs
 import hashlib
 import json
 import os
 import re
 import secrets
+import select
 import shutil
 import subprocess
 import sys
@@ -1081,8 +1083,78 @@ def _push_failure_reason(output):
     return (useful or lines or ["git push failed"])[-1]
 
 
-def push_repo(repo_dir, env=None):
-    """Push repo_root's current branch to its upstream (or origin if no upstream yet)."""
+def _pre_push_hook(repo_root):
+    """The pre-push hook git will run (it honours core.hooksPath), relative to repo_root when inside it; "" when none."""
+    r = _git(repo_root, "rev-parse", "--git-path", "hooks/pre-push", check=False)
+    hook = r.stdout.strip() if r.returncode == 0 else ""
+    if not hook:
+        return ""
+    full = hook if os.path.isabs(hook) else os.path.join(repo_root, hook)
+    if not (os.path.isfile(full) and os.access(full, os.X_OK)):
+        return ""
+    rel = os.path.relpath(_real(full), _real(repo_root))
+    return full if rel.startswith("..") else rel
+
+
+# A push with --stream runs a pre-push hook that may run a whole test suite: it gets this long, not GIT_TIMEOUT.
+PUSH_STREAM_TIMEOUT = 900.0
+
+
+def _push_streamed(repo_root, args, timeout):
+    """Run git push with its output (and the hook's) copied to stderr as it comes; returns (returncode, output)."""
+    try:
+        p = subprocess.Popen(
+            ["git", *args],
+            cwd=repo_root,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    except FileNotFoundError:
+        raise WorktreeError("no_git", "git is not installed")
+    except OSError as e:
+        raise WorktreeError("git_error", str(e))
+    deadline = time.monotonic() + timeout
+    dec = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    chunks = []
+    timed_out = False
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            timed_out = True
+            break
+        ready, _, _ = select.select([p.stdout], [], [], min(left, 1.0))
+        if not ready:
+            continue
+        chunk = os.read(p.stdout.fileno(), 65536)
+        if not chunk:
+            break
+        text = dec.decode(chunk)
+        chunks.append(text)
+        try:
+            sys.stderr.write(text)
+            sys.stderr.flush()
+        except (OSError, ValueError):
+            pass
+    if timed_out:
+        try:
+            os.killpg(p.pid, 15)
+        except OSError:
+            pass
+    p.stdout.close()
+    rc = p.wait()
+    out = "".join(chunks) + dec.decode(b"", final=True)
+    if timed_out:
+        raise WorktreeError("timeout", "git push timed out after %ds" % int(timeout), {"output": _tail_bytes(out, 65536)})
+    return rc, out
+
+
+def push_repo(repo_dir, env=None, stream=False):
+    """Push repo_root's current branch to its upstream (or origin if no upstream yet).
+
+    With stream, git's progress and the pre-push hook's output go to stderr as they come (the Web Studio shows them
+    live), the first line names the hook, and a refused push carries the whole output."""
     info = inspect_dir(repo_dir, env=env)
     if not info.get("is_git"):
         raise WorktreeError("not_a_git_repo", "directory is not inside a git repository: %s" % repo_dir)
@@ -1096,23 +1168,45 @@ def push_repo(repo_dir, env=None):
     branch = _current_branch(repo_root)
     if not branch:
         raise WorktreeError("detached_head", "repository is on a detached HEAD; checkout a branch before pushing")
-    upstream, _, _ = _upstream_status(repo_root)
+    upstream, ahead, _ = _upstream_status(repo_root)
     if upstream:
-        p = _git(repo_root, "push", check=False, timeout=60.0)
+        args = ["push"]
+        r = _git(repo_root, "rev-parse", "--short", upstream, check=False)
+        from_sha = r.stdout.strip() if r.returncode == 0 else ""
     else:
         rem = _git(repo_root, "remote", "get-url", "origin", check=False)
         if rem.returncode != 0:
             raise WorktreeError("no_remote", "no upstream branch or origin remote configured")
-        p = _git(repo_root, "push", "-u", "origin", branch, check=False, timeout=60.0)
-        upstream = "origin/" + branch
-    if p.returncode != 0:
-        raise WorktreeError("push_failed", _push_failure_reason(p.stderr or p.stdout))
+        args = ["push", "-u", "origin", branch]
+        from_sha = ""
+        n = _git(repo_root, "rev-list", "--count", "HEAD", check=False)
+        ahead = int(n.stdout.strip() or 0) if n.returncode == 0 else 0
+    hook = _pre_push_hook(repo_root)
+    if stream:
+        if hook:
+            try:
+                sys.stderr.write("swarmbox: running the pre-push hook %s\n" % hook)
+                sys.stderr.flush()
+            except (OSError, ValueError):
+                pass
+        rc, output = _push_streamed(repo_root, args[:1] + ["--progress"] + args[1:], PUSH_STREAM_TIMEOUT)
+    else:
+        p = _git(repo_root, *args, check=False, timeout=60.0)
+        rc, output = p.returncode, (p.stderr or p.stdout)
+    if rc != 0:
+        extra = {"hook": hook}
+        if stream:
+            extra["output"] = _tail_bytes(output, 65536)
+        raise WorktreeError("push_failed", _push_failure_reason(output), extra)
     return {
         "ok": True,
         "repo_root": repo_root,
         "branch": branch,
-        "upstream": upstream,
+        "upstream": upstream or "origin/" + branch,
         "head": _head_sha(repo_root),
+        "from": from_sha,
+        "commits": ahead,
+        "hook": hook,
     }
 
 
@@ -1494,10 +1588,10 @@ def run_cli(argv, env=None):
             raise WorktreeError("usage", "usage: undo-merge DIR")
         return undo_merge(rest[0], env=env)
     if cmd == "push":
-        _, rest = _parse_args(a)
+        opts, rest = _parse_args(a, (), ("--stream",))
         if len(rest) != 1:
-            raise WorktreeError("usage", "usage: push DIR")
-        return push_repo(rest[0], env=env)
+            raise WorktreeError("usage", "usage: push DIR [--stream]")
+        return push_repo(rest[0], env=env, stream=bool(opts.get("--stream")))
     if cmd == "verify":
         opts, rest = _parse_args(a, ("--cmd",), ())
         if len(rest) != 1:

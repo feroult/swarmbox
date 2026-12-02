@@ -17,6 +17,13 @@ import { enrichTerminalsWithRepo, normRealPath, resolveGitRepoInfo, stackParts }
 // A Commit & merge whose agent never ends a clean turn is forgotten after this long.
 const QUEUED_MERGE_TTL_MS = 60 * 60 * 1000;
 
+// The hook may run a whole test suite: swarmbox-worktree gives `push --stream` 900s; wait a little past that.
+const PUSH_TIMEOUT_MS = 910000;
+const PUSH_LOG_MAX = 64 * 1024;
+// git's own lines once the hook has passed and the transfer starts (hook output comes before any of them)
+const GIT_SEND_LINE = /^(Enumerating objects|Counting objects|Delta compression|Compressing objects|Writing objects|Total \d|To \S|Everything up-to-date|remote: | ! \[)/m;
+const HOOK_LINE = /^swarmbox: running the pre-push hook (.+)$/;
+
 export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSnapshot, typePrompt }) {
   let cachedWorktrees = [];
   let wtRefreshing = false;
@@ -245,7 +252,7 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
               return;
             }
             try {
-              await runWt(['push', key]);
+              await runWt(['push', key, '--stream'], PUSH_TIMEOUT_MS);
               verifyJobs.set(key, {
                 ...job,
                 state: 'pushed',
@@ -499,6 +506,103 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     };
   }
 
+  // ---- Push now: a job with phases (the pre-push hook, then the transfer) and the live output, kept in verifyJobs ----------------
+
+  // A carriage return rewrites the line it ends (git's progress counters): keep only the last state of each line.
+  function appendPushLog(log, chunk) {
+    let out = log;
+    for (const part of String(chunk).split(/(\r\n|\r|\n)/)) {
+      if (part === '\n' || part === '\r\n') out += '\n';
+      else if (part === '\r') out = out.slice(0, out.lastIndexOf('\n') + 1);
+      else out += part;
+    }
+    return out.length > PUSH_LOG_MAX ? out.slice(out.length - PUSH_LOG_MAX) : out;
+  }
+
+  function isPushing(repoKey) {
+    const j = verifyJobs.get(repoKey);
+    return Boolean(j && j.kind === 'push' && j.state === 'pushing');
+  }
+
+  // Starts the push and returns its job at once; the job changes in place as the push runs and ends as pushed or push_failed.
+  function startPush(repoKey) {
+    const key = String(repoKey || '').replace(/\/+$/, '') || String(repoKey || '');
+    const prev = verifyJobs.get(key);
+    const st = repoStatuses.get(key) || null;
+    const job = {
+      kind: 'push',
+      state: 'pushing',
+      phase: 'send',
+      hook: '',
+      branch: (st && st.branch) || '',
+      upstream: (st && st.upstream) || '',
+      head_start: (st && st.head) || '',
+      // a backend check that just passed: the result says checked and pushed
+      verified: Boolean(prev && prev.state === 'passed'),
+      started_at: Date.now(),
+      hook_ms: null,
+      finished_at: null,
+      output: '',
+      error: null,
+      commits: null,
+      from: '',
+      head: '',
+    };
+    verifyJobs.set(key, job);
+    if (st) repoStatuses.set(key, { ...st, verify_job: job });
+    broadcast(buildSnapshot({ type: 'snapshot' }));
+
+    const onStderr = (chunk) => {
+      job.output = appendPushLog(job.output, chunk);
+      if (!job.hook && job.output.length < 4096) {
+        // swarmbox-worktree names the hook on the first line, before git runs it
+        const m = HOOK_LINE.exec(job.output.split('\n', 1)[0]);
+        if (m) {
+          job.hook = m[1].trim();
+          job.phase = 'hook';
+          broadcast(buildSnapshot({ type: 'snapshot' }));
+        }
+      }
+      if (job.phase === 'hook' && GIT_SEND_LINE.test(job.output.slice(job.output.indexOf('\n') + 1))) {
+        job.phase = 'send';
+        job.hook_ms = Date.now() - job.started_at;
+        broadcast(buildSnapshot({ type: 'snapshot' }));
+      }
+    };
+
+    job.done = Promise.resolve()
+      .then(() => runWt(['push', key, '--stream'], PUSH_TIMEOUT_MS, { onStderr }))
+      .then((r) => {
+        Object.assign(job, {
+          state: 'pushed',
+          branch: (r && r.branch) || job.branch,
+          upstream: (r && r.upstream) || job.upstream,
+          hook: (r && r.hook) || job.hook,
+          commits: r && r.commits != null ? r.commits : null,
+          from: (r && r.from) || '',
+          head: (r && r.head) || '',
+        });
+        if (job.hook && job.hook_ms == null) job.hook_ms = Date.now() - job.started_at;
+      })
+      .catch((err) => {
+        const d = (err && err.data) || {};
+        Object.assign(job, {
+          state: 'push_failed',
+          error: err.message || 'push failed',
+          code: err.code || 'push_failed',
+          hook: d.hook || job.hook,
+        });
+        if (d.output && d.output.length > job.output.length) job.output = appendPushLog('', d.output);
+      })
+      .finally(async () => {
+        job.finished_at = Date.now();
+        await refreshRepoStatus(key).catch(() => {});
+        broadcast(buildSnapshot({ type: 'snapshot' }));
+      });
+    Object.defineProperty(job, 'done', { enumerable: false });
+    return job;
+  }
+
   async function detectWorkingTreeCollision(targetCwd, terminals, excludeAddr = null) {
     const info = await inspectWorkingTreeForCwd(targetCwd, terminals, excludeAddr);
     return info.collision;
@@ -507,6 +611,9 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
   return {
     closingWorktrees,
     verifyJobs,
+    startPush,
+    isPushing,
+    appendPushLog,
     setCachedWorktrees(list) {
       cachedWorktrees = Array.isArray(list) ? list : [];
       return cachedWorktrees;

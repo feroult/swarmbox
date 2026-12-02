@@ -715,6 +715,45 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   background: rgba(74, 222, 128, 0.1);
   color: var(--green);
 }
+/* Push now: the push job on the main card (its phase and time, the steps when a pre-push hook runs, the last lines it printed) */
+.spop-push { display: flex; flex-direction: column; gap: 7px; }
+.spop-push-l { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.spop-push-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spop-push-sha { color: var(--text-dim); flex-shrink: 0; }
+.spop-push-r { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.spop-push-tmr { opacity: 0.8; font-variant-numeric: tabular-nums; }
+.spop-spin {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: sb-spin 0.9s linear infinite;
+}
+@keyframes sb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spop-spin { animation: sb-pulse 1.3s ease-in-out infinite; } }
+.spop-push-steps { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+.spop-push-step { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.spop-push-step > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spop-push-step.is-now { color: var(--accent-bright); }
+.spop-push-step.is-done { color: var(--green); }
+.spop-push-step.is-bad { color: var(--red); }
+.spop-push-ic { width: 12px; text-align: center; flex-shrink: 0; }
+.spop-push-tail {
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.28);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.spop-push-tail > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spop-push-tail.is-failed { color: var(--red); }
+.spop-push > .spop-btn { justify-content: center; }
+.spop-btn[disabled] { opacity: 0.5; cursor: default; }
 .spop-main-acts {
   display: flex;
   flex-wrap: wrap;
