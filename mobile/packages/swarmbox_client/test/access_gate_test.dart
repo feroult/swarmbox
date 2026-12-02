@@ -193,17 +193,9 @@ void main() {
   test(
     'a paired device behind Access: pairing, its login, the snapshot and the socket all carry the Access token',
     () async {
-      server
-        ..auth = true
-        ..codes.add('AAAAAAAAAAAAAAAAAAAAAA');
+      server.auth = true;
       final gate = await signedIn();
-      final pairing = await pairDevice(
-        server.base,
-        code: 'AAAAAAAAAAAAAAAAAAAAAA',
-        deviceName: 'Phone',
-        platform: 'android',
-        gate: gate.headers,
-      );
+      final pairing = await pairDevice(server.base, deviceName: 'Phone', platform: 'android', gate: gate.headers);
       final session = BoxSession(pairing, gate: gate.headers);
       addTearDown(session.close);
       expect((await session.snapshot()).agents, isNotEmpty);

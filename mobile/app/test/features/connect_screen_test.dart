@@ -18,14 +18,15 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
 
-const _code = 'AAAAAAAAAAAAAAAAAAAAAA';
-
 /// The box reached through its Cloudflare login.
 const _behindAccess = 'devbox.example.com';
 
-/// The app without a box. Pairing answers as a box would (the wire is the client's tests'): [_behindAccess] pairs
-/// without a code, through its Cloudflare login (plan D-n); any other asks for the code. A linked box is the demo box (a
-/// paired link would poll the network).
+/// A box older than m-v1 1.8: it still wants a pairing code.
+const _oldBox = 'old.example.com';
+
+/// The app without a box. Pairing answers as a box would (the wire is the client's tests'): any box pairs without a
+/// code (m-v1 1.8), but [_oldBox] answers `code_needed`. A linked box is the demo box (a paired link would poll the
+/// network).
 Future<MemoryPairingStore> _pumpConnect(
   WidgetTester tester, {
   MemoryPairingStore? store,
@@ -40,13 +41,10 @@ Future<MemoryPairingStore> _pumpConnect(
     overrides: [
       if (platform != null) devicePlatformProvider.overrideWithValue(platform),
       pairingStoreProvider.overrideWithValue(kept),
-      pairFunctionProvider.overrideWithValue((base, {code, required deviceName, required platform, gate}) async {
+      pairFunctionProvider.overrideWithValue((base, {required deviceName, required platform, gate}) async {
         asked?.add(base);
-        if (code == null && base.host != _behindAccess) {
+        if (base.host == _oldBox) {
           throw const BoxApiException(403, ApiError(code: 'code_needed', message: 'no', retryable: false));
-        }
-        if (code != null && code != _code) {
-          throw const BoxApiException(403, ApiError(code: 'bad_code', message: 'no', retryable: false));
         }
         return Pairing(
           base: base,
@@ -67,16 +65,11 @@ Future<MemoryPairingStore> _pumpConnect(
   return kept;
 }
 
-/// Pairs with [address] alone; with a [code], types it once the box asked for one, and pairs again.
-Future<void> _fill(WidgetTester tester, {required String address, String? code}) async {
+/// Opens the form, types [address] and pairs.
+Future<void> _fill(WidgetTester tester, {required String address}) async {
   await tester.tap(find.byKey(const Key('connect-with-code')));
   await tester.pumpAndSettle();
-  expect(find.byKey(const Key('connect-code')), findsNothing, reason: 'no code until the box asks');
   await tester.enterText(find.byKey(const Key('connect-address')), address);
-  await tester.tap(find.byKey(const Key('connect-pair')));
-  await tester.pumpAndSettle();
-  if (code == null) return;
-  await tester.enterText(find.byKey(const Key('connect-code')), code);
   await tester.tap(find.byKey(const Key('connect-pair')));
   await tester.pumpAndSettle();
 }
@@ -106,9 +99,8 @@ void main() {
     expect(find.text('SwarmBox'), findsOneWidget);
     expect(find.text('Your sysop and its agents, in your pocket.'), findsOneWidget);
     expect(find.byKey(const Key('back')), findsNothing);
-    expect(find.text('No code needed behind your Cloudflare login.'), findsOneWidget);
-    // The command never breaks: its spaces are non-breaking.
-    expect(find.text('Elsewhere, run swarmbox\u00A0mobile\u00A0pair on the box.', findRichText: true), findsOneWidget);
+    expect(find.text("You sign in with your box's Cloudflare login. No code."), findsOneWidget);
+    expect(find.textContaining('mobile pair', findRichText: true), findsNothing);
   });
 
   testWidgets('the Sysop chat opened without a box is Connect, never an empty chat', (tester) async {
@@ -132,35 +124,30 @@ void main() {
     });
   }
 
-  testWidgets('through the Cloudflare login, the address alone pairs: home is the sysop', (tester) async {
+  testWidgets('the form is the address and the name, no pairing code', (tester) async {
+    await _pumpConnect(tester);
+    await tester.tap(find.byKey(const Key('connect-with-code')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.byKey(const Key('connect-address')), findsOneWidget);
+    expect(find.byKey(const Key('connect-name')), findsOneWidget);
+  });
+
+  testWidgets('the address alone pairs, at once: home is the sysop', (tester) async {
     final asked = <Uri>[];
     final store = await _pumpConnect(tester, asked: asked);
     await _fill(tester, address: _behindAccess);
-    expect(asked, [Uri.parse('https://devbox.example.com/m/v1')]);
+    expect(asked, [Uri.parse('https://devbox.example.com/m/v1')], reason: 'one pairing, nothing asked after it');
     expect(find.byKey(const Key('head-title')), findsOneWidget);
     expect(jsonDecode(store.value!), containsPair('current', 'bx_0a1b2c3d4e5f'));
   });
 
-  testWidgets('a box that wants a code asks for it, and pairs with it', (tester) async {
-    final asked = <Uri>[];
-    await _pumpConnect(tester, asked: asked);
-    await _fill(tester, address: '192.168.1.20:7681');
-    expect(
-      find.text('This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.'),
-      findsOneWidget,
-    );
-    await tester.enterText(find.byKey(const Key('connect-code')), _code);
-    await tester.tap(find.byKey(const Key('connect-pair')));
-    await tester.pumpAndSettle();
-    expect(asked, [Uri.parse('http://192.168.1.20:7681/m/v1'), Uri.parse('http://192.168.1.20:7681/m/v1')]);
-    expect(find.byKey(const Key('head-title')), findsOneWidget);
-  });
-
-  testWidgets('a wrong code says so, and typing again clears it', (tester) async {
+  testWidgets('a box that still wants a code is one to update, and typing again clears it', (tester) async {
     await _pumpConnect(tester);
-    await _fill(tester, address: '192.168.1.20:7681', code: 'BBBBBBBBBBBBBBBBBBBBBB');
-    expect(find.text('The code is wrong, used or ended. Make a new one on the box.'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('connect-code')), _code);
+    await _fill(tester, address: _oldBox);
+    expect(find.text('This box still asks for a pairing code. Update it, then pair again.'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2), reason: 'no code field appears');
+    await tester.enterText(find.byKey(const Key('connect-address')), _behindAccess);
     await tester.pump();
     expect(find.byKey(const Key('connect-failure')), findsNothing);
   });
@@ -204,7 +191,7 @@ void main() {
 
   testWidgets('screen 01, the form with a refusal', (tester) async {
     await _pumpConnect(tester);
-    await _fill(tester, address: '192.168.1.20:7681', code: 'BBBBBBBBBBBBBBBBBBBBBB');
+    await _fill(tester, address: _oldBox);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/connect_form.mocha.png'));
   });
 

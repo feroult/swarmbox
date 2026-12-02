@@ -466,7 +466,7 @@
   },
   "connectWithCode": "Connect to a box",
   "@connectWithCode": {
-    "description": "Screen 01's main button: opens the form with the box's address (the pairing code only when the box asks)."
+    "description": "Screen 01's main button: opens the form with the box's address."
   },
   "connectAddress": "Box address",
   "@connectAddress": {
@@ -476,13 +476,9 @@
   "@connectAddressHint": {
     "description": "The address field's example. A host name: not translated."
   },
-  "connectCode": "Pairing code",
-  "@connectCode": {
-    "description": "The form's second field: the one-time code the box shows."
-  },
   "connectDeviceName": "This phone's name",
   "@connectDeviceName": {
-    "description": "The form's third field: how the box lists this phone (swarmbox mobile devices)."
+    "description": "The form's second field: how the box lists this phone (swarmbox mobile devices)."
   },
   "connectPair": "Pair",
   "@connectPair": {
@@ -518,21 +514,17 @@
   "@pairBadAddress": {
     "description": "Pairing failed: the address field is not an address."
   },
-  "pairBadCode": "The code is wrong, used or ended. Make a new one on the box.",
-  "@pairBadCode": {
-    "description": "Pairing failed: the box refused the code (it works once, for 5 minutes)."
+  "pairBoxTooOld": "This box still asks for a pairing code. Update it, then pair again.",
+  "@pairBoxTooOld": {
+    "description": "Pairing failed: the box is older than the app and wants a one-time code, which the app no longer sends."
   },
   "pairUnreachable": "Nothing answered at that address. Is the box on, and this phone on its network?",
   "@pairUnreachable": {
     "description": "Pairing failed: no answer."
   },
-  "pairNotABox": "That is not a box ready to pair. Update the box, or run swarmbox mobile pair on it first.",
+  "pairNotABox": "That is not a box ready to pair. Check the address, and update the box.",
   "@pairNotABox": {
-    "description": "Pairing failed: something answered, but no box's mobile API, or no code open. The command is not translated."
-  },
-  "pairCodeNeeded": "This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.",
-  "@pairCodeNeeded": {
-    "description": "Screen 01: the box was not reached through its Cloudflare login, so it wants a one-time code; the code field appears."
+    "description": "Pairing failed: something answered, but no box's mobile API."
   },
   "pairBusy": "Too many tries. Wait a minute, then try again.",
   "@pairBusy": {
@@ -1029,19 +1021,9 @@
   "@connectTagline": {
     "description": "Screen 01, under the SwarmBox word mark: what the app is, in one short line."
   },
-  "connectFineAccess": "No code needed behind your Cloudflare login.",
+  "connectFineAccess": "You sign in with your box's Cloudflare login. No code.",
   "@connectFineAccess": {
-    "description": "Screen 01's fine print, first line: through the box's Cloudflare Access login a phone pairs without a code."
-  },
-  "connectFineElsewhere": "Elsewhere, run {command} on the box.",
-  "@connectFineElsewhere": {
-    "description": "Screen 01's fine print, second line: where the box is not behind its login, a command on the box prints a one-time code. {command} is the command, kept on one line by the app.",
-    "placeholders": {
-      "command": {
-        "type": "String",
-        "example": "swarmbox mobile pair"
-      }
-    }
+    "description": "Screen 01's fine print: the app pairs through the box's Cloudflare Access login (the Studio's e-mail login), with no pairing code."
   },
   "connectDeviceNameOther": "This device's name",
   "@connectDeviceNameOther": {

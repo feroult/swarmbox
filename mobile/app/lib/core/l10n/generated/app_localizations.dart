@@ -475,7 +475,7 @@ abstract class AppLocalizations {
   /// **'No tabs yet.'**
   String get sessionsEmpty;
 
-  /// Screen 01's main button: opens the form with the box's address (the pairing code only when the box asks).
+  /// Screen 01's main button: opens the form with the box's address.
   ///
   /// In en, this message translates to:
   /// **'Connect to a box'**
@@ -493,13 +493,7 @@ abstract class AppLocalizations {
   /// **'devbox.example.com'**
   String get connectAddressHint;
 
-  /// The form's second field: the one-time code the box shows.
-  ///
-  /// In en, this message translates to:
-  /// **'Pairing code'**
-  String get connectCode;
-
-  /// The form's third field: how the box lists this phone (swarmbox mobile devices).
+  /// The form's second field: how the box lists this phone (swarmbox mobile devices).
   ///
   /// In en, this message translates to:
   /// **'This phone\'s name'**
@@ -547,11 +541,11 @@ abstract class AppLocalizations {
   /// **'That is not an address. Type the box\'s host name, or its IP and port.'**
   String get pairBadAddress;
 
-  /// Pairing failed: the box refused the code (it works once, for 5 minutes).
+  /// Pairing failed: the box is older than the app and wants a one-time code, which the app no longer sends.
   ///
   /// In en, this message translates to:
-  /// **'The code is wrong, used or ended. Make a new one on the box.'**
-  String get pairBadCode;
+  /// **'This box still asks for a pairing code. Update it, then pair again.'**
+  String get pairBoxTooOld;
 
   /// Pairing failed: no answer.
   ///
@@ -559,17 +553,11 @@ abstract class AppLocalizations {
   /// **'Nothing answered at that address. Is the box on, and this phone on its network?'**
   String get pairUnreachable;
 
-  /// Pairing failed: something answered, but no box's mobile API, or no code open. The command is not translated.
+  /// Pairing failed: something answered, but no box's mobile API.
   ///
   /// In en, this message translates to:
-  /// **'That is not a box ready to pair. Update the box, or run swarmbox mobile pair on it first.'**
+  /// **'That is not a box ready to pair. Check the address, and update the box.'**
   String get pairNotABox;
-
-  /// Screen 01: the box was not reached through its Cloudflare login, so it wants a one-time code; the code field appears.
-  ///
-  /// In en, this message translates to:
-  /// **'This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.'**
-  String get pairCodeNeeded;
 
   /// Pairing failed: the box asks to wait.
   ///
@@ -1057,17 +1045,11 @@ abstract class AppLocalizations {
   /// **'Your sysop and its agents, in your pocket.'**
   String get connectTagline;
 
-  /// Screen 01's fine print, first line: through the box's Cloudflare Access login a phone pairs without a code.
+  /// Screen 01's fine print: the app pairs through the box's Cloudflare Access login (the Studio's e-mail login), with no pairing code.
   ///
   /// In en, this message translates to:
-  /// **'No code needed behind your Cloudflare login.'**
+  /// **'You sign in with your box\'s Cloudflare login. No code.'**
   String get connectFineAccess;
-
-  /// Screen 01's fine print, second line: where the box is not behind its login, a command on the box prints a one-time code. {command} is the command, kept on one line by the app.
-  ///
-  /// In en, this message translates to:
-  /// **'Elsewhere, run {command} on the box.'**
-  String connectFineElsewhere(String command);
 
   /// The pairing form's field for the name the box will know this device by, on a computer or in a browser (on a phone: connectDeviceName).
   ///

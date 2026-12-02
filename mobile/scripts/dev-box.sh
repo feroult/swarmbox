@@ -7,11 +7,10 @@
 #   sh scripts/dev-box.sh up [--build] [APP_PORT]    (from mobile/, inside a box; APP_PORT 9898 by default)
 #   sh scripts/dev-box.sh down                       removes the container, its volumes and its workspace
 #
-# `up` prints the app's address: open it, Connect to a box, type that same address (no code: the dev proxy stands in for
-# the Access login). The test box's Studio is published too. Claude Code there signs in with the token of this box's
-# sysop (read from its process, passed by name, never printed). --build rebuilds the image first (one heavy job: run
-# nothing else heavy meanwhile). The sysop's autonomy is confirm-risky (SB_DEV_BOX_AUTONOMY), so the app's approvals
-# have something to decide.
+# `up` prints the app's address: open it, Connect to a box, type that same address (no code, m-v1 1.8). The test box's
+# Studio is published too. Claude Code there signs in with the token of this box's sysop (read from its process, passed
+# by name, never printed). --build rebuilds the image first (one heavy job: run nothing else heavy meanwhile). The
+# sysop's autonomy is confirm-risky (SB_DEV_BOX_AUTONOMY), so the app's approvals have something to decide.
 set -eu
 
 NAME=swarmbox-test-mobile
@@ -91,7 +90,7 @@ up() {
 
   (cd "$mobile/app" && flutter build web --no-web-resources-cdn >/dev/null)
   nohup node "$mobile/scripts/dev-studio.mjs" --host 127.0.0.1 --port "$app_port" --box "http://127.0.0.1:$web_port" \
-    --mobile "podman exec -i $NAME swarmbox-mobile" >"${TMPDIR:-/tmp}/$NAME-app.log" 2>&1 &
+    >"${TMPDIR:-/tmp}/$NAME-app.log" 2>&1 &
   echo "APP_PID=$!" >>"$STATE"
   echo "APP_PORT=$app_port" >>"$STATE"
   swarmbox-preview "$app_port" --name app >/dev/null

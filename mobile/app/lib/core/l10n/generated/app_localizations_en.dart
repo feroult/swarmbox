@@ -313,9 +313,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectAddressHint => 'devbox.example.com';
 
   @override
-  String get connectCode => 'Pairing code';
-
-  @override
   String get connectDeviceName => 'This phone\'s name';
 
   @override
@@ -345,17 +342,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairBadAddress => 'That is not an address. Type the box\'s host name, or its IP and port.';
 
   @override
-  String get pairBadCode => 'The code is wrong, used or ended. Make a new one on the box.';
+  String get pairBoxTooOld => 'This box still asks for a pairing code. Update it, then pair again.';
 
   @override
   String get pairUnreachable => 'Nothing answered at that address. Is the box on, and this phone on its network?';
 
   @override
-  String get pairNotABox => 'That is not a box ready to pair. Update the box, or run swarmbox mobile pair on it first.';
-
-  @override
-  String get pairCodeNeeded =>
-      'This box asks for a pairing code here. Run swarmbox mobile pair on it, and type the code.';
+  String get pairNotABox => 'That is not a box ready to pair. Check the address, and update the box.';
 
   @override
   String get pairBusy => 'Too many tries. Wait a minute, then try again.';
@@ -714,12 +707,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectTagline => 'Your sysop and its agents, in your pocket.';
 
   @override
-  String get connectFineAccess => 'No code needed behind your Cloudflare login.';
-
-  @override
-  String connectFineElsewhere(String command) {
-    return 'Elsewhere, run $command on the box.';
-  }
+  String get connectFineAccess => 'You sign in with your box\'s Cloudflare login. No code.';
 
   @override
   String get connectDeviceNameOther => 'This device\'s name';
