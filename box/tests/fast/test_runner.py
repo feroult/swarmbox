@@ -255,6 +255,7 @@ class Runner(unittest.TestCase):
         self.addCleanup(lambda: os.path.exists("/proc/%d" % pid) and os.kill(pid, 9))
         self.assertFalse(os.path.exists("/proc/%d" % pid) and "sleep" in open("/proc/%d/cmdline" % pid).read())
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "reap_run lists the children of a process in /proc (Linux)")
     def test_a_leaked_process_that_is_slow_to_die_is_counted_once(self):
         # on a loaded machine a SIGKILLed orphan may still be listed (not yet a zombie) when the subreaper looks again: it was
         # counted on every scan ("reaped 4" for one process). Here it is shown alive for three more scans, deterministically; in a
