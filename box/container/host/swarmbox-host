@@ -73,7 +73,7 @@ usage: swarmbox [--plain] [command [args...]]
   bus pub|sub ...                     the box's message bus (swarmbox-bus --help in the box)
   tabs list|active|screen|send ...    the tabs of the box (swarmbox-tabs --help in the box)
   mobile pair|devices|revoke ...      the phones paired with the box (swarmbox-mobile --help in the box)
-  remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes)
+  remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --mobile: the phone app too)
   help                  this list
 USAGE
 }
@@ -2875,17 +2875,18 @@ cmd_remote() {
     ! resolve_tunnel_token || r_have=1
     TUNNEL_TOKEN=
     unset SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN
+    # setup and off tell the box (its state folder in the workspace) the domain of its previews and the phone app's sign-in,
+    # so nothing is run inside it; status reads the latter
+    r_state=
+    if [ "$r_sub" != token ]; then
+        resolve_valid WORKSPACE
+        [ ! -d "$R_VAL" ] || r_state=$R_VAL/.local/state/swarmbox
+    fi
     if [ "$r_sub" = status ]; then
         r_rc=0
         python3 "$r_script" status --name "$BOX" --port "$r_port" "$@" || r_rc=$?
-        [ "$r_rc" -eq 2 ] || remote_host_lines
+        [ "$r_rc" -eq 2 ] || remote_host_lines "$r_state"
         exit "$r_rc"
-    fi
-    # setup and off tell the box (its state folder in the workspace) the domain of its previews, so nothing is run inside it
-    r_state=
-    if [ "$r_sub" = setup ] || [ "$r_sub" = off ]; then
-        resolve_valid WORKSPACE
-        [ ! -d "$R_VAL" ] || r_state=$R_VAL/.local/state/swarmbox
     fi
     SWARMBOX_REMOTE_WRAPPED=1
     export SWARMBOX_REMOTE_WRAPPED
@@ -2913,8 +2914,9 @@ cmd_remote() {
     exit "$r_rc"
 }
 
-# The host side of `remote status`: the public name, the connector and the login length. The script's status is read-only and
-# needs the API token; these lines need neither. The connector is asked with one inspect of the exact name; a missing podman or any
+# The host side of `remote status`: the public name, the connector, the login length and whether the box pairs the phone app
+# through the login ($1: the box's state folder, or empty). The script's status is read-only and needs the API token; these
+# lines need neither. The connector is asked with one inspect of the exact name; a missing podman or any
 # answer that is not "no such container" is "unknown", never an error (the exit code is the script's).
 remote_host_lines() {
     public_host 2> /dev/null
@@ -2945,6 +2947,11 @@ remote_host_lines() {
     h_s=
     [ ! -r "$CFG_ROOT/cloudflare.json" ] || h_s=$(url_json_key session)
     printf '  login session: %s\n' "${h_s:-not recorded (the default is applied at the next setup)}"
+    if [ -n "${1:-}" ] && [ -f "$1/mobile-access.json" ]; then
+        printf '  phone app: the box pairs a phone signed in with the e-mail code\n'
+    else
+        printf '  phone app: off (swarmbox remote setup --mobile)\n'
+    fi
 }
 
 # After a successful `remote setup` on a terminal (and never with --dry-run): when no tunnel token is stored yet, say how to

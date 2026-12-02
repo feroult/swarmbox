@@ -100,7 +100,7 @@ class TestApply(T):
         with open(path) as f:
             saved = json.load(f)
         self.assertEqual(saved["session"], "168h")
-        self.assertEqual({"domain", "emails", "tunnel", "session", "hostname", "name", "previews"}, set(saved))
+        self.assertEqual({"domain", "emails", "tunnel", "session", "hostname", "name", "previews", "mobile"}, set(saved))
         self.apply()
         with open(path) as f:
             self.assertEqual(json.load(f)["session"], "168h")
@@ -288,6 +288,127 @@ class TestPreviews(T):
         self.assertEqual(FAKE.dns, [])
 
 
+class TestMobile(T):
+    HOST = DEFAULT_NAME + ".talkr.run"
+
+    def setUp(self):
+        super().setUp()
+        self.box = os.path.join(self.tmp, "ws", ".local", "state", "swarmbox")
+        self.told = os.path.join(self.box, "mobile-access.json")
+
+    def app(self, domain):
+        return next((a for a in FAKE.apps if a["domain"] == domain), None)
+
+    def aud_tags(self):
+        rule = next(r for r in FAKE.configs[FAKE.tunnels[0]["id"]]["ingress"] if r.get("hostname") == self.HOST)
+        return rule["originRequest"]["access"]["audTag"]
+
+    def test_mobile_adds_the_m_path_behind_the_studio_login_with_managed_oauth(self):
+        code, out, err = self.apply("--mobile", "--box-state", self.box)
+        self.assertEqual(code, 0, err)
+        studio, phone = self.app(self.HOST), self.app(self.HOST + "/m/*")
+        self.assertIsNotNone(phone)
+        self.assertEqual(phone["policies"], studio["policies"], "the same people as the Studio")
+        self.assertEqual(phone["allowed_idps"], studio["allowed_idps"], "the same e-mail code")
+        oauth = phone["oauth_configuration"]
+        self.assertTrue(oauth["enabled"])
+        self.assertTrue(oauth["dynamic_client_registration"]["enabled"])
+        self.assertEqual(oauth["dynamic_client_registration"]["allowed_uris"], ["dev.swarmbox.app:/oauth/callback"])
+        # the origin accepts the phone app's token as well as the Studio's
+        self.assertEqual(self.aud_tags(), [studio["aud"], phone["aud"]])
+        with open(self.told) as f:
+            self.assertEqual(json.load(f), {"team_domain": "team.cloudflareaccess.com", "aud": [phone["aud"]]})
+        self.assertIn("phone", out)
+
+    def test_the_phone_app_has_its_login_before_the_route_accepts_it(self):
+        self.apply("--mobile")
+        paths = [p for _, p in FAKE.mutations()]
+        app_posts = [i for i, (m, p) in enumerate(FAKE.mutations()) if m == "POST" and p.endswith("/access/apps")]
+        route = next(i for i, p in enumerate(paths) if p.endswith("/configurations"))
+        self.assertEqual(len(app_posts), 2)
+        self.assertLess(app_posts[1], route)
+
+    def test_a_rerun_without_the_flag_keeps_it_even_when_cloudflare_json_is_lost(self):
+        self.apply("--mobile", "--box-state", self.box)
+        FAKE.log.clear()
+        code, _, err = self.apply("--box-state", self.box)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.mutations(), [])
+        os.unlink(os.path.join(self.tmp, "swarmbox", "cloudflare.json"))
+        code, _, err = self.apply("--box-state", self.box)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.mutations(), [])
+        self.assertTrue(os.path.exists(self.told))
+
+    def test_off_by_default(self):
+        code, _, err = self.apply("--box-state", self.box)
+        self.assertEqual(code, 0, err)
+        self.assertIsNone(self.app(self.HOST + "/m/*"))
+        self.assertEqual(len(self.aud_tags()), 1)
+        self.assertFalse(os.path.exists(self.told))
+
+    def test_drift_of_the_oauth_settings_is_repaired(self):
+        self.apply("--mobile")
+        phone = self.app(self.HOST + "/m/*")
+        phone["oauth_configuration"] = {"enabled": False}
+        FAKE.log.clear()
+        code, _, err = self.apply()
+        self.assertEqual(code, 0, err)
+        self.assertEqual([m for m, _ in FAKE.mutations()], ["PUT"])
+        self.assertTrue(self.app(self.HOST + "/m/*")["oauth_configuration"]["enabled"])
+
+    def test_extra_fields_the_api_adds_are_not_drift(self):
+        self.apply("--mobile")
+        self.app(self.HOST + "/m/*")["oauth_configuration"]["dynamic_client_registration"]["client_ttl"] = "24h"
+        FAKE.log.clear()
+        self.apply()
+        self.assertEqual(FAKE.mutations(), [])
+
+    def test_no_mobile_takes_it_away_route_first_and_keeps_the_studio(self):
+        self.apply("--mobile", "--box-state", self.box)
+        studio = self.app(self.HOST)
+        FAKE.log.clear()
+        code, _, err = self.apply("--no-mobile", "--box-state", self.box)
+        self.assertEqual(code, 0, err)
+        muts = FAKE.mutations()
+        route = next(i for i, (m, p) in enumerate(muts) if p.endswith("/configurations"))
+        delete = next(i for i, (m, p) in enumerate(muts) if m == "DELETE")
+        self.assertLess(route, delete)
+        self.assertIsNone(self.app(self.HOST + "/m/*"))
+        self.assertEqual(self.app(self.HOST), studio)
+        self.assertEqual(self.aud_tags(), [studio["aud"]])
+        self.assertFalse(os.path.exists(self.told))
+        FAKE.log.clear()
+        self.apply("--box-state", self.box)       # remembered off
+        self.assertEqual(FAKE.mutations(), [])
+
+    def test_remove_takes_the_phone_app_before_the_policy_it_shares(self):
+        self.apply("--mobile", "--box-state", self.box)
+        FAKE.log.clear()
+        code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--yes", "--box-state", self.box)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(FAKE.apps, [])
+        self.assertEqual(FAKE.policies, [])
+        muts = FAKE.mutations()
+        last_app = max(i for i, (m, p) in enumerate(muts) if m == "DELETE" and "/access/apps/" in p)
+        policy = next(i for i, (m, p) in enumerate(muts) if m == "DELETE" and "/access/policies/" in p)
+        self.assertLess(last_app, policy)
+        self.assertFalse(os.path.exists(self.told))
+
+    def test_dry_run_and_status_change_nothing_and_tell_the_box_nothing(self):
+        for cmd in (["--dry-run"], ["status"]):
+            FAKE.reset()
+            code, _, err = self.run_cli(*(cmd + BASE + ["--mobile", "--box-state", self.box]))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(FAKE.mutations(), [])
+            self.assertFalse(os.path.exists(self.told))
+
+    def test_both_flags_are_refused(self):
+        code, _, _ = self.apply("--mobile", "--no-mobile")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(FAKE.mutations(), [])
+
+
 class TestConnector(T):
     def setUp(self):
         super().setUp()
@@ -357,6 +478,33 @@ class TestVerify(unittest.TestCase):
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         return "http://127.0.0.1:%d/" % srv.server_address[1]
+
+    def serve_headers(self, status, headers):
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+        srv = Server(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return "http://127.0.0.1:%d/m/v1/meta" % srv.server_address[1]
+
+    def test_the_phone_gate_tells_managed_oauth_from_the_login_page_and_an_open_door(self):
+        meta = 'Bearer realm="x", resource_metadata="https://w/.well-known/cloudflare-access-protected-resource/m/v1/meta"'
+        cases = [
+            (401, {"WWW-Authenticate": meta}, "oauth"),
+            (302, {"Location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/w"}, "login-page"),
+            (200, {}, "exposed"),
+        ]
+        for status, headers, want in cases:
+            self.assertEqual(cs.check_mobile_gate(self.serve_headers(status, headers), timeout=0)[0], want, status)
 
     def test_redirect_to_access_is_protected(self):
         url = self.serve(302, "https://team.cloudflareaccess.com/cdn-cgi/access/login/x?kid=1")
