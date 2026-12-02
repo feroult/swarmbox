@@ -1,1 +1,0 @@
-- Changed: the context cards of a session and of a repository name their button the same, View context (it was "See what it got" on one and "View" on the other), and lay their actions in one row with icons: the main action takes the room, Events stays compact.
