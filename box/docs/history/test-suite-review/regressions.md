@@ -85,6 +85,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | `swarmbox-addon` sourced dirs.sh in its main shell (`remove`, and for a while every command): dirs.sh sets `SB_RUN_DIR` and the other folders unconditionally, so the installer, `prepare.sh`, the program and `swarmbox-agents` got `/tmp/swarmbox` and the real state folder instead of the caller's, and a test reached the live box | `fast/test_addon_prepare.py::CallerFoldersTest` | fast |
 | the wizard for the voice installer: unknown models and versions are refused before any download, a checksum is checked before the download | `fast/test_addon_voice.py::InstallTests`, `fast/test_addon_gcloud.py::InstallTest` | fast |
 | the nested Podman run without `/dev/fuse` | `fast/test_serve_steps.py::NestedPodmanState`, `slow/test_nested_fuse_real.py::NestedWithoutFuse` | fast + slow |
+| with `GPU=auto` every `RUN` of a nested `podman build` failed (`unresolvable CDI devices nvidia.com/gpu=all`): the CDI spec of the box was in `/var/run/cdi`, which buildah does not read; it is in `/etc/cdi` now and the old one is removed | `fast/test_gpu.py::GpuSetupTest::test_the_spec_an_earlier_version_left_in_var_run_cdi_is_removed_so_the_device_is_defined_once` | fast |
 
 ## Web terminal, page and strip
 
