@@ -153,6 +153,7 @@ function agentFrom(dir, level, conf, values, env) {
     print_flags: words(values.PRINT_FLAGS),
     resume: { args: words(values.RESUME_ARGS), fast_fail_s: int(values.RESUME_FAST_FAIL_S, 4), scope: values.RESUME_SCOPE || 'cwd' },
     status: values.STATUS || 'osc7501',
+    idle_msg: values.IDLE_MSG || '',
     reserved_prefixes: 'RESERVED_PREFIXES' in values ? words(values.RESERVED_PREFIXES) : ['/', '!'],
     answer: { allow: words(values.ANSWER_ALLOW), deny: words(values.ANSWER_DENY) },
     history: { kind: values.HISTORY || '', file: values.HISTORY_FILE || '', file_env: values.HISTORY_FILE_ENV || '', fields: words(values.HISTORY_FIELDS) },
@@ -293,6 +294,26 @@ export function detectAgent(term, { live = false } = {}, env = process.env) {
     if (!bareShell(term.argv, fg)) return resolveAgent(lbl, env);
   }
   return '';
+}
+
+// effectiveStatus(status) -> the OSC 7501 status as the box reads it (effective_status in Python): a `working` whose `msg` is all of the
+// IDLE_MSG of the agent that reported it (its `app`) is `idle`, its msg kept. Claude Code says `working` with "1 shell still running"
+// after a turn that left a server running: the agent waits for the user. Anything else is returned as it is.
+const idleRes = new Map();
+export function effectiveStatus(status, env = process.env) {
+  if (!status || typeof status !== 'object' || status.state !== 'working' || !status.msg) return status;
+  const reg = loadRegistry(env);
+  const id = reg.byName.get(path.basename(String(status.app || '').trim()).toLowerCase());
+  const a = id ? reg.agents.find((x) => x.id === id) : null;
+  const pat = a ? a.idle_msg : '';
+  if (!pat) return status;
+  if (!idleRes.has(pat)) {
+    let re = null;
+    try { re = new RegExp(`^(?:${pat})$`, 'i'); } catch (_) {}
+    idleRes.set(pat, re);
+  }
+  const re = idleRes.get(pat);
+  return re && re.test(String(status.msg).trim()) ? { ...status, state: 'idle' } : status;
 }
 
 function shq(w) {

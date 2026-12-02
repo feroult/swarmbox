@@ -1,0 +1,1 @@
+- Fixed: a Claude Code tab whose turn is over but that left a command running in the background (a dev server) now shows as idle, not working, in the Web Studio, the Terminal Cockpit, the app and the sysop.

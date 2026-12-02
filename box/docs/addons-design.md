@@ -87,6 +87,7 @@ is read, never run, by the agent registry (`swarmbox_agents.py`, `agents.mjs`): 
 | `PASSTHROUGH`, `PRINT_FLAGS` | subcommands that get no words; flags of a one-shot call (no worktree guard) | none |
 | `RESUME_ARGS`, `RESUME_FAST_FAIL_S`, `RESUME_SCOPE` | how a pin resumes the last conversation, and how fast a failure means "start fresh" | no resume, 4, `cwd` |
 | `STATUS` | `osc7501` or `none`: whether it reports its state | `osc7501` |
+| `IDLE_MSG` | a regular expression (whole `msg`, any case): a `working` it reports with that `msg` is read as `idle` (Claude Code: a turn over that left a background shell running) | none |
 | `RESERVED_PREFIXES` | first characters of a text that are commands for it, never a prompt | `/ !` |
 | `ANSWER_ALLOW`, `ANSWER_DENY` | the keys (hc key names) that answer its permission dialog from the Allow / Cancel card | none: answer in its terminal |
 | `TERM_*` | its terminal profile: resize and hydration timings, smart-copy glyphs, `TERM_IMAGE_PASTE` (`path` or `none`) | the core's TUI profile |

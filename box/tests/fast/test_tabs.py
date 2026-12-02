@@ -298,6 +298,14 @@ class TestSend(Base):
         self.assertEqual(self.code(d.send_body, "t4", {"run": "x"})[0], "busy_tab")
         self.assertEqual(self.ft.sent(), [])
 
+    def test_an_agent_whose_turn_left_a_shell_running_is_idle(self):
+        """Claude Code says `working` with "1 shell still running" once a turn that left a server running is over: it waits for the user"""
+        self.add("t3", "srv", reported=True, status={"state": "working", "msg": "1 shell still running", "app": "claude-code"}, **claude_term())
+        d = self.ft.driver(pause=0)
+        self.assertEqual(d.list_tabs()[2]["status"], {"state": "idle", "msg": "1 shell still running", "app": "claude-code"})
+        d.send_body("t3", {"run": "next"})
+        self.assertEqual(self.typed("t3"), ["next", "<enter>"])
+
     def test_slash_and_bang_are_refused_for_an_agent_not_for_a_shell(self):
         d = self.ft.driver(pause=0)
         for text in ("/help", "!ls"):
