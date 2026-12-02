@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#11111b">
-<title>SwarmBox File Viewer</title>
+<title data-i18n="viewer.page_title">SwarmBox File Viewer</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/viewer.css">
@@ -37,8 +37,15 @@
   if (target) {
     viewer.open(target, { line: line ? Number(line) : null });
   } else {
-    rootEl.querySelector('[data-role="body"]').innerHTML =
-      '<div class="sbv-empty">No file path specified. Click any file path in SwarmBox to preview it here.</div>';
+    // the words of the page's language (app/i18n.js, in the viewer bundle, sets SwarmBoxI18n); English without it
+    const i18n = window.SwarmBoxI18n;
+    const empty = document.createElement('div');
+    empty.className = 'sbv-empty';
+    empty.textContent = i18n ? i18n.t('viewer.no_path')
+      : 'No file path specified. Click any file path in SwarmBox to preview it here.';
+    const body = rootEl.querySelector('[data-role="body"]');
+    body.innerHTML = '';
+    body.appendChild(empty);
   }
 })();
 </script>

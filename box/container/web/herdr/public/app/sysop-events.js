@@ -3,7 +3,21 @@
 import { state, dom, actions, isAgentId } from './state.js';
 import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { showTermToast, startInlineRename } from './ui-chrome.js';
-import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, plural, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
+import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
+import { t, errorText } from './i18n.js';
+
+// A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
+function withNodes(text, nodes) {
+  const out = [];
+  let last = 0;
+  String(text).replace(/\{(\w+)\}/g, (m, k, at) => {
+    out.push(text.slice(last, at), nodes[k] !== undefined ? nodes[k] : m);
+    last = at + m.length;
+    return m;
+  });
+  out.push(text.slice(last));
+  return out.filter((x) => x !== '');
+}
 
 let eventsFilter = { kind: 'all', key: '' };
 let lastEventsKey = '';
@@ -84,8 +98,8 @@ export function renderEventsBadge() {
   dom.sysopEventsBadgeEl.textContent = failed ? String(failed) : '';
   dom.sysopEventsBadgeEl.classList.toggle('hidden', !failed);
   if (dom.sysopTabEventsEl) dom.sysopTabEventsEl.title = failed
-    ? `${plural(failed, 'repository context')} failed: see why`
-    : 'What the Sysop did by itself: repository context, tab names, schedules and triggers, notifications';
+    ? t('sysop.ev_tab_failed', { n: failed })
+    : t('sysop.ev_tab_title');
 }
 
 function makeChip(label, on, onClick) {
@@ -114,13 +128,13 @@ export function renderEvents(sysop) {
   const bar = document.createElement('div');
   bar.className = 'sysop-ev-filters';
   const setKind = (kind) => () => { eventsFilter = { kind, key: kind === 'names' ? '' : eventsFilter.key }; lastEventsKey = ''; renderEvents(sysop); };
-  bar.append(makeChip('All', eventsFilter.kind === 'all' && !eventsFilter.key, () => { eventsFilter = { kind: 'all', key: '' }; lastEventsKey = ''; renderEvents(sysop); }),
-    makeChip('Context', eventsFilter.kind === 'context', setKind('context')),
-    makeChip('Tab names', eventsFilter.kind === 'names', setKind('names')),
-    makeChip('Automations', eventsFilter.kind === 'auto', setKind('auto')));
+  bar.append(makeChip(t('sysop.ev_filter_all'), eventsFilter.kind === 'all' && !eventsFilter.key, () => { eventsFilter = { kind: 'all', key: '' }; lastEventsKey = ''; renderEvents(sysop); }),
+    makeChip(t('sysop.ev_filter_context'), eventsFilter.kind === 'context', setKind('context')),
+    makeChip(t('sysop.ev_filter_names'), eventsFilter.kind === 'names', setKind('names')),
+    makeChip(t('sysop.ev_automations'), eventsFilter.kind === 'auto', setKind('auto')));
   if (eventsFilter.key) {
     const r = ctxRepoByKey(eventsFilter.key);
-    bar.appendChild(makeChip(`${(r && r.repo) || 'repository'} ✕`, true, () => { eventsFilter = { kind: 'context', key: '' }; lastEventsKey = ''; renderEvents(sysop); }));
+    bar.appendChild(makeChip(`${(r && r.repo) || t('sysop.ev_repository')} ✕`, true, () => { eventsFilter = { kind: 'context', key: '' }; lastEventsKey = ''; renderEvents(sysop); }));
   }
   dom.sysopEventsEl.appendChild(bar);
 
@@ -146,19 +160,19 @@ export function renderEvents(sysop) {
       else list.appendChild(renderSystemEventRow(it.ev, { isLatestForTab: latestRenameByTab.get(it.ev.tab) === it.ev.id }));
     }
   };
-  section('Now', now);
-  section(now.length ? 'Earlier' : 'Last 12 hours', earlier);
+  section(t('sysop.ev_now'), now);
+  section(now.length ? t('sysop.ev_earlier') : t('sysop.ev_last_12h'), earlier);
   if (!items.length && !list.querySelector('.sysop-auto, .sysop-note')) {
     const empty = document.createElement('div');
     empty.className = 'sysop-ev-empty';
     empty.textContent = eventsFilter.kind === 'all' && !eventsFilter.key
-      ? 'Nothing yet. When the Sysop writes the context of a repository, names a tab, runs a schedule or a trigger, or notifies you, it shows here.'
-      : 'Nothing of this kind in the last 12 hours.';
+      ? t('sysop.ev_empty_all')
+      : t('sysop.ev_empty_kind');
     list.appendChild(empty);
   }
   const foot = document.createElement('div');
   foot.className = 'sysop-ev-foot';
-  foot.textContent = 'Each agent session shows its context on its card.';
+  foot.textContent = t('sysop.ev_foot');
   list.appendChild(foot);
   dom.sysopEventsEl.appendChild(list);
 }
@@ -169,7 +183,7 @@ export function renderAutomations(list, autos) {
   if (!live.length) return;
   const h = document.createElement('div');
   h.className = 'sysop-ev-section';
-  h.textContent = 'Automations';
+  h.textContent = t('sysop.ev_automations');
   list.appendChild(h);
   for (const a of live) {
     const row = document.createElement('div');
@@ -195,13 +209,13 @@ export function renderAutomations(list, autos) {
     if (a.state === 'paused') {
       const tag = document.createElement('span');
       tag.className = 'sysop-sysev-state';
-      tag.textContent = 'paused';
+      tag.textContent = t('sysop.ev_auto_paused');
       meta.appendChild(tag);
-      meta.appendChild(evButton('Resume', 'Run it again', () => automationAction(a.id, 'resume')));
+      meta.appendChild(evButton(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume')));
     } else {
-      meta.appendChild(evButton('Pause', 'Keep it, but do not run it', () => automationAction(a.id, 'pause')));
+      meta.appendChild(evButton(t('sysop.ev_auto_pause'), t('sysop.ev_auto_pause_title'), () => automationAction(a.id, 'pause')));
     }
-    meta.appendChild(evButton('Cancel', 'End it now', () => automationAction(a.id, 'cancel')));
+    meta.appendChild(evButton(t('sysop.ev_auto_cancel'), t('sysop.ev_auto_cancel_title'), () => automationAction(a.id, 'cancel')));
     row.append(body, meta);
     list.appendChild(row);
   }
@@ -212,8 +226,8 @@ export function renderSysopNotes(list, items) {
   if (!items.length) return;
   const h = document.createElement('div');
   h.className = 'sysop-ev-section';
-  h.textContent = 'Notes';
-  h.title = 'What the Sysop keeps across conversations (New conversation keeps them)';
+  h.textContent = t('sysop.ev_notes');
+  h.title = t('sysop.ev_notes_title');
   list.appendChild(h);
   for (const n of items) {
     const row = document.createElement('div');
@@ -234,10 +248,10 @@ export function renderSysopNotes(list, items) {
     body.append(ico, text);
     const meta = document.createElement('div');
     meta.className = 'sysop-sysev-meta';
-    meta.appendChild(evButton('Delete', 'The Sysop forgets this note', async () => {
+    meta.appendChild(evButton(t('sysop.ev_note_delete'), t('sysop.ev_note_delete_title'), async () => {
       const r = await fetch('/api/sysop/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n.name, action: 'delete' }) });
       const data = await r.json().catch(() => ({}));
-      showTermToast(r.ok ? `Forgot ${n.name}` : (data.message || 'It could not be deleted'), r.ok ? 'ok' : 'error', 2200);
+      showTermToast(r.ok ? t('sysop.ev_note_forgot', { name: n.name }) : errorText(data, t('sysop.ev_note_not_deleted')), r.ok ? 'ok' : 'error', 2200);
     }));
     const ago = fmtAgo(n.at);
     if (ago) {
@@ -254,8 +268,11 @@ export function renderSysopNotes(list, items) {
 export async function automationAction(id, action) {
   const r = await fetch('/api/sysop/automation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) showTermToast(data.message || 'It could not be changed', 'error', 4000);
-  else showTermToast({ pause: 'Paused', resume: 'Resumed', cancel: 'Cancelled' }[action] || 'Done', 'ok', 1800);
+  if (!r.ok) showTermToast(errorText(data, t('sysop.ev_auto_not_changed')), 'error', 4000);
+  else {
+    const words = { pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), cancel: t('sysop.ev_auto_cancelled_toast') };
+    showTermToast(words[action] || t('sysop.end_done'), 'ok', 1800);
+  }
 }
 
 function evButton(label, title, onClick) {
@@ -281,10 +298,11 @@ export function renderPrefetchGroup(it) {
   const text = document.createElement('span');
   text.className = 'sysop-sysev-text';
   const took = it.items.reduce((a, e) => a + (e.took || 0), 0);
-  text.append(`Prepared the context of ${plural(made.length, 'repository')}`);
+  text.append(t('sysop.ev_prefetch', { n: made.length }));
   const sub = document.createElement('span');
   sub.className = 'sysop-sysev-sub';
-  sub.textContent = `the ones you use, when the box started${took ? ` · ${Math.round(took)}s in all` : ''}${failed.length ? ` · ${failed.length} failed` : ''}`;
+  sub.textContent = [t('sysop.ev_prefetch_sub'), took ? t('sysop.ev_prefetch_took', { n: Math.round(took) }) : '',
+    failed.length ? t('sysop.n_failed', { n: failed.length }) : ''].filter(Boolean).join(' · ');
   text.appendChild(sub);
   body.append(ico, text);
   const meta = document.createElement('div');
@@ -292,7 +310,7 @@ export function renderPrefetchGroup(it) {
   const repos = document.createElement('span');
   repos.className = 'sysop-ev-repos';
   for (const e of it.items) {
-    repos.appendChild(evButton(e.repo || 'repo', e.phase === 'made' ? `See the context of ${e.repo}` : `${e.repo}: ${e.error || 'failed'}`,
+    repos.appendChild(evButton(e.repo || t('sysop.ev_repository'), e.phase === 'made' ? t('sysop.ev_see_context_of', { repo: e.repo }) : `${e.repo}: ${e.error || t('sysop.pill_failed')}`,
       () => (e.phase === 'made' ? openContextViewer({ key: e.key }) : openRepoContextPopover(e.key))));
   }
   const tm = document.createElement('span');
@@ -311,7 +329,7 @@ function sysevTabChip(ev, liveTab, name) {
     || 'shell';
   const chipObj = {
     address: ev.tab || '',
-    name: name || (liveTab ? tabDisplayName(liveTab) : (known && known.name) || ev.tab || 'tab'),
+    name: name || (liveTab ? tabDisplayName(liveTab) : (known && known.name) || ev.tab || t('sysop.ev_tab')),
     kind,
     live: Boolean(liveTab),
     unknown: !liveTab && !known,
@@ -338,21 +356,21 @@ export function renderAutocontextRow(ev) {
   textWrap.className = 'sysop-sysev-text';
   const repo = document.createElement('span');
   repo.className = 'sysop-sysev-repo';
-  repo.textContent = ev.repo || 'the repository';
-  repo.title = ev.commit ? `${ev.repo} at commit ${ev.commit}` : '';
-  const forTab = ev.tab ? [' · for ', sysevTabChip(ev, liveTab)] : [];
+  repo.textContent = ev.repo || t('sysop.repo_fallback');
+  repo.title = ev.commit ? t('sysop.ev_repo_at_commit', { repo: ev.repo, commit: ev.commit }) : '';
+  const forTab = ev.tab ? [' · ', ...withNodes(t('sysop.ev_for_tab'), { tab: sysevTabChip(ev, liveTab) })] : [];
   const sub = document.createElement('span');
   sub.className = 'sysop-sysev-sub';
   sub.textContent = CTX_REASONS[ev.reason] || '';
   if (ev.phase === 'started' && !stale) {
-    textWrap.append('Writing the context of ', repo, '…', ...forTab);
+    textWrap.append(...withNodes(t('sysop.ev_ctx_writing'), { repo }), ...forTab);
   } else if (ev.phase === 'started') {
-    textWrap.append('The context of ', repo, ' got no answer', ...forTab);
+    textWrap.append(...withNodes(t('sysop.ev_ctx_no_answer'), { repo }), ...forTab);
   } else if (ev.phase === 'failed') {
-    textWrap.append('Could not write the context of ', repo, ...forTab);
-    sub.textContent = `${ev.error || 'failed'}${ev.retry_min ? ` · tries again in ${ev.retry_min} min` : ''}`;
+    textWrap.append(...withNodes(t('sysop.ev_ctx_failed'), { repo }), ...forTab);
+    sub.textContent = `${ev.error || t('sysop.pill_failed')}${ev.retry_min ? ` · ${t('sysop.ev_retry_in', { n: ev.retry_min })}` : ''}`;
   } else {
-    textWrap.append('Wrote the context of ', repo, ...forTab);
+    textWrap.append(...withNodes(t('sysop.ev_ctx_wrote'), { repo }), ...forTab);
     if (ev.took != null) sub.textContent = `${sub.textContent ? `${sub.textContent} · ` : ''}${ev.took}s`;
   }
   if (sub.textContent) textWrap.append(sub);
@@ -362,10 +380,10 @@ export function renderAutocontextRow(ev) {
   meta.className = 'sysop-sysev-meta';
   if (ev.phase === 'failed' || stale) {
     const r = ctxRepoByKey(ev.key);
-    if (r && r.state !== 'writing' && (r.top || ev.top)) meta.appendChild(evButton('Retry now', 'Write the context of this repository again now', () => rewriteContext(ev.key)));
-    meta.appendChild(evButton('Settings', 'Sysop settings', () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); }));
+    if (r && r.state !== 'writing' && (r.top || ev.top)) meta.appendChild(evButton(t('sysop.ctx_retry_now'), t('sysop.ev_retry_title'), () => rewriteContext(ev.key)));
+    meta.appendChild(evButton(t('sysop.ctx_settings'), t('sysop.ev_settings_title'), () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); }));
   } else if (ev.phase === 'made') {
-    meta.appendChild(evButton('View context', 'See the context the sysop wrote', () => openContextViewer({ key: ev.key })));
+    meta.appendChild(evButton(t('sysop.ctx_view'), t('sysop.ev_view_title'), () => openContextViewer({ key: ev.key })));
   }
   const ago = fmtAgo(ev.ts);
   if (ago) {
@@ -400,12 +418,12 @@ export function renderAutomationEventRow(ev) {
   const desc = String(ev.text || '').replace(/^a\d+ \[[a-z]+\] /, '');
   if (ev.kind === 'notify') {
     ico.innerHTML = ICO_BELL_SVG;
-    text.append(ev.text || 'A notification');
-    sub.textContent = ev.level === 'urgent' ? 'urgent notification' : ev.level === 'warn' ? 'warning' : 'notification';
+    text.append(ev.text || t('sysop.ev_notify_fallback'));
+    sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : ev.level === 'warn' ? t('sysop.ev_notify_warn') : t('sysop.ev_notify');
   } else {
     ico.innerHTML = /^a\d+ \[[a-z]+\] when /.test(String(ev.text || '')) ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
-    const words = { fired: 'Ran', skipped: 'Skipped a run of', ended: 'Ended' }[ev.phase] || 'Automation';
-    text.append(`${words} ${ev.auto || 'an automation'}`);
+    const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended' }[ev.phase] || 'sysop.ev_auto_other';
+    text.append(t(key, { auto: ev.auto || t('sysop.ev_auto_fallback') }));
     sub.textContent = ev.phase === 'fired' ? (ev.reason || desc.split(': ')[0]) : (ev.why || desc.split(': ')[0]);
   }
   if (sub.textContent) text.appendChild(sub);
@@ -442,7 +460,7 @@ export function renderSystemEventRow(ev, opts = {}) {
 
     const textWrap = document.createElement('span');
     textWrap.className = 'sysop-sysev-text';
-    const oldS = String(ev.old_title || ev.tab || 'tab');
+    const oldS = String(ev.old_title || ev.tab || t('sysop.ev_tab'));
     const newS = String(ev.new_title || '');
     const known = ev.tab && typeof actions.getKnownTab === 'function' ? actions.getKnownTab(ev.tab) : null;
     const chipKind = (liveTab && (tabAgentKind(liveTab) || 'shell'))
@@ -465,7 +483,7 @@ export function renderSystemEventRow(ev, opts = {}) {
     arrow.textContent = '→';
 
     const chipEl = typeof actions.tabChip === 'function' ? actions.tabChip(chipObj) : document.createTextNode(chipObj.name);
-    textWrap.append('Renamed ', oldEl, ' ', arrow, ' ', chipEl);
+    textWrap.append(...withNodes(t('sysop.ev_renamed'), { old: oldEl, arrow, tab: chipEl }));
     body.append(ico, textWrap);
   } else {
     const textWrap = document.createElement('span');
@@ -479,7 +497,7 @@ export function renderSystemEventRow(ev, opts = {}) {
   if (ev.kind === 'autoname' && !isLive) {
     const closedTag = document.createElement('span');
     closedTag.className = 'sysop-sysev-state';
-    closedTag.textContent = 'closed';
+    closedTag.textContent = t('sysop.ev_closed');
     meta.appendChild(closedTag);
   }
   const ago = fmtAgo(ev.ts);
@@ -493,9 +511,9 @@ export function renderSystemEventRow(ev, opts = {}) {
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'sysop-sysev-edit';
-    editBtn.title = 'Rename this tab';
-    editBtn.setAttribute('aria-label', `Rename ${ev.new_title || ev.tab}`);
-    editBtn.innerHTML = `${ICO_PENCIL_SVG}<span>Rename</span>`;
+    editBtn.title = t('sysop.ev_rename_title');
+    editBtn.setAttribute('aria-label', t('sysop.ev_rename_aria', { name: ev.new_title || ev.tab }));
+    editBtn.innerHTML = `${ICO_PENCIL_SVG}<span>${t('sysop.ev_rename')}</span>`;
     editBtn.addEventListener('click', () => startInlineRename(ev.tab));
     meta.appendChild(editBtn);
   }
