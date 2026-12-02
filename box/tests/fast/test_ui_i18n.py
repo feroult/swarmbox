@@ -43,7 +43,7 @@ def sources():
 
 
 KEY_RE = r"[a-z]+\.[a-z0-9_]+"
-USED_RE = re.compile(r"""\bt\(\s*['"](%s)['"]|data-i18n(?:-[a-z-]+)?=["'](%s)["']|['"](%s)['"]""" % (KEY_RE, KEY_RE, KEY_RE))
+USED_RE = re.compile(r"""\btr?\(\s*['"](%s)['"]|data-i18n(?:-[a-z-]+)?=["'](%s)["']|['"](%s)['"]""" % (KEY_RE, KEY_RE, KEY_RE))
 DYNAMIC_RE = re.compile(r"`([a-z]+\.[a-z0-9_]*)\$\{")
 
 
@@ -88,7 +88,7 @@ class Catalogs(unittest.TestCase):
 
     def test_every_key_the_page_names_exists_and_every_key_is_named(self):
         known = {"%s.%s" % (ns, k) for ns, tables in self.catalogs.items() for k in tables["en-US"]}
-        used, prefixes = set(), set()
+        used, prefixes, missing = set(), set(), []
         for path, text in sources().items():
             # i18n.js names no literal keys, but its errorText reads `errors.${code}`: every errors key is named there
             prefixes.update(p for p in DYNAMIC_RE.findall(text) if p.split(".")[0] in self.catalogs)
@@ -97,10 +97,12 @@ class Catalogs(unittest.TestCase):
             for m in USED_RE.finditer(text):
                 key = m.group(1) or m.group(2)
                 if key:
-                    self.assertIn(key, known, "%s names %s, which no catalog has" % (path, key))
+                    if key not in known:
+                        missing.append("%s: %s" % (path, key))
                     used.add(key)
                 elif m.group(3) in known:
                     used.add(m.group(3))
+        self.assertEqual(missing, [], "keys the page names that no catalog has")
         unused = sorted(k for k in known - used if not any(k.startswith(p) for p in prefixes))
         self.assertEqual(unused, [], "catalog keys no source names")
 
