@@ -111,6 +111,11 @@ export function isSessionAtBottom(sess) {
   return true;
 }
 
+// The tab's shell is loading the environment of a project with a stack (bashrc.sh's mark, docs/stacks-design.md 7.1): { project, at }
+export function stackLoadingFor(addr) {
+  return (addr && state.stackLoading && state.stackLoading[addr]) || null;
+}
+
 export function syncStageLoader() {
   if (!dom.termStageLoaderEl) return;
   const sess = activeSession();
@@ -124,10 +129,18 @@ export function syncStageLoader() {
   } catch (_) {
     ctx = null; // called once before the context state exists
   }
-  const waiting = Boolean(ctx && ctx.waiting);
+  // Before the launcher runs, the tab's shell may be loading the project's environment (a first time in a new worktree): the same
+  // loader says so and counts, without a way out (the shell needs its programs).
+  const stack = stackLoadingFor(state.activeId);
+  const waiting = Boolean(stack || (ctx && ctx.waiting));
   if (dom.stageLoaderCtxEl) {
     dom.stageLoaderCtxEl.hidden = !waiting;
-    if (waiting) {
+    if (dom.stageLoaderCtxSkipEl) dom.stageLoaderCtxSkipEl.hidden = Boolean(stack);
+    if (stack) {
+      const secs = Math.max(0, Math.round((Date.now() - (stack.at || Date.now())) / 1000));
+      dom.stageLoaderCtxTitleEl.textContent = `Loading the environment of ${stack.project}/`;
+      dom.stageLoaderCtxSubEl.textContent = `devenv · a new folder takes a few seconds · ${secs}s`;
+    } else if (waiting) {
       const secs = Math.max(0, Math.round((Date.now() - (ctx.at || Date.now())) / 1000));
       const behind = ctx.reason === 'behind';
       dom.stageLoaderCtxTitleEl.textContent = `${behind ? 'Rewriting' : 'Preparing'} the context of ${ctx.repo || 'this repository'}`;

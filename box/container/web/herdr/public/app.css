@@ -1984,6 +1984,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-size: 11px;
   cursor: pointer;
 }
+.stage-loader-ctx-skip[hidden] { display: none; }
 .stage-loader-ctx-skip:hover { color: var(--text); border-color: var(--accent); }
 .jump-live-btn {
   position: absolute;

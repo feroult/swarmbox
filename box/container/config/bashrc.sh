@@ -167,7 +167,46 @@ if [ -x "$_sb_stack_profile/bin/direnv" ] && [ -r "$_sb_stack_hook" ]; then
             if [ -z "${_sb_stack_hooked:-}" ]; then
                 _sb_stack_hooked=1
                 eval "$("$_sb_stack_profile/bin/direnv" hook bash 2>/dev/null)" || true
-                declare -F _direnv_hook > /dev/null 2>&1 && _direnv_hook 2>/dev/null
+                if declare -F _direnv_hook > /dev/null 2>&1; then
+                    # A first load in a folder (a new worktree) evaluates devenv.nix: seconds of a blank terminal before the agent
+                    # appears. On a terminal, inside a project, a load still running after 1 s shows a line that counts the
+                    # seconds and is erased when the load ends. In a tab of the box (HC_TERMINAL_ID) it also leaves a mark,
+                    # $SB_RUN_DIR/stack-loading/<tab> (project TAB start; SWARMBOX_STACK_LOADING_DIR in tests), so the Web Studio covers the terminal with its own loader
+                    # meanwhile. The spinner runs in $(...) so the shell announces no job.
+                    _sb_spin=; _sb_mark=
+                    _sb_d=${PWD%/}
+                    while [ -n "$_sb_d" ] && [ ! -e "$_sb_d/.envrc" ]; do _sb_d=${_sb_d%/*}; done
+                    if [ -n "$_sb_d" ] && [ -t 2 ] && [ -z "${SWARMBOX_STACK_NO_SPINNER:-}" ]; then
+                        case "${HC_TERMINAL_ID:-}" in
+                            ""|*[!A-Za-z0-9_.:@-]*) ;;
+                            *) _sb_mark=${SWARMBOX_STACK_LOADING_DIR:-${SB_RUN_DIR:-/tmp/swarmbox}/stack-loading}/$HC_TERMINAL_ID ;;
+                        esac
+                        _sb_spin=$( {
+                            trap '[ -n "$_sb_on" ] && printf "\r\033[K" >&2; [ -z "$_sb_mark" ] || rm -f "$_sb_mark"; exit 0' TERM HUP INT
+                            _sb_on=; _sb_i=0; _sb_f='|/-\'
+                            sleep "${SWARMBOX_STACK_SPINNER_DELAY:-1}" & wait
+                            if [ -n "$_sb_mark" ] && mkdir -p "${_sb_mark%/*}" 2>/dev/null; then
+                                printf '%s\t%s\n' "${_sb_d##*/}" "$(date +%s)" > "$_sb_mark.$$" 2>/dev/null && mv -f "$_sb_mark.$$" "$_sb_mark" 2>/dev/null
+                            fi
+                            while :; do
+                                _sb_on=1
+                                printf '\r\033[K%s Loading the environment of %s (devenv)... %ss' \
+                                    "${_sb_f:_sb_i%4:1}" "${_sb_d##*/}/" "$(( _sb_i / 4 + 1 ))" >&2
+                                _sb_i=$(( _sb_i + 1 ))
+                                sleep 0.25 & wait
+                            done
+                        } < /dev/null > /dev/null & echo $! )
+                    fi
+                    _direnv_hook 2>/dev/null
+                    if [ -n "$_sb_spin" ]; then
+                        kill "$_sb_spin" 2>/dev/null
+                        # the spinner erases its line and its mark on TERM; wait for it so the agent's first output does not race it
+                        _sb_i=0
+                        while kill -0 "$_sb_spin" 2>/dev/null && [ "$_sb_i" -lt 50 ]; do sleep 0.02; _sb_i=$(( _sb_i + 1 )); done
+                        [ -z "$_sb_mark" ] || rm -f "$_sb_mark" "$_sb_mark".* 2>/dev/null
+                    fi
+                    unset _sb_spin _sb_d _sb_i _sb_mark
+                fi
             fi
             ;;
     esac

@@ -554,6 +554,10 @@ export function tickCtxSince() {
     const secs = Math.max(0, Math.round((Date.now() - Number(el.dataset.ctxSince || 0)) / 1000));
     el.textContent = `preparing context · ${secs}s`;
   }
+  for (const el of document.querySelectorAll('[data-stack-since]')) {
+    const secs = Math.max(0, Math.round((Date.now() - Number(el.dataset.stackSince || 0)) / 1000));
+    el.textContent = `loading stack · ${secs}s`;
+  }
 }
 
 export function syncContext(sysop) {

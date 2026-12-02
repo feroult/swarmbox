@@ -299,6 +299,14 @@ function connectEvents() {
     if (msg.session_prefs && typeof msg.session_prefs === 'object') state.sessionPrefs = msg.session_prefs;
     if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
     if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
+    if (msg.stack_loading && typeof msg.stack_loading === 'object') {
+      const k = JSON.stringify(msg.stack_loading);
+      if (k !== JSON.stringify(state.stackLoading)) {
+        state.stackLoading = msg.stack_loading;
+        syncStageLoader();
+        renderTabs();
+      }
+    }
     if (Array.isArray(msg.installed_agents)) {
       state.installedAgents = msg.installed_agents;
       // an agent addon installed since the page loaded: fetch the registry again (its name, colour, icon)
