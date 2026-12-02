@@ -183,7 +183,7 @@ if [ -x "$_sb_stack_profile/bin/direnv" ] && [ -r "$_sb_stack_hook" ]; then
                         esac
                         _sb_spin=$( {
                             trap '[ -n "$_sb_on" ] && printf "\r\033[K" >&2; [ -z "$_sb_mark" ] || rm -f "$_sb_mark"; exit 0' TERM HUP INT
-                            _sb_on=; _sb_i=0; _sb_f='|/-\'
+                            _sb_on=; _sb_i=0; _sb_f="|/-\\"
                             sleep "${SWARMBOX_STACK_SPINNER_DELAY:-1}" & wait
                             if [ -n "$_sb_mark" ] && mkdir -p "${_sb_mark%/*}" 2>/dev/null; then
                                 printf '%s\t%s\n' "${_sb_d##*/}" "$(date +%s)" > "$_sb_mark.$$" 2>/dev/null && mv -f "$_sb_mark.$$" "$_sb_mark" 2>/dev/null
