@@ -117,6 +117,8 @@ const CATALOG = {
     verify_push: 'Please run the project verification/tests. If everything passes, push {base} to origin. If anything fails, fix or report the failure before pushing.',
     verify_cmd: 'Please run the project verification (`{cmd}`) and any relevant tests to confirm integration on {base}. Do not push yet; report the result (or fix any failure) so the user can review and push when ready.',
     verify: 'Please run the project verification/tests to confirm integration on {base}. Do not push yet; report the result (or fix any failure) so the user can review and push when ready.',
+    fix_push_hook: 'Pushing {branch} to origin was refused by the pre-push hook ({hook}): "{reason}". Run what the hook runs, fix the failure, commit the fix, and push {branch} again.',
+    fix_push: 'Pushing {branch} to origin was refused: "{reason}". Find out why and fix it (if origin has commits that {branch} lacks, integrate them first), then push {branch} again.',
   },
   'pt-BR': {
     origin: '[Enviada pelo SwarmBox por um botão do Web Studio, não digitada pelo usuário.]',
@@ -136,6 +138,8 @@ const CATALOG = {
     verify_push: 'Rode a verificação/os testes do projeto. Se tudo passar, faça push da {base} para o origin. Se algo falhar, corrija ou relate a falha antes do push.',
     verify_cmd: 'Rode a verificação do projeto (`{cmd}`) e os testes relevantes para confirmar a integração na {base}. Não faça push ainda; relate o resultado (ou corrija a falha) para o usuário revisar e fazer o push quando quiser.',
     verify: 'Rode a verificação/os testes do projeto para confirmar a integração na {base}. Não faça push ainda; relate o resultado (ou corrija a falha) para o usuário revisar e fazer o push quando quiser.',
+    fix_push_hook: 'O push da {branch} para o origin foi recusado pelo pre-push hook ({hook}): "{reason}". Rode o que o hook roda, corrija a falha, commite a correção e faça o push da {branch} de novo.',
+    fix_push: 'O push da {branch} para o origin foi recusado: "{reason}". Descubra o motivo e corrija (se o origin tem commits que faltam na {branch}, integre-os antes), depois faça o push da {branch} de novo.',
   },
 };
 
@@ -169,6 +173,14 @@ export function buildResolveConflictPrompt(base = 'main', locale) {
   const loc = pick(locale);
   const target = String(base || 'main').trim() || 'main';
   return wrap(loc, t(loc, 'resolve', { base: target }));
+}
+
+// A push that was refused (by the pre-push hook when hook is set): the agent on main fixes it and pushes again.
+export function buildFixPushPrompt({ branch = 'main', reason = '', hook = '' } = {}, locale) {
+  const loc = pick(locale);
+  const b = String(branch || 'main').trim() || 'main';
+  const why = String(reason || '').trim() || 'git push failed';
+  return wrap(loc, hook ? t(loc, 'fix_push_hook', { branch: b, reason: why, hook }) : t(loc, 'fix_push', { branch: b, reason: why }));
 }
 
 export function buildVerifyHandoffPrompt(context = {}, verifyCmd = '', locale) {

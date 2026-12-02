@@ -32,6 +32,7 @@ export default {
     no_remote: 'There is no upstream branch or origin remote.',
     no_verify_cmd: 'No verification command was found for this repository.',
     no_main_agent: 'No agent is open on main for this repository.',
+    push_running: 'This repository is already being pushed.',
 
     // Folders and files
     not_a_dir: 'That folder cannot be read: {detail}',
@@ -88,6 +89,7 @@ export default {
     no_remote: 'Não há branch upstream nem remote origin.',
     no_verify_cmd: 'Nenhum comando de verificação foi encontrado para este repositório.',
     no_main_agent: 'Nenhum agente aberto na main deste repositório.',
+    push_running: 'Já há um push deste repositório em andamento.',
 
     // Folders and files
     not_a_dir: 'Não dá para ler essa pasta: {detail}',

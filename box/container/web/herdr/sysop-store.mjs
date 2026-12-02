@@ -922,11 +922,12 @@ export function readSentinel(file = path.join(SB_RUN_DIR, 'sysop', 'sentinel.jso
   return data;
 }
 
-export function runCommand(bin, args, stdinText = null, timeoutMs = 15000) {
-  return runCommandEnv(bin, args, process.env, timeoutMs, stdinText);
+// onStderr(text): called with each piece of stderr as it comes (a long command that reports its progress there)
+export function runCommand(bin, args, stdinText = null, timeoutMs = 15000, onStderr = null) {
+  return runCommandEnv(bin, args, process.env, timeoutMs, stdinText, onStderr);
 }
 
-export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = null) {
+export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = null, onStderr = null) {
   return new Promise((resolve) => {
     const p = spawn(bin, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -944,7 +945,11 @@ export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = nul
     }, timeoutMs);
 
     p.stdout.on('data', (c) => { out += c.toString(); });
-    p.stderr.on('data', (c) => { err += c.toString(); });
+    p.stderr.setEncoding('utf8');
+    p.stderr.on('data', (c) => {
+      err += c;
+      if (onStderr) { try { onStderr(c); } catch (_) {} }
+    });
     p.on('error', (e) => {
       if (settled) return;
       settled = true;

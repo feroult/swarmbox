@@ -2,7 +2,7 @@
 
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
-import { openPopover, closePopover, showTermToast, gitPopSig } from './ui-chrome.js';
+import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover } from './ui-chrome.js';
 import { agentLocale } from './language.js';
 import { t, errorText, relativeTime } from './i18n.js';
 
@@ -171,6 +171,199 @@ export async function runMainRepoAction(repoRoot, action, okMsg) {
   const msg = typeof okMsg === 'function' ? okMsg(d) : okMsg;
   if (msg) showTermToast(msg, 'ok');
   return d;
+}
+
+// ---- Push now: the job the server runs (phase, live output, result), shown on the main card and in the sidebar pill ----
+
+// The push job of a repository status worth showing: a running push; a refused one while HEAD is still what was refused;
+// a done one while the branch is still level with what was pushed. null otherwise (or when the job is a check).
+export function shownPushJob(rs) {
+  const j = rs && rs.verify_job;
+  if (!j || j.kind !== 'push') return null;
+  if (j.state === 'pushing') return j;
+  if (j.state === 'push_failed') return (!j.head_start || !rs.head || rs.head === j.head_start) ? j : null;
+  if (j.state === 'pushed') return (!(rs.ahead_origin > 0) && (!j.head || !rs.head || rs.head === j.head)) ? j : null;
+  return null;
+}
+
+// 1:07, 0:05
+function fmtDur(ms) {
+  const sec = Math.max(0, Math.round(Number(ms || 0) / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+// The last lines of the push's output that say something: not SwarmBox's own line, nor git's closing noise
+function pushTail(job, n = 4) {
+  const lines = String(job.output || '').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+  const useful = lines.filter((l) => !/^(swarmbox: |hint: |error: failed to push)/.test(l));
+  return useful.slice(-n);
+}
+
+// The box's elapsed time of a job: the push-job route gives it (the viewer's clock may differ from the box's)
+function pushElapsed(job) {
+  if (job.elapsed_ms != null) return job.elapsed_ms + (job.state === 'pushing' && job._seenAt ? Date.now() - job._seenAt : 0);
+  return job.finished_at ? job.finished_at - job.started_at : null;
+}
+
+const pushWatch = new Map(); // repo root -> { job, toast }
+
+function pushSectionFor(root) {
+  if (!dom.popoverEl) return null;
+  for (const el of dom.popoverEl.querySelectorAll('.spop-push')) if (el.dataset.repo === root) return el;
+  return null;
+}
+
+// Follows a running push each second: refreshes its section of the popover in place, and when it ends re-renders the popover or,
+// if the popover no longer shows it, says how it ended in a toast (toast: the person started it here).
+export function followPush(root, { toast = false } = {}) {
+  const live = pushWatch.get(root);
+  if (live) { if (toast) live.toast = true; return; }
+  const w = { job: null, toast };
+  pushWatch.set(root, w);
+  const tick = async () => {
+    let job = null;
+    try {
+      const r = await fetch(`/api/worktrees/push-job?repo=${encodeURIComponent(root)}`, { cache: 'no-store' });
+      if (r.ok) job = await r.json();
+    } catch (_) {}
+    if (job) { job._seenAt = Date.now(); w.job = job; }
+    const sec = pushSectionFor(root);
+    if (job && sec && sec._ctx) sec.replaceWith(renderPushSection(job, sec._ctx.rs, sec._ctx.group));
+    if (job && job.state === 'pushing') { setTimeout(tick, 1000); return; }
+    pushWatch.delete(root);
+    if (sec) { refreshGitPopover(); return; }
+    if (!w.toast || !job) return;
+    const branch = job.branch || 'main';
+    if (job.state === 'pushed') showTermToast(t('worktrees.pushed_to_origin', { branch }), 'ok');
+    else showTermToast(t('worktrees.push_refused_toast', { branch, reason: job.error || '' }), 'error', 8000);
+  };
+  tick();
+}
+
+function pushStep(cls, icon, text) {
+  const el = document.createElement('div');
+  el.className = `spop-push-step${cls ? ` is-${cls}` : ''}`;
+  const ic = document.createElement('span');
+  ic.className = 'spop-push-ic';
+  ic.textContent = icon;
+  const tx = document.createElement('span');
+  tx.textContent = text;
+  el.append(ic, tx);
+  return el;
+}
+
+function renderPushSection(job, rs, group) {
+  const sec = document.createElement('div');
+  sec.className = 'spop-push';
+  sec.dataset.repo = group.root;
+  sec._ctx = { rs, group };
+  const upstream = job.upstream || rs.upstream || 'origin';
+  const elapsed = pushElapsed(job);
+
+  const strip = document.createElement('div');
+  strip.className = `spop-verify-strip is-${job.state === 'pushing' ? 'running' : job.state === 'pushed' ? 'pushed' : 'failed'}`;
+  const left = document.createElement('span');
+  left.className = 'spop-push-l';
+  const lead = document.createElement('span');
+  const txt = document.createElement('span');
+  txt.className = 'spop-push-txt';
+  if (job.state === 'pushing') {
+    lead.className = 'spop-spin';
+    lead.setAttribute('aria-hidden', 'true');
+    txt.textContent = job.phase === 'hook' ? t('worktrees.push_phase_hook') : t('worktrees.push_phase_send', { upstream });
+  } else if (job.state === 'pushed') {
+    lead.textContent = '✓';
+    const what = job.commits > 0 ? t('worktrees.pushed_commits', { n: job.commits, upstream }) : t('worktrees.push_up_to_date', { upstream });
+    txt.textContent = job.verified ? `${t('worktrees.verified_pushed')} · ${what}` : what;
+  } else {
+    lead.textContent = '✕';
+    txt.textContent = job.phase === 'hook' && job.hook ? t('worktrees.push_refused_hook') : t('worktrees.push_refused');
+  }
+  left.append(lead, txt);
+  const range = job.from && job.head ? `${job.from}..${job.head}` : '';
+  // with a hook the range goes on the "sent" step: the strip keeps room for what happened
+  if (job.state === 'pushed' && range && !job.hook) {
+    const sha = document.createElement('span');
+    sha.className = 'spop-push-sha';
+    sha.textContent = range;
+    left.appendChild(sha);
+  }
+  strip.appendChild(left);
+  const right = document.createElement('span');
+  right.className = 'spop-push-r';
+  if (elapsed != null) {
+    const tm = document.createElement('span');
+    tm.className = 'spop-push-tmr';
+    tm.textContent = fmtDur(elapsed);
+    right.appendChild(tm);
+  }
+  if (job.output) {
+    const logBtn = document.createElement('button');
+    logBtn.type = 'button';
+    logBtn.className = 'spop-link-btn';
+    logBtn.textContent = t('worktrees.view_log');
+    logBtn.addEventListener('click', () => {
+      closePopover();
+      if (typeof actions.openLogInDrawer === 'function') {
+        actions.openLogInDrawer(`${group.name} · ${t('worktrees.log_push')}`, job.hook || '', job.output || t('worktrees.no_output'));
+      }
+    });
+    right.appendChild(logBtn);
+  }
+  strip.appendChild(right);
+  sec.appendChild(strip);
+
+  // The steps, when a hook runs first: what runs now, what comes next, how long each took
+  if (job.hook) {
+    const steps = document.createElement('div');
+    steps.className = 'spop-push-steps';
+    const hookMs = job.hook_ms;
+    const sendMs = hookMs != null && job.finished_at ? job.finished_at - job.started_at - hookMs : null;
+    const n = rs.ahead_origin > 0 ? rs.ahead_origin : (job.commits || 0);
+    if (job.state === 'pushing' && job.phase === 'hook') {
+      steps.append(pushStep('now', '●', t('worktrees.push_step_hook', { hook: job.hook })),
+        pushStep('', '○', t('worktrees.push_step_send', { n, upstream })));
+    } else if (job.state === 'pushing') {
+      steps.append(pushStep('done', '✓', hookMs != null ? t('worktrees.push_step_hook_done', { time: fmtDur(hookMs) }) : t('worktrees.push_step_hook', { hook: job.hook })),
+        pushStep('now', '●', t('worktrees.push_step_send', { n, upstream })));
+    } else if (job.state === 'pushed') {
+      steps.append(pushStep('done', '✓', t('worktrees.push_step_hook_done', { time: fmtDur(hookMs) })),
+        pushStep('done', '✓', `${t('worktrees.push_step_sent', { time: fmtDur(sendMs) })}${range ? ` · ${range}` : ''}`));
+    } else if (job.phase === 'hook') {
+      steps.append(pushStep('bad', '✕', t('worktrees.push_step_hook', { hook: job.hook })));
+    }
+    if (steps.childNodes.length) sec.appendChild(steps);
+  }
+
+  // What the hook or git printed last: progress while it runs, the reason when it was refused
+  if (job.state !== 'pushed') {
+    const lines = pushTail(job);
+    if (job.state === 'push_failed' && !lines.length && job.error) lines.push(job.error);
+    if (lines.length) {
+      const tail = document.createElement('div');
+      tail.className = `spop-push-tail${job.state === 'push_failed' ? ' is-failed' : ''}`;
+      for (const line of lines) {
+        const ln = document.createElement('div');
+        ln.textContent = line;
+        ln.title = line;
+        tail.appendChild(ln);
+      }
+      sec.appendChild(tail);
+    }
+  }
+
+  if (job.state === 'push_failed' && rs.main_agent) {
+    const fix = document.createElement('button');
+    fix.type = 'button';
+    fix.className = 'spop-btn primary spop-btn-sm';
+    fix.textContent = t('worktrees.ask_agent_fix');
+    fix.addEventListener('click', async () => {
+      closePopover();
+      await runMainRepoAction(group.root, 'fix_push', t('worktrees.asked_fix_push'));
+    });
+    sec.appendChild(fix);
+  }
+  return sec;
 }
 
 function deleteTab(termId) {
@@ -857,11 +1050,22 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
     mLeft.textContent = rs.branch || 'main';
 
     const vj = rs.verify_job || null;
+    // A running push: the follower's copy is a second old at most, the status's up to 4 seconds
+    let pj = shownPushJob(rs);
+    const livePj = pj && pushWatch.get(group.root) && pushWatch.get(group.root).job;
+    if (livePj && livePj.started_at === pj.started_at && pj.state === 'pushing' && livePj.state === 'pushing') pj = livePj;
+    const pushing = Boolean(pj && pj.state === 'pushing');
     const mBadge = document.createElement('span');
-    if (vj && vj.state === 'running') {
+    if (pushing) {
+      mBadge.className = 'spop-badge checking';
+      mBadge.textContent = t('worktrees.badge_pushing');
+    } else if (pj && pj.state === 'push_failed') {
+      mBadge.className = 'spop-badge err';
+      mBadge.textContent = t('worktrees.badge_push_refused');
+    } else if (vj && vj.kind !== 'push' && vj.state === 'running') {
       mBadge.className = 'spop-badge checking';
       mBadge.textContent = t('worktrees.badge_checking');
-    } else if (vj && vj.state === 'failed') {
+    } else if (vj && vj.kind !== 'push' && vj.state === 'failed') {
       mBadge.className = 'spop-badge err';
       mBadge.textContent = t('worktrees.badge_check_failed');
     } else if (rs.dirty) {
@@ -891,7 +1095,10 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
     mSync.textContent = syncParts.join(' · ');
     mainCard.append(mTop, mSync);
 
-    if (vj && (vj.state === 'running' || vj.state === 'failed' || vj.state === 'pushed' || vj.state === 'passed')) {
+    if (pj) {
+      mainCard.appendChild(renderPushSection(pj, rs, group));
+      if (pushing) followPush(group.root);
+    } else if (vj && vj.kind !== 'push' && (vj.state === 'running' || vj.state === 'failed' || vj.state === 'pushed' || vj.state === 'passed')) {
       const strip = document.createElement('div');
       strip.className = `spop-verify-strip is-${vj.state}`;
       const stripTxt = document.createElement('span');
@@ -962,11 +1169,23 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       const bPush = document.createElement('button');
       bPush.type = 'button';
       bPush.className = 'spop-btn secondary spop-btn-sm spop-btn-fit';
-      bPush.textContent = t('worktrees.push_now');
+      bPush.textContent = t(pushing ? 'worktrees.pushing_btn' : 'worktrees.push_now');
+      bPush.disabled = pushing;
+      bTestPush.disabled = pushing;
+      // The popover stays open: the main card follows the push (its phase, the hook's output, how it ended)
       bPush.addEventListener('click', async () => {
-        closePopover();
-        showTermToast(t('worktrees.pushing', { branch: rs.branch || 'main' }), '', 0);
-        await runMainRepoAction(group.root, 'push', t('worktrees.pushed_to_origin', { branch: rs.branch || 'main' }));
+        bPush.disabled = true;
+        bTestPush.disabled = true;
+        bPush.textContent = t('worktrees.pushing_btn');
+        const d = await runMainRepoAction(group.root, 'push', null);
+        if (!d) {
+          bPush.disabled = false;
+          bTestPush.disabled = false;
+          bPush.textContent = t('worktrees.push_now');
+          return;
+        }
+        followPush(group.root, { toast: true });
+        refreshGitPopover();
       });
       mActs.append(bTestPush, bPush);
     }

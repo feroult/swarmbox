@@ -23,7 +23,7 @@ import {
   normRealPath,
 } from './repo-discovery.mjs';
 import { readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
-import { buildCommitPrompt, buildResolveConflictPrompt } from './agent-language.mjs';
+import { buildCommitPrompt, buildFixPushPrompt, buildResolveConflictPrompt } from './agent-language.mjs';
 
 /** Shared deterministic worktree merge handler used by both POST /api/worktrees/merge and POST /m/v1/worktrees/:id/merge. */
 export async function mergeWorktreeByPath(wtPath, opts = {}, { hc, hub, worktreeHub, runWt }) {
@@ -116,6 +116,17 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     } catch (err) {
       sendJson(res, 404, { error: err.code || 'not_a_worktree', message: err.message });
     }
+    return true;
+  }
+
+  // The push job of a repository without a repo-status run: the Studio polls it each second while a push runs.
+  // elapsed_ms is the box's clock (the viewer's may differ).
+  if (pathname === '/api/worktrees/push-job' && req.method === 'GET') {
+    const repo = (url.searchParams.get('repo') || '').replace(/\/+$/, '');
+    if (!repo) { sendJson(res, 400, { error: 'bad_arg', message: 'repo required' }); return true; }
+    const job = worktreeHub.verifyJobs.get(repo);
+    if (!job || job.kind !== 'push') { sendJson(res, 404, { error: 'no_push_job', message: 'no push of this repository' }); return true; }
+    sendJson(res, 200, { ...job, elapsed_ms: (job.finished_at || Date.now()) - job.started_at });
     return true;
   }
 
@@ -321,20 +332,34 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
       return true;
     }
 
+    // Starts the push and answers at once; GET /api/worktrees/push-job follows it (its phase, its live output, how it ended)
     if (action === 'push') {
-      try {
-        // git push gets 60s in swarmbox-worktree and a pre-push hook runs inside it: wait past that, never orphan the push
-        const r = await runWt(['push', key], 90000);
-        const curJob = worktreeHub.verifyJobs.get(key);
-        if (curJob && curJob.state === 'passed') {
-          worktreeHub.verifyJobs.set(key, { ...curJob, state: 'pushed', error: null, finished_at: Date.now() });
-        }
-        await worktreeHub.refreshRepoStatus(key).catch(() => {});
-        hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-        sendJson(res, 200, { ok: true, ...(r || {}) });
-      } catch (err) {
-        sendJson(res, 409, { error: err.code || 'push_failed', message: err.message, ...(err.data || {}) });
+      // the status before the push: its HEAD tells a later refusal from one already fixed by a new commit
+      if (!worktreeHub.isPushing(key)) await worktreeHub.refreshRepoStatus(key).catch(() => {});
+      if (worktreeHub.isPushing(key)) {
+        sendJson(res, 409, { error: 'push_running', message: 'a push of this repository is already running' });
+        return true;
       }
+      const job = worktreeHub.startPush(key);
+      sendJson(res, 202, { ok: true, state: job.state, job });
+      return true;
+    }
+
+    // A refused push: the agent on main finds why, fixes it, and pushes again
+    if (action === 'fix_push') {
+      const job = worktreeHub.verifyJobs.get(key);
+      const mainTerm = worktreeHub.findMainAgentTerminal(key, hc.listSnapshot());
+      if (!job || job.kind !== 'push' || job.state !== 'push_failed') {
+        sendJson(res, 409, { error: 'no_failed_push', message: 'no refused push to fix for this repository' });
+        return true;
+      }
+      if (!mainTerm) {
+        sendJson(res, 409, { error: 'no_main_agent', message: 'No active agent terminal on main for this repository' });
+        return true;
+      }
+      const prompt = buildFixPushPrompt({ branch: job.branch, reason: job.error, hook: job.phase === 'hook' ? job.hook : '' });
+      const r = await ptyBridge.typePrompt(mainTerm.address, prompt);
+      sendJson(res, 200, { ok: true, action: 'fix_push', terminal: mainTerm.address, result: r });
       return true;
     }
 
