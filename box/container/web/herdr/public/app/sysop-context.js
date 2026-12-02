@@ -1,7 +1,7 @@
 // Repository context (sysop.autocontext): on repository headers, agent cards, title bar, context popovers, and context viewer.
 
 import { state, dom, actions, activeSession, agentLabel } from './state.js';
-import { ICO_BOOK_SVG, ICO_CHECK_SVG, ICO_REFRESH_SVG, tabDisplayName, tabAgentKind } from './icons.js';
+import { ICO_BOOK_SVG, ICO_CHECK_SVG, ICO_CLOCK_SVG, ICO_REFRESH_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { closeCardMenu, openPopover, closePopover, showTermToast } from './ui-chrome.js';
 
 // A sysop digest call that started more than this long ago and never ended (the service was killed) is shown as without answer
@@ -279,13 +279,26 @@ function ctxPopHead(title, tone) {
   return head;
 }
 
-function ctxPopButton(label, kind, onClick) {
+// The actions of a context card, one row: the main action takes the room, Events stays compact at the end
+function ctxPopButton(label, kind, onClick, { icon = '', fit = false } = {}) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = `spop-btn ${kind}`;
-  b.textContent = label;
+  b.className = `spop-btn ${kind}${fit ? ' spop-btn-fit' : ''}`;
+  b.innerHTML = icon;
+  const words = document.createElement('span');
+  words.textContent = label;
+  b.appendChild(words);
   b.addEventListener('click', onClick);
   return b;
+}
+
+// The same two buttons on the card of a session and of a repository
+function ctxViewButton(kind, onClick) {
+  return ctxPopButton('View context', kind, onClick, { icon: ICO_BOOK_SVG });
+}
+
+function ctxEventsButton(key) {
+  return ctxPopButton('Events', 'secondary', () => { closePopover(); if (typeof actions.showSysopEvents === 'function') actions.showSysopEvents(key); }, { icon: ICO_CLOCK_SVG, fit: true });
 }
 
 export function openSessionContextPopover(address) {
@@ -315,8 +328,8 @@ export function openSessionContextPopover(address) {
   ]));
   const acts = document.createElement('div');
   acts.className = 'ctx-pop-acts';
-  if (s.context) acts.appendChild(ctxPopButton('See what it got', 'primary', () => { closePopover(); openContextViewer({ tab: address }); }));
-  acts.appendChild(ctxPopButton('Events', 'secondary', () => { closePopover(); if (typeof actions.showSysopEvents === 'function') actions.showSysopEvents(s.key); }));
+  if (s.context) acts.appendChild(ctxViewButton('primary', () => { closePopover(); openContextViewer({ tab: address }); }));
+  acts.appendChild(ctxEventsButton(s.key));
   frag.appendChild(acts);
   openPopover(frag);
 }
@@ -392,8 +405,8 @@ export function openRepoContextPopover(key) {
   if (!busy && (repo.state === 'failed' || repo.state === 'stuck') && repo.top) {
     acts.appendChild(ctxPopButton('Retry now', 'primary', () => rewriteContext(key)));
   }
-  if (repo.at) acts.appendChild(ctxPopButton('View', repo.state === 'failed' || repo.state === 'stuck' ? 'secondary' : 'primary', () => { closePopover(); openContextViewer({ key }); }));
-  acts.appendChild(ctxPopButton('Events', 'secondary', () => { closePopover(); if (typeof actions.showSysopEvents === 'function') actions.showSysopEvents(key); }));
+  if (repo.at) acts.appendChild(ctxViewButton(repo.state === 'failed' || repo.state === 'stuck' ? 'secondary' : 'primary', () => { closePopover(); openContextViewer({ key }); }));
+  acts.appendChild(ctxEventsButton(key));
   frag.appendChild(acts);
   ctxPopKey = key;
   ctxPopSig = ctxRepoSig(repo);
@@ -498,7 +511,7 @@ export async function openContextViewer({ tab = '', key = '' } = {}) {
     ctxViewer = { kind: 'session', key: repoKey, tab };
     // What a session got does not change: no refresh here; the repository's current context is one click away
     const drawerActions = repoKey && ctxRepoByKey(repoKey) && ctxRepoByKey(repoKey).at
-      ? [{ label: 'See current context', onClick: () => openContextViewer({ key: repoKey }) }, settings] : [settings];
+      ? [{ label: 'View current context', onClick: () => openContextViewer({ key: repoKey }) }, settings] : [settings];
     if (typeof actions.openFileDrawerInline === 'function') {
       actions.openFileDrawerInline({
         title: `${live ? tabDisplayName(live) : tab} · context of ${s.repo}`,
