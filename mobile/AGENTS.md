@@ -39,6 +39,8 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
   makes the AVD `swarmbox` on the first run, boots it as `emulator-5554` (so `flutter run -d emulator-5554` and `adb`
   reach it) and prints a preview address (noVNC, behind the box's login) to watch and use it; `sh scripts/emulator.sh
   down` stops it. A screenshot without the browser: `adb exec-out screencap -p > shot.png`
+- On your iPhone, from a Mac with this checkout: `sh scripts/ios-device.sh [--demo]` checks Xcode, Flutter and
+  CocoaPods, builds a release build signed with your Apple ID, installs and opens it; idempotent
 - A whole test box of this checkout for the app (the image built from the working tree in nested Podman, with the sysop,
   Claude Code and the voice addon, the sysop `confirm-risky`): `sh scripts/dev-box.sh up [--build] [PORT]` prints the
   app's preview address; `sh scripts/dev-box.sh down` removes it. The way to check the app end to end before a release.
