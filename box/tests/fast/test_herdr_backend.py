@@ -1540,8 +1540,12 @@ async function fakeRunWorktreeCmd(args, timeoutMs) {
   if (sub === 'undo-merge') {
     return { ok: true, repo_root: args[1], restored_sha: '111', undone_branch: 'sb/feat-1' };
   }
+  if (sub === 'status' && mockStatus) {
+    return mockStatus;
+  }
   return { ok: true };
 }
+let mockStatus = null;
 
 const hc = new FakeHc();
 hc.terminals.set('t-shell', {
@@ -1737,6 +1741,43 @@ async function reqJson(method, p, body) {
   const sends = hc.calls.filter((c) => c.method === 'typed' && c.params.text !== '\r');
   assert.equal(sends.length, 1);
   mockMergeFailPath = null;
+}
+
+// 10. POST /api/worktrees/commit with then_merge: asks to commit, merges (and cleans) when the agent ends its turn
+{
+  hc.terminals.set('t-wt3', {
+    address: 't-wt3', name: 'claude-wt3', agent: 'claude', cwd: '/fake/wt-3', state: 'live',
+    labels: { 'swarmbox.agent': 'claude', 'swarmbox.worktree': '/fake/wt-3', 'swarmbox.repo': '/fake/repo' },
+  });
+  hc.calls.length = 0;
+  wtCalls.length = 0;
+  const r = await reqJson('POST', '/api/worktrees/commit', { terminal: 't-wt3', then_merge: { clean: true, squash: true } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.merge_queued, true);
+  const typed = hc.calls.filter((c) => c.method === 'typed' && c.params.text !== '\r');
+  assert.match(typed[0].params.text, /clean git commit/);
+  const tab = await reqJson('GET', '/api/tabs/t-wt3/worktree');
+  assert.equal(tab.data.merge_queued, true);
+
+  const waitFor = async (pred) => {
+    for (let i = 0; i < 100 && !pred(); i += 1) await new Promise((res) => setTimeout(res, 10));
+  };
+  const merges = () => wtCalls.filter((c) => c.args[0] === 'merge');
+  mockStatus = { dirty: true, ahead: 0, can_merge: true, branch: 'sb/feat-3', base: 'main' };
+  hc.emit('hc-event', { event: { type: 'turn', terminal: 't-wt3' } });
+  await waitFor(() => wtCalls.some((c) => c.args[0] === 'status'));
+  await new Promise((res) => setTimeout(res, 30));
+  assert.equal(merges().length, 0, 'still dirty: the merge waits');
+
+  mockStatus = { dirty: false, ahead: 1, can_merge: true, main_dirty: false, branch: 'sb/feat-3', base: 'main' };
+  hc.emit('hc-event', { event: { type: 'turn', terminal: 't-wt3' } });
+  await waitFor(() => merges().length > 0 && !hc.terminals.has('t-wt3'));
+  assert.deepEqual(merges().map((c) => c.args), [['merge', '/fake/wt-3', '--squash', '--clean']]);
+  assert.equal(hc.terminals.has('t-wt3'), false);
+  await waitFor(() => evWs.sent.some((m) => JSON.parse(m).type === 'toast'));
+  const toast = evWs.sent.map((m) => JSON.parse(m)).find((m) => m.type === 'toast');
+  assert.equal(toast.kind, 'ok');
+  mockStatus = null;
 }
 
 shutdown();

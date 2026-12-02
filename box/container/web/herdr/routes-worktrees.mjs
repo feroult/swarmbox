@@ -419,6 +419,13 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     return true;
   }
 
+  if (pathname === '/api/worktrees/queued-merge' && req.method === 'DELETE') {
+    const tid = String(url.searchParams.get('terminal') || '');
+    if (!tid) { sendJson(res, 400, { error: 'bad_arg', message: 'terminal required' }); return true; }
+    sendJson(res, 200, { ok: true, cancelled: worktreeHub.cancelQueuedMerge(tid) });
+    return true;
+  }
+
   if ((pathname === '/api/worktrees/commit' || pathname === '/api/worktrees/resolve-conflict') && req.method === 'POST') {
     const body = await readBody(req);
     const tid = String(body.terminal || '');
@@ -427,8 +434,25 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const prompt = pathname.endsWith('/commit')
       ? buildCommitPrompt('worktree')
       : buildResolveConflictPrompt(base);
+    // Commit & merge: once the agent ends its turn with the worktree committed, the box merges it like the Merge button.
+    const thenMerge = pathname.endsWith('/commit') && body.then_merge && typeof body.then_merge === 'object' ? body.then_merge : null;
+    let queued = false;
+    if (thenMerge) {
+      const { target: wtPath, terminal: t } = resolveWorktreeTarget('', tid, hc);
+      if (!wtPath) { sendJson(res, 400, { error: 'not_a_worktree', message: 'this tab is not in a worktree' }); return true; }
+      const mergeOpts = {
+        squash: Boolean(thenMerge.squash),
+        clean: Boolean(thenMerge.clean),
+        verify: Boolean(thenMerge.verify),
+        push: Boolean(thenMerge.push),
+        tid,
+        terminal: t,
+      };
+      worktreeHub.queueMergeAfterCommit(tid, wtPath, () => mergeWorktreeByPath(wtPath, mergeOpts, { hc, hub, worktreeHub, runWt }));
+      queued = true;
+    }
     const r = await ptyBridge.typePrompt(tid, prompt);
-    sendJson(res, 200, { ok: true, result: r });
+    sendJson(res, 200, { ok: true, result: r, merge_queued: queued });
     return true;
   }
 
