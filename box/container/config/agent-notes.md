@@ -15,8 +15,8 @@ through a tunnel (a phone, a laptop elsewhere), so `localhost`, `127.0.0.1` and 
 
 **Programs a project needs** go in its stack, not the system (`sudo apt install` is lost at the next `swarmbox reset` and reaches
 no other machine): `swarmbox-stack init` once in the project, then `swarmbox-stack add <nixpkgs package>` or edit `devenv.nix`,
-and commit what it writes. Programs missing beside a `devenv.nix`: `swarmbox-stack info` says whether it is trusted; trusting
-runs its code, so ask the user rather than run `swarmbox-stack trust` yourself.
+and commit what it writes. Programs missing beside a `devenv.nix`: `swarmbox-stack info` says whether it is trusted, and
+`swarmbox-stack trust` lets it load and builds it (it runs the project's code, as its build and tests do).
 
 **Shell commands Claude Code can read**, or it stops to ask even in auto-approve mode: quote heredoc delimiters (`<<'EOF'`) and
 pass values through the environment or a fixed path, never `$VAR`, `$(...)` or backticks in an unquoted heredoc; put a long
