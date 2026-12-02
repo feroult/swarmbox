@@ -116,7 +116,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_model_table_of_the_installer_equals_the_python_one(self):
         text = rd(os.path.join(ADDON, "install.sh"))
-        table = dict(re.findall(r"^\s+\[([a-z0-9-]+)\]=([0-9a-f]{64})$", text, re.M))
+        table = dict(re.findall(r"^\s+\[([a-z0-9_-]+)\]=([0-9a-f]{64})$", text, re.M))
         self.assertEqual(table, {k: v[1] for k, v in models.MODELS.items()})
         self.assertIn("MODEL_REVISION=%s\n" % models.REVISION, text)
         self.assertFalse([k for k in table if k.endswith(".en")])
@@ -156,10 +156,11 @@ class InstallTests(unittest.TestCase):
             text = re.sub(r"(\[%s\]=)[0-9a-f]{64}" % re.escape(name), r"\g<1>" + sha(b"fake ggml model"), text)
         write(os.path.join(self.addon, "install.sh"), text)
 
-    def install(self, model=None, version="1.9.5", arch="amd64", bad=False, script=None):
+    def install(self, model=None, version="1.9.5", arch="amd64", bad=False, script=None, gpu_env=None):
         env = {"PATH": self.bin + ":" + os.environ["PATH"], "HOME": self.home, "TMPDIR": self.scratchroot, "ADDON_PREFIX": self.prefix,
                "ADDON_VERSION": version, "ADDON_ARCH": arch, "FAKE_LOG": self.log, "FAKE_TARBALL": self.tarball,
                "FAKE_MODEL": self.model}
+        env.update(gpu_env or {"SWARMBOX_TEST_GPU_FREE_MB": "none"})   # never the GPU (and the real Nix) of the machine
         if model:
             env["SWARMBOX_VOICE_STT_MODEL"] = model
         if bad:
@@ -169,6 +170,16 @@ class InstallTests(unittest.TestCase):
 
     def logged(self):
         return rd(self.log).splitlines() if os.path.exists(self.log) else []
+
+    def test_a_gpu_part_that_cannot_be_fetched_leaves_a_working_cpu_install(self):
+        nix = os.path.join(self.tmp, "nix-failing")
+        write(nix, "#!/bin/sh\necho \"$*\" > %s/nix.args\nexit 1\n" % self.tmp)
+        os.chmod(nix, 0o755)
+        p = self.install(gpu_env={"SWARMBOX_TEST_GPU_FREE_MB": "8000", "SWARMBOX_TEST_GPU_NIX": nix, "SWARMBOX_TEST_ARCH": "x86_64"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("the GPU part is not installed (the CPU is used)", p.stderr)
+        self.assertIn("--max-jobs 0", rd(os.path.join(self.tmp, "nix.args")), "the GPU part was tried")
+        self.assertTrue(os.access(os.path.join(self.prefix, "libexec", "whisper-cli"), os.X_OK))
 
     def test_install_writes_only_under_the_prefix_and_leaves_a_working_command(self):
         p = self.install()

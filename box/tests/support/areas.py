@@ -69,6 +69,7 @@ AREAS = {
         "test_addon_voice.py",
         "test_voice_config.py",
         "test_voice_front.py",
+        "test_voice_gpu.py",
         "test_voice_service.py",
         "test_voice_soak.py",
         "test_voice_web.py",

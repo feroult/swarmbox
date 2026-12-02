@@ -32,6 +32,9 @@ asks for; until then `swarmbox` says at every entry that a setting changed. The 
 | `box` | the GPU | only those run with `--device nvidia.com/gpu=all` |
 | `off` | no GPU | none |
 
+The [voice addon](voice.md) uses the GPU by itself: it downloads a CUDA build of whisper.cpp from Nix and transcribes there while the GPU has
+the memory free, and only while a recording is transcribed ("The GPU" in voice.md).
+
 ## Check it
 
 ```sh

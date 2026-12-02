@@ -1,14 +1,15 @@
 """Box-side settings of the voice addon: the ONE place of the defaults.
 
-The host passes only the non-default values, as SWARMBOX_VOICE_* variables (language, stt model, stt vocabulary,
-web). Missing or empty means the default. Invalid values raise ConfigError.
+The host passes only the non-default values, as SWARMBOX_VOICE_* variables (language, stt model, stt device, stt vocabulary,
+web, topic). stt_model `auto` is the model of where the recording runs (stt.model_for); stt_device is auto, gpu or cpu (stt.attempts). Missing or empty means the default. Invalid values raise ConfigError.
 """
 import re
 from collections import namedtuple
 
 DEFAULTS = {
     "language": "auto",
-    "stt_model": "small",
+    "stt_model": "auto",
+    "stt_device": "auto",
     "stt_vocabulary": "",
     "web": "1",
     "topic": "goal",
@@ -16,11 +17,13 @@ DEFAULTS = {
 ENV = {
     "language": "SWARMBOX_VOICE_LANGUAGE",
     "stt_model": "SWARMBOX_VOICE_STT_MODEL",
+    "stt_device": "SWARMBOX_VOICE_STT_DEVICE",
     "stt_vocabulary": "SWARMBOX_VOICE_STT_VOCABULARY",
     "web": "SWARMBOX_VOICE_WEB",
     "topic": "SWARMBOX_VOICE_TOPIC",
 }
 MAX_VOCABULARY = 500
+DEVICES = ("auto", "gpu", "cpu")
 
 Config = namedtuple("Config", sorted(DEFAULTS))
 
@@ -38,6 +41,9 @@ def _check(key, value):
     elif key == "stt_model":
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", value) or value.endswith(".en"):
             raise ConfigError("%s: a multilingual model name (never *.en)" % ENV[key])
+    elif key == "stt_device":
+        if value not in DEVICES:
+            raise ConfigError("%s: auto, gpu or cpu" % ENV[key])
     elif key == "stt_vocabulary":
         if len(value) > MAX_VOCABULARY:
             raise ConfigError("%s: at most %d characters" % (ENV[key], MAX_VOCABULARY))
