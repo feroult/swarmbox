@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { effectiveStatus } from './agents.mjs';
 
 // Frame kinds from the herdr-core framed binary JSON-RPC 2.0 protocol
 export const FRAME_DATA = 0;
@@ -184,7 +185,7 @@ export class HerdrClient extends EventEmitter {
             const sub = await this.call('events.subscribe', {});
             this.terminals.clear();
             for (const t of sub.terminals || []) {
-              this.terminals.set(t.address, t);
+              this._put(t.address, t);
             }
             if (typeof sub.channel === 'number' && sub.channel > 0) {
               this.channels.set(sub.channel, {
@@ -300,14 +301,14 @@ export class HerdrClient extends EventEmitter {
     const data = ev.data;
 
     if (type === 'created' && data) {
-      this.terminals.set(data.address || addr, data);
+      this._put(data.address || addr, data);
     } else if (type === 'removed' && addr) {
       this.terminals.delete(addr);
     } else if (type === 'missed') {
       this.call('terminal.list', { all: false })
         .then((res) => {
           this.terminals.clear();
-          for (const t of res.terminals || []) this.terminals.set(t.address, t);
+          for (const t of res.terminals || []) this._put(t.address, t);
           this.emit('snapshot', this.listSnapshot());
         })
         .catch(() => {});
@@ -317,9 +318,9 @@ export class HerdrClient extends EventEmitter {
       if (t) {
         if (type === 'status') {
           if (data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'status')) {
-            t.status = data.status;
+            t.status = effectiveStatus(data.status);
           } else {
-            t.status = data ?? null;
+            t.status = effectiveStatus(data ?? null);
           }
           t.reported = Boolean(t.status);
           t.status_ms = Date.now();
@@ -337,13 +338,13 @@ export class HerdrClient extends EventEmitter {
           t.exit_code = data?.exit_code ?? null;
           t.status = null;
         } else if (type === 'restarted' && data) {
-          this.terminals.set(addr, { ...t, ...data, state: 'live' });
+          this._put(addr, { ...t, ...data, state: 'live' });
         }
       } else {
         this.call('terminal.get', { terminal: addr })
           .then((res) => {
             if (res) {
-              this.terminals.set(res.address, res);
+              this._put(res.address, res);
               this.emit('snapshot', this.listSnapshot());
             }
           })
@@ -352,6 +353,13 @@ export class HerdrClient extends EventEmitter {
     }
 
     this.emit('hc-event', { event: ev, terminals: this.listSnapshot() });
+  }
+
+  // every terminal is kept with the status the box reads (agents.mjs effectiveStatus: an agent whose turn is over but that left a shell
+  // running says `working`; it is idle)
+  _put(addr, t) {
+    if (t && typeof t === 'object' && t.status) t.status = effectiveStatus(t.status);
+    this.terminals.set(addr, t);
   }
 
   listSnapshot() {
@@ -390,7 +398,7 @@ export class HerdrClient extends EventEmitter {
       .then((res) => {
         if (!res || !Array.isArray(res.terminals)) return false;
         this.terminals.clear();
-        for (const t of res.terminals) this.terminals.set(t.address, t);
+        for (const t of res.terminals) this._put(t.address, t);
         const list = this.listSnapshot();
         if (this._snapshotFingerprint(list) !== before) {
           this.emit('snapshot', list);
