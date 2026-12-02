@@ -214,13 +214,13 @@ class CheckAndCommand(unittest.TestCase):
     def test_check_reports_every_kind_of_problem(self):
         d = self.addon('ID=bot\nCMD=other\nCOLOR=red\nFOO=1\nANSWER_ALLOW="Enter!"\nNAMER="x {nope}"\nRESUME_FAST_FAIL_S=soon\nSTATUS=maybe\nALIASES="Bad"\n'
                        'BRAIN_FORMAT=json\nBRAIN_RESUME="--resume {sid}"\nBRAIN_STOP=KILL\nBRAIN_HOME_ENV="two words"\n'
-                       'IDLE_MSG="[0-9+ open"\n',
+                       'IDLE_MSG="[0-9+ open"\nYOLO_ENV="GOOD=1 bad-name=1"\n',
                        icon='<svg onload="alert(1)"></svg>', files={"screen.py": "def other():\n    pass\n", "settings.json": "[1]"})
         errs = "\n".join(A.check_dir(d))
         for frag in ("CMD 'other'", "COLOR", "unknown key FOO", "'Enter!' is not a key name", "{nope}", "RESUME_FAST_FAIL_S", "STATUS", "ALIASES entry 'Bad'",
                      "event handler", "does not define state()", "settings.json is not a JSON object", "needs SETTINGS_FILE",
                      "BRAIN_FORMAT must be one of", "BRAIN_RESUME uses the unknown placeholder {sid}", "BRAIN_STOP must be one of", "BRAIN_HOME_ENV",
-                     "IDLE_MSG is not a regular expression"):
+                     "IDLE_MSG is not a regular expression", "YOLO_ENV entry 'bad-name=1' is not NAME=value"):
             self.assertIn(frag, errs)
 
     def test_how_the_sysop_runs_an_agents_brain_is_read_from_its_conf(self):

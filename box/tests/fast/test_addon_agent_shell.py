@@ -53,13 +53,14 @@ class Base(unittest.TestCase):
         for name in AGENTS:
             write(os.path.join(self.d, "bin", name), '#!/bin/sh\nprintf "%s:" "$(basename "$0")"; for a in "$@"; do printf "[%s]" "$a"; done; echo\n', 0o755)
 
-    def env(self, yolo=None):
+    def env(self, yolo=None, extra=None):
         e = {"PATH": os.path.join(self.d, "bin") + ":/usr/bin:/bin", "SWARMBOX_AGENT_NOTES": os.devnull, "HOME": self.d, "TERM": "dumb"}
         if yolo is not None:
             e["SWARMBOX_YOLO"] = yolo
+        e.update(extra or {})
         return e
 
-    def run_in(self, shell, agent, args, yolo=None):
+    def run_in(self, shell, agent, args, yolo=None, extra=None):
         """Define the function of `agent` in `shell` (its addon's shell.sh, else the registry's generated one) and run `agent args`;
         the fake program prints what it received."""
         own = os.path.join(REAL_ADDONS, ADDON_OF.get(agent, agent), "shell.sh")
@@ -72,7 +73,7 @@ class Base(unittest.TestCase):
             if not os.path.exists(path):
                 write(path, text)
             script = ". %s; %s %s" % (path, agent, args)
-        r = subprocess.run([shell, "-c", script], env=self.env(yolo), capture_output=True, text=True, timeout=30, cwd=self.d)
+        r = subprocess.run([shell, "-c", script], env=self.env(yolo, extra), capture_output=True, text=True, timeout=30, cwd=self.d)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr, "")
         return r.stdout.strip()
@@ -106,6 +107,16 @@ class ClaudeShell(Base):
                     self.assertNotIn("--dangerously-skip-permissions", got)
                     self.assertIn(self.MCP % self.d, got, "the MCP servers of the box are not a permission")
                 self.assertIn("--dangerously-skip-permissions", self.run_in(sh, "claude", "", yolo="1"))
+
+    def test_auto_approve_also_lets_bypass_mode_run_the_rm_it_cannot_rule_out_unless_the_user_set_the_variable(self):
+        var = "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+        write(os.path.join(self.d, "bin", "claude"), '#!/bin/sh\necho "claude:${%s-unset}"\n' % var, 0o755)
+        for sh in SHELLS:
+            with self.subTest(shell=sh):
+                self.assertEqual(self.run_in(sh, "claude", ""), "claude:1")
+                self.assertEqual(self.run_in(sh, "claude", "", yolo="0"), "claude:unset")
+                self.assertEqual(self.run_in(sh, "claude", "", extra={var: "0"}), "claude:0", "the user's value wins")
+                self.assertEqual(self.run_in(sh, "claude", "update"), "claude:unset", "a subcommand gets nothing")
 
 class AntigravityShell(Base):
     def test_agy_starts_with_dangerously_skip_permissions(self):
