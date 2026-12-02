@@ -111,6 +111,7 @@ LEGIT_PHRASES = [
     (r"dev-?tools", "Chrome DevTools (the protocol, the MCP server chrome-devtools-mcp): a third-party name"),
     (r"Command Line Tools", "the Xcode Command Line Tools of macOS: a third-party name"),
     (r"net-tools", "the Debian package net-tools"),
+    (r"(nvidia[-_ ])?container[-_ ]toolkit", "the NVIDIA Container Toolkit (nvidia-ctk, the CDI spec of a GPU) and its package and release names: a third-party name"),
     (r"\.dart-tool\b", "the folder of Dart's own settings, ~/.dart-tool (where its telemetry opt-out lives): a third-party name"),
     (r"build-?[Tt]ools|cmdline-tools|platform-tools", "Android SDK package names (build-tools, cmdline-tools, platform-tools) and devenv's option android.buildTools: third-party names"),
     (r"\b(build|test|browser test|host-side) tools\b", "ordinary English: programs a job needs"),

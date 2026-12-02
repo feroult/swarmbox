@@ -409,6 +409,21 @@ serve() {
         wait_for_bus "${SWARMBOX_TEST_BUS_WAIT:-2}" || warn "the bus did not answer on $SB_BUS_SOCK; see bus.log"
     fi
 
+    # step 6d [W]: the host's GPU (docs/gpu.md), before step 8 because the nested Podman service reads the CDI spec and the drop-in
+    # that swarmbox-gpu writes. A box without a GPU only has the files of an earlier start removed; each failed part is one W line.
+    if have swarmbox-gpu; then
+        log "step 6d: swarmbox-gpu setup"
+        gpu_out=$(swarmbox-gpu setup 2>&1); rc=$?
+        [ -z "$gpu_out" ] || printf '%s\n' "$gpu_out" >> "$SERVE_LOG" 2>/dev/null
+        if [ "$rc" != 0 ]; then
+            while IFS= read -r gline; do
+                case "$gline" in "gpu: ready"*|"gpu: the host gave"*|'') ;; *) warn "$gline" ;; esac
+            done <<GPUEOF
+$gpu_out
+GPUEOF
+        fi
+    fi
+
     # step 7 [W]: the MCP configuration (swarmbox-mcp: the box's list, $SB_DATA_DIR/mcp-servers.json), then what every addon prepares
     # (an agent's agent/mcp.sh gives that list to its agent in its own format, its agent/settings.json is seeded, then prepare.sh).
     # When the generator is missing or fails before it wrote anything, an empty valid list is left where there is none.
