@@ -14,8 +14,8 @@ default. A wrong value raises ConfigError with a line that names the variable: t
   SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py
   SWARMBOX_SYSOP_COUNTDOWN         seconds a low-risk action waits for a veto (default 4; 0 = none)
   SWARMBOX_SYSOP_APPROVAL_TIMEOUT  seconds a high-risk action waits for the word `run` before it is refused (default 60)
-  SWARMBOX_SYSOP_MAX_STEPS         tool calls (not say/done) per goal (default 20)
-  SWARMBOX_SYSOP_MAX_SECONDS       seconds per goal, the brain is killed after that (default 300)
+  SWARMBOX_SYSOP_MAX_STEPS         tool calls (not say/done) per goal (default 0: unlimited, Stop ends the goal; else 1 to 500)
+  SWARMBOX_SYSOP_MAX_SECONDS       seconds per goal, the brain is stopped after that (default 0: unlimited; else 5 to 86400)
   SWARMBOX_SYSOP_MAX_GOALS         goals that may wait in the queue (default 5)
   SWARMBOX_SYSOP_SUMMARIES         auto (default: a summary of each tab only while a phone watches the box) | on (always) | off (never), see summary.py
 """
