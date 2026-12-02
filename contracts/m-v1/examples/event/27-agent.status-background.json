@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "seq": "e7:10486",
+  "ts": "2026-11-30T09:58:40Z",
+  "type": "agent.status",
+  "subject": {
+    "agent_id": "t3"
+  },
+  "data": {
+    "agent_id": "t3",
+    "state": "idle",
+    "progress": null,
+    "message": "1 shell still running",
+    "blocked_kind": null,
+    "background": 1,
+    "since": "2026-11-30T09:58:40Z"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

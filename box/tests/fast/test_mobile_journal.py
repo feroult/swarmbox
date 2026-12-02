@@ -160,6 +160,20 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
   out['sentinel dialog resolved and stalled'] = diffSnapshots(sDialog, sStalled, { now: now + 2000 });
 }
 
+// A turn that is over but left a shell running (the status agents.mjs effectiveStatus gives): idle, with how many still run.
+{
+  const studio = (status) => ({
+    home: '/home/agent',
+    terminals: [{ address: 't1', name: 'claude', title: 'api', cwd: '/home/agent/api', state: 'live', argv: ['claude'],
+      foreground: { name: 'claude', cwd: '/home/agent/api' }, labels: {}, status: { app: 'claude-code', ...status }, created_ms: 1 }],
+    sysop: null,
+  });
+  const turn = mobileSnapshot(studio({ state: 'working' }), { seq: 'e1:0', now, env: {} });
+  const over = mobileSnapshot(studio({ state: 'idle', msg: '1 shell still running', background: 1 }), { seq: 'e1:1', now, env: {} });
+  out['a turn ends with a shell running'] = diffSnapshots(turn, over, { now });
+  out['a turn starts again'] = diffSnapshots(over, turn, { now });
+}
+
 // The journal: dense seq, resume, reset.
 let state = copy();
 let fail = false;
@@ -224,6 +238,11 @@ class MobileJournalTests(unittest.TestCase):
         self.assertEqual(self.out["status only"][0]["data"]["progress"], 90)
         self.assertEqual(self.types("title and status"), ["agent.updated"])
         self.assertEqual(self.out["title and status"][0]["data"]["title"], "Auth Retry")
+
+    def test_an_idle_agent_says_how_many_things_its_turn_left_running(self):
+        self.assertEqual([(e["type"], e["data"]["state"], e["data"]["background"]) for e in self.out["a turn ends with a shell running"]],
+                         [("agent.status", "idle", 1)])
+        self.assertEqual([(e["data"]["state"], e["data"]["background"]) for e in self.out["a turn starts again"]], [("working", None)])
 
     def test_the_tab_that_stops_being_active_comes_before_the_one_that_becomes_it(self):
         events = self.out["the active tab moves"]

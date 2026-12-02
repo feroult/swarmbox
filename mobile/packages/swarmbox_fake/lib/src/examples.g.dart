@@ -153,6 +153,7 @@ const Map<String, String> contractExamples = {
     "progress": null,
     "message": "podman compose up",
     "blocked_kind": null,
+    "background": null,
     "program": "podman",
     "cwd": "~/shop-api",
     "folder_id": "f_3a9c1e07b2d4f611",
@@ -188,6 +189,7 @@ const Map<String, String> contractExamples = {
     "progress": 83,
     "message": "pytest -q · 118 of 142",
     "blocked_kind": null,
+    "background": null,
     "program": "claude",
     "cwd": "~/shop-api/.worktrees/auth-retry",
     "folder_id": "f_3a9c1e07b2d4f611",
@@ -230,6 +232,7 @@ const Map<String, String> contractExamples = {
     "progress": 84,
     "message": "pytest -q · 120 of 142",
     "blocked_kind": null,
+    "background": null,
     "since": "2026-11-30T09:38:02Z"
   },
   "origin": {
@@ -735,6 +738,29 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/27-agent.status-background.json': r'''{
+  "v": 1,
+  "seq": "e7:10486",
+  "ts": "2026-11-30T09:58:40Z",
+  "type": "agent.status",
+  "subject": {
+    "agent_id": "t3"
+  },
+  "data": {
+    "agent_id": "t3",
+    "state": "idle",
+    "progress": null,
+    "message": "1 shell still running",
+    "blocked_kind": null,
+    "background": 1,
+    "since": "2026-11-30T09:58:40Z"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'frame/ack.json': r'''{ "type": "ack", "seq": "e7:10460" }''',
   'frame/agent-pulse-progress.json': r'''{
   "type": "agent.pulse",
@@ -958,6 +984,7 @@ const Map<String, String> contractExamples = {
       "progress": 83,
       "message": "pytest -q · 118 of 142",
       "blocked_kind": null,
+      "background": null,
       "program": "claude",
       "cwd": "~/shop-api/.worktrees/auth-retry",
       "folder_id": "f_3a9c1e07b2d4f611",
@@ -982,6 +1009,7 @@ const Map<String, String> contractExamples = {
       "progress": null,
       "message": "Bash(rm -rf dist)",
       "blocked_kind": "permission",
+      "background": null,
       "program": "agy",
       "cwd": "~/shop-api/.worktrees/backoff-cap",
       "folder_id": "f_3a9c1e07b2d4f611",
@@ -1013,6 +1041,7 @@ const Map<String, String> contractExamples = {
       "progress": null,
       "message": null,
       "blocked_kind": null,
+      "background": null,
       "program": "claude",
       "cwd": "~/swarmbox/mobile/docs",
       "folder_id": "f_9e02c4d1a7b35e80",
@@ -1037,6 +1066,7 @@ const Map<String, String> contractExamples = {
       "progress": null,
       "message": "plan written to plan.md",
       "blocked_kind": null,
+      "background": null,
       "program": "opencode",
       "cwd": "~/shop-api",
       "folder_id": "f_3a9c1e07b2d4f611",
@@ -1065,6 +1095,7 @@ const Map<String, String> contractExamples = {
       "progress": null,
       "message": null,
       "blocked_kind": null,
+      "background": null,
       "program": "bash",
       "cwd": "~/shop-api",
       "folder_id": "f_3a9c1e07b2d4f611",
@@ -1086,6 +1117,7 @@ const Map<String, String> contractExamples = {
       "progress": null,
       "message": "podman compose up",
       "blocked_kind": null,
+      "background": null,
       "program": "podman",
       "cwd": "~/shop-api",
       "folder_id": "f_3a9c1e07b2d4f611",

@@ -12,6 +12,7 @@
     "progress": 84,
     "message": "pytest -q · 120 of 142",
     "blocked_kind": null,
+    "background": null,
     "since": "2026-11-30T09:38:02Z"
   },
   "origin": {

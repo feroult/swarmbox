@@ -32,6 +32,9 @@ mixin _$Agent {
   /// While blocked: what it waits for (`permission`).
   String? get blockedKind;
 
+  /// While idle: how many things the turn left running, a dev server (`1 shell still running`); the turn is over (1.7).
+  int? get background;
+
   /// The process in the foreground.
   String? get program;
 
@@ -76,6 +79,7 @@ mixin _$Agent {
             (identical(other.progress, _this.progress) || other.progress == _this.progress) &&
             (identical(other.message, _this.message) || other.message == _this.message) &&
             (identical(other.blockedKind, _this.blockedKind) || other.blockedKind == _this.blockedKind) &&
+            (identical(other.background, _this.background) || other.background == _this.background) &&
             (identical(other.program, _this.program) || other.program == _this.program) &&
             (identical(other.cwd, _this.cwd) || other.cwd == _this.cwd) &&
             (identical(other.folderId, _this.folderId) || other.folderId == _this.folderId) &&
@@ -103,6 +107,7 @@ mixin _$Agent {
       _this.progress,
       _this.message,
       _this.blockedKind,
+      _this.background,
       _this.program,
       _this.cwd,
       _this.folderId,
@@ -120,7 +125,7 @@ mixin _$Agent {
   @override
   String toString() {
     final _this = this as Agent;
-    return 'Agent(agentId: ${_this.agentId}, index: ${_this.index}, title: ${_this.title}, kind: ${_this.kind}, state: ${_this.state}, progress: ${_this.progress}, message: ${_this.message}, blockedKind: ${_this.blockedKind}, program: ${_this.program}, cwd: ${_this.cwd}, folderId: ${_this.folderId}, branch: ${_this.branch}, worktree: ${_this.worktree}, context: ${_this.context}, isActive: ${_this.isActive}, stateSince: ${_this.stateSince}, pinId: ${_this.pinId}, summary: ${_this.summary}, dialog: ${_this.dialog})';
+    return 'Agent(agentId: ${_this.agentId}, index: ${_this.index}, title: ${_this.title}, kind: ${_this.kind}, state: ${_this.state}, progress: ${_this.progress}, message: ${_this.message}, blockedKind: ${_this.blockedKind}, background: ${_this.background}, program: ${_this.program}, cwd: ${_this.cwd}, folderId: ${_this.folderId}, branch: ${_this.branch}, worktree: ${_this.worktree}, context: ${_this.context}, isActive: ${_this.isActive}, stateSince: ${_this.stateSince}, pinId: ${_this.pinId}, summary: ${_this.summary}, dialog: ${_this.dialog})';
   }
 }
 
@@ -137,6 +142,7 @@ abstract mixin class $AgentCopyWith<$Res> {
     int? progress,
     String? message,
     String? blockedKind,
+    int? background,
     String? program,
     String cwd,
     String folderId,
@@ -175,6 +181,7 @@ class _$AgentCopyWithImpl<$Res> implements $AgentCopyWith<$Res> {
     Object? progress = freezed,
     Object? message = freezed,
     Object? blockedKind = freezed,
+    Object? background = freezed,
     Object? program = freezed,
     Object? cwd = null,
     Object? folderId = null,
@@ -221,6 +228,10 @@ class _$AgentCopyWithImpl<$Res> implements $AgentCopyWith<$Res> {
             ? _self.blockedKind
             : blockedKind // ignore: cast_nullable_to_non_nullable
                   as String?,
+        background: freezed == background
+            ? _self.background
+            : background // ignore: cast_nullable_to_non_nullable
+                  as int?,
         program: freezed == program
             ? _self.program
             : program // ignore: cast_nullable_to_non_nullable
@@ -407,6 +418,7 @@ extension AgentPatterns on Agent {
       int? progress,
       String? message,
       String? blockedKind,
+      int? background,
       String? program,
       String cwd,
       String folderId,
@@ -434,6 +446,7 @@ extension AgentPatterns on Agent {
           _that.progress,
           _that.message,
           _that.blockedKind,
+          _that.background,
           _that.program,
           _that.cwd,
           _that.folderId,
@@ -475,6 +488,7 @@ extension AgentPatterns on Agent {
       int? progress,
       String? message,
       String? blockedKind,
+      int? background,
       String? program,
       String cwd,
       String folderId,
@@ -501,6 +515,7 @@ extension AgentPatterns on Agent {
           _that.progress,
           _that.message,
           _that.blockedKind,
+          _that.background,
           _that.program,
           _that.cwd,
           _that.folderId,
@@ -541,6 +556,7 @@ extension AgentPatterns on Agent {
       int? progress,
       String? message,
       String? blockedKind,
+      int? background,
       String? program,
       String cwd,
       String folderId,
@@ -567,6 +583,7 @@ extension AgentPatterns on Agent {
           _that.progress,
           _that.message,
           _that.blockedKind,
+          _that.background,
           _that.program,
           _that.cwd,
           _that.folderId,
@@ -597,6 +614,7 @@ class _Agent implements Agent {
     this.progress,
     this.message,
     this.blockedKind,
+    this.background,
     this.program,
     required this.cwd,
     required this.folderId,
@@ -636,6 +654,10 @@ class _Agent implements Agent {
   /// While blocked: what it waits for (`permission`).
   @override
   final String? blockedKind;
+
+  /// While idle: how many things the turn left running, a dev server (`1 shell still running`); the turn is over (1.7).
+  @override
+  final int? background;
 
   /// The process in the foreground.
   @override
@@ -694,6 +716,7 @@ class _Agent implements Agent {
             (identical(other.progress, progress) || other.progress == progress) &&
             (identical(other.message, message) || other.message == message) &&
             (identical(other.blockedKind, blockedKind) || other.blockedKind == blockedKind) &&
+            (identical(other.background, background) || other.background == background) &&
             (identical(other.program, program) || other.program == program) &&
             (identical(other.cwd, cwd) || other.cwd == cwd) &&
             (identical(other.folderId, folderId) || other.folderId == folderId) &&
@@ -720,6 +743,7 @@ class _Agent implements Agent {
       progress,
       message,
       blockedKind,
+      background,
       program,
       cwd,
       folderId,
@@ -736,7 +760,7 @@ class _Agent implements Agent {
 
   @override
   String toString() {
-    return 'Agent(agentId: $agentId, index: $index, title: $title, kind: $kind, state: $state, progress: $progress, message: $message, blockedKind: $blockedKind, program: $program, cwd: $cwd, folderId: $folderId, branch: $branch, worktree: $worktree, context: $context, isActive: $isActive, stateSince: $stateSince, pinId: $pinId, summary: $summary, dialog: $dialog)';
+    return 'Agent(agentId: $agentId, index: $index, title: $title, kind: $kind, state: $state, progress: $progress, message: $message, blockedKind: $blockedKind, background: $background, program: $program, cwd: $cwd, folderId: $folderId, branch: $branch, worktree: $worktree, context: $context, isActive: $isActive, stateSince: $stateSince, pinId: $pinId, summary: $summary, dialog: $dialog)';
   }
 }
 
@@ -754,6 +778,7 @@ abstract mixin class _$AgentCopyWith<$Res> implements $AgentCopyWith<$Res> {
     int? progress,
     String? message,
     String? blockedKind,
+    int? background,
     String? program,
     String cwd,
     String folderId,
@@ -795,6 +820,7 @@ class __$AgentCopyWithImpl<$Res> implements _$AgentCopyWith<$Res> {
     Object? progress = freezed,
     Object? message = freezed,
     Object? blockedKind = freezed,
+    Object? background = freezed,
     Object? program = freezed,
     Object? cwd = null,
     Object? folderId = null,
@@ -841,6 +867,10 @@ class __$AgentCopyWithImpl<$Res> implements _$AgentCopyWith<$Res> {
             ? _self.blockedKind
             : blockedKind // ignore: cast_nullable_to_non_nullable
                   as String?,
+        background: freezed == background
+            ? _self.background
+            : background // ignore: cast_nullable_to_non_nullable
+                  as int?,
         program: freezed == program
             ? _self.program
             : program // ignore: cast_nullable_to_non_nullable

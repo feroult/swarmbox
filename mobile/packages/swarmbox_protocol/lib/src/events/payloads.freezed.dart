@@ -20,6 +20,9 @@ mixin _$AgentStatus {
   int? get progress;
   String? get message;
   String? get blockedKind;
+
+  /// While idle: how many things the turn left running (1.7).
+  int? get background;
   @NullableTimestampConverter()
   DateTime? get since;
 
@@ -44,6 +47,7 @@ mixin _$AgentStatus {
             (identical(other.progress, _this.progress) || other.progress == _this.progress) &&
             (identical(other.message, _this.message) || other.message == _this.message) &&
             (identical(other.blockedKind, _this.blockedKind) || other.blockedKind == _this.blockedKind) &&
+            (identical(other.background, _this.background) || other.background == _this.background) &&
             (identical(other.since, _this.since) || other.since == _this.since));
   }
 
@@ -58,6 +62,7 @@ mixin _$AgentStatus {
       _this.progress,
       _this.message,
       _this.blockedKind,
+      _this.background,
       _this.since,
     );
   }
@@ -65,7 +70,7 @@ mixin _$AgentStatus {
   @override
   String toString() {
     final _this = this as AgentStatus;
-    return 'AgentStatus(agentId: ${_this.agentId}, state: ${_this.state}, progress: ${_this.progress}, message: ${_this.message}, blockedKind: ${_this.blockedKind}, since: ${_this.since})';
+    return 'AgentStatus(agentId: ${_this.agentId}, state: ${_this.state}, progress: ${_this.progress}, message: ${_this.message}, blockedKind: ${_this.blockedKind}, background: ${_this.background}, since: ${_this.since})';
   }
 }
 
@@ -79,6 +84,7 @@ abstract mixin class $AgentStatusCopyWith<$Res> {
     int? progress,
     String? message,
     String? blockedKind,
+    int? background,
     @NullableTimestampConverter() DateTime? since,
   });
 }
@@ -100,6 +106,7 @@ class _$AgentStatusCopyWithImpl<$Res> implements $AgentStatusCopyWith<$Res> {
     Object? progress = freezed,
     Object? message = freezed,
     Object? blockedKind = freezed,
+    Object? background = freezed,
     Object? since = freezed,
   }) {
     return _then(
@@ -124,6 +131,10 @@ class _$AgentStatusCopyWithImpl<$Res> implements $AgentStatusCopyWith<$Res> {
             ? _self.blockedKind
             : blockedKind // ignore: cast_nullable_to_non_nullable
                   as String?,
+        background: freezed == background
+            ? _self.background
+            : background // ignore: cast_nullable_to_non_nullable
+                  as int?,
         since: freezed == since
             ? _self.since
             : since // ignore: cast_nullable_to_non_nullable
@@ -228,6 +239,7 @@ extension AgentStatusPatterns on AgentStatus {
       int? progress,
       String? message,
       String? blockedKind,
+      int? background,
       @NullableTimestampConverter() DateTime? since,
     )?
     $default, {
@@ -236,7 +248,15 @@ extension AgentStatusPatterns on AgentStatus {
     final _that = this;
     switch (_that) {
       case _AgentStatus() when $default != null:
-        return $default(_that.agentId, _that.state, _that.progress, _that.message, _that.blockedKind, _that.since);
+        return $default(
+          _that.agentId,
+          _that.state,
+          _that.progress,
+          _that.message,
+          _that.blockedKind,
+          _that.background,
+          _that.since,
+        );
       case _:
         return orElse();
     }
@@ -263,6 +283,7 @@ extension AgentStatusPatterns on AgentStatus {
       int? progress,
       String? message,
       String? blockedKind,
+      int? background,
       @NullableTimestampConverter() DateTime? since,
     )
     $default,
@@ -270,7 +291,15 @@ extension AgentStatusPatterns on AgentStatus {
     final _that = this;
     switch (_that) {
       case _AgentStatus():
-        return $default(_that.agentId, _that.state, _that.progress, _that.message, _that.blockedKind, _that.since);
+        return $default(
+          _that.agentId,
+          _that.state,
+          _that.progress,
+          _that.message,
+          _that.blockedKind,
+          _that.background,
+          _that.since,
+        );
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -296,6 +325,7 @@ extension AgentStatusPatterns on AgentStatus {
       int? progress,
       String? message,
       String? blockedKind,
+      int? background,
       @NullableTimestampConverter() DateTime? since,
     )?
     $default,
@@ -303,7 +333,15 @@ extension AgentStatusPatterns on AgentStatus {
     final _that = this;
     switch (_that) {
       case _AgentStatus() when $default != null:
-        return $default(_that.agentId, _that.state, _that.progress, _that.message, _that.blockedKind, _that.since);
+        return $default(
+          _that.agentId,
+          _that.state,
+          _that.progress,
+          _that.message,
+          _that.blockedKind,
+          _that.background,
+          _that.since,
+        );
       case _:
         return null;
     }
@@ -319,6 +357,7 @@ class _AgentStatus implements AgentStatus {
     this.progress,
     this.message,
     this.blockedKind,
+    this.background,
     @NullableTimestampConverter() this.since,
   });
   factory _AgentStatus.fromJson(Map<String, dynamic> json) => _$AgentStatusFromJson(json);
@@ -334,6 +373,10 @@ class _AgentStatus implements AgentStatus {
   final String? message;
   @override
   final String? blockedKind;
+
+  /// While idle: how many things the turn left running (1.7).
+  @override
+  final int? background;
   @override
   @NullableTimestampConverter()
   final DateTime? since;
@@ -360,18 +403,19 @@ class _AgentStatus implements AgentStatus {
             (identical(other.progress, progress) || other.progress == progress) &&
             (identical(other.message, message) || other.message == message) &&
             (identical(other.blockedKind, blockedKind) || other.blockedKind == blockedKind) &&
+            (identical(other.background, background) || other.background == background) &&
             (identical(other.since, since) || other.since == since));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, agentId, state, progress, message, blockedKind, since);
+    return Object.hash(runtimeType, agentId, state, progress, message, blockedKind, background, since);
   }
 
   @override
   String toString() {
-    return 'AgentStatus(agentId: $agentId, state: $state, progress: $progress, message: $message, blockedKind: $blockedKind, since: $since)';
+    return 'AgentStatus(agentId: $agentId, state: $state, progress: $progress, message: $message, blockedKind: $blockedKind, background: $background, since: $since)';
   }
 }
 
@@ -386,6 +430,7 @@ abstract mixin class _$AgentStatusCopyWith<$Res> implements $AgentStatusCopyWith
     int? progress,
     String? message,
     String? blockedKind,
+    int? background,
     @NullableTimestampConverter() DateTime? since,
   });
 }
@@ -407,6 +452,7 @@ class __$AgentStatusCopyWithImpl<$Res> implements _$AgentStatusCopyWith<$Res> {
     Object? progress = freezed,
     Object? message = freezed,
     Object? blockedKind = freezed,
+    Object? background = freezed,
     Object? since = freezed,
   }) {
     return _then(
@@ -431,6 +477,10 @@ class __$AgentStatusCopyWithImpl<$Res> implements _$AgentStatusCopyWith<$Res> {
             ? _self.blockedKind
             : blockedKind // ignore: cast_nullable_to_non_nullable
                   as String?,
+        background: freezed == background
+            ? _self.background
+            : background // ignore: cast_nullable_to_non_nullable
+                  as int?,
         since: freezed == since
             ? _self.since
             : since // ignore: cast_nullable_to_non_nullable

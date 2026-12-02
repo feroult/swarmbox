@@ -11,7 +11,7 @@ export const JOURNAL_KEEP = 2000;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const byId = (list, key) => new Map((list || []).map((x) => [x[key], x]));
-const STATUS = ['state', 'progress', 'message', 'blocked_kind', 'state_since'];
+const STATUS = ['state', 'progress', 'message', 'blocked_kind', 'background', 'state_since'];
 const ENDED = new Set(['done', 'failed', 'stopped']);
 const BOX = { source: 'box', device_id: null, client_id: null };
 const SYSOP = { source: 'sysop', device_id: null, client_id: null };
@@ -28,6 +28,7 @@ function agentChange(prev, next) {
       progress: next.progress,
       message: next.message,
       blocked_kind: next.blocked_kind,
+      background: next.background,
       since: next.state_since,
     },
   };

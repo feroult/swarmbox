@@ -253,7 +253,14 @@ class FakeBox {
   );
 
   /// A tab reports a new OSC 7501 status.
-  BoxEvent setStatus(String agentId, AgentState state, {int? progress, String? message, String? blockedKind}) {
+  BoxEvent setStatus(
+    String agentId,
+    AgentState state, {
+    int? progress,
+    String? message,
+    String? blockedKind,
+    int? background,
+  }) {
     agent(agentId);
     return emit(
       EventData.agentStatus(
@@ -263,6 +270,7 @@ class FakeBox {
           progress: progress,
           message: message,
           blockedKind: blockedKind,
+          background: background,
           since: _clock(),
         ),
       ),
@@ -450,7 +458,14 @@ class FakeBox {
     if (text.isEmpty) throw FakeBoxRefusal('bad_body', 'nothing to send');
     if (input) {
       if (a.state != AgentState.blocked) {
-        return setStatus(agentId, a.state, progress: a.progress, message: a.message, blockedKind: a.blockedKind);
+        return setStatus(
+          agentId,
+          a.state,
+          progress: a.progress,
+          message: a.message,
+          blockedKind: a.blockedKind,
+          background: a.background,
+        );
       }
       return setStatus(agentId, AgentState.working, message: 'answered: $text');
     }
@@ -597,7 +612,14 @@ class FakeBox {
   BoxEvent interruptAgent(String agentId) {
     final a = agent(agentId);
     if (a.state != AgentState.working) {
-      return setStatus(agentId, a.state, progress: a.progress, message: a.message, blockedKind: a.blockedKind);
+      return setStatus(
+        agentId,
+        a.state,
+        progress: a.progress,
+        message: a.message,
+        blockedKind: a.blockedKind,
+        background: a.background,
+      );
     }
     return setStatus(agentId, AgentState.idle, message: 'interrupted');
   }

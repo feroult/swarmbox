@@ -14,6 +14,7 @@ _AgentStatus _$AgentStatusFromJson(Map<String, dynamic> json) =>
         progress: $checkedConvert('progress', (v) => (v as num?)?.toInt()),
         message: $checkedConvert('message', (v) => v as String?),
         blockedKind: $checkedConvert('blocked_kind', (v) => v as String?),
+        background: $checkedConvert('background', (v) => (v as num?)?.toInt()),
         since: $checkedConvert('since', (v) => const NullableTimestampConverter().fromJson(v as String?)),
       );
       return val;
@@ -25,6 +26,7 @@ Map<String, dynamic> _$AgentStatusToJson(_AgentStatus instance) => <String, dyna
   'progress': instance.progress,
   'message': instance.message,
   'blocked_kind': instance.blockedKind,
+  'background': instance.background,
   'since': const NullableTimestampConverter().toJson(instance.since),
 };
 
