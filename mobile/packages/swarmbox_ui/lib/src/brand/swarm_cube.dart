@@ -9,40 +9,30 @@ import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
 import 'brand.dart';
 
-/// One polygon of the logo on its 32-unit grid (`site/favicon.svg`): its points, its colour and whether it is an
-/// agent (1–4, the four squares on the top face) or the cube itself (0). Later polygons paint over earlier ones.
-final class _Face {
-  const _Face(this.points, this.color, this.agent);
-
-  final List<double> points;
-  final Color color;
-  final int agent;
-}
-
-const _faces = <_Face>[
-  _Face([16, 2, 29, 9.5, 16, 17, 3, 9.5], SbBrand.lilac, 0),
-  _Face([3, 9.5, 16, 17, 16, 30, 3, 22.5], SbBrand.violet, 0),
-  _Face([29, 9.5, 16, 17, 16, 30, 29, 22.5], SbBrand.indigo, 0),
-  _Face([16, 4.5, 24.8, 9.5, 16, 14.5, 7.2, 9.5], SbBrand.ink, 0),
-  _Face([16, 5.6, 19.2, 7.4, 16, 9.2, 12.8, 7.4], SbBrand.agentCyan, 1),
-  _Face([12.2, 7.8, 15.4, 9.6, 12.2, 11.4, 9.0, 9.6], SbBrand.agentPeach, 2),
-  _Face([19.8, 7.8, 23.0, 9.6, 19.8, 11.4, 16.6, 9.6], SbBrand.agentMint, 3),
-  _Face([16, 10.0, 19.2, 11.8, 16, 13.6, 12.8, 11.8], SbBrand.agentAmber, 4),
+/// Palette indexed by `_Target.face` for the 3D Cockpit Box pixel swarm (`site/favicon.svg`).
+const _palette = <Color>[
+  SbBrand.indigo, // 0: 3D lower base
+  SbBrand.violet, // 1: front face
+  Color(0xFFBA9FF9), // 2: top bevel highlight (65% #ddd6fe over #7c3aed)
+  Color(0xFF0C0C15), // 3: deep recessed visor
+  SbBrand.agentPeach, // 4: agent 1
+  SbBrand.agentCyan, // 5: agent 2
+  SbBrand.agentMint, // 6: agent 3
+  SbBrand.agentAmber, // 7: agent 4
 ];
 
-/// The swarm's grid: a pixel every half unit, as the site's hero.
+/// The swarm's grid: a pixel every half unit (64×64 on the 32-unit grid), as the site's hero.
 const _step = 0.5;
 
-bool _inside(double x, double y, List<double> p) {
-  var inside = false;
-  for (var i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    final xi = p[i], yi = p[i + 1], xj = p[j], yj = p[j + 1];
-    if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
+bool _inRRect(double x, double y, double x0, double y0, double x1, double y1, double r) {
+  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+  final cx = x < x0 + r ? x0 + r : (x > x1 - r ? x1 - r : x);
+  final cy = y < y0 + r ? y0 + r : (y > y1 - r ? y1 - r : y);
+  final dx = x - cx, dy = y - cy;
+  return dx * dx + dy * dy <= r * r + 0.15;
 }
 
-/// A pixel of the assembled cube: where it sits on the 32 grid, the face it takes its colour from, its agent.
+/// A pixel of the assembled box: where it sits on the 32 grid, the colour slot it takes from [_palette], its agent.
 final class _Target {
   const _Target(this.x, this.y, this.face, this.agent);
 
@@ -52,15 +42,28 @@ final class _Target {
   final int agent;
 }
 
+const _pillCols = <int>[14, 24, 34, 44];
+
 final List<_Target> _targets = () {
   final out = <_Target>[];
-  for (var gy = 1.25; gy < 31; gy += _step) {
-    for (var gx = 2.25; gx < 30; gx += _step) {
-      int? face;
-      for (var k = 0; k < _faces.length; k++) {
-        if (_inside(gx, gy, _faces[k].points)) face = k;
+  for (var j = 7; j <= 56; j++) {
+    for (var i = 5; i <= 58; i++) {
+      final xi = i.toDouble(), yj = j.toDouble();
+      final inBase = _inRRect(xi, yj, 5, 15, 58, 56, 12);
+      final inFront = _inRRect(xi, yj, 5, 7, 58, 50, 12);
+      if (!inBase && !inFront) continue;
+      var face = inFront ? 1 : 0;
+      var agent = 0;
+      if (inFront && j <= 15 && !_inRRect(xi, yj, 5, 10, 58, 53, 12)) face = 2;
+      if (inFront && _inRRect(xi, yj, 11, 14, 52, 43, 7)) face = 3;
+      for (var k = 0; k < _pillCols.length; k++) {
+        final px0 = _pillCols[k].toDouble();
+        if (_inRRect(xi, yj, px0, 22, px0 + 5, 35, 2.5)) {
+          face = 4 + k;
+          agent = k + 1;
+        }
       }
-      if (face != null) out.add(_Target(gx, gy, face, _faces[face].agent));
+      out.add(_Target((i + 0.5) * _step, (j + 0.5) * _step, face, agent));
     }
   }
   return out;
@@ -69,14 +72,14 @@ final List<_Target> _targets = () {
 /// The swarm's state: every pixel's place and speed, in logical pixels of a square of [size].
 final class _Swarm {
   _Swarm(this.size, math.Random random)
-    : unit = size * 0.86 / 28, // the cube spans ~28 units
+    : unit = size * 0.86 / 28, // the box spans ~27 units
       x = Float64List(_targets.length),
       y = Float64List(_targets.length),
       vx = Float64List(_targets.length),
       vy = Float64List(_targets.length),
       delay = Float64List(_targets.length),
       phase = Float64List(_targets.length) {
-    origin = Offset((size - 32 * unit) / 2, (size - 32 * unit) / 2 + unit * 0.5);
+    origin = Offset((size - 32 * unit) / 2, (size - 32 * unit) / 2);
     for (var i = 0; i < _targets.length; i++) {
       delay[i] = random.nextDouble();
       phase[i] = random.nextDouble() * math.pi * 2;
@@ -299,15 +302,15 @@ class _SwarmPainter extends CustomPainter {
 
   final _Swarm swarm;
 
-  /// One buffer of points per face, for the pixels in place and for those still on their way (drawn fainter).
-  static final _counts = [for (var k = 0; k < _faces.length; k++) _targets.where((t) => t.face == k).length];
+  /// One buffer of points per palette slot, for the pixels in place and for those still on their way (drawn fainter).
+  static final _counts = [for (var k = 0; k < _palette.length; k++) _targets.where((t) => t.face == k).length];
   final _placed = [for (final n in _counts) Float32List(n * 2)];
   final _flying = [for (final n in _counts) Float32List(n * 2)];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final placed = List.filled(_faces.length, 0);
-    final flying = List.filled(_faces.length, 0);
+    final placed = List.filled(_palette.length, 0);
+    final flying = List.filled(_palette.length, 0);
     for (var i = 0; i < _targets.length; i++) {
       final face = _targets[i].face;
       if (swarm.arrived(i)) {
@@ -322,13 +325,13 @@ class _SwarmPainter extends CustomPainter {
       ..strokeCap = StrokeCap.square
       // A point with a square cap is a square as wide as the stroke: the pixel, 78 % of the grid's step.
       ..strokeWidth = math.max(2, _step * swarm.unit * 0.78);
-    for (var k = 0; k < _faces.length; k++) {
+    for (var k = 0; k < _palette.length; k++) {
       if (flying[k] > 0) {
-        paint.color = _faces[k].color.withValues(alpha: 0.55);
+        paint.color = _palette[k].withValues(alpha: 0.55);
         canvas.drawRawPoints(ui.PointMode.points, Float32List.sublistView(_flying[k], 0, flying[k]), paint);
       }
       if (placed[k] > 0) {
-        paint.color = _faces[k].color;
+        paint.color = _palette[k];
         canvas.drawRawPoints(ui.PointMode.points, Float32List.sublistView(_placed[k], 0, placed[k]), paint);
       }
     }
@@ -367,28 +370,43 @@ class _MarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // The logo spans 26 × 28 of its 32 grid, centred on (16, 16): scaled so its height fills the box.
+    // The 3D Cockpit Box spans 27 × 25 of its 32 grid, centred on (16, 16): scaled to fill the square cleanly.
     final s = size.shortestSide / 28;
+    final ox = size.width / 2 - 16 * s;
+    final oy = size.height / 2 - 16 * s;
+    RRect rr(double x, double y, double w, double h, double r) =>
+        RRect.fromRectAndRadius(Rect.fromLTWH(ox + x * s, oy + y * s, w * s, h * s), Radius.circular(r * s));
+
     final paint = Paint()..isAntiAlias = true;
-    for (final face in _faces) {
-      final p = face.points;
-      final path = Path()..moveTo((p[0] - 16) * s + size.width / 2, (p[1] - 16) * s + size.height / 2);
-      for (var i = 2; i < p.length; i += 2) {
-        path.lineTo((p[i] - 16) * s + size.width / 2, (p[i + 1] - 16) * s + size.height / 2);
-      }
-      path.close();
-      final alpha = face.agent == 0 || agentAlpha == null ? 1.0 : agentAlpha!(face.agent);
-      canvas.drawPath(path, paint..color = face.color.withValues(alpha: alpha));
-      // The three faces meet edge to edge: a hairline of their own colour closes the seam antialiasing leaves.
-      if (face.agent == 0 && face.color != SbBrand.ink) {
-        canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.5
-            ..color = face.color,
-        );
-      }
+
+    // 3D lower chassis shadow
+    canvas.drawRRect(rr(2.5, 7.5, 27, 21, 6), paint..color = SbBrand.indigo);
+
+    // Main front face
+    final front = rr(2.5, 3.5, 27, 22, 6);
+    canvas.drawRRect(front, paint..color = SbBrand.violet);
+
+    // Crisp top crescent bevel highlight (clipped to front face, outside the shifted inner RRect)
+    final topRim = Path.combine(
+      PathOperation.difference,
+      Path()..addRRect(front),
+      Path()..addRRect(rr(2.5, 5.0, 27, 22, 6)),
+    );
+    canvas.drawPath(topRim, paint..color = const Color(0xFFDDD6FE).withValues(alpha: 0.65));
+
+    // Recessed dark visor
+    canvas.drawRRect(rr(5.5, 6.8, 21, 15.4, 3.6), paint..color = SbBrand.ink);
+
+    // Four glowing agent pills (agent 1–4 for the loader's blinking sparks)
+    const pills = <(double, Color, int)>[
+      (7.9, SbBrand.agentPeach, 2),
+      (12.3, SbBrand.agentCyan, 1),
+      (16.7, SbBrand.agentMint, 3),
+      (21.1, SbBrand.agentAmber, 4),
+    ];
+    for (final (x, color, agent) in pills) {
+      final alpha = agentAlpha == null ? 1.0 : agentAlpha!(agent);
+      canvas.drawRRect(rr(x, 11.2, 3, 6.6, 1.5), paint..color = color.withValues(alpha: alpha));
     }
   }
 
