@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 
-from . import __version__, box_events, brain, busclient, history, ipc, landlock, mcpserver, notes, tabsclient
+from . import __version__, box_events, brain, busclient, history, ipc, landlock, language, mcpserver, notes, tabsclient
 from . import automations as automod
 from . import events as eventsmod
 from . import paths as pathsmod
@@ -721,8 +721,12 @@ class Service:
             self.status()
 
     def memory_block(self):
-        """What the brain keeps outside its session, at the start of each goal: its notes (names and first lines) and the automations."""
+        """What the brain keeps outside its session, at the start of each goal: the box's language, its notes (names and first lines) and the
+        automations."""
         out = []
+        lang = language.block(self.paths.env)
+        if lang:
+            out.append(lang)
         try:
             idx = notes.index(self.paths)
         except OSError:

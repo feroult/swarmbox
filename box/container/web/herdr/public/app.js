@@ -86,6 +86,7 @@ import {
   initSysopChat,
 } from './app/sysop-chat.js';
 import { initVoice } from './app/voice.js';
+import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import {
   openSettings,
   closeSettings,
@@ -404,7 +405,7 @@ async function sendGoal(text, opts = {}) {
     if (opts.label) payload.label = String(opts.label);
     const lang = opts.lang !== undefined
       ? opts.lang
-      : (payload.source === 'ui' && typeof navigator !== 'undefined' ? (navigator.language || '') : '');
+      : (payload.source === 'ui' ? (agentLocale() || (typeof navigator !== 'undefined' ? navigator.language || '' : '')) : '');
     if (lang) payload.lang = String(lang);
   }
   const r = await fetch('/api/sysop/goal', {
@@ -1056,3 +1057,4 @@ if (touchKeysEl) {
 }
 
 connectEvents();
+reportBrowserLanguage();

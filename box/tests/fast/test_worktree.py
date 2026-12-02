@@ -858,20 +858,21 @@ class TabAgentKind(unittest.TestCase):
 
 
 class WorktreeOpsPrompts(unittest.TestCase):
-    """Agent terminal handoff prompts in container/web/herdr/worktree-ops.mjs."""
+    """Agent terminal handoff prompts (container/web/herdr/agent-language.mjs, in English here; the other languages are in
+    test_agent_language.py)."""
 
-    def test_prompts_are_project_agnostic_and_preserve_language(self):
-        ops_path = os.path.join(ROOT, "container", "web", "herdr", "worktree-ops.mjs")
+    def test_prompts_are_project_agnostic(self):
+        ops_path = os.path.join(ROOT, "container", "web", "herdr", "agent-language.mjs")
         script = (
             f"import {{ buildVerifyHandoffPrompt, buildCommitPrompt, buildResolveConflictPrompt }} "
             f"from {json.dumps('file://' + ops_path)};\n"
             "console.log(JSON.stringify({\n"
-            "  verifyPush: buildVerifyHandoffPrompt({ mergedBranches: ['sb/wt-1'], base: 'develop', push: true }, 'npm test'),\n"
-            "  verifyNoPush: buildVerifyHandoffPrompt({ mergedBranches: ['a', 'b'], commitsSummary: ['c1'], files: ['f1.js'], push: false }, ''),\n"
-            "  verifyLocal: buildVerifyHandoffPrompt({ push: false }, 'pytest'),\n"
-            "  commitMain: buildCommitPrompt('main'),\n"
-            "  commitWt: buildCommitPrompt('worktree'),\n"
-            "  resolve: buildResolveConflictPrompt('develop'),\n"
+            "  verifyPush: buildVerifyHandoffPrompt({ mergedBranches: ['sb/wt-1'], base: 'develop', push: true }, 'npm test', 'en-US'),\n"
+            "  verifyNoPush: buildVerifyHandoffPrompt({ mergedBranches: ['a', 'b'], commitsSummary: ['c1'], files: ['f1.js'], push: false }, '', 'en-US'),\n"
+            "  verifyLocal: buildVerifyHandoffPrompt({ push: false }, 'pytest', 'en-US'),\n"
+            "  commitMain: buildCommitPrompt('main', 'en-US'),\n"
+            "  commitWt: buildCommitPrompt('worktree', 'en-US'),\n"
+            "  resolve: buildResolveConflictPrompt('develop', 'en-US'),\n"
             "}));\n"
         )
         r = subprocess.run(
@@ -879,9 +880,7 @@ class WorktreeOpsPrompts(unittest.TestCase):
             capture_output=True, text=True, check=True,
         )
         out = json.loads(r.stdout)
-        lang_note = "Respond in the conversation's current language."
         for key, text in out.items():
-            self.assertIn(lang_note, text, key)
             self.assertNotIn("dev/check.sh", text, key)
             self.assertNotIn("swarmbox", text.lower(), key)
         self.assertIn("Merged branch sb/wt-1 into develop.", out["verifyPush"])

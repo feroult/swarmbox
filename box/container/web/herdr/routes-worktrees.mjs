@@ -23,7 +23,7 @@ import {
   normRealPath,
 } from './repo-discovery.mjs';
 import { readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
-import { buildCommitPrompt, buildResolveConflictPrompt } from './worktree-ops.mjs';
+import { buildCommitPrompt, buildResolveConflictPrompt } from './agent-language.mjs';
 
 /** Shared deterministic worktree merge handler used by both POST /api/worktrees/merge and POST /m/v1/worktrees/:id/merge. */
 export async function mergeWorktreeByPath(wtPath, opts = {}, { hc, hub, worktreeHub, runWt }) {
