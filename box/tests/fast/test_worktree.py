@@ -855,6 +855,32 @@ class UndoAndPush(WorktreeCase):
         self.assertEqual(ctx.exception.code, "push_failed")
         self.assertEqual(ctx.exception.message, "pre-push: the checks failed; nothing was pushed.")
 
+    def test_a_streamed_push_names_the_hook_copies_its_output_and_counts_the_commits(self):
+        bare = os.path.join(self.tmp, "remote.git")
+        git(self.tmp, "init", "--bare", "-b", "main", bare)
+        git(self.repo, "remote", "add", "origin", bare)
+        wt.push_repo(self.repo, env=self.env)
+        before = git(self.repo, "rev-parse", "--short", "HEAD")
+        for name in ("a.txt", "b.txt"):
+            with open(os.path.join(self.repo, name), "w", encoding="utf-8") as f:
+                f.write(name)
+            git(self.repo, "add", name)
+            git(self.repo, "commit", "-m", "add " + name)
+        hooks = os.path.join(self.repo, "hooks")
+        os.mkdir(hooks)
+        git(self.repo, "config", "core.hooksPath", "hooks")
+        with open(os.path.join(hooks, "pre-push"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho 'ok  test_a.py'\n")
+        os.chmod(os.path.join(hooks, "pre-push"), 0o755)
+        git(self.repo, "add", "hooks")
+        git(self.repo, "commit", "-m", "add hook")
+        p = run_wt(["push", self.repo, "--stream"], self.env, check=True)
+        res = json.loads(p.stdout)
+        self.assertEqual((res["commits"], res["from"], res["hook"]), (3, before, os.path.join("hooks", "pre-push")))
+        lines = p.stderr.splitlines()
+        self.assertEqual(lines[0], "swarmbox: running the pre-push hook hooks/pre-push")
+        self.assertIn("ok  test_a.py", lines[1:])
+
 
 class TabAgentKind(unittest.TestCase):
     """Which agent a `swarmbox-tabs list` row runs, for the collision check."""

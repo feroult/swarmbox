@@ -1487,7 +1487,9 @@ let mockList = [
   { path: '/fake/wt-2', repo_root: '/fake/repo', branch: 'sb/feat-2', dirty: false, ahead: 1, can_merge: true },
 ];
 
-async function fakeRunWorktreeCmd(args, timeoutMs) {
+let mockPushGate = null;
+let mockPushFail = false;
+async function fakeRunWorktreeCmd(args, timeoutMs, opts = {}) {
   wtCalls.push({ args, timeoutMs });
   const sub = args[0];
   if (sub === 'repo-status') {
@@ -1535,7 +1537,19 @@ async function fakeRunWorktreeCmd(args, timeoutMs) {
     return { ok: true, exit_code: 0, cmd: 'npm test', duration_ms: 10, output: 'PASS all' };
   }
   if (sub === 'push') {
-    return { ok: true, repo_root: args[1], branch: 'main', upstream: 'origin/main', head: '222' };
+    // push --stream: the hook's line and output, then (past the gate) git's transfer lines
+    if (opts.onStderr) {
+      opts.onStderr('swarmbox: running the pre-push hook hooks/pre-push\nok  test_a.py\n');
+      if (mockPushGate) await mockPushGate;
+      if (mockPushFail) {
+        const err = new Error('pre-push: the checks failed');
+        err.code = 'push_failed';
+        err.data = { hook: 'hooks/pre-push', output: 'swarmbox: running the pre-push hook hooks/pre-push\nFAIL test_b.py\npre-push: the checks failed\n' };
+        throw err;
+      }
+      opts.onStderr('Writing objects:  50% (1/2)\rWriting objects: 100% (2/2), done.\nTo /fake/origin.git\n');
+    }
+    return { ok: true, repo_root: args[1], branch: 'main', upstream: 'origin/main', head: '222', from: '111', commits: 1, hook: 'hooks/pre-push' };
   }
   if (sub === 'undo-merge') {
     return { ok: true, repo_root: args[1], restored_sha: '111', undone_branch: 'sb/feat-1' };
@@ -1714,11 +1728,49 @@ async function reqJson(method, p, body) {
   assert.equal(r200.data.terminal, 't-main');
   assert.ok(hc.calls.some((c) => c.method === 'typed' && c.params.terminal === 't-main' && /clean git commit/.test(c.params.text)));
 
-  const rPush = await reqJson('POST', '/api/worktrees/main/action', {
-    repo: '/fake/repo', action: 'push',
-  });
-  assert.equal(rPush.status, 200);
-  assert.equal(rPush.data.head, '222');
+}
+
+// 8b. Push now runs as a job: the hook's phase and live output, one push at a time, the result; a refused push goes to the agent
+{
+  let open;
+  mockPushGate = new Promise((res) => { open = res; });
+  const rPush = await reqJson('POST', '/api/worktrees/main/action', { repo: '/fake/repo', action: 'push' });
+  assert.equal(rPush.status, 202);
+  assert.equal(rPush.data.job.state, 'pushing');
+  const pushCall = wtCalls.find((c) => c.args[0] === 'push' && c.args.includes('--stream'));
+  assert.equal(pushCall.timeoutMs, 910000);
+  const running = await reqJson('GET', '/api/worktrees/push-job?repo=/fake/repo');
+  assert.equal(running.data.phase, 'hook');
+  assert.equal(running.data.hook, 'hooks/pre-push');
+  assert.match(running.data.output, /ok  test_a\.py/);
+  assert.equal(running.data.head_start, 'abc1234');
+  const again = await reqJson('POST', '/api/worktrees/main/action', { repo: '/fake/repo', action: 'push' });
+  assert.equal(again.status, 409);
+  assert.equal(again.data.error, 'push_running');
+  open();
+  mockPushGate = null;
+  await new Promise((res) => _realSetTimeout(res, 15));
+  const done = await reqJson('GET', '/api/worktrees/push-job?repo=/fake/repo');
+  assert.equal(done.data.state, 'pushed');
+  assert.equal(done.data.phase, 'send');
+  assert.equal(typeof done.data.hook_ms, 'number');
+  assert.deepEqual([done.data.commits, done.data.from, done.data.head], [1, '111', '222']);
+  // the progress counter's carriage return keeps only its last state
+  assert.match(done.data.output, /\nWriting objects: 100% \(2\/2\), done\.\nTo /);
+  assert.doesNotMatch(done.data.output, /50%/);
+
+  mockPushFail = true;
+  await reqJson('POST', '/api/worktrees/main/action', { repo: '/fake/repo', action: 'push' });
+  await new Promise((res) => _realSetTimeout(res, 15));
+  const refused = await reqJson('GET', '/api/worktrees/push-job?repo=/fake/repo');
+  assert.deepEqual([refused.data.state, refused.data.phase, refused.data.error], ['push_failed', 'hook', 'pre-push: the checks failed']);
+  assert.match(refused.data.output, /FAIL test_b\.py/);
+  mockPushFail = false;
+  hc.calls.length = 0;
+  const fix = await reqJson('POST', '/api/worktrees/main/action', { repo: '/fake/repo', action: 'fix_push' });
+  assert.equal(fix.status, 200);
+  const typed = hc.calls.find((c) => c.method === 'typed' && c.params.terminal === 't-main');
+  assert.match(typed.params.text, /pre-push hook \(hooks\/pre-push\): "pre-push: the checks failed"/);
 }
 
 // 9. POST /api/worktrees/merge-all: filters, stops on conflict, sends ONE handoff for merged branches
