@@ -100,7 +100,7 @@ export function languageSnapshot(prefs = readLanguagePrefs()) {
 
 const CATALOG = {
   'en-US': {
-    origin: '[Sent by SwarmBox from a Web Studio button, not typed by the user.]',
+    origin: '[UI action]',
     reply: "If the user has already written in this conversation, keep replying in the language they use; otherwise, reply in English.",
     reply_unknown: "Respond in the conversation's current language.",
     conventions: "For the commit message, follow this repository's conventions (language and format: see its git log and its AGENTS.md or CLAUDE.md).",
@@ -119,7 +119,7 @@ const CATALOG = {
     verify: 'Please run the project verification/tests to confirm integration on {base}. Do not push yet; report the result (or fix any failure) so the user can review and push when ready.',
   },
   'pt-BR': {
-    origin: '[Enviada pelo SwarmBox por um botão do Web Studio, não digitada pelo usuário.]',
+    origin: '[UI action]',
     reply: 'Se o usuário já escreveu nesta conversa, continue respondendo no idioma que ele usa; senão, responda em português do Brasil.',
     reply_unknown: 'Responda no idioma atual da conversa.',
     conventions: 'Na mensagem de commit, siga as convenções deste repositório (idioma e formato: veja o git log e o AGENTS.md ou CLAUDE.md).',

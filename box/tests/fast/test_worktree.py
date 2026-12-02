@@ -897,7 +897,7 @@ class WorktreeOpsPrompts(unittest.TestCase):
             capture_output=True, text=True, check=True,
         )
         out = json.loads(r.stdout)
-        origin = "[Sent by SwarmBox from a Web Studio button, not typed by the user.] "
+        origin = "[UI action] "
         for key, text in out.items():
             self.assertTrue(text.startswith(origin), key)
             body = text[len(origin):]
