@@ -15,7 +15,7 @@
 // assertion (the Studio keeps the login away from a preview), so a POST /m/v1/pair without a code gets one from the box's
 // own command (--mobile, `swarmbox-mobile` by default, run with this process's environment, so the same state folder),
 // as the owner would type it. Only the app's own page may ask, and the page is reached only through the box's login
-// (port<N>.<domain>, behind the Studio's Access) or the host's own loopback, as the Studio is.
+// (<N>.<domain>, behind the Studio's Access) or the host's own loopback, as the Studio is.
 //
 // It forwards one thing to the Studio: the read-only state socket, GET /ws/events, without the browser's Origin (the
 // Studio refuses a foreign one). Nothing else reaches the Studio, and only the app's own page may open the socket, so

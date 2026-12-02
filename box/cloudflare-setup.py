@@ -435,7 +435,7 @@ def is_wildcard_rule(rule):
 
 
 def preview_host(domain):
-    """The name the previews answer at: every name one level below the zone (port3030.example.com), routed to the same web
+    """The name the previews answer at: every name one level below the zone (3030.example.com), routed to the same web
     port as the Studio, which proxies a registered port of the box (docs/previews.md)."""
     return "*.%s" % domain
 
@@ -702,7 +702,7 @@ def resolve_previews(args, domain, saved):
         return False
     if "previews" in saved and saved.get("name") == args.name and saved.get("domain") == domain:
         return bool(saved["previews"])
-    answer = ask("Also share the servers of the box as https://port<N>.%s (previews)? It routes every name of %s that has "
+    answer = ask("Also share the servers of the box as https://<N>.%s (previews)? It routes every name of %s that has "
                  "no record of its own to the box, behind the same login [Y/n]" % (domain, domain))
     if answer is None:
         return False
@@ -713,24 +713,31 @@ def box_previews_file(args):
     return os.path.join(args.box_state, "previews-host.json") if args.box_state else None
 
 
-def tell_box(args, domain, previews):
+def tell_box(args, domain, previews, studio=None):
     """Adds (or removes) the preview domain where the box reads it (its state folder in the workspace: previews-host.json, its
-    domains merged with those of swarmbox-preview by the Web Studio), so no step is needed inside the box. Never fatal."""
+    domains merged with those of swarmbox-preview by the Web Studio), so no step is needed inside the box. With it goes the
+    Studio's own host (studio), which no preview name may take: hello.<domain> is a preview, the Studio's name never is.
+    Never fatal."""
     path = box_previews_file(args)
     if not path:
         return
     try:
-        current = []
+        current, hosts = [], []
         if os.path.exists(path):
             with open(path) as f:
-                current = [d for d in (json.load(f) or {}).get("domains") or [] if isinstance(d, str)]
+                data = json.load(f) or {}
+            current = [d for d in data.get("domains") or [] if isinstance(d, str)]
+            hosts = [h for h in data.get("studio") or [] if isinstance(h, str)]
+        in_domain = lambda h: h == domain or h.endswith("." + domain)
         if previews:
             wanted = current if domain in current else current + [domain]
+            want_hosts = hosts if not studio or studio in hosts else hosts + [studio]
         else:
             wanted = [d for d in current if d != domain]
-        if wanted == current:
+            want_hosts = [h for h in hosts if not in_domain(h)]
+        if wanted == current and want_hosts == hosts:
             if previews:
-                ok("the box answers https://port<N>.%s" % domain)
+                ok("the box answers https://<N>.%s" % domain)
             return
         if not wanted:
             os.unlink(path)
@@ -738,12 +745,12 @@ def tell_box(args, domain, previews):
             os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
             fd, tmp = tempfile.mkstemp(prefix="previews-host.json.", dir=os.path.dirname(path))
             with os.fdopen(fd, "w") as f:
-                json.dump({"domains": wanted}, f)
+                json.dump(dict({"domains": wanted}, **({"studio": want_hosts} if want_hosts else {})), f)
                 f.write("\n")
             os.chmod(tmp, 0o644)
             os.replace(tmp, path)
         if previews:
-            changed("the box answers https://port<N>.%s" % domain, "told")
+            changed("the box answers https://<N>.%s" % domain, "told")
         else:
             changed("previews of %s in the box" % domain, "removed")
     except (OSError, ValueError, AttributeError) as e:
@@ -767,12 +774,12 @@ def cmd_apply(args):
     except CFError as e:
         die(explain(e, api.token))
     previews = resolve_previews(args, domain, saved)
-    if previews and host.startswith("port") and host.split(".")[0][4:].isdigit():
-        die("'%s' looks like a preview name (port<N>.%s): pick another address for the Studio." % (host, domain))
+    if previews and re.match(r"^(port)?\d+$", host.split(".")[0]):
+        die("'%s' looks like a preview name (<N>.%s): pick another address for the Studio." % (host, domain))
 
     say("\nSwarmBox web terminal → https://%s%s" % (host, "   (dry run: nothing is changed)" if api.dry_run else ""))
     if previews:
-        say("Previews             → https://port<N>.%s (a port of the box registered with swarmbox-preview)" % domain)
+        say("Previews             → https://<N>.%s (a port of the box registered with swarmbox-preview)" % domain)
     say()
     try:
         zone, account = step_zone(api, domain)
@@ -795,7 +802,7 @@ def cmd_apply(args):
             step_dns(api, zone, whost, tunnel_id)
         if not api.dry_run:
             save_config(domain, emails, args.tunnel, session, host, args.name, previews)  # before the connector, so a retry needs no flags
-            tell_box(args, domain, previews)
+            tell_box(args, domain, previews, host)
         connector_ok = True
         if not args.no_connector:
             image = args.connector_image or os.environ.get("SWARMBOX_CLOUDFLARED_IMAGE") or DEFAULT_CONNECTOR_IMAGE
@@ -817,11 +824,11 @@ def cmd_apply(args):
             warn("could not confirm yet (%s). DNS/certificates can take a minute: try "
                  "`%s status` shortly." % (detail, os.path.basename(sys.argv[0])))
         if previews and exit_code == 0:
-            state, detail = check_protected("https://port1.%s/" % domain, timeout=args.verify_timeout)
+            state, detail = check_protected("https://1.%s/" % domain, timeout=args.verify_timeout)
             if state == "protected":
-                ok("previews protected: https://port<N>.%s asks for the same login" % domain)
+                ok("previews protected: https://<N>.%s asks for the same login" % domain)
             elif state == "exposed":
-                warn("EXPOSED: https://port1.%s answered %s. Remove the previews now: %s remove --previews --yes"
+                warn("EXPOSED: https://1.%s answered %s. Remove the previews now: %s remove --previews --yes"
                      % (domain, detail, os.path.basename(sys.argv[0])))
                 exit_code = 2
             else:
@@ -834,7 +841,7 @@ def cmd_apply(args):
         say("\nDone. Open the URL:")
         say("  https://%s   (log in with the e-mail code; `swarmbox url` prints it again)" % host)
         if previews:
-            say("  https://port<N>.%s   a server of the box, once `swarmbox-preview <N>` shares it" % domain)
+            say("  https://<N>.%s       a server of the box, once `swarmbox-preview <N>` shares it" % domain)
         if not os.environ.get("SWARMBOX_REMOTE_WRAPPED"):   # `swarmbox remote setup` says these itself, after its own offer
             say("\nTo have `swarmbox` bring the tunnel up on every entry without any API token, get the tunnel's "
                 "own token now (this still needs the API token), keep it on the host, and then delete the API token:\n"
@@ -995,7 +1002,7 @@ def build_parser():
     p.add_argument("--no-verify", action="store_true", help="skip the final login check")
     p.add_argument("--verify-timeout", type=int, default=60, help=argparse.SUPPRESS)
     p.add_argument("--previews", action="store_true",
-                   help="also route *.<domain> to the web port, behind the same login: port3030.<domain> is port 3030 of "
+                   help="also route *.<domain> to the web port, behind the same login: 3030.<domain> is port 3030 of "
                         "the box once swarmbox-preview registers it (remembered); with remove: remove only the previews")
     p.add_argument("--no-previews", action="store_true", help="no previews, and do not ask (apply)")
     p.add_argument("--box-state", help=argparse.SUPPRESS)  # the box's state folder in its workspace (set by `swarmbox remote`)

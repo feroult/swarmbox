@@ -196,7 +196,7 @@ COPY container/scripts/ssh-key.sh /usr/local/bin/swarmbox-pubkey
 COPY container/mcp/ /etc/swarmbox/mcp/
 COPY container/scripts/swarmbox-attach.sh /usr/local/bin/swarmbox-attach
 COPY container/scripts/swarmbox-open.py /usr/local/bin/swarmbox-open
-# Previews: a port of the box shared through the web port by its own name (port3030.localhost, port3030.<domain>).
+# Previews: a port of the box shared through the web port by its own name (3030.localhost, 3030.<domain>, <name>.<domain>).
 COPY container/scripts/swarmbox-preview.py /usr/local/bin/swarmbox-preview
 # What every agent session is told about showing the user a file or a server (swarmbox_agents.py _sb_with_notes).
 COPY container/config/agent-notes.md /usr/local/share/swarmbox/agent-notes.md

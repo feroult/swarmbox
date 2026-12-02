@@ -118,7 +118,7 @@ export function createGateway(options = {}) {
 
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
   const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, mobile });
-  // Previews (port<N>.localhost, port<N>.<domain>): a port of the box by its own name, checked before any route of the Studio
+  // Previews (<N>.localhost, <N>.<domain>, <name>.<domain>): a port of the box by its own name, checked before any route of the Studio
   const previews = options.previews || createPreviewProxy({
     registryFile: options.previewRegistry,
     reservedPorts: [7681, ...(options.reservedPorts || [])],
