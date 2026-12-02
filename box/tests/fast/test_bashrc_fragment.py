@@ -127,9 +127,9 @@ class Stacks(Base):
         # run at once (stderr is silenced by the fragment, so the prompt command proves the hook is installed)
         self.assertIn("_direnv_hook", self.interactive('echo "$PROMPT_COMMAND"', SWARMBOX_STACK_PROFILE=prof).stdout)
 
-    def on_a_terminal(self, cwd):
-        """An interactive shell on a pseudo-terminal of tab t7 in cwd whose first direnv load takes 0.8 s (a cold devenv), the spinner
-        after 0.1 s; the terminal's whole output. The load copies the marks of the Studio's loader into stack-loading.seen as it ends."""
+    def on_a_terminal(self, cwd, **extra):
+        """An interactive shell on a pseudo-terminal of tab t7 in cwd whose first direnv load takes 0.8 s (a cold devenv), the mark
+        after 0.1 s and the line 0.1 s later (extra overrides the environment); the terminal's whole output. The load copies the marks of the Studio's loader into stack-loading.seen as it ends."""
         prof = os.path.join(self.tmp, "stack-profile")
         self.run_dir = os.path.join(self.tmp, "run")
         write(os.path.join(prof, "bin", "direnv"),
@@ -138,9 +138,9 @@ class Stacks(Base):
         master, slave = pty.openpty()
         p = subprocess.Popen(["bash", "--noprofile", "--norc", "-i", "-c", '. "$0"; echo AGENT-START', FRAGMENT], cwd=cwd,
                              stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True,
-                             env=self.env(SWARMBOX_STACK_PROFILE=prof, SWARMBOX_STACK_SPINNER_DELAY="0.1",
-                                          HC_TERMINAL_ID="t7",
-                                          SWARMBOX_STACK_LOADING_DIR=os.path.join(self.run_dir, "stack-loading")))
+                             env=self.env(**{"SWARMBOX_STACK_PROFILE": prof, "SWARMBOX_STACK_SPINNER_DELAY": "0.1",
+                                            "SWARMBOX_STACK_LINE_DELAY": "0.1", "HC_TERMINAL_ID": "t7",
+                                            "SWARMBOX_STACK_LOADING_DIR": os.path.join(self.run_dir, "stack-loading"), **extra}))
         os.close(slave)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         out = b""
@@ -170,6 +170,14 @@ class Stacks(Base):
         with open(os.path.join(self.run_dir, "stack-loading.seen")) as f:
             self.assertRegex(f.read(), r"^mobile\t[0-9]+\n$")
         self.assertEqual(os.listdir(os.path.join(self.run_dir, "stack-loading")), [])
+
+    def test_in_a_tab_the_line_waits_after_the_mark_so_the_studio_loader_comes_first(self):
+        proj = os.path.join(self.tmp, "mobile")
+        write(os.path.join(proj, ".envrc"), "use devenv\n")
+        out = self.on_a_terminal(proj, SWARMBOX_STACK_LINE_DELAY="5")
+        self.assertNotIn("Loading", out)
+        with open(os.path.join(self.run_dir, "stack-loading.seen")) as f:
+            self.assertRegex(f.read(), r"^mobile\t[0-9]+\n$")
 
     def test_outside_a_project_a_slow_hook_shows_no_line(self):
         out = self.on_a_terminal(self.home)
