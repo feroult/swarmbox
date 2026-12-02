@@ -113,6 +113,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
           title_source: lbls['swarmbox.title_source'] || '',
         });
       }
+      // A Commit & merge waits for the end of the agent's turn (worktree-ops.mjs queueMergeAfterCommit).
+      if ((isTurn || isFinishedWork) && worktreeHub.onAgentTurnEnded) {
+        worktreeHub.onAgentTurnEnded(addr).catch(() => {});
+      }
       if (isTurn || isFinishedWork || isStart) {
         publishTabEvent({
           event: isTurn ? 'turn' : isStart ? 'start' : 'status',

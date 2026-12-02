@@ -398,7 +398,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       if (!t) { sendJson(res, 404, { error: 'no_such_tab', message: 'tab not found' }); return true; }
       try {
         const st = await runWt(['status', target]);
-        sendJson(res, 200, st);
+        sendJson(res, 200, { ...st, merge_queued: Boolean(worktreeHub.isMergeQueued && worktreeHub.isMergeQueued(termId)) });
       } catch (err) {
         sendJson(res, 404, { error: err.code || 'not_a_worktree', message: err.message });
       }

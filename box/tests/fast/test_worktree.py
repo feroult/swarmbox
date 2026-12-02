@@ -896,5 +896,53 @@ class WorktreeOpsPrompts(unittest.TestCase):
         self.assertIn("git merge develop", out["resolve"])
 
 
+class QueuedCommitAndMerge(unittest.TestCase):
+    """Commit & merge: worktree-ops.mjs merges a worktree once its agent ends a turn with it committed."""
+
+    def run_hub(self, statuses):
+        """Queues a merge for tab t1, ends one turn per status in `statuses`; returns what each turn did."""
+        ops_path = os.path.join(ROOT, "container", "web", "herdr", "worktree-ops.mjs")
+        script = (
+            f"import {{ createWorktreeHub }} from {json.dumps('file://' + ops_path)};\n"
+            f"const statuses = {json.dumps(statuses)};\n"
+            "const toasts = []; const prompts = []; let merges = 0;\n"
+            "const hub = createWorktreeHub({ hc: {}, eventClients: new Set(), buildSnapshot: () => ({}),\n"
+            "  runWt: async () => statuses.shift(), broadcast: (m) => toasts.push(m),\n"
+            "  typePrompt: async (tid, text) => prompts.push([tid, text]) });\n"
+            "hub.queueMergeAfterCommit('t1', '/wt/a', async () => { merges += 1; });\n"
+            "const turns = []; const n = statuses.length;\n"
+            "for (let i = 0; i < n; i += 1) turns.push(await hub.onAgentTurnEnded('t1'));\n"
+            "turns.push(await hub.onAgentTurnEnded('t1'));\n"
+            "console.log(JSON.stringify({ turns, merges, toasts, prompts, queued: hub.isMergeQueued('t1') }));\n"
+        )
+        r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+        return json.loads(r.stdout)
+
+    def test_waits_while_dirty_then_merges_once_committed(self):
+        dirty = {"dirty": True, "ahead": 0, "can_merge": True, "branch": "sb/wt-1", "base": "main"}
+        clean = {"dirty": False, "ahead": 2, "can_merge": True, "main_dirty": False, "branch": "sb/wt-1", "base": "main"}
+        out = self.run_hub([dirty, clean])
+        self.assertEqual(out["turns"], ["waiting", "merged", None])
+        self.assertEqual(out["merges"], 1)
+        self.assertFalse(out["queued"])
+        self.assertEqual(out["toasts"], [{"type": "toast", "kind": "ok", "message": "Committed and merged sb/wt-1 into main"}])
+
+    def test_a_conflict_asks_the_agent_once_then_gives_up(self):
+        conflict = {"dirty": False, "ahead": 1, "can_merge": False, "branch": "sb/wt-1", "base": "main"}
+        out = self.run_hub([conflict, conflict])
+        self.assertEqual(out["turns"], ["resolving", "conflict", None])
+        self.assertEqual(out["merges"], 0)
+        self.assertEqual(len(out["prompts"]), 1)
+        self.assertIn("git merge main", out["prompts"][0][1])
+        self.assertEqual(out["toasts"][-1]["kind"], "error")
+
+    def test_a_dirty_base_stops_without_merging(self):
+        st = {"dirty": False, "ahead": 1, "can_merge": True, "main_dirty": True, "branch": "sb/wt-1", "base": "main"}
+        out = self.run_hub([st])
+        self.assertEqual(out["turns"], ["main_dirty", None])
+        self.assertEqual(out["merges"], 0)
+        self.assertIn("main has uncommitted changes", out["toasts"][0]["message"])
+
+
 if __name__ == "__main__":
     unittest.main()
