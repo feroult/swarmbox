@@ -1,13 +1,13 @@
-// Pairing through Cloudflare Access, without a code (plan D-n; mobile/docs/architecture/06-auth-and-security.md §6.2a).
+// Who paired a phone through Cloudflare Access (plan D-n; mobile/docs/architecture/06-auth-and-security.md §6.2a).
 // Behind the tunnel the app comes through the box's own e-mail login (Access's Managed OAuth, D-m), and Access hands the
 // box its assertion of the person in Cf-Access-Jwt-Assertion: a JWT signed (RS256) by the team's keys. This module checks
-// it, so that POST /m/v1/pair may register a device key without a one-time code. A header is only a header: anything
+// it, so that POST /m/v1/pair keeps the person (the e-mail) on the device it registers. A header is only a header: anything
 // reaching the web port without Access (the host's 127.0.0.1, a LAN) can send one, so the signature, the issuer (the
 // team), the audience (an Access application the box was told about) and the times are all checked, and nothing else.
 //
 // What the box was told is <state>/swarmbox/mobile-access.json, written by the host (`swarmbox remote setup --mobile`,
 // plan 3.5): {"team_domain": "<team>.cloudflareaccess.com", "aud": ["<the application's AUD tag>", ...]}. Without it this
-// module accepts nobody, and pairing needs a code, as before. The team's keys are fetched from
+// module accepts nobody, and a device is recorded as paired from the box's host. The team's keys are fetched from
 // https://<team_domain>/cdn-cgi/access/certs, kept an hour, fetched again for a key id they do not have (at most once a
 // minute). Node's crypto only, no package.
 import { createPublicKey, verify as cryptoVerify } from 'node:crypto';

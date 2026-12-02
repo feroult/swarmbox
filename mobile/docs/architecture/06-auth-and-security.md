@@ -54,6 +54,9 @@ after which the app asks for the e-mail code again.
 
 ## 6.2 Pairing
 
+> Superseded for the code by §6.2a as amended (2026-12-02, m-v1 1.8): **a phone pairs without a code**, from the box's
+> address alone; there is no QR and no `swarmbox mobile pair`. The device key, `devices` and `revoke` below stand.
+
 ```mermaid
 sequenceDiagram
   autonumber
@@ -82,25 +85,28 @@ sequenceDiagram
   tunnel token.
 - `swarmbox mobile devices` and `swarmbox mobile revoke <id>` (and the Studio settings page) list and revoke devices.
 
-## 6.2a No code through Access (D-n, 2026-11-30)
+## 6.2a No code (D-n, 2026-11-30; everywhere since 2026-12-02, m-v1 1.8)
 
-Behind the tunnel the person has already passed the Studio's own login (D-m), and that login opens the Studio and its
-terminals: a pairing code would ask again for what is already proven, and add no lock. So the box pairs a device key
-without a code when the request comes through Access:
+The box is reached in two ways only: through the tunnel, where the person has already passed the Studio's own login
+(D-m), which opens the Studio and its terminals; or from the box's own host (`127.0.0.1`: the host publishes the web port
+there only), where the Studio opens **without** a login. A pairing code would ask again for what the login proved, or
+lock a back door while the front one stands open, and the owner wants no LAN or tailnet transport. So the box pairs a
+device key without a code, always, and keeps who it was when the request came through Access:
 
 - Access hands the box `Cf-Access-Jwt-Assertion`, a JWT signed (RS256) by the team's keys. The gateway checks it
   (`mobile-access.mjs`): the signature against `https://<team>/cdn-cgi/access/certs` (kept an hour, fetched again at most
   once a minute for an unknown key id), `iss` the team, `aud` one the host wrote, `exp`, `nbf`, `iat`, and an e-mail or a
   subject. A header alone is nothing: anything reaching the web port without Access (the host's loopback, a LAN) can send
-  one, so a forged, ended or foreign assertion is `403 code_needed`, never a device.
+  one, so a forged, ended or foreign assertion names nobody: the device is the box host's (`paired_by: local`).
 - The host writes what the box trusts, `<state>/swarmbox/mobile-access.json` (`{"team_domain", "aud": [...]}`), with
-  `swarmbox remote setup --mobile` (plan 3.5). Without it, every pairing needs a code, as before; with it, `/m/v1` is
-  there for a phone to pair through the login.
-- The device record says how it was paired (`paired_by: access`, the e-mail), and `swarmbox mobile devices` shows whose
-  it is. The device key is unchanged: it signs risky commands, will carry the push's end-to-end key, and is revoked by
+  `swarmbox remote setup --mobile` (plan 3.5). Without it a phone still pairs, as the box host's.
+- The device record says how it was paired (`paired_by: access` with the e-mail, or `local`), and `swarmbox mobile
+  devices` shows whose it is. The device key is unchanged: it signs risky commands, will carry the push's end-to-end key, and is revoked by
   the box.
-- Elsewhere (a LAN, Tailscale) the code of §6.2 is the only way, and the app asks for it only when the box says
-  `code_needed`.
+- `/m/v1` is there whenever `mobile.enabled` is on; new devices have a shared budget (30 a minute) so a looping client
+  cannot fill the registry. If the box is ever published elsewhere (a `PORTS` on `0.0.0.0`, which `swarmbox` warns
+  about), the Studio is open there too: that, not pairing, is the thing to close.
+- Before 1.8 a pairing outside Access needed the one-time code of §6.2 (`code_needed`); a 1.8 box ignores a `code`.
 - To check on the owner's box with 3.5: that Access adds the assertion on the Managed OAuth path (`cf-access-token`) as it
   does for the browser's cookie.
 

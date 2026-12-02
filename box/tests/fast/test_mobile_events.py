@@ -3,7 +3,7 @@ box live, answers pings, and ends when the token does, when the device is unpair
 browser or a call without a token never opens one. Every frame and event is checked against the contract.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient whose tabs the harness changes, the image's `ws` module,
-a hermetic HOME and the real swarmbox-mobile for the code.
+a hermetic HOME and the real swarmbox-mobile to unpair.
 
 Run: python3 tests/fast/test_mobile_events.py
 """
@@ -106,14 +106,13 @@ function change(progress) {
 
 try {
   // Pair a device and log in.
-  const offer = JSON.parse(cli('pair', '--json'));
   const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const spki = Buffer.from(await subtle.exportKey('spki', pair.publicKey)).toString('base64url');
   const sign = async (m) => Buffer.from(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(m))).toString('base64url');
-  const device = (await call('POST', '/pair', { code: offer.code, device_public_key: spki, device_name: 'Phone', platform: 'android' })).data.device_id;
+  const { device_id: device, box_id: boxId } = (await call('POST', '/pair', { device_public_key: spki, device_name: 'Phone', platform: 'android' })).data;
   const login = async () => {
     const c = (await call('POST', '/auth/challenge', { device_id: device })).data;
-    return (await call('POST', '/auth/token', { device_id: device, nonce: c.nonce, signature: await sign(`${c.nonce}.${device}.${offer.box_id}`) })).data.access_token;
+    return (await call('POST', '/auth/token', { device_id: device, nonce: c.nonce, signature: await sign(`${c.nonce}.${device}.${boxId}`) })).data.access_token;
   };
   let token = await login();
 

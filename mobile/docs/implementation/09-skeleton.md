@@ -250,6 +250,10 @@ Each point below is missing from the design docs, or differs from them, and was 
 45. **The working dot breathes down to 55 %**, not the design's 30 %, so it never reads as gone (Latte above all).
 46. **Connect's fine print** is two composed lines; the command is joined by non-breaking spaces so it never breaks. The
     device-name field says "This phone's name" on iOS and Android, "This device's name" elsewhere.
+47. **No pairing code anywhere (m-v1 1.8, D-n amended 2026-12-02):** Connect asks for the address and the phone's name,
+    and pairs; the code field, `PairFailure.codeNeeded` and the fine print about `swarmbox mobile pair` are gone. This
+    supersedes the code parts of 25 and 31. A box older than 1.8 that still answers `code_needed` gets a refusal that
+    says to update the box.
 
 ## Try it
 

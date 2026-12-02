@@ -1,6 +1,7 @@
-"""Pairing through Cloudflare Access, without a code (plan D-n): the gateway reads the person from Cf-Access-Jwt-Assertion,
-checked against the team's keys, issuer, audience and times, and only when the host told the box about its Access
-application (mobile-access.json); otherwise a pairing without a code is code_needed, and a forged assertion pairs nobody.
+"""Who paired a phone through Cloudflare Access (plan D-n): pairing needs no code (m-v1 1.8), and the gateway keeps the
+person of Cf-Access-Jwt-Assertion on the device, checked against the team's keys, issuer, audience and times, and only
+when the host told the box about its Access application (mobile-access.json); otherwise, or with a forged assertion, the
+device is the box host's (paired_by local), never someone's.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a hermetic HOME; the team's key set is a fake (an RSA
 key made here), handed to the checker instead of fetching it. Every answer is checked against the contract.
@@ -84,20 +85,24 @@ const body = { device_public_key: spki, device_name: 'Phone', platform: 'android
 const pair = (assertion) => call('POST', '/pair', { body, headers: assertion ? { 'Cf-Access-Jwt-Assertion': assertion } : {} });
 
 try {
-  // Not told about Access, nothing paired, no code: /m/v1 is not there, and an assertion opens nothing.
-  let r = await pair(jwt({}));
-  assert.equal(r.status, 404);
-  assert.equal(r.data, null);
-
-  // Told: /m/v1 is there for a phone to pair through the login.
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ team_domain: TEAM, aud: [AUD] }));
-  r = await call('GET', '/meta');
+  const devicesFile = path.join(process.env.XDG_STATE_HOME, 'swarmbox', 'mobile', 'devices.json');
+  const last = () => JSON.parse(fs.readFileSync(devicesFile, 'utf8')).devices.at(-1);
+  // Not told about Access, nothing paired: /m/v1 is there, and a phone pairs without a code, as the box host's; an
+  // assertion the box cannot check names nobody.
+  let r = await call('GET', '/meta');
   assert.equal(r.status, 200);
   out('meta', r.data);
+  for (const assertion of [null, jwt({})]) {
+    r = await pair(assertion);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    out('pair-response', r.data);
+    assert.equal(last().paired_by, 'local');
+    assert.equal(last().email, null);
+  }
 
-  // Without an assertion, or with one that is not Access's for this box: code_needed, never a device.
-  assert.equal((await pair(null)).data.error.code, 'code_needed');
+  // Told: an assertion that is not Access's for this box pairs as the box host's, never as the person it names.
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ team_domain: TEAM, aud: [AUD] }));
   const forged = {
     'another key': jwt({}, { key: stranger.privateKey }),
     'another audience': jwt({ aud: ['someone-elses-app-0000000000'] }),
@@ -111,11 +116,10 @@ try {
   };
   for (const [why, assertion] of Object.entries(forged)) {
     r = await pair(assertion);
-    assert.equal(r.status, 403, why);
-    assert.equal(r.data.error.code, 'code_needed', why);
+    assert.equal(r.status, 200, why);
+    assert.equal(last().paired_by, 'local', why);
+    assert.equal(last().email, null, why);
   }
-  const devicesFile = path.join(process.env.XDG_STATE_HOME, 'swarmbox', 'mobile', 'devices.json');
-  assert.equal(fs.existsSync(devicesFile), false, 'nothing paired by a forged assertion');
   // The team's keys are kept: one fetch for all of them, the unknown key id included (at most one more a minute).
   assert.equal(fetches, 1);
 
@@ -123,7 +127,7 @@ try {
   r = await pair(jwt({}));
   assert.equal(r.status, 200, JSON.stringify(r.data));
   out('pair-response', r.data);
-  const device = JSON.parse(fs.readFileSync(devicesFile, 'utf8')).devices[0];
+  const device = last();
   assert.equal(device.paired_by, 'access');
   assert.equal(device.email, 'fer@example.com');
   r = await call('POST', '/auth/challenge', { body: { device_id: device.device_id } });
@@ -134,9 +138,10 @@ try {
   r = await call('GET', '/snapshot', { headers: { Authorization: `Bearer ${r.data.access_token}` } });
   assert.equal(r.status, 200);
 
-  // A code, when one is given, is still the code's rule (Access does not make a wrong code right).
+  // An old app's code is ignored: it pairs as without one.
   r = await call('POST', '/pair', { body: { ...body, code: 'k2Jf8QxM1pZ7vT0aYb3RcA' }, headers: { 'Cf-Access-Jwt-Assertion': jwt({}) } });
-  assert.equal(r.data.error.code, 'bad_code');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(last().paired_by, 'access');
   console.log('MOBILE_ACCESS_OK');
 } catch (err) {
   console.error(err);
@@ -154,7 +159,7 @@ class MobileAccessTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-mobile-access-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def test_pairing_through_access_only_with_its_assertion(self):
+    def test_a_device_is_someones_only_by_access_assertion(self):
         web = os.path.join(self.tmp, "web")
         ws = os.path.join(web, "node_modules", "ws")
         os.makedirs(ws)
@@ -185,7 +190,7 @@ class MobileAccessTests(unittest.TestCase):
         self.assertIn("MOBILE_ACCESS_OK", p.stdout)
         self.assertRegex(p.stdout, r"mobile: paired d_[0-9a-f]+ \(\"Phone\", android\) through Access as \"fer@example.com\"")
         answers = [line.split(" ", 2) for line in p.stdout.splitlines() if line.startswith("RESP ")]
-        self.assertEqual({name for _, name, _ in answers}, {"meta", "error", "pair-response"})
+        self.assertEqual({name for _, name, _ in answers}, {"meta", "pair-response"})
         for _, name, body in answers:
             self.assertEqual(contract.errors(name, json.loads(body)), [], f"{name}: {body}")
 

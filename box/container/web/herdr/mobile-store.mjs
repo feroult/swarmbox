@@ -1,9 +1,9 @@
 // The mobile side's state on disk, shared with swarmbox-mobile (container/scripts/swarmbox-mobile.py): <state>/mobile/, 0700,
 // each file 0600 and written atomically (a temporary file, then rename), because the command and the gateway are separate
-// processes. box.json is the box's id; devices.json the paired phones; pairing.json the open codes as SHA-256 hashes. Every
-// read-modify-write holds <state>/mobile/.lock, made exclusively (O_EXCL) by either side, so a revoke and a pairing, or a
-// new code and a used one, never undo each other; a lock older than LOCK_STALE_MS is a crashed holder's and is broken.
-import { createHash, randomBytes } from 'node:crypto';
+// processes. box.json is the box's id; devices.json the paired phones (a pairing.json of the former pairing codes is left
+// unread). Every read-modify-write holds <state>/mobile/.lock, made exclusively (O_EXCL) by either side, so a revoke and a
+// pairing never undo each other; a lock older than LOCK_STALE_MS is a crashed holder's and is broken.
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,13 +66,6 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
 
   const iso = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 
-  /** The open (not ended) codes' hashes. */
-  function openCodes() {
-    const t = iso(now());
-    const codes = read('pairing.json', {}).codes;
-    return (Array.isArray(codes) ? codes : []).filter((c) => c && typeof c.code_sha256 === 'string' && c.expires_at > t);
-  }
-
   function devices() {
     const list = read('devices.json', {}).devices;
     return Array.isArray(list) ? list.filter((d) => d && typeof d.device_id === 'string' && !d.revoked) : [];
@@ -101,30 +94,18 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
     },
 
     /**
-     * Whether the mobile side is in use: a phone is paired, a code is open, or a phone was unpaired in the last
-     * REVOKED_KEPT_MS (so it hears device_revoked). Otherwise /m/v1 is not there.
+     * Whether the mobile side is in use: a phone is paired, or one was unpaired in the last REVOKED_KEPT_MS (so it still
+     * hears device_revoked). The journal follows the box only then.
      */
     active() {
-      if (devices().length > 0 || openCodes().length > 0) return true;
+      if (devices().length > 0) return true;
       const list = read('devices.json', {}).devices;
       const since = iso(now() - REVOKED_KEPT_MS);
       return Array.isArray(list) && list.some((d) => d && d.revoked === true && typeof d.revoked_at === 'string' && d.revoked_at > since);
     },
 
-    /** Uses a pairing code once: true when it was open, and it is closed from now on. */
-    consumeCode(code) {
-      if (typeof code !== 'string') return false;
-      const hash = createHash('sha256').update(code, 'ascii').digest('hex');
-      return locked(() => {
-        const open = openCodes();
-        if (!open.some((c) => c.code_sha256 === hash)) return false;
-        write('pairing.json', { schema: 1, codes: open.filter((c) => c.code_sha256 !== hash) });
-        return true;
-      });
-    },
-
     /** Registers a paired phone and answers its record. */
-    addDevice({ name, platform, publicKey, scopes, pairedBy = 'code', email = null }) {
+    addDevice({ name, platform, publicKey, scopes, pairedBy = 'local', email = null }) {
       const record = {
         device_id: `d_${randomBytes(8).toString('hex')}`,
         name,
@@ -132,7 +113,7 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
         public_key: publicKey,
         scopes,
         paired_at: iso(now()),
-        paired_by: pairedBy, // 'code', or 'access' (the e-mail login, plan D-n)
+        paired_by: pairedBy, // 'access' (the e-mail login, plan D-n) or 'local' (the box's host); 'code' before m-v1 1.8
         email, // who Access let through, for a device paired that way
         last_seen: null,
       };

@@ -28,11 +28,10 @@ final class Pairing {
   final String name;
 }
 
-/// Pairs a device with a box: a new key, with the code once (06 §6.2), or without one through the box's Access login
-/// (plan D-n; the box answers `code_needed` otherwise).
+/// Pairs a device with a box: a new key, sent once (06 §6.2). No code (m-v1 1.8): through the tunnel the box's Access
+/// login already let the person in, and [gate] carries its token.
 Future<Pairing> pairDevice(
   Uri base, {
-  String? code,
   required String deviceName,
   required String platform,
   DeviceKey? key,
@@ -42,11 +41,11 @@ Future<Pairing> pairDevice(
   final device = key ?? DeviceKey.generate();
   final client = api?.call(base) ?? BoxApi(base, headers: gate);
   try {
-    // The pairing first: a box that pairs through Access without a code (plan D-n) may have nothing open before it.
+    // The pairing first: a box with no phone paired yet may have nothing else open before it.
     final paired = await client.pair(
-      PairRequest(code: code, devicePublicKey: device.publicKeySpki, deviceName: deviceName, platform: platform),
+      PairRequest(devicePublicKey: device.publicKeySpki, deviceName: deviceName, platform: platform),
     );
-    // The box's name; a meta that fails now does not undo a pairing that was made (its code is used).
+    // The box's name; a meta that fails now does not undo a pairing that was made.
     final name = await client.meta().then((m) => m.name, onError: (Object _) => base.host);
     return Pairing(base: base, boxId: paired.boxId, deviceId: paired.deviceId, key: device, name: name);
   } finally {

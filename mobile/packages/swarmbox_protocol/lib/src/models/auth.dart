@@ -9,7 +9,7 @@ part 'auth.g.dart';
 // Pairing and the device's login (contracts/m-v1: pair-offer, pair-request, pair-response, auth-challenge(-request),
 // auth-token(-request); the signing rule in contracts/README.md).
 
-/// What `swarmbox mobile pair` shows: the box, where to reach it, a one-time code.
+/// What the former `swarmbox mobile pair` showed: the box, where to reach it, a one-time code. Deprecated since 1.8.
 @freezed
 abstract class PairOffer with _$PairOffer {
   const factory PairOffer({
@@ -24,7 +24,7 @@ abstract class PairOffer with _$PairOffer {
   factory PairOffer.fromJson(Map<String, Object?> json) => _$PairOfferFromJson(json);
 }
 
-/// `POST /m/v1/pair`. Without [code] (left out, never null), it pairs through the box's Access login (1.2).
+/// `POST /m/v1/pair`. Pairing needs no code (1.8): the app leaves [code] out (never null); it is deprecated.
 @freezed
 abstract class PairRequest with _$PairRequest {
   const factory PairRequest({

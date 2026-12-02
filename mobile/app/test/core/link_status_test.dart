@@ -36,10 +36,9 @@ void main() {
 
     setUp(() async {
       server = await FakeBoxServer.start(FakeBox.design())
-        ..auth = true
-        ..codes.add('AAAAAAAAAAAAAAAAAAAAAA');
+        ..auth = true;
       addTearDown(server.close);
-      pairing = await pairDevice(server.base, code: 'AAAAAAAAAAAAAAAAAAAAAA', deviceName: 'Phone', platform: 'android');
+      pairing = await pairDevice(server.base, deviceName: 'Phone', platform: 'android');
     });
 
     PairedLink open() {

@@ -14,8 +14,6 @@ import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_testing/swarmbox_testing.dart';
 
-const _code = 'AAAAAAAAAAAAAAAAAAAAAA';
-
 /// The person in the browser: the fake Access approves, and the browser is sent back to the app's scheme.
 Future<Uri> _browser(Uri url, {required String callbackScheme}) async {
   final client = HttpClient();
@@ -45,8 +43,7 @@ void main() {
   setUp(() async {
     server = await FakeBoxServer.start(FakeBox.design())
       ..auth = true
-      ..access = true
-      ..codes.add(_code);
+      ..access = true;
     addTearDown(server.close);
     store = MemoryPairingStore();
     c = ProviderContainer(
@@ -62,20 +59,16 @@ void main() {
     return link.statusChanges.firstWhere((s) => s.health == health).timeout(const Duration(seconds: 10));
   }
 
-  test(
-    'pairing a box behind Access signs in first, needs no code, and keeps the client and the refresh token apart',
-    () async {
-      final box = await c.read(knownBoxesProvider.notifier).pair(server.base, deviceName: 'Phone');
-      expect(server.codes, [_code], reason: 'through the login, no code (plan D-n)');
-      expect(box.access, isNotNull);
-      expect(server.accessClients[box.access!.clientId], [accessRedirect.toString()]);
-      expect(store.keys[accessRefreshKey(box.boxId)], isIn(server.refreshTokens));
-      expect(store.value, isNot(contains(store.keys[accessRefreshKey(box.boxId)]!)), reason: 'not in the boxes list');
-    },
-  );
+  test('pairing a box behind Access signs in first, and keeps the client and the refresh token apart', () async {
+    final box = await c.read(knownBoxesProvider.notifier).pair(server.base, deviceName: 'Phone');
+    expect(box.access, isNotNull);
+    expect(server.accessClients[box.access!.clientId], [accessRedirect.toString()]);
+    expect(store.keys[accessRefreshKey(box.boxId)], isIn(server.refreshTokens));
+    expect(store.value, isNot(contains(store.keys[accessRefreshKey(box.boxId)]!)), reason: 'not in the boxes list');
+  });
 
   test('the paired box is followed live through Access, and a rotated refresh token is kept', () async {
-    final box = await c.read(knownBoxesProvider.notifier).pair(server.base, code: _code, deviceName: 'Phone');
+    final box = await c.read(knownBoxesProvider.notifier).pair(server.base, deviceName: 'Phone');
     c.listen(boxLinkProvider, (_, _) {});
     await reach(LinkHealth.live);
     expect(c.read(boxLinkProvider)!.snapshot!.agents, isNotEmpty);
@@ -90,7 +83,7 @@ void main() {
   });
 
   test('a refresh token Access no longer takes: sign-in needed, and "Sign in" in the browser brings it back', () async {
-    await c.read(knownBoxesProvider.notifier).pair(server.base, code: _code, deviceName: 'Phone');
+    await c.read(knownBoxesProvider.notifier).pair(server.base, deviceName: 'Phone');
     c.listen(boxLinkProvider, (_, _) {});
     await reach(LinkHealth.live);
     server
@@ -106,7 +99,7 @@ void main() {
 
   test('a box that went behind Access after its pairing gets its client at the sign-in', () async {
     server.access = false;
-    final box = await c.read(knownBoxesProvider.notifier).pair(server.base, code: _code, deviceName: 'Phone');
+    final box = await c.read(knownBoxesProvider.notifier).pair(server.base, deviceName: 'Phone');
     expect(box.access, isNull);
     c.listen(boxLinkProvider, (_, _) {});
     await reach(LinkHealth.live);
@@ -124,10 +117,10 @@ void main() {
   test('a sign-in that did not finish is said as such at pairing', () async {
     server.accessDenies = true;
     await expectLater(
-      c.read(knownBoxesProvider.notifier).pair(server.base, code: _code, deviceName: 'Phone'),
+      c.read(knownBoxesProvider.notifier).pair(server.base, deviceName: 'Phone'),
       throwsA(isA<AccessSignInNeeded>()),
     );
     expect(failureOf(const AccessSignInNeeded('access_denied')), PairFailure.signInUnfinished);
-    expect(server.codes, contains(_code), reason: 'the code was not spent');
+    expect(server.devices, isEmpty, reason: 'nothing paired');
   });
 }

@@ -863,12 +863,12 @@ def box_mobile_file(args):
 
 def tell_box_mobile(args, auth_domain, aud):
     """Writes (aud given) or removes the file the box's Web Studio reads to trust Access's assertion of the person
-    (container/web/herdr/mobile-access.mjs): the team and the phone app's audience, so the phone pairs without a code behind
-    the login. Nothing secret. Never fatal: without it the box asks for a pairing code, as on a LAN."""
+    (container/web/herdr/mobile-access.mjs): the team and the phone app's audience, so a phone paired behind the login
+    keeps whose it is (the e-mail). Nothing secret. Never fatal: without it the phone still pairs, without the e-mail."""
     path = box_mobile_file(args)
     if not path:
         if aud:
-            info("the box's state folder is unknown here: the phone will need a pairing code (swarmbox mobile pair)")
+            info("the box's state folder is unknown here: a phone pairs, but the box will not know whose it is")
         return
     try:
         if not aud:
@@ -880,7 +880,7 @@ def tell_box_mobile(args, auth_domain, aud):
         try:
             with open(path) as f:
                 if json.load(f) == data:
-                    ok("the box pairs a phone signed in with the e-mail code, without a code")
+                    ok("the box knows whose a phone signed in with the e-mail code is")
                     return
         except (OSError, ValueError):
             pass
@@ -891,9 +891,9 @@ def tell_box_mobile(args, auth_domain, aud):
             f.write("\n")
         os.chmod(tmp, 0o644)
         os.replace(tmp, path)
-        changed("the box pairs a phone signed in with the e-mail code, without a code", "told")
+        changed("the box knows whose a phone signed in with the e-mail code is", "told")
     except OSError as e:
-        warn("could not tell the box about the phone app's sign-in (%s): the phone will need a pairing code" % e)
+        warn("could not tell the box about the phone app's sign-in (%s): a phone pairs, without its e-mail" % e)
 
 
 def check_mobile_gate(url, timeout=60):
@@ -1202,7 +1202,7 @@ def build_parser():
     p.add_argument("--no-previews", action="store_true", help="no previews, and do not ask (apply)")
     p.add_argument("--mobile", action="store_true",
                    help="also let the SwarmBox phone app in: <name>.<domain>/m/* behind the same login, with Managed OAuth so "
-                        "the app signs in with the e-mail code, and the box pairs it without a code (remembered)")
+                        "the app signs in with the e-mail code and pairs (remembered)")
     p.add_argument("--no-mobile", action="store_true", help="take the phone app's access away (apply)")
     p.add_argument("--box-state", help=argparse.SUPPRESS)  # the box's state folder in its workspace (set by `swarmbox remote`)
     p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation (remove)")
