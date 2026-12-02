@@ -270,6 +270,54 @@ class GpuTest(Base):
         self.assertEqual(self.fp(env=dict(env, SWARMBOX_GPU="off")), fingerprint(self.fp_lines(), env_hash([])))
 
 
+# ============================================================================ the host's /dev/kvm (docs/kvm.md)
+
+class KvmTest(Base):
+    def kvm_root(self, mode):
+        """A fake /dev/kvm with MODE under SWARMBOX_TEST_KVM_ROOT (a plain file this user owns: -r/-w and the mode bits are what count)."""
+        root = os.path.join(self.tmp, "kvm-here")   # not kvm-root, the empty root of every other test
+        os.makedirs(os.path.join(root, "dev"), exist_ok=True)
+        dev = os.path.join(root, "dev", "kvm")
+        open(dev, "w").close()
+        os.chmod(dev, mode)
+        return {"SWARMBOX_TEST_KVM_ROOT": root}
+
+    def kvm_lines(self, env):
+        return [l for l in self.flags(env=env) if "kvm" in l.lower() or "keep-groups" in l]
+
+    def test_a_kvm_anyone_may_open_gives_the_device_alone(self):
+        got = pairs_of(self.flags(env=self.kvm_root(0o666)))
+        self.assertIn(("--device", "/dev/kvm"), got)
+        self.assertIn(("-e", "SWARMBOX_KVM=dev"), got)
+        self.assertNotIn(("--group-add=keep-groups", None), got)
+
+    def test_a_kvm_open_through_a_group_also_keeps_the_users_groups(self):
+        got = pairs_of(self.flags(env=self.kvm_root(0o660)))
+        self.assertIn(("--device", "/dev/kvm"), got)
+        self.assertIn(("--group-add=keep-groups", None), got)
+        self.assertIn(("-e", "SWARMBOX_KVM=group"), got)
+
+    def test_off_macos_and_no_device_give_no_kvm(self):
+        env = self.kvm_root(0o666)
+        for out in _par(self.kvm_lines, (dict(env, SWARMBOX_KVM="off"), dict(env, SWARMBOX_TEST_OS="Darwin"), {})):
+            self.assertEqual(out, [])
+
+    @unittest.skipIf(os.geteuid() == 0, "root opens any file")
+    def test_a_kvm_the_user_cannot_open_gets_the_command_and_the_box_starts_without(self):
+        env = self.kvm_root(0o600)
+        os.chmod(os.path.join(env["SWARMBOX_TEST_KVM_ROOT"], "dev", "kvm"), 0)
+        p = self.cf(env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("sudo usermod -aG kvm", p.stderr)
+        self.assertNotIn("/dev/kvm", p.stdout)
+        self.assertNotIn("usermod", self.run_h("fingerprint", env=env).stderr)   # only a creation says it
+
+    def test_the_fingerprint_names_the_kvm_only_when_the_box_gets_one(self):
+        env = self.kvm_root(0o660)
+        self.assertEqual(self.fp(env=env), fingerprint(self.fp_lines() + ["KVM=auto:group"], env_hash([])))
+        self.assertEqual(self.fp(env=dict(env, SWARMBOX_KVM="off")), fingerprint(self.fp_lines(), env_hash([])))
+
+
 # ============================================================================ framing
 
 class FramingTest(Base):

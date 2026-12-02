@@ -1,0 +1,1 @@
+- Added: the box gets the host's `/dev/kvm` when you can open it (Linux and WSL2, including through the `kvm` group), so the Android emulator of a stack runs in the box; a box without it starts as before, and `KVM=off` turns it off (docs/kvm.md).
