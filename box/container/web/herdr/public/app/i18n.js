@@ -1,0 +1,136 @@
+// The Web Studio's words in the interface language. t('ns.key', { name: 'x', n: 2 }) reads app/i18n/<ns>.js: the entry of the current
+// locale, else the en-US one, else the key itself (a visible miss). An entry is a string with {placeholders}, or plural forms
+// ({ one, other }, optionally zero) chosen by `n` with Intl.PluralRules.
+//
+// The locale is the box's `ui` choice (Settings -> Box -> Language, kept by agent-language.mjs): a locale makes every device show
+// it, `auto` lets each browser show its first supported language, else English. It is settled once, before any module that imports
+// this one runs (a top-level await of GET /api/language), so module-level words are already translated; changing it reloads the
+// page. Off a page (node tests), the locale stays en-US and nothing is fetched.
+
+import CATALOGS from './i18n/index.js';
+
+export const UI_LOCALES = ['en-US', 'pt-BR'];
+export const DEFAULT_LOCALE = 'en-US';
+export const LANGUAGE_NAMES = { 'en-US': 'English', 'pt-BR': 'Português (Brasil)' };
+const CACHE_KEY = 'swarmbox.ui-language';
+
+let current = DEFAULT_LOCALE;
+const pluralRules = new Map();
+
+// matchLocale('pt-PT') -> 'pt-BR', 'en-GB' -> 'en-US', 'es' -> null: a supported language by its primary subtag.
+export function matchLocale(tag) {
+  const t = String(tag || '').trim().toLowerCase();
+  if (!t) return null;
+  const exact = UI_LOCALES.find((l) => l.toLowerCase() === t);
+  if (exact) return exact;
+  const primary = t.split(/[-_]/)[0];
+  return UI_LOCALES.find((l) => l.toLowerCase().split('-')[0] === primary) || null;
+}
+
+export function detectLocale(tags) {
+  for (const tag of Array.isArray(tags) ? tags : [tags]) {
+    const m = matchLocale(tag);
+    if (m) return m;
+  }
+  return null;
+}
+
+export function browserLanguages() {
+  if (typeof navigator === 'undefined') return [];
+  if (Array.isArray(navigator.languages) && navigator.languages.length) return [...navigator.languages];
+  return navigator.language ? [navigator.language] : [];
+}
+
+// The interface language for a choice ('auto' or a locale) and the browser's languages.
+export function resolveUiLocale(choice, tags = browserLanguages()) {
+  if (UI_LOCALES.includes(choice)) return choice;
+  return detectLocale(tags) || DEFAULT_LOCALE;
+}
+
+export function locale() {
+  return current;
+}
+
+export function setLocale(loc) {
+  current = UI_LOCALES.includes(loc) ? loc : DEFAULT_LOCALE;
+  if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = current;
+  return current;
+}
+
+function entry(loc, key) {
+  const dot = key.indexOf('.');
+  if (dot < 1) return undefined;
+  const ns = CATALOGS[key.slice(0, dot)];
+  const table = ns && ns[loc];
+  return table ? table[key.slice(dot + 1)] : undefined;
+}
+
+export function has(key) {
+  return entry(current, key) !== undefined || entry(DEFAULT_LOCALE, key) !== undefined;
+}
+
+function pluralForm(loc, value, n) {
+  if (n === 0 && value.zero !== undefined) return value.zero;
+  if (!pluralRules.has(loc)) pluralRules.set(loc, new Intl.PluralRules(loc));
+  const cat = pluralRules.get(loc).select(Number(n));
+  return value[cat] !== undefined ? value[cat] : value.other;
+}
+
+export function t(key, vars = {}) {
+  let loc = current;
+  let value = entry(loc, key);
+  if (value === undefined) { loc = DEFAULT_LOCALE; value = entry(loc, key); }
+  if (value === undefined) return key;
+  if (typeof value === 'object' && value) value = pluralForm(loc, value, vars.n);
+  return String(value).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m));
+}
+
+// A failed call's words: the translation of its `error` code (errors.<code>) when there is one, else the server's message, else
+// the fallback.
+export function errorText(d, fallback = '') {
+  const code = d && typeof d.error === 'string' ? d.error : '';
+  if (code && has(`errors.${code}`)) return t(`errors.${code}`);
+  return (d && (d.message || d.error)) || fallback;
+}
+
+// Static markup: data-i18n="key" sets the text, data-i18n-title / -placeholder / -aria-label set those attributes.
+const ATTRS = [['i18nTitle', 'title'], ['i18nPlaceholder', 'placeholder'], ['i18nAriaLabel', 'aria-label']];
+export function applyI18n(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  for (const node of root.querySelectorAll('[data-i18n],[data-i18n-title],[data-i18n-placeholder],[data-i18n-aria-label]')) {
+    if (node.dataset.i18n) node.textContent = t(node.dataset.i18n);
+    for (const [prop, attr] of ATTRS) if (node.dataset[prop]) node.setAttribute(attr, t(node.dataset[prop]));
+  }
+}
+
+// What the server said at boot (GET /api/language), for language.js; null off a page or when the call failed.
+export let bootLanguage = null;
+
+function cachedChoice() {
+  try { return localStorage.getItem(CACHE_KEY) || 'auto'; } catch (_) { return 'auto'; }
+}
+
+export function rememberChoice(choice) {
+  try { localStorage.setItem(CACHE_KEY, choice); } catch (_) {}
+}
+
+async function boot() {
+  let snap = null;
+  try {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 2500) : null;
+    const r = await fetch('/api/language', ctl ? { signal: ctl.signal } : undefined);
+    if (timer) clearTimeout(timer);
+    if (r.ok) snap = await r.json();
+  } catch (_) {}
+  bootLanguage = snap && snap.supported ? snap : null;
+  const choice = bootLanguage ? bootLanguage.ui || 'auto' : cachedChoice();
+  if (bootLanguage) rememberChoice(choice);
+  setLocale(resolveUiLocale(choice));
+  if (typeof document !== 'undefined') applyI18n(document);
+}
+
+if (typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && typeof fetch === 'function') await boot();
+
+// The classic scripts of the page (sysoplive.js, pathlinks.js, tabrefs.js) read the words through this global, at render time.
+if (typeof globalThis !== 'undefined') globalThis.SwarmBoxI18n = { t, locale, has };

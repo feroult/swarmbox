@@ -1,0 +1,193 @@
+"""The Web Studio's words in the interface language: public/app/i18n.js (t(), plurals, errorText, data-i18n, the boot that settles the
+locale from GET /api/language) and the catalogs in public/app/i18n/<ns>.js.
+
+Real programs: the page modules under node, with a stub page (location, fetch, document) where the boot needs one. The catalog checks
+read the sources: every locale has the same keys, placeholders and plural forms, every key the code names exists, and every key is
+named somewhere. Run with: python3 -W error tests/fast/test_ui_i18n.py
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT  # noqa: E402
+
+PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
+I18N_JS = os.path.join(PUBLIC, "app", "i18n.js")
+CATALOG_DIR = os.path.join(PUBLIC, "app", "i18n")
+LOCALES = ["en-US", "pt-BR"]
+
+
+def run_node(test, body, timeout=30):
+    r = subprocess.run(["node", "--input-type=module", "-e", body], capture_output=True, text=True, timeout=timeout)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout)
+
+
+def sources():
+    """The page's sources, by path: every .js under public/ (but the catalogs and vendor files) and the two HTML pages."""
+    out = {}
+    for base, dirs, files in os.walk(PUBLIC):
+        dirs[:] = [d for d in dirs if d not in ("dist", "vendor", "i18n")]
+        for name in files:
+            if name.endswith((".js", ".html")):
+                p = os.path.join(base, name)
+                with open(p, encoding="utf-8") as f:
+                    out[os.path.relpath(p, PUBLIC)] = f.read()
+    return out
+
+
+KEY_RE = r"[a-z]+\.[a-z0-9_]+"
+USED_RE = re.compile(r"""\bt\(\s*['"](%s)['"]|data-i18n(?:-[a-z-]+)?=["'](%s)["']|['"](%s)['"]""" % (KEY_RE, KEY_RE, KEY_RE))
+DYNAMIC_RE = re.compile(r"`([a-z]+\.[a-z0-9_]*)\$\{")
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class Catalogs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        r = subprocess.run(["node", "--input-type=module", "-e",
+                            "import C from %s; console.log(JSON.stringify(C));" % json.dumps("file://" + os.path.join(CATALOG_DIR, "index.js"))],
+                           capture_output=True, text=True, timeout=30)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        cls.catalogs = json.loads(r.stdout)
+
+    def test_every_catalog_file_is_listed(self):
+        files = sorted(n[:-3] for n in os.listdir(CATALOG_DIR) if n.endswith(".js") and n != "index.js")
+        self.assertEqual(sorted(self.catalogs), files)
+
+    def test_every_locale_has_every_key_with_the_same_placeholders_and_plural_forms(self):
+        holes = lambda s: sorted(set(re.findall(r"\{(\w+)\}", s)))  # noqa: E731
+        for ns, tables in self.catalogs.items():
+            self.assertEqual(sorted(tables), LOCALES, ns)
+            en = tables["en-US"]
+            for loc in LOCALES:
+                self.assertEqual(sorted(tables[loc]), sorted(en), "%s %s: keys differ from en-US" % (ns, loc))
+                for key, value in tables[loc].items():
+                    where = "%s.%s (%s)" % (ns, key, loc)
+                    ref = en[key]
+                    if isinstance(ref, dict):
+                        self.assertIsInstance(value, dict, where)
+                        self.assertIn("other", value, where)
+                        self.assertEqual(sorted(value), sorted(ref), where)
+                        for form, text in value.items():
+                            self.assertEqual(holes(text), holes(ref["other"]), "%s %s" % (where, form))
+                    else:
+                        self.assertIsInstance(value, str, where)
+                        self.assertTrue(value.strip(), where + " is empty")
+                        self.assertEqual(holes(value), holes(ref), where)
+
+    def test_every_key_the_page_names_exists_and_every_key_is_named(self):
+        known = {"%s.%s" % (ns, k) for ns, tables in self.catalogs.items() for k in tables["en-US"]}
+        used, prefixes = set(), set()
+        for path, text in sources().items():
+            if path == os.path.join("app", "i18n.js"):
+                continue
+            for m in USED_RE.finditer(text):
+                key = m.group(1) or m.group(2)
+                if key:
+                    self.assertIn(key, known, "%s names %s, which no catalog has" % (path, key))
+                    used.add(key)
+                elif m.group(3) in known:
+                    used.add(m.group(3))
+            prefixes.update(p for p in DYNAMIC_RE.findall(text) if p.split(".")[0] in self.catalogs)
+        unused = sorted(k for k in known - used if not any(k.startswith(p) for p in prefixes))
+        self.assertEqual(unused, [], "catalog keys no source names")
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class Words(unittest.TestCase):
+    def test_t_translates_falls_back_and_chooses_plural_forms(self):
+        out = run_node(self, """
+import * as I from %s;
+const C = (await import(%s)).default;
+C.common['en-US'].__probe = { one: '{n} file', other: '{n} files' };
+C.common['pt-BR'].__probe = { zero: 'nenhum arquivo', one: '{n} arquivo', other: '{n} arquivos' };
+C.common['en-US'].__only_en = 'Only {what}';
+const out = { start: I.locale() };
+const words = () => [0, 1, 2].map((n) => I.t('common.__probe', { n }));
+out.en = words();
+I.setLocale('pt-BR');
+out.pt = words();
+out.fallback = I.t('common.__only_en', { what: 'English' });
+out.missing = I.t('common.__nope');
+out.hole = I.t('common.__only_en');
+out.err = [I.errorText({ error: 'zz_unknown', message: 'raw' }, 'fb'), I.errorText({}, 'fb'), I.errorText(null, 'fb')];
+I.setLocale('fr-FR');
+out.unsupported = I.locale();
+out.resolve = [I.resolveUiLocale('auto', ['es', 'pt-PT']), I.resolveUiLocale('auto', ['es']), I.resolveUiLocale('en-US', ['pt-BR'])];
+console.log(JSON.stringify(out));
+""" % (json.dumps("file://" + I18N_JS), json.dumps("file://" + os.path.join(CATALOG_DIR, "index.js"))))
+        self.assertEqual(out["start"], "en-US", "off a page the words stay English")
+        self.assertEqual(out["en"], ["0 files", "1 file", "2 files"])
+        self.assertEqual(out["pt"], ["nenhum arquivo", "1 arquivo", "2 arquivos"])
+        self.assertEqual(out["fallback"], "Only English")
+        self.assertEqual(out["missing"], "common.__nope")
+        self.assertEqual(out["hole"], "Only {what}")
+        self.assertEqual(out["err"], ["raw", "fb", "fb"])
+        self.assertEqual(out["unsupported"], "en-US")
+        self.assertEqual(out["resolve"], ["pt-BR", "en-US", "en-US"])
+
+    CASES = {
+        "chosen": ({"ui": "pt-BR", "agent": "auto", "detected": "en-US", "resolved": "pt-BR", "supported": LOCALES}, ["en-US"], None),
+        "auto_pt": ({"ui": "auto", "agent": "auto", "detected": "en-US", "resolved": "en-US", "supported": LOCALES}, ["pt-PT", "en"], None),
+        "auto_es": ({"ui": "auto", "agent": "auto", "detected": "en-US", "resolved": "en-US", "supported": LOCALES}, ["es-ES"], None),
+        "offline_cached": (None, ["pt-BR"], "en-US"),
+        "offline": (None, ["pt-BR"], None),
+    }
+
+    def boot(self, name):
+        """i18n.js loaded on a stub page (a fresh module per case): GET /api/language answers the case's snapshot (None: the call
+        fails), the browser says its languages, and localStorage holds this browser's last choice. One node for every case."""
+        if not hasattr(Words, "_boots"):
+            Words._boots = run_node(self, """
+const cases = %s;
+const out = {};
+for (const [name, [server, languages, cache]] of Object.entries(cases)) {
+  const nodes = [
+    { dataset: { i18n: 'settings.language_group' }, attrs: {}, textContent: 'Language', setAttribute(k, v) { this.attrs[k] = v; } },
+    { dataset: { i18nTitle: 'settings.language_ui_title' }, attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } },
+  ];
+  const store = new Map(cache === null ? [] : [['swarmbox.ui-language', cache]]);
+  globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
+  globalThis.location = { protocol: 'http:' };
+  Object.defineProperty(globalThis, 'navigator', { value: { languages }, configurable: true });
+  globalThis.document = { documentElement: { lang: 'en' }, querySelectorAll: () => nodes };
+  globalThis.fetch = async (url) => {
+    if (url !== '/api/language' || !server) throw new Error('offline');
+    return { ok: true, json: async () => server };
+  };
+  const I = await import(%s + '?case=' + name);
+  out[name] = { locale: I.locale(), lang: document.documentElement.lang, text: nodes[0].textContent, title: nodes[1].attrs.title,
+    cache: store.get('swarmbox.ui-language') || null, boot: I.bootLanguage };
+}
+console.log(JSON.stringify(out));
+""" % (json.dumps(self.CASES), json.dumps("file://" + I18N_JS)))
+        return Words._boots[name]
+
+    def test_the_page_settles_its_language_before_the_first_render(self):
+        out = self.boot("chosen")
+        self.assertEqual((out["locale"], out["lang"]), ("pt-BR", "pt-BR"), "the box's choice wins over the browser")
+        self.assertEqual(out["text"], "Idioma")
+        self.assertEqual(out["title"], "Interface")
+        self.assertEqual(out["cache"], "pt-BR")
+        self.assertEqual(out["boot"], self.CASES["chosen"][0])
+
+    def test_auto_shows_each_browser_its_own_language(self):
+        self.assertEqual(self.boot("auto_pt")["locale"], "pt-BR")
+        self.assertEqual(self.boot("auto_es")["locale"], "en-US")
+
+    def test_without_the_server_the_last_choice_of_this_browser_holds(self):
+        out = self.boot("offline_cached")
+        self.assertEqual((out["locale"], out["boot"]), ("en-US", None))
+        self.assertEqual(self.boot("offline")["locale"], "pt-BR")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,7 +16,8 @@ import {
   applyTheme,
 } from './themes.js';
 import { openPopover } from './ui-chrome.js';
-import { LANGUAGE_NAMES, saveAgentLanguage } from './language.js';
+import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
+import { t } from './i18n.js';
 
 export const SECTION_META = {
   appearance: { title: 'Appearance', sub: 'Themes, typography & terminal canvas (applies live)' },
@@ -595,26 +596,28 @@ export function renderBoxSection() {
   frag.appendChild(makeGroup('Sessions', el('span', { class: 's-badge', text: 'live' }), sessCard));
 
   const lang = state.language || {};
-  const autoLabel = lang.detected ? `Auto (${LANGUAGE_NAMES[lang.detected] || lang.detected})` : 'Auto';
-  const langSeg = el('div', { class: 's-seg' }, [
-    { id: 'auto', label: autoLabel },
-    ...((lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }))),
-  ].map((opt) => el('button', {
+  const localeNames = (lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }));
+  const langSeg = (current, options, save) => el('div', { class: 's-seg' }, options.map((opt) => el('button', {
     type: 'button',
-    class: `s-seg-btn${(lang.agent || 'auto') === opt.id ? ' active' : ''}`,
+    class: `s-seg-btn${current === opt.id ? ' active' : ''}`,
     text: opt.label,
-    onClick: async () => { await saveAgentLanguage(opt.id); renderSettingsBody(); },
+    onClick: async () => { await save(opt.id); renderSettingsBody(); },
   })));
-  const langCard = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: 'Language with Agents' }),
-        el('div', { class: 's-row-desc', text: 'The language of the prompts the buttons type to agents (Commit, Resolve, Verify) and of the Sysop\'s replies. Auto follows the browser that opened the Studio last. Commit messages and code follow each repository\'s own conventions.' }),
-      ]),
-      langSeg,
+  const langRow = (title, desc, seg) => el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: title }),
+      el('div', { class: 's-row-desc', text: desc }),
     ]),
+    seg,
   ]);
-  frag.appendChild(makeGroup('Language', el('span', { class: 's-badge', text: 'live' }), langCard));
+  const uiAuto = t('settings.language_auto_named', { name: LANGUAGE_NAMES[browserUiLocale()] || browserUiLocale() });
+  const langCard = el('div', { class: 's-card' }, [
+    langRow(t('settings.language_ui_title'), t('settings.language_ui_desc'),
+      langSeg(lang.ui || 'auto', [{ id: 'auto', label: uiAuto }, ...localeNames], saveUiLanguage)),
+    langRow(t('settings.language_agent_title'), t('settings.language_agent_desc'),
+      langSeg(lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames], saveAgentLanguage)),
+  ]);
+  frag.appendChild(makeGroup(t('settings.language_group'), el('span', { class: 's-badge', text: t('settings.badge_live') }), langCard));
 
   const wtPrefs = (state.boxConfig && state.boxConfig.worktree_prefs) || state.worktreePrefs;
   const saveWtPrefs = async (patch) => {

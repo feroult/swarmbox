@@ -1,5 +1,6 @@
 // Web Studio composition root: wires all ES modules under ./app/, layout controls, shortcuts, gestures, and events WebSocket.
 
+import './app/i18n.js';
 import {
   STUDIO_CLIENT_ID,
   dom,

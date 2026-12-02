@@ -4,6 +4,7 @@
  * folder gallery + lightbox, and code viewer with line highlight.
  */
 
+import './app/i18n.js';
 import { encodeRawUrl, resolveRelativePath } from './viewer/utils.js';
 import { detectLanguage, highlightCode, highlightLines } from './viewer/highlight.js';
 import { renderMarkdown } from './viewer/markdown.js';
