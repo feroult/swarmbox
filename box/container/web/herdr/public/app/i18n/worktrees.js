@@ -156,7 +156,7 @@ export default {
     ask_sysop_merge_all: 'Ask Sysop to merge all ({n})',
     hint_batch: 'batch',
     batch_failed: 'Batch merge failed',
-    merged_n: { zero: 'Merged {n} worktrees', one: 'Merged {n} worktree', other: 'Merged {n} worktrees' },
+    merged_n: { one: 'Merged {n} worktree', other: 'Merged {n} worktrees' },
     n_failed: '{n} failed',
     sysop_merge_title: 'Ask Sysop to commit, resolve conflicts, merge, and clean all worktrees of {repo} into {target}',
     asked_sysop_merge: {
@@ -343,7 +343,7 @@ export default {
     ask_sysop_merge_all: 'Pedir ao Sysop merge de todos ({n})',
     hint_batch: 'em lote',
     batch_failed: 'O merge em lote falhou',
-    merged_n: { zero: '{n} worktrees mergeadas', one: '{n} worktree mergeada', other: '{n} worktrees mergeadas' },
+    merged_n: { one: '{n} worktree mergeada', other: '{n} worktrees mergeadas' },
     n_failed: '{n} falharam',
     sysop_merge_title: 'Pedir ao Sysop para commitar, resolver conflitos, fazer merge e limpar todos as worktrees de {repo} em {target}',
     asked_sysop_merge: {

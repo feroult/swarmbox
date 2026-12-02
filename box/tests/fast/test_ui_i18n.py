@@ -115,12 +115,14 @@ import * as I from %s;
 const C = (await import(%s)).default;
 C.common['en-US'].__probe = { one: '{n} file', other: '{n} files' };
 C.common['pt-BR'].__probe = { zero: 'nenhum arquivo', one: '{n} arquivo', other: '{n} arquivos' };
+C.common['pt-BR'].__probe2 = { one: '{n} aba', other: '{n} abas' };
 C.common['en-US'].__only_en = 'Only {what}';
 const out = { start: I.locale() };
 const words = () => [0, 1, 2].map((n) => I.t('common.__probe', { n }));
 out.en = words();
 I.setLocale('pt-BR');
 out.pt = words();
+out.ptZero = I.t('common.__probe2', { n: 0 });
 out.fallback = I.t('common.__only_en', { what: 'English' });
 out.missing = I.t('common.__nope');
 out.hole = I.t('common.__only_en');
@@ -135,6 +137,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["start"], "en-US", "off a page the words stay English")
         self.assertEqual(out["en"], ["0 files", "1 file", "2 files"])
         self.assertEqual(out["pt"], ["nenhum arquivo", "1 arquivo", "2 arquivos"])
+        self.assertEqual(out["ptZero"], "0 abas", "zero without its own form takes `other`, not CLDR's Portuguese `one`")
         self.assertEqual(out["fallback"], "Only English")
         self.assertEqual(out["missing"], "common.__nope")
         self.assertEqual(out["hole"], "Only {what}")
@@ -196,6 +199,39 @@ console.log(JSON.stringify(out));
         out = self.boot("offline_cached")
         self.assertEqual((out["locale"], out["boot"]), ("en-US", None))
         self.assertEqual(self.boot("offline")["locale"], "pt-BR")
+
+
+# Words for people written straight into the page instead of through t(): a literal that starts like English prose, given to a property
+# or call that shows it. Names and keys are not words to translate; a line may say why it is an exception with an `i18n-ok` comment
+# (text typed to an agent follows the agents' language, not the interface's).
+SHOWN_JS_RE = re.compile(
+    r"""(?:\b(?:text|title|placeholder|label|desc|tip|hint|sub|ariaLabel|'aria-label')\s*:\s*"""
+    r"""|\.(?:textContent|innerText|title|placeholder)\s*=\s*"""
+    r"""|setAttribute\(\s*'(?:title|aria-label|placeholder)'\s*,\s*"""
+    r"""|\b(?:showTermToast|confirm|alert)\(\s*)"""
+    r"""([`'"])([A-Z][a-z]{2,}[^`'"]*)\1""")
+SHOWN_HTML_TEXT_RE = re.compile(r"<(\w+)([^>]*)>([^<]*[A-Za-z]{3,}[^<]*)<")
+SHOWN_HTML_ATTR_RE = re.compile(r'\b(title|placeholder|aria-label)="([A-Z][^"]*)"')
+NAMES = re.compile(r"^(?:SwarmBox|SWARMBOX|Sysop|SYSOP|GitHub|JetBrains Mono|Catppuccin|Purple Glow|Tokyo Night|Nord|Rosé Pine|Esc|Tab|Enter|Shell|Alt\+\w)\b")
+
+
+class NoLiteralWords(unittest.TestCase):
+    def test_the_page_shows_no_words_outside_the_catalogs(self):
+        found = []
+        for path, text in sources().items():
+            if path == os.path.join("app", "i18n.js"):
+                continue
+            for n, line in enumerate(text.splitlines(), 1):
+                if "i18n-ok" in line:
+                    continue
+                if path.endswith(".js"):
+                    hits = [m.group(2) for m in SHOWN_JS_RE.finditer(line)]
+                else:
+                    hits = [m.group(2) for m in SHOWN_HTML_ATTR_RE.finditer(line) if "data-i18n-%s" % m.group(1) not in line]
+                    hits += [m.group(3).strip() for m in SHOWN_HTML_TEXT_RE.finditer(line)
+                             if m.group(1) not in ("script", "style", "title") and "data-i18n=" not in m.group(2)]
+                found += ["%s:%d: %s" % (path, n, h) for h in hits if not NAMES.match(h)]
+        self.assertEqual(found, [], "words for people outside public/app/i18n/ (use t('ns.key') or data-i18n)")
 
 
 if __name__ == "__main__":
