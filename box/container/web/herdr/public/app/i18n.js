@@ -86,10 +86,17 @@ export function t(key, vars = {}) {
 }
 
 // A failed call's words: the translation of its `error` code (errors.<code>) when there is one, else the server's message, else
-// the fallback.
+// the fallback. A translation keeps the detail the server's message ends with ("...: <folder>", "...in: a.js, b.js") in its
+// {detail}, and drops that slot when the message has none.
 export function errorText(d, fallback = '') {
   const code = d && typeof d.error === 'string' ? d.error : '';
-  if (code && has(`errors.${code}`)) return t(`errors.${code}`);
+  if (code && has(`errors.${code}`)) {
+    const msg = d && typeof d.message === 'string' ? d.message : '';
+    const cut = msg.lastIndexOf(': ');
+    const detail = cut >= 0 ? msg.slice(cut + 2).trim() : '';
+    if (detail) return t(`errors.${code}`, { detail });
+    return t(`errors.${code}`).replace(/\s*[:(]?\s*\{detail\}\)?/, '');
+  }
   return (d && (d.message || d.error)) || fallback;
 }
 

@@ -123,6 +123,8 @@ out.fallback = I.t('common.__only_en', { what: 'English' });
 out.missing = I.t('common.__nope');
 out.hole = I.t('common.__only_en');
 out.err = [I.errorText({ error: 'zz_unknown', message: 'raw' }, 'fb'), I.errorText({}, 'fb'), I.errorText(null, 'fb')];
+C.errors['pt-BR'].__probe = 'Conflitos ({detail}): resolva.';
+out.detail = [I.errorText({ error: '__probe', message: 'merge conflict with main in: a.js, b.js' }), I.errorText({ error: '__probe' })];
 I.setLocale('fr-FR');
 out.unsupported = I.locale();
 out.resolve = [I.resolveUiLocale('auto', ['es', 'pt-PT']), I.resolveUiLocale('auto', ['es']), I.resolveUiLocale('en-US', ['pt-BR'])];
@@ -135,6 +137,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["missing"], "common.__nope")
         self.assertEqual(out["hole"], "Only {what}")
         self.assertEqual(out["err"], ["raw", "fb", "fb"])
+        self.assertEqual(out["detail"], ["Conflitos (a.js, b.js): resolva.", "Conflitos: resolva."], "a translation keeps the server's detail")
         self.assertEqual(out["unsupported"], "en-US")
         self.assertEqual(out["resolve"], ["pt-BR", "en-US", "en-US"])
 
