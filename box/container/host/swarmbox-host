@@ -14,7 +14,8 @@
 #   update [--to TAG]                      pull, refresh this script and the support files, tag X.Y.Z locally, write IMAGE
 #   remote setup|status|off|token [options]
 #                                          a wrapper over cloudflare-setup.py in the support folder: setup is `apply`, off is `remove`
-#   setup --image REF [--with LIST]        what the installers run after they write this script (not for people)
+#   setup --image REF [--default AGENT] [--with LIST]
+#                                          what the installers run after they write this script (not for people)
 #
 # The words handled by the script itself are in the last case of the file; every other first word goes to the box.
 # SCRIPT_VERSION below is the version of this file (a test checks it equals container/host/VERSION). The support folder holds
@@ -3234,8 +3235,10 @@ welcome_show() {
 }
 
 
-# setup --image REF [--with LIST]: what both installers run, once they have written this script. Checks Podman (present, 4.3 or
-# newer), puts the support files of the image in place, records IMAGE (and WITH) in the config file the way `config seed` does
+# setup --image REF [--default AGENT] [--with LIST]: what both installers run, once they have written this script. --default AGENT
+# goes first in WITH (once): the box takes the first agent of WITH as its default agent, and installs every addon of WITH. Checks
+# Podman (present, 4.3 or newer), puts the support files of the image in place, records IMAGE (and WITH) in the config file the way
+# `config seed` does
 # (an existing value is never overwritten), then prints the welcome screen (Web Studio URL, PATH advice if needed, next steps,
 # and a warning for an old shell-function block in a startup file).
 # It never writes a startup file. Running it again changes nothing that is already right.
@@ -3243,11 +3246,13 @@ welcome_show() {
 cmd_setup() {
     s_image=
     s_with=
+    s_default=
     s_no_start=0
     while [ $# -gt 0 ]; do
         case $1 in
             --image|--image=*) opt_arg --image "$@"; s_image=$OPT_V ;;
             --with|--with=*) opt_arg --with "$@"; s_with=$OPT_V ;;
+            --default|--default=*) opt_arg --default "$@"; s_default=$OPT_V ;;
             --no-start) s_no_start=1; OPT_N=1 ;;
             *) usage ;;
         esac
@@ -3255,6 +3260,14 @@ cmd_setup() {
     done
     [ -n "$s_image" ] || usage
     valid_image_ref "$s_image" || die 2 "setup: '$s_image' is not an image reference."
+    if [ -n "$s_default" ]; then
+        valid_addon_name "$s_default" || die 2 "setup: --default takes one agent name (lower-case letters, digits, '_' and '-'), not '$s_default'."
+        s_rest=
+        for s_a in $(printf '%s' "$s_with" | tr ',' ' '); do
+            [ "$s_a" = "$s_default" ] || s_rest="$s_rest,$s_a"
+        done
+        s_with=$s_default$s_rest
+    fi
     need_podman
     check_podman_version
     up_traps

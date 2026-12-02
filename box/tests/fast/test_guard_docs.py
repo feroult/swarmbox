@@ -80,7 +80,7 @@ class Readme(unittest.TestCase):
 
     def test_quick_start_installs_the_published_release_with_claude(self):
         qs = section(README, "Quick start")
-        self.assertIn("releases/latest/download/install.sh | sh -s -- --with claude", qs)
+        self.assertIn("releases/latest/download/install.sh | sh -s -- --default claude", qs)
         self.assertIn("swarmbox env add ANTHROPIC_API_KEY", qs)
         self.assertNotIn("init", qs)
         self.assertNotIn(">> ~/", qs)   # no line appended to a startup file

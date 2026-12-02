@@ -148,8 +148,8 @@ Next to the script `setup` writes `sx`, a two-line script that runs the `swarmbo
 a new copy over that name). It is written only when nothing else answers to `sx` (no other file of that name in the folder, no `sx` on the `PATH`), never overwrites one, and `SWARMBOX_NO_SX=1` skips it.
 
 ```
-podman run --rm <image> install [--with ADDONS] | sh        # from an image; run it without `| sh` to read it first
-sh install.sh [--version X.Y.Z] [--image REF] [--with ADDONS]  # from a release: downloads swarmbox, checks swarmbox.sha256
+podman run --rm <image> install [--default AGENT] [--with ADDONS] | sh        # from an image; run it without `| sh` to read it first
+sh install.sh [--version X.Y.Z] [--image REF] [--default AGENT] [--with ADDONS]  # from a release: downloads swarmbox, checks swarmbox.sha256
 ```
 
 **The pull.** `pull_image` (used by `up`, `update` and `setup`) draws a progress line when standard error is a terminal, and is quiet (`-q`) otherwise. The line is one `ui_pull` loop
@@ -163,7 +163,7 @@ pull of the 2.0.4 image: 785 MB, 99% at 749 MB, 24 s; Podman 5.4.2] Not checked:
 
 `install` runs in a container and prints a small POSIX `sh` installer that carries the script in a quoted here-doc; it writes nothing itself. The
 image it records is `--image`, else the name Podman recorded for the container (`/run/.containerenv`, so a local build is found under its own
-name), else the default repository at the image's version. The installer writes the script and runs `swarmbox setup --image REF [--with ADDONS]`, which both ways share:
+name), else the default repository at the image's version. The installer writes the script and runs `swarmbox setup --image REF [--default AGENT] [--with ADDONS]`, which both ways share (`--default AGENT` goes first in `WITH`, once: the box takes the first agent of `WITH` as its default and installs every addon of `WITH`; `--with` alone is the older form and still works):
 it checks that Podman exists and is 4.3 or newer, extracts the support files from the image (`podman run --rm <image> host-helper` writes a tar archive,
 checked for member names, unpacked into a temporary folder, and renamed into place), records `IMAGE` and `WITH` the way `config seed` does
 (a key that is already set is never overwritten; a different value is reported once), prints the `PATH` advice when the folder is not in `PATH`,
