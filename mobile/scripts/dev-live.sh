@@ -5,6 +5,7 @@
 #
 #   sh scripts/dev-live.sh [PORT]          (from mobile/, inside the box; PORT 9898 by default)
 #   SB_DEV_LIVE_BUILD=0 sh scripts/dev-live.sh    to keep the last `flutter build web`
+#   SB_DEV_LIVE_SYSOP=1 sh scripts/dev-live.sh    the live box's sysop for real: goals, answers, approvals, summaries
 #
 # Then open the address it prints, "Connect to a box", type that same address (<N>.<domain>, no code: the dev proxy
 # stands in for the Access login, plan D-n). Ctrl-C stops everything.
@@ -13,6 +14,8 @@
 # subscription, terminal.list and terminal.get pass), the bus and the sysop commands are /bin/true and /bin/false (no
 # duplicated tab events for the auto-namer), its config (pins) is a copy, and its mobile state (paired devices) is its
 # own, in a temporary folder that goes with it. The phone's commands are refused anyway (read_only until wave 4).
+# SB_DEV_LIVE_SYSOP=1 lets the sysop commands through to the live box's one sysop (as the Studio sends them): the gateway
+# calls swarmbox-sysop only for a request, never by itself, so nothing is doubled; terminal commands stay refused.
 set -eu
 
 port=${1:-9898}
@@ -66,10 +69,16 @@ gw.server.listen(0, '127.0.0.1', () => {
 });
 EOF
 
+sysop=/bin/false
+if [ "${SB_DEV_LIVE_SYSOP:-0}" = 1 ]; then
+  sysop=$(command -v swarmbox-sysop) || { echo "dev-live: SB_DEV_LIVE_SYSOP=1 but no swarmbox-sysop in this box" >&2; exit 1; }
+  echo "dev-live: the live sysop for real (SB_DEV_LIVE_SYSOP=1): the app's goals and approvals act on this box"
+fi
+
 # The live box's herdr-core and state, without this terminal's scope; everything that would write, elsewhere.
 env -u HC_SCOPE -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET \
   XDG_CONFIG_HOME="$dir/config" \
-  SWARMBOX_TEST_BUS_BIN=/bin/true SWARMBOX_TEST_SYSOP_BIN=/bin/false SWARMBOX_TEST_WORKTREE_BIN=/bin/false \
+  SWARMBOX_TEST_BUS_BIN=/bin/true SWARMBOX_TEST_SYSOP_BIN="$sysop" SWARMBOX_TEST_WORKTREE_BIN=/bin/false \
   DEV_LIVE_MOBILE="$dir/state/swarmbox/mobile" DEV_LIVE_PORT_FILE="$dir/gateway.port" \
   node --preserve-symlinks --preserve-symlinks-main "$dir/web/run.mjs" &
 pids="$pids $!"
