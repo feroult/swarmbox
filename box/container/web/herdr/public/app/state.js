@@ -139,7 +139,7 @@ export const state = {
   repoStatuses: {},
   worktreePrefs: { mode: 'ask', copy_env: true },
   sessionPrefs: { boot_mode: 'autostart' },
-  language: { agent: 'auto', detected: null, resolved: null, supported: ['en-US', 'pt-BR'] },
+  language: { ui: 'auto', agent: 'auto', detected: null, resolved: null, supported: ['en-US', 'pt-BR'] },
   installedAgents: [],
   agentReg: { list: [], byId: new Map(), byName: new Map(), shellNames: new Set() },
   editingTabId: null,

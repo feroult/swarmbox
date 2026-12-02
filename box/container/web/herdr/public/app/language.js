@@ -1,15 +1,12 @@
-// The box's language for agents (agent-language.mjs on the server): the page reports its browser's languages at load, so `auto`
-// follows the browser that opened the Studio last, and Settings → Box changes the choice.
+// The box's two languages (agent-language.mjs on the server): the interface's (i18n.js applies it) and the agents'. The page reports
+// its browser's languages at load, so `auto` follows the browser that opened the Studio last, and Settings → Box changes the choices.
 
 import { state } from './state.js';
+import { LANGUAGE_NAMES, bootLanguage, browserLanguages, locale, rememberChoice, resolveUiLocale } from './i18n.js';
 
-export const LANGUAGE_NAMES = { 'en-US': 'English', 'pt-BR': 'Português (Brasil)' };
+export { LANGUAGE_NAMES };
 
-function browserLanguages() {
-  if (typeof navigator === 'undefined') return [];
-  if (Array.isArray(navigator.languages) && navigator.languages.length) return [...navigator.languages];
-  return navigator.language ? [navigator.language] : [];
-}
+if (bootLanguage) state.language = bootLanguage;
 
 async function patchLanguage(patch) {
   const r = await fetch('/api/language', {
@@ -29,6 +26,20 @@ export function reportBrowserLanguage() {
 
 export function saveAgentLanguage(choice) {
   return patchLanguage({ agent: choice });
+}
+
+// The interface's choice: the page reloads when the language it shows changes, so every word (module-level ones too) follows.
+export async function saveUiLanguage(choice) {
+  const d = await patchLanguage({ ui: choice });
+  if (!d) return null;
+  rememberChoice(choice);
+  if (resolveUiLocale(choice) !== locale() && typeof location !== 'undefined') location.reload();
+  return d;
+}
+
+// The language this browser shows with `auto`.
+export function browserUiLocale() {
+  return resolveUiLocale('auto');
 }
 
 // The language the box writes to agents in, or '' when it is not known (an unsupported browser language and no choice).
