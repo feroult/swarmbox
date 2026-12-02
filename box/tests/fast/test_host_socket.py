@@ -105,6 +105,7 @@ class Base(unittest.TestCase):
         e["PATH"] = self.fake + os.pathsep + e["PATH"]
         e.update({"HOME": self.home, "SWARMBOX_NAME": NAME, "SWARMBOX_WORKSPACE": self.ws, "SWARMBOX_TEST_OS": "Linux",
                   "SWARMBOX_TEST_GPU_ROOT": os.path.join(self.tmp, "gpu-root"),
+                  "SWARMBOX_TEST_KVM_ROOT": os.path.join(self.tmp, "kvm-root"),
                   "CONTAINERS_CONF": os.path.join(self.tmp, "containers.conf"),
                   "XDG_CONFIG_HOME": os.path.join(self.tmp, "xdgconf")})
         e.update(extra)

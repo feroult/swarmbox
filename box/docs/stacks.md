@@ -107,8 +107,8 @@ recipe turns off the analytics of Flutter and Dart, as SwarmBox itself sends non
 
 ## Limits
 
-- The Android emulator needs `/dev/kvm` in the box, which is not passed in yet. Builds, tests and installs on a phone over
-  `adb` work.
+- The Android emulator needs `/dev/kvm` in the box: the host passes it when it has one you can open ([kvm.md](kvm.md)); on
+  macOS the emulator runs on the Mac. Builds, tests and installs on a phone over `adb` work without it.
 - iOS builds need a Mac.
 - Nix's build sandbox is off in the box (the container's own protection refuses it); packages come built from the binary
   cache.

@@ -755,9 +755,17 @@ def doctor_checks():
     min_free = int(os.environ.get("SWARMBOX_STACK_MIN_FREE_GB", "10"))
     add("disk", free is None or free >= min_free << 30, "%s free" % ("%.1f GB" % (free / (1 << 30)) if free is not None else "unknown"),
         "free space, then `swarmbox-stack gc`")
-    kvm = os.environ.get("SWARMBOX_STACK_KVM", "/dev/kvm")
-    add("kvm (Android emulator)", os.path.exists(kvm), "present" if os.path.exists(kvm) else "absent",
-        "only needed for emulators: phase 3 of docs/stacks-design.md", bad_status="info")
+    kvm = kvm_path()
+    if kvm_usable():
+        add("kvm (Android emulator)", True, "present")
+    elif os.path.exists(kvm):
+        add("kvm (Android emulator)", False, "present, but this box cannot open it",
+            "the box keeps the host's kvm group only under crun: make crun Podman's runtime, or /dev/kvm 0666 on the host, then "
+            "`swarmbox reset` (docs/kvm.md)", bad_status="warn")
+    else:
+        add("kvm (Android emulator)", False, "absent",
+            "only for the emulator: give the host a /dev/kvm you can open, then `swarmbox reset` on the host (docs/kvm.md)",
+            bad_status="info")
     if up:
         try:
             pdir = project_dir(None)
@@ -884,8 +892,17 @@ def cmd_status(args):
                              "packages": dec["packages"], "android": dec["android"], "envrc": es, "envrc_version": ev, **project_place(d)})
     print(json.dumps({"state": state, "nix": pins.get("NIX_VERSION"), "programs": pins.get("PROGRAMS"),
                       "store": {"used": used, "free": free}, "problems": bad,
-                      "kvm": os.path.exists(os.environ.get("SWARMBOX_STACK_KVM", "/dev/kvm")), "projects": projects}, indent=2))
+                      "kvm": kvm_usable(), "projects": projects}, indent=2))
     return 0
+
+
+def kvm_path():
+    return os.environ.get("SWARMBOX_STACK_KVM", "/dev/kvm")
+
+
+def kvm_usable():
+    """/dev/kvm is in the box and this user can open it (the host passes it when it has one: docs/kvm.md)."""
+    return os.access(kvm_path(), os.R_OK | os.W_OK)
 
 
 COMMANDS = {
