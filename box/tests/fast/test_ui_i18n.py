@@ -123,6 +123,7 @@ out.en = words();
 I.setLocale('pt-BR');
 out.pt = words();
 out.ptZero = I.t('common.__probe2', { n: 0 });
+out.rel = [I.relativeTime(1000 - 8, 1000 * 1000), I.relativeTime(1000 - 3 * 86400, 1000 * 1000)];
 out.fallback = I.t('common.__only_en', { what: 'English' });
 out.missing = I.t('common.__nope');
 out.hole = I.t('common.__only_en');
@@ -137,6 +138,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["start"], "en-US", "off a page the words stay English")
         self.assertEqual(out["en"], ["0 files", "1 file", "2 files"])
         self.assertEqual(out["pt"], ["nenhum arquivo", "1 arquivo", "2 arquivos"])
+        self.assertEqual(out["rel"], ["há 8 segundos", "há 3 dias"], "git's English '8 seconds ago' in the page's language")
         self.assertEqual(out["ptZero"], "0 abas", "zero without its own form takes `other`, not CLDR's Portuguese `one`")
         self.assertEqual(out["fallback"], "Only English")
         self.assertEqual(out["missing"], "common.__nope")

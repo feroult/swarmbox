@@ -101,6 +101,14 @@ export function errorText(d, fallback = '') {
   return (d && (d.message || d.error)) || fallback;
 }
 
+// "8 seconds ago", "há 3 dias": a past moment (epoch seconds) in the locale's words, in its largest whole unit.
+const UNITS = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
+export function relativeTime(epochSeconds, nowMs = Date.now()) {
+  const diff = Math.round(Number(epochSeconds) - nowMs / 1000);
+  const [unit, size] = UNITS.find(([, s]) => Math.abs(diff) >= s) || ['second', 1];
+  return new Intl.RelativeTimeFormat(current, { numeric: 'auto' }).format(Math.round(diff / size), unit);
+}
+
 // Static markup: data-i18n="key" sets the text, data-i18n-title / -placeholder / -aria-label set those attributes.
 const ATTRS = [['i18nTitle', 'title'], ['i18nPlaceholder', 'placeholder'], ['i18nAriaLabel', 'aria-label']];
 export function applyI18n(root) {
