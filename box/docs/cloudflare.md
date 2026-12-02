@@ -33,6 +33,32 @@ swarmbox url
 Servers of the box (a dev server, Flutter web, a demo) go through the same web port at `<N>.<domain>` (or a name, `app.<domain>`) once
 `swarmbox remote setup --previews` has run, with no further change to the tunnel: see [previews.md](previews.md).
 
+## The phone app (`--mobile`)
+
+`swarmbox remote setup --mobile` lets the SwarmBox phone app in through the same address and the same login:
+
+```
+app ── https://web.example.com/m/v1/... ──> Access (application for /m/*, Managed OAuth) ──> tunnel ──> 7681 ──> /m/v1
+```
+
+- an *Access application* for `<name>.<domain>/m/*` with the Studio's policy and login (the same people, the same
+  e-mail code) and **Managed OAuth** on (`oauth_configuration`: dynamic client registration, the app's redirect
+  `dev.swarmbox.app:/oauth/callback`, localhost and loopback; the app stays signed in 14 days, an access token lasts
+  15 minutes). Without a token `/m/*` answers `401` with the sign-in's metadata, not the login page; the app opens the
+  sign-in in the system browser and sends its token in `cf-access-token`. The Studio itself is unchanged, and the
+  app's token opens only `/m/*`;
+- the route accepts that application's token at the origin too (its AUD beside the Studio's in `audTag`);
+- `mobile-access.json` in the box's state folder (the team and the application's AUD, nothing secret), so the box
+  trusts Access's assertion of the person and pairs a phone signed in with the e-mail code **without a pairing code**
+  (`container/web/herdr/mobile-access.mjs`). Without that file the box asks for a code (`swarmbox mobile pair`).
+
+In the app: Connect to a box, type the address (`web.example.com`), sign in with the e-mail code. The answer is
+remembered (and a setup that finds the application on Cloudflare keeps it); `--no-mobile` takes it away (the route
+first, then the application, then the file), and `remote off` takes it with the rest. The setup ends by checking that
+`/m/v1/meta` answers the `401` of Managed OAuth. `remote status` says on its host lines whether the box pairs the
+phone through the login. Managed OAuth is a beta of Cloudflare's; the API token needs no permission beyond the five
+below.
+
 ## API token
 
 You need a domain on Cloudflare and a one-time **API token**. The quickest way is the link `swarmbox remote setup` prints
@@ -90,6 +116,7 @@ Options go after the subcommand and are passed to the script unchanged. The wrap
 | `--connector-image` | the `cloudflared` image; see "The connector image" |
 | `--no-verify` | skip the final login check |
 | `--previews` / `--no-previews` | also route `*.<domain>` to the web port behind the same login, for [previews](previews.md) (`3030.<domain>`, `app.<domain>`), or not. Without either, a first setup on a terminal asks (default yes; no terminal: no); the answer is remembered. With `off`: `--previews` removes only the previews |
+| `--mobile` / `--no-mobile` | also let the phone app in (see "The phone app"), or take it away. Never asked; remembered |
 | `-y`, `--yes` | do not ask for confirmation (`remote off`) |
 
 A second box on the same domain: `swarmbox remote setup --name second --port 7682` gives `second.example.com`.

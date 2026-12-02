@@ -1,0 +1,1 @@
+- Added: `swarmbox remote setup --mobile` lets the SwarmBox phone app in through your Cloudflare address: an Access application for `/m/*` with the Studio's e-mail login and Managed OAuth, so the app signs in with the same e-mail code and pairs without a code; `--no-mobile` and `remote off` take it away, and `remote status` shows it.
