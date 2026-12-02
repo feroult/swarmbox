@@ -606,9 +606,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-family: var(--mono);
   font-size: 10px;
   color: var(--text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .spop-rec-meta.is-warn { color: var(--amber); }
 .spop-rec-meta.is-ok { color: var(--green); }
@@ -720,17 +717,21 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 .spop-main-acts {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 6px;
 }
+/* A button that no longer fits beside the others (a longer language) goes to its own line; its hint ellipsizes last */
 .spop-main-acts > .spop-btn {
   width: auto;
   flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
 }
+.spop-main-acts > .spop-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.spop-main-acts > .spop-btn > span:first-child { flex-shrink: 0; }
 .spop-main-acts > .spop-btn.spop-btn-fit {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   justify-content: center;
 }
 .spop-btn-sm {
@@ -5261,13 +5262,14 @@ a.spop-link-btn { text-decoration: none; }
 }
 .spop-rec-meta {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
 }
 .spop-rec-meta::before {
   content: '';
   width: 6px;
   height: 6px;
+  margin-top: 0.4em;
   border-radius: 50%;
   background: var(--text-dim);
   opacity: 0.65;
