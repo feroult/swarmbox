@@ -499,7 +499,6 @@ TWO_CLASSES = (
 )
 
 
-@unittest.skipUnless(runner_mod.USE_FORK, "the timings are measured in the forked child (Linux)")
 class ChangedPaths(unittest.TestCase):
     """git names files from the repository root, where the box is box/: the loop maps them as the box's own paths."""
 
@@ -530,6 +529,7 @@ class ChangedPaths(unittest.TestCase):
                 self.assertEqual(sorted(paths), want, "since=%s" % since)
 
 
+@unittest.skipUnless(runner_mod.USE_FORK, "the timings are measured in the forked child (Linux)")
 class Timings(unittest.TestCase):
     def cache(self):
         d = tempfile.mkdtemp(prefix="swarmbox-test-runner-cache.")
