@@ -5504,7 +5504,21 @@ a.spop-link-btn { text-decoration: none; }
 }
 .ctx-kv-k { color: var(--text-dim); }
 .ctx-kv-v { color: var(--text); word-break: break-word; }
-.ctx-pop-acts { display: flex; flex-direction: column; gap: 6px; }
+.ctx-pop-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.ctx-pop-acts > .spop-btn {
+  width: auto;
+  flex: 1 1 0;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ctx-pop-acts > .spop-btn.spop-btn-fit { flex: 0 0 auto; color: var(--text-muted); }
+.ctx-pop-acts > .spop-btn.spop-btn-fit:hover { color: var(--text); }
+.ctx-pop-acts > .spop-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+.ctx-pop-acts > .spop-btn.primary:hover { filter: brightness(1.08); }
+.ctx-pop-acts > .spop-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .ctx-progress i, .repo-ctx-pill svg, .agent-card-msg.is-ctx-wait svg, .agent-ctx-chip.is-wait svg, .topbar-ctx-btn.is-wait svg,
   .ctx-pop-head.is-wait .ctx-pop-title svg { animation: none; }

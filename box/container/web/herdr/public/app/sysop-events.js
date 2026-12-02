@@ -365,7 +365,7 @@ export function renderAutocontextRow(ev) {
     if (r && r.state !== 'writing' && (r.top || ev.top)) meta.appendChild(evButton('Retry now', 'Write the context of this repository again now', () => rewriteContext(ev.key)));
     meta.appendChild(evButton('Settings', 'Sysop settings', () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); }));
   } else if (ev.phase === 'made') {
-    meta.appendChild(evButton('View', 'See the context the sysop wrote', () => openContextViewer({ key: ev.key })));
+    meta.appendChild(evButton('View context', 'See the context the sysop wrote', () => openContextViewer({ key: ev.key })));
   }
   const ago = fmtAgo(ev.ts);
   if (ago) {
