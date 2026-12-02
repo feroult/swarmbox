@@ -350,7 +350,7 @@ installer (npm under a prefix cannot update itself, measured), then it updates i
 gcloud's checksum is recorded by `dev/record-checksums.sh`. `WITH_ADDONS` is a build argument of the Dockerfile that bakes addons into the image with the same installer.
 
 **Agents.** An addon is a coding agent if and only if it has `agent/agent.conf` ([agents-design.md](agents-design.md)): its id, command and
-other names (the `app` it reports with OSC 7501, its addon name), label and colour, how it starts (`YOLO_ARGS`, `MCP_ARGS`, `PASSTHROUGH`
+other names (the `app` it reports with OSC 7501, its addon name), label and colour, how it starts (`YOLO_ARGS`, `YOLO_ENV`, `MCP_ARGS`, `PASSTHROUGH`
 subcommands, `PRINT_FLAGS`), how it resumes (`RESUME_ARGS`, `RESUME_FAST_FAIL_S`), its input rules (`RESERVED_PREFIXES`, the `ANSWER_*` keys of
 its dialogs), its terminal profile (`TERM_*`), its secrets, where its prompts are kept, and the sysop's `BRAIN` and `NAMER` templates. Next to
 it, optional files: `icon.svg`, `settings.json` (seeded once into its `SETTINGS_FILE`), `mcp.sh` (the box's MCP servers in its own format),
@@ -361,7 +361,7 @@ agent (tests/fast/test_guard_agents.py). Shipped: `claude`, `antigravity` (comma
 
 `bashrc.sh` reads no manifest and builds no alias: it sources the `shell.sh` of every installed addon, then evaluates `swarmbox-agents sh`, one
 function per agent whose addon has no `shell.sh` of its own: the declared words go only to the interactive and print forms (a `PASSTHROUGH`
-subcommand such as `claude update` receives none), the auto-approve words unless `SWARMBOX_YOLO=0`, the MCP words always, and the worktree guard
+subcommand such as `claude update` receives none), the auto-approve words and `YOLO_ENV` variables unless `SWARMBOX_YOLO=0` (a variable already in the environment keeps its value), the MCP words always, and the worktree guard
 except for a `PRINT_FLAGS` call. OpenCode keeps its own `shell.sh` (`--auto` only for `opencode` and `opencode run`). `command claude` bypasses
 the function. `yolo` runs the default agent of the box: `AGENT` when it names an agent, else the first agent of `WITH`, else the first installed
 agent (the host passes `AGENT` and `WITH` as they are; the box resolves them). With none, `yolo` says that there is no default agent.

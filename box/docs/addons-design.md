@@ -84,6 +84,7 @@ is read, never run, by the agent registry (`swarmbox_agents.py`, `agents.mjs`): 
 | `LABEL`, `COLOR` | its name in the UI, its card colour (`#rrggbb`) | the id, the theme's |
 | `ALIASES` | other names: the `app` it reports with OSC 7501 (`claude-code`), process names (the addon name is one already) | none |
 | `YOLO_ARGS`, `MCP_ARGS` | the auto-approve words, and the words that give it the box's MCP servers (`{home}`, `{mcp_file}`) | none |
+| `YOLO_ENV` | `NAME=value` variables it starts with in auto-approve mode, beside `YOLO_ARGS` (Claude Code: `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1`, so bypass mode also runs the `rm` it cannot rule out); a variable the environment already has keeps its value | none |
 | `PASSTHROUGH`, `PRINT_FLAGS` | subcommands that get no words; flags of a one-shot call (no worktree guard) | none |
 | `RESUME_ARGS`, `RESUME_FAST_FAIL_S`, `RESUME_SCOPE` | how a pin resumes the last conversation, and how fast a failure means "start fresh" | no resume, 4, `cwd` |
 | `STATUS` | `osc7501` or `none`: whether it reports its state | `osc7501` |

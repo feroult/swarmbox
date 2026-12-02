@@ -147,6 +147,7 @@ function agentFrom(dir, level, conf, values, env) {
     dir: adir,
     installed: installed(conf.NAME, conf, cmd, env),
     yolo_args: words(values.YOLO_ARGS),
+    yolo_env: words(values.YOLO_ENV),
     mcp_args: words(values.MCP_ARGS),
     context_args: words(values.CONTEXT_ARGS),
     passthrough: words(values.PASSTHROUGH),

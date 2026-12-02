@@ -38,6 +38,8 @@ SHELL_NAMES = frozenset({"bash", "sh", "zsh", "dash", "fish", "ash", "ksh", "nu"
                          "-bash", "-sh", "-zsh", "-dash", "-fish", "-ksh"})
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+# a word of YOLO_ENV: NAME=value, a plain variable name and a plain value (parse_conf already refuses quotes, $, backslash, backtick)
+ENV_WORD_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9._:/+,@%-]*$")
 WORD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -63,6 +65,7 @@ KEYS = {
     "ALIASES": "words",
     "COLOR": "color",
     "YOLO_ARGS": "words",
+    "YOLO_ENV": "env",
     "MCP_ARGS": "words",
     "CONTEXT_ARGS": "words",
     "PASSTHROUGH": "words",
@@ -249,6 +252,9 @@ def _agent_from(dirpath, level, conf, values, env):
         "dir": adir,
         "installed": _installed(conf["NAME"], conf, cmd, env),
         "yolo_args": _words(values.get("YOLO_ARGS")),
+        # variables the agent starts with in auto-approve mode, beside its YOLO_ARGS (Claude Code: the one that lets bypass mode run
+        # the rm commands it cannot rule out); one the environment already has wins
+        "yolo_env": _words(values.get("YOLO_ENV")),
         "mcp_args": _words(values.get("MCP_ARGS")),
         "context_args": _words(values.get("CONTEXT_ARGS")),
         "passthrough": _words(values.get("PASSTHROUGH")),
@@ -571,6 +577,10 @@ def check_dir(addon_dir, commands=None):
                 re.compile(v)
             except re.error as e:
                 errs.append("agent.conf: %s is not a regular expression (%s)" % (k, e))
+        elif kind == "env":
+            for w in v.split():
+                if not ENV_WORD_RE.match(w):
+                    errs.append("agent.conf: %s entry '%s' is not NAME=value (a variable name, a plain value)" % (k, w))
         elif kind == "words" and k == "ALIASES":
             for w in v.split():
                 if not ID_RE.match(w):
@@ -692,10 +702,12 @@ def seed_settings(addon_dir, env=None):
 
 FUNC_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 
-# _sb_agent_run ID CMD PASSTHROUGH PRINT_FLAGS NYOLO YOLO... NMCP MCP... NCTX CTX... ARGS...: how every generated agent function starts
+# _sb_agent_run ID CMD PASSTHROUGH PRINT_FLAGS NYOLO YOLO... NENV ENV... NMCP MCP... NCTX CTX... ARGS...: how every generated agent function starts
 # its agent. A first word of PASSTHROUGH (a subcommand that refuses the flags) runs the program untouched; a word of PRINT_FLAGS (a
-# one-shot call, not a session) skips the worktree guard and the context; then the program runs with its auto-approve words (unless
-# SWARMBOX_YOLO=0), the words that give it the box's MCP servers (always: they are not a permission) and, for a session started in a Git
+# one-shot call, not a session) skips the worktree guard and the context; then the program runs with its auto-approve words and the
+# NAME=value variables of its YOLO_ENV (unless SWARMBOX_YOLO=0; a variable the environment already has, even empty, keeps its value:
+# NAME=0 passed with `swarmbox env add NAME` opts out of one), the words that give it the box's MCP servers (always: they are not a
+# permission) and, for a session started in a Git
 # repository whose commit has a digest (the sysop's autocontext writes $SB_STATE_DIR/sysop/digests/<commit>.md), its CONTEXT_ARGS with
 # the digest in the form the agent takes best (docs/agents-design.md): {context_file} the file (Claude Code:
 # --append-system-prompt-file, its system prompt), {context_dir} a folder holding it as AGENTS.md (Antigravity: --add-dir, its rules;
@@ -840,12 +852,20 @@ _sb_context_toml() {
 _sb_agent_run() {
     local _sb_id=$1 _sb_cmd=$2 _sb_pass=" $3 " _sb_print=" $4 " _sb_n=$5 _sb_a _sb_guard=1 _sb_v _sb_ok=1 _sb_cdir= _sb_ctoml=
     shift 5
-    local -a _sb_yolo _sb_mcp _sb_ctx _sb_ctx_on
+    local -a _sb_yolo _sb_env _sb_mcp _sb_ctx _sb_ctx_on
     _sb_yolo=()
+    _sb_env=()
     _sb_mcp=()
     _sb_ctx=()
     _sb_ctx_on=()
     while [ "$_sb_n" -gt 0 ]; do _sb_yolo+=("$1"); shift; _sb_n=$((_sb_n - 1)); done
+    _sb_n=$1
+    shift
+    # NAME=value words (checked by the registry: a plain name); one whose NAME the environment has is left out, so the user's value wins
+    while [ "$_sb_n" -gt 0 ]; do
+        eval "[ -n \"\${${1%%=*}+x}\" ]" || _sb_env+=("$1")
+        shift; _sb_n=$((_sb_n - 1))
+    done
     _sb_n=$1
     shift
     while [ "$_sb_n" -gt 0 ]; do _sb_mcp+=("$1"); shift; _sb_n=$((_sb_n - 1)); done
@@ -884,6 +904,8 @@ _sb_agent_run() {
     fi
     if [ "${SWARMBOX_YOLO:-1}" = 0 ]; then
         command "$_sb_cmd" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
+    elif [ "${#_sb_env[@]}" -gt 0 ]; then
+        command env "${_sb_env[@]}" "$_sb_cmd" "${_sb_yolo[@]}" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
     else
         command "$_sb_cmd" "${_sb_yolo[@]}" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
     fi
@@ -909,7 +931,11 @@ def shell_functions(env=None):
         if a["hooks"]["shell"] or not FUNC_NAME_RE.match(a["cmd"]):
             continue
         words = [shlex.quote(a["id"]), shlex.quote(a["cmd"]), shlex.quote(" ".join(a["passthrough"])), shlex.quote(" ".join(a["print_flags"])),
-                 str(len(a["yolo_args"]))] + [_sh_word(w) for w in a["yolo_args"]] + [str(len(a["mcp_args"]))] + [_sh_word(w) for w in a["mcp_args"]]
+                 str(len(a["yolo_args"]))] + [_sh_word(w) for w in a["yolo_args"]]
+        # a YOLO_ENV word that is not NAME=value never reaches the shell (it is eval'd there): `check` reports it
+        env_words = [w for w in a["yolo_env"] if ENV_WORD_RE.match(w)]
+        words += [str(len(env_words))] + [shlex.quote(w) for w in env_words]
+        words += [str(len(a["mcp_args"]))] + [_sh_word(w) for w in a["mcp_args"]]
         words += [str(len(a["context_args"]))] + [shlex.quote(w) for w in a["context_args"]]
         out.append("%s() {\n    _sb_agent_run %s \"$@\"\n}\n" % (a["cmd"], " ".join(words)))
     if not every:
