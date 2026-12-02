@@ -9,28 +9,22 @@ void main() {
 
   setUp(() async {
     server = await FakeBoxServer.start(FakeBox.design())
-      ..auth = true
-      ..codes.add('AAAAAAAAAAAAAAAAAAAAAA');
+      ..auth = true;
     addTearDown(server.close);
   });
 
-  Future<Pairing> pair() =>
-      pairDevice(server.base, code: 'AAAAAAAAAAAAAAAAAAAAAA', deviceName: 'Phone', platform: 'android');
+  Future<Pairing> pair() => pairDevice(server.base, deviceName: 'Phone', platform: 'android');
 
-  test('pairs once with the code: the box, the device and its key', () async {
+  test('pairs: the box, the device and its key', () async {
     final pairing = await pair();
     expect(pairing.name, 'devbox');
     expect(pairing.boxId, server.box.meta.boxId);
     expect(server.devices[pairing.deviceId], pairing.key.publicKeySpki);
-    await expectLater(pair(), throwsA(isA<BoxApiException>().having((e) => e.error.code, 'code', 'bad_code')));
   });
 
-  test('without a code, a box not reached through its Access login asks for one', () async {
-    await expectLater(
-      pairDevice(server.base, deviceName: 'Phone', platform: 'android'),
-      throwsA(isA<BoxApiException>().having((e) => e.error.code, 'code', 'code_needed')),
-    );
-    expect(server.devices, isEmpty);
+  test('the pair request carries no code (m-v1 1.8)', () async {
+    await pair();
+    expect(server.pairRequests.single.keys, unorderedEquals(['device_public_key', 'device_name', 'platform']));
   });
 
   test('logs in by signing the challenge, and reads the snapshot with the token', () async {

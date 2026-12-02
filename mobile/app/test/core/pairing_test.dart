@@ -20,13 +20,13 @@ Pairing _pairing(Uri base, {String boxId = 'bx_0a1b2c3d4e5f', String name = 'dev
     Pairing(base: base, boxId: boxId, deviceId: 'd_00000001', key: _key, name: name);
 
 /// A container with an in-memory store and a pairing that answers [pair] (the box's side is the client's tests').
-ProviderContainer _container(MemoryPairingStore store, {Future<Pairing> Function(Uri base, String? code)? pair}) {
+ProviderContainer _container(MemoryPairingStore store, {Future<Pairing> Function(Uri base, String deviceName)? pair}) {
   final c = ProviderContainer(
     overrides: [
       pairingStoreProvider.overrideWithValue(store),
       pairFunctionProvider.overrideWithValue(
-        (base, {code, required deviceName, required platform, gate}) =>
-            (pair ?? (b, _) async => _pairing(b))(base, code),
+        (base, {required deviceName, required platform, gate}) =>
+            (pair ?? (b, _) async => _pairing(b))(base, deviceName),
       ),
     ],
   );
@@ -56,13 +56,16 @@ void main() {
   });
 
   test('a pairing\'s errors as the person reads them', () {
-    expect(failureOf(BoxApiException(403, _error('bad_code'))), PairFailure.badCode);
     expect(failureOf(BoxApiException(429, _error('rate_limited'))), PairFailure.busy);
-    expect(failureOf(BoxApiException(403, _error('code_needed'))), PairFailure.codeNeeded);
     expect(failureOf(BoxApiException(404, _error('not_found'))), PairFailure.notABox);
     expect(failureOf(const BoxProtocolError('HTTP 404 without a JSON object body')), PairFailure.notABox);
     expect(failureOf(const BoxUnreachable('refused')), PairFailure.unreachable);
     expect(failureOf(BoxApiException(403, _error('bad_origin'))), PairFailure.refused);
+  });
+
+  test('a box older than m-v1 1.8, which still wants a pairing code, is a box to update', () {
+    expect(failureOf(BoxApiException(403, _error('code_needed'))), PairFailure.boxTooOld);
+    expect(failureOf(BoxApiException(403, _error('bad_code'))), PairFailure.boxTooOld);
   });
 
   group('the known boxes', () {
@@ -72,7 +75,7 @@ void main() {
       await c.read(knownBoxesProvider.future);
       final box = await c
           .read(knownBoxesProvider.notifier)
-          .pair(Uri.parse('https://devbox.example.com/m/v1'), code: 'AAAAAAAAAAAAAAAAAAAAAA', deviceName: 'Phone');
+          .pair(Uri.parse('https://devbox.example.com/m/v1'), deviceName: 'Phone');
       expect(c.read(knownBoxesProvider).value!.current, box);
       final again = _container(store);
       final loaded = await again.read(knownBoxesProvider.future);
@@ -83,14 +86,15 @@ void main() {
     test('pairing the same box again replaces it; another box is added and linked', () async {
       final c = _container(
         MemoryPairingStore(),
-        pair: (b, code) async => _pairing(b, boxId: code!, name: code),
+        pair: (b, boxId) async => _pairing(b, boxId: boxId, name: boxId),
       );
       await c.read(knownBoxesProvider.future);
       final known = c.read(knownBoxesProvider.notifier);
       final base = Uri.parse('https://a.example.com/m/v1');
-      await known.pair(base, code: 'bx_000001', deviceName: 'P');
-      await known.pair(base, code: 'bx_000001', deviceName: 'P');
-      await known.pair(base, code: 'bx_000002', deviceName: 'P');
+      // The fake answers the device name as the box's id.
+      await known.pair(base, deviceName: 'bx_000001');
+      await known.pair(base, deviceName: 'bx_000001');
+      await known.pair(base, deviceName: 'bx_000002');
       final boxes = c.read(knownBoxesProvider).value!;
       expect(boxes.boxes.map((b) => b.boxId), ['bx_000002', 'bx_000001']);
       expect(boxes.current!.boxId, 'bx_000002');
@@ -103,7 +107,7 @@ void main() {
       await c.read(knownBoxesProvider.future);
       final box = await c
           .read(knownBoxesProvider.notifier)
-          .pair(Uri.parse('https://a.example.com/m/v1'), code: 'c', deviceName: 'P');
+          .pair(Uri.parse('https://a.example.com/m/v1'), deviceName: 'P');
       await c.read(knownBoxesProvider.notifier).markRevoked(box.boxId);
       final known = c.read(knownBoxesProvider).value!;
       expect(known.current, isNull);
@@ -151,10 +155,9 @@ void main() {
 
     setUp(() async {
       server = await FakeBoxServer.start(FakeBox.design())
-        ..auth = true
-        ..codes.add('AAAAAAAAAAAAAAAAAAAAAA');
+        ..auth = true;
       addTearDown(server.close);
-      pairing = await pairDevice(server.base, code: 'AAAAAAAAAAAAAAAAAAAAAA', deviceName: 'Phone', platform: 'android');
+      pairing = await pairDevice(server.base, deviceName: 'Phone', platform: 'android');
     });
 
     /// The link's next state that [test] accepts.

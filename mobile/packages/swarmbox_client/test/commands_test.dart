@@ -31,12 +31,9 @@ void main() {
 
   setUp(() async {
     server = await FakeBoxServer.start(FakeBox.design(clock: () => moment))
-      ..auth = true
-      ..codes.add('AAAAAAAAAAAAAAAAAAAAAA');
+      ..auth = true;
     addTearDown(server.close);
-    session = BoxSession(
-      await pairDevice(server.base, code: 'AAAAAAAAAAAAAAAAAAAAAA', deviceName: 'Phone', platform: 'android'),
-    );
+    session = BoxSession(await pairDevice(server.base, deviceName: 'Phone', platform: 'android'));
     addTearDown(session.close);
   });
 
@@ -145,11 +142,8 @@ void main() {
               meta: FakeBox.design().meta.copyWith(capabilities: {'sysop'}),
             ),
           )
-          ..auth = true
-          ..codes.add('BBBBBBBBBBBBBBBBBBBBBB');
-    final other = BoxSession(
-      await pairDevice(server.base, code: 'BBBBBBBBBBBBBBBBBBBBBB', deviceName: 'Phone', platform: 'android'),
-    );
+          ..auth = true;
+    final other = BoxSession(await pairDevice(server.base, deviceName: 'Phone', platform: 'android'));
     addTearDown(other.close);
     await expectLater(other.sendVoice(_wav()), refused('voice_unavailable'));
   });
