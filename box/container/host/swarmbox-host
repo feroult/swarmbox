@@ -83,7 +83,7 @@ USAGE
 # Keys of the config file. NAME is not one of them: it selects the folder, so it comes from SWARMBOX_NAME only.
 is_file_key() {
     case $1 in
-        WORKSPACE|HOSTNAME|TZ|INIT|PORTS|HOST_ACCESS|GPU|BROWSER_URL|WEB|WEB_PORT|WITH|AGENT|YOLO|ENV_KEYS|IMAGE|CLOUDFLARE_TUNNEL_TOKEN) return 0 ;;
+        WORKSPACE|HOSTNAME|TZ|INIT|PORTS|HOST_ACCESS|GPU|KVM|BROWSER_URL|WEB|WEB_PORT|WITH|AGENT|YOLO|ENV_KEYS|IMAGE|CLOUDFLARE_TUNNEL_TOKEN) return 0 ;;
         voice.language|voice.stt.model|voice.stt.vocabulary|voice.web|voice.topic) return 0 ;;
         sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.summaries|sysop.countdown|sysop.max_steps|sysop.max_seconds|sysop.topic|sysop.group) return 0 ;;
         mobile.enabled) return 0 ;;
@@ -118,7 +118,7 @@ ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS"   # the keys passed to the box
 
 is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
-ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled'
+ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled'
 
 # Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
 # (the key is unset). AGENT has none here: the box records the first addon of WITH.
@@ -129,7 +129,7 @@ default_val() {
         TZ) DEFAULT_VAL=local ;;
         INIT) DEFAULT_VAL=auto ;;
         HOST_ACCESS) DEFAULT_VAL=0 ;;
-        GPU) DEFAULT_VAL=auto ;;
+        GPU|KVM) DEFAULT_VAL=auto ;;
         WEB|YOLO) DEFAULT_VAL=1 ;;
         WEB_PORT) DEFAULT_VAL=7681 ;;
         IMAGE) DEFAULT_VAL=$REGISTRY_REPO:$VERSION_STR ;;
@@ -628,6 +628,12 @@ validate_value() {
             case $V_OUT in
                 auto|box|off) ;;
                 *) _bad "it must be auto (the box and its containers get the host's GPU), box (the box only) or off."; return 1 ;;
+            esac
+            ;;
+        KVM)
+            case $V_OUT in
+                auto|off) ;;
+                *) _bad "it must be auto (the box gets the host's /dev/kvm when you can use it) or off."; return 1 ;;
             esac
             ;;
         HOST_ACCESS|WEB|YOLO|voice.web|mobile.enabled)
@@ -1212,7 +1218,7 @@ normalize_browser_url() {
 load_creation() {
     init_paths
     cfg_prepare
-    for _key in WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE; do
+    for _key in WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE; do
         resolve "$_key"
         _v=$R_VAL
         if [ "$_key" = BROWSER_URL ] && [ "${BROWSER_OVERRIDE_SET:-0}" = 1 ]; then
@@ -1257,6 +1263,7 @@ load_creation() {
     fi
     build_ports
     detect_gpu
+    detect_kvm
 }
 
 # detect_gpu: sets GPU_HOW to how the box gets the host's NVIDIA GPU (docs/gpu.md), empty for none: `cdi` when a CDI spec of the host
@@ -1284,6 +1291,30 @@ detect_gpu() {
     fi
     if [ "${WARN_PORTS:-0}" = 1 ] && [ -e "$_gr/proc/driver/nvidia/version" ]; then
         warn "an NVIDIA GPU is here but no CDI spec describes it, so the box starts without it. Install the NVIDIA Container Toolkit, run \`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml\`, then \`swarmbox reset\` (or set GPU=off)."
+    fi
+}
+
+# detect_kvm: sets KVM_HOW to how the box gets the host's /dev/kvm (docs/kvm.md), empty for none: `dev` when anyone may read and
+# write it (mode 0666), `group` when this user may through a group (0660 root:kvm with the user in kvm): the box then also keeps the
+# user's groups (--group-add keep-groups), since the kvm group of the host has no name in the box's user namespace. KVM=off, macOS (the
+# box runs in the Podman machine's VM, not on this kernel) and a host without /dev/kvm: empty, and the box starts without it. The
+# device sits under SWARMBOX_TEST_KVM_ROOT in tests. On create (WARN_PORTS=1), a /dev/kvm this user cannot open gets one line.
+detect_kvm() {
+    KVM_HOW=
+    [ "$C_KVM" != off ] || return 0
+    [ "${SWARMBOX_TEST_OS:-$(uname -s)}" != Darwin ] || return 0
+    _kd=${SWARMBOX_TEST_KVM_ROOT:-}/dev/kvm
+    [ -e "$_kd" ] || return 0
+    if [ -r "$_kd" ] && [ -w "$_kd" ]; then
+        _km=$(ls -lLd "$_kd" 2> /dev/null) || _km=
+        case $_km in
+            ???????rw*) KVM_HOW=dev ;;
+            *) KVM_HOW=group ;;
+        esac
+        return 0
+    fi
+    if [ "${WARN_PORTS:-0}" = 1 ]; then
+        warn "/dev/kvm is here but you cannot open it, so the box starts without it (the Android emulator needs it). Run \`sudo usermod -aG kvm \$USER\`, log in again, then \`swarmbox reset\` (or set KVM=off)."
     fi
 }
 
@@ -1323,6 +1354,7 @@ compute_fingerprint() {
         [ -z "$_v" ] || _l="$_l$ENV_OF=$_v$NL"
     done
     [ -z "$GPU_HOW" ] || _l="${_l}GPU=$C_GPU:$GPU_HOW$NL"   # only a box that gets a GPU: one without keeps its fingerprint
+    [ -z "$KVM_HOW" ] || _l="${_l}KVM=$C_KVM:$KVM_HOW$NL"   # the same for /dev/kvm
     FP=$(printf '%s' "$_l" | sort | sha256_stdin)
     [ -n "$FP" ] || die 3 "could not compute a SHA-256 hash with $SHA."
 }
@@ -1460,6 +1492,15 @@ cmd_create_flags() {
             emit /usr/lib/wsl:/usr/lib/wsl:ro
             ;;
     esac
+    # the host's /dev/kvm (detect_kvm); through a group of the host, the box keeps the user's groups, the only way rootless Podman
+    # lets it open the device (crun: runc ignores it and the box sees a device it cannot open, which `swarmbox-stack doctor` says)
+    if [ -n "$KVM_HOW" ]; then
+        emit --device
+        emit /dev/kvm
+        if [ "$KVM_HOW" = group ]; then
+            emit --group-add=keep-groups
+        fi
+    fi
     if [ "$C_HOST_ACCESS" = 1 ]; then
         emit --add-host
         emit host.containers.internal:host-gateway
@@ -1502,6 +1543,7 @@ PEOF
     emit "SWARMBOX_YOLO=$C_YOLO"
     if [ "${SWARMBOX_TEST_NO_NESTED:-}" = 1 ]; then emit -e; emit SWARMBOX_TEST_NO_NESTED=1; fi
     if [ -n "$GPU_HOW" ]; then emit -e; emit "SWARMBOX_GPU=$C_GPU"; fi
+    if [ -n "$KVM_HOW" ]; then emit -e; emit "SWARMBOX_KVM=$KVM_HOW"; fi
     if [ -n "$C_WITH" ]; then emit -e; emit "SWARMBOX_WITH=$C_WITH"; fi
     # the default agent: AGENT as it is. The box resolves it against its agent registry (AGENT if it names an agent, else the first
     # agent of WITH, else the first installed agent): the host cannot tell which addons are agents.

@@ -369,6 +369,18 @@ class Doctor(Base):
         self.assertEqual(by["kvm (Android emulator)"]["status"], "info")
         self.assertIn("stacks are ready", self.stack("doctor", BASH_ENV=self.HOOK).stdout)
 
+    @unittest.skipIf(os.geteuid() == 0, "root opens any file")
+    def test_kvm_the_box_can_open_is_ok_and_one_it_cannot_is_a_warning(self):
+        self.configured()
+        kvm = os.path.join(self.tmp, "kvm")
+        open(kvm, "w").close()
+        r, out, by = self.doctor(BASH_ENV=self.HOOK, SWARMBOX_STACK_KVM=kvm)
+        self.assertEqual(by["kvm (Android emulator)"]["status"], "ok")
+        os.chmod(kvm, 0)   # what the box sees when the host's kvm group was not kept
+        r, out, by = self.doctor(BASH_ENV=self.HOOK, SWARMBOX_STACK_KVM=kvm)
+        self.assertEqual(by["kvm (Android emulator)"]["status"], "warn")
+        self.assertIn("crun", by["kvm (Android emulator)"]["fix"])
+
     def test_a_shell_opened_before_the_setup_is_a_warning_with_the_way_out(self):
         self.configured()
         r, out, by = self.doctor(BASH_ENV=None)
