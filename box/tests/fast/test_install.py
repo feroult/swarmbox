@@ -292,8 +292,8 @@ class InstallRunTest(Base):
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 120, 0, 0))
-            env = self.env(TERM="xterm-256color", COLORTERM="truecolor", LC_ALL="C.UTF-8",
-                           SWARMBOX_TEST_WELCOME_TICK="0", **extra_env)
+            env = self.env(**{"TERM": "xterm-256color", "COLORTERM": "truecolor", "LC_ALL": "C.UTF-8",
+                              "SWARMBOX_TEST_WELCOME_TICK": "0", **extra_env})
             env.pop("CI", None)
             p = subprocess.Popen([self.installed(), "setup", "--image", IMG], env=env,
                                  stdin=subprocess.DEVNULL, stdout=slave, stderr=subprocess.DEVNULL, cwd=self.tmp)
@@ -321,8 +321,14 @@ class InstallRunTest(Base):
         self.assertIn("\033[38;2;70;62;92m", out, "the block shows dimmed before the beam")
         self.assertIn("\033[1m\033[38;2;255;255;255m", out, "the beam lights a character white")
         self.assertIn("\033[22m\033[38;2;", out, "and lets it cool down onto its color")
-        self.assertIn("◆ SWARMBOX", out)
+        self.assertIn("\033[0m\033[38;2;244;162;127m\033[48;2;17;17;27m▀", out, "the cube of the site heads it, a pill over the visor")
+        self.assertIn("SWARMBOX\033[0m", out)
         self.assertIn("http://127.0.0.1:7681", out)
+
+        rc_ascii, out_ascii = run_on_pty(LC_ALL="C")
+        self.assertEqual(rc_ascii, 0)
+        self.assertNotIn("▀", out_ascii, "without UTF-8 there is no cube")
+        self.assertIn("* SWARMBOX", out_ascii)
 
         rc_short, out_short = run_on_pty(rows=10)
         self.assertEqual(rc_short, 0)

@@ -1,0 +1,1 @@
+- Added: the welcome of `swarmbox setup`, shown at the end of both installers, opens with the SwarmBox cube of the site drawn in colored half blocks, with the version and the state beside it; without colors or a UTF-8 terminal it keeps the one-line title.
