@@ -126,11 +126,6 @@ const Map<String, String> contractExamples = {
   "server_time": "2026-11-28T14:02:11Z",
   "seq": "e7:10452"
 }''',
-  'error/code-needed.json': r'''{
-  "error": { "code": "code_needed", "message": "this box pairs with a one-time code here: swarmbox mobile pair", "retryable": false },
-  "server_time": "2026-11-30T14:02:11Z",
-  "seq": "e7:10452"
-}''',
   'error/sysop-down.json': r'''{
   "error": { "code": "sysop_down", "message": "the sysop is not running", "retryable": true },
   "server_time": "2026-11-28T14:02:11Z",
@@ -808,7 +803,7 @@ const Map<String, String> contractExamples = {
   'meta/box-with-sysop.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",
-  "api_version": "1.0",
+  "api_version": "1.8",
   "box_version": "0.1.3",
   "box_id": "bx_7f3a9c",
   "name": "devbox",
@@ -816,7 +811,10 @@ const Map<String, String> contractExamples = {
   "head_seq": "e7:10452",
   "capabilities": ["sysop", "voice.box_stt", "terminal", "worktrees", "automations", "terminal.size", "dialogs", "agents.manage"],
   "min_app_version": "0.1.0",
-  "sysop": { "autonomy": "confirm-risky" }
+  "sysop": { "autonomy": "confirm-risky" },
+  "deprecations": [
+    { "field": "pair-request.code", "since": "1.8", "note": "pairing needs no code: the box ignores it" }
+  ]
 }''',
   'meta/box-without-sysop.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
