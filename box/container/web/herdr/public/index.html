@@ -32,7 +32,7 @@
     <div class="boot-track"><i></i></div>
     <div class="boot-status">
       <span class="boot-dot"></span>
-      <span>herdr-core · connecting</span>
+      <span data-i18n="page.boot_connecting">herdr-core · connecting</span>
     </div>
   </div>
 </div>
@@ -41,21 +41,21 @@
   <!-- Left Sidebar (Desktop) -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
-      <button type="button" class="brand" id="btn-about" title="About SwarmBox" aria-label="About SwarmBox">
+      <button type="button" class="brand" id="btn-about" title="About SwarmBox" data-i18n-title="page.about" aria-label="About SwarmBox" data-i18n-aria-label="page.about">
         <span class="brand-mark" aria-hidden="true"></span>
         <span class="brand-name">SWARMBOX</span>
-        <span class="busy-pill brand-busy hidden" id="agents-busy-count">0 busy</span>
+        <span class="busy-pill brand-busy hidden" id="agents-busy-count" data-i18n="page.busy_none">0 busy</span>
       </button>
-      <button class="icon-btn" id="btn-sidebar-close" title="Collapse sidebar (Alt+B)" aria-label="Collapse sidebar">
+      <button class="icon-btn" id="btn-sidebar-close" title="Collapse sidebar (Alt+B)" data-i18n-title="page.collapse_sidebar_title" aria-label="Collapse sidebar" data-i18n-aria-label="page.collapse_sidebar">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
     </div>
 
     <div class="sidebar-body">
-      <button type="button" class="new-agent-cta" id="btn-new-agent" title="New agent in any project (Alt+A)" aria-label="New agent">
+      <button type="button" class="new-agent-cta" id="btn-new-agent" title="New agent in any project (Alt+A)" data-i18n-title="page.new_agent_any_title" aria-label="New agent" data-i18n-aria-label="page.new_agent">
         <span class="new-agent-cta-left">
           <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
-          <span>New agent</span>
+          <span data-i18n="page.new_agent">New agent</span>
         </span>
         <kbd class="new-agent-cta-kbd">Alt+A</kbd>
       </button>
@@ -67,7 +67,7 @@
       <div class="sidebar-section sidebar-parked hidden" id="sidebar-parked-section">
         <div class="section-label">
           <div class="section-label-left">
-            <span>Pinned · Parked</span>
+            <span data-i18n="page.pinned_parked">Pinned · Parked</span>
             <span class="count-pill" id="parked-count">0</span>
           </div>
         </div>
@@ -78,20 +78,20 @@
         <div class="section-label">
           <div class="section-label-left">
             <svg class="section-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6.5 8 3 11.5M8.5 11.5h4.5"/></svg>
-            <span>Shells</span>
+            <span data-i18n="page.shells">Shells</span>
             <span class="count-pill" id="tab-count">0</span>
           </div>
-          <button type="button" class="icon-btn icon-btn-sm" id="btn-new-shell" title="New terminal tab (Alt+N)" aria-label="New terminal tab">
+          <button type="button" class="icon-btn icon-btn-sm" id="btn-new-shell" title="New terminal tab (Alt+N)" data-i18n-title="page.new_shell_title" aria-label="New terminal tab" data-i18n-aria-label="page.new_shell">
             <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
           </button>
         </div>
-        <div class="tab-list" id="sidebar-tabs" role="tablist" aria-label="Shells"></div>
+        <div class="tab-list" id="sidebar-tabs" role="tablist" aria-label="Shells" data-i18n-aria-label="page.shells"></div>
       </div>
 
-      <button type="button" class="pending-wt-pill hidden" id="sidebar-pending-wt" title="View pending Git worktrees">
+      <button type="button" class="pending-wt-pill hidden" id="sidebar-pending-wt" title="View pending Git worktrees" data-i18n-title="page.pending_wt_title">
         <span class="pending-wt-left">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.8"/><circle cx="11.5" cy="5.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><path d="M4.5 5.3v5.4M11.5 7.3c0 2.5-7 1.8-7 3.4"/></svg>
-          <span>Pending worktrees</span>
+          <span data-i18n="page.pending_wt">Pending worktrees</span>
         </span>
         <span class="pending-wt-count" id="pending-wt-count">0</span>
       </button>
@@ -100,12 +100,12 @@
     <div class="sidebar-foot">
       <div class="conn-pill ok" id="conn-pill" role="status">
         <span class="dot"></span>
-        <span id="conn-text">connecting…</span>
+        <span id="conn-text" data-i18n="page.connecting">connecting…</span>
       </div>
-      <button type="button" class="settings-launch-btn" id="btn-sidebar-settings" title="Settings (Alt+,)">
+      <button type="button" class="settings-launch-btn" id="btn-sidebar-settings" title="Settings (Alt+,)" data-i18n-title="page.settings_title">
         <span class="settings-launch-left">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-          <span>Settings</span>
+          <span data-i18n="page.settings">Settings</span>
         </span>
         <span class="theme-swatch" id="theme-swatch" aria-hidden="true"></span>
       </button>
@@ -116,21 +116,21 @@
   <main class="stage">
     <header class="topbar">
       <div class="topbar-left">
-        <button class="icon-btn desktop-only" id="btn-sidebar-open" title="Show sidebar (Alt+B)" aria-label="Show sidebar">
+        <button class="icon-btn desktop-only" id="btn-sidebar-open" title="Show sidebar (Alt+B)" data-i18n-title="page.show_sidebar_title" aria-label="Show sidebar" data-i18n-aria-label="page.show_sidebar">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
         </button>
         <div class="topbar-ctx desktop-only" id="topbar-ctx">
           <span class="term-ctx-icon" id="term-ctx-icon" aria-hidden="true"></span>
           <span class="term-ctx-title" id="term-ctx-title">—</span>
-          <button type="button" class="topbar-wt-btn hidden" id="topbar-wt-btn" title="Worktree status &amp; merge"></button>
+          <button type="button" class="topbar-wt-btn hidden" id="topbar-wt-btn" title="Worktree status &amp; merge" data-i18n-title="page.wt_status"></button>
           <button type="button" class="topbar-ctx-btn hidden" id="topbar-ctx-btn"></button>
           <span class="term-ctx-sep" aria-hidden="true">·</span>
-          <span class="term-ctx-sub" id="active-status">idle</span>
-          <span class="term-ctx-state" id="term-ctx-state" data-state="idle">IDLE</span>
+          <span class="term-ctx-sub" id="active-status" data-i18n="chrome.st_idle">idle</span>
+          <span class="term-ctx-state" id="term-ctx-state" data-state="idle" data-i18n="chrome.state_idle">IDLE</span>
         </div>
-        <div class="topbar-tabs desktop-only" id="topbar-tabs" role="tablist" aria-label="Open tabs"></div>
+        <div class="topbar-tabs desktop-only" id="topbar-tabs" role="tablist" aria-label="Open tabs" data-i18n-aria-label="page.open_tabs"></div>
         <div class="active-meta mobile-only" id="mobile-active-meta">
-          <button type="button" class="mobile-switcher-pill" id="btn-mobile-switcher" aria-haspopup="dialog" aria-expanded="false" aria-controls="sessions-sheet" title="Switch or manage sessions (swipe to switch tabs)">
+          <button type="button" class="mobile-switcher-pill" id="btn-mobile-switcher" aria-haspopup="dialog" aria-expanded="false" aria-controls="sessions-sheet" title="Switch or manage sessions (swipe to switch tabs)" data-i18n-title="page.switcher_title">
             <span class="status-dot" id="active-dot" data-state="idle"></span>
             <span class="switcher-ico" id="mobile-switcher-ico" aria-hidden="true"></span>
             <span class="active-name" id="active-name">—</span>
@@ -138,23 +138,23 @@
             <span class="switcher-count" id="mobile-switcher-count">0</span>
           </button>
           <span class="tab-agent-tag hidden" id="active-agent"></span>
-          <button type="button" class="topbar-wt-btn topbar-wt-btn-sm hidden" id="mobile-wt-btn" title="Worktree status &amp; merge"></button>
+          <button type="button" class="topbar-wt-btn topbar-wt-btn-sm hidden" id="mobile-wt-btn" title="Worktree status &amp; merge" data-i18n-title="page.wt_status"></button>
           <button type="button" class="topbar-ctx-btn topbar-ctx-btn-sm hidden" id="mobile-ctx-btn"></button>
         </div>
       </div>
 
       <div class="topbar-right">
-        <button type="button" class="icon-btn mobile-only mobile-topbar-keys" id="btn-mobile-keys" data-on="0" title="Toggle terminal keys (Esc, Tab, Ctrl+C, arrows)" aria-label="Toggle terminal keys">
+        <button type="button" class="icon-btn mobile-only mobile-topbar-keys" id="btn-mobile-keys" data-on="0" title="Toggle terminal keys (Esc, Tab, Ctrl+C, arrows)" data-i18n-title="page.keys_title" aria-label="Toggle terminal keys" data-i18n-aria-label="page.keys">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h10"/></svg>
         </button>
-        <button class="icon-btn" id="btn-interrupt" title="Interrupt active terminal (Ctrl+C)" aria-label="Interrupt active terminal">
+        <button class="icon-btn" id="btn-interrupt" title="Interrupt active terminal (Ctrl+C)" data-i18n-title="page.interrupt_title" aria-label="Interrupt active terminal" data-i18n-aria-label="page.interrupt">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="2"/></svg>
         </button>
-        <button class="chip-btn chip-toggle desktop-only" id="btn-toggle-sysop" data-on="0" data-state="idle" title="Toggle Sysop panel (Alt+S)">
+        <button class="chip-btn chip-toggle desktop-only" id="btn-toggle-sysop" data-on="0" data-state="idle" title="Toggle Sysop panel (Alt+S)" data-i18n-title="page.toggle_sysop_title">
           <span class="toggle-dot" aria-hidden="true"></span>
           <span>Sysop</span>
         </button>
-        <button class="icon-btn topbar-settings-btn" id="btn-topbar-settings" title="Settings (Alt+,)" aria-label="Open settings">
+        <button class="icon-btn topbar-settings-btn" id="btn-topbar-settings" title="Settings (Alt+,)" data-i18n-title="page.settings_title" aria-label="Open settings" data-i18n-aria-label="page.open_settings">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
       </div>
@@ -180,41 +180,41 @@
           </div>
           <div class="boot-track stage-loader-track"><i></i></div>
           <div class="stage-loader-ctx" id="stage-loader-ctx" hidden>
-            <div class="stage-loader-ctx-title" id="stage-loader-ctx-title">Preparing the context</div>
+            <div class="stage-loader-ctx-title" id="stage-loader-ctx-title" data-i18n="page.ctx_preparing">Preparing the context</div>
             <div class="stage-loader-ctx-sub" id="stage-loader-ctx-sub"></div>
-            <button type="button" class="stage-loader-ctx-skip" id="stage-loader-ctx-skip">Start without it <span class="wt-kbd desktop-only">Enter</span></button>
+            <button type="button" class="stage-loader-ctx-skip" id="stage-loader-ctx-skip"><span data-i18n="page.ctx_skip">Start without it</span> <span class="wt-kbd desktop-only">Enter</span></button>
           </div>
         </div>
       </div>
       <div class="term-drop-overlay" id="term-drop-overlay" aria-hidden="true">
         <div class="term-drop-card">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-          <span>Drop image to attach to active terminal</span>
+          <span data-i18n="page.drop_image">Drop image to attach to active terminal</span>
         </div>
       </div>
       <div class="term-toast" id="term-toast" role="status" aria-live="polite"></div>
-      <button class="jump-live-btn" id="btn-jump-live" type="button" title="Jump to bottom">
+      <button class="jump-live-btn" id="btn-jump-live" type="button" title="Jump to bottom" data-i18n-title="page.jump_bottom">
         <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10m0 0l-4-4m4 4l4-4"/></svg>
-        <span>Jump to live</span>
+        <span data-i18n="page.jump_live">Jump to live</span>
       </button>
     </div>
 
     <!-- Slim Bottom Status Bar (Desktop) -->
     <footer class="stage-statusbar desktop-only" id="stage-statusbar">
       <div class="sb-left" id="statusbar-summary">SwarmBox</div>
-      <div class="sb-right">Alt+A agent · Alt+N shell · Alt+1..9 tabs · Alt+R rename · Alt+B sidebar · Alt+, settings</div>
+      <div class="sb-right" data-i18n="page.shortcuts">Alt+A agent · Alt+N shell · Alt+1..9 tabs · Alt+R rename · Alt+B sidebar · Alt+, settings</div>
     </footer>
 
     <!-- Mobile Bottom Dock (SwarmBox v2.0.24 compact glass dock: collapsible keys + Sysop capsule + Keyboard + Mic) -->
     <div class="mobile-dock mobile-only" id="mobile-dock">
       <div class="mobile-approval hidden" id="mobile-approval">
         <div class="approval-info">
-          <span class="approval-badge"><i class="approval-dot" aria-hidden="true"></i><span id="mobile-approval-badge">Confirm action</span></span>
+          <span class="approval-badge"><i class="approval-dot" aria-hidden="true"></i><span id="mobile-approval-badge" data-i18n="page.confirm_action">Confirm action</span></span>
           <span class="approval-msg" id="mobile-approval-msg"></span>
         </div>
         <div class="approval-btns">
-          <button class="btn-allow" id="btn-mobile-allow">Allow</button>
-          <button class="btn-cancel" id="btn-mobile-cancel">Cancel</button>
+          <button class="btn-allow" id="btn-mobile-allow" data-i18n="page.allow">Allow</button>
+          <button class="btn-cancel" id="btn-mobile-cancel" data-i18n="page.cancel">Cancel</button>
         </div>
       </div>
 
@@ -223,10 +223,10 @@
         <button data-key="tab">Tab</button>
         <button data-key="ctrl+c">^C</button>
         <span class="keys-gap" aria-hidden="true"></span>
-        <button data-key="left" aria-label="Left"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8H5m0 0l3-3M5 8l3 3"/></svg></button>
-        <button data-key="up" aria-label="Up"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V5m0 0L5 8m3-3l3 3"/></svg></button>
-        <button data-key="down" aria-label="Down"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v6m0 0l-3-3m3 3l3-3"/></svg></button>
-        <button data-key="right" aria-label="Right"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h6m0 0L8 5m3 3l-3 3"/></svg></button>
+        <button data-key="left" aria-label="Left" data-i18n-aria-label="page.key_left"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8H5m0 0l3-3M5 8l3 3"/></svg></button>
+        <button data-key="up" aria-label="Up" data-i18n-aria-label="page.key_up"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V5m0 0L5 8m3-3l3 3"/></svg></button>
+        <button data-key="down" aria-label="Down" data-i18n-aria-label="page.key_down"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v6m0 0l-3-3m3 3l3-3"/></svg></button>
+        <button data-key="right" aria-label="Right" data-i18n-aria-label="page.key_right"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h6m0 0L8 5m3 3l-3 3"/></svg></button>
         <button data-key="enter" aria-label="Enter">↵</button>
       </div>
 
@@ -238,18 +238,18 @@
             <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>
           </span>
         </button>
-        <button type="button" class="capsule-stop hidden" id="btn-mobile-dock-stop" title="Stop Sysop" aria-label="Stop Sysop">
+        <button type="button" class="capsule-stop hidden" id="btn-mobile-dock-stop" title="Stop Sysop" data-i18n-title="page.stop_sysop" aria-label="Stop Sysop" data-i18n-aria-label="page.stop_sysop">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
         </button>
-        <button type="button" class="capsule-mic" id="btn-mobile-mic" title="Tap to record a voice goal" aria-label="Record voice goal">
+        <button type="button" class="capsule-mic" id="btn-mobile-mic" title="Tap to record a voice goal" data-i18n-title="page.mic_title" aria-label="Record voice goal" data-i18n-aria-label="page.record_goal">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-          <span>Speak</span>
+          <span data-i18n="page.speak">Speak</span>
         </button>
       </div>
 
       <!-- WhatsApp-style Voice Recording Bar (replaces input bar in-place while recording / transcribing) -->
-      <div class="voice-bar mobile-voice-bar" id="mobile-voice-bar" role="region" aria-label="Voice recording">
-        <button type="button" class="voice-cancel-btn" id="btn-mobile-rec-cancel" title="Discard recording" aria-label="Discard recording">
+      <div class="voice-bar mobile-voice-bar" id="mobile-voice-bar" role="region" aria-label="Voice recording" data-i18n-aria-label="page.voice_recording">
+        <button type="button" class="voice-cancel-btn" id="btn-mobile-rec-cancel" title="Discard recording" data-i18n-title="page.discard_recording" aria-label="Discard recording" data-i18n-aria-label="page.discard_recording">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
         <div class="voice-meter">
@@ -258,11 +258,11 @@
           <div class="voice-bars" id="mobile-voice-bars" aria-hidden="true">
             <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
           </div>
-          <span class="voice-sending-label">Transcribing…</span>
+          <span class="voice-sending-label" data-i18n="page.transcribing">Transcribing…</span>
         </div>
-        <button type="button" class="voice-send-btn" id="btn-mobile-rec-send" title="Send voice goal" aria-label="Send voice goal">
+        <button type="button" class="voice-send-btn" id="btn-mobile-rec-send" title="Send voice goal" data-i18n-title="page.send_voice" aria-label="Send voice goal" data-i18n-aria-label="page.send_voice">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
-          <span>Send</span>
+          <span data-i18n="page.send">Send</span>
         </button>
       </div>
     </div>
@@ -276,23 +276,23 @@
     <div class="sheet-handle" id="sessions-sheet-handle" aria-hidden="true"><span></span></div>
     <div class="sessions-sheet-head" id="sessions-sheet-head">
       <div class="sessions-sheet-title-wrap">
-        <h2 class="sessions-sheet-title" id="sessions-sheet-title">Sessions</h2>
-        <span class="busy-pill brand-busy hidden" id="mobile-sessions-busy">0 busy</span>
+        <h2 class="sessions-sheet-title" id="sessions-sheet-title" data-i18n="page.sessions">Sessions</h2>
+        <span class="busy-pill brand-busy hidden" id="mobile-sessions-busy" data-i18n="page.busy_none">0 busy</span>
       </div>
-      <button type="button" class="icon-btn sessions-sheet-close" id="btn-sessions-close" title="Close sessions" aria-label="Close sessions">
+      <button type="button" class="icon-btn sessions-sheet-close" id="btn-sessions-close" title="Close sessions" data-i18n-title="page.close_sessions" aria-label="Close sessions" data-i18n-aria-label="page.close_sessions">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     </div>
-    <div class="sessions-filter-bar" id="sessions-filter-bar" role="tablist" aria-label="Filter sessions">
-      <button type="button" class="sfilter-pill is-on" data-filter="all" role="tab" aria-selected="true">All <span class="sfilter-count" id="sfilter-count-all">0</span></button>
-      <button type="button" class="sfilter-pill" data-filter="agents" role="tab" aria-selected="false">Agents <span class="sfilter-count" id="sfilter-count-agents">0</span></button>
-      <button type="button" class="sfilter-pill" data-filter="shells" role="tab" aria-selected="false">Shells <span class="sfilter-count" id="sfilter-count-shells">0</span></button>
+    <div class="sessions-filter-bar" id="sessions-filter-bar" role="tablist" aria-label="Filter sessions" data-i18n-aria-label="page.filter_sessions">
+      <button type="button" class="sfilter-pill is-on" data-filter="all" role="tab" aria-selected="true"><span data-i18n="page.filter_all">All</span> <span class="sfilter-count" id="sfilter-count-all">0</span></button>
+      <button type="button" class="sfilter-pill" data-filter="agents" role="tab" aria-selected="false"><span data-i18n="page.filter_agents">Agents</span> <span class="sfilter-count" id="sfilter-count-agents">0</span></button>
+      <button type="button" class="sfilter-pill" data-filter="shells" role="tab" aria-selected="false"><span data-i18n="page.shells">Shells</span> <span class="sfilter-count" id="sfilter-count-shells">0</span></button>
     </div>
     <div class="sessions-sheet-body" id="sessions-sheet-body"></div>
     <div class="sessions-sheet-foot">
       <button type="button" class="sessions-cta-primary" id="btn-mobile-new-agent">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
-        <span>New Agent</span>
+        <span data-i18n="page.new_agent">New Agent</span>
       </button>
       <button type="button" class="sessions-cta-secondary" id="btn-mobile-new-shell">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
@@ -305,49 +305,49 @@
   <aside class="sysop-panel" id="sysop-panel">
     <div class="sheet-handle mobile-only" id="sheet-handle" aria-hidden="true"><span></span></div>
     <div class="sysop-head">
-      <button class="icon-btn sysop-close-btn" id="btn-sysop-close" title="Collapse Sysop panel (Alt+S)" aria-label="Collapse Sysop panel">
+      <button class="icon-btn sysop-close-btn" id="btn-sysop-close" title="Collapse Sysop panel (Alt+S)" data-i18n-title="page.collapse_sysop_title" aria-label="Collapse Sysop panel" data-i18n-aria-label="page.collapse_sysop">
         <svg class="desktop-only" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
         <svg class="mobile-only" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
       </button>
       <div class="sysop-title">
-        <span class="sysop-mark" id="sysop-dot" data-state="idle" role="status" aria-label="Sysop: ready" title="Sysop: ready"></span>
+        <span class="sysop-mark" id="sysop-dot" data-state="idle" role="status" aria-label="Sysop: ready" data-i18n-aria-label="page.sysop_ready" title="Sysop: ready" data-i18n-title="page.sysop_ready"></span>
         <span class="sysop-word">SYSOP</span>
       </div>
-      <div class="sysop-tabs" role="tablist" aria-label="Sysop views">
-        <button type="button" class="sysop-tab is-on" id="sysop-tab-chat" role="tab" aria-selected="true" aria-controls="sysop-feed">Chat</button>
-        <button type="button" class="sysop-tab" id="sysop-tab-events" role="tab" aria-selected="false" aria-controls="sysop-events" title="What the Sysop did by itself: repository context, tab names">Events<span class="sysop-tab-badge hidden" id="sysop-events-badge"></span></button>
+      <div class="sysop-tabs" role="tablist" aria-label="Sysop views" data-i18n-aria-label="page.sysop_views">
+        <button type="button" class="sysop-tab is-on" id="sysop-tab-chat" role="tab" aria-selected="true" aria-controls="sysop-feed" data-i18n="page.chat">Chat</button>
+        <button type="button" class="sysop-tab" id="sysop-tab-events" role="tab" aria-selected="false" aria-controls="sysop-events" title="What the Sysop did by itself: repository context, tab names" data-i18n-title="page.events_title"><span data-i18n="page.events">Events</span><span class="sysop-tab-badge hidden" id="sysop-events-badge"></span></button>
       </div>
       <div class="sysop-head-actions">
-        <span class="sysop-model-pill hidden" id="sysop-model-pill" title="Active Sysop model"></span>
-        <button type="button" class="sysop-new-btn hidden" id="btn-sysop-new" title="Start a new conversation: Sysop starts a fresh Claude Code session" aria-label="New conversation"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sysop-new-label">New</span></button>
+        <span class="sysop-model-pill hidden" id="sysop-model-pill" title="Active Sysop model" data-i18n-title="page.sysop_model"></span>
+        <button type="button" class="sysop-new-btn hidden" id="btn-sysop-new" title="Start a new conversation: Sysop starts a fresh Claude Code session" data-i18n-title="page.new_conversation_title" aria-label="New conversation" data-i18n-aria-label="page.new_conversation"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sysop-new-label" data-i18n="page.new_conversation_short">New</span></button>
       </div>
     </div>
 
     <!-- Live Approval / Countdown Card -->
     <div class="approval-card hidden" id="approval-card">
       <div class="approval-card-head">
-        <span class="approval-badge"><i class="approval-dot" aria-hidden="true"></i><span id="approval-badge">Confirm action</span></span>
+        <span class="approval-badge"><i class="approval-dot" aria-hidden="true"></i><span id="approval-badge" data-i18n="page.confirm_action">Confirm action</span></span>
         <span class="approval-tab" id="approval-tab"></span>
       </div>
       <p class="approval-text" id="approval-text"></p>
       <div class="approval-bar hidden" id="approval-bar"><div class="approval-bar-fill" id="approval-bar-fill"></div></div>
       <div class="approval-btns">
-        <button class="btn-allow" id="btn-allow">Allow</button>
-        <button class="btn-cancel" id="btn-cancel">Cancel</button>
+        <button class="btn-allow" id="btn-allow" data-i18n="page.allow">Allow</button>
+        <button class="btn-cancel" id="btn-cancel" data-i18n="page.cancel">Cancel</button>
       </div>
     </div>
 
     <!-- A question of the Sysop (its brain's ask): one button per option, or an answer of your own -->
     <div class="question-card hidden" id="question-card" role="group" aria-labelledby="question-text">
       <div class="question-card-head">
-        <span class="question-badge"><i class="question-dot" aria-hidden="true"></i>Sysop asks</span>
+        <span class="question-badge"><i class="question-dot" aria-hidden="true"></i><span data-i18n="page.sysop_asks">Sysop asks</span></span>
         <span class="question-left" id="question-left"></span>
       </div>
       <p class="question-text" id="question-text"></p>
       <div class="question-options" id="question-options"></div>
       <form class="question-free" id="question-free" autocomplete="off">
-        <input type="text" id="question-input" maxlength="1000" placeholder="Or answer in your own words" aria-label="Your answer">
-        <button type="submit" class="btn-allow" id="question-send">Answer</button>
+        <input type="text" id="question-input" maxlength="1000" placeholder="Or answer in your own words" data-i18n-placeholder="page.answer_placeholder" aria-label="Your answer" data-i18n-aria-label="page.your_answer">
+        <button type="submit" class="btn-allow" id="question-send" data-i18n="page.answer">Answer</button>
       </form>
     </div>
 
@@ -361,32 +361,32 @@
     <!-- Mobile Live Execution Strip (docks above WhatsApp pill while Sysop runs, preserving 48x48 Mic/Send FAB) -->
     <div class="sysop-live-strip mobile-only hidden" id="sysop-live-strip" role="status" aria-live="polite">
       <span class="live-strip-spin" aria-hidden="true"></span>
-      <span class="live-strip-text" id="sysop-live-strip-text">Working…</span>
-      <button type="button" class="live-strip-stop" id="btn-mobile-live-stop" title="Stop Sysop" aria-label="Stop Sysop">
+      <span class="live-strip-text" id="sysop-live-strip-text" data-i18n="page.working">Working…</span>
+      <button type="button" class="live-strip-stop" id="btn-mobile-live-stop" title="Stop Sysop" data-i18n-title="page.stop_sysop" aria-label="Stop Sysop" data-i18n-aria-label="page.stop_sysop">
         <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
-        <span>Stop</span>
+        <span data-i18n="page.stop">Stop</span>
       </button>
     </div>
 
     <!-- Goal Composer (Desktop: classic box; Mobile: full-bottom WhatsApp pill + 48x48 mic/send + sinusoidal voice bar) -->
     <div class="sysop-composer" id="sysop-composer" data-ready="0" data-running="0">
       <div class="goal-box" id="goal-box">
-        <textarea id="goal-input" rows="2" placeholder="Ask Sysop or direct an agent… (Alt+G)"></textarea>
+        <textarea id="goal-input" rows="2" placeholder="Ask Sysop or direct an agent… (Alt+G)" data-i18n-placeholder="page.goal_placeholder"></textarea>
         <div class="goal-actions" id="goal-actions">
-          <button type="button" class="mic-btn" id="btn-mic" title="Tap to record a voice goal" aria-label="Record a voice goal">
+          <button type="button" class="mic-btn" id="btn-mic" title="Tap to record a voice goal" data-i18n-title="page.mic_title" aria-label="Record a voice goal" data-i18n-aria-label="page.record_goal">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-            <span class="mic-label" id="mic-label">Speak</span>
+            <span class="mic-label" id="mic-label" data-i18n="page.speak">Speak</span>
           </button>
           <span class="voice-hint" id="voice-hint"></span>
-          <button type="button" class="stop-btn hidden" id="btn-sysop-stop" title="Stop Sysop (Esc)" aria-label="Stop Sysop">
+          <button type="button" class="stop-btn hidden" id="btn-sysop-stop" title="Stop Sysop (Esc)" data-i18n-title="page.stop_sysop_title" aria-label="Stop Sysop" data-i18n-aria-label="page.stop_sysop">
             <svg class="stop-ico" viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
-            <span class="stop-label">Stop</span>
+            <span class="stop-label" data-i18n="page.stop">Stop</span>
             <kbd class="stop-kbd">Esc</kbd>
           </button>
-          <button type="button" class="send-btn" id="btn-send-goal" aria-label="Send"><svg class="send-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg><span class="send-label" id="send-label">Send</span></button>
+          <button type="button" class="send-btn" id="btn-send-goal" aria-label="Send" data-i18n-aria-label="page.send"><svg class="send-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg><span class="send-label" id="send-label" data-i18n="page.send">Send</span></button>
         </div>
-        <div class="voice-bar desktop-voice-bar" id="desktop-voice-bar" role="region" aria-label="Voice recording">
-          <button type="button" class="voice-cancel-btn voice-cancel-sm" id="btn-desktop-rec-cancel" title="Discard recording" aria-label="Discard recording">
+        <div class="voice-bar desktop-voice-bar" id="desktop-voice-bar" role="region" aria-label="Voice recording" data-i18n-aria-label="page.voice_recording">
+          <button type="button" class="voice-cancel-btn voice-cancel-sm" id="btn-desktop-rec-cancel" title="Discard recording" data-i18n-title="page.discard_recording" aria-label="Discard recording" data-i18n-aria-label="page.discard_recording">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
           <div class="voice-meter">
@@ -395,22 +395,22 @@
             <div class="voice-bars" id="desktop-voice-bars" aria-hidden="true">
               <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
             </div>
-            <span class="voice-sending-label">Transcribing…</span>
+            <span class="voice-sending-label" data-i18n="page.transcribing">Transcribing…</span>
           </div>
-          <button type="button" class="voice-send-btn voice-send-sm" id="btn-desktop-rec-send" title="Send voice goal" aria-label="Send voice goal">
+          <button type="button" class="voice-send-btn voice-send-sm" id="btn-desktop-rec-send" title="Send voice goal" data-i18n-title="page.send_voice" aria-label="Send voice goal" data-i18n-aria-label="page.send_voice">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
-            <span>Send</span>
+            <span data-i18n="page.send">Send</span>
           </button>
         </div>
       </div>
-      <button type="button" class="wa-fab wa-fab-mic mobile-only" id="btn-sheet-mic" title="Tap to record a voice goal" aria-label="Record voice goal">
+      <button type="button" class="wa-fab wa-fab-mic mobile-only" id="btn-sheet-mic" title="Tap to record a voice goal" data-i18n-title="page.mic_title" aria-label="Record voice goal" data-i18n-aria-label="page.record_goal">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
       </button>
-      <button type="button" class="wa-fab wa-fab-send mobile-only" id="btn-sheet-send" title="Send goal" aria-label="Send goal">
+      <button type="button" class="wa-fab wa-fab-send mobile-only" id="btn-sheet-send" title="Send goal" data-i18n-title="page.send_goal" aria-label="Send goal" data-i18n-aria-label="page.send_goal">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
       </button>
-      <div class="voice-bar sheet-voice-bar mobile-only" id="sheet-voice-bar" role="region" aria-label="Voice recording">
-        <button type="button" class="voice-cancel-btn" id="btn-sheet-rec-cancel" title="Discard recording" aria-label="Discard recording">
+      <div class="voice-bar sheet-voice-bar mobile-only" id="sheet-voice-bar" role="region" aria-label="Voice recording" data-i18n-aria-label="page.voice_recording">
+        <button type="button" class="voice-cancel-btn" id="btn-sheet-rec-cancel" title="Discard recording" data-i18n-title="page.discard_recording" aria-label="Discard recording" data-i18n-aria-label="page.discard_recording">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
         <div class="voice-meter">
@@ -419,11 +419,11 @@
           <div class="voice-bars" id="sheet-voice-bars" aria-hidden="true">
             <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
           </div>
-          <span class="voice-sending-label">Transcribing…</span>
+          <span class="voice-sending-label" data-i18n="page.transcribing">Transcribing…</span>
         </div>
-        <button type="button" class="voice-send-btn" id="btn-sheet-rec-send" title="Send voice goal" aria-label="Send voice goal">
+        <button type="button" class="voice-send-btn" id="btn-sheet-rec-send" title="Send voice goal" data-i18n-title="page.send_voice" aria-label="Send voice goal" data-i18n-aria-label="page.send_voice">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
-          <span>Send</span>
+          <span data-i18n="page.send">Send</span>
         </button>
       </div>
     </div>
@@ -442,15 +442,15 @@
 
     <div class="settings-shell">
       <!-- Left Navigation Rail (Desktop) / Pill Tab Bar (Mobile) -->
-      <nav class="settings-nav" id="settings-nav" aria-label="Settings sections">
+      <nav class="settings-nav" id="settings-nav" aria-label="Settings sections" data-i18n-aria-label="page.settings_sections">
         <div class="settings-nav-brand desktop-only">
           <span class="brand-mark" aria-hidden="true"></span>
-          <span>Preferences</span>
+          <span data-i18n="page.preferences">Preferences</span>
         </div>
         <div class="settings-nav-list">
           <button type="button" class="snav-item active" data-section="appearance">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2Z"/></svg>
-            <span>Appearance</span>
+            <span data-i18n="page.appearance">Appearance</span>
           </button>
           <button type="button" class="snav-item" data-section="box">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
@@ -462,19 +462,19 @@
           </button>
           <button type="button" class="snav-item" data-section="voice">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-            <span>Voice</span>
+            <span data-i18n="page.voice">Voice</span>
           </button>
           <button type="button" class="snav-item" data-section="stacks">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
-            <span>Stacks</span>
+            <span data-i18n="page.stacks">Stacks</span>
           </button>
           <button type="button" class="snav-item" data-section="system">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg>
-            <span>Addons &amp; System</span>
+            <span data-i18n="page.addons_system">Addons &amp; System</span>
           </button>
         </div>
         <div class="settings-nav-foot desktop-only">
-          <button type="button" class="settings-ver" id="settings-version" title="About SwarmBox">SwarmBox</button>
+          <button type="button" class="settings-ver" id="settings-version" title="About SwarmBox" data-i18n-title="page.about">SwarmBox</button>
         </div>
       </nav>
 
@@ -482,10 +482,10 @@
       <div class="settings-main">
         <header class="settings-head">
           <div class="settings-head-left">
-            <h2 class="settings-title" id="settings-title">Appearance</h2>
-            <span class="settings-sub" id="settings-sub">Themes, typography &amp; terminal canvas</span>
+            <h2 class="settings-title" id="settings-title" data-i18n="page.appearance">Appearance</h2>
+            <span class="settings-sub" id="settings-sub" data-i18n="page.appearance_sub">Themes, typography &amp; terminal canvas</span>
           </div>
-          <button type="button" class="esc-close" id="btn-settings-close" title="Close settings (Esc)" aria-label="Close settings"><span class="esc-close-key">Esc</span><span class="esc-close-x" aria-hidden="true">×</span></button>
+          <button type="button" class="esc-close" id="btn-settings-close" title="Close settings (Esc)" data-i18n-title="page.close_settings_title" aria-label="Close settings" data-i18n-aria-label="page.close_settings"><span class="esc-close-key">Esc</span><span class="esc-close-x" aria-hidden="true">×</span></button>
         </header>
 
         <div class="settings-body" id="settings-body"></div>
@@ -494,12 +494,12 @@
         <div class="settings-host-bar hidden" id="settings-host-bar">
           <div class="host-bar-head">
             <div class="host-bar-title">
-              <span class="host-bar-badge" id="host-bar-count">1 change</span>
-              <span>Run on your host to persist &amp; restart the box</span>
+              <span class="host-bar-badge" id="host-bar-count" data-i18n="page.one_change">1 change</span>
+              <span data-i18n="page.host_bar">Run on your host to persist &amp; restart the box</span>
             </div>
             <div class="host-bar-actions">
-              <button type="button" class="sbtn-ghost" id="btn-host-discard">Discard</button>
-              <button type="button" class="sbtn-primary" id="btn-host-copy">Copy command</button>
+              <button type="button" class="sbtn-ghost" id="btn-host-discard" data-i18n="page.discard">Discard</button>
+              <button type="button" class="sbtn-primary" id="btn-host-copy" data-i18n="page.copy_command">Copy command</button>
             </div>
           </div>
           <pre class="host-bar-cmd" id="host-bar-cmd"></pre>
@@ -510,7 +510,7 @@
 </div>
 
 <!-- Local File Preview Drawer -->
-<div class="file-drawer-backdrop hidden" id="file-drawer-backdrop" role="dialog" aria-modal="true" aria-label="File preview">
+<div class="file-drawer-backdrop hidden" id="file-drawer-backdrop" role="dialog" aria-modal="true" aria-label="File preview" data-i18n-aria-label="page.file_preview">
   <div class="file-drawer" id="file-drawer"></div>
 </div>
 

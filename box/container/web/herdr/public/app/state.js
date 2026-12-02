@@ -1,5 +1,7 @@
 // Shared reactive state, DOM element cache, late-bound action registry, boot/connection helpers, and agent registry.
 
+import { t } from './i18n.js';
+
 export const STUDIO_CLIENT_ID = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
   ? crypto.randomUUID()
   : `sb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -139,7 +141,7 @@ export const state = {
   repoStatuses: {},
   worktreePrefs: { mode: 'ask', copy_env: true },
   sessionPrefs: { boot_mode: 'autostart' },
-  language: { agent: 'auto', detected: null, resolved: null, supported: ['en-US', 'pt-BR'] },
+  language: { ui: 'auto', agent: 'auto', detected: null, resolved: null, supported: ['en-US', 'pt-BR'] },
   installedAgents: [],
   agentReg: { list: [], byId: new Map(), byName: new Map(), shellNames: new Set() },
   editingTabId: null,
@@ -207,13 +209,13 @@ export function syncConnPill() {
   if (!dom.connPillEl || !dom.connTextEl) return;
   if (!state.eventsConnected) {
     dom.connPillEl.className = 'conn-pill err';
-    dom.connTextEl.textContent = 'reconnecting…';
+    dom.connTextEl.textContent = t('chrome.conn_reconnecting');
   } else if (state.activeId && !state.ptyConnected) {
     dom.connPillEl.className = 'conn-pill warn';
-    dom.connTextEl.textContent = 'reconnecting terminal…';
+    dom.connTextEl.textContent = t('chrome.conn_reconnecting_terminal');
   } else {
     dom.connPillEl.className = 'conn-pill ok';
-    dom.connTextEl.textContent = 'herdr-core live';
+    dom.connTextEl.textContent = t('chrome.conn_live');
   }
 }
 

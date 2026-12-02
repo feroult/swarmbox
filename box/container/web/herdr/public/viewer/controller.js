@@ -1,6 +1,7 @@
 /* Shared Viewer Controller (drawer in index.html & standalone /view?path=... page). */
 
 import { escHtml, fmtBytes } from './utils.js';
+import { t, errorText } from '../app/i18n.js';
 import {
   buildShellHtml,
   renderBinaryCard,
@@ -100,7 +101,7 @@ export function createViewer(opts) {
     crumbsEl.innerHTML = '';
     const sp = document.createElement('span');
     sp.className = 'sbv-crumb-cur';
-    sp.textContent = title || (kind === 'diff' ? 'Diff' : 'Output');
+    sp.textContent = title || (kind === 'diff' ? 'Diff' : t('viewer.output'));
     if (subtitle) sp.title = subtitle;
     crumbsEl.appendChild(sp);
     metaEl.textContent = subtitle;
@@ -111,7 +112,7 @@ export function createViewer(opts) {
       // An inline view with `refresh` ({ title, onClick, busy }) shows the header's refresh button for it (spinning while busy)
       const r = state.inline.refresh;
       refreshBtn.classList.toggle('hidden', !r);
-      refreshBtn.title = r ? String(r.title || 'Refresh') : 'Refresh (R)';
+      refreshBtn.title = r ? String(r.title || t('viewer.refresh')) : t('viewer.refresh_key');
       refreshBtn.setAttribute('aria-label', refreshBtn.title);
       setInlineBusy(Boolean(r && r.busy));
     }
@@ -130,14 +131,14 @@ export function createViewer(opts) {
     if (newTabLink) newTabLink.classList.remove('hidden');
     if (refreshBtn) {
       refreshBtn.classList.remove('hidden');
-      refreshBtn.title = 'Refresh (R)';
-      refreshBtn.setAttribute('aria-label', 'Refresh');
+      refreshBtn.title = t('viewer.refresh_key');
+      refreshBtn.setAttribute('aria-label', t('viewer.refresh'));
       setInlineBusy(false);
     }
     state.zoom = 'fit';
     state.mdRaw = false;
     state.htmlSource = false;
-    bodyEl.innerHTML = '<div class="sbv-loading">Loading preview…</div>';
+    bodyEl.innerHTML = '<div class="sbv-loading">' + escHtml(t('viewer.loading')) + '</div>';
     setSubbar(subbarEl, []);
 
     let stat;
@@ -145,15 +146,15 @@ export function createViewer(opts) {
       const res = await fetch('/api/files/stat?' + qs.toString());
       stat = await res.json();
       if (!res.ok || !stat.ok) {
-        badgeEl.textContent = 'ERROR';
+        badgeEl.textContent = t('viewer.badge_error');
         crumbsEl.textContent = targetPath;
         metaEl.textContent = '';
         dlLink.classList.add('hidden');
-        bodyEl.innerHTML = '<div class="sbv-error">' + escHtml(stat.message || 'Unable to open path') + '</div>';
+        bodyEl.innerHTML = '<div class="sbv-error">' + escHtml(errorText(stat, t('viewer.open_failed'))) + '</div>';
         return false;
       }
     } catch (err) {
-      bodyEl.innerHTML = '<div class="sbv-error">Failed to reach SwarmBox file server.</div>';
+      bodyEl.innerHTML = '<div class="sbv-error">' + escHtml(t('viewer.server_unreachable')) + '</div>';
       return false;
     }
 
@@ -164,7 +165,7 @@ export function createViewer(opts) {
 
     badgeEl.textContent = stat.category.toUpperCase();
     renderCrumbs(crumbsEl, stat.path, stat.displayPath, open);
-    metaEl.textContent = stat.kind === 'dir' ? 'Directory' : fmtBytes(stat.size);
+    metaEl.textContent = stat.kind === 'dir' ? t('viewer.directory') : fmtBytes(stat.size);
 
     if (stat.kind === 'file' && stat.rawUrl) {
       dlLink.href = stat.rawUrl + '?download=1';
@@ -177,7 +178,7 @@ export function createViewer(opts) {
       newTabLink.href = viewUrlFor(stat.path, stat.line);
     }
     if (mode === 'standalone') {
-      document.title = stat.name + ' — SwarmBox Viewer';
+      document.title = t('viewer.doc_title', { name: stat.name });
       const nextUrl = viewUrlFor(stat.path, stat.line);
       if (window.location.pathname + window.location.search !== nextUrl) {
         window.history.replaceState(null, '', nextUrl);
@@ -234,15 +235,15 @@ export function createViewer(opts) {
       const renderText = () => {
         const btns = [];
         if (isJson) {
-          btns.push({ label: 'Formatted', active: state.jsonPretty, onClick: () => { state.jsonPretty = true; renderText(); } });
-          btns.push({ label: 'Raw', active: !state.jsonPretty, onClick: () => { state.jsonPretty = false; renderText(); } });
+          btns.push({ label: t('viewer.formatted'), active: state.jsonPretty, onClick: () => { state.jsonPretty = true; renderText(); } });
+          btns.push({ label: t('viewer.raw'), active: !state.jsonPretty, onClick: () => { state.jsonPretty = false; renderText(); } });
         }
-        btns.push({ label: 'Wrap', active: state.codeWrap, onClick: () => { state.codeWrap = !state.codeWrap; renderText(); } });
+        btns.push({ label: t('viewer.wrap'), active: state.codeWrap, onClick: () => { state.codeWrap = !state.codeWrap; renderText(); } });
         btns.push({ spacer: true });
         btns.push({
-          label: 'Copy',
+          label: t('viewer.copy'),
           onClick: () => {
-            navigator.clipboard?.writeText(data.content || '').then(() => onToast('Copied to clipboard')).catch(() => {});
+            navigator.clipboard?.writeText(data.content || '').then(() => onToast(t('viewer.copied_clipboard'))).catch(() => {});
           },
         });
         setSubbar(subbarEl, btns);
@@ -267,11 +268,11 @@ export function createViewer(opts) {
   });
   container.querySelector('[data-act="copy-path"]')?.addEventListener('click', () => {
     if (state.inline) {
-      navigator.clipboard?.writeText(state.inline.content || '').then(() => onToast('Copied to clipboard')).catch(() => {});
+      navigator.clipboard?.writeText(state.inline.content || '').then(() => onToast(t('viewer.copied_clipboard'))).catch(() => {});
       return;
     }
     if (!state.displayPath) return;
-    navigator.clipboard?.writeText(state.displayPath).then(() => onToast('Path copied')).catch(() => {});
+    navigator.clipboard?.writeText(state.displayPath).then(() => onToast(t('viewer.path_copied'))).catch(() => {});
   });
   container.querySelector('[data-act="expand"]')?.addEventListener('click', () => {
     state.expanded = !state.expanded;

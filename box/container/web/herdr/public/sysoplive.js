@@ -34,6 +34,11 @@
     return a;
   }
   const isReply = (fn) => fn === 'say' || fn === 'done';
+  // the words of the live line in the interface's language (public/app/i18n.js sets SwarmBoxI18n), read when drawn; English without it
+  const tr = (key, en) => {
+    const I = root.SwarmBoxI18n;
+    return I && I.has(key) ? I.t(key) : en;
+  };
 
   function apply(g, ev) {
     if (!ev || !Number.isInteger(ev.seq) || ev.seq <= g.seq) return false;
@@ -115,18 +120,18 @@
 
   function line(g, fallback) {
     // the summary of done is in: what follows (the CLI's extra turn, the end of the process) is the goal finishing
-    if (g.order.some((id) => { const b = g.blocks.get(id); return b.kind === 'reply' && b.final; })) return 'Finishing…';
-    if (g.thinking) return 'Thinking…';
+    if (g.order.some((id) => { const b = g.blocks.get(id); return b.kind === 'reply' && b.final; })) return tr('sysop.live_finishing', 'Finishing…');
+    if (g.thinking) return tr('sysop.live_thinking', 'Thinking…');
     if (g.actOrder.length) {
       const a = g.actions.get(g.actOrder[g.actOrder.length - 1]);
-      if (a.state === 'waiting') return `Waiting for you · ${a.live || a.label || a.fn}`;
+      if (a.state === 'waiting') return `${tr('sysop.live_waiting_for_you', 'Waiting for you')} · ${a.live || a.label || a.fn}`;
       if (a.state === 'chosen' || a.state === 'running') return a.live || a.label || a.fn;
     }
     const writing = g.order.map((id) => g.blocks.get(id)).reverse().find((b) => !b.final && b.text);
-    if (writing) return writing.kind === 'say' ? 'Writing a note…' : 'Writing…';
+    if (writing) return writing.kind === 'say' ? tr('sysop.live_writing_note', 'Writing a note…') : tr('sysop.live_writing', 'Writing…');
     // between an answered call and the model's next block the model is at work: not the label of the call that ended
-    if (g.actOrder.length || g.order.length) return 'Thinking…';
-    return fallback || 'Working…';
+    if (g.actOrder.length || g.order.length) return tr('sysop.live_thinking', 'Thinking…');
+    return fallback || tr('sysop.live_working', 'Working…');
   }
 
   function parts(g, fallback) {

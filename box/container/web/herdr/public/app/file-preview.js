@@ -2,6 +2,7 @@
 
 import { state, dom, actions } from './state.js';
 import { showTermToast } from './ui-chrome.js';
+import { t, errorText } from './i18n.js';
 
 const fileStatCache = new Map(); // key -> { ts, stat }
 const FILE_STAT_TTL_MS = 10000;
@@ -93,7 +94,7 @@ export function openFileDrawerInline(opts) {
 
 export function openLogInDrawer(title, subtitle, text) {
   openFileDrawerInline({
-    title: title || 'Check output',
+    title: title || t('preview.check_output'),
     subtitle: subtitle || '',
     content: text || '',
     kind: 'log',
@@ -105,8 +106,8 @@ export async function openDiffInDrawer(wtPath, title, file) {
   const baseTitle = title || file || 'Diff';
   openFileDrawerInline({
     title: baseTitle,
-    subtitle: 'Loading…',
-    content: 'Loading diff…',
+    subtitle: t('preview.loading'),
+    content: t('preview.loading_diff'),
     kind: 'log',
   });
   try {
@@ -118,8 +119,8 @@ export async function openDiffInDrawer(wtPath, title, file) {
     if (!r.ok || !d.ok) {
       openFileDrawerInline({
         title: baseTitle,
-        subtitle: 'Error',
-        content: d.message || d.error || 'Unable to load diff.',
+        subtitle: t('preview.error'),
+        content: errorText(d, t('preview.diff_failed')),
         kind: 'log',
       });
       return;
@@ -127,7 +128,7 @@ export async function openDiffInDrawer(wtPath, title, file) {
     const subParts = [];
     if (d.branch && d.base) subParts.push(`${d.branch} vs ${d.base}`);
     if (d.file) subParts.push(d.file);
-    if (d.truncated) subParts.push('truncated');
+    if (d.truncated) subParts.push(t('preview.truncated'));
     openFileDrawerInline({
       title: title || d.file || d.branch || 'Diff',
       subtitle: subParts.join(' · '),
@@ -137,8 +138,8 @@ export async function openDiffInDrawer(wtPath, title, file) {
   } catch (_) {
     openFileDrawerInline({
       title: baseTitle,
-      subtitle: 'Error',
-      content: 'Failed to fetch diff from server.',
+      subtitle: t('preview.error'),
+      content: t('preview.fetch_failed'),
       kind: 'log',
     });
   }

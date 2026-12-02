@@ -16,15 +16,16 @@ import {
   applyTheme,
 } from './themes.js';
 import { openPopover } from './ui-chrome.js';
-import { LANGUAGE_NAMES, saveAgentLanguage } from './language.js';
+import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
+import { t, locale, errorText } from './i18n.js';
 
 export const SECTION_META = {
-  appearance: { title: 'Appearance', sub: 'Themes, typography & terminal canvas (applies live)' },
-  box: { title: 'SwarmBox', sub: 'Container runtime, multiplexer & host integration' },
-  sysop: { title: 'Sysop', sub: 'Autonomous operator policy, model & safety guardrails' },
-  voice: { title: 'Voice', sub: 'Local Whisper speech-to-text & microphone routing' },
-  stacks: { title: 'Stacks', sub: 'Per-project environments (Nix + devenv): state, store & projects' },
-  system: { title: 'Addons & System', sub: 'Installed addons, MCP servers, SSH identity & shortcuts' },
+  appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
+  box: { title: 'SwarmBox', sub: t('settings.section_box_sub') },
+  sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
+  voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
+  stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
+  system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
 export function el(tag, attrs = null, children = []) {
@@ -91,7 +92,7 @@ export function syncHostBar() {
   const n = state.stagedHostConfig.size;
   dom.settingsHostBarEl.classList.toggle('hidden', n === 0);
   if (n === 0) return;
-  dom.hostBarCountEl.textContent = n === 1 ? '1 pending change' : `${n} pending changes`;
+  dom.hostBarCountEl.textContent = t('settings.host_pending', { n });
   dom.hostBarCmdEl.textContent = buildHostApplyCommand();
 }
 
@@ -110,7 +111,7 @@ export async function copyTextWithFeedback(text, btn, idleLabel) {
     document.body.removeChild(ta);
   }
   if (btn) {
-    btn.textContent = '✓ Copied';
+    btn.textContent = t('settings.copied');
     setTimeout(() => { btn.textContent = idleLabel; }, 1600);
   }
 }
@@ -136,30 +137,30 @@ export async function openAboutPopover() {
   const head = el('div', { class: 'spop-head' }, [
     el('span', { class: 'about-title' }, [el('span', { class: 'brand-mark', 'aria-hidden': 'true' }), el('span', { text: 'SWARMBOX' })]),
   ]);
-  const sub = el('div', { class: 'spop-sub', text: 'Persistent box for AI coding agents.' });
+  const sub = el('div', { class: 'spop-sub', text: t('settings.about_tagline') });
   const commitNode = c
     ? el('span', {}, [
       c.dirty
         ? el('span', { text: c.sha.slice(0, 12), title: c.sha })
         : el('a', { href: `${REPO_URL}/commit/${c.sha}`, target: '_blank', rel: 'noopener', text: c.sha.slice(0, 12), title: c.sha }),
-      c.dirty ? el('span', { class: 'about-dirty', text: 'dirty', title: 'built from a checkout with uncommitted changes' }) : null,
+      c.dirty ? el('span', { class: 'about-dirty', text: t('settings.about_dirty'), title: t('settings.about_dirty_title') }) : null,
     ])
-    : el('span', { class: 'about-k', text: 'unknown' });
+    : el('span', { class: 'about-k', text: t('settings.unknown') });
   const grid = el('div', { class: 'about-grid' }, [
-    el('span', { class: 'about-k', text: 'Version' }),
+    el('span', { class: 'about-k', text: t('settings.version') }),
     el('span', { class: 'about-v' }, [isRelease
       ? el('a', { href: `${REPO_URL}/releases/tag/v${version}`, target: '_blank', rel: 'noopener', text: `v${version}` })
       : el('span', { text: version })]),
-    el('span', { class: 'about-k', text: 'Commit' }),
+    el('span', { class: 'about-k', text: t('settings.about_commit') }),
     el('span', { class: 'about-v' }, [commitNode]),
   ]);
   const line = aboutVersionLine(cfg);
-  const copyBtn = el('button', { type: 'button', class: 'spop-link-btn', text: 'Copy version' });
-  copyBtn.addEventListener('click', () => copyTextWithFeedback(line, copyBtn, 'Copy version'));
+  const copyBtn = el('button', { type: 'button', class: 'spop-link-btn', text: t('settings.about_copy_version') });
+  copyBtn.addEventListener('click', () => copyTextWithFeedback(line, copyBtn, t('settings.about_copy_version')));
   const links = el('div', { class: 'spop-links' }, [
     el('span', { class: 'spop-links-group' }, [
       el('a', { class: 'spop-link-btn', href: REPO_URL, target: '_blank', rel: 'noopener', text: 'GitHub' }),
-      el('a', { class: 'spop-link-btn', href: `${REPO_URL}/releases`, target: '_blank', rel: 'noopener', text: 'Releases' }),
+      el('a', { class: 'spop-link-btn', href: `${REPO_URL}/releases`, target: '_blank', rel: 'noopener', text: t('settings.about_releases') }),
     ]),
     copyBtn,
   ]);
@@ -183,7 +184,7 @@ export async function loadBoxConfig(force = false) {
       dom.settingsVersionEl.textContent = aboutVersionLine(state.boxConfig);
     }
   } catch (err) {
-    state.boxConfigError = err.message || 'Could not load box config';
+    state.boxConfigError = err.message || t('settings.config_load_failed');
   } finally {
     state.boxConfigLoading = false;
     if (state.settingsOpen && state.settingsSection !== 'appearance') renderSettingsBody();
@@ -242,16 +243,16 @@ export function makeSwitch(checked, ariaLabel, onToggle) {
 }
 
 export function makeHostFieldBadge(group, key) {
-  if (state.stagedHostConfig.has(key)) return { text: 'edited', tone: '' };
+  if (state.stagedHostConfig.has(key)) return { text: t('settings.badge_edited'), tone: '' };
   const f = currentHostField(group, key);
-  if (f.custom) return { text: 'custom', tone: 'ok' };
+  if (f.custom) return { text: t('settings.badge_custom'), tone: 'ok' };
   return null;
 }
 
 export function makeHostSelectRow(group, key, { title, desc, options }) {
   const cur = effectiveHostValue(group, key);
   const hasCur = options.some((o) => o.value === cur);
-  const list = hasCur ? options : [{ value: cur, label: cur || 'default' }, ...options];
+  const list = hasCur ? options : [{ value: cur, label: cur || t('settings.option_default') }, ...options];
   const sel = el('select', {
     class: 's-select',
     'aria-label': title,
@@ -315,23 +316,23 @@ export function renderAppearanceSection() {
   // 1. Visual 5-theme mini-terminal cards
   const themeGrid = el('div', { class: 'theme-grid' });
   for (const key of THEME_KEYS) {
-    const t = THEMES[key];
+    const th = THEMES[key];
     const mini = el('div', {
       class: 'theme-mini',
-      style: { background: t.css['--bg'], color: t.css['--text'] },
+      style: { background: th.css['--bg'], color: th.css['--text'] },
     }, [
-      el('div', { class: 'theme-mini-side', style: { background: t.css['--surface'] } }, [
-        el('span', { class: 'theme-mini-bar', style: { background: t.css['--accent'], width: '85%' } }),
-        el('span', { class: 'theme-mini-bar', style: { background: t.css['--band'], width: '70%' } }),
-        el('span', { class: 'theme-mini-bar', style: { background: t.css['--band'], width: '58%' } }),
+      el('div', { class: 'theme-mini-side', style: { background: th.css['--surface'] } }, [
+        el('span', { class: 'theme-mini-bar', style: { background: th.css['--accent'], width: '85%' } }),
+        el('span', { class: 'theme-mini-bar', style: { background: th.css['--band'], width: '70%' } }),
+        el('span', { class: 'theme-mini-bar', style: { background: th.css['--band'], width: '58%' } }),
       ]),
       el('div', { class: 'theme-mini-main' }, [
         el('div', { class: 'theme-mini-dots' }, [
-          el('i', { style: { background: t.xterm.red } }),
-          el('i', { style: { background: t.xterm.yellow } }),
-          el('i', { style: { background: t.xterm.green } }),
+          el('i', { style: { background: th.xterm.red } }),
+          el('i', { style: { background: th.xterm.yellow } }),
+          el('i', { style: { background: th.xterm.green } }),
         ]),
-        el('div', { class: 'theme-mini-prompt', style: { color: t.css['--accent-bright'] }, text: '❯ swarmbox' }),
+        el('div', { class: 'theme-mini-prompt', style: { color: th.css['--accent-bright'] }, text: '❯ swarmbox' }),
       ]),
     ]);
     const card = el('button', {
@@ -342,17 +343,17 @@ export function renderAppearanceSection() {
     }, [
       mini,
       el('div', { class: 'theme-card-foot' }, [
-        el('span', { class: 'theme-card-name', text: t.label || key }),
+        el('span', { class: 'theme-card-name', text: th.label || key }),
         el('span', { class: 'theme-card-check', text: '✓' }),
       ]),
     ]);
     themeGrid.appendChild(card);
   }
   frag.appendChild(makeGroup(
-    'Theme Palette',
+    t('settings.theme_palette'),
     el('span', { class: 's-sync-note' }, [
       el('i', { class: 's-sync-dot', 'aria-hidden': 'true' }),
-      el('span', { text: 'Synced with Cockpit' }),
+      el('span', { text: t('settings.theme_synced') }),
     ]),
     themeGrid,
   ));
@@ -367,13 +368,13 @@ export function renderAppearanceSection() {
     max: '8',
     step: '0.5',
     value: String(state.fontOffset),
-    'aria-label': 'Terminal font size offset',
+    'aria-label': t('settings.font_offset_aria'),
     onInput: (e) => setFontOffset(Number(e.target.value)),
   });
   const stepper = el('div', { class: 's-stepper' }, [
-    el('button', { type: 'button', class: 's-step-btn', text: '−', title: 'Smaller (Alt+-)', onClick: () => setFontOffset(state.fontOffset - 0.5) }),
-    el('button', { id: 's-font-val', type: 'button', class: 's-step-val', text: formatFontPx(sz), title: 'Reset font size (Alt+0)', onClick: () => setFontOffset(0) }),
-    el('button', { type: 'button', class: 's-step-btn', text: '+', title: 'Larger (Alt+=)', onClick: () => setFontOffset(state.fontOffset + 0.5) }),
+    el('button', { type: 'button', class: 's-step-btn', text: '−', title: t('settings.font_smaller'), onClick: () => setFontOffset(state.fontOffset - 0.5) }),
+    el('button', { id: 's-font-val', type: 'button', class: 's-step-val', text: formatFontPx(sz), title: t('settings.font_reset'), onClick: () => setFontOffset(0) }),
+    el('button', { type: 'button', class: 's-step-btn', text: '+', title: t('settings.font_larger'), onClick: () => setFontOffset(state.fontOffset + 0.5) }),
   ]);
   const preview = el('div', {
     id: 's-font-preview',
@@ -384,29 +385,29 @@ export function renderAppearanceSection() {
     el('span', { class: 'fp-branch', text: 'main ' }),
     el('span', { class: 'fp-dirty', text: '● ' }),
     el('span', { text: '❯ ' }),
-    el('span', { class: 'fp-dim', text: window.innerWidth <= 860 ? 'JetBrains Mono' : 'JetBrains Mono + Nerd Font glyphs' }),
+    el('span', { class: 'fp-dim', text: window.innerWidth <= 860 ? 'JetBrains Mono' : t('settings.font_preview_glyphs') }),
   ]);
 
   const fontRow = el('div', { class: 's-row s-row-col' }, [
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title' }, [
-        el('span', { text: 'Terminal Font Size' }),
+        el('span', { text: t('settings.font_size_title') }),
         el('span', { class: 's-row-key', text: 'JetBrains Mono' }),
       ]),
-      el('div', { class: 's-row-desc', text: 'Adjusts live across every open terminal tab (Alt+- / Alt+= / Alt+0).' }),
+      el('div', { class: 's-row-desc', text: t('settings.font_size_desc') }),
     ]),
     el('div', { class: 'font-control-row' }, [rangeEl, stepper]),
     preview,
   ]);
 
   const lhRow = makeSettingRow({
-    title: 'Line Height Density',
-    desc: 'Controls vertical breathing room between terminal lines.',
+    title: t('settings.line_height_title'),
+    desc: t('settings.line_height_desc'),
     control: makeSegmented(
       [
-        { value: 'compact', label: 'Compact' },
-        { value: 'studio', label: 'Studio' },
-        { value: 'airy', label: 'Airy' },
+        { value: 'compact', label: t('settings.line_height_compact') },
+        { value: 'studio', label: t('settings.line_height_studio') },
+        { value: 'airy', label: t('settings.line_height_airy') },
       ],
       effectiveLineHeightKey(),
       (val) => {
@@ -418,13 +419,13 @@ export function renderAppearanceSection() {
     ),
   });
 
-  frag.appendChild(makeGroup('Typography', null, el('div', { class: 's-card' }, [fontRow, lhRow])));
+  frag.appendChild(makeGroup(t('settings.typography'), null, el('div', { class: 's-card' }, [fontRow, lhRow])));
 
   // 3. Terminal Canvas card: Cursor style, cursor blink, scrollback buffer
   const resetBtn = el('button', {
     type: 'button',
     class: 'sbtn-ghost',
-    text: 'Reset appearance',
+    text: t('settings.reset_appearance'),
     onClick: () => {
       state.fontOffset = 0;
       state.lineHeightPreset = '';
@@ -446,13 +447,13 @@ export function renderAppearanceSection() {
 
   const canvasCard = el('div', { class: 's-card' }, [
     makeSettingRow({
-      title: 'Cursor Style',
-      desc: 'Shape of the active terminal cursor.',
+      title: t('settings.cursor_style_title'),
+      desc: t('settings.cursor_style_desc'),
       control: makeSegmented(
         [
-          { value: 'block', label: 'Block' },
-          { value: 'bar', label: 'Bar' },
-          { value: 'underline', label: 'Underline' },
+          { value: 'block', label: t('settings.cursor_block') },
+          { value: 'bar', label: t('settings.cursor_bar') },
+          { value: 'underline', label: t('settings.cursor_underline') },
         ],
         state.cursorStyle,
         (val) => {
@@ -464,9 +465,9 @@ export function renderAppearanceSection() {
       ),
     }),
     makeSettingRow({
-      title: 'Cursor Blink',
-      desc: 'Pulse the terminal cursor when focused.',
-      control: makeSwitch(state.cursorBlink, 'Cursor blink', (next) => {
+      title: t('settings.cursor_blink_title'),
+      desc: t('settings.cursor_blink_desc'),
+      control: makeSwitch(state.cursorBlink, t('settings.cursor_blink_title'), (next) => {
         state.cursorBlink = next;
         try { localStorage.setItem('swarmbox-herdr-cursor-blink', next ? '1' : '0'); } catch (_) {}
         applyTerminalPrefs();
@@ -474,8 +475,8 @@ export function renderAppearanceSection() {
       }),
     }),
     makeSettingRow({
-      title: 'Scrollback Buffer',
-      desc: 'Lines retained in browser scroll history per tab.',
+      title: t('settings.scrollback_title'),
+      desc: t('settings.scrollback_desc'),
       control: makeSegmented(
         SCROLLBACK_OPTIONS.map((n) => ({ value: n, label: n >= 1000 ? `${n / 1000}k` : String(n) })),
         state.scrollbackLines,
@@ -489,7 +490,7 @@ export function renderAppearanceSection() {
     }),
   ]);
 
-  frag.appendChild(makeGroup('Terminal Canvas', resetBtn, canvasCard));
+  frag.appendChild(makeGroup(t('settings.terminal_canvas'), resetBtn, canvasCard));
   return frag;
 }
 
@@ -497,11 +498,11 @@ function renderLoadingOrError() {
   if (state.boxConfigError) {
     return el('div', { class: 's-note' }, [
       el('span', { class: 'status-dot', 'data-state': 'error' }),
-      el('span', { text: `Could not read box config (${state.boxConfigError}).` }),
-      el('button', { type: 'button', class: 'sbtn-ghost', text: 'Retry', onClick: () => loadBoxConfig(true) }),
+      el('span', { text: t('settings.config_error', { error: state.boxConfigError }) }),
+      el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadBoxConfig(true) }),
     ]);
   }
-  return el('div', { class: 's-note', text: 'Loading live SwarmBox configuration…' });
+  return el('div', { class: 's-note', text: t('settings.config_loading') });
 }
 
 export function renderBoxSection() {
@@ -510,23 +511,23 @@ export function renderBoxSection() {
   const healthCount = Array.isArray(state.boxConfig.health) ? state.boxConfig.health.length : 0;
 
   const stats = el('div', { class: 's-stat-grid' }, [
-    el('div', { class: 's-stat is-link', role: 'button', tabindex: '0', title: 'About SwarmBox', onclick: () => openAboutPopover(),
+    el('div', { class: 's-stat is-link', role: 'button', tabindex: '0', title: t('settings.about_title'), onclick: () => openAboutPopover(),
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAboutPopover(); } } }, [
-      el('span', { class: 's-stat-k', text: 'Version' }),
+      el('span', { class: 's-stat-k', text: t('settings.version') }),
       el('span', { class: 's-stat-v', text: aboutVersionLine(state.boxConfig).replace(/^SwarmBox /, '') }),
     ]),
     el('div', { class: 's-stat' }, [
-      el('span', { class: 's-stat-k', text: 'Multiplexer' }),
+      el('span', { class: 's-stat-k', text: t('settings.stat_multiplexer') }),
       el('span', { class: 's-stat-v', text: 'herdr' }),
     ]),
     el('div', { class: 's-stat' }, [
-      el('span', { class: 's-stat-k', text: 'Health' }),
+      el('span', { class: 's-stat-k', text: t('settings.stat_health') }),
       healthCount === 0
-        ? el('span', { class: 's-stat-v' }, [el('span', { class: 's-health-ok', text: '✓' }), el('span', { text: ' All green' })])
-        : el('span', { class: 's-stat-v', text: `${healthCount} notice${healthCount > 1 ? 's' : ''}` }),
+        ? el('span', { class: 's-stat-v' }, [el('span', { class: 's-health-ok', text: '✓' }), el('span', { text: ` ${t('settings.health_ok')}` })])
+        : el('span', { class: 's-stat-v', text: t('settings.health_notices', { n: healthCount }) }),
     ]),
   ]);
-  frag.appendChild(makeGroup('Environment Summary', el('span', { class: 's-badge muted', text: `box: ${currentHostField('box', 'NAME').value}` }), stats));
+  frag.appendChild(makeGroup(t('settings.environment_summary'), el('span', { class: 's-badge muted', text: t('settings.box_name', { name: currentHostField('box', 'NAME').value }) }), stats));
 
   if (healthCount > 0) {
     frag.appendChild(el('div', { class: 's-note' }, [
@@ -537,26 +538,26 @@ export function renderBoxSection() {
 
   const coreCard = el('div', { class: 's-card' }, [
     makeHostSelectRow('box', 'AGENT', {
-      title: 'Default Agent',
-      desc: 'Agent launched automatically when running swarmbox.',
-      options: [{ value: '', label: 'None (interactive shell)' }]
+      title: t('settings.field_box_agent_title'),
+      desc: t('settings.field_box_agent_desc'),
+      options: [{ value: '', label: t('settings.agent_none') }]
         .concat(state.agentReg.list.map((a) => ({ value: a.id, label: `${a.label || a.id} (${a.cmd || a.id})` }))),
     }),
     makeHostToggleRow('box', 'YOLO', {
-      title: 'YOLO Mode',
-      desc: 'Run agents with full sandbox autonomy (skip container confirmation prompts).',
+      title: t('settings.field_box_yolo_title'),
+      desc: t('settings.field_box_yolo_desc'),
     }),
     makeHostToggleRow('box', 'WEB', {
-      title: 'Web Terminal Gateway',
-      desc: 'Expose the browser UI on the configured local port.',
+      title: t('settings.field_box_web_title'),
+      desc: t('settings.field_box_web_desc'),
     }),
     makeHostInputRow('box', 'WEB_PORT', {
-      title: 'Web Port',
-      desc: 'Host loopback port mapped to the web gateway.',
+      title: t('settings.field_box_web_port_title'),
+      desc: t('settings.field_box_web_port_desc'),
       placeholder: '7681',
     }),
   ]);
-  frag.appendChild(makeGroup('Runtime & Web', null, coreCard));
+  frag.appendChild(makeGroup(t('settings.runtime_web'), null, coreCard));
 
   const sessPrefs = (state.boxConfig && state.boxConfig.session_prefs) || state.sessionPrefs;
   const saveSessPrefs = async (patch) => {
@@ -575,8 +576,8 @@ export function renderBoxSection() {
     }
   };
   const bootModeSeg = el('div', { class: 's-seg' }, [
-    { id: 'autostart', label: 'Auto-start' },
-    { id: 'parked', label: 'Parked' },
+    { id: 'autostart', label: t('settings.boot_autostart') },
+    { id: 'parked', label: t('settings.boot_parked') },
   ].map((opt) => el('button', {
     type: 'button',
     class: `s-seg-btn${(sessPrefs.boot_mode || 'autostart') === opt.id ? ' active' : ''}`,
@@ -586,35 +587,37 @@ export function renderBoxSection() {
   const sessCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: 'Restore Sessions on Restart' }),
-        el('div', { class: 's-row-desc', text: 'Open agent tabs persist automatically. Choose whether they auto-start on boot or wait parked until you click Wake.' }),
+        el('div', { class: 's-row-title', text: t('settings.restore_sessions_title') }),
+        el('div', { class: 's-row-desc', text: t('settings.restore_sessions_desc') }),
       ]),
       bootModeSeg,
     ]),
   ]);
-  frag.appendChild(makeGroup('Sessions', el('span', { class: 's-badge', text: 'live' }), sessCard));
+  frag.appendChild(makeGroup(t('settings.sessions'), el('span', { class: 's-badge', text: t('settings.badge_live') }), sessCard));
 
   const lang = state.language || {};
-  const autoLabel = lang.detected ? `Auto (${LANGUAGE_NAMES[lang.detected] || lang.detected})` : 'Auto';
-  const langSeg = el('div', { class: 's-seg' }, [
-    { id: 'auto', label: autoLabel },
-    ...((lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }))),
-  ].map((opt) => el('button', {
+  const localeNames = (lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }));
+  const langSeg = (current, options, save) => el('div', { class: 's-seg' }, options.map((opt) => el('button', {
     type: 'button',
-    class: `s-seg-btn${(lang.agent || 'auto') === opt.id ? ' active' : ''}`,
+    class: `s-seg-btn${current === opt.id ? ' active' : ''}`,
     text: opt.label,
-    onClick: async () => { await saveAgentLanguage(opt.id); renderSettingsBody(); },
+    onClick: async () => { await save(opt.id); renderSettingsBody(); },
   })));
-  const langCard = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: 'Language with Agents' }),
-        el('div', { class: 's-row-desc', text: 'The language of the prompts the buttons type to agents (Commit, Resolve, Verify) and of the Sysop\'s replies. Auto follows the browser that opened the Studio last. Commit messages and code follow each repository\'s own conventions.' }),
-      ]),
-      langSeg,
+  const langRow = (title, desc, seg) => el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: title }),
+      el('div', { class: 's-row-desc', text: desc }),
     ]),
+    seg,
   ]);
-  frag.appendChild(makeGroup('Language', el('span', { class: 's-badge', text: 'live' }), langCard));
+  const uiAuto = t('settings.language_auto_named', { name: LANGUAGE_NAMES[browserUiLocale()] || browserUiLocale() });
+  const langCard = el('div', { class: 's-card' }, [
+    langRow(t('settings.language_ui_title'), t('settings.language_ui_desc'),
+      langSeg(lang.ui || 'auto', [{ id: 'auto', label: uiAuto }, ...localeNames], saveUiLanguage)),
+    langRow(t('settings.language_agent_title'), t('settings.language_agent_desc'),
+      langSeg(lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames], saveAgentLanguage)),
+  ]);
+  frag.appendChild(makeGroup(t('settings.language_group'), el('span', { class: 's-badge', text: t('settings.badge_live') }), langCard));
 
   const wtPrefs = (state.boxConfig && state.boxConfig.worktree_prefs) || state.worktreePrefs;
   const saveWtPrefs = async (patch) => {
@@ -632,10 +635,11 @@ export function renderBoxSection() {
       }
     }
   };
+  const wtModeLabels = { ask: t('settings.worktree_mode_ask'), auto: t('settings.worktree_mode_auto'), off: t('settings.worktree_mode_off') };
   const wtModeSeg = el('div', { class: 's-seg' }, ['ask', 'auto', 'off'].map((m) => el('button', {
     type: 'button',
     class: `s-seg-btn${(wtPrefs.mode || 'ask') === m ? ' active' : ''}`,
-    text: m,
+    text: wtModeLabels[m],
     onClick: () => saveWtPrefs({ mode: m }),
   })));
   const wtEnvSw = el('button', {
@@ -643,50 +647,51 @@ export function renderBoxSection() {
     class: `s-switch${wtPrefs.copy_env !== false ? ' on' : ''}`,
     role: 'switch',
     'aria-checked': wtPrefs.copy_env !== false ? 'true' : 'false',
+    'aria-label': t('settings.worktree_env_title'),
     onClick: () => saveWtPrefs({ copy_env: wtPrefs.copy_env === false }),
   }, [el('i')]);
   const wtCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: 'Worktree on Repo Collision' }),
-        el('div', { class: 's-row-desc', text: 'Ask (2-button popover), Auto (isolate immediately), or Off (always share folder). Applies live.' }),
+        el('div', { class: 's-row-title', text: t('settings.worktree_collision_title') }),
+        el('div', { class: 's-row-desc', text: t('settings.worktree_collision_desc') }),
       ]),
       wtModeSeg,
     ]),
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: 'Copy Root .env Files' }),
-        el('div', { class: 's-row-desc', text: 'Automatically copy root .env / .env.* (mode 0600, <= 64 KiB) into new worktrees.' }),
+        el('div', { class: 's-row-title', text: t('settings.worktree_env_title') }),
+        el('div', { class: 's-row-desc', text: t('settings.worktree_env_desc') }),
       ]),
       wtEnvSw,
     ]),
   ]);
-  frag.appendChild(makeGroup('Git Worktrees', el('span', { class: 's-badge', text: 'live' }), wtCard));
+  frag.appendChild(makeGroup(t('settings.git_worktrees'), el('span', { class: 's-badge', text: t('settings.badge_live') }), wtCard));
 
   const envCard = el('div', { class: 's-card' }, [
     makeHostInputRow('box', 'TZ', {
-      title: 'Timezone',
-      desc: 'IANA timezone name or "local" to mirror host clock.',
+      title: t('settings.field_box_tz_title'),
+      desc: t('settings.field_box_tz_desc'),
       placeholder: 'local',
     }),
     makeHostInputRow('box', 'HOSTNAME', {
-      title: 'Container Hostname',
-      desc: 'Hostname reported inside the sandbox.',
+      title: t('settings.field_box_hostname_title'),
+      desc: t('settings.field_box_hostname_desc'),
       placeholder: 'swarmbox',
     }),
     makeHostInputRow('box', 'WITH', {
-      title: 'Provisioned Addons',
-      desc: 'Comma-separated addon list installed automatically on startup.',
+      title: t('settings.field_box_with_title'),
+      desc: t('settings.field_box_with_desc'),
       placeholder: ['sysop', 'voice'].concat(state.agentReg.list.slice(0, 1).map((a) => a.addon || a.id)).join(','),
     }),
     makeHostInputRow('box', 'BROWSER_URL', {
-      title: 'Host Browser CDP URL',
-      desc: 'Optional remote debugging URL for browser automation.',
+      title: t('settings.field_box_browser_url_title'),
+      desc: t('settings.field_box_browser_url_desc'),
       placeholder: 'http://host.containers.internal:9222',
       wide: true,
     }),
   ]);
-  frag.appendChild(makeGroup('Host Integration', null, envCard));
+  frag.appendChild(makeGroup(t('settings.host_integration'), null, envCard));
 
   return frag;
 }
@@ -701,8 +706,8 @@ export function renderSysopSection() {
     el('span', { class: 'status-dot', 'data-state': up ? (st === 'idle' ? 'done' : st) : 'off' }),
     el('span', {
       text: up
-        ? `Sysop daemon is live (state: ${st}). Goal routing & safety approvals active.`
-        : 'Sysop daemon is currently offline. Install the sysop addon in Addons & System to enable it.',
+        ? t('settings.sysop_live', { state: st })
+        : t('settings.sysop_offline'),
     }),
   ]);
   frag.appendChild(statusBanner);
@@ -710,10 +715,10 @@ export function renderSysopSection() {
   // Visual 4-card Autonomy selector (full-auto is the default)
   const curAuto = effectiveHostValue('sysop', 'sysop.autonomy') || 'full-auto';
   const policies = [
-    { value: 'full-auto', title: 'full-auto', desc: 'Runs immediately without waiting for Allow (default).' },
-    { value: 'auto', title: 'auto', desc: 'Safe commands run right away; risky ones wait for Allow.' },
-    { value: 'confirm-risky', title: 'confirm-risky', desc: 'Medium & high risk actions pause with countdown or Allow.' },
-    { value: 'confirm-all', title: 'confirm-all', desc: 'Every shell command waits for your explicit Allow click.' },
+    { value: 'full-auto', title: 'full-auto', desc: t('settings.policy_full_auto_desc') },
+    { value: 'auto', title: 'auto', desc: t('settings.policy_auto_desc') },
+    { value: 'confirm-risky', title: 'confirm-risky', desc: t('settings.policy_confirm_risky_desc') },
+    { value: 'confirm-all', title: 'confirm-all', desc: t('settings.policy_confirm_all_desc') },
   ];
   const policyGrid = el('div', { class: 'policy-grid' }, policies.map((p) => el('button', {
     type: 'button',
@@ -727,30 +732,30 @@ export function renderSysopSection() {
     el('span', { class: 'policy-card-desc', text: p.desc }),
   ])));
   frag.appendChild(makeGroup(
-    'Autonomy Policy',
-    state.stagedHostConfig.has('sysop.autonomy') ? el('span', { class: 's-badge', text: 'edited' }) : null,
+    t('settings.autonomy_policy'),
+    state.stagedHostConfig.has('sysop.autonomy') ? el('span', { class: 's-badge', text: t('settings.badge_edited') }) : null,
     policyGrid,
   ));
 
   // Notifications of the Sysop (its brain's notify): the browser shows them when the page is not in front
   const canNotify = 'Notification' in window;
   const perm = canNotify ? Notification.permission : 'unsupported';
-  frag.appendChild(makeGroup('Notifications', null, el('div', { class: 's-card' }, [
+  frag.appendChild(makeGroup(t('settings.notifications'), null, el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: 'Browser notifications' }),
+        el('div', { class: 's-row-title', text: t('settings.notify_title') }),
         el('div', {
           class: 's-row-desc',
-          text: perm === 'granted' ? 'On: what the Sysop notifies you of shows even when this page is in the background.'
-            : perm === 'denied' ? 'Blocked by the browser for this site: allow notifications in the site settings of the browser.'
-              : perm === 'unsupported' ? 'This browser has no notifications (a page served over plain HTTP from another machine has none either).'
-                : 'Let the Sysop reach you when this page is in the background (it always shows a toast in an open page).',
+          text: perm === 'granted' ? t('settings.notify_granted')
+            : perm === 'denied' ? t('settings.notify_denied')
+              : perm === 'unsupported' ? t('settings.notify_unsupported')
+                : t('settings.notify_default'),
         }),
       ]),
       perm === 'default' ? el('button', {
         type: 'button',
         class: 'sbtn-primary',
-        text: 'Allow',
+        text: t('settings.notify_allow'),
         onClick: () => { Notification.requestPermission().then(() => renderSettingsBody()).catch(() => {}); },
       }) : null,
     ]),
@@ -759,58 +764,58 @@ export function renderSysopSection() {
   // Brain, model & guardrails
   const guardCard = el('div', { class: 's-card' }, [
     makeHostToggleRow('sysop', 'sysop.autoname', {
-      title: 'Automatic Tab Naming',
-      desc: 'Name agent tabs after your requests in 1–3 short words, renaming as the goal gets clearer (never overwrites manual renames).',
+      title: t('settings.field_sysop_autoname_title'),
+      desc: t('settings.field_sysop_autoname_desc'),
     }),
     makeHostToggleRow('sysop', 'sysop.autocontext', {
-      title: 'Repository Context',
-      desc: 'Write a short orientation of each repository an agent works in, and start new agent sessions with it, so a new worktree needs no "understand the repo" (off removes them).',
+      title: t('settings.field_sysop_autocontext_title'),
+      desc: t('settings.field_sysop_autocontext_desc'),
     }),
     makeHostInputRow('sysop', 'sysop.brain', {
-      title: 'Operator Brain',
-      desc: 'CLI brain used to plan actions: auto (the brain an agent of the box declares), an agent name, or a command with {mcp_config}.',
+      title: t('settings.field_sysop_brain_title'),
+      desc: t('settings.field_sysop_brain_desc'),
       placeholder: 'auto',
     }),
     makeHostSelectRow('sysop', 'sysop.model', {
-      title: 'Operator Model',
-      desc: 'Model alias forwarded to the brain.',
+      title: t('settings.field_sysop_model_title'),
+      desc: t('settings.field_sysop_model_desc'),
       options: [
-        { value: 'auto', label: "auto (the brain agent's default)" },
-        { value: 'haiku', label: 'haiku (fast)' },
-        { value: 'sonnet', label: 'sonnet (balanced)' },
-        { value: 'opus', label: 'opus (deep)' },
+        { value: 'auto', label: t('settings.model_auto') },
+        { value: 'haiku', label: t('settings.model_haiku') },
+        { value: 'sonnet', label: t('settings.model_sonnet') },
+        { value: 'opus', label: t('settings.model_opus') },
       ],
     }),
     makeHostInputRow('sysop', 'sysop.countdown', {
-      title: 'Veto Countdown (sec)',
-      desc: 'Seconds to cancel before a countdown action fires.',
+      title: t('settings.field_sysop_countdown_title'),
+      desc: t('settings.field_sysop_countdown_desc'),
       type: 'number',
       placeholder: '4',
     }),
     makeHostInputRow('sysop', 'sysop.max_steps', {
-      title: 'Max Steps per Goal',
-      desc: '0 = unlimited (use Stop). Set 1–500 to cap tool calls per goal.',
+      title: t('settings.field_sysop_max_steps_title'),
+      desc: t('settings.field_sysop_max_steps_desc'),
       type: 'number',
       placeholder: '0',
     }),
     makeHostInputRow('sysop', 'sysop.max_seconds', {
-      title: 'Goal Time Budget (sec)',
-      desc: '0 = unlimited (use Stop). Set 10–3600 to cap runtime per goal.',
+      title: t('settings.field_sysop_max_seconds_title'),
+      desc: t('settings.field_sysop_max_seconds_desc'),
       type: 'number',
       placeholder: '0',
     }),
     makeHostInputRow('sysop', 'sysop.topic', {
-      title: 'Bus Topic',
-      desc: 'Event bus topic Sysop subscribes to for goals.',
+      title: t('settings.field_sysop_topic_title'),
+      desc: t('settings.field_sysop_topic_desc'),
       placeholder: 'goal',
     }),
     makeHostInputRow('sysop', 'sysop.group', {
-      title: 'Consumer Group',
-      desc: 'Bus consumer group name.',
+      title: t('settings.field_sysop_group_title'),
+      desc: t('settings.field_sysop_group_desc'),
       placeholder: 'sysop',
     }),
   ]);
-  frag.appendChild(makeGroup('Brain & Guardrails', null, guardCard));
+  frag.appendChild(makeGroup(t('settings.brain_guardrails'), null, guardCard));
   return frag;
 }
 
@@ -822,53 +827,53 @@ export function renderVoiceSection() {
     el('span', { class: 'status-dot', 'data-state': state.voiceAddonAvailable ? 'done' : 'off' }),
     el('span', {
       text: state.voiceAddonAvailable
-        ? 'Local Whisper service is online — tap Speak to record and send straight to Sysop.'
-        : 'Local Whisper service is not active. Install the voice addon (Addons & System) for offline Whisper transcription.',
+        ? t('settings.voice_online')
+        : t('settings.voice_offline'),
     }),
   ]));
 
   const card = el('div', { class: 's-card' }, [
     makeHostToggleRow('voice', 'voice.web', {
-      title: 'Web Voice Front',
-      desc: 'Proxy the web UI through swarmbox-voice for local WAV upload.',
+      title: t('settings.field_voice_web_title'),
+      desc: t('settings.field_voice_web_desc'),
     }),
     makeHostSelectRow('voice', 'voice.stt.model', {
-      title: 'Whisper Model',
-      desc: 'Larger models improve accuracy at the cost of RAM & latency.',
+      title: t('settings.field_voice_model_title'),
+      desc: t('settings.field_voice_model_desc'),
       options: [
-        { value: 'tiny', label: 'tiny (fastest)' },
+        { value: 'tiny', label: t('settings.whisper_tiny') },
         { value: 'base', label: 'base' },
-        { value: 'small', label: 'small (default)' },
+        { value: 'small', label: t('settings.whisper_small') },
         { value: 'medium', label: 'medium' },
-        { value: 'large-v3', label: 'large-v3 (highest accuracy)' },
+        { value: 'large-v3', label: t('settings.whisper_large') },
       ],
     }),
     makeHostInputRow('voice', 'voice.language', {
-      title: 'Spoken Language',
-      desc: 'ISO-639-1 code (e.g. en, pt, es) or "auto" for automatic detection.',
+      title: t('settings.field_voice_language_title'),
+      desc: t('settings.field_voice_language_desc'),
       placeholder: 'auto',
     }),
     makeHostInputRow('voice', 'voice.topic', {
-      title: 'Publish Topic',
-      desc: 'Event bus topic where transcribed voice goals are sent.',
+      title: t('settings.field_voice_topic_title'),
+      desc: t('settings.field_voice_topic_desc'),
       placeholder: 'goal',
     }),
     makeHostInputRow('voice', 'voice.stt.vocabulary', {
-      title: 'Custom Vocabulary Hint',
-      desc: 'Optional domain terms (repo names, commands, acronyms) to bias Whisper.',
+      title: t('settings.field_voice_vocabulary_title'),
+      desc: t('settings.field_voice_vocabulary_desc'),
       placeholder: 'SwarmBox, herdr, Sysop, Podman',
       wide: true,
     }),
   ]);
-  frag.appendChild(makeGroup('Whisper Speech-to-Text', null, card));
+  frag.appendChild(makeGroup(t('settings.whisper_stt'), null, card));
   return frag;
 }
 
 // Settings > Addons: install, update (a managed addon installed again) and remove (the install only: logins and settings stay).
 const ADDON_ACTION_TEXT = {
-  install: { busy: 'Installing…', done: 'Installed!', failed: 'Install failed' },
-  update: { busy: 'Updating…', done: 'Updated!', failed: 'Update failed' },
-  remove: { busy: 'Removing…', done: 'Removed', failed: 'Remove failed' },
+  install: { busy: t('settings.addon_install_busy'), done: t('settings.addon_install_done'), failed: t('settings.addon_install_failed') },
+  update: { busy: t('settings.addon_update_busy'), done: t('settings.addon_update_done'), failed: t('settings.addon_update_failed') },
+  remove: { busy: t('settings.addon_remove_busy'), done: t('settings.addon_remove_done'), failed: t('settings.addon_remove_failed') },
 };
 const addonRemoveArmed = new Map();   // name -> timer: Remove asks for a second click before it runs
 
@@ -889,10 +894,10 @@ export async function addonActionLive(name, action) {
       if (d.config) state.boxConfig = d.config;
       state.addonMessages.set(name, { tone: 'ok', text: text.done });
     } else {
-      state.addonMessages.set(name, { tone: 'warn', text: d.message || d.error || text.failed, title: d.message || '' });
+      state.addonMessages.set(name, { tone: 'warn', text: errorText(d, text.failed), title: d.message || '' });
     }
   } catch (err) {
-    state.addonMessages.set(name, { tone: 'warn', text: err.message || 'Network error' });
+    state.addonMessages.set(name, { tone: 'warn', text: err.message || t('settings.network_error') });
   } finally {
     state.installingAddons.delete(name);
     renderSettingsBody();
@@ -919,7 +924,7 @@ export function renderSystemSection() {
   const addonList = el('div', { class: 's-card addon-list' });
   if (addons.length === 0) {
     addonList.appendChild(el('div', { class: 'addon-row' }, [
-      el('div', { class: 'addon-desc', text: 'No addon manifests found in this image.' }),
+      el('div', { class: 'addon-desc', text: t('settings.addons_none') }),
     ]));
   } else {
     for (const a of addons) {
@@ -930,23 +935,23 @@ export function renderSystemSection() {
         rowActions.push(el('span', { class: `s-badge ${msg.tone || 'muted'}`.trim(), text: msg.text.slice(0, 32), title: msg.title || null }));
       }
       if (busy) {
-        rowActions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || 'Working…', disabled: 'disabled' }));
+        rowActions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || t('settings.working'), disabled: 'disabled' }));
       } else if (a.installed) {
         // the version its program reports for a floating install (`latest`); an addon that updates itself says so
         if (a.selfUpdate) {
-          rowActions.push(el('span', { class: 's-badge muted', text: 'auto-update', title: 'Updates itself; the version is read from the program' }));
+          rowActions.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
         }
         rowActions.push(el('span', {
           class: 's-badge ok',
-          text: a.installedVersion ? `installed · ${a.installedVersion}` : 'installed',
-          title: a.channel === 'latest' ? 'Installed from the latest release' : null,
+          text: a.installedVersion ? t('settings.addon_installed_version', { version: a.installedVersion }) : t('settings.addon_installed'),
+          title: a.channel === 'latest' ? t('settings.addon_installed_latest') : null,
         }));
         if (a.canUpdate) {
           rowActions.push(el('button', {
             type: 'button',
             class: 'sbtn-primary',
-            text: 'Update',
-            title: a.updateAvailable ? `Install ${a.manifestVersion}, the version this image names` : 'Install the newest release again',
+            text: t('settings.addon_update'),
+            title: a.updateAvailable ? t('settings.addon_update_to', { version: a.manifestVersion }) : t('settings.addon_update_again'),
             onClick: () => addonActionLive(a.name, 'update'),
           }));
         }
@@ -955,8 +960,8 @@ export function renderSystemSection() {
           rowActions.push(el('button', {
             type: 'button',
             class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
-            text: armed ? 'Confirm' : 'Remove',
-            title: 'Remove the install; logins and settings stay. Running sessions keep running.',
+            text: armed ? t('settings.confirm') : t('settings.addon_remove'),
+            title: t('settings.addon_remove_title'),
             onClick: () => armAddonRemove(a.name),
           }));
         }
@@ -964,7 +969,7 @@ export function renderSystemSection() {
         rowActions.push(el('button', {
           type: 'button',
           class: 'sbtn-primary',
-          text: 'Install',
+          text: t('settings.addon_install'),
           onClick: () => addonActionLive(a.name, 'install'),
         }));
       }
@@ -972,7 +977,7 @@ export function renderSystemSection() {
         el('div', { class: 's-row-info' }, [
           el('div', { class: 's-row-title' }, [
             el('span', { class: 'addon-name', text: a.name }),
-            a.level === 'user' ? el('span', { class: 's-badge muted', text: 'user' }) : null,
+            a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
           ]),
           a.description ? el('div', { class: 'addon-desc', text: a.description }) : null,
         ]),
@@ -980,20 +985,20 @@ export function renderSystemSection() {
       ]));
     }
   }
-  frag.appendChild(makeGroup('Addons & Agents', el('span', { class: 's-badge muted', text: `${addons.filter((a) => a.installed).length}/${addons.length} active` }), addonList));
+  frag.appendChild(makeGroup(t('settings.addons_agents'), el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: addons.filter((a) => a.installed).length, total: addons.length }) }), addonList));
 
   // 2. MCP Servers
   const mcps = Array.isArray(state.boxConfig.mcp) ? state.boxConfig.mcp : [];
   const mcpCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: 'Configured MCP Servers' }),
-        el('div', { class: 's-row-desc', text: mcps.length ? mcps.join(', ') : 'None configured yet (add under ~/.config/swarmbox/mcp/<name>/config.json).' }),
+        el('div', { class: 's-row-title', text: t('settings.mcp_title') }),
+        el('div', { class: 's-row-desc', text: mcps.length ? mcps.join(', ') : t('settings.mcp_none') }),
       ]),
-      el('span', { class: `s-badge ${mcps.length ? 'ok' : 'muted'}`, text: `${mcps.length} active` }),
+      el('span', { class: `s-badge ${mcps.length ? 'ok' : 'muted'}`, text: t('settings.mcp_active', { n: mcps.length }) }),
     ]),
   ]);
-  frag.appendChild(makeGroup('MCP Integrations', null, mcpCard));
+  frag.appendChild(makeGroup(t('settings.mcp_integrations'), null, mcpCard));
 
   // 3. Git SSH public key
   const pubkey = state.boxConfig.pubkey || '';
@@ -1001,30 +1006,30 @@ export function renderSystemSection() {
     ? el('button', {
         type: 'button',
         class: 'sbtn-ghost',
-        text: 'Copy public key',
-        onClick: (e) => copyTextWithFeedback(pubkey, e.currentTarget, 'Copy public key'),
+        text: t('settings.ssh_copy_key'),
+        onClick: (e) => copyTextWithFeedback(pubkey, e.currentTarget, t('settings.ssh_copy_key')),
       })
     : null;
   const keyCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row s-row-col' }, [
-      el('div', { class: 's-row-desc', text: pubkey ? 'Add this SSH public key to GitHub / GitLab for keyless push from the box.' : 'No SSH keypair generated yet inside ~/.ssh.' }),
+      el('div', { class: 's-row-desc', text: pubkey ? t('settings.ssh_key_desc') : t('settings.ssh_no_key') }),
       pubkey ? el('pre', { class: 'code-box', text: pubkey }) : null,
     ]),
   ]);
-  frag.appendChild(makeGroup('Git SSH Identity', copyKeyBtn, keyCard));
+  frag.appendChild(makeGroup(t('settings.ssh_identity'), copyKeyBtn, keyCard));
 
   // 4. Keyboard shortcuts cheat sheet
   const shortcuts = [
-    ['Switch terminal tab', 'Alt+1..9'],
-    ['New agent (project picker)', 'Alt+A'],
-    ['Rename active tab', 'Alt+R'],
-    ['Open new terminal tab', 'Alt+N'],
-    ['Open / close Settings', 'Alt+,'],
-    ['Toggle left sidebar', 'Alt+B'],
-    ['Toggle Sysop panel', 'Alt+S'],
-    ['Focus Sysop goal box', 'Alt+G'],
-    ['Cycle color theme', 'Alt+T'],
-    ['Font size − / + / reset', 'Alt+- / = / 0'],
+    [t('settings.kbd_switch_tab'), 'Alt+1..9'],
+    [t('settings.kbd_new_agent'), 'Alt+A'],
+    [t('settings.kbd_rename_tab'), 'Alt+R'],
+    [t('settings.kbd_new_terminal'), 'Alt+N'],
+    [t('settings.kbd_settings'), 'Alt+,'],
+    [t('settings.kbd_sidebar'), 'Alt+B'],
+    [t('settings.kbd_sysop'), 'Alt+S'],
+    [t('settings.kbd_goal'), 'Alt+G'],
+    [t('settings.kbd_theme'), 'Alt+T'],
+    [t('settings.kbd_font'), 'Alt+- / = / 0'],
   ];
   const kbdCard = el('div', { class: 's-card' }, [
     el('div', { class: 'kbd-grid' }, shortcuts.map(([lbl, keys]) => el('div', { class: 'kbd-row' }, [
@@ -1032,7 +1037,7 @@ export function renderSystemSection() {
       el('kbd', { text: keys }),
     ]))),
   ]);
-  frag.appendChild(makeGroup('Keyboard Shortcuts', null, kbdCard));
+  frag.appendChild(makeGroup(t('settings.keyboard_shortcuts'), null, kbdCard));
 
   return frag;
 }
@@ -1040,7 +1045,11 @@ export function renderSystemSection() {
 // ---- Settings > Stacks (docs/stacks-design.md) ---------------------------------------------------------------------------------------
 
 const GB = 1 << 30;
-const fmtGB = (b) => (typeof b === 'number' ? `${(b / GB).toFixed(1)} GB` : 'unknown');
+const fmtGB = (b) => (typeof b === 'number'
+  ? `${(b / GB).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`
+  : t('settings.unknown'));
+// 'devenv, direnv and nix' in the interface language
+const listWords = (words) => (typeof Intl.ListFormat === 'function' ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(words) : words.join(', '));
 const homeShort = (p) => String(p || '').replace(/^\/home\/[^/]+(?=\/|$)/, '~');
 let stacksGcArmed = null;   // a timer: Free space asks for a second click before it runs
 
@@ -1048,7 +1057,7 @@ export async function loadStacks() {
   try {
     const r = await fetch('/api/stacks', { cache: 'no-store' });
     const data = await r.json();
-    if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
     state.stacks = data;
     state.stacksError = '';
   } catch (err) {
@@ -1065,7 +1074,7 @@ async function stacksAction(action) {
   try {
     const r = await fetch(`/api/stacks/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await r.json().catch(() => ({}));
-    state.stacksMessage = r.ok ? { tone: 'ok', text: data.message || 'Done' } : { tone: 'warn', text: data.message || `HTTP ${r.status}` };
+    state.stacksMessage = r.ok ? { tone: 'ok', text: data.message || t('settings.stacks_done') } : { tone: 'warn', text: errorText(data, `HTTP ${r.status}`) };
   } catch (err) {
     state.stacksMessage = { tone: 'warn', text: err.message || String(err) };
   }
@@ -1117,8 +1126,8 @@ async function stackProjectAction(p, action) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.path, action }),
     });
     const data = await r.json().catch(() => ({}));
-    const done = { trust: 'Trusted and built.', build: 'Built.', untrust: 'No longer loads its environment.', upgrade: '.envrc updated: commit it.' }[action];
-    state.stacksProjectMsg.set(p.path, r.ok ? { tone: 'ok', text: done } : { tone: 'warn', text: data.message || `HTTP ${r.status}` });
+    const done = { trust: t('settings.stack_done_trust'), build: t('settings.stack_done_build'), untrust: t('settings.stack_done_untrust'), upgrade: t('settings.stack_done_upgrade') }[action];
+    state.stacksProjectMsg.set(p.path, r.ok ? { tone: 'ok', text: done } : { tone: 'warn', text: errorText(data, `HTTP ${r.status}`) });
   } catch (err) {
     state.stacksProjectMsg.set(p.path, { tone: 'warn', text: err.message || String(err) });
   }
@@ -1131,7 +1140,7 @@ async function openStackReview(projectPath) {
   try {
     const r = await fetch(`/api/stacks/review?path=${encodeURIComponent(projectPath)}`, { cache: 'no-store' });
     const data = await r.json();
-    if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
     state.stacksReview = data;
   } catch (err) {
     state.stacksProjectMsg.set(projectPath, { tone: 'warn', text: err.message || String(err) });
@@ -1142,17 +1151,18 @@ async function openStackReview(projectPath) {
 // What trusting a project runs: its environment files, whole, before the one button that allows and builds them.
 function renderStackReview(review) {
   const p = review.project;
-  const declared = [p.recipe ? `recipe: ${p.recipe}` : null, p.packages && p.packages.length ? `packages: ${p.packages.join(', ')}` : null,
+  const declared = [p.recipe ? t('settings.stack_recipe', { recipe: p.recipe }) : null,
+    p.packages && p.packages.length ? t('settings.stack_packages', { packages: p.packages.join(', ') }) : null,
     p.android ? 'Android SDK' : null].filter(Boolean).join(' · ');
   return el('div', { class: 's-row s-row-col stack-review' }, [
-    el('div', { class: 's-row-desc', text: `Trusting lets this folder's .envrc and devenv.nix run when the folder is entered, for you and for every agent. ${declared ? `It declares ${declared}.` : ''}` }),
+    el('div', { class: 's-row-desc', text: [t('settings.stack_review_desc'), declared ? t('settings.stack_review_declares', { declared }) : ''].filter(Boolean).join(' ') }),
     ...review.files.map((f) => el('div', { class: 'stack-review-file' }, [
-      el('div', { class: 's-row-title', text: f.truncated ? `${f.name} (first 64 KB)` : f.name }),
+      el('div', { class: 's-row-title', text: f.truncated ? t('settings.stack_review_truncated', { name: f.name }) : f.name }),
       el('pre', { class: 'code-box', text: f.text }),
     ])),
     el('div', { class: 'addon-actions' }, [
-      el('button', { type: 'button', class: 'sbtn-ghost', text: 'Cancel', onClick: () => { state.stacksReview = null; renderSettingsBody(); } }),
-      el('button', { type: 'button', class: 'sbtn-primary', text: 'Trust and build', onClick: () => stackProjectAction(p, 'trust') }),
+      el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.cancel'), onClick: () => { state.stacksReview = null; renderSettingsBody(); } }),
+      el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_trust_build'), onClick: () => stackProjectAction(p, 'trust') }),
     ]),
   ]);
 }
@@ -1163,53 +1173,53 @@ export function renderStacksSection() {
     if (state.stacksError) {
       return el('div', { class: 's-note' }, [
         el('span', { class: 'status-dot', 'data-state': 'error' }),
-        el('span', { text: `Could not read the stacks (${state.stacksError}).` }),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: 'Retry', onClick: () => loadStacks() }),
+        el('span', { text: t('settings.stacks_error', { error: state.stacksError }) }),
+        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadStacks() }),
       ]);
     }
-    return el('div', { class: 's-note', text: 'Reading the stacks of this box…' });
+    return el('div', { class: 's-note', text: t('settings.stacks_loading') });
   }
   if (st.available === false) {
-    return el('div', { class: 's-note', text: 'This image has no swarmbox-stack: update SwarmBox to get stacks.' });
+    return el('div', { class: 's-note', text: t('settings.stacks_unavailable') });
   }
   const frag = document.createDocumentFragment();
   const busy = state.stacksBusy;
   const ready = st.state === 'ready';
-  const [tone, label] = { ready: ['ok', 'ready'], 'not-set-up': ['muted', 'not set up yet'], problems: ['warn', 'problems'] }[st.state] || ['muted', st.state];
+  const [tone, label] = { ready: ['ok', t('settings.stack_state_ready')], 'not-set-up': ['muted', t('settings.stack_state_not_set_up')], problems: ['warn', t('settings.stack_state_problems')] }[st.state] || ['muted', st.state];
 
   // 1. The environment: the programs, or how to start; the problems doctor found, each with its fix
   const env = el('div', { class: 's-card' });
   env.appendChild(el('div', { class: 's-row' }, [
     el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title', text: st.state === 'not-set-up' ? 'Not set up yet' : `Nix ${st.nix || '?'}` }),
+      el('div', { class: 's-row-title', text: st.state === 'not-set-up' ? t('settings.stack_not_set_up_title') : `Nix ${st.nix || '?'}` }),
       el('div', {
         class: 's-row-desc',
         text: st.state === 'not-set-up'
-          ? 'Nothing is wrong: Nix and the stack programs are installed on first use (here, or by `swarmbox-stack init` in a project).'
-          : `With ${(st.programs || 'devenv direnv').split(/\s+/).join(', ').replace(/, ([^,]*)$/, ' and $1')}. A project's programs load by themselves in its folder, for shells and agents.`,
+          ? t('settings.stack_not_set_up_desc')
+          : t('settings.stack_programs_desc', { programs: listWords((st.programs || 'devenv direnv').split(/\s+/).filter(Boolean)) }),
       }),
     ]),
     st.state === 'not-set-up'
-      ? el('button', { type: 'button', class: 'sbtn-primary', text: busy === 'setup' ? 'Setting up…' : 'Set up', disabled: busy ? 'disabled' : null, onClick: () => stacksAction('setup') })
+      ? el('button', { type: 'button', class: 'sbtn-primary', text: busy === 'setup' ? t('settings.stack_setting_up') : t('settings.stack_set_up'), disabled: busy ? 'disabled' : null, onClick: () => stacksAction('setup') })
       : null,
   ]));
   for (const p of Array.isArray(st.problems) ? st.problems : []) {
     env.appendChild(el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title', text: p.check }),
-        el('div', { class: 's-row-desc', text: `${p.detail}${p.fix ? ` · fix: ${p.fix}` : ''}` }),
+        el('div', { class: 's-row-desc', text: `${p.detail}${p.fix ? ` · ${t('settings.stack_fix', { fix: p.fix })}` : ''}` }),
       ]),
-      el('span', { class: 's-badge warn', text: 'fail' }),
+      el('span', { class: 's-badge warn', text: t('settings.stack_fail') }),
     ]));
   }
   env.appendChild(el('div', { class: 's-row' }, [
     el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title', text: 'Android emulator' }),
-      el('div', { class: 's-row-desc', text: st.kvm ? '/dev/kvm is in the box.' : 'Needs /dev/kvm in the box (not passed in yet); builds, tests and a phone over adb work without it.' }),
+      el('div', { class: 's-row-title', text: t('settings.stack_android_title') }),
+      el('div', { class: 's-row-desc', text: st.kvm ? t('settings.stack_kvm_ok') : t('settings.stack_kvm_missing') }),
     ]),
-    el('span', { class: `s-badge ${st.kvm ? 'ok' : 'muted'}`, text: st.kvm ? 'available' : 'no kvm' }),
+    el('span', { class: `s-badge ${st.kvm ? 'ok' : 'muted'}`, text: st.kvm ? t('settings.stack_kvm_available') : t('settings.stack_no_kvm') }),
   ]));
-  frag.appendChild(makeGroup('Environment', el('span', { class: `s-badge ${tone}`, text: label }), env));
+  frag.appendChild(makeGroup(t('settings.stack_environment'), el('span', { class: `s-badge ${tone}`, text: label }), env));
 
   // 2. The store: what it takes, what is free, and freeing what no project uses
   if (st.state !== 'not-set-up') {
@@ -1217,14 +1227,14 @@ export function renderStacksSection() {
     const store = el('div', { class: 's-card' }, [
       el('div', { class: 's-row' }, [
         el('div', { class: 's-row-info' }, [
-          el('div', { class: 's-row-title', text: `${fmtGB(st.store && st.store.used)} in the store` }),
-          el('div', { class: 's-row-desc', text: `${fmtGB(st.store && st.store.free)} free on the disk. Every project and worktree shares it: one copy of each version.` }),
+          el('div', { class: 's-row-title', text: t('settings.stack_store_used', { size: fmtGB(st.store && st.store.used) }) }),
+          el('div', { class: 's-row-desc', text: t('settings.stack_store_free', { size: fmtGB(st.store && st.store.free) }) }),
         ]),
         el('button', {
           type: 'button',
           class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
-          text: busy === 'gc' ? 'Freeing…' : (armed ? 'Confirm' : 'Free space'),
-          title: 'Remove what no project uses, then deduplicate (swarmbox-stack gc). Run it on its own: it is disk-heavy.',
+          text: busy === 'gc' ? t('settings.stack_freeing') : (armed ? t('settings.confirm') : t('settings.stack_free_space')),
+          title: t('settings.stack_free_space_title'),
           disabled: busy || !ready ? 'disabled' : null,
           onClick: () => armStacksGc(),
         }),
@@ -1233,7 +1243,7 @@ export function renderStacksSection() {
     if (state.stacksMessage) {
       store.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: state.stacksMessage.text })]));
     }
-    frag.appendChild(makeGroup('Store', null, store));
+    frag.appendChild(makeGroup(t('settings.stack_store'), null, store));
   }
 
   // 3. The projects: those direnv allows and the parts of the known repositories and worktrees. Trusting one runs its code, so its
@@ -1242,32 +1252,37 @@ export function renderStacksSection() {
   const list = el('div', { class: 's-card' });
   if (!projects.length) {
     list.appendChild(el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-desc', text: st.state === 'not-set-up' ? 'No project yet.' : 'No project yet: run `swarmbox-stack init` (or `init flutter`) in a folder.' }),
+      el('div', { class: 's-row-desc', text: st.state === 'not-set-up' ? t('settings.stack_no_project') : t('settings.stack_no_project_hint') }),
     ]));
   }
   for (const p of projects) {
     // like the New agent picker: `swarmbox › mobile` and where it is (a worktree, else its branch); the full path in the tooltip
     const label = p.repo ? (p.part ? `${p.repo} › ${p.part}` : p.repo) : homeShort(p.path);
     const where = p.worktree || p.branch || '';
-    const whereTip = p.worktree ? `worktree ${p.worktree} (branch ${p.branch || '?'}) · ${homeShort(p.path)}` : `branch ${p.branch || '?'} · ${homeShort(p.path)}`;
+    const whereTip = p.worktree
+      ? t('settings.stack_where_worktree', { worktree: p.worktree, branch: p.branch || '?', path: homeShort(p.path) })
+      : t('settings.stack_where_branch', { branch: p.branch || '?', path: homeShort(p.path) });
     const running = state.stacksProjectBusy === p.path;
     const msg = state.stacksProjectMsg.get(p.path);
     const actionsEl = [];
     if (running) {
-      actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: 'Working…', disabled: 'disabled' }));
+      actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.working'), disabled: 'disabled' }));
     } else if (!p.trusted) {
-      actionsEl.push(el('span', { class: 's-badge warn', text: 'not trusted' }));
-      actionsEl.push(el('button', { type: 'button', class: 'sbtn-primary', text: 'Review & trust', onClick: () => openStackReview(p.path) }));
+      actionsEl.push(el('span', { class: 's-badge warn', text: t('settings.stack_not_trusted') }));
+      actionsEl.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_review_trust'), onClick: () => openStackReview(p.path) }));
     } else {
-      actionsEl.push(el('span', { class: 's-badge ok', text: 'trusted' }));
+      actionsEl.push(el('span', { class: 's-badge ok', text: t('settings.stack_trusted') }));
       actionsEl.push(p.built
-        ? el('span', { class: 's-badge ok', text: 'built' })
-        : el('button', { type: 'button', class: 'sbtn-ghost', text: 'Build', title: 'Build the environment now (a first build downloads it)', onClick: () => stackProjectAction(p, 'build') }));
+        ? el('span', { class: 's-badge ok', text: t('settings.stack_built') })
+        : el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.stack_build'), title: t('settings.stack_build_title'), onClick: () => stackProjectAction(p, 'build') }));
       // an .envrc of an older swarmbox-stack: replaced in place (only when it is exactly an older template); then it is yours to commit
-      if (p.envrc === 'outdated') actionsEl.push(armedButton(p, 'upgrade', 'Upgrade .envrc', p.agent_active ? 'Confirm: agent active' : 'Confirm',
-        `.envrc v${p.envrc_version} was made by an older swarmbox-stack: replace it with the current one, then commit it.`
-        + (p.agent_active ? ` A live agent works in ${p.worktree ? `worktree ${p.worktree}` : 'this checkout'}: the change shows up in its git.` : '')));
-      actionsEl.push(armedButton(p, 'untrust', 'Untrust', 'Confirm', 'Stop loading this environment (it runs no code until trusted again)', true));
+      if (p.envrc === 'outdated') actionsEl.push(armedButton(p, 'upgrade', t('settings.stack_upgrade_envrc'),
+        p.agent_active ? t('settings.stack_confirm_agent_active') : t('settings.confirm'),
+        [t('settings.stack_upgrade_title', { version: p.envrc_version }),
+          !p.agent_active ? ''
+            : p.worktree ? t('settings.stack_upgrade_agent_worktree', { worktree: p.worktree }) : t('settings.stack_upgrade_agent_checkout')]
+          .filter(Boolean).join(' ')));
+      actionsEl.push(armedButton(p, 'untrust', t('settings.stack_untrust'), t('settings.confirm'), t('settings.stack_untrust_title'), true));
     }
     const row = el('div', { class: 's-row', title: homeShort(p.path) }, [
       el('div', { class: 's-row-info' }, [
@@ -1275,14 +1290,14 @@ export function renderStacksSection() {
           el('span', { text: label }),
           where ? el('span', { class: 'proj-branch-pill', text: where, title: whereTip, style: { marginLeft: '8px', maxWidth: 'none' } }) : null,
         ]),
-        el('div', { class: 's-row-desc', text: msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : 'custom environment')) }),
+        el('div', { class: 's-row-desc', text: msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : t('settings.stack_custom_env'))) }),
       ]),
       el('div', { class: 'addon-actions' }, actionsEl),
     ]);
     list.appendChild(row);
     if (state.stacksReview && state.stacksReview.project.path === p.path) list.appendChild(renderStackReview(state.stacksReview));
   }
-  frag.appendChild(makeGroup('Projects', el('span', { class: 's-badge muted', text: `${projects.length}` }), list));
+  frag.appendChild(makeGroup(t('settings.stack_projects'), el('span', { class: 's-badge muted', text: `${projects.length}` }), list));
   return frag;
 }
 
@@ -1362,7 +1377,7 @@ export function initSettings() {
   }
   if (dom.btnHostCopy) {
     dom.btnHostCopy.addEventListener('click', () => {
-      copyTextWithFeedback(buildHostApplyCommand(), dom.btnHostCopy, 'Copy command');
+      copyTextWithFeedback(buildHostApplyCommand(), dom.btnHostCopy, t('settings.host_copy_command'));
     });
   }
   if (dom.btnHostDiscard) {

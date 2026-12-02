@@ -1,6 +1,7 @@
 // SVG icons, pixel sprites, tab metadata formatters, and display path helpers.
 
 import { state, resolveAgentName } from './state.js';
+import { t as tr, has } from './i18n.js';
 
 export const PIXEL_SVG = {
   // Plain shell: Crisp retro pixel >_ CRT icon
@@ -168,22 +169,23 @@ export function tabSubtitle(t) {
 
   if (tState === 'blocked') {
     const dlg = t && t.address && state.sentinel && state.sentinel.dialogs && state.sentinel.dialogs[t.address];
-    return `blocked · ${msg || cleanStatusText(dlg && dlg.title) || (st && st.kind) || 'needs input'}`;
+    return `${tr('chrome.st_blocked')} · ${msg || cleanStatusText(dlg && dlg.title) || (st && st.kind) || tr('chrome.needs_input')}`;
   }
   if (tState === 'stalled') {
     const stInfo = t && t.address && state.sentinel && state.sentinel.stalled && state.sentinel.stalled[t.address];
     const mins = stInfo && typeof stInfo.silent_for_s === 'number' ? Math.max(1, Math.round(stInfo.silent_for_s / 60)) : null;
     const detail = cleanStatusText(stInfo && stInfo.last_activity) || summaryText || msg;
-    return mins ? `stalled ${mins}m${detail ? ` · ${detail}` : ''}` : `stalled${detail ? ` · ${detail}` : ''}`;
+    const head = mins ? tr('chrome.stalled_mins', { mins }) : tr('chrome.st_stalled');
+    return `${head}${detail ? ` · ${detail}` : ''}`;
   }
   if (tState === 'working') {
     const pct = st && typeof st.progress === 'number' ? `${st.progress}% ` : '';
-    return `${pct}${msg || summaryText || shortCwd || 'working…'}`;
+    return `${pct}${msg || summaryText || shortCwd || tr('chrome.working_dots')}`;
   }
-  if (tState === 'done') return summaryText ? `✓ ${summaryText}` : (msg ? `✓ ${msg}` : '✓ done');
-  if (tState === 'error') return `✕ ${summaryText || msg || 'error'}`;
+  if (tState === 'done') return `✓ ${summaryText || msg || tr('chrome.st_done')}`;
+  if (tState === 'error') return `✕ ${summaryText || msg || tr('chrome.st_error')}`;
   const bg = tabBackground(t);
-  if (bg) return `⟳ ${bg} in background${summaryText ? ` · ${summaryText}` : ''}`;
+  if (bg) return `${tr('chrome.in_background', { n: bg })}${summaryText ? ` · ${summaryText}` : ''}`;
   if (summaryText) return summaryText;
   if (msg) return msg;
   if (shortCwd) return shortCwd;
@@ -222,14 +224,20 @@ export function makeMiniPixelIcon(kind) {
 
 export function stateBadgeText(st, status) {
   if (st === 'working') {
-    return status && typeof status.progress === 'number' ? `WORKING ${status.progress}%` : 'WORKING';
+    return status && typeof status.progress === 'number' ? tr('chrome.state_working_pct', { pct: status.progress }) : tr('chrome.state_working');
   }
-  if (st === 'blocked') return 'BLOCKED';
-  if (st === 'stalled') return 'STALLED';
-  if (st === 'done') return 'DONE';
-  if (st === 'error') return 'ERROR';
+  if (st === 'blocked') return tr('chrome.state_blocked');
+  if (st === 'stalled') return tr('chrome.state_stalled');
+  if (st === 'done') return tr('chrome.state_done');
+  if (st === 'error') return tr('chrome.state_error');
   const bg = st === 'idle' && status && Number.isInteger(status.background) && status.background > 0 ? status.background : 0;
-  return bg ? `IDLE ⟳${bg}` : 'IDLE';
+  return bg ? tr('chrome.state_idle_background', { n: bg }) : tr('chrome.state_idle');
+}
+
+// A state in a sentence ("blocked", "idle"): its word in the interface language, else the state as the server says it
+export function stateWord(st) {
+  const key = `chrome.st_${st}`;
+  return has(key) ? tr(key) : String(st || '');
 }
 
 export function stateCornerGlyph(st) {

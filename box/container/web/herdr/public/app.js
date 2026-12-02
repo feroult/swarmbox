@@ -1,5 +1,6 @@
 // Web Studio composition root: wires all ES modules under ./app/, layout controls, shortcuts, gestures, and events WebSocket.
 
+import { t, errorText } from './app/i18n.js';
 import {
   STUDIO_CLIENT_ID,
   dom,
@@ -388,8 +389,8 @@ async function spawnTab(preset, opts = {}) {
   const addr = (data && data.terminal && data.terminal.address) || (data && data.address);
   if (addr) setTimeout(() => connectPty(addr), 100);
   if (data && data.worktree) {
-    const note = data.worktree.uncommitted_in_source ? ' (uncommitted edits stayed in source folder)' : '';
-    showTermToast(`Isolated in worktree ${data.worktree.branch}${note}`);
+    const key = data.worktree.uncommitted_in_source ? 'chrome.isolated_worktree_dirty' : 'chrome.isolated_worktree';
+    showTermToast(t(key, { branch: data.worktree.branch }));
   }
 }
 
@@ -415,7 +416,7 @@ async function sendGoal(text, opts = {}) {
   });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    showVoiceNote(data.message || 'Could not send goal to Sysop.', 'error', 6000);
+    showVoiceNote(errorText(data, t('chrome.goal_send_failed')), 'error', 6000);
   }
 }
 

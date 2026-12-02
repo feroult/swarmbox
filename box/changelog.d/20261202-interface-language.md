@@ -1,0 +1,1 @@
+- Added: the Web Studio speaks Portuguese (Brasil) as well as English. Settings → Box → Language now has two choices: Interface (Auto shows each browser in its own language, or one language for every device) and Language with Agents, whose default, Same as interface, makes the prompts of the buttons and the Sysop follow the interface's choice.

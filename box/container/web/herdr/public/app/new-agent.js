@@ -12,6 +12,7 @@ import {
   pixelIconHtml,
 } from './icons.js';
 import { openPopover, closePopover } from './ui-chrome.js';
+import { t as tr } from './i18n.js';
 
 const MAX_TAGS = 3;
 const MAX_RECENT = 5;
@@ -29,6 +30,12 @@ const button = (cls, text) => {
   b.type = 'button';
   return b;
 };
+// The key hints under the list: [[keys, what], ...] as <span><kbd>keys</kbd>what</span>
+const keyHints = (pairs) => pairs.map(([k, what]) => {
+  const s = el('span');
+  s.append(el('kbd', '', k), what);
+  return s;
+});
 const baseName = (p) => String(p || '').replace(/\/+$/, '').split('/').pop() || '/';
 const parentOf = (p) => {
   const s = String(p || '').replace(/\/+$/, '');
@@ -124,7 +131,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   // ---- the frame: the head (title, step) and a body each stage fills ----------------------------------------------
   const root = el('div', 'nag');
   const head = el('div', 'spop-head nag-head');
-  const title = el('span', 'nag-title', 'New agent');
+  const title = el('span', 'nag-title', tr('newagent.title'));
   const step = el('span', 'nag-step');
   const headRight = el('span', 'spop-head-right');
   head.append(title, step, headRight);
@@ -133,7 +140,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   function show() {
     root.dataset.stage = stage;
-    step.textContent = stage === 'where' ? 'Where should it work?' : '';
+    step.textContent = stage === 'where' ? tr('newagent.where_step') : '';
     body.innerHTML = '';
     if (stage === 'where') renderWhere(); else renderLaunch();
     if (!state.popoverOpen || !dom.popoverEl || !dom.popoverEl.contains(root)) openPopover(root, onKey);
@@ -157,17 +164,17 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     inputEl.value = query;
     inputEl.autocomplete = 'off';
     inputEl.spellcheck = false;
-    inputEl.placeholder = browseDir ? `Filter ${shortDisplayPath(browseDir) || '/'}` : 'Search a repository, or type ~/path';
-    inputEl.setAttribute('aria-label', 'Search repositories and folders, or type a folder path');
+    inputEl.placeholder = browseDir ? tr('newagent.filter_dir', { path: shortDisplayPath(browseDir) || '/' }) : tr('newagent.search_placeholder');
+    inputEl.setAttribute('aria-label', tr('newagent.search_aria'));
     inputEl.addEventListener('input', () => { query = inputEl.value; selRow = 0; renderRows(); });
     search.append(ico, inputEl);
 
     listEl = el('div', 'nag-list');
     listEl.setAttribute('role', 'listbox');
     const foot = el('div', 'nag-keys desktop-only');
-    foot.innerHTML = browseDir
-      ? '<span><kbd>↑↓</kbd>move</span><span><kbd>↵</kbd>start here</span><span><kbd>→</kbd>go inside</span><span><kbd>←</kbd>back</span>'
-      : '<span><kbd>↑↓</kbd>move</span><span><kbd>↵</kbd>choose</span><span><kbd>→</kbd>its folders</span><span><kbd>Ctrl ↵</kbd>start at once</span>';
+    foot.append(...keyHints(browseDir
+      ? [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_start_here')], ['→', tr('newagent.key_go_inside')], ['←', tr('newagent.key_back')]]
+      : [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_choose')], ['→', tr('newagent.key_its_folders')], ['Ctrl ↵', tr('newagent.key_start_now')]]));
     body.append(search, listEl, foot);
     renderRows();
     if (browseDir && (!browseData || browseData.path !== browseDir)) loadBrowse(browseDir);
@@ -198,14 +205,14 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const tags = r.tags || [];
     for (const t of tags.slice(0, MAX_TAGS)) {
       const tag = el('span', 'nag-tag is-part', t.name);
-      tag.title = `Start in ${t.name}${t.summary ? ` · ${t.summary}` : ''}`;
+      tag.title = `${tr('newagent.start_in_named', { name: t.name })}${t.summary ? ` · ${t.summary}` : ''}`;
       tag.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); choose(t.path); });
       row.appendChild(tag);
     }
     if (tags.length > MAX_TAGS) row.appendChild(el('span', 'nag-tag is-more', `+${tags.length - MAX_TAGS}`));
     if (r.enter) {
       const go = el('span', 'nag-go', '›');
-      go.title = 'Its folders (→)';
+      go.title = tr('newagent.its_folders_title');
       go.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); r.enter(); });
       row.appendChild(go);
     }
@@ -253,18 +260,18 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         }
       }
       if (typed && !seen.has(typed)) {
-        rows.push({ kind: 'path', name: 'Open', nameDim: ` ${shortDisplayPath(typed) || typed}`, path: typed, choose: () => choose(typed), enter: () => enterDir(typed) });
+        rows.push({ kind: 'path', name: tr('newagent.open'), nameDim: ` ${shortDisplayPath(typed) || typed}`, path: typed, choose: () => choose(typed), enter: () => enterDir(typed) });
       }
       groups.push({ rows });
       return groups;
     }
     const rec = recent.slice(0, MAX_RECENT);
     const recSet = new Set(rec.map((d) => d.path));
-    if (rec.length) groups.push({ label: 'Recent', rows: rec.map((d) => repoRow(d, shortDisplayPath(parentOf(d.path)))) });
+    if (rec.length) groups.push({ label: tr('newagent.recent'), rows: rec.map((d) => repoRow(d, shortDisplayPath(parentOf(d.path)))) });
     const repos = projects.filter((p) => !recSet.has(p.path));
-    if (repos.length) groups.push({ label: `Repositories · ${projects.length}`, rows: repos.map((d) => repoRow({ ...d, is_git: true }, shortDisplayPath(parentOf(d.path)))) });
+    if (repos.length) groups.push({ label: tr('newagent.repositories', { n: projects.length }), rows: repos.map((d) => repoRow({ ...d, is_git: true }, shortDisplayPath(parentOf(d.path)))) });
     groups.push({
-      rows: [{ kind: 'other', name: 'Other folder…', sub: 'browse from ~', path: homeDir, choose: () => enterDir(homeDir), enter: () => enterDir(homeDir) }],
+      rows: [{ kind: 'other', name: tr('newagent.other_folder'), sub: tr('newagent.browse_from_home'), path: homeDir, choose: () => enterDir(homeDir), enter: () => enterDir(homeDir) }],
     });
     return groups;
   }
@@ -279,7 +286,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const rows = [{
       kind: 'here',
       name: baseName(browseDir),
-      nameDim: self && self.is_git ? ' · the whole checkout' : ' · this folder',
+      nameDim: ` · ${self && self.is_git ? tr('newagent.whole_checkout_dim') : tr('newagent.this_folder')}`,
       stack: stackSet.has(browseDir),
       path: browseDir,
       choose: () => choose(browseDir),
@@ -298,15 +305,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       }
     }
     const groups = [{ rows }];
-    if (!data) groups.push({ empty: 'Loading…' });
-    else if (data.entries.length === 0) groups.push({ empty: 'No subfolders' });
+    if (!data) groups.push({ empty: tr('newagent.loading') });
+    else if (data.entries.length === 0) groups.push({ empty: tr('newagent.no_subfolders') });
     return groups;
   }
 
   function renderCrumbs() {
     const bar = el('div', 'nag-crumbs');
     const back = button('nag-crumb is-back', '‹');
-    back.title = 'Back (←)';
+    back.title = tr('newagent.back_title');
     back.addEventListener('click', () => goUp());
     bar.appendChild(back);
     const segs = [];
@@ -341,7 +348,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       for (const r of (g.rows || [])) { listEl.appendChild(rowEl(r, i)); i += 1; }
       if (g.empty) listEl.appendChild(el('div', 'nag-empty', g.empty));
     }
-    if (rowsNow.length === 0) listEl.appendChild(el('div', 'nag-empty', 'No match. Type a path like ~/my-folder'));
+    if (rowsNow.length === 0) listEl.appendChild(el('div', 'nag-empty', tr('newagent.no_match')));
     const sel = listEl.querySelectorAll('.nag-row')[selRow];
     if (sel) sel.scrollIntoView({ block: 'nearest' });
   }
@@ -448,8 +455,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const wSub = el('span', 'nag-where-sub');
     wSub.textContent = isGit ? [branch, partInfo && partInfo.summary].filter(Boolean).join(' · ') : (shortDisplayPath(selectedCwd) || '~');
     wText.append(wName, wSub);
-    const change = button('nag-change', 'Change');
-    change.title = 'Another repository or folder';
+    const change = button('nag-change', tr('newagent.change'));
+    change.title = tr('newagent.change_title');
     change.addEventListener('click', () => backToWhere());
     where.append(wIco, wText, change);
     body.appendChild(where);
@@ -457,8 +464,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     // a checkout with parts: where in it to start (the root, a part with a stack, or any other folder)
     if (parts.length) {
       const bar = el('div', 'nag-startin');
-      bar.appendChild(el('span', 'nag-startin-label', 'Start in'));
-      const options = [{ label: (info && info.repo_name) || baseName(top), path: top, title: 'The whole checkout' }]
+      bar.appendChild(el('span', 'nag-startin-label', tr('newagent.start_in')));
+      const options = [{ label: (info && info.repo_name) || baseName(top), path: top, title: tr('newagent.whole_checkout') }]
         .concat(parts.map((p) => ({ label: p.name, path: p.path, title: p.summary })));
       // a folder picked through Other… (site/, no stack of its own) shows as the chosen one too
       if (!options.some((o) => o.path === selectedCwd) && selectedCwd.startsWith(`${top}/`)) {
@@ -470,8 +477,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         chip.addEventListener('click', () => { if (o.path !== selectedCwd) choose(o.path); });
         bar.appendChild(chip);
       }
-      const other = button('nag-chip is-other', 'Other…');
-      other.title = 'Another folder of this checkout';
+      const other = button('nag-chip is-other', tr('newagent.other'));
+      other.title = tr('newagent.other_title');
       other.addEventListener('click', () => backToWhere(top));
       bar.appendChild(other);
       body.appendChild(bar);
@@ -482,9 +489,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       const warn = el('div', 'nag-warn');
       warn.appendChild(el('span', 'nag-warn-dot'));
       const t = el('span');
-      t.append(`${n} agent${n === 1 ? ' is' : 's are'} already working on `);
+      t.append(tr('newagent.collision_before', { n }));
       t.appendChild(el('b', '', branch));
-      t.append(' here. A new worktree keeps them from editing the same files.');
+      t.append(tr('newagent.collision_after'));
       warn.appendChild(t);
       body.appendChild(warn);
     }
@@ -493,12 +500,12 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const tiles = [];
     if (agents.length) {
       const lbl = el('div', 'nag-label');
-      lbl.appendChild(el('span', '', 'Agent'));
+      lbl.appendChild(el('span', '', tr('newagent.agent')));
       if (agents.length > 1) lbl.appendChild(el('span', 'nag-label-keys desktop-only', `1–${Math.min(agents.length, 9)} · ←→`));
       body.appendChild(lbl);
       const grid = el('div', 'nag-agents');
       grid.setAttribute('role', 'radiogroup');
-      grid.setAttribute('aria-label', 'Agent');
+      grid.setAttribute('aria-label', tr('newagent.agent'));
       grid.style.setProperty('--n', String(Math.min(agents.length, 4)));
       agents.forEach((ag, i) => {
         const tile = button('nag-agent');
@@ -510,8 +517,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         tile.append(ico, nm);
         if (i < 9 && agents.length > 1) tile.appendChild(el('span', 'nag-agent-num desktop-only', String(i + 1)));
         if (ag.default) {
-          tile.appendChild(el('span', 'nag-agent-def', 'default'));
-          tile.title = `${ag.name || agentLabel(ag.id)}, the default agent`;
+          tile.appendChild(el('span', 'nag-agent-def', tr('newagent.default')));
+          tile.title = tr('newagent.default_title', { name: ag.name || agentLabel(ag.id) });
         }
         tile.addEventListener('click', () => { agentIdx = i; updateLaunch(); });
         tile.addEventListener('dblclick', () => { agentIdx = i; launch(); });
@@ -520,7 +527,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       });
       body.appendChild(grid);
     } else {
-      body.appendChild(el('div', 'nag-empty', 'No coding agent is installed. Add one in Settings, or open a shell here.'));
+      body.appendChild(el('div', 'nag-empty', tr('newagent.no_agents')));
     }
 
     // options: only for a Git folder
@@ -530,11 +537,11 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (isGit && agents.length) {
       const optsBox = el('div', 'nag-opts');
       const row = el('div', 'nag-opt');
-      row.appendChild(el('span', 'nag-opt-name', 'Workspace'));
+      row.appendChild(el('span', 'nag-opt-name', tr('newagent.workspace')));
       seg = el('span', 'nag-seg');
       seg.setAttribute('role', 'radiogroup');
-      seg.setAttribute('aria-label', 'Workspace');
-      for (const [val, label] of [['same', 'Same folder'], ['new', 'New worktree']]) {
+      seg.setAttribute('aria-label', tr('newagent.workspace'));
+      for (const [val, label] of [['same', tr('newagent.same_folder')], ['new', tr('newagent.new_worktree')]]) {
         const b = button('nag-seg-btn', label);
         b.dataset.choice = val;
         b.setAttribute('role', 'radio');
@@ -542,7 +549,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         seg.appendChild(b);
       }
       const kbd = el('span', 'nag-kbd desktop-only', 'W');
-      kbd.title = 'W switches the workspace';
+      kbd.title = tr('newagent.w_title');
       row.append(el('span', 'nag-row-gap'), seg, kbd);
       wtSub = el('div', 'nag-opt-sub');
       optsBox.append(row, wtSub);
@@ -563,13 +570,13 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     body.appendChild(cta);
 
     const alt = el('div', 'nag-alt');
-    const sh = button('nag-link', 'Shell here instead');
+    const sh = button('nag-link', tr('newagent.shell_instead'));
     sh.addEventListener('click', () => {
       closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('shell', { cwd: selectedCwd || undefined });
     });
-    const settings = button('nag-link', 'Settings');
-    settings.title = `The default agent and the worktree mode (now: ${prefs.mode || 'ask'})`;
+    const settings = button('nag-link', tr('newagent.settings'));
+    settings.title = tr('newagent.settings_title', { mode: prefs.mode || 'ask' });
     settings.addEventListener('click', () => {
       closePopover();
       if (typeof actions.openSettings === 'function') actions.openSettings('box');
@@ -592,14 +599,14 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       if (wtSub) {
         const n = (col && col.active_tabs && col.active_tabs.length) || 0;
         wtSub.textContent = wtChoice === 'new'
-          ? `a branch of its own from ${branch}${prefs.copy_env ? ' · copies .env' : ''}`
-          : (col ? `shares the files with ${n} active agent${n === 1 ? '' : 's'}` : `opens in ${shortDisplayPath(selectedCwd) || '~'}`);
+          ? `${tr('newagent.own_branch', { branch })}${prefs.copy_env ? ` · ${tr('newagent.copies_env')}` : ''}`
+          : (col ? tr('newagent.shares_files', { n }) : tr('newagent.opens_in', { path: shortDisplayPath(selectedCwd) || '~' }));
         wtSub.classList.toggle('is-warn', Boolean(col) && wtChoice === 'same');
       }
       const ag = agents[agentIdx];
       ctaText.textContent = ag
-        ? `Start ${ag.name || agentLabel(ag.id)}${isGit && wtChoice === 'new' ? ' in a new worktree' : ''}`
-        : 'Open a shell here';
+        ? tr(isGit && wtChoice === 'new' ? 'newagent.start_in_worktree' : 'newagent.start', { name: ag.name || agentLabel(ag.id) })
+        : tr('newagent.open_shell');
     };
     updateLaunch();
   }

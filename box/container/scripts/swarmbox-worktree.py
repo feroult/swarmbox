@@ -678,7 +678,7 @@ def _collect_commits(cwd, base_ref, target_ref, limit=12):
     r = _git(
         cwd,
         "log",
-        "--format=%h%x1f%s%x1f%cr",
+        "--format=%h%x1f%s%x1f%cr%x1f%ct",
         "-n",
         str(limit),
         "%s..%s" % (base_ref, target_ref),
@@ -690,9 +690,10 @@ def _collect_commits(cwd, base_ref, target_ref, limit=12):
     for ln in r.stdout.splitlines():
         if not ln:
             continue
-        parts = ln.split("\x1f", 2)
-        if len(parts) == 3:
-            out.append({"sha": parts[0], "subject": parts[1], "rel_time": parts[2]})
+        parts = ln.split("\x1f", 3)
+        if len(parts) == 4:
+            # rel_time is git's words (English); time (epoch seconds) lets a page say it in its own language
+            out.append({"sha": parts[0], "subject": parts[1], "rel_time": parts[2], "time": int(parts[3]) if parts[3].isdigit() else None})
     return out
 
 

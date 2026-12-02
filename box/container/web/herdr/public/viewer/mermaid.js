@@ -3,6 +3,8 @@
  * It runs with securityLevel 'strict' (labels are sanitized, no click handlers or HTML labels). A block it cannot draw
  * keeps its source as code, with the parse error under it. */
 
+import { t } from '../app/i18n.js';
+
 const SCRIPT_URL = '/vendor/mermaid.js';
 
 let loading = null;
@@ -15,8 +17,8 @@ function loadMermaid() {
       const s = document.createElement('script');
       s.src = SCRIPT_URL;
       s.async = true;
-      s.onload = () => (globalThis.mermaid ? resolve(globalThis.mermaid) : reject(new Error('Mermaid did not load')));
-      s.onerror = () => reject(new Error('Mermaid could not be loaded'));
+      s.onload = () => (globalThis.mermaid ? resolve(globalThis.mermaid) : reject(new Error(t('viewer.mermaid_not_loaded'))));
+      s.onerror = () => reject(new Error(t('viewer.mermaid_load_failed')));
       document.head.appendChild(s);
     }).catch((err) => {
       loading = null; // a later document may try again
@@ -101,7 +103,7 @@ export async function renderMermaidBlocks(root) {
   try {
     mermaid = await loadMermaid();
   } catch (err) {
-    blocks.forEach((b) => showError(b, 'Diagram not drawn: ' + (err && err.message ? err.message : String(err))));
+    blocks.forEach((b) => showError(b, t('viewer.diagram_failed', { error: err && err.message ? err.message : String(err) })));
     return;
   }
   mermaid.initialize(mermaidConfig());
@@ -120,7 +122,7 @@ export async function renderMermaidBlocks(root) {
       block.dataset.mermaidState = 'done';
     } catch (err) {
       document.getElementById('d' + id)?.remove(); // the scratch node Mermaid leaves behind on a parse error
-      showError(block, 'Diagram not drawn: ' + String(err && err.message ? err.message : err).split('\n')[0]);
+      showError(block, t('viewer.diagram_failed', { error: String(err && err.message ? err.message : err).split('\n')[0] }));
     }
   }
 }

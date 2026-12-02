@@ -140,11 +140,13 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     sendJson(res, 200, languageSnapshot());
     return true;
   }
-  // PATCH { agent?: 'auto' | 'en-US' | 'pt-BR', detected?: navigator.languages }: the page reports its browser's languages at load
+  // PATCH { ui?, agent?: 'auto' | 'en-US' | 'pt-BR', detected?: navigator.languages }: the page reports its browser's languages at
+  // load, and Settings -> Box -> Language changes the two choices.
   if (pathname === '/api/language' && req.method === 'PATCH') {
     const body = await readBody(req, 16 * 1024);
     try {
       const patch = {};
+      if (body && body.ui !== undefined) patch.ui = body.ui;
       if (body && body.agent !== undefined) patch.agent = body.agent;
       if (body && body.detected !== undefined) {
         patch.detected = Array.isArray(body.detected) ? body.detected.slice(0, 16).map(String) : String(body.detected);
