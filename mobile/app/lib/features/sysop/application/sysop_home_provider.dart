@@ -6,6 +6,7 @@ import '../../../core/connection/box_link.dart';
 import '../../agents/application/agent_cards.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../connection/application/connection_provider.dart';
+import '../domain/briefing_catch_up.dart';
 import '../domain/sysop_home.dart';
 import '../domain/turn.dart';
 import 'commands.dart';
@@ -132,6 +133,18 @@ final briefingProvider = FutureProvider<wire.Briefing?>((ref) async {
   } on Object {
     return null;
   }
+});
+
+/// The briefing as the conversation's catch-up line; null when there is no briefing, it has no headline or it names nothing.
+final briefingCatchUpProvider = Provider<BriefingCatchUp?>((ref) {
+  final b = ref.watch(briefingProvider).value;
+  if (b == null || b.headline.isEmpty) return null;
+  final details = [
+    for (final item in b.needsYou) item.title,
+    for (final item in b.completed) item.title,
+    for (final w in b.worktreesReady) '${w.branch} → ${w.base}',
+  ];
+  return details.isEmpty ? null : BriefingCatchUp(headline: b.headline, details: details);
 });
 
 Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {

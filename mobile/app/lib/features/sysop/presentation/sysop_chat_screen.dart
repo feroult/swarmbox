@@ -102,7 +102,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
     if (home == null) return const SysopScreen();
     final sessions = ref.watch(sessionsProvider);
     final persistedCatchUp = ref.watch(catchUpProvider);
-    final briefing = ref.watch(briefingProvider).value;
+    final briefing = ref.watch(briefingCatchUpProvider);
     final catchUp = _freshCatchUp.isNotEmpty ? _freshCatchUp : persistedCatchUp;
     final c = SbColors.of(context);
     final l10n = context.l10n;
