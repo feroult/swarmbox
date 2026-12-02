@@ -4,7 +4,7 @@ import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig } from './ui-chrome.js';
 import { agentLocale } from './language.js';
-import { t, errorText } from './i18n.js';
+import { t, errorText, relativeTime } from './i18n.js';
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
@@ -343,10 +343,10 @@ export async function openWorktreePopover(termId, opts = {}) {
         subj.textContent = c.subject || '';
         subj.title = c.subject || '';
         row.append(sha, subj);
-        if (c.rel_time) {
+        if (c.time || c.rel_time) {
           const tm = document.createElement('span');
           tm.className = 'spop-commit-time';
-          tm.textContent = c.rel_time;
+          tm.textContent = c.time ? relativeTime(c.time) : c.rel_time;
           row.appendChild(tm);
         }
         cList.appendChild(row);

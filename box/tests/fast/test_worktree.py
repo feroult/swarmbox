@@ -621,7 +621,7 @@ class StatusAndSync(WorktreeCase):
         self.assertEqual(st["ahead"], 2)
         self.assertEqual(len(st["commits"]), 2)
         self.assertEqual([c["subject"] for c in st["commits"]], ["update greet", "add new_mod"])
-        self.assertTrue(all(c["sha"] and c["rel_time"] for c in st["commits"]))
+        self.assertTrue(all(c["sha"] and c["rel_time"] and isinstance(c["time"], int) for c in st["commits"]))
 
         files_by_path = {f["path"]: f for f in st["files"]}
         self.assertIn("new_mod.py", files_by_path)
