@@ -41,7 +41,7 @@ them as full cells (the Web Studio, Windows Terminal, Ghostty).
 
 | Part | File |
 |---|---|
-| The welcome of `swarmbox setup` and its glow sweep | `welcome_ui_setup` in `container/host/swarmbox-host` |
+| The welcome of `swarmbox setup`, its cube (the favicon in half blocks) and its glow sweep | `welcome_ui_setup` and `w_cube` in `container/host/swarmbox-host` |
 | The prompt | `container/config/starship.toml` |
 | The Web Studio and the cockpit (Purple Glow and the four other themes) | `container/web/herdr/public/app.js`, `container/web/herdr/hc-client.mjs` |
 | The line of a pull (`swarmbox update`) | `ui_c` in `container/host/swarmbox-host` |

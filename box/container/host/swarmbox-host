@@ -3014,10 +3014,12 @@ welcome_ui_setup() {
         *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*)
             W_MARK=$(printf '\342\227\206')
             W_DOT=$(printf '\302\267')
+            W_UTF=1
             ;;
         *)
             W_MARK='*'
             W_DOT='-'
+            W_UTF=0
             ;;
     esac
     [ -t 1 ] || return 0
@@ -3056,6 +3058,31 @@ w_c() {
 
 w_rst() { [ "$W_COLOR" = 1 ] && printf '%s[0m' "$W_ESC"; return 0; }
 
+# w_cube: the cube of the site and the favicon (site/favicon.svg) in six lines of half blocks, one pixel per half cell: the violet
+# front with its lit top edge, the dark visor with the four agent pills, and the deeper base below. Each cell sets its own colors
+# after a reset, so w_flow reads them one by one. Truecolor with COLORTERM, else the nearest xterm-256 colors.
+w_cube() {
+    w_tc=0
+    case ${COLORTERM:-} in truecolor|24bit) w_tc=1 ;; esac
+    LC_ALL=C awk -v tc="$w_tc" 'BEGIN {
+        split("H 186 159 249 147 F 124 58 237 99 B 59 23 117 54 V 17 17 27 233 P 244 162 127 216 C 103 232 249 81 G 110 231 183 79 Y 251 191 36 214", T, " ")
+        for (k = 1; k < 40; k += 5) col[T[k]] = tc ? T[k + 1] ";" T[k + 2] ";" T[k + 3] : T[k + 4]
+        n = split("..HHHHHHHHH.. .HHFFFFFFFHH. HFFFFFFFFFFFH FFVVVVVVVVVFF FFVPVCVGVYVFF FFVPVCVGVYVFF FFVPVCVGVYVFF FFVVVVVVVVVFF BFFFFFFFFFFFB BBFFFFFFFFFBB .BBBBBBBBBBB. ..BBBBBBBBB..", R, " ")
+        m = tc ? "2;" : "5;"
+        for (y = 1; y < n; y += 2) {
+            out = ""
+            for (x = 1; x <= length(R[y]); x++) {
+                a = substr(R[y], x, 1); b = substr(R[y + 1], x, 1)
+                if (a == "." && b == ".") out = out " "
+                else if (b == ".") out = out "\033[0m\033[38;" m col[a] "m\342\226\200"
+                else if (a == ".") out = out "\033[0m\033[38;" m col[b] "m\342\226\204"
+                else out = out "\033[0m\033[38;" m col[a] "m\033[48;" m col[b] "m\342\226\200"
+            }
+            print out "\033[0m"
+        }
+    }'
+}
+
 # w_line [LINE]: one line of the welcome (none: an empty line). Printed at once, or kept for w_flow when W_FLOW=1.
 w_line() {
     if [ "$W_FLOW" = 1 ]; then
@@ -3089,14 +3116,28 @@ w_flow() {
     printf '%s' "$W_BLOCK" | LC_ALL=C awk -v tick="$W_TICK" -v tc="$wf_tc" -v step=3 -v lag=2 -v L=12 '
     function rgb(r, g, b) { return tc ? sprintf("\033[38;2;%d;%d;%dm", r, g, b) : sprintf("\033[38;5;%dm", 16 + 36 * int(r / 51 + .5) + 6 * int(g / 51 + .5) + int(b / 51 + .5)) }
     function mix(a, b, t) { return a + (b - a) * t }
-    function glow(y, i, t,   r, g, b, u) {
-        if (t < .2) { u = t / .2; r = mix(255, 243, u); g = mix(255, 232, u); b = 255 }
-        else if (t < .5) { u = (t - .2) / .3; r = mix(243, 196, u); g = mix(232, 181, u); b = mix(255, 253, u) }
-        else { u = (t - .5) / .5; u = u * u * (3 - 2 * u); r = mix(196, fr[y, i], u); g = mix(181, fg[y, i], u); b = mix(253, fb[y, i], u) }
-        return (t < .12 ? "\033[1m" : "\033[22m") rgb(r, g, b)
+    function rgbb(r, g, b) { return tc ? sprintf("\033[48;2;%d;%d;%dm", r, g, b) : sprintf("\033[48;5;%dm", 16 + 36 * int(r / 51 + .5) + 6 * int(g / 51 + .5) + int(b / 51 + .5)) }
+    function tone(t, R, G, B,   u) {
+        if (t < .2) { u = t / .2; gr = mix(255, 243, u); gg = mix(255, 232, u); gb = 255 }
+        else if (t < .5) { u = (t - .2) / .3; gr = mix(243, 196, u); gg = mix(232, 181, u); gb = mix(255, 253, u) }
+        else { u = (t - .5) / .5; u = u * u * (3 - 2 * u); gr = mix(196, R, u); gg = mix(181, G, u); gb = mix(253, B, u) }
+    }
+    # the beam on the color of the character and, for a half block, on its background too
+    function glow(y, i, t,   s) {
+        tone(t, fr[y, i], fg[y, i], fb[y, i]); s = (t < .12 ? "\033[1m" : "\033[22m") rgb(gr, gg, gb)
+        if ((y, i) in br) { tone(t, br[y, i], bgn[y, i], bb[y, i]); s = s rgbb(gr, gg, gb) }
+        return s
+    }
+    # x256 N: the color of an xterm-256 index in xr, xg, xb (the roles of the welcome first)
+    function x256(n,   v) {
+        if (n in pr) { xr = pr[n]; xg = pg[n]; xb = pb[n] }
+        else if (n >= 232) xr = xg = xb = 8 + 10 * (n - 232)
+        else if (n >= 16) { v = n - 16; xr = lv[int(v / 36)]; xg = lv[int(v / 6) % 6]; xb = lv[v % 6] }
+        else xr = xg = xb = 161
     }
     BEGIN { split("141 167 139 250 183 196 181 253 78 74 222 128 220 251 191 36 255 244 244 245 248 161 161 170 243 113 113 122", P, " ")
-            for (k = 1; k < 28; k += 4) { pr[P[k]] = P[k + 1]; pg[P[k]] = P[k + 2]; pb[P[k]] = P[k + 3] } }
+            for (k = 1; k < 28; k += 4) { pr[P[k]] = P[k + 1]; pg[P[k]] = P[k + 2]; pb[P[k]] = P[k + 3] }
+            split("0 95 135 175 215 255", V, " "); for (k = 0; k < 6; k++) lv[k] = V[k + 1] }
     { raw[NR] = $0 }
     END {
         H = NR; maxb = 0
@@ -3112,7 +3153,9 @@ w_flow() {
                 if (ch >= "\200" && ch < "\300" && n > 0) { c[y, n] = c[y, n] ch; continue }
                 n++; c[y, n] = ch; sg[y, n] = cur; fr[y, n] = 161; fg[y, n] = 161; fb[y, n] = 170
                 if (k = index(cur, "38;2;")) { split(substr(cur, k + 5), v, /[;m]/); fr[y, n] = v[1]; fg[y, n] = v[2]; fb[y, n] = v[3] }
-                else if (k = index(cur, "38;5;")) { split(substr(cur, k + 5), v, /[;m]/); if (v[1] in pr) { fr[y, n] = pr[v[1]]; fg[y, n] = pg[v[1]]; fb[y, n] = pb[v[1]] } }
+                else if (k = index(cur, "38;5;")) { split(substr(cur, k + 5), v, /[;m]/); x256(v[1] + 0); fr[y, n] = xr; fg[y, n] = xg; fb[y, n] = xb }
+                if (k = index(cur, "48;2;")) { split(substr(cur, k + 5), v, /[;m]/); br[y, n] = v[1]; bgn[y, n] = v[2]; bb[y, n] = v[3] }
+                else if (k = index(cur, "48;5;")) { split(substr(cur, k + 5), v, /[;m]/); x256(v[1] + 0); br[y, n] = xr; bgn[y, n] = xg; bb[y, n] = xb }
             }
             N[y] = n; st = 1; while (st <= n && c[y, st] == " ") st++
             for (i = st; i <= n; i++) { B[y, i] = (y - 1) * lag + (i - st) / step; if (B[y, i] > maxb) maxb = B[y, i] }
@@ -3125,7 +3168,7 @@ w_flow() {
                 for (i = 1; i <= N[y]; i++) {
                     if (i < S[y]) { out = out c[y, i]; continue }
                     a = f - B[y, i]
-                    if (a < 0) out = out "\033[0m" rgb(70, 62, 92) c[y, i]
+                    if (a < 0) out = out "\033[0m" rgb(70, 62, 92) (((y, i) in br) ? rgbb(70, 62, 92) : "") c[y, i]
                     else if (a < L) out = out "\033[0m" glow(y, i, a / (L - 1)) c[y, i]
                     else { if (sg[y, i] != last) { out = out "\033[0m" sg[y, i]; last = sg[y, i] } out = out c[y, i]; continue }
                     last = "x"
@@ -3176,7 +3219,23 @@ welcome_show() {
     fi
 
     w_line
-    w_line "  ${W_C_VIOLET_B}${W_MARK} SWARMBOX${W_RST} ${W_C_LAV}v${ws_ver}${W_RST}  ${W_C_DIM}${W_DOT}${W_RST}  ${W_C_GREEN}${ws_state}${W_RST}"
+    ws_head="SWARMBOX${W_RST} ${W_C_LAV}v${ws_ver}${W_RST}  ${W_C_DIM}${W_DOT}${W_RST}  ${W_C_GREEN}${ws_state}${W_RST}"
+    if [ "$W_COLOR" = 1 ] && [ "$W_UTF" = 1 ]; then
+        # the cube, with the name and the state beside its visor
+        ws_n=0
+        while IFS= read -r ws_cube; do
+            ws_n=$((ws_n + 1))
+            case $ws_n in
+                3) w_line "  $ws_cube   ${W_C_VIOLET_B}$ws_head" ;;
+                4) w_line "  $ws_cube   ${W_C_DIM}Run your agents. Supervise the swarm.${W_RST}" ;;
+                *) w_line "  $ws_cube" ;;
+            esac
+        done <<EOF
+$(w_cube)
+EOF
+    else
+        w_line "  ${W_C_VIOLET_B}${W_MARK} $ws_head"
+    fi
     w_line
 
     if [ -n "$ws_web" ]; then
