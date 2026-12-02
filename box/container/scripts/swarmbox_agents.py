@@ -252,8 +252,7 @@ def _agent_from(dirpath, level, conf, values, env):
         "dir": adir,
         "installed": _installed(conf["NAME"], conf, cmd, env),
         "yolo_args": _words(values.get("YOLO_ARGS")),
-        # variables the agent starts with in auto-approve mode, beside its YOLO_ARGS (Claude Code: the one that lets bypass mode run
-        # the rm commands it cannot rule out); one the environment already has wins
+        # variables the agent starts with in auto-approve mode, beside its YOLO_ARGS; one the environment already has wins
         "yolo_env": _words(values.get("YOLO_ENV")),
         "mcp_args": _words(values.get("MCP_ARGS")),
         "context_args": _words(values.get("CONTEXT_ARGS")),

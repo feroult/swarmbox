@@ -108,14 +108,22 @@ class ClaudeShell(Base):
                     self.assertIn(self.MCP % self.d, got, "the MCP servers of the box are not a permission")
                 self.assertIn("--dangerously-skip-permissions", self.run_in(sh, "claude", "", yolo="1"))
 
-    def test_auto_approve_also_lets_bypass_mode_run_the_rm_it_cannot_rule_out_unless_the_user_set_the_variable(self):
-        var = "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
-        write(os.path.join(self.d, "bin", "claude"), '#!/bin/sh\necho "claude:${%s-unset}"\n' % var, 0o755)
+    def test_yolo_env_is_set_only_in_auto_approve_and_the_users_value_wins(self):
+        # Claude's own agent.conf declares no YOLO_ENV (the variable it had printed a warning at every start): a copy of the addon does
+        addons = os.path.join(self.d, "addons")
+        shutil.copytree(os.path.join(REAL_ADDONS, "claude"), os.path.join(addons, "claude"))
+        with open(os.path.join(addons, "claude", "agent", "agent.conf"), "a") as f:
+            f.write('YOLO_ENV="SB_TEST_YOLO_VAR=1"\n')
+        gen = subprocess.run([sys.executable, "-I", os.path.join(LIB, "swarmbox-agents.py"), "sh"], capture_output=True, text=True, timeout=30,
+                             env={"PATH": "/usr/bin:/bin", "HOME": self.d, "SWARMBOX_TEST_IMAGE_ADDONS": addons})
+        self.assertEqual(gen.returncode, 0, gen.stderr)
+        write(os.path.join(self.d, "agents.sh"), gen.stdout)
+        write(os.path.join(self.d, "bin", "claude"), '#!/bin/sh\necho "claude:${SB_TEST_YOLO_VAR-unset}"\n', 0o755)
         for sh in SHELLS:
             with self.subTest(shell=sh):
                 self.assertEqual(self.run_in(sh, "claude", ""), "claude:1")
                 self.assertEqual(self.run_in(sh, "claude", "", yolo="0"), "claude:unset")
-                self.assertEqual(self.run_in(sh, "claude", "", extra={var: "0"}), "claude:0", "the user's value wins")
+                self.assertEqual(self.run_in(sh, "claude", "", extra={"SB_TEST_YOLO_VAR": "0"}), "claude:0", "the user's value wins")
                 self.assertEqual(self.run_in(sh, "claude", "update"), "claude:unset", "a subcommand gets nothing")
 
 class AntigravityShell(Base):
