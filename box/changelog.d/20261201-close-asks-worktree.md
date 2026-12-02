@@ -1,1 +1,0 @@
-- Changed: in the Web Studio, closing an agent whose worktree still has uncommitted changes or commits ahead opens the worktree popover first, to commit, merge (which then cleans up), or Close & keep worktree; Esc cancels the close. Agents on a clean empty worktree, outside a worktree or with a manual pin still close at once.

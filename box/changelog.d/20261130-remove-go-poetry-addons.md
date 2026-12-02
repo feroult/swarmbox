@@ -1,1 +1,0 @@
-- Removed: the `go` and `poetry` addons. A project gets its own Go or Python from its stack instead (`languages.go.enable = true;` or `languages.python.enable = true;` in its `devenv.nix`, or `swarmbox-stack add go`), at the version its lock pins; copies already installed keep working until you remove them.

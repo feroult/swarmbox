@@ -1,1 +1,0 @@
-- Changed: the Web Studio's "+ New agent" button in the sidebar is tinted with the accent color, so it stands out as the main action.
