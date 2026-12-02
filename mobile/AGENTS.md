@@ -35,6 +35,10 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - The app live with hot reload: `sh scripts/dev-web.sh` (port 9898, published by the box), `http://localhost:9898/phone.html`
   in a phone frame, `?demo` for the demo box (the design's box in memory, alive), `?theme=latte`;
   `flutter build apk --debug` for Android
+- The Android emulator with its screen in the browser: `sh scripts/emulator.sh up [PORT]` (needs `/dev/kvm` in the box)
+  makes the AVD `swarmbox` on the first run, boots it as `emulator-5554` (so `flutter run -d emulator-5554` and `adb`
+  reach it) and prints a preview address (noVNC, behind the box's login) to watch and use it; `sh scripts/emulator.sh
+  down` stops it. A screenshot without the browser: `adb exec-out screencap -p > shot.png`
 - A whole test box of this checkout for the app (the image built from the working tree in nested Podman, with the sysop,
   Claude Code and the voice addon, the sysop `confirm-risky`): `sh scripts/dev-box.sh up [--build] [PORT]` prints the
   app's preview address; `sh scripts/dev-box.sh down` removes it. The way to check the app end to end before a release.
