@@ -19,6 +19,7 @@ import {
 } from './themes.js';
 import { tabAgentKind } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
+import { t as tr } from './i18n.js';
 import {
   clearTouchOffset,
   touchOffsetOnScroll,
@@ -39,11 +40,6 @@ import {
 } from './file-preview.js';
 
 export const tabSessions = state.tabSessions;
-
-function plural(n, word) {
-  if (n === 1) return `${n} ${word}`;
-  return `${n} ${/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`}`;
-}
 
 function isRealFormField(el) {
   if (!el || !el.tagName) return false;
@@ -138,17 +134,18 @@ export function syncStageLoader() {
     if (dom.stageLoaderCtxSkipEl) dom.stageLoaderCtxSkipEl.hidden = Boolean(stack);
     if (stack) {
       const secs = Math.max(0, Math.round((Date.now() - (stack.at || Date.now())) / 1000));
-      dom.stageLoaderCtxTitleEl.textContent = `Loading the environment of ${stack.project}/`;
-      dom.stageLoaderCtxSubEl.textContent = `devenv · a new folder takes a few seconds · ${secs}s`;
+      dom.stageLoaderCtxTitleEl.textContent = tr('terminal.loading_env', { project: stack.project });
+      dom.stageLoaderCtxSubEl.textContent = tr('terminal.loading_env_sub', { s: secs });
     } else if (waiting) {
       const secs = Math.max(0, Math.round((Date.now() - (ctx.at || Date.now())) / 1000));
       const behind = ctx.reason === 'behind';
-      dom.stageLoaderCtxTitleEl.textContent = `${behind ? 'Rewriting' : 'Preparing'} the context of ${ctx.repo || 'this repository'}`;
+      const repo = ctx.repo || tr('terminal.this_repo');
+      dom.stageLoaderCtxTitleEl.textContent = tr(behind ? 'terminal.ctx_rewriting' : 'terminal.ctx_preparing', { repo });
       dom.stageLoaderCtxSubEl.textContent = behind
-        ? `${ctx.changes ? `${plural(ctx.changes, 'file')} changed` : 'Its docs changed'} since the last one · ${secs}s · the agent starts with the new one`
-        : `The sysop is writing it · ${secs}s · the agent starts with it`;
+        ? (ctx.changes ? tr('terminal.ctx_behind_files', { n: ctx.changes, s: secs }) : tr('terminal.ctx_behind_docs', { s: secs }))
+        : tr('terminal.ctx_writing', { s: secs });
       if (dom.stageLoaderCtxSkipEl && dom.stageLoaderCtxSkipEl.firstChild) {
-        dom.stageLoaderCtxSkipEl.firstChild.textContent = behind ? 'Start with the last one ' : 'Start without it ';
+        dom.stageLoaderCtxSkipEl.firstChild.textContent = tr(behind ? 'terminal.skip_last' : 'page.ctx_skip');
       }
     }
   }
@@ -603,10 +600,10 @@ export async function uploadAndPasteImages(blobs, targetSession = null) {
   const pasteTab = state.terminals.find((x) => x.address === sess.address);
   const pasteAgent = state.agentReg.byId.get(pasteTab ? tabAgentKind(pasteTab) : '');
   if (pasteAgent && pasteAgent.term && pasteAgent.term.image_paste === 'none') {
-    showTermToast(`${pasteAgent.label || pasteAgent.id} does not take pasted images`, 'error', 3200);
+    showTermToast(tr('terminal.no_image_paste', { agent: pasteAgent.label || pasteAgent.id }), 'error', 3200);
     return;
   }
-  showTermToast(blobs.length === 1 ? 'Attaching image…' : `Attaching ${blobs.length} images…`, '', 0);
+  showTermToast(blobs.length === 1 ? tr('terminal.attaching_image') : tr('terminal.attaching_images', { n: blobs.length }), '', 0);
   const paths = [];
   const names = [];
   try {
@@ -628,13 +625,13 @@ export async function uploadAndPasteImages(blobs, targetSession = null) {
       sess.term.paste(paths.join(' ') + ' ');
       focusTerminalIfDesktop();
       showTermToast(
-        names.length === 1 ? `✓ Attached ${names[0]}` : `✓ Attached ${names.length} images`,
+        names.length === 1 ? tr('terminal.attached_one', { name: names[0] }) : tr('terminal.attached_many', { n: names.length }),
         'ok',
         2600,
       );
     }
   } catch (err) {
-    showTermToast(`Image attach failed: ${err.message || 'error'}`, 'error', 4200);
+    showTermToast(tr('terminal.attach_failed', { error: err.message || tr('chrome.st_error') }), 'error', 4200);
   }
 }
 
