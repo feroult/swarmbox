@@ -246,7 +246,7 @@ try {
   // ---- meta: the sysop is up, its summaries, v1.6 capabilities, the box's speech (the voice service answers its health).
   let r = await raw('GET', '/m/v1/meta');
   out('meta', r.data);
-  assert.equal(r.data.api_version, '1.6');
+  assert.equal(r.data.api_version, '1.7');
   assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'worktrees', 'agents.manage', 'dialogs', 'briefing', 'push.relay', 'voice.box_stt', 'voice.transcribe']);
 
   // ---- Refusals before anything runs.

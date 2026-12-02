@@ -79,6 +79,26 @@ void main() {
       expect((t1.state, t1.progress, t1.message), (AgentState.working, 84, 'pytest -q · 120 of 142'));
     });
 
+    test(
+      'agent.status of a turn that left a shell running makes it idle with that count, and the next turn clears it',
+      () {
+        final idle = _box.apply(
+          _event('agent.status', {
+            ..._data('03-agent.status.json'),
+            'state': 'idle',
+            'progress': null,
+            'message': '1 shell still running',
+            'background': 1,
+          }),
+        );
+        expect((_agent(idle, 't1').state, _agent(idle, 't1').background), (AgentState.idle, 1));
+        final again = idle.apply(
+          _event('agent.status', _data('03-agent.status.json'), seq: idle.headSeq.next.toString()),
+        );
+        expect(_agent(again, 't1').background, isNull);
+      },
+    );
+
     test('agent.removed drops the tab, and the active one if it was', () {
       final after = _box.apply(_event('agent.removed', {'agent_id': 't1'}));
       expect(after.agents.map((a) => a.agentId), isNot(contains('t1')));

@@ -18,6 +18,9 @@ abstract class AgentStatus with _$AgentStatus {
     int? progress,
     String? message,
     String? blockedKind,
+
+    /// While idle: how many things the turn left running (1.7).
+    int? background,
     @NullableTimestampConverter() DateTime? since,
   }) = _AgentStatus;
 

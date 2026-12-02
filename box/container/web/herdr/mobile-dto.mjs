@@ -143,6 +143,8 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env, 
       progress: int(status?.progress) === null ? null : Math.min(100, Math.max(0, int(status.progress))),
       message: nonEmpty(status?.msg),
       blocked_kind: state === 'blocked' ? (nonEmpty(status?.kind) || (dialog ? dialog.kind : null)) : null,
+      // while idle, how many things the turn left running (agents.mjs effectiveStatus: Claude Code's "1 shell still running")
+      background: state === 'idle' && Number.isInteger(status?.background) && status.background > 0 ? status.background : null,
       program: nonEmpty(fg?.name),
       cwd: homeRelative(cwd, home),
       folder_id: folderFor({ repoRoot: str(repo?.root), repoName: str(repo?.name), branch: nonEmpty(repo?.branch), cwd }),

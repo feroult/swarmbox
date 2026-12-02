@@ -15,6 +15,7 @@
     "progress": null,
     "message": "podman compose up",
     "blocked_kind": null,
+    "background": null,
     "program": "podman",
     "cwd": "~/shop-api",
     "folder_id": "f_3a9c1e07b2d4f611",

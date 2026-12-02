@@ -82,6 +82,7 @@ Snapshot studioSnapshot(Map<String, Object?> s, {required int counter, required 
         progress: _int(status?['progress'])?.clamp(0, 100),
         message: _nonEmpty(_str(status?['msg'])),
         blockedKind: state == AgentState.blocked ? _nonEmpty(_str(status?['kind'])) : null,
+        background: state == AgentState.idle ? _background(status?['background']) : null,
         program: _nonEmpty(_str(foreground?['name'])),
         cwd: _homeRelative(cwd, home),
         folderId: folderFor(
@@ -376,6 +377,9 @@ String? _str(Object? v) => v is String ? v : null;
 String? _nonEmpty(String? s) => s == null || s.trim().isEmpty ? null : s;
 
 int? _int(Object? v) => v is num ? v.round() : null;
+
+/// How many things an idle agent's turn left running (the Studio's `status.background`), or null for none.
+int? _background(Object? v) => v is int && v > 0 ? v : null;
 
 Map<String, Object?>? _map(Object? v) => v is Map<String, Object?> ? v : null;
 

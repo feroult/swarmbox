@@ -15,6 +15,7 @@
     "progress": 83,
     "message": "pytest -q · 118 of 142",
     "blocked_kind": null,
+    "background": null,
     "program": "claude",
     "cwd": "~/shop-api/.worktrees/auth-retry",
     "folder_id": "f_3a9c1e07b2d4f611",

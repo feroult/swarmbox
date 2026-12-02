@@ -27,6 +27,9 @@ abstract class Agent with _$Agent {
     /// While blocked: what it waits for (`permission`).
     String? blockedKind,
 
+    /// While idle: how many things the turn left running, a dev server (`1 shell still running`); the turn is over (1.7).
+    int? background,
+
     /// The process in the foreground.
     String? program,
 

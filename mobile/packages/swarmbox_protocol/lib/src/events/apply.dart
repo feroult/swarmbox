@@ -147,6 +147,7 @@ extension ApplyEvent on Snapshot {
             progress: status.progress,
             message: status.message,
             blockedKind: status.blockedKind,
+            background: status.background,
             stateSince: status.since ?? a.stateSince,
           )
         else

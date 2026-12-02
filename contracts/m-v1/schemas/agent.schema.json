@@ -16,6 +16,7 @@
     "progress",
     "message",
     "blocked_kind",
+    "background",
     "program",
     "branch",
     "worktree",
@@ -75,6 +76,18 @@
         {
           "type": "string",
           "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "background": {
+      "description": "While idle: how many things the agent's turn left running, such as a dev server (Claude Code: \"1 shell still running\"); the turn is over and the agent waits for the user. Null when there are none or the agent does not say (1.7).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
         },
         {
           "type": "null"

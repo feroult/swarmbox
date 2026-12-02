@@ -173,6 +173,7 @@
               "progress",
               "message",
               "blocked_kind",
+              "background",
               "since"
             ],
             "properties": {
@@ -209,6 +210,17 @@
                   {
                     "type": "string",
                     "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "background": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
                   },
                   {
                     "type": "null"
