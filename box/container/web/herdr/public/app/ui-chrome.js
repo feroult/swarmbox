@@ -2,6 +2,10 @@
 
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
+import { t } from './i18n.js';
+
+// a label inside markup built here: the text of the last span of the item
+const setLabel = (root, sel, text) => { const n = root.querySelector(sel); if (n) n.textContent = text; };
 
 let termToastTimer = null;
 export function showTermToast(msg, tone = '', ms = 2600) {
@@ -46,7 +50,7 @@ export function showOpenUrlToast(url) {
   openLink.href = url;
   openLink.target = '_blank';
   openLink.rel = 'noopener noreferrer';
-  openLink.textContent = 'Open';
+  openLink.textContent = t('chrome.open');
   openLink.addEventListener('click', () => {
     dom.termToastEl.classList.remove('visible', 'interactive');
   });
@@ -54,15 +58,15 @@ export function showOpenUrlToast(url) {
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'term-toast-btn';
-  copyBtn.textContent = 'Copy';
+  copyBtn.textContent = t('chrome.copy');
   copyBtn.addEventListener('click', () => {
-    navigator.clipboard?.writeText(url).then(() => showTermToast('Link copied', 'ok', 1800)).catch(() => {});
+    navigator.clipboard?.writeText(url).then(() => showTermToast(t('chrome.link_copied'), 'ok', 1800)).catch(() => {});
   });
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'term-toast-close';
-  closeBtn.setAttribute('aria-label', 'Dismiss');
+  closeBtn.setAttribute('aria-label', t('chrome.dismiss'));
   closeBtn.textContent = '×';
   closeBtn.addEventListener('click', () => {
     clearTimeout(termToastTimer);
@@ -89,7 +93,7 @@ export function onOpenUrlEvent(url) {
   if (opened) {
     let host = url;
     try { host = new URL(url).host; } catch (_) {}
-    showTermToast(`Opened ${host}`, 'ok', 2200);
+    showTermToast(t('chrome.opened', { host }), 'ok', 2200);
   } else {
     showOpenUrlToast(url);
   }
@@ -106,25 +110,26 @@ export function openRenamePopover(address) {
 
   const head = document.createElement('div');
   head.className = 'spop-head';
-  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_PENCIL_SVG}<span>Rename session</span></span>`;
+  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_PENCIL_SVG}<span></span></span>`;
+  setLabel(head, ':scope > span > span', t('chrome.rename_session'));
 
   const inp = document.createElement('input');
   inp.type = 'text';
   inp.className = 'spop-rename-input';
   inp.value = current;
   inp.maxLength = 60;
-  inp.placeholder = 'Session title…';
+  inp.placeholder = t('chrome.session_title_placeholder');
 
   const rowActions = document.createElement('div');
   rowActions.className = 'spop-rename-actions';
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
   cancelBtn.className = 'spop-btn secondary';
-  cancelBtn.textContent = 'Cancel';
+  cancelBtn.textContent = t('chrome.cancel');
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.className = 'spop-btn primary';
-  saveBtn.textContent = 'Save';
+  saveBtn.textContent = t('chrome.save');
 
   const submit = () => {
     const val = inp.value.trim();
@@ -185,7 +190,7 @@ export async function commitInlineRename(address, nextTitle) {
 
 export async function unpinById(pinId) {
   await fetch(`/api/pins/${encodeURIComponent(pinId)}`, { method: 'DELETE' }).catch(() => {});
-  showTermToast('Removed pin');
+  showTermToast(t('chrome.removed_pin'));
 }
 
 let openCardMenuEl = null;
@@ -236,7 +241,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
   if (wtBranch) {
     const head = document.createElement('div');
     head.className = 'card-ctx-head';
-    head.innerHTML = '<span>Worktree</span><span class="card-ctx-branch"></span>';
+    head.innerHTML = '<span></span><span class="card-ctx-branch"></span>';
+    head.firstChild.textContent = t('chrome.menu_worktree');
     head.querySelector('.card-ctx-branch').textContent = `${wtBranch} → ${wtBase}`;
     menu.appendChild(head);
 
@@ -244,7 +250,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
     mItem.type = 'button';
     mItem.className = 'card-ctx-item is-wt';
     mItem.setAttribute('role', 'menuitem');
-    mItem.innerHTML = `<span class="card-ctx-item-l">${ICO_BRANCH_SVG}<span>Merge &amp; status…</span></span><span class="card-ctx-kbd">↵</span>`;
+    mItem.innerHTML = `<span class="card-ctx-item-l">${ICO_BRANCH_SVG}<span></span></span><span class="card-ctx-kbd">↵</span>`;
+    setLabel(mItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_merge_status'));
     mItem.addEventListener('click', (e) => {
       e.stopPropagation();
       closeCardMenu();
@@ -257,7 +264,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
   rItem.type = 'button';
   rItem.className = 'card-ctx-item';
   rItem.setAttribute('role', 'menuitem');
-  rItem.innerHTML = `<span class="card-ctx-item-l">${ICO_PENCIL_SVG}<span>Rename</span></span><span class="card-ctx-kbd">Alt+R</span>`;
+  rItem.innerHTML = `<span class="card-ctx-item-l">${ICO_PENCIL_SVG}<span></span></span><span class="card-ctx-kbd">Alt+R</span>`;
+  setLabel(rItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_rename'));
   rItem.addEventListener('click', (e) => {
     e.stopPropagation();
     closeCardMenu();
@@ -270,12 +278,13 @@ export function openCardMenu(term, anchor, cardEl = null) {
     pItem.type = 'button';
     pItem.className = 'card-ctx-item';
     pItem.setAttribute('role', 'menuitem');
-    pItem.innerHTML = '<span class="card-ctx-item-l"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M11 5V3.6A1.6 1.6 0 0 0 9.4 2H3.6A1.6 1.6 0 0 0 2 3.6v5.8A1.6 1.6 0 0 0 3.6 11H5"/></svg><span>Copy path</span></span>';
+    pItem.innerHTML = '<span class="card-ctx-item-l"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M11 5V3.6A1.6 1.6 0 0 0 9.4 2H3.6A1.6 1.6 0 0 0 2 3.6v5.8A1.6 1.6 0 0 0 3.6 11H5"/></svg><span></span></span>';
+    setLabel(pItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_copy_path'));
     pItem.addEventListener('click', async (e) => {
       e.stopPropagation();
       closeCardMenu();
       try { await navigator.clipboard.writeText(term.cwd); } catch (_) {}
-      showTermToast(`Copied ${shortDisplayPath(term.cwd)}`);
+      showTermToast(t('chrome.copied_path', { path: shortDisplayPath(term.cwd) }));
     });
     menu.appendChild(pItem);
   }
@@ -288,7 +297,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
   cItem.type = 'button';
   cItem.className = 'card-ctx-item is-danger';
   cItem.setAttribute('role', 'menuitem');
-  cItem.innerHTML = '<span class="card-ctx-item-l"><span class="card-ctx-x">✕</span><span>Close tab</span></span>';
+  cItem.innerHTML = '<span class="card-ctx-item-l"><span class="card-ctx-x">✕</span><span></span></span>';
+  setLabel(cItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_close_tab'));
   cItem.addEventListener('click', async (e) => {
     e.stopPropagation();
     closeCardMenu();
@@ -342,8 +352,8 @@ export function makeEscClose(onClick) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'esc-close';
-  btn.title = 'Close (Esc)';
-  btn.setAttribute('aria-label', 'Close');
+  btn.title = t('chrome.close_esc');
+  btn.setAttribute('aria-label', t('chrome.close'));
   btn.innerHTML = '<span class="esc-close-key">Esc</span><span class="esc-close-x" aria-hidden="true">×</span>';
   btn.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
   return btn;

@@ -1,11 +1,13 @@
-// The language the box speaks to agents: the prompts of the Studio's buttons (Ask to commit, Resolve, the verify hand-off) and the
-// language the sysop narrates and writes to agents in. One setting for the whole box, in $XDG_CONFIG_HOME/swarmbox/language.json:
+// The box's two languages, in $XDG_CONFIG_HOME/swarmbox/language.json:
 //
-//   { "agent": "auto" | "en-US" | "pt-BR", "detected": "pt-BR" | "en-US" | null }
+//   { "ui": "auto" | "en-US" | "pt-BR", "agent": "auto" | "en-US" | "pt-BR", "detected": "pt-BR" | "en-US" | null }
 //
-// `agent` is the user's choice; `auto` follows `detected`, the first supported language of the browser that opened the Studio last
-// (the page reports it at load). The sysop service reads the same file (swarmbox_sysop/language.py), so a schedule that runs with no
-// browser open speaks the same language. Only the words for people are translated: the language of commits, code and docs is the
+// `ui` is the language of the Web Studio's words (public/app/i18n.js): `auto` lets each browser show its own language, a locale
+// makes every device show that one. `agent` is the language the box speaks to agents: the prompts of the Studio's buttons (Ask to
+// commit, Resolve, the verify hand-off) and the language the sysop narrates and writes to agents in; `auto` means "the same as the
+// interface": the `ui` locale when one is chosen, else `detected`, the first supported language of the browser that opened the Studio
+// last (the page reports it at load). The sysop service reads the same file (swarmbox_sysop/language.py), so a schedule that runs with
+// no browser open speaks the same language. Only the words for people are translated: the language of commits, code and docs is the
 // repository's own convention, which the coding agent reads from the project, so every prompt that makes one says to follow it.
 
 import fs from 'node:fs';
@@ -51,21 +53,23 @@ export function readLanguagePrefs(env = process.env) {
   let d = null;
   try { d = JSON.parse(fs.readFileSync(languageFile(env), 'utf8')); } catch (_) {}
   return {
+    ui: d && CHOICES.has(d.ui) ? d.ui : 'auto',
     agent: d && CHOICES.has(d.agent) ? d.agent : 'auto',
     detected: d && AGENT_LOCALES.includes(d.detected) ? d.detected : null,
   };
 }
 
-// patch: { agent?: a choice, detected?: a list of browser tags or one tag }. Writes only when something changed.
+// patch: { ui?: a choice, agent?: a choice, detected?: a list of browser tags or one tag }. Writes only when something changed.
 export function writeLanguagePrefs(patch = {}, env = process.env) {
   const cur = readLanguagePrefs(env);
   const next = { ...cur };
-  if (patch.agent !== undefined) {
-    if (!CHOICES.has(patch.agent)) throw new Error(`agent must be one of ${[...CHOICES].join(', ')}`);
-    next.agent = patch.agent;
+  for (const field of ['ui', 'agent']) {
+    if (patch[field] === undefined) continue;
+    if (!CHOICES.has(patch[field])) throw new Error(`${field} must be one of ${[...CHOICES].join(', ')}`);
+    next[field] = patch[field];
   }
   if (patch.detected !== undefined) next.detected = detectLocale(Array.isArray(patch.detected) ? patch.detected : [patch.detected]);
-  if (next.agent !== cur.agent || next.detected !== cur.detected) {
+  if (next.ui !== cur.ui || next.agent !== cur.agent || next.detected !== cur.detected) {
     const dir = configDir(env);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const file = languageFile(env);
@@ -76,10 +80,11 @@ export function writeLanguagePrefs(patch = {}, env = process.env) {
   return next;
 }
 
-// The language the box writes to agents in: the choice, else the detected one; null when neither says (the prompts are then in
-// English and ask the agent to keep the conversation's language, as before this setting existed).
+// The language the box writes to agents in: the agent choice, else the interface's choice, else the detected one; null when none
+// says (the prompts are then in English and ask the agent to keep the conversation's language, as before this setting existed).
 export function resolveAgentLocale(prefs = readLanguagePrefs()) {
   if (prefs.agent && prefs.agent !== 'auto') return prefs.agent;
+  if (prefs.ui && prefs.ui !== 'auto') return prefs.ui;
   return prefs.detected || null;
 }
 

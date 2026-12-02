@@ -4,34 +4,36 @@ import { escHtml, fmtBytes } from './utils.js';
 import { highlightLines } from './highlight.js';
 import { renderMarkdown } from './markdown.js';
 import { renderMermaidBlocks } from './mermaid.js';
+import { t } from '../app/i18n.js';
 
 export function buildShellHtml(mode) {
+  const a = (key) => escHtml(t(key));
   return (
     '<div class="sbv-shell">' +
       '<header class="sbv-head">' +
         '<div class="sbv-head-left">' +
           '<span class="sbv-kind-badge" data-role="badge">FILE</span>' +
-          '<nav class="sbv-crumbs" data-role="crumbs" aria-label="Path breadcrumb"></nav>' +
+          '<nav class="sbv-crumbs" data-role="crumbs" aria-label="' + a('viewer.crumbs') + '"></nav>' +
         '</div>' +
         '<div class="sbv-head-actions">' +
           '<span class="sbv-meta" data-role="meta"></span>' +
-          '<button type="button" class="sbv-icon-btn" data-act="refresh" title="Refresh (R)" aria-label="Refresh">' +
+          '<button type="button" class="sbv-icon-btn" data-act="refresh" title="' + a('viewer.refresh_key') + '" aria-label="' + a('viewer.refresh') + '">' +
             '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>' +
           '</button>' +
-          '<button type="button" class="sbv-icon-btn" data-act="copy-path" title="Copy path" aria-label="Copy path">' +
+          '<button type="button" class="sbv-icon-btn" data-act="copy-path" title="' + a('viewer.copy_path') + '" aria-label="' + a('viewer.copy_path') + '">' +
             '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
           '</button>' +
-          '<a class="sbv-icon-btn hidden" data-act="download" title="Download" aria-label="Download">' +
+          '<a class="sbv-icon-btn hidden" data-act="download" title="' + a('viewer.download') + '" aria-label="' + a('viewer.download') + '">' +
             '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
           '</a>' +
           (mode === 'drawer'
-            ? '<button type="button" class="sbv-icon-btn desktop-only" data-act="expand" title="Toggle wide view" aria-label="Toggle wide view">' +
+            ? '<button type="button" class="sbv-icon-btn desktop-only" data-act="expand" title="' + a('viewer.wide') + '" aria-label="' + a('viewer.wide') + '">' +
                 '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>' +
               '</button>' +
-              '<a class="sbv-icon-btn" data-act="new-tab" target="_blank" rel="noopener noreferrer" title="Open fullscreen in new tab" aria-label="Open in new tab">' +
+              '<a class="sbv-icon-btn" data-act="new-tab" target="_blank" rel="noopener noreferrer" title="' + a('viewer.new_tab_title') + '" aria-label="' + a('viewer.new_tab') + '">' +
                 '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>' +
               '</a>' +
-              '<button type="button" class="esc-close" data-act="close" title="Close (Esc)" aria-label="Close"><span class="esc-close-key">Esc</span><span class="esc-close-x" aria-hidden="true">×</span></button>'
+              '<button type="button" class="esc-close" data-act="close" title="' + a('viewer.close_key') + '" aria-label="' + a('viewer.close') + '"><span class="esc-close-key">Esc</span><span class="esc-close-x" aria-hidden="true">×</span></button>'
             : '') +
         '</div>' +
       '</header>' +
@@ -154,7 +156,7 @@ export function renderCodeBlock(ctx, content, info, isJson, langOverride) {
   if (info.truncated) {
     const note = document.createElement('div');
     note.className = 'sbv-notice';
-    note.textContent = 'Showing first 2 MB of ' + fmtBytes(info.size) + '. Use Download for the full file.';
+    note.textContent = t('viewer.truncated', { size: fmtBytes(info.size) });
     dom.bodyEl.appendChild(note);
   }
   dom.bodyEl.appendChild(wrap);
@@ -167,7 +169,7 @@ export function renderImageView(ctx, info) {
   const { state, dom, open } = ctx;
   const hasSibs = state.siblingImages.length > 1 && state.siblingIdx >= 0;
   const buttons = [
-    { label: 'Fit', active: state.zoom === 'fit', onClick: () => { state.zoom = 'fit'; renderImageView(ctx, info); } },
+    { label: t('viewer.zoom_fit'), active: state.zoom === 'fit', onClick: () => { state.zoom = 'fit'; renderImageView(ctx, info); } },
     { label: '100%', active: state.zoom === 1, onClick: () => { state.zoom = 1; renderImageView(ctx, info); } },
     { label: '−', onClick: () => { state.zoom = Math.max(0.25, (typeof state.zoom === 'number' ? state.zoom : 1) - 0.25); renderImageView(ctx, info); } },
     { label: '+', onClick: () => { state.zoom = Math.min(4, (typeof state.zoom === 'number' ? state.zoom : 1) + 0.25); renderImageView(ctx, info); } },
@@ -175,13 +177,13 @@ export function renderImageView(ctx, info) {
   if (hasSibs) {
     buttons.push({ spacer: true });
     buttons.push({
-      label: '← Prev',
+      label: t('viewer.prev'),
       disabled: state.siblingIdx <= 0,
       onClick: () => open(state.siblingImages[state.siblingIdx - 1].path),
     });
     buttons.push({ labelOnly: true, label: (state.siblingIdx + 1) + ' / ' + state.siblingImages.length });
     buttons.push({
-      label: 'Next →',
+      label: t('viewer.next'),
       disabled: state.siblingIdx >= state.siblingImages.length - 1,
       onClick: () => open(state.siblingImages[state.siblingIdx + 1].path),
     });
@@ -214,7 +216,7 @@ export function renderImageView(ctx, info) {
 export function renderDirView(ctx, data) {
   const { dom, open } = ctx;
   setSubbar(dom.subbarEl, [
-    { labelOnly: true, label: (data.items || []).length + ' items' + (data.truncated ? ' (first 500)' : '') },
+    { labelOnly: true, label: t('viewer.dir_items', { n: (data.items || []).length }) + (data.truncated ? ' ' + t('viewer.dir_first_500') : '') },
   ]);
   dom.bodyEl.innerHTML = '';
   const wrap = document.createElement('div');
@@ -225,7 +227,7 @@ export function renderDirView(ctx, data) {
   const others = items.filter((it) => it.category !== 'image');
 
   if (!items.length) {
-    wrap.innerHTML = '<div class="sbv-empty">This directory is empty.</div>';
+    wrap.innerHTML = '<div class="sbv-empty">' + escHtml(t('viewer.dir_empty')) + '</div>';
     dom.bodyEl.appendChild(wrap);
     return;
   }
@@ -233,7 +235,7 @@ export function renderDirView(ctx, data) {
   if (images.length) {
     const h = document.createElement('div');
     h.className = 'sbv-sec-title';
-    h.textContent = 'Images (' + images.length + ')';
+    h.textContent = t('viewer.dir_images', { n: images.length });
     wrap.appendChild(h);
 
     const grid = document.createElement('div');
@@ -258,7 +260,7 @@ export function renderDirView(ctx, data) {
     if (images.length) {
       const h = document.createElement('div');
       h.className = 'sbv-sec-title';
-      h.textContent = 'Files & Folders (' + others.length + ')';
+      h.textContent = t('viewer.dir_others', { n: others.length });
       wrap.appendChild(h);
     }
     const list = document.createElement('div');
@@ -285,13 +287,13 @@ export function renderDirView(ctx, data) {
 export function renderMarkdownView(ctx, data) {
   const { state, dom, open, onToast } = ctx;
   setSubbar(dom.subbarEl, [
-    { label: 'Rendered', active: !state.mdRaw, onClick: () => { state.mdRaw = false; renderMarkdownView(ctx, data); } },
-    { label: 'Raw', active: state.mdRaw, onClick: () => { state.mdRaw = true; renderMarkdownView(ctx, data); } },
+    { label: t('viewer.rendered'), active: !state.mdRaw, onClick: () => { state.mdRaw = false; renderMarkdownView(ctx, data); } },
+    { label: t('viewer.raw'), active: state.mdRaw, onClick: () => { state.mdRaw = true; renderMarkdownView(ctx, data); } },
     { spacer: true },
     {
-      label: 'Copy Markdown',
+      label: t('viewer.copy_markdown'),
       onClick: () => {
-        navigator.clipboard?.writeText(data.content || '').then(() => onToast('Markdown copied')).catch(() => {});
+        navigator.clipboard?.writeText(data.content || '').then(() => onToast(t('viewer.markdown_copied'))).catch(() => {});
       },
     },
   ]);
@@ -323,8 +325,8 @@ export function renderMarkdownView(ctx, data) {
       const pre = btn.closest('.sbv-md-codeblock')?.querySelector('pre');
       if (!pre) return;
       navigator.clipboard?.writeText(pre.textContent || '').then(() => {
-        btn.textContent = 'Copied';
-        setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+        btn.textContent = t('viewer.copied');
+        setTimeout(() => { btn.textContent = t('viewer.copy'); }, 1200);
       }).catch(() => {});
     });
   });
@@ -335,10 +337,10 @@ export function renderMarkdownView(ctx, data) {
 export async function renderHtmlView(ctx, info) {
   const { state, dom } = ctx;
   setSubbar(dom.subbarEl, [
-    { label: 'Preview', active: !state.htmlSource, onClick: () => { state.htmlSource = false; renderHtmlView(ctx, info); } },
-    { label: 'Source', active: state.htmlSource, onClick: () => { state.htmlSource = true; renderHtmlView(ctx, info); } },
+    { label: t('viewer.html_preview'), active: !state.htmlSource, onClick: () => { state.htmlSource = false; renderHtmlView(ctx, info); } },
+    { label: t('viewer.html_source'), active: state.htmlSource, onClick: () => { state.htmlSource = true; renderHtmlView(ctx, info); } },
     { spacer: true },
-    { labelOnly: true, label: 'Sandboxed preview' },
+    { labelOnly: true, label: t('viewer.html_sandboxed') },
   ]);
 
   if (state.htmlSource) {
@@ -359,7 +361,7 @@ export function renderDiffContent(ctx, text) {
   const { state, dom } = ctx;
   dom.bodyEl.innerHTML = '';
   if (!text || !text.trim()) {
-    dom.bodyEl.innerHTML = '<div class="sbv-empty">No diff changes to display.</div>';
+    dom.bodyEl.innerHTML = '<div class="sbv-empty">' + escHtml(t('viewer.diff_empty')) + '</div>';
     return;
   }
   const lines = String(text).replace(/\r\n/g, '\n').split('\n');
@@ -396,7 +398,7 @@ export function renderLogContent(ctx, text) {
   const { state, dom } = ctx;
   dom.bodyEl.innerHTML = '';
   if (!text) {
-    dom.bodyEl.innerHTML = '<div class="sbv-empty">No output recorded.</div>';
+    dom.bodyEl.innerHTML = '<div class="sbv-empty">' + escHtml(t('viewer.log_empty')) + '</div>';
     return;
   }
   const pre = document.createElement('pre');
@@ -412,14 +414,14 @@ export function renderInlineView(ctx) {
   if (inl.kind === 'md') {
     const acts = (inl.actions || []).map((a) => ({ label: a.label, onClick: a.onClick }));
     setSubbar(dom.subbarEl, [
-      { label: 'Rendered', active: !state.mdRaw, onClick: () => { state.mdRaw = false; renderInlineView(ctx); } },
-      { label: 'Raw', active: state.mdRaw, onClick: () => { state.mdRaw = true; renderInlineView(ctx); } },
+      { label: t('viewer.rendered'), active: !state.mdRaw, onClick: () => { state.mdRaw = false; renderInlineView(ctx); } },
+      { label: t('viewer.raw'), active: state.mdRaw, onClick: () => { state.mdRaw = true; renderInlineView(ctx); } },
       { spacer: true },
       ...acts,
       {
-        label: 'Copy',
+        label: t('viewer.copy'),
         onClick: () => {
-          navigator.clipboard?.writeText(inl.content || '').then(() => onToast('Copied to clipboard')).catch(() => {});
+          navigator.clipboard?.writeText(inl.content || '').then(() => onToast(t('viewer.copied_clipboard'))).catch(() => {});
         },
       },
     ]);
@@ -446,12 +448,12 @@ export function renderInlineView(ctx) {
     return;
   }
   setSubbar(dom.subbarEl, [
-    { label: 'Wrap', active: state.codeWrap, onClick: () => { state.codeWrap = !state.codeWrap; renderInlineView(ctx); } },
+    { label: t('viewer.wrap'), active: state.codeWrap, onClick: () => { state.codeWrap = !state.codeWrap; renderInlineView(ctx); } },
     { spacer: true },
     {
-      label: 'Copy',
+      label: t('viewer.copy'),
       onClick: () => {
-        navigator.clipboard?.writeText(inl.content || '').then(() => onToast('Copied to clipboard')).catch(() => {});
+        navigator.clipboard?.writeText(inl.content || '').then(() => onToast(t('viewer.copied_clipboard'))).catch(() => {});
       },
     },
   ]);
@@ -467,6 +469,6 @@ export function renderBinaryCard(bodyEl, stat) {
     '<div class="sbv-binary-card">' +
       '<div class="sbv-binary-name">' + escHtml(stat.name) + '</div>' +
       '<div class="sbv-binary-meta">' + escHtml(stat.mime) + ' · ' + escHtml(fmtBytes(stat.size)) + '</div>' +
-      '<a class="sbv-primary-btn" href="' + escHtml(stat.rawUrl + '?download=1') + '" download="' + escHtml(stat.name) + '">Download file</a>' +
+      '<a class="sbv-primary-btn" href="' + escHtml(stat.rawUrl + '?download=1') + '" download="' + escHtml(stat.name) + '">' + escHtml(t('viewer.download_file')) + '</a>' +
     '</div>';
 }

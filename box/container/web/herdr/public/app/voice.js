@@ -3,6 +3,7 @@
 import { state, dom, actions } from './state.js';
 import { showTermToast } from './ui-chrome.js';
 import { showVoiceNote, showVoiceTranscribing, voiceGoalSent } from './sysop-chat.js';
+import { t, errorText } from './i18n.js';
 
 const VOICE_RATE = 16000;
 let wavRec = null;
@@ -80,7 +81,7 @@ export function setVoiceState(nextState) {
   const isRec = nextState === 'recording';
   dom.btnMic.classList.toggle('recording', isRec);
   dom.btnMobileMic.classList.toggle('recording', isRec);
-  if (dom.micLabelEl) dom.micLabelEl.textContent = isRec ? 'Listening' : 'Speak';
+  if (dom.micLabelEl) dom.micLabelEl.textContent = isRec ? t('voice.mic_listening') : t('voice.mic_speak');
   if (!isRec) {
     clearInterval(recTimerHandle);
     recTimerHandle = null;
@@ -137,7 +138,7 @@ export async function startWavRecording() {
   const md = navigator.mediaDevices;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!md || !md.getUserMedia || !AC) {
-    showVoiceFeedback(window.isSecureContext === false ? 'Microphone needs HTTPS or localhost.' : 'Browser cannot record audio.', 'error', 6000);
+    showVoiceFeedback(window.isSecureContext === false ? t('voice.needs_https') : t('voice.cannot_record'), 'error', 6000);
     return;
   }
   try {
@@ -172,7 +173,7 @@ export async function startWavRecording() {
     }, 250);
   } catch (err) {
     setVoiceState('idle');
-    showVoiceFeedback(`Microphone error: ${err.name || err.message}`, 'error', 6000);
+    showVoiceFeedback(t('voice.mic_error', { error: err.name || err.message }), 'error', 6000);
   }
 }
 
@@ -188,7 +189,7 @@ export async function finishWavRecording(shouldSend = true) {
   }
   if (rec.samples / rate < 0.25) {
     setVoiceState('idle');
-    showVoiceFeedback('Too short — tap Speak, talk, then tap Send.', 'warn', 3200);
+    showVoiceFeedback(t('voice.too_short'), 'warn', 3200);
     return;
   }
   setVoiceState('sending');
@@ -206,19 +207,19 @@ export async function finishWavRecording(shouldSend = true) {
     const d = await r.json().catch(() => ({}));
     setVoiceState('idle');
     if (d.ok === true && d.state === 'sent') voiceGoalSent();
-    else if (d.state === 'nothing_heard') showVoiceFeedback('Nothing heard.', 'warn', 3500);
-    else if (d.state === 'no_listener') showVoiceFeedback('Nobody is listening (is Sysop running?).', 'warn', 6000);
-    else showVoiceFeedback(d.message || d.error || 'Voice service failed.', 'error', 6000);
+    else if (d.state === 'nothing_heard') showVoiceFeedback(t('voice.nothing_heard'), 'warn', 3500);
+    else if (d.state === 'no_listener') showVoiceFeedback(t('voice.no_listener'), 'warn', 6000);
+    else showVoiceFeedback(errorText(d, t('voice.service_failed')), 'error', 6000);
   } catch (e) {
     setVoiceState('idle');
-    showVoiceFeedback(e.message || 'Voice request failed.', 'error', 6000);
+    showVoiceFeedback(e.message || t('voice.request_failed'), 'error', 6000);
   }
 }
 
 export function startBrowserSpeech() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    showVoiceFeedback('Install the voice addon (`swarmbox addon install voice`) for local Whisper.', 'warn', 5500);
+    showVoiceFeedback(t('voice.install_addon'), 'warn', 5500);
     if (window.innerWidth > 860 && dom.goalInputEl) dom.goalInputEl.focus();
     return;
   }
@@ -242,7 +243,7 @@ export function startBrowserSpeech() {
     }
   };
   speechRec.onend = () => { setVoiceState('idle'); speechRec = null; };
-  speechRec.onerror = () => { setVoiceState('idle'); speechRec = null; showVoiceFeedback('Speech recognition unavailable.', 'warn', 4000); };
+  speechRec.onerror = () => { setVoiceState('idle'); speechRec = null; showVoiceFeedback(t('voice.speech_unavailable'), 'warn', 4000); };
   speechRec.start();
 }
 
@@ -276,7 +277,7 @@ export function probeVoiceHealth() {
     .then((r) => {
       if (r.ok) {
         state.voiceAddonAvailable = true;
-        if (dom.voiceHintEl) dom.voiceHintEl.textContent = 'tap · whisper';
+        if (dom.voiceHintEl) dom.voiceHintEl.textContent = t('voice.hint_whisper');
       } else if (dom.voiceHintEl) {
         dom.voiceHintEl.textContent = '';
       }

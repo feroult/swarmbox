@@ -93,12 +93,28 @@ class Prompts(unittest.TestCase):
             "console.log(JSON.stringify({ before, detected, snap1, chosen, refused, after: L.readLanguagePrefs() }));\n")
         self.assertIn("conversation's current language", out["before"])
         self.assertIn("português", out["detected"])
-        self.assertEqual(out["snap1"], {"agent": "auto", "detected": "pt-BR", "resolved": "pt-BR", "supported": ["en-US", "pt-BR"]})
+        self.assertEqual(out["snap1"], {"ui": "auto", "agent": "auto", "detected": "pt-BR", "resolved": "pt-BR", "supported": ["en-US", "pt-BR"]})
         self.assertIn("Reply in English.", out["chosen"])
         self.assertTrue(out["refused"])
-        self.assertEqual(out["after"], {"agent": "en-US", "detected": "pt-BR"})
+        self.assertEqual(out["after"], {"ui": "auto", "agent": "en-US", "detected": "pt-BR"})
         path = os.path.join(self.home, "config", "swarmbox", "language.json")
         self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
+
+    def test_agents_follow_the_interface_until_they_have_their_own_choice(self):
+        out = self.node(
+            "L.writeLanguagePrefs({ detected: ['en-US'] });\n"
+            "const r = () => L.resolveAgentLocale();\n"
+            "const browser = r();\n"
+            "L.writeLanguagePrefs({ ui: 'pt-BR' });\n"
+            "const ui = r();\n"
+            "L.writeLanguagePrefs({ agent: 'en-US' });\n"
+            "const own = r();\n"
+            "let refused = '';\n"
+            "try { L.writeLanguagePrefs({ ui: 'fr-FR' }); } catch (e) { refused = e.message; }\n"
+            "console.log(JSON.stringify({ browser, ui, own, refused, after: L.readLanguagePrefs() }));\n")
+        self.assertEqual((out["browser"], out["ui"], out["own"]), ("en-US", "pt-BR", "en-US"))
+        self.assertIn("ui must be one of", out["refused"])
+        self.assertEqual(out["after"], {"ui": "pt-BR", "agent": "en-US", "detected": "en-US"})
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
@@ -122,6 +138,7 @@ const patch = async (b) => { const r = await fetch(base, { method: 'PATCH', body
 const out = {};
 out.first = await (await fetch(base)).json();
 out.reported = await patch({ detected: ['pt-BR', 'en-US'] });
+out.ui = await patch({ ui: 'en-US' });
 out.chosen = await patch({ agent: 'en-US' });
 out.bad = (await patch({ agent: 'xx' }))[0];
 out.header = formatSysopGoalPayload({ goal: 'g', source: 'ui', label: 'Merge', lang: 'pt-BR' }, resolveAgentLocale()).text.split('\n')[0];
@@ -134,6 +151,7 @@ console.log(JSON.stringify(out));
         self.assertEqual((out["first"]["agent"], out["first"]["resolved"]), ("auto", None))
         self.assertEqual(out["reported"][0], 200)
         self.assertEqual(out["reported"][1]["resolved"], "pt-BR")
+        self.assertEqual((out["ui"][1]["ui"], out["ui"][1]["agent"], out["ui"][1]["resolved"]), ("en-US", "auto", "en-US"))
         self.assertEqual((out["chosen"][1]["agent"], out["chosen"][1]["resolved"]), ("en-US", "en-US"))
         self.assertEqual(out["bad"], 400)
         self.assertEqual(out["header"], "[ui-action lang=en-US: Merge]", "the box's choice wins over the browser of the button")
@@ -158,6 +176,8 @@ class SysopLanguage(unittest.TestCase):
         self.assertEqual(language.resolve(self.env), "pt-BR")
         self.put(json.dumps({"agent": "en-US", "detected": "pt-BR"}))
         self.assertEqual(language.resolve(self.env), "en-US")
+        self.put(json.dumps({"ui": "en-US", "agent": "auto", "detected": "pt-BR"}))
+        self.assertEqual(language.resolve(self.env), "en-US", "auto agents speak the interface's chosen language")
         for bad in ("{", "[]", json.dumps({"agent": "fr-FR", "detected": "pt-BR"})):
             self.put(bad)
             self.assertIsNone(language.resolve(self.env), bad)
