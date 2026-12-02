@@ -2,7 +2,7 @@
 locale from GET /api/language) and the catalogs in public/app/i18n/<ns>.js.
 
 Real programs: the page modules under node, with a stub page (location, fetch, document) where the boot needs one. The catalog checks
-read the sources: every locale has the same keys, placeholders and plural forms, every key the code names exists, and every key is
+read the sources: every locale has the same keys and placeholders, every key the code names exists, and every key is
 named somewhere. Run with: python3 -W error tests/fast/test_ui_i18n.py
 """
 import json
@@ -73,11 +73,14 @@ class Catalogs(unittest.TestCase):
                     where = "%s.%s (%s)" % (ns, key, loc)
                     ref = en[key]
                     if isinstance(ref, dict):
+                        # Each language has the plural forms it needs (pt-BR says "0 arquivo" without a `zero`); every form names
+                        # only placeholders of `other`, which has the same ones in every language (a `zero` may leave {n} out).
                         self.assertIsInstance(value, dict, where)
                         self.assertIn("other", value, where)
-                        self.assertEqual(sorted(value), sorted(ref), where)
+                        self.assertLessEqual(set(value), {"zero", "one", "two", "few", "many", "other"}, where)
+                        self.assertEqual(holes(value["other"]), holes(ref["other"]), where)
                         for form, text in value.items():
-                            self.assertEqual(holes(text), holes(ref["other"]), "%s %s" % (where, form))
+                            self.assertLessEqual(set(holes(text)), set(holes(ref["other"])), "%s %s" % (where, form))
                     else:
                         self.assertIsInstance(value, str, where)
                         self.assertTrue(value.strip(), where + " is empty")
@@ -87,6 +90,8 @@ class Catalogs(unittest.TestCase):
         known = {"%s.%s" % (ns, k) for ns, tables in self.catalogs.items() for k in tables["en-US"]}
         used, prefixes = set(), set()
         for path, text in sources().items():
+            # i18n.js names no literal keys, but its errorText reads `errors.${code}`: every errors key is named there
+            prefixes.update(p for p in DYNAMIC_RE.findall(text) if p.split(".")[0] in self.catalogs)
             if path == os.path.join("app", "i18n.js"):
                 continue
             for m in USED_RE.finditer(text):
@@ -96,7 +101,6 @@ class Catalogs(unittest.TestCase):
                     used.add(key)
                 elif m.group(3) in known:
                     used.add(m.group(3))
-            prefixes.update(p for p in DYNAMIC_RE.findall(text) if p.split(".")[0] in self.catalogs)
         unused = sorted(k for k in known - used if not any(k.startswith(p) for p in prefixes))
         self.assertEqual(unused, [], "catalog keys no source names")
 
