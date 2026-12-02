@@ -93,12 +93,15 @@ export function languageSnapshot(prefs = readLanguagePrefs()) {
 }
 
 // ---- The prompts ------------------------------------------------------------------------------------------------------------
-// Each locale has every key with the same {placeholders} (tests/fast/test_agent_language.py checks the parity). `conventions` and
-// `reply` end every prompt: an agent fixing a failing check commits too.
+// Each locale has every key with the same {placeholders} (tests/fast/test_agent_language.py checks the parity). `origin` opens every
+// prompt (the agent knows SwarmBox typed it, so its language is not the user switching languages); `conventions` and `reply` end
+// it: an agent fixing a failing check commits too. `reply` keeps the language the user already speaks in the session and falls back
+// to the box's only when the user has not written yet, as the sysop does for a [ui-action] (swarmbox_sysop/brain.py).
 
 const CATALOG = {
   'en-US': {
-    reply: 'Reply in English.',
+    origin: '[Sent by SwarmBox from a Web Studio button, not typed by the user.]',
+    reply: "If the user has already written in this conversation, keep replying in the language they use; otherwise, reply in English.",
     reply_unknown: "Respond in the conversation's current language.",
     conventions: "For the commit message, follow this repository's conventions (language and format: see its git log and its AGENTS.md or CLAUDE.md).",
     commit_main: 'Review the uncommitted changes on the current branch, run relevant tests if needed, and create a clean git commit.',
@@ -116,8 +119,9 @@ const CATALOG = {
     verify: 'Please run the project verification/tests to confirm integration on {base}. Do not push yet; report the result (or fix any failure) so the user can review and push when ready.',
   },
   'pt-BR': {
-    reply: 'Responda em português do Brasil.',
-    reply_unknown: 'Responda em português do Brasil.',
+    origin: '[Enviada pelo SwarmBox por um botão do Web Studio, não digitada pelo usuário.]',
+    reply: 'Se o usuário já escreveu nesta conversa, continue respondendo no idioma que ele usa; senão, responda em português do Brasil.',
+    reply_unknown: 'Responda no idioma atual da conversa.',
     conventions: 'Na mensagem de commit, siga as convenções deste repositório (idioma e formato: veja o git log e o AGENTS.md ou CLAUDE.md).',
     commit_main: 'Revise as mudanças não commitadas na branch atual, rode os testes relevantes se precisar e crie um commit git limpo.',
     commit_worktree: 'Revise as nossas mudanças não commitadas nesta worktree, rode os testes se fizer sentido e crie um commit git limpo.',
@@ -144,10 +148,11 @@ function t(locale, key, vars = {}) {
   return String(table[key]).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
 }
 
-// Every prompt ends with where the language of a commit comes from (the repository) and the language to reply in (the box's).
-function ending(locale) {
+// Every prompt starts by saying SwarmBox sent it, and ends with where the language of a commit comes from (the repository) and the
+// language to reply in (the session's, else the box's).
+function wrap(locale, body) {
   const loc = CATALOG[locale] ? locale : null;
-  return `${t(loc, 'conventions')} ${t(loc, loc ? 'reply' : 'reply_unknown')}`;
+  return `${t(loc, 'origin')} ${body} ${t(loc, 'conventions')} ${t(loc, loc ? 'reply' : 'reply_unknown')}`;
 }
 
 // locale: 'en-US', 'pt-BR', or null (not known: English, keeping the conversation's language). Default: the box's setting.
@@ -157,13 +162,13 @@ function pick(locale) {
 
 export function buildCommitPrompt(scope = 'worktree', locale) {
   const loc = pick(locale);
-  return `${t(loc, scope === 'main' ? 'commit_main' : 'commit_worktree')} ${ending(loc)}`;
+  return wrap(loc, t(loc, scope === 'main' ? 'commit_main' : 'commit_worktree'));
 }
 
 export function buildResolveConflictPrompt(base = 'main', locale) {
   const loc = pick(locale);
   const target = String(base || 'main').trim() || 'main';
-  return `${t(loc, 'resolve', { base: target })} ${ending(loc)}`;
+  return wrap(loc, t(loc, 'resolve', { base: target }));
 }
 
 export function buildVerifyHandoffPrompt(context = {}, verifyCmd = '', locale) {
@@ -182,6 +187,5 @@ export function buildVerifyHandoffPrompt(context = {}, verifyCmd = '', locale) {
   const shouldPush = context.push !== undefined ? Boolean(context.push) : true;
   const key = (shouldPush ? 'verify_push' : 'verify') + (verifyCmd ? '_cmd' : '');
   parts.push(t(loc, key, { cmd: verifyCmd, base }));
-  parts.push(ending(loc));
-  return parts.join(' ');
+  return wrap(loc, parts.join(' '));
 }
