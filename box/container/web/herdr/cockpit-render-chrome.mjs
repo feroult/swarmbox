@@ -159,7 +159,7 @@ export function renderSidebar(ctx, box, pal) {
     const pct = t.status && t.status.state === 'working' && typeof t.status.progress === 'number'
       ? Math.max(0, Math.min(100, Math.round(t.status.progress)))
       : null;
-    const pctStr = pct !== null ? `${pct}% ` : '';
+    const pctStr = pct !== null ? `${pct}% ` : (sm.background ? `⟳${sm.background} ` : '');
     const pillStr = pill ? ` ${pill}` : '';
     const rowBg = isAct ? bgBand : bgS;
     const rightMetaW = visibleWidth(pillStr) + visibleWidth(pctStr) + visibleWidth(idxStr) + 2;

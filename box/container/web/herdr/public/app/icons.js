@@ -151,6 +151,13 @@ export function tabSummaryText(t) {
   return s && typeof s.text === 'string' ? cleanStatusText(s.text) : '';
 }
 
+// how many things an agent's turn left running (a dev server): an idle tab with them says so, the turn is still over (agents.mjs
+// effectiveStatus reads `background` from what the agent reports)
+function tabBackground(t) {
+  const n = t && t.status && t.status.state === 'idle' ? t.status.background : 0;
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
 export function tabSubtitle(t) {
   const st = t && t.status;
   const msg = cleanStatusText(st && st.msg);
@@ -175,6 +182,8 @@ export function tabSubtitle(t) {
   }
   if (tState === 'done') return summaryText ? `✓ ${summaryText}` : (msg ? `✓ ${msg}` : '✓ done');
   if (tState === 'error') return `✕ ${summaryText || msg || 'error'}`;
+  const bg = tabBackground(t);
+  if (bg) return `⟳ ${bg} in background${summaryText ? ` · ${summaryText}` : ''}`;
   if (summaryText) return summaryText;
   if (msg) return msg;
   if (shortCwd) return shortCwd;
@@ -219,7 +228,8 @@ export function stateBadgeText(st, status) {
   if (st === 'stalled') return 'STALLED';
   if (st === 'done') return 'DONE';
   if (st === 'error') return 'ERROR';
-  return 'IDLE';
+  const bg = st === 'idle' && status && Number.isInteger(status.background) && status.background > 0 ? status.background : 0;
+  return bg ? `IDLE ⟳${bg}` : 'IDLE';
 }
 
 export function stateCornerGlyph(st) {

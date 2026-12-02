@@ -260,7 +260,10 @@ export function statusMeta(term, pal) {
   if (st === 'blocked') return { dot: '◆', color: pal.amber, label: term.status.kind || 'blocked' };
   if (st === 'error') return { dot: '✖', color: pal.red, label: 'error' };
   if (st === 'done') return { dot: '●', color: pal.green, label: 'done' };
-  if (st === 'idle') return { dot: '●', color: pal.green, label: 'idle' };
+  if (st === 'idle') {
+    const bg = Number.isInteger(term.status.background) && term.status.background > 0 ? term.status.background : 0;
+    return { dot: '●', color: pal.green, label: bg ? `idle ⟳${bg}` : 'idle', background: bg };
+  }
   return { dot: '○', color: pal.dim, label: 'shell' };
 }
 

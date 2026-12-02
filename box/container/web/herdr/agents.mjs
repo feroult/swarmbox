@@ -297,8 +297,9 @@ export function detectAgent(term, { live = false } = {}, env = process.env) {
 }
 
 // effectiveStatus(status) -> the OSC 7501 status as the box reads it (effective_status in Python): a `working` whose `msg` is all of the
-// IDLE_MSG of the agent that reported it (its `app`) is `idle`, its msg kept. Claude Code says `working` with "1 shell still running"
-// after a turn that left a server running: the agent waits for the user. Anything else is returned as it is.
+// IDLE_MSG of the agent that reported it (its `app`) is `idle`, its msg kept; the first group of IDLE_MSG, when it has one, is how many
+// things the turn left running (`background`). Claude Code says `working` with "1 shell still running" after a turn that left a server
+// running: the agent waits for the user, one shell still runs. Anything else is returned as it is.
 const idleRes = new Map();
 export function effectiveStatus(status, env = process.env) {
   if (!status || typeof status !== 'object' || status.state !== 'working' || !status.msg) return status;
@@ -313,7 +314,12 @@ export function effectiveStatus(status, env = process.env) {
     idleRes.set(pat, re);
   }
   const re = idleRes.get(pat);
-  return re && re.test(String(status.msg).trim()) ? { ...status, state: 'idle' } : status;
+  const hit = re ? re.exec(String(status.msg).trim()) : null;
+  if (!hit) return status;
+  const out = { ...status, state: 'idle' };
+  const n = /^[0-9]+$/.test(hit[1] || '') ? Number(hit[1]) : 0;
+  if (n > 0) out.background = n;
+  return out;
 }
 
 function shq(w) {

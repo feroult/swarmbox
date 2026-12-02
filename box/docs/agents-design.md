@@ -159,7 +159,7 @@ Every capability has a **default in the core**, so an agent declares only what d
 | Default settings | `settings.json` | data | shared seeding helper in `prepare` | none |
 | Statusline | `statusline.sh` | sh | the agent itself | none |
 | Live status source | `agent.conf` (`STATUS=osc7501`) | data | gateway, tabs, sysop | `osc7501` |
-| A `working` that is idle | `agent.conf` (`IDLE_MSG`), applied by `effective_status` / `effectiveStatus` where herdr-core's status enters (`swarmbox-tabs`, `hc-client.mjs`) | data | gateway, tabs, sysop | none |
+| A `working` that is idle | `agent.conf` (`IDLE_MSG`, its first group the `background` count), applied by `effective_status` / `effectiveStatus` where herdr-core's status enters (`swarmbox-tabs`, `hc-client.mjs`); the mobile API's `background` (m-v1 1.7) | data | gateway, tabs, sysop, app | none |
 | Screen fallback: state, input box, submit check | `screen.py` | Python | `swarmbox-tabs`, sysop | state `unknown`, submit `unverified` |
 | **Terminal profile**: hydration and resize timings, late-redraw window, copy glyphs, image paste mode | `agent.conf` (`TERM_*`), or `terminal.mjs` | data / Node | gateway (hydration, resize mask), Web Studio via `/api/agents` | the core's TUI profile |
 | Input semantics: reserved prefixes, permission answer keys | `agent.conf` | data | tabs, sysop policy, gateway `answer` | `/ !`; answering disabled |

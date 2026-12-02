@@ -434,8 +434,9 @@ def detect(term, env=None, live=False):
 
 def effective_status(status, env=None):
     """The OSC 7501 status as the box reads it: a `working` whose `msg` is all of the IDLE_MSG of the agent that reported it (its `app`)
-    is `idle`, its msg kept. Claude Code says `working` with "1 shell still running" after a turn that left a server running: the agent
-    waits for the user. Anything else is returned as it is."""
+    is `idle`, its msg kept; the first group of IDLE_MSG, when it has one, is how many things the turn left running (`background`).
+    Claude Code says `working` with "1 shell still running" after a turn that left a server running: the agent waits for the user, one
+    shell still runs. Anything else is returned as it is."""
     if not isinstance(status, dict) or status.get("state") != "working" or not status.get("msg"):
         return status
     a = get(resolve(status.get("app"), env), env)
@@ -446,7 +447,13 @@ def effective_status(status, env=None):
         hit = re.fullmatch(pat, str(status["msg"]).strip(), re.I)
     except re.error:
         return status
-    return dict(status, state="idle") if hit else status
+    if not hit:
+        return status
+    out = dict(status, state="idle")
+    n = hit.group(1) if hit.re.groups else None
+    if n and n.isdigit() and int(n) > 0:
+        out["background"] = int(n)
+    return out
 
 
 def launch_script(aid, resume=True, env=None, context=True):

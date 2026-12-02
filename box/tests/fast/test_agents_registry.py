@@ -103,9 +103,10 @@ class RegistryVectors(unittest.TestCase):
             self.assertEqual(g, c["want"], "%s launch %r" % (who, c))
         for c, g in zip(VEC["argv"], got["argv"]):
             self.assertEqual(g, c["want"], "%s argv %r" % (who, c))
-        # a turn that is over but left a shell running reads as idle, its msg kept; nothing else changes
+        # a turn that is over but left a shell running reads as idle, its msg kept, with how many still run; nothing else changes
         for c, g in zip(VEC["status"], got["status"]):
-            self.assertEqual(g, dict(c["status"], state=c["want"]), "%s effective status %r" % (who, c["status"]))
+            want = dict(c["status"], state=c["want"], **({"background": c["background"]} if "background" in c else {}))
+            self.assertEqual(g, want, "%s effective status %r" % (who, c["status"]))
         # the repository's agents (a new agent addon adds to them: nothing here names it) and the user-level one of the world
         self.assertTrue({"agy", "claude", "opencode", "fakebot"} <= set(got["ids"]), (who, got["ids"]))
         self.assertEqual(got["ids"], sorted(got["ids"]), who)

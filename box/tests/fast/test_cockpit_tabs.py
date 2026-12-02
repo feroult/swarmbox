@@ -19,12 +19,15 @@ MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.pa
 
 HARNESS = r"""
 import { smartTabParts } from './cockpit.mjs';
+import { statusMeta } from './cockpit-ansi.mjs';
 const tab = (app, fg) => ({ name: 'shell', status: app ? { app } : undefined, foreground: { name: fg, cwd: '/' } });
 console.log(JSON.stringify({
   claudeCode: smartTabParts(tab('claude-code', '2.1.332')).pill,
   antigravity: smartTabParts(tab('antigravity', 'agy')).pill,
   byProcess: smartTabParts(tab('', 'opencode')).pill,
   shell: smartTabParts(tab('', 'bash')).pill,
+  background: statusMeta({ status: { state: 'idle', background: 2 } }, {}).label,
+  quiet: statusMeta({ status: { state: 'idle' } }, {}).label,
 }));
 """
 
@@ -42,7 +45,9 @@ class CockpitTabBadge(unittest.TestCase):
         p = subprocess.run(["node", "harness.mjs"], cwd=tmp, env=dict(os.environ, HOME=tmp, SWARMBOX_IMAGE_ADDONS_DIR=os.path.join(ROOT, "container", "addons")), capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, p.stderr)
         got = json.loads(p.stdout.strip().splitlines()[-1])
-        self.assertEqual(got, {"claudeCode": "claude", "antigravity": "agy", "byProcess": "opencode", "shell": ""})
+        self.assertEqual(got, {"claudeCode": "claude", "antigravity": "agy", "byProcess": "opencode", "shell": "",
+                               # an idle agent whose turn left shells running says how many
+                               "background": "idle ⟳2", "quiet": "idle"})
 
 if __name__ == "__main__":
     unittest.main()
