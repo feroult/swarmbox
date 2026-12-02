@@ -1,0 +1,1 @@
+- Fixed: the repository popover's "Push now" says it is pushing, waits for a slow pre-push hook instead of giving up after 20 seconds, and on a refused push shows why (the rejected branch or what the hook printed) instead of git's "failed to push some refs".

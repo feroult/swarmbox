@@ -1073,6 +1073,14 @@ def undo_merge(repo_dir, env=None):
     }
 
 
+def _push_failure_reason(output):
+    """The line that says why a push failed: git's own last line ("error: failed to push some refs") never does;
+    the reason is above it (a rejected ref, or what a pre-push hook printed)."""
+    lines = [ln.strip() for ln in str(output or "").splitlines() if ln.strip()]
+    useful = [ln for ln in lines if not ln.startswith(("error: failed to push", "hint:", "To "))]
+    return (useful or lines or ["git push failed"])[-1]
+
+
 def push_repo(repo_dir, env=None):
     """Push repo_root's current branch to its upstream (or origin if no upstream yet)."""
     info = inspect_dir(repo_dir, env=env)
@@ -1090,13 +1098,15 @@ def push_repo(repo_dir, env=None):
         raise WorktreeError("detached_head", "repository is on a detached HEAD; checkout a branch before pushing")
     upstream, _, _ = _upstream_status(repo_root)
     if upstream:
-        _git(repo_root, "push", timeout=60.0)
+        p = _git(repo_root, "push", check=False, timeout=60.0)
     else:
         rem = _git(repo_root, "remote", "get-url", "origin", check=False)
         if rem.returncode != 0:
             raise WorktreeError("no_remote", "no upstream branch or origin remote configured")
-        _git(repo_root, "push", "-u", "origin", branch, timeout=60.0)
+        p = _git(repo_root, "push", "-u", "origin", branch, check=False, timeout=60.0)
         upstream = "origin/" + branch
+    if p.returncode != 0:
+        raise WorktreeError("push_failed", _push_failure_reason(p.stderr or p.stdout))
     return {
         "ok": True,
         "repo_root": repo_root,

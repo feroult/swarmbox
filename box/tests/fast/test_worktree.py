@@ -839,6 +839,23 @@ class UndoAndPush(WorktreeCase):
         self.assertEqual(wt.repo_status(self.repo, env=self.env)["behind_origin"], 1)
 
 
+    def test_a_push_a_pre_push_hook_refuses_says_what_the_hook_said(self):
+        bare = os.path.join(self.tmp, "remote.git")
+        git(self.tmp, "init", "--bare", "-b", "main", bare)
+        git(self.repo, "remote", "add", "origin", bare)
+        hooks = os.path.join(self.tmp, "hooks")
+        os.mkdir(hooks)
+        git(self.repo, "config", "core.hooksPath", hooks)
+        hook = os.path.join(hooks, "pre-push")
+        with open(hook, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho 'pre-push: the checks failed; nothing was pushed.' >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        with self.assertRaises(wt.WorktreeError) as ctx:
+            wt.push_repo(self.repo, env=self.env)
+        self.assertEqual(ctx.exception.code, "push_failed")
+        self.assertEqual(ctx.exception.message, "pre-push: the checks failed; nothing was pushed.")
+
+
 class TabAgentKind(unittest.TestCase):
     """Which agent a `swarmbox-tabs list` row runs, for the collision check."""
 
@@ -880,9 +897,12 @@ class WorktreeOpsPrompts(unittest.TestCase):
             capture_output=True, text=True, check=True,
         )
         out = json.loads(r.stdout)
+        origin = "[Sent by SwarmBox from a Web Studio button, not typed by the user.] "
         for key, text in out.items():
-            self.assertNotIn("dev/check.sh", text, key)
-            self.assertNotIn("swarmbox", text.lower(), key)
+            self.assertTrue(text.startswith(origin), key)
+            body = text[len(origin):]
+            self.assertNotIn("dev/check.sh", body, key)
+            self.assertNotIn("swarmbox", body.lower(), key)
         self.assertIn("Merged branch sb/wt-1 into develop.", out["verifyPush"])
         self.assertIn("`npm test`", out["verifyPush"])
         self.assertIn("push develop to origin", out["verifyPush"])
