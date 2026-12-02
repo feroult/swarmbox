@@ -168,19 +168,41 @@ export async function runMainRepoAction(repoRoot, action, okMsg) {
   return d;
 }
 
+function deleteTab(termId) {
+  return fetch(`/api/tabs/${encodeURIComponent(termId)}`, { method: 'DELETE' });
+}
+
+// Every close button goes through here: an agent in a worktree that still holds work (uncommitted changes or
+// commits ahead) opens the worktree popover to decide what to do with it; anything else closes at once.
+export async function requestCloseTab(termId) {
+  const t = state.terminals.find((x) => x.address === termId);
+  if (!t || !t.labels || !t.labels['swarmbox.worktree']) return deleteTab(termId);
+  const pinId = t.labels['swarmbox.pin_id'];
+  const pin = pinId ? (state.pins || []).find((p) => p.id === pinId) : null;
+  if (pin && !pin.auto) return deleteTab(termId); // a manual pin parks and keeps its worktree
+  let st = null;
+  try {
+    const r = await fetch(`/api/tabs/${encodeURIComponent(termId)}/worktree`);
+    if (r.ok) st = await r.json();
+  } catch (_) {}
+  if (!st || (!st.dirty && !(st.ahead > 0))) return deleteTab(termId);
+  return openWorktreePopover(termId, { closing: true, status: st });
+}
+
 export async function openWorktreePopover(termId, opts = {}) {
   const refresh = opts.refresh || null;
+  const closing = !!opts.closing;
   const t = state.terminals.find((x) => x.address === termId);
   if (!t) return;
-  if (!refresh) {
+  if (!refresh && !opts.status) {
     const loading = document.createElement('div');
     loading.className = 'spop-sub';
     loading.textContent = 'Checking Git worktree status…';
     openPopover(loading);
   }
 
-  let st;
-  try {
+  let st = opts.status || null;
+  if (!st) try {
     const r = await fetch(`/api/tabs/${encodeURIComponent(termId)}/worktree`);
     st = await r.json();
     if (!r.ok) throw new Error(st.message || 'Not a Git worktree');
@@ -245,6 +267,12 @@ export async function openWorktreePopover(termId, opts = {}) {
   }
 
   frag.append(head, sub);
+  if (closing) {
+    const note = document.createElement('div');
+    note.className = 'spop-sub spop-closing-note';
+    note.textContent = 'Closing this agent: choose what to do with its worktree first.';
+    frag.appendChild(note);
+  }
 
   // Rich preview block (commits + diff stat + View diff) when ahead > 0
   if (st.ahead > 0 && ((Array.isArray(st.commits) && st.commits.length > 0) || st.diff_stat)) {
@@ -404,7 +432,7 @@ export async function openWorktreePopover(termId, opts = {}) {
         hintEl.textContent = mainAgent ? 'via main agent' : (verifyCmd ? 'check + push' : 'merge + push');
       } else {
         lblEl.textContent = `${verb} into ${st.base}`;
-        hintEl.textContent = mPrefs.clean ? 'local only' : 'keep tab';
+        hintEl.textContent = (mPrefs.clean || closing) ? 'local only' : 'keep tab';
       }
     };
 
@@ -445,7 +473,9 @@ export async function openWorktreePopover(termId, opts = {}) {
     cleanSpan.textContent = 'Close & remove';
     cleanLabel.append(cleanChk, cleanSpan);
 
-    checksRow.append(squashLabel, cleanLabel);
+    // Closing already means the tab goes away, so the merge always cleans up
+    if (closing) checksRow.append(squashLabel);
+    else checksRow.append(squashLabel, cleanLabel);
     optsBox.append(segCtrl.row, checksRow);
     updatePrimaryBtn();
 
@@ -459,7 +489,7 @@ export async function openWorktreePopover(termId, opts = {}) {
         body: JSON.stringify({
           terminal: termId,
           path: st.path,
-          clean: mPrefs.clean,
+          clean: mPrefs.clean || closing,
           squash: mPrefs.squash,
           verify: doVerify,
           push: doPush,
@@ -470,7 +500,7 @@ export async function openWorktreePopover(termId, opts = {}) {
         showTermToast(d.message || d.error || 'Merge failed', 'error');
         return;
       }
-      const fallback = mPrefs.clean
+      const fallback = (mPrefs.clean || closing)
         ? `Merged ${st.branch} into ${st.base} & cleaned worktree`
         : `Merged ${st.branch} into ${st.base}`;
       showTermToast(formatHandoffToast(d, fallback), 'ok', 3600);
@@ -539,7 +569,7 @@ export async function openWorktreePopover(termId, opts = {}) {
           return;
         }
         showTermToast(`Synced ${st.branch} with ${st.base}`, 'ok');
-        openWorktreePopover(termId);
+        openWorktreePopover(termId, { closing });
       } catch (_) {
         btnSync.disabled = false;
         btnSync.querySelector('.spop-hint').textContent = `${st.behind} behind`;
@@ -573,12 +603,21 @@ export async function openWorktreePopover(termId, opts = {}) {
   const closeLink = document.createElement('button');
   closeLink.type = 'button';
   closeLink.className = 'spop-link-btn';
-  closeLink.textContent = 'Keep worktree';
-  closeLink.addEventListener('click', closePopover);
+  if (closing) {
+    closeLink.textContent = 'Close & keep worktree';
+    closeLink.addEventListener('click', async () => {
+      closePopover();
+      await deleteTab(termId);
+      showTermToast(`Closed tab · ${st.branch} kept in Pending worktrees`);
+    });
+  } else {
+    closeLink.textContent = 'Keep worktree';
+    closeLink.addEventListener('click', closePopover);
+  }
   links.append(leftLinks, closeLink);
   frag.appendChild(links);
   openPopover(frag);
-  state.gitPopRefresh = { sig, run: (r) => openWorktreePopover(termId, { refresh: r }) };
+  state.gitPopRefresh = { sig, run: (r) => openWorktreePopover(termId, { refresh: r, closing }) };
 }
 
 export function openPendingWorktreesPopover() {

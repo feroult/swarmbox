@@ -292,7 +292,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
   cItem.addEventListener('click', async (e) => {
     e.stopPropagation();
     closeCardMenu();
-    await fetch(`/api/tabs/${encodeURIComponent(term.address)}`, { method: 'DELETE' });
+    if (typeof actions.requestCloseTab === 'function') await actions.requestCloseTab(term.address);
+    else await fetch(`/api/tabs/${encodeURIComponent(term.address)}`, { method: 'DELETE' });
   });
   menu.appendChild(cItem);
 

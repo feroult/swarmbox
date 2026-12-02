@@ -28,6 +28,7 @@ import { openNewAgentPopover } from './new-agent.js';
 import {
   terminalRepoGroupInfo,
   openWorktreePopover,
+  requestCloseTab,
   openRepoWorktreesPopover,
   wakePin,
 } from './worktrees.js';
@@ -155,7 +156,7 @@ export function buildMobileSessionRow(t, isAgent) {
   closeBtn.addEventListener('click', async (e) => {
     e.stopPropagation();
     closeCardMenu();
-    await fetch(`/api/tabs/${encodeURIComponent(t.address)}`, { method: 'DELETE' });
+    await requestCloseTab(t.address);
   });
 
   acts.append(moreBtn, closeBtn);
@@ -476,7 +477,7 @@ export function renderTabs(force = false) {
       cClose.addEventListener('click', async (e) => {
         e.stopPropagation();
         closeCardMenu();
-        await fetch(`/api/tabs/${encodeURIComponent(t.address)}`, { method: 'DELETE' });
+        await requestCloseTab(t.address);
       });
       cTopActs.append(cMore, cClose);
       cRight.append(cIdx, cTopActs);
@@ -698,7 +699,7 @@ export function renderTabs(force = false) {
       closeBtn.textContent = '✕';
       closeBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        await fetch(`/api/tabs/${encodeURIComponent(t.address)}`, { method: 'DELETE' });
+        await requestCloseTab(t.address);
       });
       right.append(idxEl, closeBtn);
 
@@ -744,7 +745,7 @@ export function renderTabs(force = false) {
       ttClose.textContent = '×';
       ttClose.addEventListener('click', async (e) => {
         e.stopPropagation();
-        await fetch(`/api/tabs/${encodeURIComponent(t.address)}`, { method: 'DELETE' });
+        await requestCloseTab(t.address);
       });
 
       tt.append(makeMiniPixelIcon(iconKind), ttName, ttNum);
