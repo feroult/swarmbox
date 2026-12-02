@@ -134,11 +134,12 @@ class Pins(unittest.TestCase):
         return m.group(1)
 
     def test_downloads_are_pinned_and_checksummed(self):
-        for prog in ("STARSHIP", "HERDR_CORE"):
+        for prog in ("STARSHIP", "HERDR_CORE", "MERMAID"):
             self.assertRegex(self.arg(prog + "_VERSION"), r"^\d")
         for a in ("AMD64", "ARM64"):
             self.assertRegex(self.arg("HERDR_CORE_SHA256_" + a), r"^[0-9a-f]{64}$")
-        self.assertGreaterEqual(CODE.count("sha256sum -c"), 2)
+        self.assertRegex(self.arg("MERMAID_SHA256"), r"^[0-9a-f]{64}$")
+        self.assertGreaterEqual(CODE.count("sha256sum -c"), 4)
 
     def test_neither_tmux_nor_ttyd_is_installed(self):
         self.assertNotRegex(D, r"(?i)\btmux\b")

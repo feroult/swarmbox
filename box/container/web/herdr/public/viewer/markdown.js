@@ -106,6 +106,19 @@ export function renderMarkdown(mdText, baseDir) {
       }
       if (i < lines.length) i++;
       const codeStr = buf.join('\n');
+      if (lang.toLowerCase() === 'mermaid') {
+        // Drawn in the browser by viewer/mermaid.js; until then (or if it cannot be drawn) the source shows as code.
+        out.push(
+          '<div class="sbv-md-codeblock sbv-md-mermaid" data-mermaid-state="pending">' +
+          '<div class="sbv-md-codehead">' +
+          '<span>mermaid</span>' +
+          '<button type="button" class="sbv-mini-btn sbv-copy-code">Copy</button>' +
+          '</div>' +
+          '<pre class="sbv-md-mermaid-src"><code>' + escHtml(codeStr) + '</code></pre>' +
+          '</div>'
+        );
+        continue;
+      }
       const highlighted = highlightCode(codeStr, lang);
       const langAttr = lang ? ' data-lang="' + escHtml(lang) + '"' : '';
       out.push(
