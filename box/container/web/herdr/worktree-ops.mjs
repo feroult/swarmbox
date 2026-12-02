@@ -14,6 +14,8 @@ import {
 import { enrichTerminalsWithRepo, normRealPath, resolveGitRepoInfo, stackParts } from './repo-discovery.mjs';
 
 const LANGUAGE_NOTE = "Respond in the conversation's current language.";
+// A Commit & merge whose agent never ends a clean turn is forgotten after this long.
+const QUEUED_MERGE_TTL_MS = 60 * 60 * 1000;
 
 export function buildVerifyHandoffPrompt(context = {}, verifyCmd = '') {
   const branches = Array.isArray(context.mergedBranches) ? context.mergedBranches.filter(Boolean) : [];
@@ -378,8 +380,83 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     if (kept.length !== curPins.length) writePins(kept);
   }
 
+  // Commit & merge: a worktree tab asked to commit, merged into its base by the box once that agent ends a turn with
+  // the worktree clean. A conflict asks the agent once to merge the base and resolve it, and the merge waits again.
+  const queuedMerges = new Map(); // terminal -> { path, run, armedAt, resolveAsked, busy }
+
+  function notify(kind, message) {
+    broadcast({ type: 'toast', kind, message });
+  }
+
+  function queueMergeAfterCommit(tid, wtPath, run) {
+    if (!tid || !wtPath || typeof run !== 'function') return;
+    queuedMerges.set(tid, { path: wtPath, run, armedAt: Date.now(), resolveAsked: false, busy: false });
+  }
+
+  function cancelQueuedMerge(tid) {
+    return queuedMerges.delete(tid);
+  }
+
+  function isMergeQueued(tid) {
+    const q = queuedMerges.get(tid);
+    if (!q) return false;
+    if (Date.now() - q.armedAt > QUEUED_MERGE_TTL_MS) { queuedMerges.delete(tid); return false; }
+    return true;
+  }
+
+  async function onAgentTurnEnded(tid) {
+    if (!isMergeQueued(tid)) return null;
+    const q = queuedMerges.get(tid);
+    if (q.busy) return null;
+    q.busy = true;
+    try {
+      const st = await runWt(['status', q.path]).catch(() => null);
+      if (!st) {
+        queuedMerges.delete(tid);
+        notify('error', 'Commit & merge stopped: the worktree status is unavailable');
+        return 'failed';
+      }
+      const base = st.base || 'main';
+      // Not committed yet (a question, a failing test): the merge waits for a later turn.
+      if (st.dirty) return 'waiting';
+      if (!(st.ahead > 0)) {
+        queuedMerges.delete(tid);
+        notify('error', `Commit & merge stopped: ${st.branch || 'the worktree'} has no commits ahead of ${base}`);
+        return 'nothing';
+      }
+      if (!st.can_merge) {
+        if (!q.resolveAsked) {
+          q.resolveAsked = true;
+          await typePrompt(tid, buildResolveConflictPrompt(base));
+          notify('ok', `Conflict with ${base}: asked the agent to resolve it, then the merge runs`);
+          return 'resolving';
+        }
+        queuedMerges.delete(tid);
+        notify('error', `Commit & merge stopped: ${st.branch} still conflicts with ${base}`);
+        return 'conflict';
+      }
+      if (st.main_dirty) {
+        queuedMerges.delete(tid);
+        notify('error', `Commit & merge stopped: ${base} has uncommitted changes`);
+        return 'main_dirty';
+      }
+      queuedMerges.delete(tid);
+      try {
+        await q.run();
+      } catch (err) {
+        notify('error', `Merge failed: ${(err && err.message) || 'unknown error'}`);
+        return 'failed';
+      }
+      notify('ok', `Committed and merged ${st.branch} into ${base}`);
+      return 'merged';
+    } finally {
+      q.busy = false;
+    }
+  }
+
   async function closeTerminalCleanly(tid) {
     if (!tid) return;
+    queuedMerges.delete(tid);
     await hc.call('terminal.keep', { terminal: tid, keep: false }).catch(() => {});
     await hc.call('terminal.kill', { terminal: tid }).catch(() => {});
     hc.call('terminal.rm', { terminal: tid }).catch(() => {});
@@ -499,6 +576,10 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     refreshPendingWorktrees,
     purgePinsForWorktree,
     closeTerminalCleanly,
+    queueMergeAfterCommit,
+    cancelQueuedMerge,
+    isMergeQueued,
+    onAgentTurnEnded,
     pendingWorktreesFor,
     inspectWorkingTreeForCwd,
     detectWorkingTreeCollision,

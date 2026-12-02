@@ -189,6 +189,48 @@ export async function requestCloseTab(termId) {
   return openWorktreePopover(termId, { closing: true, status: st });
 }
 
+// The rows under a merge button: what follows the merge (seg), Squash and, unless the tab is closing anyway, Close & remove.
+// Each change is saved as the merge preference and calls onChange.
+function buildMergeOptionRows(mPrefs, closing, onChange) {
+  const segCtrl = buildAfterMergeSeg(mPrefs.afterMerge, (val) => {
+    mPrefs.afterMerge = val;
+    saveMergePrefs(mPrefs);
+    onChange();
+  });
+  const checksRow = document.createElement('div');
+  checksRow.className = 'spop-opts-row';
+  const mkCheck = (key, text) => {
+    const label = document.createElement('label');
+    label.className = 'spop-check';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.checked = Boolean(mPrefs[key]);
+    chk.addEventListener('change', () => {
+      mPrefs[key] = chk.checked;
+      saveMergePrefs(mPrefs);
+      onChange();
+    });
+    const span = document.createElement('span');
+    span.textContent = text;
+    label.append(chk, span);
+    return { label };
+  };
+  checksRow.append(mkCheck('squash', 'Squash').label);
+  // Closing already means the tab goes away, so the merge always cleans up
+  if (!closing) checksRow.append(mkCheck('clean', 'Close & remove').label);
+  return [segCtrl.row, checksRow];
+}
+
+// The merge request body for the merge preferences (POST /api/worktrees/merge, then_merge of /api/worktrees/commit).
+function mergeRequestOpts(mPrefs, closing) {
+  return {
+    clean: Boolean(mPrefs.clean || closing),
+    squash: Boolean(mPrefs.squash),
+    verify: mPrefs.afterMerge === 'verify' || mPrefs.afterMerge === 'verify_push',
+    push: mPrefs.afterMerge === 'verify_push',
+  };
+}
+
 export async function openWorktreePopover(termId, opts = {}) {
   const refresh = opts.refresh || null;
   const closing = !!opts.closing;
@@ -334,22 +376,61 @@ export async function openWorktreePopover(termId, opts = {}) {
     frag.appendChild(preview);
   }
 
-  let squashChk = null;
+  if (st.merge_queued) {
+    const queued = document.createElement('div');
+    queued.className = 'spop-sub spop-queued-note';
+    queued.textContent = `Commit & merge queued: merges into ${st.base} when the agent ends its turn with the worktree committed.`;
+    const cancelQ = document.createElement('button');
+    cancelQ.type = 'button';
+    cancelQ.className = 'spop-link-btn';
+    cancelQ.textContent = 'Cancel merge';
+    cancelQ.addEventListener('click', async () => {
+      closePopover();
+      await fetch(`/api/worktrees/queued-merge?terminal=${encodeURIComponent(termId)}`, { method: 'DELETE' }).catch(() => {});
+      showTermToast('Queued merge cancelled');
+    });
+    queued.append(' ', cancelQ);
+    frag.appendChild(queued);
+  }
 
   if (st.dirty) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'spop-btn primary';
-    btn.innerHTML = '<span>Ask agent to commit</span><span class="spop-hint">in this tab</span>';
-    btn.addEventListener('click', async () => {
+    const askCommit = async (thenMerge) => {
       closePopover();
-      await fetch('/api/worktrees/commit', {
+      const r = await fetch('/api/worktrees/commit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ terminal: termId }),
+        body: JSON.stringify(thenMerge ? { terminal: termId, then_merge: thenMerge } : { terminal: termId }),
       });
-      showTermToast('Asked agent to commit changes');
-    });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { showTermToast(d.message || d.error || 'Commit request failed', 'error'); return; }
+      showTermToast(thenMerge
+        ? `Asked agent to commit · merges into ${st.base} when it is done`
+        : 'Asked agent to commit changes', 'ok', thenMerge ? 3600 : 2600);
+    };
+    // Commit & merge: the agent commits, the box merges once its turn ends (not offered while the base is dirty).
+    if (!st.main_dirty && !st.merge_queued) {
+      const mPrefs = loadMergePrefs();
+      const optsBox = document.createElement('div');
+      optsBox.className = 'spop-merge-opts';
+      const btnCm = document.createElement('button');
+      btnCm.type = 'button';
+      btnCm.className = 'spop-btn green';
+      btnCm.innerHTML = '<span class="spop-btn-lbl"></span><span class="spop-hint"></span>';
+      const syncCm = () => {
+        const after = mPrefs.afterMerge === 'verify' ? ' → Verify' : mPrefs.afterMerge === 'verify_push' ? ' → Verify & Push' : '';
+        btnCm.querySelector('.spop-btn-lbl').textContent = `Commit & ${mPrefs.squash ? 'squash' : 'merge'} into ${st.base}${after}`;
+        btnCm.querySelector('.spop-hint').textContent = (mPrefs.clean || closing) ? 'then close' : 'by agent';
+      };
+      optsBox.append(...buildMergeOptionRows(mPrefs, closing, syncCm));
+      syncCm();
+      btnCm.addEventListener('click', () => askCommit(mergeRequestOpts(mPrefs, closing)));
+      frag.append(optsBox, btnCm);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = (st.main_dirty || st.merge_queued) ? 'spop-btn primary' : 'spop-btn secondary';
+    btn.innerHTML = '<span>Ask agent to commit</span><span class="spop-hint">commit only</span>';
+    btn.addEventListener('click', () => askCommit(null));
     frag.appendChild(btn);
   } else if (st.ahead > 0 && !st.can_merge) {
     const btn = document.createElement('button');
@@ -436,64 +517,15 @@ export async function openWorktreePopover(termId, opts = {}) {
       }
     };
 
-    const segCtrl = buildAfterMergeSeg(mPrefs.afterMerge, (val) => {
-      mPrefs.afterMerge = val;
-      saveMergePrefs(mPrefs);
-      updatePrimaryBtn();
-    });
-
-    const checksRow = document.createElement('div');
-    checksRow.className = 'spop-opts-row';
-
-    const squashLabel = document.createElement('label');
-    squashLabel.className = 'spop-check';
-    squashChk = document.createElement('input');
-    squashChk.type = 'checkbox';
-    squashChk.checked = mPrefs.squash;
-    squashChk.addEventListener('change', () => {
-      mPrefs.squash = squashChk.checked;
-      saveMergePrefs(mPrefs);
-      updatePrimaryBtn();
-    });
-    const squashSpan = document.createElement('span');
-    squashSpan.textContent = 'Squash';
-    squashLabel.append(squashChk, squashSpan);
-
-    const cleanLabel = document.createElement('label');
-    cleanLabel.className = 'spop-check';
-    const cleanChk = document.createElement('input');
-    cleanChk.type = 'checkbox';
-    cleanChk.checked = mPrefs.clean;
-    cleanChk.addEventListener('change', () => {
-      mPrefs.clean = cleanChk.checked;
-      saveMergePrefs(mPrefs);
-      updatePrimaryBtn();
-    });
-    const cleanSpan = document.createElement('span');
-    cleanSpan.textContent = 'Close & remove';
-    cleanLabel.append(cleanChk, cleanSpan);
-
-    // Closing already means the tab goes away, so the merge always cleans up
-    if (closing) checksRow.append(squashLabel);
-    else checksRow.append(squashLabel, cleanLabel);
-    optsBox.append(segCtrl.row, checksRow);
+    optsBox.append(...buildMergeOptionRows(mPrefs, closing, updatePrimaryBtn));
     updatePrimaryBtn();
 
     btnExec.addEventListener('click', async () => {
-      const doVerify = mPrefs.afterMerge === 'verify' || mPrefs.afterMerge === 'verify_push';
-      const doPush = mPrefs.afterMerge === 'verify_push';
       closePopover();
       const r = await fetch('/api/worktrees/merge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          terminal: termId,
-          path: st.path,
-          clean: mPrefs.clean || closing,
-          squash: mPrefs.squash,
-          verify: doVerify,
-          push: doPush,
-        }),
+        body: JSON.stringify({ terminal: termId, path: st.path, ...mergeRequestOpts(mPrefs, closing) }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
