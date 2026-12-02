@@ -80,7 +80,7 @@ swarmbox remote setup web.example.com --email you@example.com
 swarmbox url
 ```
 
-`cloudflared` runs in a separate container on your host, keeping tunnel secrets out of the box and exposing zero host ports ([docs/cloudflare.md](box/docs/cloudflare.md)). Servers of the box (a dev server, Flutter web, a demo) are reached through the same web port at `port<N>.<domain>` ([previews](box/docs/previews.md)).
+`cloudflared` runs in a separate container on your host, keeping tunnel secrets out of the box and exposing zero host ports ([docs/cloudflare.md](box/docs/cloudflare.md)). Servers of the box (a dev server, Flutter web, a demo) are reached through the same web port at `<N>.<domain>` or a name, `app.<domain>` ([previews](box/docs/previews.md)).
 
 <br>
 

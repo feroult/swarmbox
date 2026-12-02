@@ -1,16 +1,20 @@
 // Previews: a port of the box, reached through the web port by its own name (docs/previews.md).
 //
-//   http://port3030.localhost:7681      (at home: browsers resolve *.localhost to the loopback)
-//   https://port3030.example.com         (the tunnel: `swarmbox remote setup --previews` routes *.example.com to the web port)
+//   http://3030.localhost:7681          (at home: browsers resolve *.localhost to the loopback)
+//   https://3030.example.com            (the tunnel: `swarmbox remote setup --previews` routes *.example.com to the web port)
+//   https://hello.example.com           (the name given with `swarmbox-preview 3030 --name hello`)
+//   https://port3030.example.com        (the first form, still answered so links already given keep working)
 //
-// A request whose Host is port<N>.<parent> never reaches a route of the Studio: it is proxied to 127.0.0.1:<N> when the port is
-// registered (swarmbox-preview N) and the parent is `localhost` or a domain the registry names, and refused otherwise. A preview is
+// A request whose Host is <N>.<parent> or port<N>.<parent> never reaches a route of the Studio: it is proxied to 127.0.0.1:<N>
+// when the port is registered (swarmbox-preview N) and the parent is `localhost` or a domain the registry names, and refused
+// otherwise. A request whose first label is a registered name is proxied to its port; any other name is the Studio's, as are
+// the Studio's own hosts (the "studio" list of previews-host.json) and the box's name, which no preview can take. A preview is
 // another origin than the Studio, so its scripts cannot call /api/* with the Studio's origin, nor open its websockets.
 //
 // The registry is $XDG_STATE_HOME/swarmbox/previews.json, written by swarmbox-preview and read here on change:
 //   {"domains": ["example.com"], "ports": {"3030": {"name": "hello", "added": 1764500000}}}
-// and, beside it, previews-host.json ({"domains": [...]}), which `swarmbox remote setup` writes from the host into the workspace:
-// its domains count as well, so nothing is to be run inside the box.
+// and, beside it, previews-host.json ({"domains": [...], "studio": ["web.example.com"]}), which `swarmbox remote setup` writes
+// from the host into the workspace: its domains count as well, so nothing is to be run inside the box.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -26,41 +30,61 @@ export function defaultRegistryPath(env = process.env) {
   return path.join(base, 'swarmbox', 'previews.json');
 }
 
-const PREVIEW_LABEL_RE = /^port(\d{1,5})$/;
+const PORT_LABEL_RE = /^(?:port)?(\d{1,5})$/;
+// A name of a preview: what swarmbox-preview --name accepts (NAME_RE there), one DNS label that is not a port.
+export const NAME_LABEL_RE = /^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
-// parsePreviewHost('port3030.example.com:443') -> { port: 3030, parent: 'example.com', host: 'port3030.example.com' }, else null.
-export function parsePreviewHost(hostHeader) {
+function splitHost(hostHeader) {
   const raw = String(hostHeader || '').trim().toLowerCase();
   if (!raw || raw.startsWith('[')) return null;
   const host = raw.replace(/:\d+$/, '').replace(/\.$/, '');
+  if (/^[\d.]+$/.test(host)) return null;               // an IPv4 address (127.0.0.1:7681) is the Studio, never port 127
   const dot = host.indexOf('.');
-  if (dot <= 0) return null;
-  const m = PREVIEW_LABEL_RE.exec(host.slice(0, dot));
+  if (dot <= 0 || dot === host.length - 1) return null;
+  return { label: host.slice(0, dot), parent: host.slice(dot + 1), host };
+}
+
+// parsePreviewHost('3030.example.com:443') (or 'port3030.example.com') -> { port: 3030, parent: 'example.com',
+// host: '3030.example.com' }, else null. A name label (hello.example.com) is matched against the registry by match().
+export function parsePreviewHost(hostHeader) {
+  const h = splitHost(hostHeader);
+  if (!h) return null;
+  const m = PORT_LABEL_RE.exec(h.label);
   if (!m) return null;
   const port = Number(m[1]);
   if (!Number.isInteger(port) || port < 1 || port > 65535 || String(port) !== m[1]) return null;
-  const parent = host.slice(dot + 1);
-  if (!parent) return null;
-  return { port, parent, host };
+  return { port, parent: h.parent, host: h.host };
 }
 
 function normalizeRegistry(data, hostData) {
   const domains = new Set(['localhost']);
   const ports = new Map();
+  const names = new Map();
+  const studio = new Set();
   for (const src of [data, hostData]) {
     if (!src || typeof src !== 'object') continue;
     for (const d of Array.isArray(src.domains) ? src.domains : []) {
       if (typeof d === 'string' && /^[a-z0-9.-]+$/i.test(d)) domains.add(d.toLowerCase().replace(/\.$/, ''));
     }
   }
+  if (hostData && typeof hostData === 'object') {
+    for (const h of Array.isArray(hostData.studio) ? hostData.studio : []) {
+      if (typeof h === 'string') studio.add(h.toLowerCase().replace(/\.$/, ''));
+    }
+  }
   if (data && typeof data === 'object') {
     const p = data.ports && typeof data.ports === 'object' ? data.ports : {};
     for (const [k, v] of Object.entries(p)) {
       const n = Number(k);
-      if (Number.isInteger(n) && n >= 1 && n <= 65535) ports.set(n, v && typeof v === 'object' ? v : {});
+      if (!(Number.isInteger(n) && n >= 1 && n <= 65535)) continue;
+      const entry = v && typeof v === 'object' ? v : {};
+      ports.set(n, entry);
+      // A name of the first form (free text, "my app") is a label for the list only, never an address.
+      const name = typeof entry.name === 'string' ? entry.name : '';
+      if (NAME_LABEL_RE.test(name) && !/^port\d+$/.test(name) && !names.has(name)) names.set(name, n);
     }
   }
-  return { domains, ports };
+  return { domains, ports, names, studio };
 }
 
 function statKey(file) {
@@ -182,11 +206,22 @@ export function createPreviewProxy(options = {}) {
   const readRegistry = options.readRegistry || createRegistryReader(options.registryFile);
   const reserved = new Set((options.reservedPorts || []).map(Number));
   const connectTimeoutMs = options.connectTimeoutMs || 10000;
+  const boxName = String(options.boxName ?? process.env.SWARMBOX_NAME ?? '').toLowerCase();
+
+  // A name label is a preview only when it is registered, and never on a host of the Studio: anything else is the Studio's.
+  function matchName(hostHeader, reg) {
+    const h = splitHost(hostHeader);
+    if (!h || !reg.names.has(h.label) || h.label === boxName || reg.studio.has(h.host)) return null;
+    if (!reg.domains.has(h.parent)) return null;
+    return { port: reg.names.get(h.label), parent: h.parent, host: h.host, name: h.label };
+  }
 
   function match(req) {
-    const parsed = parsePreviewHost(req.headers.host);
-    if (!parsed) return null;
+    if (!splitHost(req.headers.host)) return null;    // localhost:7681, 127.0.0.1:7681: the Studio, with no file read
     const reg = readRegistry();
+    const parsed = parsePreviewHost(req.headers.host) || matchName(req.headers.host, reg);
+    if (!parsed) return null;
+    if (reg.studio.has(parsed.host)) return null;
     if (!reg.domains.has(parsed.parent)) return { ok: false, reason: 'domain', ...parsed };
     if (reserved.has(parsed.port)) return { ok: false, reason: 'reserved', ...parsed };
     if (!reg.ports.has(parsed.port)) return { ok: false, reason: 'unregistered', ...parsed };

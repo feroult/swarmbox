@@ -1,7 +1,7 @@
 #!/bin/sh
 # A whole test box from this checkout, for the app: the image built from the working tree, run in nested Podman with the
 # sysop, the voice addon and Claude Code, and the web app pairing with it through the dev proxy, both published as
-# previews (port<N>.<domain>, behind the box's login). Nothing of the live box is touched: its own container and
+# previews (<N>.<domain>, behind the box's login). Nothing of the live box is touched: its own container and
 # workspace, named swarmbox-test-mobile*. No nested Podman or stacks inside it (not needed by the app).
 #
 #   sh scripts/dev-box.sh up [--build] [APP_PORT]    (from mobile/, inside a box; APP_PORT 9898 by default)

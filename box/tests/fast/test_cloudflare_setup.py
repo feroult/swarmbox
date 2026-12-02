@@ -250,12 +250,18 @@ class TestPreviews(T):
         with open(told, "w") as f:
             json.dump({"domains": ["other.app"]}, f)     # a domain of another setup of this box is kept
         self.apply("--previews", "--box-state", box)
-        with open(told) as f:
-            self.assertEqual(json.load(f), {"domains": ["other.app", "talkr.run"]})
+        with open(told) as f:     # with the Studio's own name, which no preview name may take
+            self.assertEqual(json.load(f), {"domains": ["other.app", "talkr.run"], "studio": [DEFAULT_NAME + ".talkr.run"]})
         code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--previews", "--yes", "--box-state", box)
         self.assertEqual(code, 0, err)
         with open(told) as f:
             self.assertEqual(json.load(f), {"domains": ["other.app"]})
+
+    def test_a_studio_name_that_is_a_preview_address_is_refused(self):
+        for name in ("3030", "port3030"):
+            code, _, err = self.apply("--previews", "--name", name)
+            self.assertNotEqual(code, 0, name)
+            self.assertIn("looks like a preview name", err)
 
     def test_a_name_added_after_the_wildcard_is_routed_before_it(self):
         self.apply("--previews")

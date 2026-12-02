@@ -13,7 +13,7 @@ you. This works at home and through the tunnel alike; do not build `127.0.0.1:76
 ```sh
 cd site
 python3 -m http.server 8080 --bind 127.0.0.1
-swarmbox-preview 8080        # inside the box: prints the address to open (port8080.localhost:7681, or port8080.<domain>)
+swarmbox-preview 8080        # inside the box: prints the address to open (8080.localhost:7681, or 8080.<domain>)
 ```
 
 Outside a box, open http://127.0.0.1:8080.

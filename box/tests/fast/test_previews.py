@@ -127,7 +127,7 @@ class Harness(unittest.TestCase):
 class TestProxy(Harness):
     def test_a_registered_port_is_proxied_with_the_app_seeing_its_own_loopback_name(self):
         self.cli(str(self.app))
-        host = "port%d.localhost:%d" % (self.app, self.front)
+        host = "%d.localhost:%d" % (self.app, self.front)
         status, _, body = self.get(host, "/a?b=1", {"Origin": "http://" + host, "Cookie": "CF_Authorization=jwt; theme=dark",
                                                     "Cf-Access-Jwt-Assertion": "jwt"})
         self.assertEqual(status, 200, body)
@@ -140,30 +140,55 @@ class TestProxy(Harness):
         self.assertNotIn("cf-access-jwt-assertion", seen["headers"])
 
     def test_a_preview_name_never_reaches_the_studio(self):
-        status, _, body = self.get("port%d.localhost" % self.app)
+        status, _, body = self.get("%d.localhost" % self.app)
         self.assertEqual(status, 404)
         self.assertIn("swarmbox-preview %d" % self.app, body)
         self.assertNotIn("STUDIO", body)
         self.assertEqual(self.get("localhost:%d" % self.front)[2], "STUDIO")
 
+    def test_the_first_form_port_n_still_answers(self):
+        self.cli(str(self.app))
+        self.assertEqual(self.get("port%d.localhost" % self.app)[0], 200)
+
+    def test_an_ipv4_address_is_the_studio_not_a_port(self):
+        self.cli("127")
+        self.assertEqual(self.get("127.0.0.1:%d" % self.front)[2], "STUDIO")
+
+    def test_a_named_preview_answers_by_its_name_and_any_other_name_is_the_studio(self):
+        self.cli(str(self.app), "--name", "Hello")
+        status, _, body = self.get("hello.localhost:%d" % self.front, "/n")
+        self.assertEqual((status, json.loads(body)["url"]), (200, "/n"))
+        s = self.upgrade("hello.localhost")
+        self.assertIn("host=127.0.0.1:%d" % self.app, self.read_until(s, b"host=127.0.0.1:%d\n" % self.app))
+        self.assertEqual(self.get("web.localhost")[2], "STUDIO")
+        self.assertEqual(self.get("hello.unknown.org")[2], "STUDIO", "a name of a domain that is not a preview one")
+
+    def test_the_studio_s_own_host_is_never_a_preview(self):
+        self.cli(str(self.app), "--name", "hello")
+        self.cli("domain", "add", "example.org")
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.org"], "studio": ["hello.example.org"]}, f)
+        self.assertEqual(self.get("hello.example.org")[2], "STUDIO")
+        self.assertEqual(self.get("hello.localhost")[0], 200)
+
     def test_a_public_domain_is_served_only_once_it_is_added(self):
         self.cli(str(self.app))
-        status, _, body = self.get("port%d.example.com" % self.app)
+        status, _, body = self.get("%d.example.com" % self.app)
         self.assertEqual(status, 404)
         self.assertIn("swarmbox-preview domain add example.com", body)
         self.cli("domain", "add", "example.com")
-        self.assertEqual(self.get("port%d.example.com" % self.app)[0], 200)
+        self.assertEqual(self.get("%d.example.com" % self.app)[0], 200)
 
     def test_a_domain_told_by_the_host_is_served_with_nothing_run_in_the_box(self):
         self.cli(str(self.app))
         os.makedirs(os.path.dirname(self.registry), exist_ok=True)
         with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
             json.dump({"domains": ["example.org"]}, f)
-        self.assertEqual(self.get("port%d.example.org" % self.app)[0], 200)
-        self.assertEqual(self.cli("url", str(self.app)).stdout, "https://port%d.example.org/\n" % self.app)
+        self.assertEqual(self.get("%d.example.org" % self.app)[0], 200)
+        self.assertEqual(self.cli("url", str(self.app)).stdout, "https://%d.example.org/\n" % self.app)
 
     def test_the_web_port_is_never_a_preview(self):
-        status, _, _ = self.get("port7681.localhost")
+        status, _, _ = self.get("7681.localhost")
         self.assertEqual(status, 403)
         r = self.cli("7681", check=False)
         self.assertNotEqual(r.returncode, 0)
@@ -171,20 +196,20 @@ class TestProxy(Harness):
 
     def test_a_redirect_to_the_loopback_stays_on_the_public_name(self):
         self.cli(str(self.app))
-        status, headers, _ = self.get("port%d.localhost" % self.app, "/redir")
+        status, headers, _ = self.get("%d.localhost" % self.app, "/redir")
         self.assertEqual(status, 302)
         self.assertEqual(headers["location"], "/next?x=1")
 
     def test_a_shared_port_with_no_server_answers_502(self):
         port = free_port()
         self.cli(str(port))
-        status, _, body = self.get("port%d.localhost" % port)
+        status, _, body = self.get("%d.localhost" % port)
         self.assertEqual(status, 502)
         self.assertIn("127.0.0.1:%d" % port, body)
 
     def test_a_websocket_upgrade_is_piped_both_ways(self):
         self.cli(str(self.app))
-        s = self.upgrade("port%d.localhost" % self.app)
+        s = self.upgrade("%d.localhost" % self.app)
         first = self.read_until(s, b"host=127.0.0.1:%d\n" % self.app)
         self.assertIn("101 Switching Protocols", first)
         s.sendall(b"ping")
@@ -196,19 +221,19 @@ class TestGatewayWiring(Harness):
 
     def test_server_mjs_sends_a_preview_name_to_the_app_and_the_rest_to_the_studio(self):
         self.cli(str(self.app))
-        status, _, body = self.get("port%d.localhost" % self.app, "/x")
+        status, _, body = self.get("%d.localhost" % self.app, "/x")
         self.assertEqual((status, json.loads(body)["url"]), (200, "/x"))
         status, _, body = self.get("127.0.0.1:%d" % self.front, "/api/health")
         self.assertEqual(status, 200, body)
-        s = self.upgrade("port%d.localhost" % self.app)
+        s = self.upgrade("%d.localhost" % self.app)
         self.assertIn("101 Switching Protocols", self.read_until(s, b"\r\n\r\n"))
 
     def test_a_preview_s_own_m_paths_are_its_app_s_not_the_mobile_side_s(self):
         # The Studio sends every /m/ path to its mobile API (routes-mobile.mjs); a preview is chosen by its name first.
         self.cli(str(self.app))
-        status, _, body = self.get("port%d.localhost" % self.app, "/m/v1/meta")
+        status, _, body = self.get("%d.localhost" % self.app, "/m/v1/meta")
         self.assertEqual((status, json.loads(body)["url"]), (200, "/m/v1/meta"))
-        s = self.upgrade("port%d.localhost" % self.app, "/m/v1/events/ws")
+        s = self.upgrade("%d.localhost" % self.app, "/m/v1/events/ws")
         self.assertIn("host=127.0.0.1:%d" % self.app, self.read_until(s, b"host=127.0.0.1:%d\n" % self.app))
         status, _, _ = self.get("127.0.0.1:%d" % self.front, "/m/v1/meta")
         self.assertEqual(status, 404, "the Studio's own /m/v1 is shut: no phone is paired")
@@ -232,15 +257,42 @@ class TestCli(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def cli(self, *args):
-        env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SWARMBOX_TEST_WEB_PORT="7681")
+        env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SWARMBOX_TEST_WEB_PORT="7681",
+                   SWARMBOX_NAME="MyBox")
         return subprocess.run([sys.executable, PREVIEW_CLI] + list(args), capture_output=True, text=True, env=env, timeout=20)
 
     def test_url_prints_the_public_address_first_and_the_local_one_without_a_domain(self):
-        self.cli("3030", "--name", "hello")
-        self.assertEqual(self.cli("url", "3030").stdout, "http://port3030.localhost:7681/\n")
+        self.cli("3030")
+        self.assertEqual(self.cli("url", "3030").stdout, "http://3030.localhost:7681/\n")
         self.cli("domain", "add", "Example.COM.")
-        self.assertEqual(self.cli("url", "3030").stdout, "https://port3030.example.com/\n")
-        self.assertIn("hello", self.cli("ls").stdout)
+        self.assertEqual(self.cli("url", "3030").stdout, "https://3030.example.com/\n")
+
+    def test_a_named_port_prints_its_name_first(self):
+        self.cli("domain", "add", "example.com")
+        out = self.cli("3030", "--name", "hello").stdout
+        self.assertLess(out.index("https://hello.example.com/"), out.index("https://3030.example.com/"))
+        self.assertIn("http://hello.localhost:7681/", out)
+        self.assertEqual(self.cli("url", "3030").stdout, "https://hello.example.com/\n")
+
+    def test_a_name_is_one_port_s_and_never_the_box_s(self):
+        self.assertEqual(self.cli("3030", "--name", "app").returncode, 0)
+        r = self.cli("3031", "--name", "app")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("swarmbox-preview rm 3030", r.stderr)
+        self.assertEqual(self.cli("3030", "--name", "app").returncode, 0, "the same port keeps its name")
+        state = os.path.join(self.tmp, "state", "swarmbox")
+        with open(os.path.join(state, "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.com"], "studio": ["studio.example.com"]}, f)
+        for name in ("www", "web", "mybox", "studio", "port8080"):
+            self.assertEqual(self.cli("3032", "--name", name).returncode, 2, name)
+
+    def test_an_old_free_text_name_is_a_label_only(self):
+        reg = os.path.join(self.tmp, "state", "swarmbox", "previews.json")
+        os.makedirs(os.path.dirname(reg))
+        with open(reg, "w") as f:
+            json.dump({"domains": [], "ports": {"3030": {"name": "My App"}}}, f)
+        self.assertEqual(self.cli("url", "3030").stdout, "http://3030.localhost:7681/\n")
+        self.assertIn("My App", self.cli("ls").stdout)
 
     def test_url_of_a_port_not_shared_fails(self):
         r = self.cli("url", "3030")
@@ -257,7 +309,8 @@ class TestCli(unittest.TestCase):
         self.assertIn("No shared ports", self.cli("ls").stdout)
 
     def test_bad_input_is_refused(self):
-        for args in (["70000"], ["domain", "add", "not a domain"], ["3030", "--name", "x" * 41]):
+        for args in (["70000"], ["domain", "add", "not a domain"], ["3030", "--name", "x" * 41], ["3030", "--name", "my app"],
+                     ["3030", "--name", ""], ["3030", "--name", "9lives"]):
             self.assertEqual(self.cli(*args).returncode, 2, args)
 
 

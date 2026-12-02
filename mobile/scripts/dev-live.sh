@@ -1,12 +1,12 @@
 #!/bin/sh
 # The web app against this box for real, before the box's image has /m/v1: the gateway of this checkout reads the live
 # box (its agents, the sysop, the repositories) READ-ONLY beside the running Studio, and the app's web build pairs with
-# it through the dev proxy, published as a preview (port<N>.<domain>, behind the box's login).
+# it through the dev proxy, published as a preview (<N>.<domain>, behind the box's login).
 #
 #   sh scripts/dev-live.sh [PORT]          (from mobile/, inside the box; PORT 9898 by default)
 #   SB_DEV_LIVE_BUILD=0 sh scripts/dev-live.sh    to keep the last `flutter build web`
 #
-# Then open the address it prints, "Connect to a box", type that same address (port<N>.<domain>, no code: the dev proxy
+# Then open the address it prints, "Connect to a box", type that same address (<N>.<domain>, no code: the dev proxy
 # stands in for the Access login, plan D-n). Ctrl-C stops everything.
 #
 # Never a second writer of the live box: the gateway's herdr-core client refuses every command (only hello, the event

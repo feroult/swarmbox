@@ -30,7 +30,7 @@ swarmbox remote status
 swarmbox url
 ```
 
-Servers of the box (a dev server, Flutter web, a demo) go through the same web port at `port<N>.<domain>` once
+Servers of the box (a dev server, Flutter web, a demo) go through the same web port at `<N>.<domain>` (or a name, `app.<domain>`) once
 `swarmbox remote setup --previews` has run, with no further change to the tunnel: see [previews.md](previews.md).
 
 ## API token
@@ -89,7 +89,7 @@ Options go after the subcommand and are passed to the script unchanged. The wrap
 | `--no-connector` | do not run `cloudflared` with Podman (run it yourself, with `swarmbox remote token`) |
 | `--connector-image` | the `cloudflared` image; see "The connector image" |
 | `--no-verify` | skip the final login check |
-| `--previews` / `--no-previews` | also route `*.<domain>` to the web port behind the same login, for [previews](previews.md) (`port3030.<domain>`), or not. Without either, a first setup on a terminal asks (default yes; no terminal: no); the answer is remembered. With `off`: `--previews` removes only the previews |
+| `--previews` / `--no-previews` | also route `*.<domain>` to the web port behind the same login, for [previews](previews.md) (`3030.<domain>`, `app.<domain>`), or not. Without either, a first setup on a terminal asks (default yes; no terminal: no); the answer is remembered. With `off`: `--previews` removes only the previews |
 | `-y`, `--yes` | do not ask for confirmation (`remote off`) |
 
 A second box on the same domain: `swarmbox remote setup --name second --port 7682` gives `second.example.com`.

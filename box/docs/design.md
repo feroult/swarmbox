@@ -322,7 +322,7 @@ script (`DEFAULT_CONNECTOR_IMAGE`), restarted automatically. `status` reports it
 other hostname uses the tunnel, `token` prints the tunnel token. The login length (`--session`) is kept on a rerun. `cloudflare.json` in the host config folder records domain,
 hostname, box name and session. The tunnel token is read on the host only: from `SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN`, or from the config key `CLOUDFLARE_TUNNEL_TOKEN` only when
 the file has mode 600 (checked as an octal number, not from `ls`); it never enters the box. `up` ends by making sure the connector runs; `reset` and `stop` never touch it.
-Details and the end-to-end check list: [cloudflare.md](cloudflare.md). A server of the box is reached through the same web port at `port<N>.<domain>` (`--previews`, `swarmbox-preview`): [previews.md](previews.md).
+Details and the end-to-end check list: [cloudflare.md](cloudflare.md). A server of the box is reached through the same web port at `<N>.<domain>` or `<name>.<domain>` (`--previews`, `swarmbox-preview`): [previews.md](previews.md).
 
 ## 8. Addons and shims
 
