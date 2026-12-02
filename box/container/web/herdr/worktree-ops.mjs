@@ -11,60 +11,11 @@ import {
   terminalCwd,
   writePins,
 } from './hc-client.mjs';
+import { buildCommitPrompt, buildResolveConflictPrompt, buildVerifyHandoffPrompt } from './agent-language.mjs';
 import { enrichTerminalsWithRepo, normRealPath, resolveGitRepoInfo, stackParts } from './repo-discovery.mjs';
 
-const LANGUAGE_NOTE = "Respond in the conversation's current language.";
 // A Commit & merge whose agent never ends a clean turn is forgotten after this long.
 const QUEUED_MERGE_TTL_MS = 60 * 60 * 1000;
-
-export function buildVerifyHandoffPrompt(context = {}, verifyCmd = '') {
-  const branches = Array.isArray(context.mergedBranches) ? context.mergedBranches.filter(Boolean) : [];
-  const commits = Array.isArray(context.commitsSummary) ? context.commitsSummary.filter(Boolean) : [];
-  const files = Array.isArray(context.files) ? context.files.filter(Boolean) : [];
-  const base = String(context.base || 'main').trim() || 'main';
-  const parts = [];
-  if (branches.length === 1) {
-    parts.push(`Merged branch ${branches[0]} into ${base}.`);
-  } else if (branches.length > 1) {
-    parts.push(`Merged branches ${branches.join(', ')} into ${base}.`);
-  } else {
-    parts.push(`Local commits on ${base} are ready for verification.`);
-  }
-  if (commits.length > 0) {
-    const sample = commits.slice(0, 6).join('; ');
-    parts.push(`Commits: ${sample}${commits.length > 6 ? ` (+${commits.length - 6} more)` : ''}.`);
-  }
-  if (files.length > 0) {
-    const sample = files.slice(0, 8).join(', ');
-    parts.push(`Changed files: ${sample}${files.length > 8 ? ` (+${files.length - 8} more)` : ''}.`);
-  }
-  const shouldPush = context.push !== undefined ? Boolean(context.push) : true;
-  if (shouldPush) {
-    if (verifyCmd) {
-      parts.push(`Please run the project verification (\`${verifyCmd}\`) and any relevant tests. If everything passes, push ${base} to origin. If anything fails, fix or report the failure before pushing.`);
-    } else {
-      parts.push(`Please run the project verification/tests. If everything passes, push ${base} to origin. If anything fails, fix or report the failure before pushing.`);
-    }
-  } else if (verifyCmd) {
-    parts.push(`Please run the project verification (\`${verifyCmd}\`) and any relevant tests to confirm integration on ${base}. Do not push yet; report the result (or fix any failure) so the user can review and push when ready.`);
-  } else {
-    parts.push(`Please run the project verification/tests to confirm integration on ${base}. Do not push yet; report the result (or fix any failure) so the user can review and push when ready.`);
-  }
-  parts.push(LANGUAGE_NOTE);
-  return parts.join(' ');
-}
-
-export function buildCommitPrompt(scope = 'worktree') {
-  if (scope === 'main') {
-    return `Review the uncommitted changes on the current branch, run relevant tests if needed, and create a clean git commit. ${LANGUAGE_NOTE}`;
-  }
-  return `Review our uncommitted changes in this worktree, run tests if relevant, and create a clean git commit. ${LANGUAGE_NOTE}`;
-}
-
-export function buildResolveConflictPrompt(base = 'main') {
-  const target = String(base || 'main').trim() || 'main';
-  return `Pull ${target} into this worktree branch (git merge ${target}), resolve any merge conflicts preserving both intents, run tests, and commit the resolution. ${LANGUAGE_NOTE}`;
-}
 
 export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSnapshot, typePrompt }) {
   let cachedWorktrees = [];

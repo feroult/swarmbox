@@ -39,6 +39,7 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 
+import { languageSnapshot, resolveAgentLocale, writeLanguagePrefs } from './agent-language.mjs';
 import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
 import { readPins } from './pins-store.mjs';
 import { discoverProjects, stackParts } from './repo-discovery.mjs';
@@ -46,7 +47,8 @@ import { discoverProjects, stackParts } from './repo-discovery.mjs';
 const SYSOP_SOURCE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
 const BCP47_LANG_RE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
-export function formatSysopGoalPayload(body) {
+// boxLocale: the box's language for agents (agent-language.mjs), which wins over the browser's `lang` of the button.
+export function formatSysopGoalPayload(body, boxLocale = null) {
   const goal = String((body && body.goal) || '').trim();
   const rawSource = typeof (body && body.source) === 'string' ? body.source.trim() : '';
   const source = SYSOP_SOURCE_RE.test(rawSource) ? rawSource : 'web';
@@ -56,7 +58,7 @@ export function formatSysopGoalPayload(body) {
       ? body.label.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200).trim()
       : '';
     if (label) {
-      const rawLang = typeof body.lang === 'string' ? body.lang.trim() : '';
+      const rawLang = boxLocale || (typeof body.lang === 'string' ? body.lang.trim() : '');
       const lang = BCP47_LANG_RE.test(rawLang) ? rawLang : '';
       const header = lang ? `[ui-action lang=${lang}: ${label}]` : `[ui-action: ${label}]`;
       return { goal, source, text: `${header}\n${goal}` };
@@ -131,6 +133,26 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       theme: hub.getTheme(),
       home: HOME,
     });
+    return true;
+  }
+
+  if (pathname === '/api/language' && req.method === 'GET') {
+    sendJson(res, 200, languageSnapshot());
+    return true;
+  }
+  // PATCH { agent?: 'auto' | 'en-US' | 'pt-BR', detected?: navigator.languages }: the page reports its browser's languages at load
+  if (pathname === '/api/language' && req.method === 'PATCH') {
+    const body = await readBody(req, 16 * 1024);
+    try {
+      const patch = {};
+      if (body && body.agent !== undefined) patch.agent = body.agent;
+      if (body && body.detected !== undefined) {
+        patch.detected = Array.isArray(body.detected) ? body.detected.slice(0, 16).map(String) : String(body.detected);
+      }
+      sendJson(res, 200, { ok: true, ...languageSnapshot(writeLanguagePrefs(patch)) });
+    } catch (err) {
+      sendJson(res, 400, { error: 'bad_language', message: err.message });
+    }
     return true;
   }
 
@@ -365,7 +387,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   // Real swarmbox-sysop controls
   if (pathname === '/api/sysop/goal' && req.method === 'POST') {
     const body = await readBody(req);
-    const { goal, source, text } = formatSysopGoalPayload(body);
+    const { goal, source, text } = formatSysopGoalPayload(body, resolveAgentLocale());
     if (!goal) { sendJson(res, 400, { error: 'empty_goal', message: 'goal cannot be empty' }); return true; }
     const r = await runSysopGoal(text, source, body.terminal ? String(body.terminal) : '');
     if (!r.ok) {

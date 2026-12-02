@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { THEME_ORDER, readSavedTheme } from './themes.mjs';
 import { readSysopSnapshot } from './sysop-store.mjs';
+import { languageSnapshot } from './agent-language.mjs';
 import { listInstalledAgents, readSessionPrefs, readWorktreePrefs } from './pins-store.mjs';
 
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
@@ -263,5 +264,6 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
     health,
     worktree_prefs: readWorktreePrefs(),
     session_prefs: readSessionPrefs(),
+    language: languageSnapshot(),
   };
 }

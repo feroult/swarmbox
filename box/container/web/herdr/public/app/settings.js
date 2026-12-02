@@ -16,6 +16,7 @@ import {
   applyTheme,
 } from './themes.js';
 import { openPopover } from './ui-chrome.js';
+import { LANGUAGE_NAMES, saveAgentLanguage } from './language.js';
 
 export const SECTION_META = {
   appearance: { title: 'Appearance', sub: 'Themes, typography & terminal canvas (applies live)' },
@@ -176,6 +177,7 @@ export async function loadBoxConfig(force = false) {
     state.boxConfig = await r.json();
     await refreshAgentRegistry();   // the Default Agent choices and the placeholders come from it
     if (state.boxConfig && state.boxConfig.session_prefs) state.sessionPrefs = state.boxConfig.session_prefs;
+    if (state.boxConfig && state.boxConfig.language) state.language = state.boxConfig.language;
     if (state.boxConfig && Array.isArray(state.boxConfig.installed_agents)) state.installedAgents = state.boxConfig.installed_agents;
     if (dom.settingsVersionEl && state.boxConfig.version) {
       dom.settingsVersionEl.textContent = aboutVersionLine(state.boxConfig);
@@ -591,6 +593,28 @@ export function renderBoxSection() {
     ]),
   ]);
   frag.appendChild(makeGroup('Sessions', el('span', { class: 's-badge', text: 'live' }), sessCard));
+
+  const lang = state.language || {};
+  const autoLabel = lang.detected ? `Auto (${LANGUAGE_NAMES[lang.detected] || lang.detected})` : 'Auto';
+  const langSeg = el('div', { class: 's-seg' }, [
+    { id: 'auto', label: autoLabel },
+    ...((lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }))),
+  ].map((opt) => el('button', {
+    type: 'button',
+    class: `s-seg-btn${(lang.agent || 'auto') === opt.id ? ' active' : ''}`,
+    text: opt.label,
+    onClick: async () => { await saveAgentLanguage(opt.id); renderSettingsBody(); },
+  })));
+  const langCard = el('div', { class: 's-card' }, [
+    el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', text: 'Language with Agents' }),
+        el('div', { class: 's-row-desc', text: 'The language of the prompts the buttons type to agents (Commit, Resolve, Verify) and of the Sysop\'s replies. Auto follows the browser that opened the Studio last. Commit messages and code follow each repository\'s own conventions.' }),
+      ]),
+      langSeg,
+    ]),
+  ]);
+  frag.appendChild(makeGroup('Language', el('span', { class: 's-badge', text: 'live' }), langCard));
 
   const wtPrefs = (state.boxConfig && state.boxConfig.worktree_prefs) || state.worktreePrefs;
   const saveWtPrefs = async (patch) => {

@@ -3,6 +3,7 @@
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig } from './ui-chrome.js';
+import { agentLocale } from './language.js';
 
 export function openCollisionPopover(ctx) {
   const col = ctx.collision || {};
@@ -714,14 +715,19 @@ export function openPendingWorktreesPopover() {
   openPopover(frag);
 }
 
-export function buildSysopMergeAllLabel({ repoName, targetBranch, total, afterMerge }) {
+// The label is the user's line of the Sysop chat (the `[ui-action ...]` header), so it is in the box's language for agents.
+export function buildSysopMergeAllLabel({ repoName, targetBranch, total, afterMerge }, locale = agentLocale()) {
   const target = targetBranch || 'main';
+  const pt = locale === 'pt-BR';
   const suffix = afterMerge === 'verify_push'
-    ? ' → Verify & Push'
+    ? (pt ? ' → Verificar e push' : ' → Verify & Push')
     : afterMerge === 'verify'
-      ? ' → Verify'
+      ? (pt ? ' → Verificar' : ' → Verify')
       : '';
-  return `Merge ${total} worktree${total === 1 ? '' : 's'} · ${repoName} → ${target}${suffix}`;
+  const what = pt
+    ? `Mergear ${total} worktree${total === 1 ? '' : 's'}`
+    : `Merge ${total} worktree${total === 1 ? '' : 's'}`;
+  return `${what} · ${repoName} → ${target}${suffix}`;
 }
 
 export function buildSysopMergeAllGoal({ repoName, repoRoot, targetBranch, mainDirty, activeWorktrees, pendingWorktrees, afterMerge }) {
@@ -1079,11 +1085,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
             total,
             afterMerge: repoMergePrefs.afterMerge,
           });
-          actions.sendGoal(goal, {
-            source: 'ui',
-            label,
-            lang: typeof navigator !== 'undefined' ? (navigator.language || '') : '',
-          });
+          actions.sendGoal(goal, { source: 'ui', label });
         }
         showTermToast(
           `Asked Sysop to merge ${total} worktree${total === 1 ? '' : 's'} into ${targetBranch}`,
