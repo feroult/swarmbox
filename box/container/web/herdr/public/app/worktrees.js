@@ -165,7 +165,7 @@ export async function runMainRepoAction(repoRoot, action, okMsg) {
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    showTermToast(errorText(d, t('worktrees.action_failed', { action })), 'error');
+    showTermToast(errorText(d, t('worktrees.action_failed', { action })), 'error', 8000);
     return null;
   }
   const msg = typeof okMsg === 'function' ? okMsg(d) : okMsg;
@@ -965,6 +965,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       bPush.textContent = t('worktrees.push_now');
       bPush.addEventListener('click', async () => {
         closePopover();
+        showTermToast(t('worktrees.pushing', { branch: rs.branch || 'main' }), '', 0);
         await runMainRepoAction(group.root, 'push', t('worktrees.pushed_to_origin', { branch: rs.branch || 'main' }));
       });
       mActs.append(bTestPush, bPush);

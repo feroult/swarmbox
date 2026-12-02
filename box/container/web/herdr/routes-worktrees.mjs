@@ -323,7 +323,8 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
 
     if (action === 'push') {
       try {
-        const r = await runWt(['push', key]);
+        // git push gets 60s in swarmbox-worktree and a pre-push hook runs inside it: wait past that, never orphan the push
+        const r = await runWt(['push', key], 90000);
         const curJob = worktreeHub.verifyJobs.get(key);
         if (curJob && curJob.state === 'passed') {
           worktreeHub.verifyJobs.set(key, { ...curJob, state: 'pushed', error: null, finished_at: Date.now() });
