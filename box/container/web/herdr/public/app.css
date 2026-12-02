@@ -363,33 +363,34 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-transform: lowercase;
 }
 
-/* Quiet minimalist New Agent row at top of sidebar */
+/* New Agent row at top of sidebar: tinted with the accent so it reads as the main action */
 .new-agent-cta {
   appearance: none;
   flex-shrink: 0;
   width: 100%;
-  height: 29px;
+  height: 30px;
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.025);
-  color: var(--text-muted);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  background: var(--accent-bg);
+  color: var(--text);
   font-family: var(--sans);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   cursor: pointer;
-  transition: background .14s ease, border-color .14s ease, color .14s ease;
+  transition: background .14s ease, border-color .14s ease, color .14s ease, box-shadow .14s ease;
 }
 .new-agent-cta:active { transform: scale(0.985); }
+.new-agent-cta:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 @media (hover: hover) {
   .new-agent-cta:hover {
-    background: rgba(255, 255, 255, 0.055);
-    border-color: var(--border);
-    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent-glow) 45%, transparent);
   }
   .new-agent-cta:hover .new-agent-cta-left svg {
     color: var(--accent-bright);
@@ -401,7 +402,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   gap: 7px;
 }
 .new-agent-cta-left svg {
-  color: var(--text-dim);
+  color: var(--accent);
   flex-shrink: 0;
   transition: color .14s ease;
 }
@@ -409,8 +410,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-family: var(--mono);
   font-size: 10px;
   font-weight: 500;
-  color: var(--text-dim);
-  opacity: 0.7;
+  color: var(--text-muted);
   background: transparent;
   border: none;
   padding: 0;
