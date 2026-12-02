@@ -60,7 +60,7 @@ class McpCase(unittest.TestCase):
         c = json.loads(read(os.path.join(IMAGE_REG, "chrome-devtools", "config.json")))
         self.assertEqual(c["command"], "chrome-devtools-mcp")
         self.assertEqual(c["browserUrlArgs"], ["--browserUrl=${BROWSER_URL}"])
-        self.assertEqual(c["env"], {})
+        self.assertEqual(c["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})   # no telemetry, no watchdog process
         self.assertIn("--executablePath=/usr/bin/chromium", c["args"])
         self.assertIn("--headless", c["args"])
 
@@ -74,12 +74,14 @@ class McpCase(unittest.TestCase):
         self.assertNotIn("browserUrlArgs", e)
         self.assertNotIn("enabled", e)
         self.assertIn("--chromeArg=--no-sandbox", e["args"])
-        self.assertEqual(e["env"], {})
+        self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})
 
     def test_browser_url_replaces_args(self):
         r = self.run_gen(SWARMBOX_BROWSER_URL="http://host.example:9222")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.data()["mcpServers"]["chrome-devtools"]["args"], ["--browserUrl=http://host.example:9222"])
+        e = self.data()["mcpServers"]["chrome-devtools"]
+        self.assertEqual(e["args"], ["--browserUrl=http://host.example:9222"])
+        self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})   # the env stays when the args are replaced
 
     def test_the_unprefixed_browser_url_is_not_read(self):
         r = self.run_gen(BROWSER_URL="http://host.example:9222")

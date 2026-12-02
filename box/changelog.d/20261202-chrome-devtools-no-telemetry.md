@@ -1,0 +1,1 @@
+- Changed: the box's chrome-devtools MCP server no longer sends usage statistics to Google, so each agent also runs one node process fewer (its telemetry watchdog).
