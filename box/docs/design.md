@@ -190,7 +190,7 @@ and exits 0 when there is no box.
 **Labels and the fingerprint.** The box is created with the labels `swarmbox.managed=2`, `swarmbox.image`, `swarmbox.workspace`, `swarmbox.ports`,
 `swarmbox.env-hash` and `swarmbox.fingerprint`, which are the only state the host keeps about it. The fingerprint is a SHA-256 over the sorted
 `KEY=value` lines of the creation settings (`AGENT`, `BROWSER_URL`, `ENV_KEYS` names, `HOSTNAME`, `HOST_ACCESS`, `IMAGE`, `INIT`, `NAME`, `PORTS` with the
-addons' ports, `TZ` resolved, `WEB`, `WEB_PORT`, `WITH`, `WORKSPACE`, `YOLO`, and `GPU` with how the box gets it, only for a box that gets a GPU) plus the hash of the passed variables. On every entry `up`
+addons' ports, `TZ` resolved, `WEB`, `WEB_PORT`, `WITH`, `WORKSPACE`, `YOLO`, `GPU` with how the box gets it, only for a box that gets a GPU, and `KVM` the same way) plus the hash of the passed variables. On every entry `up`
 recomputes it and, when it differs, prints one line per difference it can name and continues: it only warns, because `reset` ends sessions
 and must be your choice. It also warns when the box's image is not the one the config asks for or the local image was replaced since.
 
@@ -393,6 +393,7 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `PORTS` | empty | extra published ports, `127.0.0.1` unless an address is given (a warning for `0.0.0.0`); the addons' `PORTS` are added |
 | `HOST_ACCESS` | `0` | adds `host.containers.internal:host-gateway` |
 | `GPU` | `auto` | the host's NVIDIA GPU: `auto` (the box and every nested container), `box` (the box only) or `off`; found when the box is created ([gpu.md](gpu.md)) |
+| `KVM` | `auto` | the host's `/dev/kvm`, for the Android emulator: `auto` (when you can open it) or `off`; found when the box is created ([kvm.md](kvm.md)) |
 | `BROWSER_URL` | empty | remote Chrome for chrome-devtools; a bare number or `HOST:PORT` |
 | `WEB`, `WEB_PORT` | `1`, `7681` | the web terminal and its host port (on `127.0.0.1`) |
 | `WITH` | empty | addons to install at start |

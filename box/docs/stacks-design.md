@@ -227,7 +227,7 @@ Spike result (devenv Android module, nested container): `flutter create`, `flutt
   opt-out written once on the first load (`dart --disable-analytics`: `flutter --disable-analytics` leaves the shared file
   `~/.dart-tool/dart-flutter-telemetry.config` reporting);
 - the emulator and a system image only when `android.emulator.enable` and `android.systemImages.enable` are set, and
-  useful only when the box has `/dev/kvm` (section 15, phase 3).
+  useful only when the box has `/dev/kvm` ([kvm.md](kvm.md)).
 
 iOS stays outside the box: a macOS CI job with the same `devenv.lock`, then a remote Mac (phase 4).
 
@@ -304,7 +304,7 @@ without cgroups, and under `timeout`.
 |---|---|---|
 | 1 · Substrate | volume, Nix pinned and checked, programs profile, `swarmbox-stack` (setup, init, recipes, add, remove, trust, untrust, build, info, doctor, gc), the hooks, recipes, tests, docs | **implemented** |
 | 2 · Visible | **done:** Settings › Stacks (state, store, projects with Review & trust, Build, Upgrade and Untrust; Set up and Free space) and the parts of a repository in New agent. **Next:** `stack.*` bus events; background build on lock change; Studio: environment state on the project, "New project" with a free-text "what will you build?" handed to an agent; sysop: trust as a rated action, "run it and show me" | next |
-| 3 · Platform primitives | `DEVICES=` on the host (`/dev/kvm` for emulators); `swarmbox-expose` + gateway routing of `<service>.<session>.localhost` (host browser and phone through `remote`); `swarmbox-lease` for scarce resources (emulator slots, a phone over adb Wi-Fi, host browser contexts); sessions = worktree + environment + ports + leases + artifacts | design |
+| 3 · Platform primitives | **done:** `/dev/kvm` from the host when you can open it ([kvm.md](kvm.md)). **Next:** `DEVICES=` on the host for other devices; `swarmbox-expose` + gateway routing of `<service>.<session>.localhost` (host browser and phone through `remote`); `swarmbox-lease` for scarce resources (emulator slots, a phone over adb Wi-Fi, host browser contexts); sessions = worktree + environment + ports + leases + artifacts | design |
 | 4 · Parity and reach | test images from the same declaration (devenv containers / nix2container) run with nested Podman; CI templates (Linux and macOS) on the same lock; a remote Mac registered as a device host for iOS (`xcodebuild`, simulator); an optional binary cache (attic) on the host shared with CI | design |
 
 ## 16. Open questions
