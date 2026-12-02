@@ -3,7 +3,7 @@ test_swarmbox_command.py, test_security_review.py and the addon tests that look 
 
 CreateFlagsBase runs the script as a real program (copied with a fixture `addon-ports` into a mktemp folder: the repository has none, the
 image build writes it) with a cleared environment: PATH, a mktemp HOME and the variables a case sets; it calls no Podman. Nothing touches
-the real home or a Windows drive: the WSL probe and the OS are test-overridable (SWARMBOX_TEST_PROC_VERSION, SWARMBOX_TEST_OS), the local
+the real home or a Windows drive: the WSL probe, the GPU probe and the OS are test-overridable (SWARMBOX_TEST_PROC_VERSION, SWARMBOX_TEST_GPU_ROOT, SWARMBOX_TEST_OS), the local
 time file is SWARMBOX_LOCALTIME_FILE.
 
 UpBase runs it against the shared FakePodman (tests/support/helpers.py), which records every call and answers from a script. Tests-only
@@ -122,7 +122,7 @@ class CreateFlagsBase(unittest.TestCase):
             "PATH": os.environ["PATH"], "HOME": self.home,
             "SWARMBOX_WORKSPACE": self.ws, "SWARMBOX_INIT": "0",
             "SWARMBOX_LOCALTIME_FILE": self.localtime, "SWARMBOX_TEST_PROC_VERSION": self.procversion,
-            "SWARMBOX_TEST_OS": "Linux",
+            "SWARMBOX_TEST_OS": "Linux", "SWARMBOX_TEST_GPU_ROOT": os.path.join(self.tmp, "gpu-root"),
         }
 
     def run_h(self, *args, env=None, drop=(), cfg=None, path=None, shell=None, cwd=None):
@@ -238,6 +238,7 @@ class UpBase(unittest.TestCase):
             "SWARMBOX_LOCALTIME_FILE": os.path.join(self.tmp, "localtime"),
             "SWARMBOX_TEST_PROC_VERSION": os.path.join(self.tmp, "proc-version"),
             "SWARMBOX_TEST_OS": "Linux", "SWARMBOX_TEST_TUN": os.path.join(self.tmp, "tun"),
+            "SWARMBOX_TEST_GPU_ROOT": os.path.join(self.tmp, "gpu-root"),   # no GPU of the machine running the tests
             "SWARMBOX_TEST_NAP": "0.02", "SWARMBOX_TEST_READY_TRIES": "40",
             "SWARMBOX_TEST_LOCK_TRIES": "100", "SWARMBOX_TEST_LOCK_PIDWAIT": "10",
         })

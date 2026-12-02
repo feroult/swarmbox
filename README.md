@@ -118,6 +118,6 @@ Full guides live in `box/docs/`:
 
 - **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Theme](box/docs/theme.md)
 - **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Addons & Bus](box/docs/addons-design.md)
-- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Nested Podman](box/docs/nested-podman.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
+- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
 
 [Changelog](box/CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Third-party notices](box/THIRD_PARTY_NOTICES.md) · [Apache-2.0](LICENSE)
