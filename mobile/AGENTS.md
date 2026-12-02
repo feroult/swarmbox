@@ -35,6 +35,8 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - The app live with hot reload: `sh scripts/dev-web.sh` (port 9898, published by the box), `http://localhost:9898/phone.html`
   in a phone frame, `?demo` for the demo box (the design's box in memory, alive), `?theme=latte`;
   `flutter build apk --debug` for Android
+- On your iPhone, from a Mac with this checkout: `sh scripts/ios-device.sh [--demo]` checks Xcode, Flutter and
+  CocoaPods, builds a release build signed with your Apple ID, installs and opens it; idempotent
 - A whole test box of this checkout for the app (the image built from the working tree in nested Podman, with the sysop,
   Claude Code and the voice addon, the sysop `confirm-risky`): `sh scripts/dev-box.sh up [--build] [PORT]` prints the
   app's preview address; `sh scripts/dev-box.sh down` removes it. The way to check the app end to end before a release.
