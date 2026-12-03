@@ -102,7 +102,11 @@ The context grows into what is left, up to 131072 tokens. Only KV layers count. 
 one latent. `params.json` holds the per-model overrides and the headroom. `tune.py` starts each configuration near the plan as its own
 llama-server, under a lock that makes the service refuse to load (503 `tuning`). It measures the generation and prefill speed from
 llama-server's timings, and the GPU memory as free-before minus the least free seen. The fastest configuration that leaves the headroom
-is saved with a record. A plan with that record uses the measured memory instead of the estimate.
+is saved with a record. A plan with that record uses the measured memory instead of the estimate. While it measures, it streams the warm-up answer.
+A configuration that fills the GPU (under 200 MB free), generates far too slowly or reads the prompt for minutes is skipped there and
+then. Its state goes to Settings as `@tune {json}` lines: the job keeps the last one as its `detail`, and the progress line stays the
+human one. Cancel is `POST /api/jobs/<id>/cancel`: the job's AbortSignal sends SIGTERM, and tune stops its llama-server, frees its lock
+and keeps nothing.
 - `models.idle` (default 10 minutes) bounds how long an unused model holds the GPU.
 
 ## On a box without the GPU

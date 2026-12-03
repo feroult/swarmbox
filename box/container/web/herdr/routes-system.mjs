@@ -39,7 +39,7 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 
-import { getJob, listJobs, sendJob, startJob } from './jobs.mjs';
+import { cancelJob, getJob, listJobs, sendJob, startJob } from './jobs.mjs';
 import { languageSnapshot, resolveAgentLocale, writeLanguagePrefs } from './agent-language.mjs';
 import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
 import { readPins } from './pins-store.mjs';
@@ -476,6 +476,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     return true;
   }
   const modelMatch = pathname.match(/^\/api\/models\/([a-z0-9][a-z0-9._-]{0,40})\/(fetch|remove|tune)$/);
+  // Tune says each step as `@tune {json}` (the job's detail, the page's table) and stops cleanly on Cancel (SIGTERM)
   if (modelMatch && req.method === 'POST') {
     const [, name, action] = modelMatch;
     const bin = await modelsBin();
@@ -490,12 +491,13 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 409, { error: 'model_in_use', message: `${name} is the model of the settings` });
       return true;
     }
-    sendJob(res, sendJson, startJob('models', action, async (progress) => {
-      const r = await runCommand(bin, [action, name], null, action === 'remove' ? 60000 : ADDON_INSTALL_MS, progress);
-      const lines = (r.stderr || r.stdout || '').split('\n').filter(Boolean);
+    const args = action === 'tune' ? ['tune', name, '--progress-json'] : [action, name];
+    sendJob(res, sendJson, startJob('models', action, async (progress, signal) => {
+      const r = await runCommand(bin, args, null, action === 'remove' ? 60000 : ADDON_INSTALL_MS, progress, signal);
+      const lines = (r.stderr || r.stdout || '').split('\n').filter((l) => l && !/^[\w.-]+: @[a-z]+ \{/.test(l));
       if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
-      return { ok: false, error: `model_${action}_failed`, message: lines.slice(-3).join('\n') || `swarmbox-models ${action} failed` };
-    }, name));
+      return { ok: false, error: `model_${action}_failed`, message: lines.slice(-(action === 'tune' ? 1 : 3)).join('\n') || `swarmbox-models ${action} failed` };
+    }, name, { cancellable: action === 'tune' }));
     return true;
   }
 
@@ -508,6 +510,14 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   if (jobMatch && req.method === 'GET') {
     const job = getJob(jobMatch[1]);
     if (!job) sendJson(res, 404, { error: 'job_lost', message: 'No such job (the Web Studio restarted?)' });
+    else sendJson(res, 200, job);
+    return true;
+  }
+  // Cancel a job that can be stopped (a tuning): its command gets SIGTERM and ends as failed with job_cancelled
+  const cancelMatch = pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/);
+  if (cancelMatch && req.method === 'POST') {
+    const job = cancelJob(cancelMatch[1]);
+    if (!job) sendJson(res, 409, { error: 'job_not_cancellable', message: 'That job is not running, or cannot be cancelled' });
     else sendJson(res, 200, job);
     return true;
   }

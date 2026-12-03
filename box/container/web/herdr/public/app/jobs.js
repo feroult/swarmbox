@@ -30,7 +30,7 @@ export async function followJob(job, onUpdate = () => {}) {
       if (r.status === 404) return { ...last, state: 'failed', error: 'job_lost', message: data.message || '' };
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       misses = 0;
-      const changed = data.progress !== last.progress || data.state !== last.state;
+      const changed = data.progress !== last.progress || data.state !== last.state || data.detail || last.detail;
       last = data;
       if (changed) onUpdate(last);
     } catch (_) {
@@ -39,6 +39,14 @@ export async function followJob(job, onUpdate = () => {}) {
     }
   }
   return last;
+}
+
+// cancelJob(id): asks the box to stop a job that can be (a tuning); the job as it is then, or throws with a sentence
+export async function cancelJob(id) {
+  const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+  return data;
 }
 
 // runningJobs(): the jobs that still run in the box (Settings opened again, or the page reloaded during an install)

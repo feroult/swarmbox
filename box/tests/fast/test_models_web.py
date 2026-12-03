@@ -108,14 +108,35 @@ try {
       job = (await api('GET', `/api/jobs/${job.id}`)).data;
     }
     assert.equal(job.state, 'ok');
-    assert.deepEqual(calls().slice(2), ['params qwen3-4b --set n_cpu_moe=4 --set ubatch=auto', 'params --headroom 1024', 'tune qwen3-4b']);
+    assert.equal(job.message, 'swarmbox-models: qwen3-4b: kept GPU');
+    assert.equal(job.progress, 'swarmbox-models: qwen3-4b: kept GPU', 'a detail line is not a progress line');
+    assert.deepEqual(job.detail, { configs: [{ state: 'running' }], phase: 'loading' });
+    assert.deepEqual(calls().slice(2), ['params qwen3-4b --set n_cpu_moe=4 --set ubatch=auto', 'params --headroom 1024', 'tune qwen3-4b --progress-json']);
+
+    // Cancel: the tuning gets SIGTERM and ends as cancelled; a job that ended cannot be cancelled
+    fs.writeFileSync(`${process.env.FAKE_DIR}/slow-tune`, '');
+    job = (await post('/api/models/qwen3-4b/tune', {})).data.job;
+    while (!job.detail) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      job = (await api('GET', `/api/jobs/${job.id}`)).data;
+    }
+    assert.equal(job.cancellable, true);
+    assert.equal((await post(`/api/jobs/${job.id}/cancel`, {})).status, 200);
+    while (job.state === 'running') {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      job = (await api('GET', `/api/jobs/${job.id}`)).data;
+    }
+    assert.equal(job.error, 'job_cancelled', JSON.stringify(job));
+    assert.equal(job.message, 'swarmbox-models: cancelled: nothing was changed');
+    assert.equal((await post(`/api/jobs/${job.id}/cancel`, {})).status, 409);
+    fs.unlinkSync(`${process.env.FAKE_DIR}/slow-tune`);
 
     // models.* chosen in the box: applied by swarmbox-models use, then the addons prepared again (OpenCode's config); no host command
     assert.equal((await post('/api/models/settings', { model: 'a b' })).status, 400);
     r = await post('/api/models/settings', { model: 'qwen3-4b', idle: null });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(r.data.available, true);
-    assert.deepEqual(calls().slice(5), ['use --model qwen3-4b --idle host']);
+    assert.deepEqual(calls().slice(6), ['use --model qwen3-4b --idle host']);
     assert.deepEqual(fs.readFileSync(process.env.FAKE_ADDON_LOG, 'utf8').split('\n').filter(Boolean), ['prepare']);
   }
   console.log('MODELS_WEB_OK');
@@ -141,7 +162,14 @@ status)
 add) echo "swarmbox-models: tiny is added" >&2 ;;
 use) ;;
 params) echo '{"headroom_mb": 2048, "params": {"n_cpu_moe": 4}, "plan": {"context": 65536}}' ;;
-tune) echo "swarmbox-models: config 1/2: GPU" >&2; echo "swarmbox-models: qwen3-4b: kept GPU" >&2 ;;
+tune)
+  echo "swarmbox-models: config 1/2: GPU" >&2
+  echo 'swarmbox-models: @tune {"configs": [{"state": "running"}], "phase": "loading"}' >&2
+  if [ -f "$FAKE_DIR/slow-tune" ]; then
+    trap 'echo "swarmbox-models: cancelled: nothing was changed" >&2; exit 130' TERM
+    while :; do sleep 0.1; done
+  fi
+  echo "swarmbox-models: qwen3-4b: kept GPU" >&2 ;;
 fetch) echo "swarmbox-models: $2: 50% of 2.5 GB" >&2; : > "$FAKE_DIR/have"; echo "swarmbox-models: $2 is downloaded" >&2 ;;
 esac
 """

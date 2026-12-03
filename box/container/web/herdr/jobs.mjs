@@ -3,7 +3,8 @@
 // that waits minutes for its answer is cut on the way (the voice front ends a silent request after 120 s, a Cloudflare tunnel after
 // 100 s) and the page only saw "Failed to fetch", while the install went on.
 //
-// A job: { id, key, action, target (what it acts on, such as a project's path; '' for the box), state: running | ok | failed, progress (the last complete line the command wrote to stderr), message,
+// A job: { id, key, action, target (what it acts on, such as a project's path; '' for the box), state: running | ok | failed, progress (the last complete line the command wrote to stderr), detail (the
+// last `@KIND {json}` line it wrote, parsed: the state of `swarmbox-models tune` for its table), cancellable, message,
 // error (a code of errors.js when it failed), result (what the route adds when it ends), started, ended (epoch ms) }. One job per key
 // runs at a time (startJob gives the running one back instead). Jobs live in this process only: finished ones are kept KEEP_MS (at
 // most MAX_DONE), so a page that comes back still sees how its job ended; after a restart of the Web Studio the page gets a 404.
@@ -20,25 +21,33 @@ const jobs = new Map();
 
 // progressTracker(): a function that takes the stderr of a command piece by piece and gives its last complete line ('' while there
 // is none): lines end with \n, or with \r for a progress bar redrawn in place; colour codes are dropped.
-export function progressTracker() {
+// A line `PROGRAM: @KIND {json}` is not a progress line: it goes to onDetail(parsed) instead.
+const DETAIL_RE = /^(?:[\w.-]+: )?@[a-z]+ (\{.*\})$/;
+
+export function progressTracker(onDetail = null) {
   let pending = '';
   let last = '';
   return (chunk) => {
     pending += String(chunk);
     const cut = Math.max(pending.lastIndexOf('\n'), pending.lastIndexOf('\r'));
     if (cut >= 0) {
-      const lines = pending.slice(0, cut).replace(ANSI_RE, '').split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+      const lines = [];
+      for (const l of pending.slice(0, cut).replace(ANSI_RE, '').split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean)) {
+        const m = l.match(DETAIL_RE);
+        if (!m) { lines.push(l); continue; }
+        try { if (onDetail) onDetail(JSON.parse(m[1])); } catch (_) { /* a broken detail line is dropped */ }
+      }
       if (lines.length) last = lines[lines.length - 1].slice(0, PROGRESS_MAX);
       pending = pending.slice(cut + 1);
     }
-    if (pending.length > 8192) pending = pending.slice(-8192);
+    if (pending.length > 65536) pending = pending.slice(-65536);
     return last;
   };
 }
 
 function view(j) {
-  const { id, key, action, target, state, progress, message, error, result, started, ended } = j;
-  return { id, key, action, target, state, progress, message, error, result, started, ended };
+  const { id, key, action, target, state, progress, detail, message, error, result, started, ended } = j;
+  return { id, key, action, target, state, progress, detail, cancellable: Boolean(j.controller) && state === 'running', message, error, result, started, ended };
 }
 
 function prune(now = Date.now()) {
@@ -53,25 +62,28 @@ export function runningJob(key) {
   return null;
 }
 
-// startJob(key, action, run, target): run(progress) is an async function; progress(chunk) takes the command's stderr as it comes. It resolves
+// startJob(key, action, run, target, { cancellable }): run(progress, signal) is an async function; progress(chunk) takes the command's
+// stderr as it comes; signal (an AbortSignal, when cancellable) aborts when cancelJob is called: run stops its command. It resolves
 // to { ok, message, error, result }; a throw ends the job as failed. Gives { job, started }: started is false when a job of the key
 // runs already (that job is given back and run is not called).
-export function startJob(key, action, run, target = '') {
+export function startJob(key, action, run, target = '', { cancellable = false } = {}) {
   const busy = runningJob(key);
   if (busy) return { job: busy, started: false };
   prune();
   const j = {
-    id: crypto.randomUUID(), key, action, target, state: 'running', progress: '', message: '', error: null, result: null, started: Date.now(), ended: null,
+    id: crypto.randomUUID(), key, action, target, state: 'running', progress: '', detail: null, message: '', error: null, result: null, started: Date.now(), ended: null,
+    controller: cancellable ? new AbortController() : null,
   };
   jobs.set(j.id, j);
-  const track = progressTracker();
+  const track = progressTracker((d) => { j.detail = d; });
   const progress = (chunk) => { const line = track(chunk); if (line) j.progress = line; };
   Promise.resolve()
-    .then(() => run(progress))
+    .then(() => run(progress, j.controller ? j.controller.signal : undefined))
     .then((out) => {
-      j.state = out && out.ok ? 'ok' : 'failed';
+      const cancelled = Boolean(j.controller && j.controller.signal.aborted);
+      j.state = out && out.ok && !cancelled ? 'ok' : 'failed';
       j.message = String((out && out.message) || '');
-      j.error = (out && out.error) || (j.state === 'failed' ? 'job_failed' : null);
+      j.error = cancelled ? 'job_cancelled' : (out && out.error) || (j.state === 'failed' ? 'job_failed' : null);
       j.result = (out && out.result) ?? null;
     }, (e) => {
       j.state = 'failed';
@@ -80,6 +92,14 @@ export function startJob(key, action, run, target = '') {
     })
     .finally(() => { j.ended = Date.now(); });
   return { job: view(j), started: true };
+}
+
+// cancelJob(id): asks a cancellable running job to stop; gives the job, or null when there is none to cancel
+export function cancelJob(id) {
+  const j = jobs.get(String(id));
+  if (!j || j.state !== 'running' || !j.controller) return null;
+  j.controller.abort();
+  return view(j);
 }
 
 export function getJob(id) {

@@ -923,11 +923,12 @@ export function readSentinel(file = path.join(SB_RUN_DIR, 'sysop', 'sentinel.jso
 }
 
 // onStderr(text): called with each piece of stderr as it comes (a long command that reports its progress there)
-export function runCommand(bin, args, stdinText = null, timeoutMs = 15000, onStderr = null) {
-  return runCommandEnv(bin, args, process.env, timeoutMs, stdinText, onStderr);
+// signal: an AbortSignal; when it aborts, the command gets SIGTERM (it may clean up and say so on stderr before it ends)
+export function runCommand(bin, args, stdinText = null, timeoutMs = 15000, onStderr = null, signal = null) {
+  return runCommandEnv(bin, args, process.env, timeoutMs, stdinText, onStderr, signal);
 }
 
-export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = null, onStderr = null) {
+export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = null, onStderr = null, signal = null) {
   return new Promise((resolve) => {
     const p = spawn(bin, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -944,6 +945,11 @@ export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = nul
       }
     }, timeoutMs);
 
+    if (signal) {
+      const stop = () => { try { p.kill('SIGTERM'); } catch (_) {} };
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+    }
     p.stdout.on('data', (c) => { out += c.toString(); });
     p.stderr.setEncoding('utf8');
     p.stderr.on('data', (c) => {

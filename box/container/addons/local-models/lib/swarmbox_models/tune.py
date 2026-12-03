@@ -8,12 +8,19 @@ generation and of prefill (llama-server's timings). The GPU memory it took is th
 while it ran (NVML), so a configuration that leaves less than the headroom free is not kept, whatever its speed.
 
 The fastest by generation (then prefill) is kept as the model's parameters, with a record of the measure ("tuned"); a change by hand
-drops the record. GPU only: on the CPU there is little to choose (the threads, plan.py).
+drops the record.
+
+It says what it does as it goes (Report): each step of each configuration (loading, reading the prompt, generating with its speed
+live, measuring) and the GPU memory free; with --progress-json, also its whole state as `@tune {json}` lines for Settings. A
+configuration is given up on as soon as it shows it cannot be the one: the GPU memory fills up (SPILL_FREE_MB: on WSL2 the driver then
+pages it to RAM), the prompt takes minutes, or it generates far slower than the best so far. SIGTERM (Cancel in Settings) or Ctrl-C
+stops it: its llama-server is stopped and nothing is kept. GPU only: on the CPU there is little to choose (the threads, plan.py).
 """
 import fcntl
 import http.client
 import json
 import os
+import socket
 import subprocess
 import threading
 import time
@@ -24,6 +31,14 @@ MAX_CONFIGS, QUICK_CONFIGS = 12, 4
 LOAD_TIMEOUT = 300
 ASK_TIMEOUT = 600
 MAX_TOKENS = 160
+FIRST_TOKEN_S = 180      # a 4000-token prompt read slower than this: the configuration is given up on
+SLOW_TPS = 5.0           # generating slower than this (or SLOW_SHARE of the best so far) after SLOW_AFTER_TOKENS: given up on
+SLOW_SHARE = 0.25
+SLOW_AFTER_TOKENS = 24   # ... or after SLOW_AFTER_S of generating
+SLOW_AFTER_S = 4
+SPILL_FREE_MB = 200      # the GPU this full: on WSL2 the driver pages the rest to RAM (5 tokens/s), elsewhere it fails to load
+HEARTBEAT_S = 5          # a line for a person at least this often while a step lasts
+JSON_S = 1.0             # the state for the page at most this often
 # a prompt of about 4000 tokens, the kind an agent sends (code to read), the same for every configuration
 PROMPT = "Read this code and say in one sentence what it does.\n\n" + "\n".join(
     "def step_%d(state, value):\n    total = state.get('total', 0) + value * %d\n    state['total'] = total\n    return total %% %d\n"
@@ -78,6 +93,74 @@ def candidates(base, layout, total_mb, headroom_mb, quick=False):
     return out[:QUICK_CONFIGS if quick else MAX_CONFIGS]
 
 
+class Slow(TuneError):
+    """A configuration given up on while it ran: it is too slow to be the one. `why`: ram (the GPU memory filled up), slow (it
+    generates far too slowly) or prompt (reading the prompt takes minutes)."""
+
+    def __init__(self, message, why="slow"):
+        super().__init__(message)
+        self.why = why
+
+
+class Report:
+    """What a tuning says as it goes: a line for a person on stderr at each step (and every HEARTBEAT_S while a step lasts), and, with
+    `json_out`, the whole state as one line `@tune {json}` at most every JSON_S (what Settings > Local models draws)."""
+
+    def __init__(self, log, json_out=False):
+        self.log, self.json_out = log, json_out
+        self.state = {"model": "", "context": 0, "total_mb": 0, "free_mb": None, "headroom_mb": 0, "configs": [], "current": None,
+                      "phase": "starting", "phase_s": 0, "tokens": 0, "rate": None, "elapsed_s": 0, "eta_s": None, "best": None,
+                      "done": False}
+        self.began = time.monotonic()
+        self.phase_began = self.began
+        self.last_json = 0.0
+        self.last_line = 0.0
+        self.lock = threading.Lock()
+
+    def say(self, msg):
+        self.last_line = time.monotonic()
+        self.log(msg)
+
+    def phase(self, phase, line=None):
+        with self.lock:
+            self.state.update(phase=phase, tokens=0, rate=None)
+            self.phase_began = time.monotonic()
+        if line:
+            self.say(line)
+        self.emit(force=True)
+
+    def config(self, i, **kv):
+        with self.lock:
+            self.state["configs"][i].update(kv)
+
+    def emit(self, force=False):
+        now = time.monotonic()
+        with self.lock:
+            s = self.state
+            s["elapsed_s"] = round(now - self.began)
+            s["phase_s"] = round(now - self.phase_began)
+            done = [c for c in s["configs"] if c.get("secs")]
+            left = sum(1 for c in s["configs"] if c["state"] in ("waiting", "running"))
+            s["eta_s"] = round(sum(c["secs"] for c in done) / len(done) * left) if done and left else None
+            if not self.json_out or (not force and now - self.last_json < JSON_S):
+                return
+            self.last_json = now
+            line = "@tune " + json.dumps(s, separators=(",", ":"))
+        self.log(line)
+
+    def beat(self):
+        """While a step lasts: the state for the page, and a line for a person now and then."""
+        self.emit()
+        now = time.monotonic()
+        if now - self.last_line >= HEARTBEAT_S:
+            s = self.state
+            what = {"loading": "loading the model", "prompt": "reading the prompt", "generating": "generating",
+                    "measuring": "measuring"}.get(s["phase"], s["phase"])
+            rate = ", %.0f tokens/s" % s["rate"] if s["rate"] else ""
+            free = ", %d MB of GPU memory free" % s["free_mb"] if s["free_mb"] is not None else ""
+            self.say("config %d/%d: %s, %d s%s%s" % (s["current"] + 1, len(s["configs"]), what, s["phase_s"], rate, free))
+
+
 def _post(port, body, timeout):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
@@ -91,54 +174,161 @@ def _post(port, body, timeout):
         c.close()
 
 
-def measure(pl, exe, path, name, free0):
-    """{gen_tps, prefill_tps, gpu_mb} of one configuration, or raises TuneError (it did not load, or did not answer)."""
+def _stream(port, body, rep, floor_tps, check):
+    """The warm-up, streamed: the time to the first token (the prompt being read) and the tokens as they come, so that the page sees
+    the speed live and a configuration far too slow is given up on (Slow) instead of being waited for. The answer is read by a thread;
+    this one checks the GPU memory and the speed every half second."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=ASK_TIMEOUT)
+    got = {"n": 0, "first": None, "end": False, "error": None}
+
+    def read():
+        try:
+            c.request("POST", "/v1/chat/completions", body=json.dumps(dict(body, stream=True)),
+                      headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            if r.status != 200:
+                raise TuneError("llama-server answered %d" % r.status)
+            for line in r:
+                line = line.strip()
+                if not line.startswith(b"data:"):
+                    continue
+                data = line[5:].strip()
+                if data == b"[DONE]":
+                    break
+                try:
+                    ev = json.loads(data)
+                except ValueError:
+                    continue
+                delta = ((ev.get("choices") or [{}])[0] or {}).get("delta") or {}
+                if delta.get("content") or delta.get("reasoning_content"):
+                    if got["first"] is None:
+                        got["first"] = time.monotonic()
+                    got["n"] += 1
+        except Exception as e:   # noqa: BLE001 (handed to the thread that waits)
+            got["error"] = e
+        finally:
+            got["end"] = True
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    rep.phase("prompt")
+    began = time.monotonic()
+    try:
+        while not got["end"]:
+            reader.join(0.5)
+            check()
+            now = time.monotonic()
+            n, first = got["n"], got["first"]
+            if first is None:
+                if now - began > FIRST_TOKEN_S:
+                    raise Slow("reading the prompt took more than %d s" % FIRST_TOKEN_S, "prompt")
+            else:
+                if rep.state["phase"] != "generating":
+                    rep.phase("generating")
+                rate = (n - 1) / (now - first) if n > 1 and now > first else None
+                with rep.lock:
+                    rep.state.update(tokens=n, rate=round(rate, 1) if rate else None)
+                if rate is not None and (n >= SLOW_AFTER_TOKENS or now - first >= SLOW_AFTER_S) and rate < floor_tps:
+                    raise Slow("only %.1f tokens/s: its memory went to RAM, or the CPU does the work" % rate)
+            rep.beat()
+        if got["error"] is not None:
+            e = got["error"]
+            raise e if isinstance(e, TuneError) else TuneError("it did not answer (%s)" % e)
+    finally:
+        sock = c.sock
+        if sock is not None:   # a reader still waiting gets its end now
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        c.close()
+
+
+def measure(pl, exe, path, name, free0, rep, floor_tps):
+    """{gen_tps, prefill_tps, gpu_mb, load_s} of one configuration, or raises TuneError (it did not load or answer) or Slow."""
     port = server.free_port()
     argv = plan.argv(pl, exe, path, port, name)
     proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             env=dict(os.environ, **engine.env("gpu")), start_new_session=True)
     low = [free0]
+    spilled = []
     done = threading.Event()
 
     def watch():
         while not done.wait(0.25):
             f = engine.swarmbox_gpu.free_mb()
-            if f is not None:
-                low[0] = min(low[0], f)
+            if f is None:
+                continue
+            low[0] = min(low[0], f)
+            with rep.lock:
+                rep.state["free_mb"] = f
+            if f < SPILL_FREE_MB and not spilled:
+                spilled.append(f)
+
+    def check():
+        if spilled:
+            raise Slow("the GPU memory filled up (%d MB free): the driver moves the rest to RAM, which is very slow" % spilled[0], "ram")
+        if proc.poll() is not None:
+            raise TuneError("llama-server exited with %d (out of memory?)" % proc.returncode)
 
     t = threading.Thread(target=watch, daemon=True)
     t.start()
     try:
+        rep.phase("loading")
         began = time.monotonic()
         while not server.Backend._healthy(port):
-            if proc.poll() is not None:
-                raise TuneError("it did not load (llama-server exited with %d)" % proc.returncode)
+            check()
             if time.monotonic() - began > LOAD_TIMEOUT:
                 raise TuneError("it did not load within %d s" % LOAD_TIMEOUT)
+            rep.beat()
             time.sleep(0.2)
+        load_s = time.monotonic() - began
+        check()
+        rep.say("config %d/%d: loaded in %.0f s, %d MB of GPU memory taken" % (rep.state["current"] + 1, len(rep.state["configs"]),
+                                                                              load_s, max(free0 - low[0], 0)))
         body = {"model": name, "messages": [{"role": "user", "content": PROMPT}], "max_tokens": MAX_TOKENS, "temperature": 0,
-                "cache_prompt": False, "stream": False}
-        timings = {}
-        for _ in range(2):   # the first warms the GPU up; the second is the measure
+                "cache_prompt": False}
+        try:
+            _stream(port, body, rep, floor_tps, check)   # warms the GPU up, and gives up early on a slow one
+        except (OSError, ValueError) as e:
+            check()
+            raise TuneError("it did not answer (%s)" % e) from None
+        check()
+        rep.phase("measuring")
+        box = {}
+
+        def ask():
             try:
-                timings = _post(port, body, ASK_TIMEOUT).get("timings") or {}
-            except (OSError, ValueError) as e:
-                raise TuneError("it did not answer (%s)" % e) from None
+                box["timings"] = _post(port, dict(body, stream=False), ASK_TIMEOUT).get("timings") or {}
+            except (OSError, ValueError, TuneError) as e:
+                box["error"] = e
+
+        asker = threading.Thread(target=ask, daemon=True)
+        asker.start()
+        while asker.is_alive():
+            asker.join(0.5)
+            check()
+            rep.beat()
+        if "error" in box:
+            raise TuneError("it did not answer (%s)" % box["error"])
+        timings = box.get("timings") or {}
         gen, pre = timings.get("predicted_per_second"), timings.get("prompt_per_second")
         if not isinstance(gen, (int, float)) or not isinstance(pre, (int, float)):
             raise TuneError("llama-server gave no timings")
         f = engine.swarmbox_gpu.free_mb()
         if f is not None:
             low[0] = min(low[0], f)
-        return {"gen_tps": round(float(gen), 1), "prefill_tps": round(float(pre)), "gpu_mb": max(free0 - low[0], 0)}
+        return {"gen_tps": round(float(gen), 1), "prefill_tps": round(float(pre)), "gpu_mb": max(free0 - low[0], 0),
+                "load_s": round(load_s)}
     finally:
         done.set()
         t.join(1)
         server.Backend._kill(proc)
 
 
-def run(name, cfg, log, quick=False, unload=None):
-    """Tune `name` (see the module's docstring) and keep the best; returns it ({plan, gen_tps, prefill_tps, gpu_mb}). Raises TuneError."""
+def run(name, cfg, log, quick=False, unload=None, json_out=False):
+    """Tune `name` (see the module's docstring) and keep the best; returns it ({plan, gen_tps, prefill_tps, gpu_mb}). Raises TuneError.
+    Stopped by SIGTERM or Ctrl-C (KeyboardInterrupt): the llama-server it runs is stopped and nothing is kept."""
     try:
         device, exe = engine.place(cfg.device)
     except engine.GpuError as e:
@@ -156,8 +346,10 @@ def run(name, cfg, log, quick=False, unload=None):
     except OSError:
         lock.close()
         raise TuneError("a tuning runs already") from None
+    rep = Report(log, json_out)
     try:
         if unload:
+            rep.phase("unloading", "unloading the model of the service")
             unload()
         total = engine.swarmbox_gpu.total_mb()
         headroom = placement.headroom(folder)
@@ -172,21 +364,47 @@ def run(name, cfg, log, quick=False, unload=None):
         free0 = engine.swarmbox_gpu.free_mb()
         if free0 is None:
             raise TuneError("the GPU's free memory cannot be read (NVML)")
-        log("tuning %s: %d configurations at %d tokens, %d MB free of %d, %d MB to be left free"
-            % (name, len(configs), base["context"], free0, total, headroom))
+        rep.state.update(model=name, context=base["context"], total_mb=total, free_mb=free0, headroom_mb=headroom,
+                         configs=[{"desc": describe(pl), "n_cpu_moe": pl["n_cpu_moe"], "ubatch": pl["ubatch"], "mtp": pl["mtp"],
+                                   "est_mb": pl["gpu_mb"], "state": "waiting"} for pl in configs])
+        rep.say("tuning %s: %d configurations at %d tokens, %d MB free of %d, %d MB to be left free; each loads the model and reads a "
+                "prompt of about 4000 tokens twice" % (name, len(configs), base["context"], free0, total, headroom))
+        if free0 < total - headroom - 1024:
+            rep.say("note: %d MB of the GPU is taken by something else (a game, the desktop): the measures leave it out" % (total - free0))
         best = None
-        for i, pl in enumerate(configs, 1):
-            log("config %d/%d: %s" % (i, len(configs), describe(pl)))
+        for i, pl in enumerate(configs):
+            tag = "config %d/%d" % (i + 1, len(configs))
+            with rep.lock:
+                rep.state["current"] = i
+            rep.config(i, state="running")
+            rep.say("%s: %s" % (tag, describe(pl)))
+            began = time.monotonic()
+            floor = max(SLOW_TPS, best["gen_tps"] * SLOW_SHARE) if best else SLOW_TPS
             try:
-                got = measure(pl, exe, path, name, free0)
+                got = measure(pl, exe, path, name, free0, rep, floor)
+            except Slow as e:
+                rep.config(i, state="slow", why=e.why, note=str(e), secs=round(time.monotonic() - began))
+                rep.say("%s: given up: %s" % (tag, e))
+                rep.emit(force=True)
+                continue
             except TuneError as e:
-                log("config %d/%d: %s" % (i, len(configs), e))
+                rep.config(i, state="failed", note=str(e), secs=round(time.monotonic() - began))
+                rep.say("%s: %s" % (tag, e))
+                rep.emit(force=True)
                 continue
             ok = got["gpu_mb"] <= total - headroom
-            log("config %d/%d: %.1f tokens/s, prefill %d tokens/s, %d MB of GPU memory%s"
-                % (i, len(configs), got["gen_tps"], got["prefill_tps"], got["gpu_mb"], "" if ok else ": leaves less than the headroom"))
+            rep.config(i, state="ok" if ok else "over", gen_tps=got["gen_tps"], prefill_tps=got["prefill_tps"], gpu_mb=got["gpu_mb"],
+                       secs=round(time.monotonic() - began), note="" if ok else "leaves less than the headroom")
+            rep.say("%s: %.1f tokens/s, prefill %d tokens/s, %d MB of GPU memory%s"
+                    % (tag, got["gen_tps"], got["prefill_tps"], got["gpu_mb"], "" if ok else ": leaves less than the headroom"))
             if ok and (best is None or (got["gen_tps"], got["prefill_tps"]) > (best["gen_tps"], best["prefill_tps"])):
                 best = dict(got, plan=dict(pl, gpu_mb=got["gpu_mb"], measured=True))
+                with rep.lock:
+                    rep.state["best"] = i
+                rep.say("%s: the fastest so far" % tag)
+            rep.emit(force=True)
+        with rep.lock:
+            rep.state["current"] = None
         if best is None:
             raise TuneError("no configuration of %s loaded and fit with %d MB left free" % (name, headroom))
         pl = best["plan"]
@@ -196,6 +414,17 @@ def run(name, cfg, log, quick=False, unload=None):
         params.update(folder, name, changes, tuned={"at": time.strftime("%Y-%m-%d"), "gpu_total_mb": total, "gen_tps": best["gen_tps"],
                                                    "prefill_tps": best["prefill_tps"], "gpu_mb": best["gpu_mb"], "context": pl["context"],
                                                    "configs": len(configs), "headroom_mb": headroom})
+        with rep.lock:
+            rep.state["done"] = True
+        rep.phase("done")
         return best
+    except (KeyboardInterrupt, SystemExit):
+        with rep.lock:
+            rep.state.update(current=None, cancelled=True)
+            for c in rep.state["configs"]:
+                if c["state"] == "running":
+                    c["state"] = "cancelled"
+        rep.phase("cancelled", "cancelled: nothing was changed")
+        raise
     finally:
         lock.close()
