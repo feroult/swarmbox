@@ -415,6 +415,26 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     }, name || ''));
     return true;
   }
+  // The models.* settings chosen in the box (swarmbox-models use): over the host keys, applied now (the model in memory is unloaded,
+  // the endpoint file written again), then the addons are prepared again so that OpenCode's config names the new model. No reset.
+  if (pathname === '/api/models/settings' && req.method === 'POST') {
+    const body = await readBody(req);
+    const args = ['use'];
+    for (const key of ['model', 'device', 'context', 'idle']) {
+      if (body[key] === undefined) continue;
+      const v = body[key] === null ? 'host' : String(body[key]);
+      if (!/^[a-z0-9][a-z0-9._-]{0,40}$/.test(v)) { sendJson(res, 400, { error: 'bad_model_params', message: `Not a value of models.${key}: ${v}` }); return true; }
+      args.push(`--${key}`, v);
+    }
+    if (args.length === 1) { sendJson(res, 400, { error: 'bad_model_params', message: 'nothing to change' }); return true; }
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const r = await runCommand(bin, args, null, 30000);
+    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: lastLine(r) }); return true; }
+    await runCommand(ADDON_BIN, ['prepare'], null, 60000);
+    sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
+    return true;
+  }
   // The GPU memory every plan leaves free (swarmbox-models params --headroom): kept in the box, so no reset
   if (pathname === '/api/models/headroom' && req.method === 'POST') {
     const body = await readBody(req);

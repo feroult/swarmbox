@@ -9,7 +9,7 @@ from the default (docs/design.md, section 9). A wrong value is refused with a se
 import os
 from collections import namedtuple
 
-from . import catalogue
+from . import catalogue, params
 
 PORT = int(os.environ.get("SWARMBOX_TEST_MODELS_PORT") or 17690)   # the variable is for tests only
 Config = namedtuple("Config", "model device context idle")
@@ -17,6 +17,35 @@ Config = namedtuple("Config", "model device context idle")
 
 class ConfigError(ValueError):
     pass
+
+
+ENV = {"model": "SWARMBOX_MODELS_MODEL", "device": "SWARMBOX_MODELS_DEVICE", "context": "SWARMBOX_MODELS_CONTEXT",
+       "idle": "SWARMBOX_MODELS_IDLE"}
+
+
+def effective(cfg, folder):
+    """The settings in force: the host's `cfg` with the ones chosen in the box (params.py "settings") on top. A box value that does not
+    hold (a model deleted since) is skipped, so the host's stays."""
+    host = {ENV["model"]: cfg.model, ENV["device"]: cfg.device, ENV["context"]: str(cfg.context), ENV["idle"]: str(cfg.idle)}
+    out = cfg
+    for key, value in params.load(folder)["settings"].items():
+        try:
+            one = load(dict(host, **{ENV[key]: value}))
+        except ConfigError:
+            continue
+        out = out._replace(**{key: getattr(one, key)})
+    return out
+
+
+def check(changes, cfg):
+    """Raises ConfigError when a box setting of `changes` ({key: text or None}) would not hold."""
+    env = {ENV["model"]: cfg.model, ENV["device"]: cfg.device, ENV["context"]: str(cfg.context), ENV["idle"]: str(cfg.idle)}
+    for k, v in changes.items():
+        if k not in ENV:
+            raise ConfigError("unknown setting models.%s" % k)
+        if v not in (None, ""):
+            env[ENV[k]] = v
+    load(env)
 
 
 def load(env=None):
