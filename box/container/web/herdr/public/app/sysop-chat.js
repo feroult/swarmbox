@@ -777,7 +777,7 @@ export function renderSysopEmpty(sysop) {
     cta.type = 'button';
     cta.className = 'sysop-offline-cta';
     cta.textContent = t('sysop.empty_open_addons');
-    cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('system'); });
+    cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('addons'); });
     box.appendChild(cta);
     return box;
   }

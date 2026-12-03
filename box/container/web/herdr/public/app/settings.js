@@ -24,10 +24,12 @@ import { followModelJob, loadModels, renderModelsSection } from './settings-mode
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
   box: { title: 'SwarmBox', sub: t('settings.section_box_sub') },
+  agents: { title: t('settings.section_agents_title'), sub: t('settings.section_agents_sub') },
+  models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
   sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
-  models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
+  addons: { title: t('settings.section_addons_title'), sub: t('settings.section_addons_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
@@ -921,10 +923,11 @@ async function followAddonJob(name, job) {
   renderSettingsBody();
   const end = await followJob(job, (j) => {
     state.addonMessages.set(name, { tone: '', text: text.busy, progress: j.progress, action: j.action });
-    renderIfShown('system');
+    if (state.settingsOpen && (state.settingsSection === 'agents' || state.settingsSection === 'addons' || state.settingsSection === 'models')) renderSettingsBody();
   });
   if (end.state === 'ok') {
     if (end.result && end.result.config) state.boxConfig = end.result.config;
+    await refreshAgentRegistry();
     state.addonMessages.set(name, { tone: 'ok', text: text.done });
   } else {
     state.addonMessages.set(name, { tone: 'warn', text: errorText(end, text.failed), title: end.message || '' });
@@ -953,87 +956,113 @@ export function armAddonRemove(name) {
   renderSettingsBody();
 }
 
+function renderAddonListCard(addons, emptyKey) {
+  const addonList = el('div', { class: 's-card addon-list' });
+  if (addons.length === 0) {
+    addonList.appendChild(el('div', { class: 'addon-row' }, [
+      el('div', { class: 'addon-desc', text: t(emptyKey) }),
+    ]));
+    return addonList;
+  }
+  for (const a of addons) {
+    const busy = state.installingAddons.has(a.name);
+    const msg = state.addonMessages.get(a.name);
+    const rowActions = [];
+    if (msg && msg.text && !busy) {
+      rowActions.push(el('span', { class: `s-badge ${msg.tone || 'muted'}`.trim(), text: msg.text.slice(0, 32), title: msg.title || null }));
+    }
+    if (busy) {
+      rowActions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || t('settings.working'), disabled: 'disabled' }));
+    } else if (a.installed) {
+      // an addon with its own section of Settings: a way there
+      if (ADDON_SECTION[a.name]) {
+        rowActions.push(el('button', {
+          type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'),
+          onClick: () => openSettings(ADDON_SECTION[a.name]),
+        }));
+      }
+      // the version its program reports for a floating install (`latest`); an addon that updates itself says so
+      if (a.selfUpdate) {
+        rowActions.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
+      }
+      rowActions.push(el('span', {
+        class: 's-badge ok',
+        text: a.installedVersion ? t('settings.addon_installed_version', { version: a.installedVersion }) : t('settings.addon_installed'),
+        title: a.channel === 'latest' ? t('settings.addon_installed_latest') : null,
+      }));
+      if (a.canUpdate) {
+        rowActions.push(el('button', {
+          type: 'button',
+          class: 'sbtn-primary',
+          text: t('settings.addon_update'),
+          title: a.updateAvailable ? t('settings.addon_update_to', { version: a.manifestVersion }) : t('settings.addon_update_again'),
+          onClick: () => addonActionLive(a.name, 'update'),
+        }));
+      }
+      if (a.canRemove) {
+        const armed = addonRemoveArmed.has(a.name);
+        rowActions.push(el('button', {
+          type: 'button',
+          class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+          text: armed ? t('settings.confirm') : t('settings.addon_remove'),
+          title: t('settings.addon_remove_title'),
+          onClick: () => armAddonRemove(a.name),
+        }));
+      }
+    } else {
+      rowActions.push(el('button', {
+        type: 'button',
+        class: 'sbtn-primary',
+        text: t('settings.addon_install'),
+        onClick: () => addonActionLive(a.name, 'install'),
+      }));
+    }
+    addonList.appendChild(el('div', { class: 'addon-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { class: 'addon-name', text: a.name }),
+          a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
+        ]),
+        a.description ? el('div', { class: 'addon-desc', text: a.description }) : null,
+        busy && msg && msg.progress ? el('div', { class: 'addon-desc job-progress', text: msg.progress, title: msg.progress }) : null,
+      ]),
+      el('div', { class: 'addon-actions' }, rowActions),
+    ]));
+  }
+  return addonList;
+}
+
+export function renderAgentsSection() {
+  if (!state.boxConfig) return renderLoadingOrError();
+  const frag = document.createDocumentFragment();
+  const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
+  const agents = addons.filter((a) => a.isAgent);
+  frag.appendChild(makeGroup(
+    t('settings.agents_group'),
+    el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: agents.filter((a) => a.installed).length, total: agents.length }) }),
+    renderAddonListCard(agents, 'settings.agents_none'),
+  ));
+  return frag;
+}
+
+export function renderAddonsSection() {
+  if (!state.boxConfig) return renderLoadingOrError();
+  const frag = document.createDocumentFragment();
+  const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
+  const other = addons.filter((a) => !a.isAgent);
+  frag.appendChild(makeGroup(
+    t('settings.addons_group'),
+    el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: other.filter((a) => a.installed).length, total: other.length }) }),
+    renderAddonListCard(other, 'settings.addons_none'),
+  ));
+  return frag;
+}
+
 export function renderSystemSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
 
-  // 1. Addons list with live 1-click install
-  const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
-  const addonList = el('div', { class: 's-card addon-list' });
-  if (addons.length === 0) {
-    addonList.appendChild(el('div', { class: 'addon-row' }, [
-      el('div', { class: 'addon-desc', text: t('settings.addons_none') }),
-    ]));
-  } else {
-    for (const a of addons) {
-      const busy = state.installingAddons.has(a.name);
-      const msg = state.addonMessages.get(a.name);
-      const rowActions = [];
-      if (msg && msg.text && !busy) {
-        rowActions.push(el('span', { class: `s-badge ${msg.tone || 'muted'}`.trim(), text: msg.text.slice(0, 32), title: msg.title || null }));
-      }
-      if (busy) {
-        rowActions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || t('settings.working'), disabled: 'disabled' }));
-      } else if (a.installed) {
-        // an addon with its own section of Settings: a way there
-        if (ADDON_SECTION[a.name]) {
-          rowActions.push(el('button', {
-            type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'),
-            onClick: () => openSettings(ADDON_SECTION[a.name]),
-          }));
-        }
-        // the version its program reports for a floating install (`latest`); an addon that updates itself says so
-        if (a.selfUpdate) {
-          rowActions.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
-        }
-        rowActions.push(el('span', {
-          class: 's-badge ok',
-          text: a.installedVersion ? t('settings.addon_installed_version', { version: a.installedVersion }) : t('settings.addon_installed'),
-          title: a.channel === 'latest' ? t('settings.addon_installed_latest') : null,
-        }));
-        if (a.canUpdate) {
-          rowActions.push(el('button', {
-            type: 'button',
-            class: 'sbtn-primary',
-            text: t('settings.addon_update'),
-            title: a.updateAvailable ? t('settings.addon_update_to', { version: a.manifestVersion }) : t('settings.addon_update_again'),
-            onClick: () => addonActionLive(a.name, 'update'),
-          }));
-        }
-        if (a.canRemove) {
-          const armed = addonRemoveArmed.has(a.name);
-          rowActions.push(el('button', {
-            type: 'button',
-            class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
-            text: armed ? t('settings.confirm') : t('settings.addon_remove'),
-            title: t('settings.addon_remove_title'),
-            onClick: () => armAddonRemove(a.name),
-          }));
-        }
-      } else {
-        rowActions.push(el('button', {
-          type: 'button',
-          class: 'sbtn-primary',
-          text: t('settings.addon_install'),
-          onClick: () => addonActionLive(a.name, 'install'),
-        }));
-      }
-      addonList.appendChild(el('div', { class: 'addon-row' }, [
-        el('div', { class: 's-row-info' }, [
-          el('div', { class: 's-row-title' }, [
-            el('span', { class: 'addon-name', text: a.name }),
-            a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
-          ]),
-          a.description ? el('div', { class: 'addon-desc', text: a.description }) : null,
-          busy && msg && msg.progress ? el('div', { class: 'addon-desc job-progress', text: msg.progress, title: msg.progress }) : null,
-        ]),
-        el('div', { class: 'addon-actions' }, rowActions),
-      ]));
-    }
-  }
-  frag.appendChild(makeGroup(t('settings.addons_agents'), el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: addons.filter((a) => a.installed).length, total: addons.length }) }), addonList));
-
-  // 2. MCP Servers
+  // 1. MCP Servers
   const mcps = Array.isArray(state.boxConfig.mcp) ? state.boxConfig.mcp : [];
   const mcpCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
@@ -1382,10 +1411,12 @@ export function renderSettingsBody() {
   dom.settingsBodyEl.innerHTML = '';
   if (state.settingsSection === 'appearance') dom.settingsBodyEl.appendChild(renderAppearanceSection());
   else if (state.settingsSection === 'box') dom.settingsBodyEl.appendChild(renderBoxSection());
+  else if (state.settingsSection === 'agents') dom.settingsBodyEl.appendChild(renderAgentsSection());
   else if (state.settingsSection === 'sysop') dom.settingsBodyEl.appendChild(renderSysopSection());
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
+  else if (state.settingsSection === 'addons') dom.settingsBodyEl.appendChild(renderAddonsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
   syncHostBar();
 }
