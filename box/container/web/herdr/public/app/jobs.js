@@ -1,0 +1,53 @@
+// The long actions of Settings as jobs of the Web Studio (server: jobs.mjs). The POST that starts one answers at once with the job
+// (202), or with the one of the same kind that runs already (409 job_busy); followJob reads GET /api/jobs/<id> until it ends, and
+// hands each read to onUpdate (its `progress` is the last line the command wrote). A read that fails (the network, a tunnel that
+// blinks) is tried again: the job runs on in the box whatever the page does.
+
+import { t } from './i18n.js';
+
+const POLL_MS = 1500;
+const MAX_MISSES = 80;   // about two minutes without an answer
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// startJob(url, body): { job } when it runs (started now, or busy: one ran already), else { error: the answer's JSON, status }
+export async function startJob(url, body = {}) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if ((r.status === 202 || r.status === 409) && data.job) return { job: data.job, busy: r.status === 409 };
+  return { error: data, status: r.status };
+}
+
+// followJob(job, onUpdate): the job as it ended ({ state: 'ok' | 'failed', ... })
+export async function followJob(job, onUpdate = () => {}) {
+  let last = job;
+  let misses = 0;
+  while (last.state === 'running') {
+    await sleep(POLL_MS);
+    try {
+      const r = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { cache: 'no-store' });
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 404) return { ...last, state: 'failed', error: 'job_lost', message: data.message || '' };
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      misses = 0;
+      const changed = data.progress !== last.progress || data.state !== last.state;
+      last = data;
+      if (changed) onUpdate(last);
+    } catch (_) {
+      misses += 1;
+      if (misses >= MAX_MISSES) return { ...last, state: 'failed', error: '', message: t('settings.network_error') };
+    }
+  }
+  return last;
+}
+
+// runningJobs(): the jobs that still run in the box (Settings opened again, or the page reloaded during an install)
+export async function runningJobs() {
+  try {
+    const r = await fetch('/api/jobs', { cache: 'no-store' });
+    const data = await r.json();
+    return Array.isArray(data.jobs) ? data.jobs.filter((j) => j.state === 'running') : [];
+  } catch (_) {
+    return [];
+  }
+}

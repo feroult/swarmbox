@@ -79,8 +79,30 @@ The model is the large tenant: up to 15 GB on a 16 GB card, held while it is in 
 
 - Before loading, the proxy reads the free memory through NVML (the shared code). With too little free (a game, another model, a nested
   container), it answers 503 with a sentence that says so, instead of loading half the model on the CPU, which is slow enough to look hung.
-- It leaves 1500 MB free (`catalogue.RESERVE_MB`, what the GPU whisper needs; a constant, not a setting), so a recording still goes to the GPU while a model is loaded.
-  Voice already falls back to the CPU when the memory is not there, so a wrong guess costs speed (0.8 s becomes 3.7 s), not a failure.
+- Every plan leaves a headroom free (2048 MB by default, a setting kept in the box: `params.json`), which covers the GPU whisper's
+  1500 MB, so a recording still goes to the GPU while a model is loaded. Voice already falls back to the CPU when the memory is not
+  there, so a wrong guess costs speed (0.8 s becomes 3.7 s), not a failure.
+- On WSL2, a model that outgrows the GPU memory is paged to RAM by the driver and drops to about 5 tokens per second. That is why the
+  plan (plan.py) keeps a headroom, and why tuning measures the memory a configuration really takes.
+
+## The plan and tuning
+
+`plan.py` turns a model's layout into a llama-server command line. The layout comes from the GGUF's tensor table (`gguf.read_layout`,
+cached next to the file) or from the catalogue's numbers before the download. The rules come from measurements with llama.cpp on an RTX
+5070 Ti (16 GB, WSL2) for coding agents:
+
+- the KV cache in `q8_0` on the GPU, `f16` on the CPU;
+- the experts of the first N layers in RAM before a dense layer leaves the GPU;
+- `-ub 2048 -b 4096`, then 1024;
+- `-np 1` and `--fit off`;
+- `-t 12` when weights are on the CPU;
+- MTP when there is a head and no layer offload.
+
+The context grows into what is left, up to 131072 tokens. Only KV layers count. A sliding-window layer holds its window, and MLA holds
+one latent. `params.json` holds the per-model overrides and the headroom. `tune.py` starts each configuration near the plan as its own
+llama-server, under a lock that makes the service refuse to load (503 `tuning`). It measures the generation and prefill speed from
+llama-server's timings, and the GPU memory as free-before minus the least free seen. The fastest configuration that leaves the headroom
+is saved with a record. A plan with that record uses the measured memory instead of the estimate.
 - `models.idle` (default 10 minutes) bounds how long an unused model holds the GPU.
 
 ## On a box without the GPU
@@ -97,7 +119,7 @@ Host keys, passed as `SWARMBOX_MODELS_*` only when they differ from the default,
 |---|---|---|
 | `models.model` | `auto` | a name of the catalogue; `auto` is the default for the GPU or the CPU |
 | `models.device` | `auto` | `auto`, `gpu` or `cpu` |
-| `models.context` | from the catalogue | context window in tokens (memory grows with it) |
+| `models.context` | `auto` | context window in tokens for every model; `auto` is the largest that fits (plan.py) |
 | `models.idle` | `600` | seconds with no request before the model is unloaded |
 
 The Web Studio settings page gets the same keys, as for voice.
@@ -119,7 +141,12 @@ The Web Studio settings page gets the same keys, as for voice.
 
 - It does not serve Claude Code, Codex or Antigravity: they use their own providers. It is for agents that accept an OpenAI-compatible
   endpoint (OpenCode).
-- It does not train or fine-tune, and it has no model store beyond the catalogue and `fetch` of a listed name.
+- It does not train or fine-tune, and it has no model store beyond the catalogue and the user's own models. A user's model is one
+  `.gguf` file of a public Hugging Face repository added by its address (`swarmbox-models add`, Settings › Local models). It is pinned
+  like a catalogue entry (the commit, size and SHA-256 the Hub gives when it is added), its header is read before the download (a GGUF
+  the engine reads, and its layout once downloaded), and it is kept in `models/user-models.json`. It is not
+  benchmarked with OpenCode, so `auto` never chooses it. Gated or private repositories and models split in several files are refused:
+  the box keeps no Hugging Face token.
 - It does not replace the main agent: a model that fits 16 GB is useful for OpenCode and small tasks, not as an equal of a frontier model.
 
 ## Steps

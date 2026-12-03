@@ -1,0 +1,419 @@
+// Settings > Local models (the local-models addon, docs/local-models.md): where the model runs (the GPU and its memory, or the CPU), the
+// service, the models of the catalogue (download one, delete one, choose one), a .gguf of Hugging Face added by its address, and the
+// models.* settings. Downloading or deleting is a job
+// of the box (jobs.js), with the download's progress in the row; choosing a model stages the host key models.model like any other
+// setting (the host bar gives the command, then `swarmbox reset`). Each model has its Parameters (context, MoE layers whose experts stay in
+// RAM, batch, KV cache type, MTP: auto, or a value kept in the box, used at the next load, no reset) with the plan they give on this box,
+// and Tune: a job that measures configurations on the GPU and keeps the fastest that leaves the headroom free.
+
+import { state } from './state.js';
+import { t, locale, errorText } from './i18n.js';
+import { followJob, startJob } from './jobs.js';
+import {
+  addonActionLive, effectiveHostValue, el, makeGroup, makeHostInputRow, makeHostSelectRow, renderSettingsBody, stageHostSetting,
+} from './settings.js';
+
+const fmtGB = (bytes) => `${(bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
+// MiB, as the GPU reports them, in binary GB (a 16 GB card is 16303 MiB: '15.9 GB', as nvidia-smi and the box's docs say)
+const fmtMB = (mb) => `${(mb / 1024).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
+const armed = new Map();   // model name -> timer: Delete asks for a second click
+const shown = () => state.settingsOpen && state.settingsSection === 'models';
+
+export async function loadModels() {
+  try {
+    const r = await fetch('/api/models', { cache: 'no-store' });
+    const data = await r.json();
+    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+    state.models = data;
+    state.modelsError = '';
+  } catch (err) {
+    state.modelsError = err.message || String(err);
+  }
+  if (shown()) renderSettingsBody();
+}
+
+const ADD = '+add';   // modelsBusy while a model is added (its name is known only at the end)
+
+export async function followModelJob(job) {
+  if (state.modelsBusy) return;
+  state.modelsBusy = job.action === 'add' ? ADD : (job.target || '?');
+  state.modelsAction = job.action;
+  state.modelsProgress = job.progress || '';
+  if (job.action === 'tune' && !state.modelsOpen) state.modelsOpen = job.target || '';
+  if (shown()) renderSettingsBody();
+  const end = await followJob(job, (j) => { state.modelsProgress = j.progress || ''; if (shown()) renderSettingsBody(); });
+  const ok = end.state === 'ok';
+  // a download that ended shows as `downloaded`; a delete and a failure say so
+  if (job.action === 'tune') {
+    state.modelsParamsMsg = ok ? { tone: 'ok', text: (end.message || t('settings.models_tuned')).replace(/^swarmbox-models: /, '') }
+      : { tone: 'warn', text: errorText(end, t('settings.models_tune_failed')).replace(/^swarmbox-models: /, '') };
+    state.modelsDraft = {};
+  } else if (job.action === 'add') {
+    state.modelsAddMsg = ok ? { tone: 'ok', text: end.message || t('settings.models_added') } : { tone: 'warn', text: errorText(end, t('settings.models_add_failed')) };
+    if (ok) { state.modelsAddRef = ''; state.modelsAddName = ''; }
+  } else if (!ok) {
+    const text = errorText(end, job.action === 'fetch' ? t('settings.models_download_failed') : t('settings.models_delete_failed'));
+    state.modelsMsg.set(job.target, { tone: 'warn', text, title: end.message || '' });
+  } else if (job.action === 'remove') state.modelsMsg.set(job.target, { tone: 'ok', text: t('settings.models_deleted') });
+  state.modelsAction = '';
+  state.modelsBusy = '';
+  state.modelsProgress = '';
+  await loadModels();
+}
+
+async function modelAction(name, action) {
+  if (state.modelsBusy) return;
+  state.modelsBusy = name;
+  state.modelsAction = action;
+  state.modelsMsg.delete(name);
+  renderSettingsBody();
+  let job = null;
+  try {
+    const s = await startJob(`/api/models/${encodeURIComponent(name)}/${action}`);
+    if (s.job) job = s.job;
+    else state.modelsMsg.set(name, { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) });
+  } catch (err) {
+    state.modelsMsg.set(name, { tone: 'warn', text: err.message || t('settings.network_error') });
+  }
+  state.modelsBusy = '';
+  if (job) await followModelJob(job);
+  else renderSettingsBody();
+}
+
+async function addModel() {
+  const ref = state.modelsAddRef.trim();
+  if (state.modelsBusy || !ref) return;
+  state.modelsBusy = ADD;
+  state.modelsAction = 'add';
+  state.modelsAddMsg = null;
+  renderSettingsBody();
+  let job = null;
+  try {
+    const s = await startJob('/api/models/add', { ref, name: state.modelsAddName.trim() });
+    if (s.job) job = s.job;
+    else state.modelsAddMsg = { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) };
+  } catch (err) {
+    state.modelsAddMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.modelsBusy = '';
+  if (job) await followModelJob(job);
+  else renderSettingsBody();
+}
+
+// A .gguf of Hugging Face by its address: pinned to today's commit and checked by its SHA-256, then downloaded (a job, with progress)
+function renderAdd() {
+  const busy = state.modelsBusy === ADD;
+  const blocked = Boolean(state.modelsBusy);
+  const card = el('div', { class: 's-card' });
+  const ref = el('input', {
+    class: 's-input wide', type: 'url', value: state.modelsAddRef, placeholder: 'https://huggingface.co/OWNER/REPO/blob/main/FILE.gguf',
+    'aria-label': t('settings.models_add_ref'), disabled: blocked ? 'disabled' : null,
+    onInput: (e) => { state.modelsAddRef = e.target.value; },
+    onKeydown: (e) => { if (e.key === 'Enter') addModel(); },
+  });
+  const name = el('input', {
+    class: 's-input', type: 'text', value: state.modelsAddName, placeholder: t('settings.models_add_name_placeholder'),
+    'aria-label': t('settings.models_add_name'), disabled: blocked ? 'disabled' : null,
+    onInput: (e) => { state.modelsAddName = e.target.value; },
+  });
+  card.appendChild(el('div', { class: 's-row s-row-col' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t('settings.models_add_ref') }),
+      el('div', { class: 's-row-desc', text: t('settings.models_add_desc') }),
+    ]),
+    ref,
+  ]));
+  card.appendChild(el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t('settings.models_add_name') }),
+      el('div', { class: 's-row-desc', text: t('settings.models_add_name_desc') }),
+    ]),
+    el('div', { class: 'addon-actions' }, [
+      name,
+      el('button', {
+        type: 'button', class: busy ? 'sbtn-ghost' : 'sbtn-primary', text: busy ? t('settings.models_adding') : t('settings.models_add'),
+        disabled: blocked ? 'disabled' : null, onClick: () => addModel(),
+      }),
+    ]),
+  ]));
+  const line = (busy ? state.modelsProgress : (state.modelsAddMsg && state.modelsAddMsg.text) || '').replace(/^swarmbox-models: /, '');
+  if (line) {
+    card.appendChild(el('div', { class: 's-row' }, [
+      el('div', { class: busy ? 's-row-desc job-progress' : 's-row-desc', text: line, title: line, style: { maxWidth: 'none' } }),
+    ]));
+  }
+  return makeGroup(t('settings.models_add_title'), null, card);
+}
+
+const PARAM_KEYS = ['context', 'n_cpu_moe', 'ubatch', 'kv', 'mtp'];
+
+async function postJson(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+  return data;
+}
+
+async function saveParams(name, reset = false) {
+  if (state.modelsBusy) return;
+  const params = {};
+  for (const [k, v] of Object.entries(state.modelsDraft)) params[k] = String(v).trim() === '' ? null : String(v).trim();
+  state.modelsBusy = name;
+  state.modelsAction = 'params';
+  renderSettingsBody();
+  try {
+    await postJson(`/api/models/${encodeURIComponent(name)}/params`, reset ? { reset: true } : { params });
+    state.modelsDraft = {};
+    state.modelsParamsMsg = { tone: 'ok', text: reset ? t('settings.models_params_reset_done') : t('settings.models_params_saved') };
+  } catch (err) {
+    state.modelsParamsMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.modelsBusy = '';
+  state.modelsAction = '';
+  await loadModels();
+}
+
+async function saveHeadroom() {
+  const v = String(state.modelsHeadroom ?? '').trim();
+  try {
+    await postJson('/api/models/headroom', { headroom_mb: v === '' ? 'auto' : v });
+    state.modelsHeadroom = null;
+    state.modelsParamsMsg = null;
+  } catch (err) {
+    state.modelsParamsMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  await loadModels();
+}
+
+// One line of a plan: where, the context, the experts in RAM, the batch, the KV cache, MTP, the memory
+function planLine(pl) {
+  if (!pl) return '';
+  if (!pl.fits) return pl.note || t('settings.models_too_big');
+  if (pl.device === 'cpu') return t('settings.models_plan_cpu', { context: Math.round(pl.context / 1024), threads: pl.threads });
+  const bits = [t('settings.models_plan_ctx', { context: Math.round(pl.context / 1024) })];
+  if (pl.n_cpu_moe) bits.push(t('settings.models_plan_moe', { n: pl.n_cpu_moe }));
+  if (pl.ngl !== null && pl.ngl !== undefined) bits.push(t('settings.models_plan_ngl', { n: pl.ngl }));
+  bits.push(`-ub ${pl.ubatch}`, `KV ${pl.kv}`);
+  if (pl.mtp) bits.push('MTP');
+  bits.push(t(pl.measured ? 'settings.models_plan_measured' : 'settings.models_plan_about', { mb: fmtMB(pl.gpu_mb) }));
+  return bits.join(' · ') + (pl.note ? ` — ${pl.note}` : '');
+}
+
+function paramControl(m, key, options) {
+  const saved = m.params && m.params[key] !== undefined ? String(m.params[key]) : '';
+  const cur = state.modelsDraft[key] !== undefined ? state.modelsDraft[key] : saved;
+  const disabled = state.modelsBusy ? 'disabled' : null;
+  if (!options) {
+    return el('input', {
+      class: 's-input', type: 'text', inputmode: 'numeric', value: cur, placeholder: t('settings.models_param_auto', { value: m.plan ? m.plan[key] : '' }),
+      'aria-label': t(`settings.models_param_${key}`), disabled, onInput: (e) => { state.modelsDraft[key] = e.target.value; },
+    });
+  }
+  return el('select', {
+    class: 's-select', 'aria-label': t(`settings.models_param_${key}`), disabled,
+    onChange: (e) => { state.modelsDraft[key] = e.target.value; renderSettingsBody(); },
+  }, [{ value: '', label: t('settings.models_param_auto', { value: m.plan ? String(m.plan[key] === true ? 'on' : m.plan[key] === false ? 'off' : m.plan[key]) : '' }) },
+    ...options.map((o) => ({ value: o, label: o }))].map((o) => {
+    const opt = el('option', { value: o.value, text: o.label });
+    if (o.value === cur) opt.selected = true;
+    return opt;
+  }));
+}
+
+// The Parameters panel of one model: the plan, the tuning, each parameter (auto or a value), Save, Reset, Tune
+function renderParams(m, st) {
+  const busy = state.modelsBusy === m.name;
+  const blocked = Boolean(state.modelsBusy);
+  const rows = [];
+  rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: t('settings.models_plan', { plan: planLine(m.plan) }) }));
+  const tu = m.tuned;
+  rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: tu && tu.gen_tps
+    ? t('settings.models_tuned_line', { at: tu.at || '', gen: tu.gen_tps, prefill: tu.prefill_tps, mem: fmtMB(tu.gpu_mb || 0), configs: tu.configs || '?' })
+    : t('settings.models_not_tuned') }));
+  const fields = [['context', null]];
+  if (m.moe) fields.push(['n_cpu_moe', null]);
+  fields.push(['ubatch', ['256', '512', '1024', '2048', '4096']], ['kv', ['f16', 'q8_0', 'q4_0']]);
+  if (m.mtp_capable) fields.push(['mtp', ['on', 'off']]);
+  const grid = el('div', { class: 'model-params' }, fields.map(([key, opts]) => el('label', { class: 'model-param' }, [
+    el('span', { class: 's-row-title', text: t(`settings.models_param_${key}`) }),
+    el('span', { class: 's-row-desc', text: t(`settings.models_param_${key}_desc`) }),
+    paramControl(m, key, opts),
+  ])));
+  rows.push(grid);
+  const canTune = m.downloaded && st.plan_device === 'gpu';
+  const tuning = busy && state.modelsAction === 'tune';
+  rows.push(el('div', { class: 'addon-actions' }, [
+    el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.models_params_save'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name) }),
+    el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_reset'), title: t('settings.models_params_reset_title'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name, true) }),
+    canTune ? el('button', {
+      type: 'button', class: 'sbtn-ghost', text: tuning ? t('settings.models_tuning') : t('settings.models_tune'), title: t('settings.models_tune_title'),
+      disabled: blocked ? 'disabled' : null, onClick: () => { state.modelsParamsMsg = null; modelAction(m.name, 'tune'); },
+    }) : null,
+  ]));
+  const line = tuning ? (state.modelsProgress || '').replace(/^swarmbox-models: /, '') : state.modelsParamsMsg && state.modelsParamsMsg.text;
+  if (line) rows.push(el('div', { class: tuning ? 's-row-desc job-progress' : 's-row-desc', style: { maxWidth: 'none' }, text: line, title: line }));
+  if (!canTune) rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: m.downloaded ? t('settings.models_tune_gpu_only') : t('settings.models_tune_download_first') }));
+  return el('div', { class: 'model-params-panel' }, rows);
+}
+
+function armDelete(name) {
+  if (armed.has(name)) {
+    clearTimeout(armed.get(name));
+    armed.delete(name);
+    modelAction(name, 'remove');
+    return;
+  }
+  armed.set(name, setTimeout(() => { armed.delete(name); renderSettingsBody(); }, 4000));
+  renderSettingsBody();
+}
+
+function note(dot, text, button = null) {
+  return el('div', { class: 's-note' }, [el('span', { class: 'status-dot', 'data-state': dot }), el('span', { text }), button]);
+}
+
+// Not installed: what the addon is, and its Install (the job of Settings > Addons, with its progress here)
+function renderNotInstalled() {
+  const busy = state.installingAddons.has('local-models');
+  const msg = state.addonMessages.get('local-models');
+  const frag = document.createDocumentFragment();
+  frag.appendChild(note('off', t('settings.models_not_installed'), el('button', {
+    type: 'button',
+    class: busy ? 'sbtn-ghost' : 'sbtn-primary',
+    text: busy ? t('settings.addon_install_busy') : t('settings.addon_install'),
+    disabled: busy ? 'disabled' : null,
+    onClick: async () => { await addonActionLive('local-models', 'install'); loadModels(); },
+  })));
+  const line = busy ? msg && msg.progress : msg && msg.text;
+  if (line) frag.appendChild(el('div', { class: 's-note job-progress', text: line, title: (msg && msg.title) || line }));
+  return frag;
+}
+
+export function renderModelsSection() {
+  const st = state.models;
+  if (!st) {
+    if (state.modelsError) {
+      return note('error', t('settings.models_error', { error: state.modelsError }),
+        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadModels() }));
+    }
+    return el('div', { class: 's-note', text: t('settings.models_loading') });
+  }
+  if (st.available === false) return renderNotInstalled();
+  const frag = document.createDocumentFragment();
+  const svc = st.service || {};
+
+  // 1. Where it runs and the service
+  const where = st.device === 'gpu' && st.gpu
+    ? t('settings.models_on_gpu', { free: fmtMB(st.gpu.free_mb), total: fmtMB(st.gpu.total_mb) })
+    : st.device === 'cpu' ? t('settings.models_on_cpu') : st.problem;
+  const service = !svc.running ? t('settings.models_service_down')
+    : svc.loaded ? t('settings.models_service_loaded', { model: svc.loaded_model, device: String(svc.loaded_device || '').toUpperCase() })
+      : t('settings.models_service_idle', { model: st.model });
+  frag.appendChild(note(!st.device ? 'error' : svc.running ? 'done' : 'off', [where, service].filter(Boolean).join(' · ')));
+  if (svc.running) {
+    frag.appendChild(el('div', { class: 's-note' }, [el('span', { text: t('settings.models_endpoint') }), el('code', { text: svc.url })]));
+  }
+
+  // 2. The catalogue: each model, what it takes, downloaded or not; the one of the settings, the one auto chooses
+  const staged = effectiveHostValue('models', 'models.model');
+  const list = el('div', { class: 's-card addon-list' });
+  for (const m of st.models || []) {
+    const busy = state.modelsBusy === m.name;
+    const msg = state.modelsMsg.get(m.name);
+    const inUse = st.model === m.name;
+    const fits = m.plan ? m.plan.fits : (!st.gpu || m.need_mb <= st.gpu.total_mb);
+    const open = state.modelsOpen === m.name;
+    const actions = [];
+    if (msg && msg.text && !busy) actions.push(el('span', { class: `s-badge ${msg.tone}`, text: msg.text.slice(0, 40), title: msg.title || null }));
+    if (m.plan) {
+      actions.push(el('button', {
+        type: 'button', class: open ? 'sbtn-ghost s-on' : 'sbtn-ghost', text: t('settings.models_params'), 'aria-expanded': open ? 'true' : 'false',
+        onClick: () => { state.modelsOpen = open ? '' : m.name; state.modelsDraft = {}; state.modelsParamsMsg = null; renderSettingsBody(); },
+      }));
+    }
+    if (busy && (state.modelsAction === 'tune' || state.modelsAction === 'params')) {
+      // the panel shows it
+    } else if (busy) {
+      const label = state.modelsAction === 'remove' ? t('settings.models_deleting') : state.modelsAction === 'fetch' ? t('settings.models_downloading') : t('settings.working');
+      actions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: label, disabled: 'disabled' }));
+    } else if (m.downloaded) {
+      actions.push(el('span', { class: 's-badge ok', text: t('settings.models_downloaded_badge') }));
+      if (staged !== m.name && !inUse) {
+        actions.push(el('button', {
+          type: 'button', class: 'sbtn-ghost', text: t('settings.models_use'), title: t('settings.models_use_title'),
+          onClick: () => { stageHostSetting('models', 'models.model', m.name); renderSettingsBody(); },
+        }));
+      }
+      if (!inUse) {
+        const on = armed.has(m.name);
+        actions.push(el('button', {
+          type: 'button', class: on ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost s-quiet', text: on ? t('settings.confirm') : t('settings.models_delete'),
+          title: m.custom ? t('settings.models_delete_custom_title') : null,
+          disabled: state.modelsBusy ? 'disabled' : null, onClick: () => armDelete(m.name),
+        }));
+      }
+    } else {
+      actions.push(el('button', {
+        type: 'button', class: 'sbtn-primary', text: t('settings.models_download', { size: fmtGB(m.size) }),
+        disabled: state.modelsBusy ? 'disabled' : null, onClick: () => modelAction(m.name, 'fetch'),
+      }));
+    }
+    const moe = m.plan && m.plan.fits && m.plan.n_cpu_moe ? t('settings.models_need_moe', { n: m.plan.n_cpu_moe }) : '';
+    const desc = t('settings.models_need', { size: fmtGB(m.size), need: fmtMB(m.need_mb), context: Math.round(m.context / 1024) }) + moe
+      + (m.tuned && m.tuned.gen_tps ? ` · ${t('settings.models_tuned_badge', { gen: m.tuned.gen_tps })}` : '');
+    list.appendChild(el('div', { class: 'addon-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { class: 'addon-name', text: m.name }),
+          inUse ? el('span', { class: 's-badge ok', text: t('settings.models_in_use') }) : null,
+          st.auto === m.name ? el('span', { class: 's-badge muted', text: t('settings.models_auto'), title: t('settings.models_auto_title') }) : null,
+          m.custom ? el('span', { class: 's-badge muted', text: t('settings.models_custom'), title: t('settings.models_custom_title') }) : null,
+          !fits ? el('span', { class: 's-badge warn', text: t('settings.models_too_big') }) : null,
+        ]),
+        el('div', { class: 'addon-desc' }, [
+          el('span', { text: desc }),
+          /^https:\/\/huggingface\.co\//.test(m.source || '') ? el('a', { class: 'model-source', href: m.source, target: '_blank', rel: 'noopener noreferrer', text: t('settings.models_source'), title: m.source }) : null,
+        ]),
+        busy && state.modelsProgress && state.modelsAction !== 'tune'
+          ? el('div', { class: 'addon-desc job-progress', text: state.modelsProgress.replace(/^swarmbox-models: /, ''), title: state.modelsProgress }) : null,
+      ]),
+      el('div', { class: 'addon-actions' }, actions),
+    ]));
+    if (open) list.appendChild(renderParams(m, st));
+  }
+  frag.appendChild(makeGroup(t('settings.models_catalogue'), el('span', { class: 's-badge muted', text: `${(st.models || []).filter((m) => m.downloaded).length}/${(st.models || []).length}` }), list));
+  frag.appendChild(renderAdd());
+
+  // 3. The settings (host keys: staged, then the command of the host bar and `swarmbox reset`)
+  const names = (st.models || []).map((m) => ({ value: m.name, label: m.name }));
+  frag.appendChild(makeGroup(t('settings.models_settings'), null, el('div', { class: 's-card' }, [
+    makeHostSelectRow('models', 'models.model', {
+      title: t('settings.field_models_model_title'), desc: t('settings.field_models_model_desc'),
+      options: [{ value: 'auto', label: t('settings.models_auto_option', { model: st.auto }) }, ...names],
+    }),
+    makeHostSelectRow('models', 'models.device', {
+      title: t('settings.field_models_device_title'), desc: t('settings.field_models_device_desc'),
+      options: [{ value: 'auto', label: t('settings.device_auto') }, { value: 'gpu', label: t('settings.device_gpu') }, { value: 'cpu', label: t('settings.device_cpu') }],
+    }),
+    makeHostInputRow('models', 'models.context', {
+      title: t('settings.field_models_context_title'), desc: t('settings.field_models_context_desc'), placeholder: 'auto',
+    }),
+    makeHostInputRow('models', 'models.idle', {
+      title: t('settings.field_models_idle_title'), desc: t('settings.field_models_idle_desc'), placeholder: '600', type: 'number',
+    }),
+    el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', text: t('settings.models_headroom_title') }),
+        el('div', { class: 's-row-desc', text: t('settings.models_headroom_desc') }),
+      ]),
+      el('div', { class: 'addon-actions' }, [
+        el('input', {
+          class: 's-input', type: 'number', value: state.modelsHeadroom ?? String(st.headroom_mb ?? ''), placeholder: '2048',
+          'aria-label': t('settings.models_headroom_title'), onInput: (e) => { state.modelsHeadroom = e.target.value; },
+        }),
+        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_save'), onClick: () => saveHeadroom() }),
+      ]),
+    ]),
+  ])));
+  frag.appendChild(el('div', { class: 's-note', text: t('settings.models_apply_note') }));
+  return frag;
+}

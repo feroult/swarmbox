@@ -1,0 +1,172 @@
+"""local-models: where a model goes and how it runs (gguf.read_layout, plan.py, params.py, placement.py, tune.py).
+
+The layout of a GGUF from its tensor table (a hybrid MoE with an MTP head: which layers hold a KV cache, the experts, the embedding);
+the plan (the experts of the first layers to RAM before a dense model loses layers, the context grown into what is left, the CPU in f16,
+the command line); the parameters kept by model (a bad value refused, a change by hand forgets the tuning); and `swarmbox-models tune`
+against a fake llama-server whose speed and GPU memory follow its flags: the fastest that leaves the headroom free is kept, and the
+service loads nothing while a tuning holds the GPU.
+
+No GPU, no network. Run: python3 -W error tests/fast/test_models_plan.py
+"""
+import fcntl
+import io
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import models_support  # noqa: E402
+from models_support import LIB, SCRIPTS  # noqa: E402
+
+from swarmbox_models import catalogue, config, engine, gguf, params, placement, plan, server, tune  # noqa: E402
+
+MB = 1 << 20
+
+
+def gguf_with_tensors(kv, tensors, align=32):
+    """A GGUF 3 header with key/values `kv` [(key, int or str)] and a table of `tensors` [(name, bytes)], laid out one after another."""
+    def s(x):
+        b = x.encode()
+        return struct.pack("<Q", len(b)) + b
+    out = b"GGUF" + struct.pack("<IQQ", 3, len(tensors), len(kv))
+    for key, v in kv:
+        out += s(key) + (struct.pack("<II", 4, v) if isinstance(v, int) else struct.pack("<I", 8) + s(v))
+    off = 0
+    for name, size in tensors:
+        out += s(name) + struct.pack("<I", 1) + struct.pack("<Q", size) + struct.pack("<IQ", 0, off)
+        off += size
+    start = (len(out) + align - 1) // align * align
+    return out, start + off
+
+
+class Layout(unittest.TestCase):
+    def test_a_hybrid_moe_with_an_mtp_head(self):
+        # 4 blocks + 1 MTP block: layers 3 and 4 have attention, 0-2 are recurrent (ssm_*), every block has experts
+        kv = [("general.architecture", "qwen35moe"), ("qwen35moe.block_count", 5), ("qwen35moe.context_length", 262144),
+              ("qwen35moe.embedding_length", 2048), ("qwen35moe.attention.head_count", 16), ("qwen35moe.attention.head_count_kv", 2),
+              ("qwen35moe.attention.key_length", 256), ("qwen35moe.nextn_predict_layers", 1), ("qwen35moe.ssm.inner_size", 4096),
+              ("qwen35moe.ssm.state_size", 128), ("qwen35moe.ssm.conv_kernel", 4)]
+        t = [("token_embd.weight", 3 * MB)]
+        for i in range(5):
+            t += [("blk.%d.attn_qkv.weight" % i, MB), ("blk.%d.ffn_up_exps.weight" % i, 10 * MB)]
+            t += [("blk.%d.attn_k.weight" % i, MB)] if i >= 3 else [("blk.%d.ssm_a" % i, MB)]
+        t += [("output.weight", 2 * MB)]
+        header, size = gguf_with_tensors(kv, t)
+        lay = gguf.read_layout(io.BytesIO(header), size)
+        self.assertEqual((lay["layers"], lay["kv_layers"], lay["mtp_layers"], lay["kv_heads"], lay["head_k"]), (5, [3, 4], [4], 2, 256))
+        self.assertEqual((lay["expert_mb"], lay["layer_mb"]), ([10.0] * 5, [2.0] * 5))
+        self.assertEqual((lay["embd_mb"], lay["rest_mb"]), (3.0, 2.0))
+        self.assertAlmostEqual(lay["state_mb"], 3 * (4096 * 3 + 4096 * 128) * 4 / MB, places=1)
+        self.assertTrue(plan.is_moe(lay))
+        self.assertIsNone(gguf.read_layout(io.BytesIO(header[:200]), size), "a header cut short says nothing")
+
+
+def layout(layers=40, moe=0.8, size_mb=13000, trained=262144, kv_layers=None):
+    return plan.simple_layout({"layers": layers, "kv_heads": 2, "head_dim": 256, "size": size_mb * MB, "context": 32768,
+                               "trained_context": trained, "expert_share": moe, "kv_layers": kv_layers})
+
+
+class Plan(unittest.TestCase):
+    def test_experts_go_to_ram_before_the_context_shrinks_and_the_context_grows_into_what_is_left(self):
+        lay = layout(kv_layers=list(range(3, 40, 4)))
+        big = plan.plan(lay, "gpu", total_mb=24576)
+        self.assertEqual((big["n_cpu_moe"], big["kv"], big["mtp"], big["threads"]), (0, "q8_0", False, None))
+        self.assertEqual(big["context"], plan.AUTO_MAX, "the most it grows to")
+        small = plan.plan(lay, "gpu", total_mb=12288, cpu_threads=16)
+        self.assertGreater(small["n_cpu_moe"], 0)
+        self.assertGreaterEqual(small["context"], plan.AUTO_TARGET)
+        self.assertLessEqual(small["gpu_mb"], 12288 - plan.DEFAULT_HEADROOM_MB)
+        self.assertEqual(small["threads"], plan.GPU_THREADS)
+        argv = plan.argv(small, "llama-server", "/m.gguf", 1234, "m")
+        for flag, value in (("--n-cpu-moe", str(small["n_cpu_moe"])), ("-ctk", "q8_0"), ("-ngl", "99"), ("--fit", "off"), ("-np", "1"),
+                            ("-c", str(small["context"]))):
+            self.assertEqual(argv[argv.index(flag) + 1], value, flag)
+        fixed = plan.plan(lay, "gpu", total_mb=12288, params={"context": 16384, "n_cpu_moe": 3})
+        self.assertEqual((fixed["context"], fixed["n_cpu_moe"]), (16384, 3), "what was chosen is kept")
+        self.assertIn("may not load", fixed["note"])
+
+    def test_a_dense_model_loses_layers_last_and_the_cpu_runs_f16_at_32k(self):
+        dense = layout(layers=36, moe=0, size_mb=9000, trained=40960)
+        pl = plan.plan(dense, "gpu", total_mb=8192)
+        self.assertIsNotNone(pl["ngl"])
+        self.assertIn("on the CPU: slow", pl["note"])
+        self.assertFalse(plan.plan(dense, "gpu", total_mb=2048)["fits"])
+        cpu = plan.plan(dense, "cpu", cpu_threads=8, ram_mb=64000)
+        self.assertEqual((cpu["context"], cpu["kv"], cpu["threads"], cpu["fits"]), (32768, "f16", 8, True))
+        self.assertNotIn("-ctk", plan.argv(cpu, "x", "m", 1, "m"))
+        self.assertFalse(plan.plan(dense, "cpu", ram_mb=4000)["fits"])
+
+
+class Params(unittest.TestCase):
+    def test_kept_by_model_a_bad_value_refused_and_a_change_by_hand_forgets_the_tuning(self):
+        folder = tempfile.mkdtemp(prefix="swarmbox-test-params.")
+        self.addCleanup(shutil.rmtree, folder, True)
+        for key, value in (("ubatch", "300"), ("kv", "q2"), ("mtp", "yes"), ("context", "100"), ("speed", "1")):
+            with self.assertRaises(params.ParamError, msg=key):
+                params.update(folder, "m", {key: value})
+        params.update(folder, "m", {"n_cpu_moe": "4", "ubatch": 1024}, tuned={"gen_tps": 50.0})
+        self.assertEqual(params.of(folder, "m"), {"n_cpu_moe": 4, "ubatch": 1024, "tuned": {"gen_tps": 50.0}})
+        params.update(folder, "m", {"n_cpu_moe": "auto"})
+        self.assertEqual(params.of(folder, "m"), {"ubatch": 1024})
+        with open(os.path.join(folder, params.PARAMS_FILE), "w") as f:
+            json.dump({"headroom_mb": -5, "models": {"m": {"kv": "q9", "context": 8192}}}, f)
+        self.assertEqual((params.of(folder, "m"), params.headroom(folder, 2048)), ({"context": 8192}, 2048), "what does not hold is dropped")
+
+
+class Tune(unittest.TestCase):
+    NAME = "qwen3.6-35b-a3b"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-tune.")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.makedirs(os.path.join(self.tmp, "models"))
+        open(catalogue.path(self.NAME, os.path.join(self.tmp, "models")), "w").close()
+        self.used = os.path.join(self.tmp, "gpu-used")
+        self.env = {"SWARMBOX_TEST_GPU_FREE_MB": "12000", "SWARMBOX_TEST_GPU_TOTAL_MB": "12288", "SWARMBOX_TEST_ARCH": "x86_64",
+                    "SWARMBOX_TEST_MODELS_PREFIX": self.tmp, "SWARMBOX_TEST_LLAMA_SERVER": models_support.write_fake(self.tmp),
+                    "FAKE_LLAMA_LOG": os.path.join(self.tmp, "llama.log"), "SWARMBOX_TEST_GPU_USED_FILE": self.used,
+                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": str(server.free_port())}
+        old = {k: os.environ.get(k) for k in self.env}
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in old.items()])
+        os.environ.update(self.env)
+
+    def test_the_fastest_that_leaves_the_headroom_free_is_kept(self):
+        cfg = config.load({})
+        base = placement.plan_for(self.NAME, cfg, device="gpu")
+        n0 = base["n_cpu_moe"]
+        self.assertGreaterEqual(n0, 2, "the experts of some layers go to RAM on 12 GB")
+        budget = 12288 - plan.DEFAULT_HEADROOM_MB
+        fake_used = budget + 400 * (n0 - 1) - 2048 // 4   # the fake holds this less 400 MB a layer in RAM, plus ub/4
+        configs = tune.candidates(base, placement.layout_of(self.NAME), 12288, plan.DEFAULT_HEADROOM_MB, quick=False)
+        fits = [c for c in configs if fake_used - 400 * c["n_cpu_moe"] + c["ubatch"] // 4 <= budget]
+        want = max(fits, key=lambda c: (100 - 3 * c["n_cpu_moe"], c["ubatch"]))
+        p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "tune", self.NAME], capture_output=True, text=True,
+                           timeout=120, env=dict(os.environ, PYTHONPATH="%s:%s" % (LIB, SCRIPTS), SWARMBOX_TEST_LIB=SCRIPTS,
+                                                 FAKE_GPU_USED_MB=str(fake_used)))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("config %d/%d" % (len(configs), len(configs)), p.stderr)
+        self.assertIn("leaves less than the headroom", p.stderr, "a faster one that took too much is not kept")
+        got = params.of(engine.models_dir(), self.NAME)
+        self.assertEqual((got["n_cpu_moe"], got["ubatch"], got["context"]), (want["n_cpu_moe"], want["ubatch"], base["context"]))
+        self.assertEqual((got["tuned"]["gen_tps"], got["tuned"]["gpu_total_mb"]), (100.0 - 3 * want["n_cpu_moe"], 12288))
+        measured = placement.plan_for(self.NAME, cfg, device="gpu")
+        self.assertEqual((measured["gpu_mb"], measured.get("measured")), (got["tuned"]["gpu_mb"], True), "the measure, not the estimate")
+
+    def test_the_service_loads_nothing_while_a_tuning_holds_the_gpu(self):
+        os.makedirs(os.path.dirname(placement.tune_lock_path()))
+        with open(placement.tune_lock_path(), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            backend = server.Backend(config.load({}), lambda m: None)
+            with self.assertRaises(server.LoadError) as cm:
+                backend.acquire()
+            self.assertEqual(cm.exception.code, "tuning")
+        self.assertFalse(placement.tuning())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

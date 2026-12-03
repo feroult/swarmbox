@@ -4,6 +4,8 @@ The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarm
 arguments; the addon manifests and installs are folders in mktemp. Update installs a managed addon again (`install NAME --force`): the
 newest release of a floating one, the image's version of a pinned one when it is behind; an addon that updates itself is never
 offered one. Remove (`remove NAME`, never --purge) is offered for a workspace install only. The gateway refuses what it does not offer.
+An action is a job (jobs.mjs): the POST answers 202 at once, GET /api/jobs/<id> gives the last line the command wrote while it runs,
+a second POST while it runs gets 409 job_busy with the same job, and the job ends with the box's config or the command's message.
 
 Run: python3 tests/fast/test_addons_web.py
 """
@@ -25,6 +27,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { createGateway } from SERVER_PATH;
+import { progressTracker } from JOBS_PATH;
 
 class FakeHc extends EventEmitter {
   constructor() { super(); this.proc = {}; }
@@ -41,7 +44,24 @@ async function api(method, p) {
   const r = await fetch(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base }, body: method === 'POST' ? '{}' : undefined });
   return { status: r.status, data: await r.json().catch(() => ({})) };
 }
+// act(p): start the action and follow its job to the end; the job as it ended
+async function act(p) {
+  const r = await api('POST', p);
+  if (r.status !== 202) return r;
+  let job = r.data.job;
+  while (job.state === 'running') {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    job = (await api('GET', `/api/jobs/${job.id}`)).data;
+  }
+  return { status: r.status, data: job };
+}
 try {
+  // the progress is the last complete line: \r redraws a bar in place, colour codes go, a partial line waits
+  const track = progressTracker();
+  assert.equal(track('copying 10%\r'), 'copying 10%');
+  assert.equal(track('\x1b[1mcopying 20%\x1b[0m\rcopy'), 'copying 20%');
+  assert.equal(track('ing 30%\n\n'), 'copying 30%');
+
   const cfg = await api('GET', '/api/config');
   const by = Object.fromEntries(cfg.data.addons.map((a) => [a.name, a]));
   const offer = (n) => [by[n].installed, by[n].canUpdate, by[n].updateAvailable, by[n].canRemove];
@@ -52,17 +72,41 @@ try {
   assert.deepEqual(offer('baked'), [true, true, false, false]);     // in the image: cannot be removed from the workspace
   assert.deepEqual(offer('fresh'), [false, false, false, false]);
 
-  let r = await api('POST', '/api/addons/floaty/update');
-  assert.equal(r.status, 200, JSON.stringify(r.data));
+  let r = await act('/api/addons/floaty/update');
+  assert.equal(r.data.state, 'ok', JSON.stringify(r.data));
   assert.deepEqual(calls(), ['install floaty --force', 'prepare']);
-  r = await api('POST', '/api/addons/behind/update');
-  assert.equal(r.status, 200);
-  r = await api('POST', '/api/addons/selfy/remove');
-  assert.equal(r.status, 200);
+  r = await act('/api/addons/behind/update');
+  assert.equal(r.data.state, 'ok');
+  r = await act('/api/addons/selfy/remove');
+  assert.equal(r.data.state, 'ok');
   assert.equal(r.data.action, 'remove');
+
+  // a long install: its progress while it runs, the same job for a second click, the config when it ends
+  fs.writeFileSync(process.env.FAKE_ADDON_HOLD, '1');
   r = await api('POST', '/api/addons/fresh/install');
-  assert.equal(r.status, 200);
-  assert.deepEqual(calls(), ['install floaty --force', 'prepare', 'install behind --force', 'prepare', 'remove selfy', 'install fresh', 'prepare']);
+  assert.equal(r.status, 202);
+  const id = r.data.job.id;
+  for (let i = 0; i < 500 && r.data.progress !== 'fresh: 50% of 5.0 GB'; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    r = await api('GET', `/api/jobs/${id}`);
+  }
+  assert.equal(r.data.state, 'running');
+  assert.equal(r.data.progress, 'fresh: 50% of 5.0 GB');
+  r = await api('POST', '/api/addons/fresh/install');
+  assert.equal(r.status, 409);
+  assert.equal(r.data.error, 'job_busy');
+  assert.equal(r.data.job.id, id);
+  assert.deepEqual((await api('GET', '/api/jobs')).data.jobs.filter((j) => j.state === 'running').map((j) => j.key), ['addon:fresh']);
+  fs.unlinkSync(process.env.FAKE_ADDON_HOLD);
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    r = await api('GET', `/api/jobs/${id}`);
+  } while (r.data.state === 'running');
+  assert.equal(r.data.state, 'ok');
+  assert.ok(Array.isArray(r.data.result.config.addons), 'the job ends with the config of the box');
+  assert.equal((await api('GET', '/api/jobs/00000000-0000-0000-0000-000000000000')).status, 404);
+  assert.deepEqual(calls().slice(0, 7), ['install floaty --force', 'prepare', 'install behind --force', 'prepare', 'remove selfy', 'install fresh', 'prepare']);
+  const before = calls().length;
 
   for (const [p, err] of [['/api/addons/selfy/update', 'addon_update_refused'], ['/api/addons/current/update', 'addon_update_refused'],
                           ['/api/addons/baked/remove', 'addon_remove_refused'], ['/api/addons/fresh/remove', 'addon_remove_refused']]) {
@@ -72,15 +116,18 @@ try {
   }
   assert.equal((await api('POST', '/api/addons/nosuch/remove')).status, 404);
   assert.equal((await api('POST', '/api/addons/floaty/purge')).status, 404);
-  assert.equal(calls().length, 7, 'a refused action runs nothing');
+  assert.equal(calls().length, before, 'a refused action runs nothing');
 
   // a failure carries the command's message
   fs.writeFileSync(process.env.FAKE_ADDON_FAIL, '1');
-  r = await api('POST', '/api/addons/floaty/update');
-  assert.equal(r.status, 502);
+  r = await act('/api/addons/floaty/update');
+  assert.equal(r.data.state, 'failed');
   assert.equal(r.data.error, 'addon_update_failed');
   assert.match(r.data.message, /registry unreachable/);
   console.log('ADDONS_WEB_OK');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
 } finally {
   gw.server.close();
   process.exit(process.exitCode || 0);
@@ -90,6 +137,10 @@ try {
 FAKE_ADDON = """#!/bin/sh
 if [ -f "$FAKE_ADDON_FAIL" ]; then echo "npm: registry unreachable" >&2; exit 1; fi
 echo "$*" >> "$FAKE_ADDON_LOG"
+if [ "$1" = install ] && [ -f "$FAKE_ADDON_HOLD" ]; then
+  printf 'fresh: 50%% of 5.0 GB\\n' >&2
+  while [ -f "$FAKE_ADDON_HOLD" ]; do sleep 0.05; done
+fi
 """
 
 
@@ -137,7 +188,8 @@ class AddonsSettingsGateway(unittest.TestCase):
         os.chmod(fake, 0o755)
         run = os.path.join(web, "run.mjs")
         with open(run, "w") as f:
-            f.write(HARNESS.replace("SERVER_PATH", json.dumps(os.path.join(web, "server.mjs"))))
+            f.write(HARNESS.replace("SERVER_PATH", json.dumps(os.path.join(web, "server.mjs")))
+                    .replace("JOBS_PATH", json.dumps(os.path.join(web, "jobs.mjs"))))
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": home,
@@ -150,6 +202,7 @@ class AddonsSettingsGateway(unittest.TestCase):
             "SWARMBOX_TEST_ADDON_BIN": fake,
             "FAKE_ADDON_LOG": os.path.join(self.tmp, "addon.log"),
             "FAKE_ADDON_FAIL": os.path.join(self.tmp, "fail"),
+            "FAKE_ADDON_HOLD": os.path.join(self.tmp, "hold"),
         }
         p = subprocess.run(["node", run], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))

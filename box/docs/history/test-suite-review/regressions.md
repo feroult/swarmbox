@@ -94,6 +94,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | accents typed alone were dropped: the web server always runs with a UTF-8 locale | `fast/test_web_server.py::Run::test_the_server_always_gets_a_utf8_locale_so_an_accent_typed_alone_is_not_dropped` | fast |
 | `swarmbox-web restart` signalled a stale, garbage or unsafe pid (0, 1, -1) | `fast/test_web_server.py::Restart::test_a_stale_garbage_or_unsafe_pid_is_refused_and_nothing_is_signalled` | fast |
 | the voice page: light, answers, denied microphone, blur ends the recording, a mic and a light only | `fast/test_voice_web.py` | fast |
+| Settings › Addons: a long install (local-models, several GB) answered only at its end, the voice front cut the silent request at 120 s and the page said "Failed to fetch": an action is now a job that answers at once | `fast/test_addons_web.py::AddonsSettingsGateway::test_install_update_remove` | fast |
 
 ## Repository machinery, CI and release
 

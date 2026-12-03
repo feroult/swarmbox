@@ -128,6 +128,15 @@ class Install(unittest.TestCase):
         self.assertIn("--extra-substituters https://cache.nixos-cuda.org --extra-trusted-public-keys cache.nixos-cuda.org:", call)
         self.assertEqual(self.models(), [catalogue.MODELS["qwen3-8b"]["file"]])
         self.assertIn("qwen3-8b on the GPU", p.stderr)
+        # what Settings > Local models reads: the GPU, the engine, the catalogue with what is downloaded, no service (a free port)
+        r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-models"), "status", "--json"], capture_output=True, text=True,
+                           env={"PATH": "/usr/bin:/bin", "HOME": self.tmp, "SWARMBOX_TEST_LIB": SCRIPTS, "SWARMBOX_TEST_GPU_FREE_MB": "14000",
+                                "SWARMBOX_TEST_GPU_TOTAL_MB": "16303", "SWARMBOX_TEST_ARCH": "x86_64", "SWARMBOX_TEST_MODELS_PORT": str(_free_port())})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        st = json.loads(r.stdout)
+        self.assertEqual((st["device"], st["model"], st["auto"], st["gpu"]["total_mb"]), ("gpu", "qwen3-8b", "qwen3-8b", 16303))
+        self.assertEqual({m["name"]: m["downloaded"] for m in st["models"]}, {"qwen3-4b": False, "qwen3-8b": True, "qwen3.6-35b-a3b": False})
+        self.assertFalse(st["service"]["running"])
 
     def test_a_gpu_engine_that_cannot_be_fetched_falls_back_to_the_cpu_under_auto_and_fails_under_gpu(self):
         gpu = {"SWARMBOX_TEST_GPU_FREE_MB": "14000", "SWARMBOX_TEST_ARCH": "x86_64"}
