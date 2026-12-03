@@ -109,6 +109,32 @@ human one. Cancel is `POST /api/jobs/<id>/cancel`: the job's AbortSignal sends S
 and keeps nothing.
 - `models.idle` (default 10 minutes) bounds how long an unused model holds the GPU.
 
+`probe.py` asks llama.cpp for the truth that `plan.py` estimates. `llama-fit-params` runs with the plan's flags and `-fitt 0 -v`. It
+builds the model, its KV cache and its compute graph without allocating anything, then prints a row for each GPU: model, context
+and compute (about 0.4 s). The CUDA context comes on top, about 350 MB on the RTX 5070 Ti (`CUDA_CONTEXT_MB` = 400).
+
+The compute buffer is the part the estimate cannot know. In Inkling 2 (`inkling2_loop`) the loop is unrolled to 48 layers. Its
+compute buffer grows with ub × ctx: 3.7 GB at 8k tokens with `-ub 1024`, and 16.2 GB at 80k. Op-offload also makes the buffer
+grow as experts leave the GPU, so the total stops falling after a few layers.
+
+The projection never grows as `--n-cpu-moe` grows, so `least_experts` finds the fewest layers of experts in RAM with a binary
+search. `search` first finds the floor at the shortest context and `-ub 128`. Then, at each context from the plan's down, it checks
+each batch side by side. One projection says whether the batch fits within `tolerance()` of the floor (two layers, or a tenth of
+them). A batch that fits only far above it gets one more projection, to say whether it fits at all; its exact n is not searched.
+The search stops at the first context with a batch near the floor. For Inkling 2 Mini that takes 50 projections, about 10 s, where
+an exact n for every batch took 83 projections and 38 s. Measured on an RTX 5070 Ti:
+
+| context | `-ub` | layers in RAM | generation | prefill |
+|---|---|---|---|---|
+| 16384 | 256 | 6 | 51.9 tokens/s | 708 tokens/s |
+| 16384 | 128 | 5 | 53.8 | 489 |
+| 32768 | 128 | 6 | 51.6 | 441 |
+| 32768 | 64 | 6 | 51.6 | 257 |
+| 16384 | 256 to 1024 | 19 to 23 | 19 to 20 | 520 to 670 |
+
+`-ub 64` is left out: the prompt is read too slowly. `best_option` takes the largest batch within one layer of the fewest. `placement.fitted_plan` uses the projection at each GPU load and keeps the result in `.fit-NAME.json`. The cache key is made
+of the file, the parameters, the headroom and the estimate. `tune.py` uses `search` to choose the context and what it measures.
+
 ## On a box without the GPU
 
 `models.device` is `auto` (the GPU when it is there, else the CPU), `gpu` or `cpu`. On the CPU only a small model is usable, so the

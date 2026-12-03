@@ -144,6 +144,7 @@ def model_json(name, cfg, folder, downloaded, stored):
     m = catalogue.MODELS[name]
     lay = placement.layout_of(name, folder)
     pl = placement.plan_for(name, cfg, folder=folder)
+    pl = placement.cached_fit(name, cfg, folder, pl) or pl
     return {"name": name, "size": m["size"], "context": pl["context"], "need_mb": pl["gpu_mb"], "downloaded": downloaded,
             "custom": bool(m.get("custom")), "source": m.get("source", ""), "moe": plan.is_moe(lay), "mtp_capable": bool(lay["mtp_layers"]),
             "layers": lay["layers"], "trained_context": lay["trained_context"], "exact": lay["source"] == "gguf", "plan": pl,
@@ -185,7 +186,8 @@ def cmd_params(args, cfg):
         reload(cfg, {args.name})
     out = {"headroom_mb": placement.headroom(folder)}
     if args.name:
-        out.update(params=params.of(folder, args.name), plan=placement.plan_for(args.name, cfg, folder=folder))
+        out.update(params=params.of(folder, args.name),
+                   plan=placement.cached_fit(args.name, cfg, folder) or placement.plan_for(args.name, cfg, folder=folder))
     print(json.dumps(out))
     return 0
 
