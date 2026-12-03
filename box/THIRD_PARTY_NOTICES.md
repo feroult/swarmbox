@@ -314,6 +314,15 @@ statements below are for people who bake them in or want to know the terms.
 - Models: https://huggingface.co/ggerganov/whisper.cpp (converted from https://github.com/openai/whisper)
 - [verified: LICENSE of whisper.cpp v1.9.5, "Copyright (c) 2023-2026 The ggml authors"; LICENSE of openai/whisper, "Copyright (c) 2022 OpenAI"; license:mit tag of the model repository; 2026-11-14]
 
+### Local models (llama.cpp and the Qwen3 models, addon `local-models`)
+
+- Version: llama.cpp 1.1.0 (build 12774), one pinned store path of nixpkgs 478c8314389e from a Nix binary cache: the CUDA build from cache.nixos-cuda.org on a box with an NVIDIA GPU, else the CPU build from cache.nixos.org; one GGUF model (`qwen3-8b` or `qwen3-4b`, Q4_K_M) from a pinned revision of its repository
+- License: MIT (llama.cpp), Apache-2.0 (the Qwen3 weights); the CUDA libraries of the GPU build are under the NVIDIA CUDA EULA (unfree: downloaded only by this addon, only on a box with the GPU)
+- Source: https://github.com/ggml-org/llama.cpp
+- Models: https://huggingface.co/Qwen/Qwen3-4B-GGUF, https://huggingface.co/Qwen/Qwen3-8B-GGUF
+- [verified: LICENSE of llama.cpp, "Copyright (c) 2023-2026 The ggml authors"; license:apache-2.0 tag of both model repositories; 2026-12-02]
+- [owner-check: the CUDA EULA terms for a download made by the user's own box were not reviewed by a lawyer]
+
 ### Sysop (SwarmBox's own code, addon `sysop`)
 
 - Version: 1.0.0, the Python library of `container/addons/sysop/`, copied into the addons volume at install; nothing is downloaded and nothing third-party is imported (the library uses only the Python standard library)

@@ -28,6 +28,7 @@ from swarmbox_voice import models  # noqa: E402
 
 ADDON = os.path.join(ROOT, "container", "addons", "voice")
 ADDON_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
+SCRIPTS = os.path.join(ROOT, "container", "scripts")
 
 FAKE_CURL = r"""#!/bin/sh
 out= url=
@@ -159,7 +160,7 @@ class InstallTests(unittest.TestCase):
     def install(self, model=None, version="1.9.5", arch="amd64", bad=False, script=None, gpu_env=None):
         env = {"PATH": self.bin + ":" + os.environ["PATH"], "HOME": self.home, "TMPDIR": self.scratchroot, "ADDON_PREFIX": self.prefix,
                "ADDON_VERSION": version, "ADDON_ARCH": arch, "FAKE_LOG": self.log, "FAKE_TARBALL": self.tarball,
-               "FAKE_MODEL": self.model}
+               "FAKE_MODEL": self.model, "SWARMBOX_TEST_LIB": SCRIPTS}   # the shared GPU code of the repository, not of the image
         env.update(gpu_env or {"SWARMBOX_TEST_GPU_FREE_MB": "none"})   # never the GPU (and the real Nix) of the machine
         if model:
             env["SWARMBOX_VOICE_STT_MODEL"] = model
@@ -195,7 +196,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(os.listdir(self.scratchroot), [], "the scratch folder is removed")
         self.assertFalse(list(self._pycache()), "no bytecode copied or written into the prefix")
         # the installed command runs from its own prefix, with no model setting in the environment of the box
-        env = {"PATH": "/usr/bin:/bin", "HOME": self.home}
+        env = {"PATH": "/usr/bin:/bin", "HOME": self.home, "SWARMBOX_TEST_LIB": SCRIPTS}
         r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-voice"), "--self-test"], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-voice"), "say", "--help"], env=env, capture_output=True, text=True)
@@ -270,7 +271,8 @@ class RealInstall(unittest.TestCase):
         prefix = os.path.join(tmp, "prefix")
         os.mkdir(prefix)
         env = {"PATH": os.environ["PATH"], "HOME": tmp, "TMPDIR": tmp, "ADDON_PREFIX": prefix, "ADDON_VERSION": "1.9.5",
-               "ADDON_ARCH": "arm64" if os.uname().machine in ("aarch64", "arm64") else "amd64", "SWARMBOX_VOICE_STT_MODEL": "tiny"}
+               "ADDON_ARCH": "arm64" if os.uname().machine in ("aarch64", "arm64") else "amd64", "SWARMBOX_VOICE_STT_MODEL": "tiny",
+               "SWARMBOX_TEST_LIB": SCRIPTS}
         p = subprocess.run(["bash", os.path.join(ADDON, "install.sh")], env=env, capture_output=True, text=True, timeout=3600)
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
         self.assertTrue(os.access(os.path.join(prefix, "libexec", "whisper-cli"), os.X_OK))

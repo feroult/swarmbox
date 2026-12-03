@@ -1,0 +1,147 @@
+# Local models (design)
+
+Status: **built** (steps 1 to 3 below); how to use it is in [local-models.md](local-models.md). It builds on the GPU of the box ([gpu.md](gpu.md)) and on what the voice addon proved there
+([voice.md](voice.md), "The GPU"). The addon model, the bus and the roles are in [addons-design.md](addons-design.md).
+
+## Purpose
+
+Let an agent that can talk to an OpenAI-compatible server (OpenCode first) use a model that runs **in the box**, on the NVIDIA GPU when
+there is one, with no account, no key and no network after the download. It is an **option** of the framework, not a part of it: nothing is
+in the image, and nothing is downloaded or started until `swarmbox addon install local-models`.
+
+## The name, and why it is not part of voice
+
+**`local-models`**, not `llm`. The addon holds engines and model files that run in the box and serves them on loopback. A language model is
+the first kind; a speech model (Whisper) or an embedding model could be others later, and `llm` would not fit them. The command is
+`swarmbox-models`, the settings are `models.*`.
+
+**Separate from voice, on purpose.** The two have different roles:
+
+| | `voice` | `local-models` |
+|---|---|---|
+| Role | an *input*: microphone, text, a goal on the bus | a *provider*: an inference endpoint other programs call |
+| Who uses it | whoever listens on the topic | whoever is pointed at the endpoint (OpenCode) |
+| Model in memory | only while a recording is transcribed (about 1.2 GB) | resident while in use (5 to 15 GB), unloaded when idle |
+| Without the other | works (whisper.cpp of its own, on the CPU or the GPU) | works |
+
+Merging them would make voice depend on a multi-gigabyte install to hear a sentence, and make a model server depend on the microphone code.
+Following the rule of addons-design.md, the two never name each other. What they really share is:
+
+1. **Code**: fetching a pinned CUDA build from Nix, reading the free GPU memory through NVML, the driver's library path. Today this is in
+   `swarmbox_voice/gpu.py`; step 1 below moves the generic part into the image, next to `swarmbox-gpu`, for both.
+2. **The GPU memory.** Each one reads the free memory before it loads; see "Sharing the GPU".
+
+Whether voice should one day transcribe through `local-models` (one owner of the GPU memory) is an open question, decided by measurement
+and not by tidiness.
+
+## What it is
+
+```
+OpenCode ──HTTP (OpenAI API)──> 127.0.0.1:17690  swarmbox-models serve  ──starts on demand──> llama-server (CUDA, or CPU)
+                                                     │                                              │
+                                                     └── stops it after models.idle with no request ┘   model: <install>/models/*.gguf
+```
+
+- **The engine: `llama-server` of llama.cpp.** Same family as whisper.cpp (ggml, GGUF files), an OpenAI-compatible API of its own. Fetched
+  exactly as the GPU whisper is: one pinned store path of nixpkgs built with `cudaSupport`, from `cache.nixos-cuda.org` with the pinned key,
+  `--max-jobs 0` (nothing compiled in the box), an out-link in the install as its GC root. The CPU build is the ordinary nixpkgs package from
+  the default cache. CUDA is unfree: it is downloaded only by this addon, only on a box with the GPU.
+- **Ollama was considered.** It manages models more comfortably, but it adds a second daemon with its own registry and storage and a binary
+  outside Nix, and its updates are not pinned. llama.cpp keeps one way of fetching and pinning things across the box. If an agent turns out
+  to speak only Ollama's API, the proxy can add that route later.
+- **The catalogue.** A short list of models in `catalogue.py`, each a pinned URL (Hugging Face) and a SHA-256, with the GPU memory it needs at
+  the default context, as voice does with Whisper. Chosen by a benchmark on the owner's GPU (an RTX 5070 Ti, 16 GB), recorded in the docs:
+  speed in tokens per second, memory, and whether OpenCode's tool calls work with it. Only one model is fetched at install (the default for
+  what the box has); `swarmbox-models fetch NAME` adds others.
+- **The proxy: `swarmbox-models serve`.** A small Python service, started by the addon's `prepare.sh` at every start of the box (services
+  are the addon's business, addons-design.md), listening on `127.0.0.1:17690`. It loads nothing at start. On the first request it checks the
+  free GPU memory, starts `llama-server` on another loopback port with the model of the setting, waits for it to be ready and forwards; with
+  no request for `models.idle` it stops it, which gives the GPU memory back. One model is loaded at a time; a request for another model
+  name is answered with an error that says which one is loaded (switching models on demand is a later step).
+
+## How OpenCode finds it
+
+OpenCode already has a local provider: its `prepare.sh` renders it from `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` (design.md, section 9).
+Today those come from the host's environment (`ENV_KEYS`), and the user runs the server.
+
+Proposal: a **well-known file** as the link, the way a topic name links voice and the sysop. `local-models` writes
+`$SB_RUN_DIR/local-llm.json` (`{"url": "http://127.0.0.1:17690/v1", "model": "...", "context": N, "output": N}`) when it is installed, and
+removes it when it is removed. OpenCode's `prepare.sh` uses `LOCAL_LLM_*` when they are set, else that file when it exists, else no local
+provider. Neither names the other: any program can write the file (a script pointing at Ollama on the host), and any agent can read it.
+The proxy writes the file without loading anything, since the port is fixed and the server starts on the first request.
+
+The order at start is right: `swarmbox-addon prepare` runs the addons in the order of their names, so `local-models` writes the file before
+OpenCode reads it. Right after an install, OpenCode sees it at the next `swarmbox-addon prepare` or box start.
+
+## Sharing the GPU
+
+The model is the large tenant: up to 15 GB on a 16 GB card, held while it is in use.
+
+- Before loading, the proxy reads the free memory through NVML (the shared code). With too little free (a game, another model, a nested
+  container), it answers 503 with a sentence that says so, instead of loading half the model on the CPU, which is slow enough to look hung.
+- It leaves 1500 MB free (`catalogue.RESERVE_MB`, what the GPU whisper needs; a constant, not a setting), so a recording still goes to the GPU while a model is loaded.
+  Voice already falls back to the CPU when the memory is not there, so a wrong guess costs speed (0.8 s becomes 3.7 s), not a failure.
+- `models.idle` (default 10 minutes) bounds how long an unused model holds the GPU.
+
+## On a box without the GPU
+
+`models.device` is `auto` (the GPU when it is there, else the CPU), `gpu` or `cpu`. On the CPU only a small model is usable, so the
+default model there is a small one and the docs say what to expect. On macOS the GPU does not reach the VM ([gpu.md](gpu.md)): the
+better way there is Ollama, llama.cpp or MLX on the Mac, reached with `HOST_ACCESS=1` and `LOCAL_LLM_URL`, without this addon.
+
+## Settings
+
+Host keys, passed as `SWARMBOX_MODELS_*` only when they differ from the default, like `voice.*` (design.md, section 9):
+
+| Key | Default | What it is |
+|---|---|---|
+| `models.model` | `auto` | a name of the catalogue; `auto` is the default for the GPU or the CPU |
+| `models.device` | `auto` | `auto`, `gpu` or `cpu` |
+| `models.context` | from the catalogue | context window in tokens (memory grows with it) |
+| `models.idle` | `600` | seconds with no request before the model is unloaded |
+
+The Web Studio settings page gets the same keys, as for voice.
+
+## Security
+
+- The proxy and `llama-server` listen on loopback only. Nothing goes through the voice front or the tunnel; the endpoint is not
+  reachable from the phone or the host.
+- No key: anything that runs in the box can call it, which adds nothing to what a program in the box can already do.
+- The model files are checked against the pinned SHA-256 before use; the engine is a pinned store path with a pinned signing key.
+
+## Install and disk
+
+- `swarmbox addon install local-models`: the engine (CUDA about 1.4 GB, CPU about 230 MB) and one model (2.5 or 5 GB). It is a heavy job, like a first stack build: one at a time on WSL2.
+- `swarmbox-models list | fetch NAME | remove NAME | status`; `status` says the engine, the models, what is loaded and the free GPU memory.
+- `swarmbox addon remove local-models` deletes the out-links and the model files; the next `swarmbox-stack gc` frees the store paths.
+
+## What it does not do
+
+- It does not serve Claude Code, Codex or Antigravity: they use their own providers. It is for agents that accept an OpenAI-compatible
+  endpoint (OpenCode).
+- It does not train or fine-tune, and it has no model store beyond the catalogue and `fetch` of a listed name.
+- It does not replace the main agent: a model that fits 16 GB is useful for OpenCode and small tasks, not as an equal of a frontier model.
+
+## Steps
+
+1. **Shared GPU code.** Move the generic part of `swarmbox_voice/gpu.py` (pinned Nix fetch, NVML free memory, driver library path) into the
+   image next to `swarmbox-gpu`; voice uses it, its tests stay green. No user-visible change. Only that Python module (a few KB, standard
+   library and `ctypes`; NVML comes from the host's driver) goes into the image: the CUDA builds and the models stay out of it, fetched by
+   Nix when an addon is installed on a box with the GPU. A copy in each addon would drift, and addons have no dependencies on each other.
+2. **The addon.** Engine, catalogue with one benchmarked model, proxy with on-demand load and idle unload, `swarmbox-models`, the settings,
+   docs (`docs/local-models.md`) and a changelog fragment.
+3. **OpenCode.** Its `prepare.sh` reads `$SB_RUN_DIR/local-llm.json` when `LOCAL_LLM_*` are unset; proven end to end with a real OpenCode
+   doing a tool call on the local model.
+
+## Tests
+
+As for voice: unit tests with a fake `llama-server` and a fake free memory (`SWARMBOX_TEST_GPU_FREE_MB`), never the machine's GPU or the
+real Nix; the proxy's load, forward, idle unload, 503 without memory and the endpoint file; OpenCode's `prepare.sh` with and without the
+file. An end-to-end run on the real GPU was done by hand in a nested test box (see the commit that added the addon).
+
+## Open questions
+
+- Which models make the catalogue, and whether OpenCode's tool calls work well enough with them: answered by the benchmark of step 2.
+- Switching models on demand (several names, one loaded at a time) or keeping a single model.
+- Whether voice transcribes through `local-models` one day, so that one service owns the GPU memory; only if the two are seen fighting for it.
+- An Ollama-compatible route in the proxy, if an agent needs it.

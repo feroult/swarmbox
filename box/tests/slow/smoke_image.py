@@ -194,7 +194,8 @@ def step_page_built(ctx):
 
 # The seven addons of the repository and the commands they provide (the order of the index is the sort of `link`).
 ADDON_COMMANDS = {"claude": ["claude"], "antigravity": ["agy"], "opencode": ["opencode"], "gcloud": ["gcloud", "gsutil", "bq"],
-                 "voice": ["swarmbox-voice"], "sysop": ["swarmbox-sysop"], "codex": ["codex"]}
+                 "voice": ["swarmbox-voice"], "sysop": ["swarmbox-sysop"], "codex": ["codex"],
+                 "local-models": ["swarmbox-models"]}
 ALL_COMMANDS = [c for cmds in ADDON_COMMANDS.values() for c in cmds]
 
 
