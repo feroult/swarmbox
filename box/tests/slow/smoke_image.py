@@ -193,7 +193,7 @@ def step_page_built(ctx):
 
 
 # The seven addons of the repository and the commands they provide (the order of the index is the sort of `link`).
-ADDON_COMMANDS = {"claude": ["claude"], "antigravity": ["agy"], "opencode": ["opencode"], "gcloud": ["gcloud", "gsutil", "bq"],
+ADDON_COMMANDS = {"claude": ["claude"], "antigravity": ["agy"], "opencode": ["opencode"],
                  "voice": ["swarmbox-voice"], "sysop": ["swarmbox-sysop"], "codex": ["codex"],
                  "local-models": ["swarmbox-models"]}
 ALL_COMMANDS = [c for cmds in ADDON_COMMANDS.values() for c in cmds]
@@ -272,7 +272,7 @@ def step_attach_session(ctx):
 def step_no_agent(ctx):
     """A default build holds no addon (bash, because dash has no `type -P`; the step used sh and found nothing at first): every command resolves to its shim and /opt/swarmbox/addons is empty."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "for c in claude opencode agy codex gcloud gsutil bq swarmbox-voice swarmbox-sysop; do p=$(type -P $c) && echo \"FOUND:$c:$p\"; done; "
+               "for c in claude opencode agy codex swarmbox-voice swarmbox-sysop swarmbox-models; do p=$(type -P $c) && echo \"FOUND:$c:$p\"; done; "
                "ls -A /opt/swarmbox/addons | wc -l; true")
     found = [l for l in r.stdout.splitlines() if l.startswith("FOUND:")]
     # the shims are on PATH (a link to swarmbox-shim each); none is a program
@@ -519,7 +519,7 @@ STEPS = [
     Step("addon-index-ports", "the index lists the commands of all seven addons and addon-ports is empty", False, step_addon_index_ports),
     Step("mcp-generated", "swarmbox-mcp generates mcp-servers.json with chrome-devtools and no npx", False, step_mcp_generated),
     Step("attach-session", "attach gives the exit code of a command and herdr-core has the first terminal", False, step_attach_session),
-    Step("no-agent", "a default build holds no agent, gcloud, Go, Poetry or voice and /opt/swarmbox/addons is empty", False, step_no_agent),
+    Step("no-agent", "a default build holds no agent, Go, Poetry or voice and /opt/swarmbox/addons is empty", False, step_no_agent),
     Step("install-script", "the image's installer writes one script and the config, twice, warns about an old function, edits no rc file", False, step_install_script),
     Step("up-lifecycle", "the script: up creates, a second up takes the fast path, reset replaces, stop and up again (3.7.2)", False, step_up_lifecycle),
     Step("up-busy-port", "up on a busy port exits 7 and leaves nothing; a foreign container with the name is refused with exit 5", False, step_up_busy_port_and_foreign),

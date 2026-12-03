@@ -327,9 +327,10 @@ Details and the end-to-end check list: [cloudflare.md](cloudflare.md). A server 
 ## 8. Addons and shims
 
 An addon is a directory `container/addons/<name>/` with `addon.conf` (manifest), `install.sh`, and optionally `shell.sh` (sourced by every interactive shell: aliases and functions),
-`prepare.sh` (run by `serve` at every start to render files into `box:/tmp/swarmbox`), `agent/` (an agent addon: below) and data files. Shipped: agents `claude`, `antigravity`, `opencode`; addons `gcloud`
-(with `gsutil`, `bq`), `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`), `local-models` (llama.cpp and a pinned
+`prepare.sh` (run by `serve` at every start to render files into `box:/tmp/swarmbox`), `agent/` (an agent addon: below) and data files. Shipped: agents `claude`, `antigravity`, `opencode`, `codex`; addons `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`), `local-models` (llama.cpp and a pinned
 model served on loopback with an OpenAI-compatible API, on the GPU when the box has one, for OpenCode; `docs/local-models.md`).
+A third-party program that SwarmBox only puts on `PATH` is not an addon: it is a package of nixpkgs, for one project (its stack) or for the
+whole box (`swarmbox-stack global`, Settings › Packages; [stacks.md](stacks.md)).
 
 Manifest keys: `SCHEMA`, `NAME`, `DESCRIPTION`, `VERSION` and `COMMANDS` (mandatory), and `UPDATE` (`managed` or `self`) with `UPDATE_CMD`, `PORTS`, `SHA256_<arch>` where the vendor's checksum is recorded, and `KEEP` (data folders an update keeps) (optional).
 `VERSION` is `latest` (the newest release when the addon is installed) or pinned; `UPDATE=managed` (the default) means SwarmBox installs it again, and `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest`. A pinned addon follows the image: after `swarmbox update` the box start updates it (`swarmbox-addon sync`, step 12), keeping its `KEEP` folders. The manifest says nothing about how a command starts: that is the addon's own `shell.sh`. Full table and reasons: [addons-design.md](addons-design.md).
@@ -349,7 +350,7 @@ Each install records `NODE_MAJOR`, `ARCH` and `LIBC` in `.swarmbox-env`; a diffe
 (`latest`) is installed again with `install NAME --force`; a pinned one follows the image: `sync` (box start, step 12) installs the version the
 image names, moves its `KEEP` folders over, deletes the old version and then starts it. `use NAME VERSION` switches among versions still installed. A once-a-day, online-only notice says when a newer version exists (`SWARMBOX_UPDATE_CHECK=0` turns it off). Claude Code is `UPDATE=self`: installed once by the vendor's native
 installer (npm under a prefix cannot update itself, measured), then it updates itself; `update` runs `claude update`. This costs reproducibility and runs new vendor code in the box.
-gcloud's checksum is recorded by `dev/record-checksums.sh`. `WITH_ADDONS` is a build argument of the Dockerfile that bakes addons into the image with the same installer.
+`WITH_ADDONS` is a build argument of the Dockerfile that bakes addons into the image with the same installer.
 
 **Agents.** An addon is a coding agent if and only if it has `agent/agent.conf` ([agents-design.md](agents-design.md)): its id, command and
 other names (the `app` it reports with OSC 7501, its addon name), label and colour, how it starts (`YOLO_ARGS`, `YOLO_ENV`, `MCP_ARGS`, `PASSTHROUGH`
@@ -523,7 +524,7 @@ container/addons/<name>/     addon manifests and installers (agents in agent/, s
 container/web/herdr/        the Web Studio (server.mjs, routes-*.mjs, public/), the cockpit (cockpit*.mjs), hc-client.mjs
 cloudflare-setup.py         the back end of `swarmbox remote`
 dev/                        check, dev-build, test-slow, release, release-check, release-version, local-up, local-watch, host-smoke,
-                            install-preview, mutate, name-check, record-checksums, gen-notices, kata-probe, hooks/, test-image/
+                            install-preview, mutate, name-check, gen-notices, kata-probe, hooks/, test-image/
 tests/                      unittest scripts (stdlib only) in fast/, slow/, e2e/, support/; run `sh tests/run.sh`
 changelog.d/                one fragment per user-visible change, merged into CHANGELOG.md by dev/release.sh
 docs/                       this file, the user pages (sysop, voice, web-terminal, cloudflare, nested-podman, uninstall, theme, microvm),

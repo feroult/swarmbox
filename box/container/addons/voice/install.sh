@@ -18,7 +18,7 @@ set -euo pipefail
 case "$ADDON_VERSION" in latest | "" | *[!0-9A-Za-z._-]*) echo "voice: refusing the version '$ADDON_VERSION'" >&2; exit 1 ;; esac
 case "$ADDON_ARCH" in amd64 | arm64) ;; *) echo "voice: unsupported architecture '$ADDON_ARCH'" >&2; exit 1 ;; esac
 
-# The checksums pinned for the version in addon.conf. A new VERSION needs a new checksum (dev/record-checksums.sh does not cover it).
+# The checksums pinned for the version in addon.conf. A new VERSION needs new checksums, recorded by hand.
 WHISPER_VERSION_PINNED=1.9.5
 WHISPER_SRC_SHA256=ff1a9053feb509ff9d7729703355541ae9690073a6b1c40eb692c962e0dc1720
 CMAKE_WHEEL=3.31.10

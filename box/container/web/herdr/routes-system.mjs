@@ -106,6 +106,12 @@ function stackJob(res, action, args, target = '') {
     return { ok: true, message: tail || `swarmbox-stack ${action}: done` };
   }, target));
 }
+// the target of a job of Settings > Packages (not a project's path, which always starts with /)
+const PACKAGES_TARGET = '@packages';
+// a nixpkgs attribute, as swarmbox-stack's PKG_RE: google-cloud-sdk, python3Packages.requests
+const PKG_NAME_RE = /^[A-Za-z_][A-Za-z0-9_+-]*(\.[A-Za-z_][A-Za-z0-9_+-]*)*$/;
+const SEARCH_WORD_RE = /^[A-Za-z0-9._+-]{1,60}$/;
+const lastLines = (r) => (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n').replace(/^swarmbox-stack: /gm, '');
 const STACK_REVIEW_FILES = ['.envrc', 'devenv.nix', 'devenv.yaml', 'devenv.local.nix'];
 const STACK_REVIEW_MAX = 64 * 1024;
 
@@ -348,6 +354,47 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   const stackMatch = pathname.match(/^\/api\/stacks\/(setup|gc)$/);
   if (stackMatch && req.method === 'POST') {
     stackJob(res, stackMatch[1], [stackMatch[1]]);
+    return true;
+  }
+
+  // Settings > Packages (docs/stacks.md): the nixpkgs packages of the whole box (`swarmbox-stack global`). The list and a search of the
+  // package index are reads (the first search downloads the index: about 10 MB, a few seconds); installing, removing, updating and
+  // downloading a newer index are THE job of the stacks, since they share the Nix store, with the target PACKAGES_TARGET.
+  if (pathname === '/api/packages' && req.method === 'GET') {
+    const r = await runCommand(STACK_BIN, ['global', 'list', '--json'], null, 30000);
+    if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
+    try {
+      sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
+    } catch (_) {
+      sendJson(res, 502, { error: 'packages_list_failed', message: lastLines(r) || 'swarmbox-stack global list gave no JSON' });
+    }
+    return true;
+  }
+  if (pathname === '/api/packages/search' && req.method === 'GET') {
+    const words = String(url.searchParams.get('q') || '').split(/\s+/).map((w) => w.replace(/^-+/, '')).filter(Boolean);
+    if (!words.length || words.length > 8 || words.some((w) => !SEARCH_WORD_RE.test(w))) {
+      sendJson(res, 400, { error: 'bad_search', message: 'Search with letters, digits and . _ + -' });
+      return true;
+    }
+    const r = await runCommand(STACK_BIN, ['global', 'search', '--json', '--limit', '12', ...words], null, 180000);
+    try {
+      sendJson(res, 200, JSON.parse(r.stdout));
+    } catch (_) {
+      sendJson(res, 502, { error: 'packages_search_failed', message: lastLines(r) || 'swarmbox-stack global search failed' });
+    }
+    return true;
+  }
+  const pkgMatch = pathname.match(/^\/api\/packages\/(add|remove|update|refresh)$/);
+  if (pkgMatch && req.method === 'POST') {
+    const action = pkgMatch[1];
+    const body = await readBody(req);
+    const names = Array.isArray(body.packages) ? body.packages.map(String) : [];
+    if (names.length > 20 || names.some((n) => !PKG_NAME_RE.test(n)) || ((action === 'add' || action === 'remove') && !names.length)
+      || (action === 'refresh' && names.length)) {
+      sendJson(res, 400, { error: 'bad_packages', message: 'Give nixpkgs package names, such as google-cloud-sdk' });
+      return true;
+    }
+    stackJob(res, action, ['global', action, ...names], PACKAGES_TARGET);
     return true;
   }
 
