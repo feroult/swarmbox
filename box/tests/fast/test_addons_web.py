@@ -71,6 +71,8 @@ try {
   assert.deepEqual(offer('selfy'), [true, false, false, true]);     // updates itself: no Update
   assert.deepEqual(offer('baked'), [true, true, false, false]);     // in the image: cannot be removed from the workspace
   assert.deepEqual(offer('fresh'), [false, false, false, false]);
+  assert.equal(by.floaty.isAgent, true, 'addon with agent/agent.conf is classified as an agent');
+  assert.equal(by.behind.isAgent, false, 'addon without agent/agent.conf is not classified as an agent');
 
   let r = await act('/api/addons/floaty/update');
   assert.equal(r.data.state, 'ok', JSON.stringify(r.data));
@@ -150,10 +152,14 @@ class AddonsSettingsGateway(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-addonsweb.")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def manifest(self, root, name, version, update="managed"):
+    def manifest(self, root, name, version, update="managed", is_agent=False):
         os.makedirs(os.path.join(root, name))
         with open(os.path.join(root, name, "addon.conf"), "w") as f:
             f.write('SCHEMA=1\nNAME=%s\nDESCRIPTION="x"\nVERSION=%s\nUPDATE=%s\nCOMMANDS="%s"\n' % (name, version, update, name))
+        if is_agent:
+            os.makedirs(os.path.join(root, name, "agent"))
+            with open(os.path.join(root, name, "agent", "agent.conf"), "w") as f:
+                f.write('ID=%s\nNAME="%s"\nCMD=%s\n' % (name, name, name))
 
     def managed_install(self, root, name, version):
         os.makedirs(os.path.join(root, name, version, "bin"))
@@ -175,7 +181,7 @@ class AddonsSettingsGateway(unittest.TestCase):
         data = os.path.join(home, ".local", "share", "swarmbox", "addons")
         for name, version, update in (("floaty", "latest", "managed"), ("behind", "2.0.0", "managed"), ("current", "1.0.0", "managed"),
                                       ("selfy", "latest", "self"), ("baked", "latest", "managed"), ("fresh", "1.0.0", "managed")):
-            self.manifest(image, name, version, update)
+            self.manifest(image, name, version, update, is_agent=(name == "floaty"))
         self.managed_install(data, "floaty", "latest")
         self.managed_install(data, "behind", "1.0.0")
         self.managed_install(data, "current", "1.0.0")
