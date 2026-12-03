@@ -30,12 +30,4 @@ extension AgentWords on AgentCard {
     ?branch,
     if (summary case final s?) s.stale ? '${s.firstSentence} (${context.l10n.summaryStale})' : s.firstSentence,
   ].join(', ');
-
-  /// The colour of its line: the summary's attention (waiting amber, failed red, review the accent); blocked is amber.
-  SbTone get noteTone => switch (summary?.attention) {
-    Attention.waiting => SbTone.waiting,
-    Attention.failed => SbTone.failed,
-    Attention.review => SbTone.review,
-    _ => status == AgentStatus.blocked ? SbTone.waiting : SbTone.plain,
-  };
 }

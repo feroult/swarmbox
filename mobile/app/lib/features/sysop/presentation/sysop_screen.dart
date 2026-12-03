@@ -79,14 +79,14 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
             Expanded(
               child: ListView(
                 key: const Key('home-list'),
-                padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 children: [
                   _SysopPinnedCard(
                     home: home,
                     unreadCount: unread.length,
                     onLongPress: () => _confirmResetSysop(context),
                   ),
-                  const SizedBox(height: 6),
+                  if (groups.isNotEmpty) ...[const SizedBox(height: 14), _ZoneLabel(label: l10n.workspacesLabel)],
                   for (final group in groups) ...[
                     _RepoGroupSection(
                       group: group,
@@ -105,7 +105,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                     ),
                   ],
                   if (shells.isNotEmpty || parked.isNotEmpty) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     _SecondaryRow(
                       shellCount: shells.length,
                       parkedCount: parked.length,
@@ -114,14 +114,14 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                       onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
                     ),
                     if (_shellsExpanded) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       for (final s in shells) ...[
                         _ShellRow(shell: s, onTap: () => openLens(context, s)),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                       ],
                       for (final p in parked) ...[
                         _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                       ],
                     ],
                   ],
@@ -297,67 +297,142 @@ class _SysopPinnedCard extends ConsumerWidget {
             ? l10n.sysopNeedsAttention(home.needsYouCount)
             : l10n.sysopMultiAgentSummary(home.busy, doneCount));
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final operatorTone = isDark ? SbBrand.agentCyan : c.accent;
     return InkWell(
       key: const Key('sysop-pinned-card'),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       onTap: () => context.push(Routes.sysopChat),
       onLongPress: onLongPress,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [c.accent.withValues(alpha: 0.14), SbBrand.agentCyan.withValues(alpha: 0.06)],
+            colors: [
+              c.accent.withValues(alpha: isDark ? 0.16 : 0.10),
+              SbBrand.agentCyan.withValues(alpha: isDark ? 0.08 : 0.06),
+            ],
           ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: c.accent.withValues(alpha: 0.28)),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isDark ? SbBrand.agentCyan.withValues(alpha: 0.30) : c.accent.withValues(alpha: 0.28),
+          ),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const SbSpriteWell(sprite: 'sysop'),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const SbSpriteWell(sprite: 'sysop', size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        l10n.turnSysop,
-                        style: SbTheme.sans(fontSize: 14.5, fontWeight: FontWeight.w700, color: c.text),
-                      ),
-                      if (unreadCount > 0) ...[
-                        const SizedBox(width: 7),
-                        Container(
-                          key: const Key('unread-badge'),
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-                          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
-                          child: Text(
-                            l10n.newUpdatesCount(unreadCount),
-                            style: SbTheme.sans(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.background),
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(color: operatorTone, shape: BoxShape.circle),
                           ),
-                        ),
-                      ],
-                      const Spacer(),
-                      // .ag-meta: how long ago the sysop last said or heard something.
-                      if (since != null)
-                        Text(
-                          _age(context, since),
-                          key: const Key('sysop-card-age'),
-                          style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
-                        )
-                      else
-                        SbIcon('chev-right', size: 13, color: c.textDim),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              l10n.operatorWatching(home.agents.length),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: SbTheme.mono(
+                                fontSize: 9.5,
+                                height: 14 / 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: operatorTone,
+                              ).copyWith(letterSpacing: 0.9),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              l10n.turnSysop,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: SbTheme.sans(
+                                fontSize: 15.5,
+                                height: 20 / 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.text,
+                              ),
+                            ),
+                          ),
+                          if (unreadCount > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              key: const Key('unread-badge'),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
+                              child: Text(
+                                l10n.newUpdatesCount(unreadCount),
+                                style: SbTheme.sans(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.background),
+                              ),
+                            ),
+                          ],
+                          const Spacer(),
+                          // .ag-meta: how long ago the sysop last said or heard something.
+                          if (since != null) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              _age(context, since),
+                              key: const Key('sysop-card-age'),
+                              style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
+                            ),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    summary,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: SbTheme.sans(fontSize: 12.5, height: 1.4, color: c.textMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              summary,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.text),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.only(top: 8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.separator)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.autonomyLine(l10n.autonomyName(home.autonomy.name)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbTheme.mono(fontSize: 10.5, color: c.textMuted),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      l10n.openConversation,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
+                    ),
                   ),
                 ],
               ),
@@ -365,6 +440,32 @@ class _SysopPinnedCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ZoneLabel extends StatelessWidget {
+  const _ZoneLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return Row(
+      children: [
+        Text(
+          label,
+          style: SbTheme.mono(
+            fontSize: 10,
+            height: 14 / 10,
+            fontWeight: FontWeight.w700,
+            color: c.textDim,
+          ).copyWith(letterSpacing: 1.0),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Divider(height: 1, color: c.separator)),
+      ],
     );
   }
 }
@@ -398,7 +499,7 @@ class _RepoGroupSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          padding: const EdgeInsets.only(top: 12, bottom: 6),
           child: Row(
             children: [
               Expanded(
@@ -406,41 +507,54 @@ class _RepoGroupSection extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(8),
                   onTap: onToggle,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                    child: Row(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(collapsed ? '▸' : '▾', style: SbTheme.mono(fontSize: 11, color: c.textDim)),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            group.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: SbTheme.mono(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.textMuted),
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(collapsed ? '▸' : '▾', style: SbTheme.mono(fontSize: 11, color: c.textDim)),
+                            const SizedBox(width: 6),
+                            Text(
+                              group.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: SbTheme.mono(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.textMuted),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
                         if (group.context != null)
-                          Text(
-                            switch (group.context!) {
-                              RepoContextMark.ready =>
-                                group.contextAge == null ? 'ctx' : 'ctx ${_age(context, group.contextAge!)}',
-                              final m => 'ctx ${l10n.repoContext(m.name)}',
-                            },
-                            style: SbTheme.mono(
-                              fontSize: 10.5,
-                              color: switch (group.context!) {
+                          Builder(
+                            builder: (context) {
+                              final ctxColor = switch (group.context!) {
                                 RepoContextMark.ready => c.success,
                                 RepoContextMark.writing => c.accentBright,
                                 RepoContextMark.stuck || RepoContextMark.failed => c.warning,
-                              },
-                            ),
+                              };
+                              final ctxText = switch (group.context!) {
+                                RepoContextMark.ready =>
+                                  group.contextAge == null ? '' : _age(context, group.contextAge!),
+                                final m => l10n.repoContext(m.name),
+                              };
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SbIcon('book-sm', size: 11, color: ctxColor),
+                                  if (ctxText.isNotEmpty) ...[
+                                    const SizedBox(width: 4),
+                                    Text(ctxText, style: SbTheme.mono(fontSize: 10.5, color: ctxColor)),
+                                  ],
+                                ],
+                              );
+                            },
                           ),
-                        if (group.ahead != null && group.ahead! > 0) ...[
-                          const SizedBox(width: 6),
+                        if ((group.ahead ?? 0) > 0)
                           Text('↑${group.ahead}', style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
-                        ],
-                        const SizedBox(width: 6),
+                        if ((group.uncommitted ?? 0) > 0)
+                          Text('● ${group.uncommitted}', style: SbTheme.mono(fontSize: 10.5, color: c.warning)),
                         Text('${group.rows.length}', style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
                       ],
                     ),
@@ -449,8 +563,9 @@ class _RepoGroupSection extends ConsumerWidget {
               ),
               IconButton(
                 tooltip: l10n.newAgent,
-                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                 padding: EdgeInsets.zero,
+                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                 onPressed: onAdd,
                 icon: SbIcon('plus', size: 14, color: c.textDim),
               ),
@@ -467,17 +582,19 @@ class _RepoGroupSection extends ConsumerWidget {
               onPoint: () => togglePoint(ref, row.card, pointedId: pointedId),
               onLongPress: () => showAgentActions(context, ref, row.card, pointedId: pointedId),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
           ],
           for (final w in group.worktrees) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: c.separatorStrong),
               ),
               child: Row(
                 children: [
+                  SbIcon('branch-sm', size: 12, color: c.textDim),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       l10n.worktreeWaits(w.branch, w.base, w.ahead),
@@ -491,18 +608,19 @@ class _RepoGroupSection extends ConsumerWidget {
                     key: Key('merge-${w.worktreeId}'),
                     onPressed: () => onMergeWorktree(w),
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 28),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       backgroundColor: c.accentBg,
                       foregroundColor: c.accent,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
-                    child: Text(l10n.merge, style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                    child: Text(l10n.merge, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
           ],
         ],
       ],
@@ -549,122 +667,171 @@ class _AgentHomeRow extends StatelessWidget {
     };
 
     final l10n = context.l10n;
+    final cardBg = blocked ? Color.alphaBlend(c.warning.withValues(alpha: 0.08), c.background) : c.surfaceRaised;
+    final borderColor = blocked
+        ? c.warning.withValues(alpha: 0.35)
+        : pointed
+        ? c.accent.withValues(alpha: 0.45)
+        : c.separator;
+    final showProgress = a.status == AgentStatus.working && a.progress != null;
+
     return Semantics(
       button: true,
       label: a.semanticsLabel(context),
       customSemanticsActions: {CustomSemanticsAction(label: l10n.pointAt): onPoint},
       child: InkWell(
         key: Key('home-agent-${a.agentId}'),
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         onLongPress: onLongPress,
         child: Container(
-          padding: const EdgeInsets.all(11),
+          constraints: const BoxConstraints(minHeight: 102),
           decoration: BoxDecoration(
-            color: blocked ? c.warning.withValues(alpha: 0.08) : c.surfaceRaised,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(
-              color: blocked
-                  ? c.warning.withValues(alpha: 0.35)
-                  : pointed
-                  ? c.accent.withValues(alpha: 0.4)
-                  : c.separator,
-            ),
+            color: cardBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
             children: [
-              SbSpriteWell(sprite: a.sprite, dot: a.dot),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Row(
-                      children: [
-                        // The title and its unread dot take what is left; the state stays at the right edge.
-                        Expanded(
-                          child: Row(
+                    SbSpriteWell(sprite: a.sprite, size: 44, dot: a.dot, ringColor: cardBg),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
                             children: [
-                              Flexible(
-                                child: Text(
-                                  a.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: SbTheme.sans(fontSize: 14, fontWeight: FontWeight.w600, color: c.text),
+                              // The title and its unread dot take what is left; the state stays at the right edge.
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        a.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: SbTheme.sans(
+                                          fontSize: 14.5,
+                                          height: 20 / 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.text,
+                                        ),
+                                      ),
+                                    ),
+                                    if (unread) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
-                              if (unread) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
-                                ),
-                              ],
+                              const SizedBox(width: 8),
+                              Text(
+                                a.statusText(context),
+                                style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: statusColor),
+                              ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          a.statusText(context),
-                          style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: statusColor),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      row.detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: SbTheme.sans(fontSize: 12.5, height: 1.4, color: c.textMuted),
-                    ),
-                    if (a.branch != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (row.inWorktree) ...[
-                            SbIcon('branch-sm', size: 11, color: c.textDim),
-                            const SizedBox(width: 4),
-                          ],
-                          Expanded(
-                            child: Text(
-                              row.inWorktree && a.base != null ? l10n.branchToBase(a.branch!, a.base!) : a.branch!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
-                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            row.detail,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: SbTheme.sans(fontSize: 12.5, height: 18 / 12.5, color: c.textMuted),
                           ),
+                          if (a.branch != null || row.context != null) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                if (a.branch != null) ...[
+                                  SbIcon('branch-sm', size: 11, color: c.textDim),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      row.inWorktree && a.base != null
+                                          ? l10n.branchToBase(a.branch!, a.base!)
+                                          : a.branch!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: SbTheme.mono(fontSize: 10.5, height: 14 / 10.5, color: c.textDim),
+                                    ),
+                                  ),
+                                ] else
+                                  const Spacer(),
+                                if (row.context != null) ...[
+                                  const SizedBox(width: 8),
+                                  _ContextBadge(contextMark: row.context!),
+                                ],
+                              ],
+                            ),
+                          ],
                         ],
                       ),
-                    ],
-                    if (a.status == AgentStatus.working && a.progress != null) ...[
-                      const SizedBox(height: 7),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: SizedBox(
-                          height: 2.5,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ColoredBox(color: c.surfaceHover),
-                              FractionallySizedBox(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: (a.progress!.clamp(0, 100)) / 100,
-                                child: ColoredBox(color: SbSpriteWell.accentOf(a.sprite)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ],
                 ),
               ),
+              if (showProgress)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 3,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(color: c.surfaceHover),
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: (a.progress!.clamp(0, 100)) / 100,
+                        child: ColoredBox(color: SbSpriteWell.accentOf(a.sprite)),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ContextBadge extends StatelessWidget {
+  const _ContextBadge({required this.contextMark});
+
+  final RowContext contextMark;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final ready = contextMark == RowContext.ready;
+    final tone = ready ? c.success : c.warning;
+    final text = context.l10n.rowContext(contextMark.name);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SbIcon('book-sm', size: 11, color: tone),
+        if (text.isNotEmpty) ...[
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: SbTheme.mono(fontSize: 10, height: 14 / 10, color: tone),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -715,15 +882,16 @@ class _SecondaryRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         IconButton(
           key: const Key('to-new-shell'),
           tooltip: l10n.newShellTitle,
           constraints: const BoxConstraints.tightFor(width: 36, height: 36),
           padding: EdgeInsets.zero,
           style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(12),
               side: BorderSide(color: c.separator),
             ),
           ),
@@ -746,19 +914,19 @@ class _ShellRow extends StatelessWidget {
     final c = SbColors.of(context);
     return InkWell(
       key: Key('home-shell-${shell.agentId}'),
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: c.surfaceRaised,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: c.separator),
         ),
         child: Row(
           children: [
-            const SbSpriteWell(sprite: 'shell', size: 30, spriteSize: 16),
-            const SizedBox(width: 10),
+            const SbSpriteWell(sprite: 'shell', size: 32, spriteSize: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -799,16 +967,16 @@ class _ParkedSessionRow extends StatelessWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: c.surfaceRaised,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: c.separator),
       ),
       child: Row(
         children: [
-          SbSpriteWell(sprite: parked.sprite, size: 30, spriteSize: 16, dimmed: true),
-          const SizedBox(width: 10),
+          SbSpriteWell(sprite: parked.sprite, size: 32, spriteSize: 16, dimmed: true),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,13 +1001,14 @@ class _ParkedSessionRow extends StatelessWidget {
             key: Key('wake-${parked.pinId}'),
             onPressed: onWake,
             style: TextButton.styleFrom(
-              minimumSize: const Size(0, 28),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               backgroundColor: c.accentBg,
               foregroundColor: c.accent,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            child: Text(l10n.wake, style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+            child: Text(l10n.wake, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
           ),
         ],
       ),

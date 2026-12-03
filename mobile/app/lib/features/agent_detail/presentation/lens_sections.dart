@@ -93,12 +93,12 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
     String hm(DateTime t) => DateFormat.Hm(locale).format(t.toLocal());
 
     final current = summaries.lastOrNull;
-    final entries = <(DateTime, Widget)>[
+    final rawEntries = <(DateTime, _TimelineData)>[
       for (final s in summaries)
         (
           s.at,
           identical(s, current)
-              ? _TimelineEntry(
+              ? _TimelineData(
                   key: const Key('lens-summary-current'),
                   textKey: const Key('lens-summary-text'),
                   text: s.text,
@@ -112,22 +112,31 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
                   time: hm(s.at),
                   note: s.stale ? l10n.summaryStale : null,
                   noteKey: const Key('lens-summary-stale'),
+                  isSummary: true,
                 )
-              : _TimelineEntry(text: s.text, color: c.textMuted, pill: l10n.timelinePill(s.cause.name), time: hm(s.at)),
+              : _TimelineData(
+                  text: s.text,
+                  color: c.textMuted,
+                  pill: l10n.timelinePill(s.cause.name),
+                  time: hm(s.at),
+                  isSummary: true,
+                ),
         ),
       for (final step in widget.lens.steps)
         (
           step.at,
-          _TimelineEntry(
+          _TimelineData(
             text: step.label,
             color: c.textMuted,
             pill: l10n.timelineStepPill(step.failed ? 'failed' : (step.done ? 'done' : 'running')),
             pillColor: step.failed ? c.danger : (step.done ? null : c.attention),
             time: hm(step.at),
+            isSummary: false,
           ),
         ),
       // No summary yet: said now, after what the sysop did.
-      if (current == null) (ref.watch(timelineNowProvider), _TimelineEntry(text: l10n.summaryNone, color: c.textMuted)),
+      if (current == null)
+        (ref.watch(timelineNowProvider), _TimelineData(text: l10n.summaryNone, color: c.textMuted, isSummary: true)),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
     // .day-div before each day's entries: Today, Yesterday, or the date (the phone's days).
@@ -140,26 +149,49 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
       return DateFormat.MMMd(locale).format(d).toUpperCase();
     }
 
-    Widget divider(String label) => Center(
-      child: Text(
-        label, // .day-div: mono 10, +0.08em, dim
-        style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.8),
-      ),
+    Widget divider(String label) => Row(
+      children: [
+        Expanded(child: Divider(height: 1, color: c.separator)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            label, // .day-div: mono 10, +0.08em, dim
+            style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.8),
+          ),
+        ),
+        Expanded(child: Divider(height: 1, color: c.separator)),
+      ],
     );
     final children = <Widget>[];
     DateTime? lastDay;
-    for (final e in entries) {
+    for (var i = 0; i < rawEntries.length; i++) {
+      final e = rawEntries[i];
       final d = day(e.$1);
-      if (lastDay == null || d != lastDay) {
+      final isFirstInDay = lastDay == null || d != lastDay;
+      final isLastInDay = i == rawEntries.length - 1 || day(rawEntries[i + 1].$1) != d;
+      if (isFirstInDay) {
         if (children.isNotEmpty) children.add(const SizedBox(height: 16));
         children
           ..add(divider(dayLabel(d)))
-          ..add(const SizedBox(height: 14));
+          ..add(const SizedBox(height: 12));
         lastDay = d;
-      } else {
-        children.add(const SizedBox(height: 14));
       }
-      children.add(e.$2);
+      children.add(
+        _TimelineEntry(
+          key: e.$2.key,
+          textKey: e.$2.textKey,
+          text: e.$2.text,
+          color: e.$2.color,
+          pill: e.$2.pill,
+          pillColor: e.$2.pillColor,
+          time: e.$2.time,
+          note: e.$2.note,
+          noteKey: e.$2.noteKey,
+          dimmed: e.$2.dimmed,
+          showSprite: e.$2.isSummary || isFirstInDay,
+          connectBelow: !isLastInDay,
+        ),
+      );
     }
 
     return Column(
@@ -169,15 +201,22 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
         ...children,
         if (canAsk || _line != null)
           Padding(
-            padding: const EdgeInsets.only(left: 25),
+            padding: const EdgeInsets.only(left: 28, top: 8),
             child: Row(
               children: [
                 if (canAsk)
                   InkWell(
                     key: const Key('lens-refresh'),
+                    borderRadius: BorderRadius.circular(8),
                     onTap: _refresh,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44),
+                    child: Container(
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: c.surfaceRaised,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: c.separator),
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -204,8 +243,37 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
   }
 }
 
-/// One entry of the timeline (`.sum-entry`): the sysop's sprite at 16, its words (sans 14 · 1.5), and under them a
-/// badge (`.trig-pill`), the time, and a note.
+final class _TimelineData {
+  const _TimelineData({
+    this.key,
+    this.textKey,
+    required this.text,
+    required this.color,
+    this.pill,
+    this.pillColor,
+    this.time,
+    this.note,
+    this.noteKey,
+    this.dimmed = false,
+    required this.isSummary,
+  });
+
+  final Key? key;
+  final Key? textKey;
+  final String text;
+  final Color color;
+  final String? pill;
+  final Color? pillColor;
+  final String? time;
+  final String? note;
+  final Key? noteKey;
+  final bool dimmed;
+  final bool isSummary;
+}
+
+/// One entry of the timeline (`.sum-entry`): a connected vertical rail on the left (sysop sprite on summary entries,
+/// subtle node on intermediate steps), the words (sans 14 · 1.5), and under them a badge (`.trig-pill`), the time, and
+/// a note.
 class _TimelineEntry extends StatelessWidget {
   const _TimelineEntry({
     super.key,
@@ -218,6 +286,8 @@ class _TimelineEntry extends StatelessWidget {
     this.note,
     this.noteKey,
     this.dimmed = false,
+    this.showSprite = true,
+    this.connectBelow = false,
   });
 
   final String text;
@@ -229,61 +299,93 @@ class _TimelineEntry extends StatelessWidget {
   final String? note;
   final Key? noteKey;
   final bool dimmed;
+  final bool showSprite;
+  final bool connectBelow;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final meta = SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(padding: EdgeInsets.only(top: 3), child: SbSprite('sysop', size: 16)),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Opacity(
-                opacity: dimmed ? 0.55 : 1,
-                child: Text(
-                  text,
-                  key: textKey,
-                  style: SbTheme.sans(fontSize: 14, height: 1.5, color: color),
-                ),
-              ),
-              if (pill != null || time != null || note != null) ...[
-                const SizedBox(height: 5),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (pill != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: c.surfaceRaised,
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: (pillColor ?? c.separator).withValues(alpha: 0.6)),
-                        ),
-                        child: Text(
-                          pill!,
-                          style: SbTheme.sans(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w600,
-                            color: pillColor ?? c.textMuted,
-                          ).copyWith(letterSpacing: 0.2),
-                        ),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 16,
+            child: Column(
+              children: [
+                if (showSprite)
+                  const Padding(padding: EdgeInsets.only(top: 3), child: SbSprite('sysop', size: 16))
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: pillColor ?? c.textDim.withValues(alpha: 0.6),
+                        shape: BoxShape.circle,
                       ),
-                    if (time != null) Text(time!, style: meta),
-                    if (note != null) Text(note!, key: noteKey, style: meta),
-                  ],
-                ),
+                    ),
+                  ),
+                if (connectBelow)
+                  Expanded(
+                    child: Container(width: 1.5, margin: const EdgeInsets.only(top: 4), color: c.separator),
+                  ),
               ],
-            ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: connectBelow ? 14 : 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Opacity(
+                    opacity: dimmed ? 0.55 : 1,
+                    child: Text(
+                      text,
+                      key: textKey,
+                      style: SbTheme.sans(fontSize: 14, height: 20 / 14, color: color),
+                    ),
+                  ),
+                  if (pill != null || time != null || note != null) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (pill != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: c.surfaceRaised,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: (pillColor ?? c.separator).withValues(alpha: 0.6)),
+                            ),
+                            child: Text(
+                              pill!,
+                              style: SbTheme.sans(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                                color: pillColor ?? c.textMuted,
+                              ).copyWith(letterSpacing: 0.2),
+                            ),
+                          ),
+                        if (time != null) Text(time!, style: meta),
+                        if (time != null && note != null) Text('·', style: meta),
+                        if (note != null) Text(note!, key: noteKey, style: meta),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -291,7 +393,13 @@ class _TimelineEntry extends StatelessWidget {
 /// The tab's screen, redacted, in mono on the terminal's well (sysop-first-design §3.9): read every 2 s while the Lens
 /// is the screen in front and the app is in the foreground, never otherwise; the newest lines at the bottom.
 class LensScreenText extends ConsumerStatefulWidget {
-  const LensScreenText({super.key, required this.agentId, this.height = 280, this.showHeader = true});
+  const LensScreenText({
+    super.key,
+    required this.agentId,
+    this.height = 280,
+    this.showHeader = true,
+    this.borderRadius = const BorderRadius.all(Radius.circular(12)),
+  });
 
   final String agentId;
 
@@ -300,6 +408,9 @@ class LensScreenText extends ConsumerStatefulWidget {
 
   /// Whether to render the `SCREEN / redacted` header above the terminal well.
   final bool showHeader;
+
+  /// Corner radius of the terminal well; pass [BorderRadius.zero] when clipped by a parent card.
+  final BorderRadius borderRadius;
 
   @override
   ConsumerState<LensScreenText> createState() => _LensScreenTextState();
@@ -374,7 +485,7 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
                 // Opaque: the well is a shade over Mocha's background, whatever lies under it.
                 decoration: BoxDecoration(
                   color: Color.alphaBlend(c.sunken, c.background),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: widget.borderRadius,
                 ),
                 child: note != null
                     ? Align(
@@ -651,15 +762,16 @@ class _LensDialogState extends ConsumerState<LensDialog> {
                 ],
               ),
             ],
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                 key: const Key('dialog-more-keys'),
                 onPressed: () => setState(() => _moreKeys = !_moreKeys),
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                   foregroundColor: c.accentBright,
                 ),
                 child: Text(
@@ -668,7 +780,7 @@ class _LensDialogState extends ConsumerState<LensDialog> {
                 ),
               ),
             ),
-            if (_moreKeys) ...[const SizedBox(height: 4), keys],
+            if (_moreKeys) ...[const SizedBox(height: 8), keys],
           ],
         ),
         footer: footer,
@@ -705,15 +817,16 @@ class _LensDialogState extends ConsumerState<LensDialog> {
       after: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
               key: const Key('dialog-more-keys'),
               onPressed: () => setState(() => _moreKeys = !_moreKeys),
               style: TextButton.styleFrom(
-                minimumSize: const Size(0, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                 foregroundColor: c.accentBright,
               ),
               child: Text(
@@ -722,7 +835,7 @@ class _LensDialogState extends ConsumerState<LensDialog> {
               ),
             ),
           ),
-          if (_moreKeys) ...[const SizedBox(height: 4), keys],
+          if (_moreKeys) ...[const SizedBox(height: 8), keys],
         ],
       ),
       footer: footer,

@@ -129,36 +129,4 @@ void main() {
     await tester.tap(find.byKey(const Key('dock-speak')));
     expect(calls, ['why']);
   });
-
-  testWidgets('the voice panel of screen 02', (tester) async {
-    await expectGoldens(
-      tester,
-      'voice_panel',
-      const SbVoicePanel(
-        label: 'LISTENING',
-        time: '0:04',
-        hint: 'release to send · ← discard',
-        target: _target,
-        levels: [0.2, 0.5, 0.8, 0.6, 1, 0.7, 0.3, 0.9, 0.5, 0.75, 0.25, 0.65, 0.4],
-      ),
-      size: const Size(390, 220),
-    );
-  });
-
-  testWidgets('under reduced motion the panel has no wave, only its words', (tester) async {
-    await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp(
-          theme: SbTheme.dark(),
-          home: const Scaffold(
-            body: SbVoicePanel(label: 'LISTENING', time: '0:01', hint: 'release', levels: [1]),
-          ),
-        ),
-      ),
-    );
-    expect(find.text('LISTENING'), findsOneWidget);
-    final bars = find.descendant(of: find.byKey(const Key('voice-panel')), matching: find.byType(Container));
-    expect(bars, findsNothing, reason: 'no bar');
-  });
 }

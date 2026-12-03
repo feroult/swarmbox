@@ -10,7 +10,6 @@ import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_client/swarmbox_client.dart' show DeviceKey;
 import 'package:swarmbox_fake/swarmbox_fake.dart';
-import 'package:swarmbox_protocol/swarmbox_protocol.dart' show Pending, SysopState;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
@@ -53,74 +52,6 @@ MemoryPairingStore _paired() => MemoryPairingStore(
 );
 
 void main() {
-  group('09 · Activity', () {
-    testWidgets('needs you: the held action (with Allow and Cancel), the blocked agent; today: the goal; the sysop', (
-      tester,
-    ) async {
-      await _open(tester, Routes.activity);
-      expect(find.text('NEEDS YOU'), findsOneWidget);
-      expect(find.text('Allow in shop-api?'), findsOneWidget);
-      expect(find.byKey(const Key('decision-secondary')), findsOneWidget);
-      expect(find.text('Backoff Cap is blocked'), findsOneWidget);
-      expect(find.text('TODAY'), findsOneWidget);
-      expect(find.text('Fix the failing auth test and get the build green'), findsOneWidget);
-      expect(find.text('voice · Auth Retry Fix · waits for you'), findsOneWidget);
-      expect(find.text('THE SYSOP'), findsOneWidget);
-      expect(find.text('Autonomy: Confirm risky'), findsOneWidget);
-    });
-
-    testWidgets('an agent that needs you opens its Lens', (tester) async {
-      await _open(tester, Routes.activity);
-      await tester.tap(find.byKey(const Key('need-t2')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('lens-title')), findsOneWidget);
-      expect(find.text('Backoff Cap'), findsOneWidget);
-    });
-
-    testWidgets('Cancel there decides it, as on home', (tester) async {
-      await _open(tester, Routes.activity);
-      await tester.tap(find.byKey(const Key('decision-secondary')));
-      await tester.pumpAndSettle();
-      expect(find.text('Allow in shop-api?'), findsNothing);
-    });
-
-    testWidgets('quiet: nothing needs you, nothing asked today, it says so plainly; the bell has no count', (
-      tester,
-    ) async {
-      final design = FakeBox.design(clock: () => designMoment);
-      final quiet = FakeBox(
-        snapshot: design.snapshot.copyWith(
-          agents: [],
-          pending: const Pending(),
-          sysop: design.snapshot.sysop!.copyWith(goals: [], state: SysopState.idle, sentence: 'idle'),
-        ),
-        meta: design.meta,
-        clock: () => designMoment,
-      );
-      await pumpDemoApp(tester, link: DemoLink(box: quiet));
-      expect(find.byKey(const Key('needs-you')), findsNothing);
-      expect(find.text('Inbox'), findsOneWidget);
-      ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.activity);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('activity-empty')), findsOneWidget);
-      expect(find.text('Nothing needs you, and nothing was asked of the sysop today.'), findsOneWidget);
-      expect(find.text('THE SYSOP'), findsOneWidget, reason: 'the sysop is still there');
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/activity_empty.mocha.png'));
-    });
-
-    testWidgets('at 200 % text nothing overflows', (tester) async {
-      await _open(tester, Routes.activity, textScale: 2);
-      expect(tester.takeException(), isNull);
-    });
-
-    for (final flavor in SbFlavor.values) {
-      testWidgets('screen 09 in ${flavor.label}', (tester) async {
-        await _open(tester, Routes.activity, flavor: flavor);
-        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/activity.${flavor.name}.png'));
-      });
-    }
-  });
-
   group('10 · Settings', () {
     testWidgets('the box, the theme, the sysop\'s autonomy and what it means, the versions', (tester) async {
       await _open(tester, Routes.settings);

@@ -41,11 +41,11 @@ class SysopHead extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 10, 8),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Row(
           children: [
-            const SbCubeMark(size: 26),
-            const SizedBox(width: 10),
+            const SbCubeMark(size: 28),
+            const SizedBox(width: 12),
             Expanded(
               child: Semantics(
                 button: true,
@@ -70,7 +70,7 @@ class SysopHead extends StatelessWidget {
                           color: c.text,
                         ).copyWith(letterSpacing: -0.3),
                       ),
-                      const SizedBox(height: 1),
+                      const SizedBox(height: 2),
                       Row(
                         children: [
                           Container(
@@ -115,15 +115,15 @@ class SysopHead extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             // Quiet Inbox pill: muted when clear, amber with count when items need you.
             InkWell(
               key: const Key('to-inbox'),
               borderRadius: BorderRadius.circular(99),
               onTap: () => showInboxSheet(context),
               child: Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 11),
                 decoration: BoxDecoration(
                   color: count > 0 ? c.warning.withValues(alpha: 0.14) : c.surfaceRaised,
                   borderRadius: BorderRadius.circular(99),
@@ -149,21 +149,27 @@ class SysopHead extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
             IconButton(
               key: const Key('to-new-session'),
               tooltip: l10n.newSessionTitle,
               constraints: const BoxConstraints.tightFor(width: 36, height: 36),
               padding: EdgeInsets.zero,
-              style: IconButton.styleFrom(backgroundColor: c.accentBg, foregroundColor: c.accent),
+              style: IconButton.styleFrom(
+                backgroundColor: c.accentBg,
+                foregroundColor: c.accent,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               onPressed: () => showNewSessionSheet(context),
               icon: SbIcon('plus', size: 17, color: c.accent),
             ),
+            const SizedBox(width: 4),
             IconButton(
               key: const Key('to-settings'),
               tooltip: l10n.settingsTitle,
               constraints: const BoxConstraints.tightFor(width: 36, height: 36),
               padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
               onPressed: () => context.push(Routes.settings),
               icon: SbIcon('gear', size: 17, color: c.textMuted),
             ),

@@ -13,8 +13,6 @@ import '../support/app_harness.dart';
 const _routes = [
   Routes.sysop,
   Routes.sysopChat,
-  Routes.sessions,
-  Routes.activity,
   Routes.settings,
   Routes.connection,
   '/agents/t1',

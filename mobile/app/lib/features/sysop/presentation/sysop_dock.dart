@@ -259,7 +259,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
             Offstage(
               offstage: isRecording || isTranscribing,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                 child: Row(
                   children: [
                     if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 8)],
@@ -372,11 +372,11 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
     final border = widget.directStyle ? c.warning.withValues(alpha: 0.45) : c.separatorStrong;
     final bg = widget.directStyle ? c.warning.withValues(alpha: 0.08) : c.surfaceRaised;
     return Container(
-      height: 44,
-      padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+      height: 48,
+      padding: const EdgeInsets.fromLTRB(14, 0, 5, 0),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: border),
       ),
       child: Row(
@@ -392,14 +392,15 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
               onEditingComplete: () {}, // Enter keeps the focus and the keyboard
               style: widget.directStyle
                   ? SbTheme.mono(fontSize: 12.5, color: c.text)
-                  : SbTheme.sans(fontSize: 14, color: c.text),
+                  : SbTheme.sans(fontSize: 14.5, color: c.text),
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
                 hintText: widget.placeholder,
+                hintMaxLines: 1,
                 hintStyle: (widget.directStyle
                     ? SbTheme.mono(fontSize: 12.5, color: c.textDim)
-                    : SbTheme.sans(fontSize: 14, color: c.textDim)),
+                    : SbTheme.sans(fontSize: 14.5, color: c.textDim)),
               ),
             ),
           ),
@@ -407,11 +408,13 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
           if (_hasText)
             IconButton(
               key: const Key('dock-send'),
-              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
               padding: EdgeInsets.zero,
               style: IconButton.styleFrom(
                 backgroundColor: widget.directStyle ? c.warning : c.accentStrong,
                 foregroundColor: widget.directStyle ? c.background : c.onAccentStrong,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: widget.enabled ? () => widget.onSubmit(widget.controller.text) : null,
               icon: SbIcon('send', size: 16, color: widget.directStyle ? c.background : c.onAccentStrong),
@@ -419,11 +422,13 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
           else
             IconButton(
               key: const Key('dock-speak'),
-              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
               padding: EdgeInsets.zero,
               style: IconButton.styleFrom(
                 backgroundColor: widget.speakEnabled ? c.accentStrong : c.surfaceHover,
                 foregroundColor: widget.speakEnabled ? c.onAccentStrong : c.textDim,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: widget.onSpeakTap,
               icon: SbIcon('mic', size: 16, color: widget.speakEnabled ? c.onAccentStrong : c.textDim),
