@@ -1,0 +1,1 @@
+- Fixed: the tab namer no longer names a tab after the kind of message ("Pergunta", "Question", "Dúvida"): its prompt forbids it, and an answer such as "Pergunta sobre GPU/CPU no voice addon" keeps its subject ("GPU/CPU no voice") instead of being cut to its first word.
