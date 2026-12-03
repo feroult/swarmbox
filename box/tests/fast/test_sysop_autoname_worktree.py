@@ -287,6 +287,9 @@ class AutoNamerTest(unittest.TestCase):
         self.assertEqual(autoname.clean_suggested_title("Avaliar"), "")
         self.assertEqual(autoname.clean_suggested_title("Title:\nTab Autonamer"), "Tab Autonamer")
         self.assertEqual(autoname.clean_suggested_title("Rex vs. Herdr"), "Rex vs. Herdr")
+        # December 2026: the kind of message is no subject ("Pergunta sobre GPU/CPU..." had been cut to "Pergunta").
+        self.assertEqual(autoname.clean_suggested_title("Pergunta sobre GPU/CPU no voice addon"), "GPU/CPU no voice")
+        self.assertEqual(autoname.clean_suggested_title("Pergunta"), "")
         for raw in ("Mobile Sysop Sheet Redesign", "Fix the OAuth login flow", "Cmd+C macOS"):
             self.assertLessEqual(len(autoname.clean_suggested_title(raw)), autoname.MAX_TITLE_CHARS)
 

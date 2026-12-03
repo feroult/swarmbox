@@ -65,7 +65,11 @@ SYSTEM_PROMPT = (
     "Reply with ONLY the title, or exactly KEEP. No label or prefix (never 'Goal:', 'Title:'), no explanation.\n"
     "Title: 1 to 3 short words, at most %d characters including spaces, no quotes, no final punctuation. Name the concrete "
     "subject (feature, bug, component, file, the things compared), never the activity: drop verbs such as understand, "
-    "explore, review, evaluate, compare (entender, avaliar, comparar, verificar).\n"
+    "explore, review, evaluate, compare (entender, avaliar, comparar, verificar), and never name the kind of message: no "
+    "question, doubt, request, help, problem, idea (pergunta, dúvida, pedido, ajuda, problema, ideia). A question about "
+    "the GPU of the voice addon is 'GPU do Voice', never 'Pergunta sobre GPU'.\n"
+    "When the subject needs more words than fit, keep its most specific ones (the component and the thing), not the "
+    "first ones.\n"
     "Write the title in the language the user's requests are written in: Portuguese requests get a Portuguese title. "
     "Examples: Fix OAuth Login, Tab Autonamer, Cmd+C macOS, Cache do Checkout, Rex vs Herdr, Login com Google.\n"
     "Reply KEEP when there is no clear goal yet (a greeting, 'understand the repo', explain, list files, git status), or "
@@ -134,6 +138,13 @@ _ACTIVITY_VERBS = frozenset({
     "inspect", "examine", "study", "consider",
     "entender", "entenda", "explorar", "revisar", "revise", "avaliar", "avalie", "comparar", "analisar", "analise",
     "verificar", "verifique", "checar", "investigar", "investigue", "examinar", "estudar", "considerar"})
+# The kind of message, not its subject ("Pergunta sobre GPU/CPU no voice addon" was cut to "Pergunta", December 2026): dropped
+# from the front of any answer, with the preposition after it, and an answer that is only one names nothing.
+_MESSAGE_NOUNS = frozenset({
+    "question", "questions", "doubt", "request", "help", "problem", "issue", "idea", "query", "ask", "discussion", "chat",
+    "pergunta", "perguntas", "dúvida", "duvida", "dúvidas", "pedido", "ajuda", "problema", "ideia", "questão", "questao",
+    "consulta", "conversa", "discussão", "discussao"})
+_MESSAGE_LINKS = frozenset({"about", "on", "regarding", "re", "of", "sobre", "de", "do", "da", "no", "na", "acerca"})
 
 
 def fit_title(title, limit=MAX_TITLE_CHARS):
@@ -169,8 +180,15 @@ def clean_suggested_title(raw, limit=MAX_TITLE_CHARS):
         return ""
     if _ECHO_RE.match(first) or _PROSE_RE.search(first) or len(first.split()) > MAX_TITLE_WORDS:
         return ""                         # an explanation, not a title: KEEP rather than a cut of its first words
+    words = first.split()
+    if words[0].lower() in _MESSAGE_NOUNS:
+        while words and words[0].lower() in _MESSAGE_NOUNS:
+            words.pop(0)
+        while words and words[0].lower() in _MESSAGE_LINKS:
+            words.pop(0)
+        first = " ".join(words)
     if all(w.lower() in _ACTIVITY_VERBS or w.lower() in _TRAILING_FILLERS for w in first.split()):
-        return ""                         # only an activity ("evaluate"): no subject to name the tab after
+        return ""                         # only an activity ("evaluate") or a kind of message: no subject to name the tab after
     if len(first) > limit:
         words = first.split()
         while len(words) > 1 and words[0].lower() in _ACTIVITY_VERBS:
