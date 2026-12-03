@@ -217,11 +217,18 @@ def cmd_tune(args, cfg):
     if args.name not in catalogue.MODELS:
         err("unknown model '%s'" % args.name)
         return 2
+    def stop(*_):
+        raise KeyboardInterrupt()
+
+    signal.signal(signal.SIGTERM, stop)   # Cancel: the finally blocks stop llama-server and free the lock
     try:
-        best = tune.run(args.name, cfg, err, quick=args.quick, unload=lambda: ask("/admin/unload", method="POST"))
+        best = tune.run(args.name, cfg, err, quick=args.quick, unload=lambda: ask("/admin/unload", method="POST"),
+                        json_out=args.progress_json)
     except tune.TuneError as e:
         err(str(e))
         return 1
+    except KeyboardInterrupt:
+        return 130
     reload(cfg, {args.name})
     err("%s: kept %s (%.1f tokens/s, prefill %d tokens/s, %d MB of GPU memory)" % (args.name, tune.describe(best["plan"]),
                                                                                   best["gen_tps"], best["prefill_tps"], best["gpu_mb"]))
@@ -422,6 +429,7 @@ def main(argv=None):
     s = sub.add_parser("tune", help="measure configurations of a model on the GPU and keep the fastest that fits")
     s.add_argument("name")
     s.add_argument("--quick", action="store_true", help="a few configurations only")
+    s.add_argument("--progress-json", action="store_true", help="also its state as `@tune {json}` lines on stderr (Settings reads them)")
     sub.add_parser("endpoint")
     sub.add_parser("stop")
     args = p.parse_args(argv)

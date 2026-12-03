@@ -8,7 +8,7 @@
 
 import { state } from './state.js';
 import { t, locale, errorText } from './i18n.js';
-import { followJob, startJob } from './jobs.js';
+import { cancelJob, followJob, startJob } from './jobs.js';
 import {
   addonActionLive, el, makeGroup, renderSettingsBody,
 } from './settings.js';
@@ -39,9 +39,22 @@ export async function followModelJob(job) {
   state.modelsBusy = job.action === 'add' ? ADD : (job.target || '?');
   state.modelsAction = job.action;
   state.modelsProgress = job.progress || '';
-  if (job.action === 'tune' && !state.modelsOpen) state.modelsOpen = job.target || '';
+  if (job.action === 'tune') {
+    if (!state.modelsOpen) state.modelsOpen = job.target || '';
+    state.modelsJob = job;
+    state.modelsTune = { target: job.target, detail: job.detail || null };
+  }
   if (shown()) renderSettingsBody();
-  const end = await followJob(job, (j) => { state.modelsProgress = j.progress || ''; if (shown()) renderSettingsBody(); });
+  const end = await followJob(job, (j) => {
+    state.modelsProgress = j.progress || '';
+    if (job.action === 'tune') { state.modelsJob = j; if (j.detail) state.modelsTune = { target: job.target, detail: j.detail }; }
+    if (shown()) renderSettingsBody();
+  });
+  if (job.action === 'tune') {
+    if (end.detail) state.modelsTune = { target: job.target, detail: end.detail };
+    state.modelsJob = null;
+    state.modelsCancelling = false;
+  }
   const ok = end.state === 'ok';
   // a download that ended shows as `downloaded`; a delete and a failure say so
   if (job.action === 'tune') {
@@ -220,6 +233,87 @@ function paramControl(m, key, options) {
   }));
 }
 
+const clock = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+const PHASE_SHARE = { loading: 0.15, prompt: 0.45, generating: 0.7, measuring: 0.85 };
+
+function tuneConfigLabel(c) {
+  const bits = [c.n_cpu_moe ? t('settings.tune_cfg_moe', { n: c.n_cpu_moe }) : t('settings.tune_cfg_gpu'), `-ub ${c.ubatch}`];
+  if (c.mtp) bits.push('MTP');
+  return bits.join(' · ');
+}
+
+function tuneConfigResult(c, i, d) {
+  if (c.state === 'ok' || c.state === 'over') {
+    const r = t('settings.tune_result', { gen: c.gen_tps, prefill: c.prefill_tps, mem: fmtMB(c.gpu_mb || 0) });
+    return c.state === 'over' ? `${r} — ${t('settings.tune_over')}` : (d.best === i ? `${r} — ${t('settings.tune_best')}` : r);
+  }
+  if (c.state === 'slow') return t(`settings.tune_why_${c.why || 'slow'}`);
+  if (c.state === 'failed') return c.note || t('settings.tune_failed_one');
+  if (c.state === 'cancelled') return t('settings.tune_cancelled_one');
+  if (c.state === 'running') return t(`settings.tune_phase_${d.phase}`, { s: d.phase_s, rate: d.rate ?? '…', tokens: d.tokens || 0 });
+  return t('settings.tune_waiting');
+}
+
+const TUNE_ICON = { ok: '✓', over: '▲', slow: '⚠', failed: '✗', cancelled: '–', running: '●', waiting: '○' };
+
+// The tuning as it goes (or as it ended): where it is, how long it has taken and is likely to take, the step of the configuration
+// that runs (with its speed live and the GPU memory free), each configuration's result or why it was given up on, and Cancel
+function renderTune(m) {
+  const d = state.modelsTune && state.modelsTune.target === m.name ? state.modelsTune.detail : null;
+  const job = state.modelsJob && state.modelsJob.target === m.name ? state.modelsJob : null;
+  if (!d && !job) return null;
+  const running = Boolean(job);
+  const configs = (d && d.configs) || [];
+  const n = configs.length;
+  const done = configs.filter((c) => !['waiting', 'running'].includes(c.state)).length;
+  const share = running && d && d.current !== null && d.current !== undefined ? (PHASE_SHARE[d.phase] || 0) : 0;
+  const pct = n ? Math.round(((done + share) / n) * 100) : 0;
+  const box = el('div', { class: 'tune-box' });
+  const head = running
+    ? (n ? t('settings.tune_head', { i: Math.min(done + 1, n), n, elapsed: clock(d.elapsed_s || 0) }) : t('settings.tune_starting'))
+    : (d && d.done ? t('settings.tune_head_done', { n, elapsed: clock(d.elapsed_s || 0) })
+      : d && d.cancelled ? t('settings.tune_head_cancelled') : t('settings.tune_head_failed'));
+  const eta = !(running && d && d.eta_s) ? '' : d.eta_s < 60 ? t('settings.tune_eta_soon') : t('settings.tune_eta', { left: Math.round(d.eta_s / 60) });
+  box.appendChild(el('div', { class: 'tune-head' }, [
+    el('span', { class: 's-row-title', text: [head, eta].filter(Boolean).join(' · ') }),
+    running ? el('button', {
+      type: 'button', class: 'sbtn-ghost sbtn-danger', text: state.modelsCancelling ? t('settings.tune_cancelling') : t('settings.tune_cancel'),
+      title: t('settings.tune_cancel_title'), disabled: state.modelsCancelling || !job.cancellable ? 'disabled' : null,
+      onClick: async () => {
+        state.modelsCancelling = true;
+        renderSettingsBody();
+        try { await cancelJob(job.id); } catch (err) { state.modelsCancelling = false; state.modelsParamsMsg = { tone: 'warn', text: err.message }; renderSettingsBody(); }
+      },
+    }) : null,
+  ]));
+  if (running || n) {
+    const bar = el('div', { class: 'tune-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) });
+    bar.appendChild(el('span', { style: { width: `${running ? pct : 100}%` }, class: running ? '' : 'tune-bar-end' }));
+    box.appendChild(bar);
+  }
+  if (running && d && d.current !== null && d.current !== undefined && configs[d.current]) {
+    const free = d.free_mb !== null && d.free_mb !== undefined ? t('settings.tune_free', { mem: fmtMB(Math.max(0, d.free_mb)) }) : '';
+    box.appendChild(el('div', { class: 's-row-desc tune-now', text: [t('settings.tune_now', { i: d.current + 1, cfg: tuneConfigLabel(configs[d.current]) }), free].filter(Boolean).join(' · ') }));
+    if (d.free_mb !== null && d.free_mb !== undefined && d.free_mb < 1024) {
+      box.appendChild(el('div', { class: 's-row-desc tune-warn', text: t('settings.tune_gpu_full', { mem: fmtMB(Math.max(0, d.free_mb)) }) }));
+    }
+  } else if (running && !n) {
+    box.appendChild(el('div', { class: 's-row-desc tune-now', text: (state.modelsProgress || t('settings.tune_starting')).replace(/^swarmbox-models: /, '') }));
+  }
+  if (n) {
+    const list = el('ol', { class: 'tune-list' });
+    configs.forEach((c, i) => {
+      list.appendChild(el('li', { class: `tune-item tune-${c.state}${d.best === i ? ' tune-best' : ''}`, title: c.note || c.desc || '' }, [
+        el('span', { class: 'tune-icon', text: TUNE_ICON[c.state] || '○' }),
+        el('span', { class: 'tune-cfg', text: tuneConfigLabel(c) }),
+        el('span', { class: 'tune-res', text: tuneConfigResult(c, i, d) }),
+      ]));
+    });
+    box.appendChild(list);
+  }
+  return box;
+}
+
 // The Parameters panel of one model: the plan, the tuning, each parameter (auto or a value), Save, Reset, Tune
 function renderParams(m, st) {
   const busy = state.modelsBusy === m.name;
@@ -247,11 +341,13 @@ function renderParams(m, st) {
     el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_reset'), title: t('settings.models_params_reset_title'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name, true) }),
     canTune ? el('button', {
       type: 'button', class: 'sbtn-ghost', text: tuning ? t('settings.models_tuning') : t('settings.models_tune'), title: t('settings.models_tune_title'),
-      disabled: blocked ? 'disabled' : null, onClick: () => { state.modelsParamsMsg = null; modelAction(m.name, 'tune'); },
+      disabled: blocked ? 'disabled' : null, onClick: () => { state.modelsParamsMsg = null; state.modelsTune = null; modelAction(m.name, 'tune'); },
     }) : null,
   ]));
-  const line = tuning ? (state.modelsProgress || '').replace(/^swarmbox-models: /, '') : state.modelsParamsMsg && state.modelsParamsMsg.text;
-  if (line) rows.push(el('div', { class: tuning ? 's-row-desc job-progress' : 's-row-desc', style: { maxWidth: 'none' }, text: line, title: line }));
+  const tune = canTune || tuning ? renderTune(m) : null;
+  if (tune) rows.push(tune);
+  const line = !tuning && state.modelsParamsMsg && state.modelsParamsMsg.text;
+  if (line) rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: line, title: line }));
   if (!canTune) rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: m.downloaded ? t('settings.models_tune_gpu_only') : t('settings.models_tune_download_first') }));
   return el('div', { class: 'model-params-panel' }, rows);
 }
