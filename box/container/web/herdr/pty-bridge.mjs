@@ -3,6 +3,7 @@
 
 import { TERM_DEFAULTS, getAgent } from './agents.mjs';
 import { detectTerminalAgent } from './hc-client.mjs';
+import { clientOrigin } from './size-log.mjs';
 
 // Terminal protocol replies & mouse-tracking motion/hover reports that xterm.js emits
 // automatically (not user keystrokes) — these must never abort an active resize mask.
@@ -173,7 +174,7 @@ export function tuiTimings(term) {
 
 const PROMPT_ENTER_GAP_MS = 150;
 
-export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
+export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = () => {} }) {
   // Per-terminal viewport ownership + global last-active client tracking so only the last
   // channel with real user activity (keyboard/pointer/wheel/explicit tab action) sizes the PTY.
   const ptyRooms = new Map();
@@ -192,6 +193,23 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     return false;
   }
 
+  // The size log (size-log.mjs): every change of a PTY's size or owner, said once, with who made it and why.
+  let connSeq = 0;
+  const sz = (c, r) => (c > 0 && r > 0 ? `${c}x${r}` : '?');
+  function noteRoom(room, rec, reason) {
+    const size = sz(room.ptyCols, room.ptyRows);
+    const owner = room.owner ? room.owner.tag : '-';
+    const termId = rec ? rec.termId : room.termId;
+    if (size !== room.loggedSize && room.ptyCols > 0) {
+      sizeLog('size', { term: termId, from: room.loggedSize || '?', to: size, by: rec ? rec.tag : 'hc', reason, owner, clients: room.clients.size });
+      room.loggedSize = size;
+    }
+    if (owner !== room.loggedOwner) {
+      if (room.loggedOwner !== undefined) sizeLog('owner', { term: termId, from: room.loggedOwner, to: owner, reason, size });
+      room.loggedOwner = owner;
+    }
+  }
+
   function clampCols(c) {
     return Math.max(20, Math.min(400, Number(c) || 100));
   }
@@ -201,7 +219,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
   function getPtyRoom(termId) {
     let room = ptyRooms.get(termId);
     if (!room) {
-      room = { clients: new Set(), owner: null, ptyCols: 0, ptyRows: 0 };
+      room = { termId, clients: new Set(), owner: null, ptyCols: 0, ptyRows: 0 };
       ptyRooms.set(termId, room);
     }
     return room;
@@ -259,6 +277,11 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     return isTuiTerminal(hc.terminals.get(termId), tr ? tr.state() : null);
   }
   function claimPtyOwnership(room, rec, opts = {}) {
+    const changed = claimPtyOwnershipQuiet(room, rec, opts);
+    noteRoom(room, rec, opts.reason || 'claim');
+    return changed;
+  }
+  function claimPtyOwnershipQuiet(room, rec, opts) {
     if (opts.cols && opts.rows) {
       rec.wantCols = clampCols(opts.cols);
       rec.wantRows = clampRows(opts.rows);
@@ -331,8 +354,9 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     const room = getPtyRoom(termId);
     let rec = holders.get(id);
     if (!rec) {
-      rec = { ws: null, clientId: null, holder, termId, wantCols: clampCols(cols), wantRows: clampRows(rows), stream: null,
+      rec = { ws: null, clientId: null, holder, tag: holder, termId, wantCols: clampCols(cols), wantRows: clampRows(rows), stream: null,
         focused: true, lastActiveMs: Date.now(), timer: null };
+      sizeLog('hold', { term: termId, client: holder, want: sz(rec.wantCols, rec.wantRows), pty: sz(room.ptyCols, room.ptyRows), clients: room.clients.size + 1 });
       holders.set(id, rec);
       room.clients.add(rec);
       try {
@@ -351,6 +375,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
         holders.delete(id);
         room.clients.delete(rec);
         if (room.clients.size === 0) ptyRooms.delete(termId);
+        sizeLog('hold-failed', { term: termId, client: holder, error: err && err.message });
         throw err;
       }
       if (holders.get(id) !== rec) { // released while attaching
@@ -362,18 +387,19 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       rec.streamRows = rec.wantRows;
     }
     const wasOwner = room.owner === rec;
-    claimPtyOwnership(room, rec, { cols, rows });
+    claimPtyOwnership(room, rec, { cols, rows, reason: 'mobile-hold' });
     if (!wasOwner && rec.stream) rec.stream.focus(true);
     fitHeadless(rec, room);
     if (rec.timer) clearTimeout(rec.timer);
-    rec.timer = setTimeout(() => releaseSize(termId, holder), holdMs);
+    rec.timer = setTimeout(() => releaseSize(termId, holder, 'expired'), holdMs);
     if (rec.timer.unref) rec.timer.unref();
     return { cols: room.ptyCols || rec.wantCols, rows: room.ptyRows || rec.wantRows };
   }
-  function releaseSize(termId, holder) {
+  function releaseSize(termId, holder, why = 'released') {
     const id = `${termId}\n${holder}`;
     const rec = holders.get(id);
     if (!rec) return false;
+    sizeLog('release', { term: termId, client: holder, why });
     holders.delete(id);
     if (rec.timer) clearTimeout(rec.timer);
     const room = ptyRooms.get(termId);
@@ -382,6 +408,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       if (room.owner === rec) room.owner = null;
       if (room.clients.size === 0) ptyRooms.delete(termId);
       else maskRoomPeers(room, rec);
+      noteRoom(room, rec, 'release');
     }
     if (rec.stream) {
       rec.stream.close();
@@ -448,11 +475,12 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
         if (Number(event.data.cols) > 0) room.ptyCols = clampCols(event.data.cols);
         if (Number(event.data.rows) > 0) room.ptyRows = clampRows(event.data.rows);
         for (const rec of room.clients) if (rec.xterm) fitHeadless(rec, room);
+        noteRoom(room, null, 'hc');
       }
     }
   }
 
-  async function handlePtyConnection(ws, url) {
+  async function handlePtyConnection(ws, url, req = null) {
     const termId = decodeURIComponent(url.pathname.slice('/ws/pty/'.length));
     const cols = clampCols(url.searchParams.get('cols') || 100);
     const rows = clampRows(url.searchParams.get('rows') || 30);
@@ -465,9 +493,11 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     const timingsNow = () => (tuiNow() ? tuiTimings(hc.terminals.get(termId)) : PLAIN_TIMINGS);
 
     const room = getPtyRoom(termId);
+    connSeq += 1;
     const clientRec = {
       ws,
       clientId,
+      tag: `${clientId ? clientId.slice(0, 8) : 'anon'}#${connSeq}`,
       termId,
       wantCols: cols,
       wantRows: rows,
@@ -505,6 +535,13 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
     // client. Mask it for the others now, and for this one right after its hydration (the SIGWINCH redraw
     // of a TUI tends to land after the replay that hydration releases).
     const attachResizesPty = clampCols(attachCols) !== ptyNow.cols || clampRows(attachRows) !== ptyNow.rows;
+    const origin = clientOrigin(req);
+    sizeLog('attach', {
+      term: termId, client: clientRec.tag, mode: isReconnect ? 'reconnect' : isPassiveAttach ? 'passive' : 'active',
+      want: sz(cols, rows), pty: `${sz(ptyNow.cols, ptyNow.rows)}->${sz(clampCols(attachCols), clampRows(attachRows))}`,
+      claim: claimOnAttach ? 'yes' : 'no', owner: hasOtherOwner ? room.owner.tag : '-', clients: room.clients.size,
+      view: (url.searchParams.get('view') || '').slice(0, 40), via: origin.via, ip: origin.ip, ua: origin.ua,
+    });
     if (attachResizesPty) maskRoomPeers(room, clientRec);
     if (typeof hc.refreshTerminals === 'function') hc.refreshTerminals();
 
@@ -684,12 +721,14 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       clientRec.stream = stream;
       clientRec.streamCols = clampCols(attachCols);
       clientRec.streamRows = clampRows(attachRows);
+      noteRoom(room, clientRec, 'attach');
       clientRec.onPeerResize = () => {
         if (hydrating || ws.readyState !== 1) return;
         startResizeMask(0);
         ws.send(JSON.stringify({ type: 'resizing', seq: resizeSeq, owner: false, ...tuiInfo() }));
       };
     } catch (err) {
+      sizeLog('attach-failed', { term: termId, client: clientRec.tag, error: err && err.message });
       clearHydrationTimers();
       clearResizeTimers();
       room.clients.delete(clientRec);
@@ -717,11 +756,11 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
         const buf = Buffer.from(data);
         if (!NON_TYPING_INPUT_RE.test(buf.toString('utf8'))) {
           if (room.owner !== clientRec) {
-            claimPtyOwnership(room, clientRec);
+            claimPtyOwnership(room, clientRec, { reason: 'input' });
             writeActiveTab(termId);
             stream.focus(true);
           } else {
-            claimPtyOwnership(room, clientRec);
+            claimPtyOwnership(room, clientRec, { reason: 'input' });
           }
         }
         stream.write(buf);
@@ -735,7 +774,14 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
             clientRec.wantCols = clampCols(msg.cols);
             clientRec.wantRows = clampRows(msg.rows);
             const canResize = !room.owner || room.owner === clientRec || Boolean(msg.claim);
+            const view = typeof msg.view === 'string' ? msg.view.slice(0, 40) : '';
             if (!canResize) {
+              // This client's window has another size than the PTY, which another client holds: said once per size it asks.
+              const asked = sz(clientRec.wantCols, clientRec.wantRows);
+              if (clientRec.loggedDenied !== asked) {
+                clientRec.loggedDenied = asked;
+                sizeLog('resize-denied', { term: termId, client: clientRec.tag, want: asked, pty: sz(room.ptyCols, room.ptyRows), owner: room.owner.tag, view });
+              }
               if (ws.readyState === 1) {
                 ws.send(JSON.stringify({
                   type: 'resized',
@@ -753,7 +799,9 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
             room.ptyCols = clientRec.wantCols;
             room.ptyRows = clientRec.wantRows;
             clientRec.lastActiveMs = Date.now();
+            clientRec.loggedDenied = null;
             const sizeChanged = before.cols !== clientRec.wantCols || before.rows !== clientRec.wantRows;
+            noteRoom(room, clientRec, view ? `resize view=${view}` : 'resize');
             if (!sizeChanged) {
               if (clientRec.streamCols !== clientRec.wantCols || clientRec.streamRows !== clientRec.wantRows) {
                 sendStreamSize(clientRec);
@@ -792,7 +840,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
                   startResizeMask(0);
                   if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'resizing', seq: resizeSeq, owner: true, ...tuiInfo() }));
                 }
-                claimPtyOwnership(room, clientRec, { cols: msg.cols, rows: msg.rows });
+                claimPtyOwnership(room, clientRec, { cols: msg.cols, rows: msg.rows, reason: msg.claim ? 'focus-claim' : 'focus' });
                 clientRec.focused = true;
                 if (!wasOwner || !wasFocused) {
                   writeActiveTab(termId);
@@ -819,7 +867,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
             if (isRealInput) {
               if (resizing) flushResize();
               const wasOwner = room.owner === clientRec;
-              claimPtyOwnership(room, clientRec);
+              claimPtyOwnership(room, clientRec, { reason: 'input' });
               if (!wasOwner) {
                 writeActiveTab(termId);
                 stream.focus(true);
@@ -833,7 +881,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       if (resizing) flushResize();
       if (!NON_TYPING_INPUT_RE.test(text)) {
         const wasOwner = room.owner === clientRec;
-        claimPtyOwnership(room, clientRec);
+        claimPtyOwnership(room, clientRec, { reason: 'input' });
         if (!wasOwner) {
           writeActiveTab(termId);
           stream.focus(true);
@@ -852,6 +900,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab }) {
       resizing = false;
       room.clients.delete(clientRec);
       if (room.owner === clientRec) room.owner = null;
+      sizeLog('detach', { term: termId, client: clientRec.tag, clients: room.clients.size, owner: room.owner ? room.owner.tag : '-' });
       if (room.clients.size === 0) ptyRooms.delete(termId);
       // Closing this stream makes herdr-core apply a remaining stream's size: when that differs, the
       // program redraws for the clients still attached, so mask it for them.
