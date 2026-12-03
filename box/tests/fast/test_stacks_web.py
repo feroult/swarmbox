@@ -1,7 +1,9 @@
-"""Settings > Stacks through the real gateway (docs/stacks-design.md): GET /api/stacks hands over `swarmbox-stack status --json`,
-POST /api/stacks/setup and /api/stacks/gc run those two commands and carry their last lines; a known project (one of the status list,
-no other path) can be reviewed (its environment files as text) and trusted, built, upgraded or untrusted. Each action is the job of
-the stacks (jobs.mjs): the POST answers 202 and the job ends with the command's last lines.
+"""Settings > Stacks and Settings > Packages through the real gateway (docs/stacks-design.md): GET /api/stacks hands over
+`swarmbox-stack status --json`, POST /api/stacks/setup and /api/stacks/gc run those two commands and carry their last lines; a known
+project (one of the status list, no other path) can be reviewed (its environment files as text) and trusted, built, upgraded or
+untrusted. GET /api/packages and /api/packages/search hand over `swarmbox-stack global list` and `search`; installing, removing,
+updating and refreshing take package names only. Each action is the job of the stacks (jobs.mjs): the POST answers 202 and the job
+ends with the command's last lines.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-stack (SWARMBOX_TEST_STACK_BIN) that logs its
 arguments; a second run points SWARMBOX_TEST_STACK_BIN at a program that does not exist (an image without stacks).
@@ -60,6 +62,7 @@ try {
     const r = await api('GET', '/api/stacks');
     assert.equal(r.status, 200);
     assert.equal(r.data.available, false);
+    assert.equal((await api('GET', '/api/packages')).data.available, false);
   } else {
     let r = await api('GET', '/api/stacks');
     assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -91,6 +94,26 @@ try {
     assert.equal((await post('/api/stacks/project', { path: '/etc', action: 'trust' })).status, 404, 'only a known project');
     assert.equal((await api('GET', '/api/stacks/review?path=%2Fetc')).status, 404);
     assert.equal((await post('/api/stacks/project', { path: proj, action: 'init' })).status, 400);
+
+    // Settings > Packages: the list and a search are reads; add, remove, update and refresh are jobs of the stacks, on names only
+    r = await api('GET', '/api/packages');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.available, true);
+    assert.deepEqual(r.data.packages.map((p) => p.attr), ['jq']);
+    r = await api('GET', `/api/packages/search?q=${encodeURIComponent('gcloud  -sdk')}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.results[0].attr, 'google-cloud-sdk');
+    for (const q of ['a;b', '', '$(id)']) assert.equal((await api('GET', `/api/packages/search?q=${encodeURIComponent(q)}`)).status, 400, q);
+    for (const [p, body] of [['add', {}], ['add', { packages: ['rm -rf'] }], ['remove', { packages: [] }], ['refresh', { packages: ['jq'] }]]) {
+      assert.equal((await post(`/api/packages/${p}`, body)).status, 400, `${p} ${JSON.stringify(body)}`);
+    }
+    for (const [action, names] of [['add', ['google-cloud-sdk.components.gke-gcloud-auth-plugin']], ['update', []], ['remove', ['jq']], ['refresh', []]]) {
+      job = await done(await post(`/api/packages/${action}`, { packages: names }));
+      assert.equal(job.state, 'ok', `${action}: ${JSON.stringify(job)}`);
+      assert.equal(job.target, '@packages');
+    }
+    assert.deepEqual(calls().filter((c) => c.startsWith('global')), ['global list --json', 'global search --json --limit 12 gcloud sdk',
+      'global add google-cloud-sdk.components.gke-gcloud-auth-plugin', 'global update', 'global remove jq', 'global refresh']);
     fs.writeFileSync(process.env.FAKE_STACK_FAIL, '1');
     job = await done(await api('POST', '/api/stacks/gc'));
     assert.equal(job.state, 'failed');
@@ -114,6 +137,8 @@ if [ "$1" = status ]; then
         "kvm": false, "projects": [{"path": "%s", "repo": "shop", "part": "mobile", "recipe": "Flutter", "trusted": false, "built": false}]}' "$PROJ"
   exit 0
 fi
+if [ "$1 $2" = "global list" ]; then echo '{"set_up": true, "index": null, "packages": [{"attr": "jq", "version": "1.8.2"}]}'; exit 0; fi
+if [ "$1 $2" = "global search" ]; then echo '{"query": "gcloud", "total": 1, "results": [{"attr": "google-cloud-sdk"}]}'; exit 0; fi
 if [ -f "$FAKE_STACK_FAIL" ]; then echo "swarmbox-stack: the store is busy" >&2; exit 1; fi
 echo "swarmbox-stack: ready" >&2
 """

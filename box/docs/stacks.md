@@ -43,6 +43,31 @@ A Google Apps Script project: `swarmbox-stack add google-clasp` (or `@google/cla
 `package.json`). Log in with `clasp login --no-localhost`: open the URL it prints on any device, allow, and paste back into
 the terminal the `localhost` address the browser then fails to load.
 
+## Programs for the whole box
+
+A program you want in every shell, outside any project (`gcloud`, `gh`, `kubectl`, `awscli2`), is a package of the whole
+box. In the Web Studio: **Settings › Packages** searches nixpkgs, installs, updates and removes. In a shell:
+
+```bash
+swarmbox-stack global search gcloud      # by the program it runs, its name or its description: gcloud is google-cloud-sdk
+swarmbox-stack global add google-cloud-sdk
+swarmbox-stack global list               # what is installed, and the newer version the index knows of each
+swarmbox-stack global update             # install the newer version of each (or name some)
+swarmbox-stack global remove google-cloud-sdk
+```
+
+The packages come from the package index of the nixpkgs-unstable channel (about 10 MB, downloaded at the first search; **Check
+for updates** or `global refresh` downloads a newer one). A package is installed from the exact nixpkgs revision of that index, so
+the version shown is the one you get. The packages live in the box's store, so a `swarmbox reset` keeps them; they are on the
+`PATH` of every shell (an open one finds a new program after `hash -r`), and in a project's folder its own environment comes
+first. A removed or replaced version leaves the disk with **Free space** in Settings › Stacks (`swarmbox-stack gc`).
+
+Packages from nixpkgs are read-only, so `gcloud components install` refuses. Name the component instead:
+`swarmbox-stack global add google-cloud-sdk.components.gke-gcloud-auth-plugin` (also typed whole in the search of Settings ›
+Packages) builds the gcloud again with it, at the version it has; `global remove` of the same name takes it out, and `global update`
+keeps the components. `gcloud components update` is `swarmbox-stack global update`. A project that needs a fixed version of a
+program puts it in its own stack instead.
+
 ## A project you cloned
 
 Loading an environment runs the code of its `.envrc` and `devenv.nix`, so a project you did not create loads nothing until

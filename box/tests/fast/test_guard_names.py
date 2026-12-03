@@ -80,6 +80,8 @@ OLD_NAME_ALLOW = [
      "the Antigravity plugin that carries the MCP servers of the box to agy"),
     ("box/CHANGELOG.md", r"Antigravity plugin|config/plugins/|agy plugin (list|disable)",
      "the Antigravity plugin that carries the MCP servers of the box to agy"),
+    ("*", r"gke-gcloud-auth-plugin",
+     "the name of a gcloud component (Google's authentication plugin for GKE), a package of nixpkgs"),
     ("box/docs/sysop-brain-design.md", r"(?i)plugins?",
      "the plugins of the Claude Code program (its built-ins and the user's), which the sysop's brain runs without"),
 ]

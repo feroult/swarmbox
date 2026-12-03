@@ -41,7 +41,7 @@ KEYS = {
     "BROWSER_URL": (None, "9222", "host.example:1234", ["a b", "ftp://x", "99999", "nohostport", ":1234"]),
     "WEB": ("1", "0", "1", ["yes", "2"]),
     "WEB_PORT": ("7681", "8000", "8001", ["0", "65536", "abc", "-1"]),
-    "WITH": (None, "claude,gcloud", "claude", ["Claude", "a b", "a,,b", ",a", "a,"]),
+    "WITH": (None, "claude,voice", "claude", ["Claude", "a b", "a,,b", ",a", "a,"]),
     "AGENT": (None, "claude", "opencode", ["a,b", "A B", "yolo"]),
     "YOLO": ("1", "0", "1", ["yes", "2"]),
     "ENV_KEYS": (None, "ANTHROPIC_API_KEY,GEMINI_API_KEY", "FOO", ["1BAD", "A,SWARMBOX_CLOUDFLARE_X", "a b", "A-B"]),
@@ -480,9 +480,9 @@ class UnsetAndPathTest(Base):
 
 class SeedTest(Base):
     def test_creates_the_file_once_with_the_given_seeds(self):
-        p = self.run_h("config", "seed", "--with", "claude,gcloud", "--workspace", "/srv/ws", "--image", "x/y:1.2.3")
+        p = self.run_h("config", "seed", "--with", "claude,voice", "--workspace", "/srv/ws", "--image", "x/y:1.2.3")
         self.assertEqual((p.returncode, p.stdout), (0, ""))
-        self.assertEqual(self.get("WITH")[1], "claude,gcloud\n")
+        self.assertEqual(self.get("WITH")[1], "claude,voice\n")
         self.assertEqual(self.get("WORKSPACE")[1], "/srv/ws\n")
         self.assertEqual(self.get("IMAGE")[1], "x/y:1.2.3\n")
         self.assertEqual(self.mode(), 0o600)

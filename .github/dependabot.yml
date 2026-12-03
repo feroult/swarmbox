@@ -13,10 +13,7 @@
 #   - the pinned cloudflared image in container/host/swarmbox-host and cloudflare-setup.py.
 #   A Renovate regex manager could read these; it was not added because it cannot be tested here.
 #
-# A bump of go or gcloud is NOT complete without the checksum step: after changing VERSION in
-# container/addons/go/addon.conf or container/addons/gcloud/addon.conf run
-#   sh dev/record-checksums.sh go     (or: sh dev/record-checksums.sh gcloud)
-# so that SHA256_amd64 and SHA256_arm64 match the new version. Dependabot cannot do that; see CONTRIBUTING.md.
+# A bump of a pinned addon that checks its downloads is NOT complete without its new checksums (see CONTRIBUTING.md).
 version: 2
 updates:
   - package-ecosystem: "github-actions"

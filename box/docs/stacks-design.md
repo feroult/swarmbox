@@ -8,8 +8,8 @@ one mechanism that any project uses to declare what it needs. The spike that dec
 The box runs agents in auto-approve mode inside one persistent container. They can install anything with `sudo`, but
 what they install that way is lost at the next `reset`, is the same version for every project, and differs from CI.
 
-The addon model ([addons-design.md](addons-design.md)) works well for what only SwarmBox can do: agents, the sysop, voice,
-account-wide CLIs such as `gcloud`. For language toolchains it does not scale:
+The addon model ([addons-design.md](addons-design.md)) works well for what only SwarmBox can do: agents, the sysop, voice.
+For language toolchains it does not scale:
 
 - every stack becomes SwarmBox's work (checksums, version bumps, an `install.sh` each);
 - the version belongs to the project, not to SwarmBox. `go` gets this right only because Go's `GOTOOLCHAIN=auto` follows
@@ -246,6 +246,7 @@ A stdlib Python script, like the other `swarmbox-*`. Every subcommand works on t
 | `info [DIR]` | trusted or not, the declared packages and languages, and whether it is built |
 | `doctor` | Nix, volume, programs, hook, cache, disk, KVM, with one fix per problem; `--json` for agents |
 | `gc` | collect and deduplicate the store |
+| `global search\|list\|add\|remove\|update\|refresh` | the packages of the whole box (below) |
 
 Exit codes: 0 done, 1 failed, 2 usage, 3 not available here (no `/nix` volume, unsupported architecture).
 
@@ -260,6 +261,31 @@ What `swarmbox-stack` writes carries a version, so an update of SwarmBox needs n
   `doctor` (warn), `info` and Settings › Stacks say when it is an older template; `swarmbox-stack upgrade` replaces it only
   when it is exactly one of the older templates (kept word for word in the CLI), keeps the project trusted when it was, and
   leaves the commit to you. An `.envrc` edited by hand is shown, never touched.
+
+### Packages of the whole box
+
+A third-party CLI that SwarmBox only puts on `PATH` (gcloud, gh, kubectl) was an addon with a pinned tarball, checksums
+recorded by hand and a version that fell behind. It is now a nixpkgs package of the whole box (Settings › Packages,
+`swarmbox-stack global`), which keeps one rule: SwarmBox ships what it integrates (addons), nixpkgs gives the rest.
+
+- **Where.** A Nix profile of its own, `/nix/var/swarmbox/global`, beside the stack programs' profile and apart from it (an upgrade
+  of one never touches the other). It is in the `/nix` volume, so it outlives a reset; the profile is the record of what is
+  installed. `bashrc.sh` always puts its `bin` on `PATH`, below the addons and `~/.local/bin`; a project's environment still
+  comes first in its folder.
+- **The index.** The nixpkgs-unstable channel publishes `packages.json.br` with each release (about 10 MB; 420 MB of JSON once
+  unpacked). Python has no brotli, so Node unpacks it, and the JSON is read as a stream (a whole parse took 2.7 GB of memory; the
+  stream, 120 MB and 4.5 s) into a compact index in the cache: attribute, version, main program, description, only what
+  installs here (not unfree, broken or insecure; built for this system). About 134,000 packages, 9 MB; a search reads it in
+  0.1 s. Searching by the main program first is what finds `gcloud` in `google-cloud-sdk`.
+- **Versions.** A package is installed from the exact nixpkgs revision of the index (`github:NixOS/nixpkgs/<rev>#<attr>`), so
+  the version shown is the one installed. A package is outdated when the index has another version from another revision;
+  `update` downloads a newer index (when the one it has is over an hour old) and installs those again. Every change builds
+  first and only then touches the profile; a failure goes back to the generation it started from, and old generations are
+  dropped so `gc` frees them.
+- **Components.** Nixpkgs turns gcloud's own updater off. A component is added by name
+  (`google-cloud-sdk.components.gke-gcloud-auth-plugin`): the profile element becomes an expression with `withExtraComponents`,
+  built at the revision the gcloud already has, and `global-extras.json` beside the profile keeps its revision and components
+  (an expression has no attribute path in the profile). `update` and `remove` keep them.
 
 ## 13. Changes, by part
 
