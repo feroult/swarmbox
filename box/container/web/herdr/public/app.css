@@ -4357,6 +4357,21 @@ button.settings-ver:hover { color: var(--text); }
 .policy-card.active .policy-card-title { color: var(--accent-bright); }
 .policy-card-desc { font-size: 11px; color: var(--text-dim); line-height: 1.38; }
 
+/* a section loading: grey bars where its rows will be, with a light passing over them */
+.s-skeleton { display: flex; flex-direction: column; gap: 18px; }
+.sk-line {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.11) 50%, rgba(255, 255, 255, 0.05) 100%);
+  background-size: 250% 100%;
+  animation: sb-shimmer 1.4s linear infinite;
+}
+.sk-title { height: 12px; margin: 2px 0 5px; }
+.sk-desc { height: 9px; }
+.sk-btn { width: 72px; height: 28px; border-radius: 8px; flex-shrink: 0; }
+.sk-label { width: 90px; height: 9px; }
+@media (prefers-reduced-motion: reduce) { .sk-line { animation: none; } }
 .s-note {
   display: flex;
   align-items: center;
