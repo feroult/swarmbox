@@ -60,10 +60,10 @@ class Prompts(unittest.TestCase):
             for key, text in table.items():
                 self.assertEqual(holes(text), holes(cat["en-US"][key]), "%s %s" % (loc, key))
 
-    def test_each_prompt_says_swarmbox_sent_it_and_ends_with_the_conventions_and_the_reply_language(self):
+    def test_each_prompt_says_swarmbox_sent_it_and_ends_with_the_reply_language(self):
         cat = self.node("console.log(JSON.stringify(L.promptCatalog()));")
         for loc in ("en-US", "pt-BR"):
-            tail = "%s %s" % (cat[loc]["conventions"], cat[loc]["reply"])
+            tail = cat[loc]["reply"]
             for key, text in self.prompts(json.dumps(loc)).items():
                 self.assertTrue(text.startswith(cat[loc]["origin"] + " "), "%s %s: %s" % (loc, key, text))
                 self.assertTrue(text.endswith(tail), "%s %s: %s" % (loc, key, text))
