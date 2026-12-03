@@ -168,9 +168,13 @@ function listAddonsSnapshot(env = process.env) {
       installedVersion: reported || installedVersion,
       channel: installedVersion,
       selfUpdate: item.update === 'self',
+      // who brings a new version: `self` (the program, its own updater), `latest` (Update installs the newest release again) or `image`
+      // (pinned: the version follows the image, and the box start updates it by itself, swarmbox-addon sync)
+      updatePolicy: item.update === 'self' ? 'self' : (item.manifestVersion || 'latest') === 'latest' ? 'latest' : 'image',
       location,
       // Update installs a managed addon again: a floating one (`latest`) gets the newest release, a pinned one the version the image
-      // names, offered only when that differs from the installed one (a newer image). One that updates itself is never offered.
+      // names, offered only when that differs from the installed one (a newer image whose update has not run or failed). One that
+      // updates itself is never offered.
       updateAvailable: pinnedBehind,
       canUpdate: installed && item.update !== 'self' && (installedVersion === 'latest' || pinnedBehind),
       // `swarmbox-addon remove` deletes the workspace's install; one baked into the image stays

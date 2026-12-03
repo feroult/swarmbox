@@ -351,8 +351,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     return true;
   }
 
-  // Settings > Addons: install, update (a managed addon installed again: the newest release of a floating one, the version the
-  // image names for a pinned one; an addon that updates itself is not offered) and remove (the install only, never its settings).
+  // The install of an addon, from its own page of Settings (Agents, Models, Sysop, Voice; the others under System): install, update and
+  // remove (the install only, never its settings). Update of a floating addon installs it again (`install --force`: the newest
+  // release); of a pinned one, offered only when the image names another version than the workspace holds (the box start does it by
+  // itself, `swarmbox-addon sync`, so this is the retry), it is `install` without --force, which is that update: its data kept, the
+  // old version deleted. One that updates itself is not offered.
   // A job of the addon (jobs.mjs): what is refused is refused at once, the rest answers 202 and the page follows the job.
   const addonMatch = pathname.match(/^\/api\/addons\/([a-z0-9][a-z0-9_-]{0,40})\/(install|update|remove)$/);
   if (addonMatch && req.method === 'POST') {
@@ -367,7 +370,8 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 409, { error: `addon_${action}_refused`, message: `${addonName} cannot be ${action === 'update' ? 'updated' : 'removed'} here` });
       return true;
     }
-    const args = { install: ['install', addonName], update: ['install', addonName, '--force'], remove: ['remove', addonName] }[action];
+    const update = addon.updatePolicy === 'image' ? ['install', addonName] : ['install', addonName, '--force'];
+    const args = { install: ['install', addonName], update, remove: ['remove', addonName] }[action];
     sendJob(res, sendJson, startJob(`addon:${addonName}`, action, async (progress) => {
       const r = await runCommand(ADDON_BIN, args, null, action === 'remove' ? 180000 : ADDON_INSTALL_MS, progress);
       if (!r.ok) {

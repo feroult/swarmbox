@@ -103,7 +103,7 @@ def fetch(name, folder, log=lambda m: None):
                 f.write(chunk)
                 digest.update(chunk)
                 got += len(chunk)
-                step = got * 20 // m["size"]   # a line every 5 % (Settings > Addons shows the last one while it installs)
+                step = got * 20 // m["size"]   # a line every 5 % (Settings > Models shows the last one while it installs)
                 if step != shown and step < 20:
                     shown = step
                     log("%s: %d%% of %.1f GB" % (name, step * 5, m["size"] / 1e9))

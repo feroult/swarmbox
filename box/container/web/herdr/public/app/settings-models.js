@@ -10,7 +10,7 @@ import { state } from './state.js';
 import { t, locale, errorText } from './i18n.js';
 import { cancelJob, followJob, startJob } from './jobs.js';
 import {
-  addonActionLive, el, makeGroup, renderSettingsBody,
+  el, makeGroup, renderAddonCard, renderSettingsBody,
 } from './settings.js';
 
 const fmtGB = (bytes) => `${(bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
@@ -449,22 +449,8 @@ function note(dot, text, button = null) {
   return el('div', { class: 's-note' }, [el('span', { class: 'status-dot', 'data-state': dot }), el('span', { text }), button]);
 }
 
-// Not installed: what the addon is, and its Install (the job of Settings > Addons, with its progress here)
-function renderNotInstalled() {
-  const busy = state.installingAddons.has('local-models');
-  const msg = state.addonMessages.get('local-models');
-  const frag = document.createDocumentFragment();
-  frag.appendChild(note('off', t('settings.models_not_installed'), el('button', {
-    type: 'button',
-    class: busy ? 'sbtn-ghost' : 'sbtn-primary',
-    text: busy ? t('settings.addon_install_busy') : t('settings.addon_install'),
-    disabled: busy ? 'disabled' : null,
-    onClick: async () => { await addonActionLive('local-models', 'install'); loadModels(); },
-  })));
-  const line = busy ? msg && msg.progress : msg && msg.text;
-  if (line) frag.appendChild(el('div', { class: 's-note job-progress', text: line, title: (msg && msg.title) || line }));
-  return frag;
-}
+// The install of the addon (renderAddonCard): at the top of the page, installed or not; an install or a remove reads the page again
+const addonCard = () => renderAddonCard('local-models', { after: () => loadModels() });
 
 export function renderModelsSection() {
   const st = state.models;
@@ -475,8 +461,13 @@ export function renderModelsSection() {
     }
     return el('div', { class: 's-note', text: t('settings.models_loading') });
   }
-  if (st.available === false) return renderNotInstalled();
   const frag = document.createDocumentFragment();
+  const card = addonCard();
+  if (card) frag.appendChild(card);
+  if (st.available === false) {
+    if (!card) frag.appendChild(note('off', t('settings.addon_card_local_models_absent')));
+    return frag;
+  }
   const svc = st.service || {};
 
   // 1. Where it runs and the service

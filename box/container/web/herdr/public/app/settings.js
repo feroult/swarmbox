@@ -29,7 +29,6 @@ export const SECTION_META = {
   sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
-  addons: { title: t('settings.section_addons_title'), sub: t('settings.section_addons_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
@@ -704,15 +703,15 @@ export function renderSysopSection() {
   const up = Boolean(state.boxConfig.sysop && state.boxConfig.sysop.up);
   const st = (state.boxConfig.sysop && state.boxConfig.sysop.state) || 'off';
 
-  const statusBanner = el('div', { class: 's-note' }, [
-    el('span', { class: 'status-dot', 'data-state': up ? (st === 'idle' ? 'done' : st) : 'off' }),
-    el('span', {
-      text: up
-        ? t('settings.sysop_live', { state: st })
-        : t('settings.sysop_offline'),
-    }),
-  ]);
-  frag.appendChild(statusBanner);
+  // the install at the top; the service's state once it is installed
+  const card = renderAddonCard('sysop');
+  if (card) frag.appendChild(card);
+  if (addonInstalled('sysop')) {
+    frag.appendChild(el('div', { class: 's-note' }, [
+      el('span', { class: 'status-dot', 'data-state': up ? (st === 'idle' ? 'done' : st) : 'off' }),
+      el('span', { text: up ? t('settings.sysop_live', { state: st }) : t('settings.sysop_offline') }),
+    ]));
+  }
 
   // Visual 4-card Autonomy selector (full-auto is the default)
   const curAuto = effectiveHostValue('sysop', 'sysop.autonomy') || 'full-auto';
@@ -825,14 +824,15 @@ export function renderVoiceSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
 
-  frag.appendChild(el('div', { class: 's-note' }, [
-    el('span', { class: 'status-dot', 'data-state': state.voiceAddonAvailable ? 'done' : 'off' }),
-    el('span', {
-      text: state.voiceAddonAvailable
-        ? t('settings.voice_online')
-        : t('settings.voice_offline'),
-    }),
-  ]));
+  // the install at the top; whether the page can record (the voice front runs) once it is installed
+  const addonCard = renderAddonCard('voice');
+  if (addonCard) frag.appendChild(addonCard);
+  if (addonInstalled('voice')) {
+    frag.appendChild(el('div', { class: 's-note' }, [
+      el('span', { class: 'status-dot', 'data-state': state.voiceAddonAvailable ? 'done' : 'off' }),
+      el('span', { text: state.voiceAddonAvailable ? t('settings.voice_online') : t('settings.voice_offline') }),
+    ]));
+  }
 
   const card = el('div', { class: 's-card' }, [
     makeHostToggleRow('voice', 'voice.web', {
@@ -883,13 +883,18 @@ export function renderVoiceSection() {
   return frag;
 }
 
-// Settings > Addons: install, update (a managed addon installed again) and remove (the install only: logins and settings stay).
+// The install of an addon, on the page of what it does: a coding agent in Agents (a list), local-models, sysop and voice on their own
+// page (a card at the top, renderAddonCard), any other addon under System (a list). Install, update and remove (the install only:
+// logins and settings stay). How an addon gets a new version (updatePolicy): `self`, its own updater; `latest`, Update installs the
+// newest release again; `image`, pinned, the version comes with the box's image and the box start brings it (swarmbox-addon sync,
+// its downloaded data kept), so Update shows only when that has not happened yet.
 const ADDON_ACTION_TEXT = {
   install: { busy: t('settings.addon_install_busy'), done: t('settings.addon_install_done'), failed: t('settings.addon_install_failed') },
   update: { busy: t('settings.addon_update_busy'), done: t('settings.addon_update_done'), failed: t('settings.addon_update_failed') },
   remove: { busy: t('settings.addon_remove_busy'), done: t('settings.addon_remove_done'), failed: t('settings.addon_remove_failed') },
 };
 const ADDON_SECTION = { 'local-models': 'models', voice: 'voice', sysop: 'sysop' };
+const ADDON_PAGES = new Set(['agents', 'models', 'sysop', 'voice', 'system']);   // the pages that show the install of an addon
 const addonRemoveArmed = new Map();   // name -> timer: Remove asks for a second click before it runs
 
 // The action runs as a job in the box (jobs.js): an install that downloads gigabytes takes minutes, and the row shows the last line
@@ -923,14 +928,14 @@ async function followAddonJob(name, job) {
   renderSettingsBody();
   const end = await followJob(job, (j) => {
     state.addonMessages.set(name, { tone: '', text: text.busy, progress: j.progress, action: j.action });
-    if (state.settingsOpen && (state.settingsSection === 'agents' || state.settingsSection === 'addons' || state.settingsSection === 'models')) renderSettingsBody();
+    if (state.settingsOpen && ADDON_PAGES.has(state.settingsSection)) renderSettingsBody();
   });
   if (end.state === 'ok') {
     if (end.result && end.result.config) state.boxConfig = end.result.config;
     await refreshAgentRegistry();
     state.addonMessages.set(name, { tone: 'ok', text: text.done });
   } else {
-    state.addonMessages.set(name, { tone: 'warn', text: errorText(end, text.failed), title: end.message || '' });
+    state.addonMessages.set(name, { tone: 'warn', text: errorText(end, text.failed), title: end.message || '', failed: text.failed });
   }
   state.installingAddons.delete(name);
   renderSettingsBody();
@@ -945,15 +950,93 @@ async function resumeJobs() {
   }
 }
 
-export function armAddonRemove(name) {
+// armAddonRemove(name, after): the first click arms Remove, the second runs it (then `after`, when given)
+export function armAddonRemove(name, after = null) {
   if (addonRemoveArmed.has(name)) {
     clearTimeout(addonRemoveArmed.get(name));
     addonRemoveArmed.delete(name);
-    addonActionLive(name, 'remove');
+    addonActionLive(name, 'remove').then(() => { if (after) after(); });
     return;
   }
   addonRemoveArmed.set(name, setTimeout(() => { addonRemoveArmed.delete(name); renderSettingsBody(); }, 4000));
   renderSettingsBody();
+}
+
+// addonInstalled(name): the config of the box says the addon is installed
+export function addonInstalled(name) {
+  const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
+  return addons.some((a) => a.name === name && a.installed);
+}
+
+// addonControls(a, { onPage, after }): the badges and buttons of the install of addon `a`: its message or progress, its version and how
+// it gets a new one, Install / Update / Remove. onPage: drawn on the addon's own page (no way there); after: runs when an action ends.
+function addonControls(a, { onPage = false, after = null } = {}) {
+  const busy = state.installingAddons.has(a.name);
+  const msg = state.addonMessages.get(a.name);
+  const run = async (action) => { await addonActionLive(a.name, action); if (after) after(); };
+  const out = [];
+  if (msg && msg.text && !busy) {
+    // on the page the card shows the installer's last lines under it: the badge only says what failed
+    const text = onPage && msg.failed ? msg.failed : msg.text.slice(0, 32);
+    out.push(el('span', { class: `s-badge ${msg.tone || 'muted'}`.trim(), text, title: msg.title || null }));
+  }
+  if (busy) {
+    out.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || t('settings.working'), disabled: 'disabled' }));
+    return out;
+  }
+  if (!a.installed) {
+    out.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.addon_install'), onClick: () => run('install') }));
+    return out;
+  }
+  if (!onPage && ADDON_SECTION[a.name]) {
+    out.push(el('button', {
+      type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'), onClick: () => openSettings(ADDON_SECTION[a.name]),
+    }));
+  }
+  if (a.updatePolicy === 'self') {
+    out.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
+  } else if (a.updatePolicy === 'image' && !a.updateAvailable) {
+    out.push(el('span', { class: 's-badge muted', text: t('settings.addon_follows_box'), title: t('settings.addon_follows_box_title') }));
+  }
+  if (a.updateAvailable) {
+    out.push(el('span', {
+      class: 's-badge warn',
+      text: t('settings.addon_update_pending', { from: a.installedVersion, to: a.manifestVersion }),
+      title: t('settings.addon_update_pending_title'),
+    }));
+  } else {
+    out.push(el('span', {
+      class: 's-badge ok',
+      text: a.installedVersion ? t('settings.addon_installed_version', { version: a.installedVersion }) : t('settings.addon_installed'),
+      title: a.channel === 'latest' ? t('settings.addon_installed_latest') : (a.location === 'image' ? t('settings.addon_in_image') : null),
+    }));
+  }
+  if (a.canUpdate) {
+    out.push(el('button', {
+      type: 'button',
+      class: a.updateAvailable ? 'sbtn-primary' : 'sbtn-ghost',
+      text: a.updateAvailable ? t('settings.addon_update_now') : t('settings.addon_update'),
+      title: a.updateAvailable ? t('settings.addon_update_to', { version: a.manifestVersion }) : t('settings.addon_update_again'),
+      onClick: () => run('update'),
+    }));
+  }
+  if (a.canRemove) {
+    const armed = addonRemoveArmed.has(a.name);
+    out.push(el('button', {
+      type: 'button',
+      class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+      text: armed ? t('settings.confirm') : t('settings.addon_remove'),
+      title: t(onPage ? 'settings.addon_remove_page_title' : 'settings.addon_remove_title'),
+      onClick: () => armAddonRemove(a.name, after),
+    }));
+  }
+  return out;
+}
+
+function addonProgress(a) {
+  const msg = state.addonMessages.get(a.name);
+  return state.installingAddons.has(a.name) && msg && msg.progress
+    ? el('div', { class: 'addon-desc job-progress', text: msg.progress, title: msg.progress }) : null;
 }
 
 function renderAddonListCard(addons, emptyKey) {
@@ -965,58 +1048,6 @@ function renderAddonListCard(addons, emptyKey) {
     return addonList;
   }
   for (const a of addons) {
-    const busy = state.installingAddons.has(a.name);
-    const msg = state.addonMessages.get(a.name);
-    const rowActions = [];
-    if (msg && msg.text && !busy) {
-      rowActions.push(el('span', { class: `s-badge ${msg.tone || 'muted'}`.trim(), text: msg.text.slice(0, 32), title: msg.title || null }));
-    }
-    if (busy) {
-      rowActions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || t('settings.working'), disabled: 'disabled' }));
-    } else if (a.installed) {
-      // an addon with its own section of Settings: a way there
-      if (ADDON_SECTION[a.name]) {
-        rowActions.push(el('button', {
-          type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'),
-          onClick: () => openSettings(ADDON_SECTION[a.name]),
-        }));
-      }
-      // the version its program reports for a floating install (`latest`); an addon that updates itself says so
-      if (a.selfUpdate) {
-        rowActions.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
-      }
-      rowActions.push(el('span', {
-        class: 's-badge ok',
-        text: a.installedVersion ? t('settings.addon_installed_version', { version: a.installedVersion }) : t('settings.addon_installed'),
-        title: a.channel === 'latest' ? t('settings.addon_installed_latest') : null,
-      }));
-      if (a.canUpdate) {
-        rowActions.push(el('button', {
-          type: 'button',
-          class: 'sbtn-primary',
-          text: t('settings.addon_update'),
-          title: a.updateAvailable ? t('settings.addon_update_to', { version: a.manifestVersion }) : t('settings.addon_update_again'),
-          onClick: () => addonActionLive(a.name, 'update'),
-        }));
-      }
-      if (a.canRemove) {
-        const armed = addonRemoveArmed.has(a.name);
-        rowActions.push(el('button', {
-          type: 'button',
-          class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
-          text: armed ? t('settings.confirm') : t('settings.addon_remove'),
-          title: t('settings.addon_remove_title'),
-          onClick: () => armAddonRemove(a.name),
-        }));
-      }
-    } else {
-      rowActions.push(el('button', {
-        type: 'button',
-        class: 'sbtn-primary',
-        text: t('settings.addon_install'),
-        onClick: () => addonActionLive(a.name, 'install'),
-      }));
-    }
     addonList.appendChild(el('div', { class: 'addon-row' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
@@ -1024,12 +1055,38 @@ function renderAddonListCard(addons, emptyKey) {
           a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
         ]),
         a.description ? el('div', { class: 'addon-desc', text: a.description }) : null,
-        busy && msg && msg.progress ? el('div', { class: 'addon-desc job-progress', text: msg.progress, title: msg.progress }) : null,
+        addonProgress(a),
       ]),
-      el('div', { class: 'addon-actions' }, rowActions),
+      el('div', { class: 'addon-actions' }, addonControls(a)),
     ]));
   }
   return addonList;
+}
+
+// renderAddonCard(name, { after }): the install of the addon of this page, at its top: what it is and its state (not installed; installed,
+// its version and how it updates; an update waiting), with Install / Update / Remove. null before the config of the box is read, or
+// when the image has no such addon.
+export function renderAddonCard(name, { after = null } = {}) {
+  const a = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons.find((x) => x.name === name) : null;
+  if (!a) return null;
+  const dot = state.installingAddons.has(name) ? 'working' : !a.installed ? 'off' : a.updateAvailable ? 'blocked' : 'done';
+  const msg = state.addonMessages.get(name);
+  const failed = msg && msg.tone === 'warn' && msg.title && !state.installingAddons.has(name);
+  return el('div', { class: 's-card addon-card' }, [
+    el('div', { class: 'addon-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { class: 'status-dot', 'data-state': dot }),
+          el('span', { class: 'addon-name', text: a.name }),
+          a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
+        ]),
+        el('div', { class: 'addon-desc', text: a.installed ? a.description : t(`settings.addon_card_${name.replace('-', '_')}_absent`) }),
+        addonProgress(a),
+      ]),
+      el('div', { class: 'addon-actions' }, addonControls(a, { onPage: true, after })),
+    ]),
+    failed ? el('pre', { class: 'code-box addon-error', text: msg.title }) : null,
+  ]);
 }
 
 export function renderAgentsSection() {
@@ -1041,19 +1098,6 @@ export function renderAgentsSection() {
     t('settings.agents_group'),
     el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: agents.filter((a) => a.installed).length, total: agents.length }) }),
     renderAddonListCard(agents, 'settings.agents_none'),
-  ));
-  return frag;
-}
-
-export function renderAddonsSection() {
-  if (!state.boxConfig) return renderLoadingOrError();
-  const frag = document.createDocumentFragment();
-  const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
-  const other = addons.filter((a) => !a.isAgent);
-  frag.appendChild(makeGroup(
-    t('settings.addons_group'),
-    el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: other.filter((a) => a.installed).length, total: other.length }) }),
-    renderAddonListCard(other, 'settings.addons_none'),
   ));
   return frag;
 }
@@ -1074,6 +1118,17 @@ export function renderSystemSection() {
     ]),
   ]);
   frag.appendChild(makeGroup(t('settings.mcp_integrations'), null, mcpCard));
+
+  // 2. Addons that have no page of their own (not an agent, not local-models, sysop or voice): a CLI, or one of the user's own
+  const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
+  const other = addons.filter((a) => !a.isAgent && !ADDON_SECTION[a.name]);
+  if (other.length) {
+    frag.appendChild(makeGroup(
+      t('settings.addons_other'),
+      el('span', { class: 's-badge muted', text: t('settings.addons_active', { active: other.filter((a) => a.installed).length, total: other.length }) }),
+      renderAddonListCard(other, 'settings.addons_none'),
+    ));
+  }
 
   // 3. Git SSH public key
   const pubkey = state.boxConfig.pubkey || '';
@@ -1416,7 +1471,6 @@ export function renderSettingsBody() {
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
-  else if (state.settingsSection === 'addons') dom.settingsBodyEl.appendChild(renderAddonsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
   syncHostBar();
 }

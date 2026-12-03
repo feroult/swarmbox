@@ -59,8 +59,32 @@ The host only runs these files at the right moments (install, start of the box, 
 | `UPDATE` (`managed`, the default, or `self`) and `UPDATE_CMD` | `self` runs the addon's own update command |
 | `PORTS` | publishes the ports when the box is created (no shipped addon uses it) |
 | `SHA256_amd64`, `SHA256_arm64` | passes `ADDON_SHA256` to `install.sh`, which checks the download |
+| `KEEP` | folders of a pinned managed install that hold data, not program (`models`): an update moves them into the new version |
 
-Rules: `VERSION` is `latest` (the newest release when the addon is installed) or a pinned version. `UPDATE=managed` (the default) means SwarmBox installs it again (`swarmbox addon install NAME --force`); `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest` (`claude update`).
+Rules: `VERSION` is `latest` (the newest release when the addon is installed) or a pinned version. `UPDATE=managed` (the default) means SwarmBox installs it again; `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest` (`claude update`).
+
+**Who brings a new version.** Three policies, one per kind of addon; the Web Studio shows each addon's (`updatePolicy`):
+
+| Policy | Manifest | A new version comes | Shipped |
+|---|---|---|---|
+| `self` | `UPDATE=self`, `VERSION=latest` | from the program's own updater, whenever its vendor releases | `claude`, `antigravity` |
+| `latest` | managed, `VERSION=latest` | when you ask: `swarmbox addon install NAME --force` (Update in Settings) gets the newest release | `codex`, `opencode` |
+| `image` | managed, pinned `VERSION` | with the image: after `swarmbox update`, the box start brings it by itself | `voice`, `sysop`, `local-models`, `gcloud` |
+
+A pinned addon is part of the box, installed on demand: its version and checksums are in the image, so there is nothing newer to fetch on
+its own, and "update" means "follow the image". `swarmbox-addon sync` does it: for every installed pinned addon whose `current` is another
+version than the image names, it installs that version, first moving the `KEEP` folders of the old one into it (so gigabytes of models are
+not downloaded again; the installers skip a model that is already there), then deletes the old version folder and prepares the addon.
+`serve` runs it in the background at step 12, before the installs of `WITH`; at step 7 `prepare` leaves a behind addon alone (no service of
+it starts on files that are about to be replaced), and `sync` prepares it when it is done, with the new version or, when the update failed,
+with the old one (a health line says so). `swarmbox-addon install NAME` of a behind addon is the same update (the retry, Update now in
+Settings), and `doctor` lists it as `update pending` (`--fix` runs `sync`). The code of an addon (`lib/`) follows the image at every start
+anyway: its `prepare.sh` copies it again when it differs, so a fix to it needs no new `VERSION`; a change to what the installer builds or
+downloads does.
+
+**In the Web Studio** an addon is installed where it is used: a coding agent in Settings > Agents, `local-models`, `sysop` and `voice` on their
+own page (a card at the top: state, version and policy, Install / Update now / Remove), any other addon under Settings > System. There is no
+page that lists every addon: the command `swarmbox addon list` does.
 
 **Not in the manifest, on purpose:**
 

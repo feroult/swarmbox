@@ -3,7 +3,6 @@
 export default {
   'en-US': {
     about: 'About SwarmBox',
-    addons: 'Addons',
     agents: 'Agents',
     allow: 'Allow',
     answer: 'Answer',
@@ -96,7 +95,6 @@ export default {
   },
   'pt-BR': {
     about: 'Sobre o SwarmBox',
-    addons: 'Addons',
     agents: 'Agentes',
     allow: 'Permitir',
     answer: 'Responder',

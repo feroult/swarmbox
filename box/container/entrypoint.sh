@@ -546,27 +546,29 @@ GPUEOF
         warn "could not write the readiness marker $SB_RUN_DIR/ready"
     fi
 
-    # step 12 [W]: in the background, install the addons listed in WITH, one after another, output to serve.log
+    # step 12 [W]: in the background, one after another, output to serve.log: first `swarmbox-addon sync`, which brings every installed
+    # pinned addon to the version this image names (after `swarmbox update`: its data kept, the old version deleted, then its service
+    # started; step 7 left it alone until then), then the install of the addons listed in WITH
     local -a with=()
     local t
     IFS=', ' read -r -a with <<< "${SWARMBOX_WITH:-}"
-    if [ "${#with[@]}" -eq 0 ]; then
-        log "step 12: WITH is empty, nothing to install, skipped"
-    else
-        log "step 12: installing ${with[*]} in the background"
-        (
-            for t in "${with[@]}"; do
-                [ -n "$t" ] || continue
-                if swarmbox-addon install "$t" >> "$SERVE_LOG" 2>&1; then
-                    log "installed $t"
-                else
-                    health_add "installing $t failed (the next call of it retries); see serve.log"
-                    log "WARNING: installing $t failed"
-                fi
-            done
-        ) &
-        INST=$!
-    fi
+    log "step 12: updating the pinned addons to this image${with[*]:+, then installing ${with[*]}}, in the background"
+    (
+        if command -v swarmbox-addon > /dev/null 2>&1 && ! swarmbox-addon sync >> "$SERVE_LOG" 2>&1; then
+            health_add "updating an addon to the version of this image failed (it keeps its old version; swarmbox addon doctor); see serve.log"
+            log "WARNING: swarmbox-addon sync failed"
+        fi
+        for t in "${with[@]}"; do
+            [ -n "$t" ] || continue
+            if swarmbox-addon install "$t" >> "$SERVE_LOG" 2>&1; then
+                log "installed $t"
+            else
+                health_add "installing $t failed (the next call of it retries); see serve.log"
+                log "WARNING: installing $t failed"
+            fi
+        done
+    ) &
+    INST=$!
 
     # Block on a background sleep, so that a signal handler runs at once (a foreground sleep would delay it).
     while :; do
