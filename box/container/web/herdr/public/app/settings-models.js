@@ -10,7 +10,7 @@ import { state } from './state.js';
 import { t, locale, errorText } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
 import {
-  addonActionLive, effectiveHostValue, el, makeGroup, makeHostInputRow, makeHostSelectRow, renderSettingsBody, stageHostSetting,
+  addonActionLive, el, makeGroup, renderSettingsBody,
 } from './settings.js';
 
 const fmtGB = (bytes) => `${(bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
@@ -256,6 +256,69 @@ function renderParams(m, st) {
   return el('div', { class: 'model-params-panel' }, rows);
 }
 
+// models.* chosen in the box: POST /api/models/settings applies it now (the model in memory is unloaded, OpenCode's config rendered
+// again); null goes back to the host key
+async function applySettings(changes) {
+  if (state.modelsBusy) return;
+  state.modelsBusy = '+settings';
+  state.modelsSettingsMsg = null;
+  renderSettingsBody();
+  try {
+    state.models = await postJson('/api/models/settings', changes);
+    state.modelsSettingsMsg = { tone: 'ok', text: t('settings.models_settings_applied') };
+    state.modelsSettingsDraft = {};
+  } catch (err) {
+    state.modelsSettingsMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.modelsBusy = '';
+  renderSettingsBody();
+}
+
+function boxSettingRow(st, key, { options = null, placeholder = '' }) {
+  const box = (st.box_settings || {})[key];
+  const host = (st.host_settings || {})[key];
+  const cur = String((st.settings || {})[key] ?? '');
+  const disabled = state.modelsBusy ? 'disabled' : null;
+  let control;
+  if (options) {
+    const list = options.some((o) => o.value === cur) ? options : [{ value: cur, label: cur }, ...options];
+    control = el('select', {
+      class: 's-select', 'aria-label': t(`settings.field_models_${key}_title`), disabled,
+      onChange: (e) => applySettings({ [key]: e.target.value }),
+    }, list.map((o) => {
+      const opt = el('option', { value: o.value, text: o.label });
+      if (o.value === cur) opt.selected = true;
+      return opt;
+    }));
+  } else {
+    const apply = () => {
+      const v = String(state.modelsSettingsDraft[key] ?? cur).trim();
+      applySettings({ [key]: v === '' ? null : v });
+    };
+    control = el('div', { class: 'addon-actions' }, [
+      el('input', {
+        class: 's-input', type: 'text', inputmode: 'numeric', value: state.modelsSettingsDraft[key] ?? cur, placeholder,
+        'aria-label': t(`settings.field_models_${key}_title`), disabled,
+        onInput: (e) => { state.modelsSettingsDraft[key] = e.target.value; },
+        onKeydown: (e) => { if (e.key === 'Enter') apply(); },
+      }),
+      el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.models_apply'), disabled, onClick: apply }),
+    ]);
+  }
+  const hostNote = box !== undefined
+    ? el('button', {
+      type: 'button', class: 'sbtn-ghost s-quiet', text: t('settings.models_back_to_host', { value: String(host) }), disabled,
+      title: t('settings.models_back_to_host_title'), onClick: () => applySettings({ [key]: null }),
+    }) : null;
+  return el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title' }, [el('span', { text: t(`settings.field_models_${key}_title`) }), el('span', { class: 's-row-key', text: `models.${key}` })]),
+      el('div', { class: 's-row-desc', text: t(`settings.field_models_${key}_desc`) }),
+    ]),
+    el('div', { class: 'addon-actions' }, [hostNote, control]),
+  ]);
+}
+
 function armDelete(name) {
   if (armed.has(name)) {
     clearTimeout(armed.get(name));
@@ -314,7 +377,6 @@ export function renderModelsSection() {
   }
 
   // 2. The catalogue: each model, what it takes, downloaded or not; the one of the settings, the one auto chooses
-  const staged = effectiveHostValue('models', 'models.model');
   const list = el('div', { class: 's-card addon-list' });
   for (const m of st.models || []) {
     const busy = state.modelsBusy === m.name;
@@ -337,10 +399,10 @@ export function renderModelsSection() {
       actions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: label, disabled: 'disabled' }));
     } else if (m.downloaded) {
       actions.push(el('span', { class: 's-badge ok', text: t('settings.models_downloaded_badge') }));
-      if (staged !== m.name && !inUse) {
+      if (!inUse) {
         actions.push(el('button', {
           type: 'button', class: 'sbtn-ghost', text: t('settings.models_use'), title: t('settings.models_use_title'),
-          onClick: () => { stageHostSetting('models', 'models.model', m.name); renderSettingsBody(); },
+          disabled: state.modelsBusy ? 'disabled' : null, onClick: () => applySettings({ model: m.name }),
         }));
       }
       if (!inUse) {
@@ -383,23 +445,16 @@ export function renderModelsSection() {
   frag.appendChild(makeGroup(t('settings.models_catalogue'), el('span', { class: 's-badge muted', text: `${(st.models || []).filter((m) => m.downloaded).length}/${(st.models || []).length}` }), list));
   frag.appendChild(renderAdd());
 
-  // 3. The settings (host keys: staged, then the command of the host bar and `swarmbox reset`)
-  const names = (st.models || []).map((m) => ({ value: m.name, label: m.name }));
+  // 3. The settings, applied in the box at once (over the host keys, which stay the defaults of a new box)
+  const names = (st.models || []).filter((m) => m.downloaded || m.name === st.settings.model).map((m) => ({ value: m.name, label: m.name }));
+  const auto = { value: 'auto', label: t('settings.models_auto_option', { model: st.auto }) };
   frag.appendChild(makeGroup(t('settings.models_settings'), null, el('div', { class: 's-card' }, [
-    makeHostSelectRow('models', 'models.model', {
-      title: t('settings.field_models_model_title'), desc: t('settings.field_models_model_desc'),
-      options: [{ value: 'auto', label: t('settings.models_auto_option', { model: st.auto }) }, ...names],
-    }),
-    makeHostSelectRow('models', 'models.device', {
-      title: t('settings.field_models_device_title'), desc: t('settings.field_models_device_desc'),
+    boxSettingRow(st, 'model', { options: [auto, ...names] }),
+    boxSettingRow(st, 'device', {
       options: [{ value: 'auto', label: t('settings.device_auto') }, { value: 'gpu', label: t('settings.device_gpu') }, { value: 'cpu', label: t('settings.device_cpu') }],
     }),
-    makeHostInputRow('models', 'models.context', {
-      title: t('settings.field_models_context_title'), desc: t('settings.field_models_context_desc'), placeholder: 'auto',
-    }),
-    makeHostInputRow('models', 'models.idle', {
-      title: t('settings.field_models_idle_title'), desc: t('settings.field_models_idle_desc'), placeholder: '600', type: 'number',
-    }),
+    boxSettingRow(st, 'context', { placeholder: 'auto' }),
+    boxSettingRow(st, 'idle', { placeholder: '600' }),
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title', text: t('settings.models_headroom_title') }),
@@ -414,6 +469,7 @@ export function renderModelsSection() {
       ]),
     ]),
   ])));
+  if (state.modelsSettingsMsg) frag.appendChild(el('div', { class: 's-note', text: state.modelsSettingsMsg.text }));
   frag.appendChild(el('div', { class: 's-note', text: t('settings.models_apply_note') }));
   return frag;
 }

@@ -54,7 +54,11 @@ its address to OpenCode with `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` ([design.md](
 
 ## Settings
 
-The host keys, applied when the box is created (`swarmbox config set KEY VALUE`, then `swarmbox reset`):
+Settings › Local models applies them at once, in the box: the model in memory is unloaded, and the next request loads what was
+chosen. The addons are prepared again, so OpenCode's config names the new model. An OpenCode session that is already open keeps the
+old model until it is started again. The same from a terminal in the box: `swarmbox-models use --model NAME` (also `--device`,
+`--context` and `--idle`; `host` undoes one). These choices are kept in `models/params.json` and win over the host keys. The host
+keys (`swarmbox config set KEY VALUE`, then `swarmbox reset`) stay the defaults of a new box:
 
 | Key | Default | What it is |
 |---|---|---|
@@ -119,6 +123,7 @@ swarmbox-models list              the catalogue, what is downloaded and what aut
 swarmbox-models fetch NAME        download a model of the catalogue
 swarmbox-models remove NAME       delete a downloaded model (one you added also leaves the list)
 swarmbox-models add REF           add a .gguf of Hugging Face by its address and download it (--name NAME)
+swarmbox-models use --model NAME  choose the model in the box, now (--device, --context, --idle too; host undoes one)
 swarmbox-models params NAME       a model's parameters and its plan (JSON); --set KEY=VALUE (auto unsets), --reset, --headroom MB
 swarmbox-models tune NAME         measure configurations on the GPU and keep the fastest that fits (--quick: four of them)
 swarmbox-models stop              unload the model now
