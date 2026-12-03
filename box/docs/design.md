@@ -328,7 +328,8 @@ Details and the end-to-end check list: [cloudflare.md](cloudflare.md). A server 
 
 An addon is a directory `container/addons/<name>/` with `addon.conf` (manifest), `install.sh`, and optionally `shell.sh` (sourced by every interactive shell: aliases and functions),
 `prepare.sh` (run by `serve` at every start to render files into `box:/tmp/swarmbox`), `agent/` (an agent addon: below) and data files. Shipped: agents `claude`, `antigravity`, `opencode`; addons `gcloud`
-(with `gsutil`, `bq`), `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`).
+(with `gsutil`, `bq`), `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`), `local-models` (llama.cpp and a pinned
+model served on loopback with an OpenAI-compatible API, on the GPU when the box has one, for OpenCode; `docs/local-models.md`).
 
 Manifest keys: `SCHEMA`, `NAME`, `DESCRIPTION`, `VERSION` and `COMMANDS` (mandatory), and `UPDATE` (`managed` or `self`) with `UPDATE_CMD`, `PORTS` and `SHA256_<arch>` where the vendor's checksum is recorded (optional).
 `VERSION` is `latest` (the newest release when the addon is installed) or pinned; `UPDATE=managed` (the default) means SwarmBox installs it again, and `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest`. The manifest says nothing about how a command starts: that is the addon's own `shell.sh`. Full table and reasons: [addons-design.md](addons-design.md).
@@ -365,7 +366,8 @@ subcommand such as `claude update` receives none), the auto-approve words and `Y
 except for a `PRINT_FLAGS` call. OpenCode keeps its own `shell.sh` (`--auto` only for `opencode` and `opencode run`). `command claude` bypasses
 the function. `yolo` runs the default agent of the box: `AGENT` when it names an agent, else the first agent of `WITH`, else the first installed
 agent (the host passes `AGENT` and `WITH` as they are; the box resolves them). With none, `yolo` says that there is no default agent.
-OpenCode's local-LLM setup is `prepare.sh` rendering `box:/tmp/swarmbox/opencode.json` from `LOCAL_LLM_*` variables.
+OpenCode's local-LLM setup is `prepare.sh` rendering `box:/tmp/swarmbox/opencode.json` from `LOCAL_LLM_*` variables, or, when they are unset, from the endpoint file
+`box:/tmp/swarmbox/local-llm.json` that the `local-models` addon writes ([local-models.md](local-models.md)).
 
 **MCP.** `container/mcp/<name>/config.json` describes an MCP server (`command`, `args`, `env`, `browserUrlArgs`). `swarmbox-mcp generate` writes the box's list,
 `<workspace>/.local/share/swarmbox/mcp-servers.json`, which belongs to no agent;
@@ -419,8 +421,12 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `sysop.max_seconds` | `300` | seconds of one goal, 10 to 3600; `SWARMBOX_SYSOP_MAX_SECONDS` |
 | `sysop.topic` | `goal` | the bus topic the sysop listens on (same charset as `voice.topic`; both default to `goal`, which is the only link between the two addons); `SWARMBOX_SYSOP_TOPIC` |
 | `sysop.group` | `sysop` | the group the sysop subscribes with, so several sysops share the goals; `SWARMBOX_SYSOP_GROUP` |
+| `models.model` | `auto` | the model of the `local-models` addon: `auto` (the largest of its catalogue that fits the GPU, else the CPU model) or a name of `swarmbox-models list` ([local-models.md](local-models.md)); `SWARMBOX_MODELS_MODEL` |
+| `models.device` | `auto` | where it runs: `auto` (the NVIDIA GPU when the box has one, else the CPU), `gpu` or `cpu`; `SWARMBOX_MODELS_DEVICE` |
+| `models.context` | `auto` | its context window: `auto` (the model's default) or 2048 to 131072 tokens; `SWARMBOX_MODELS_CONTEXT` |
+| `models.idle` | `600` | seconds with no request before the model is unloaded from memory, 0 (never) to 86400; `SWARMBOX_MODELS_IDLE` |
 
-The `voice.*` and `sysop.*` keys are lower case with dots (`sysop.max_steps` keeps its underscore); the environment variable of a key is `SWARMBOX_` plus the key in upper case with `.` turned into `_`. They are creation settings like the others (applied by `swarmbox reset`), but
+The `voice.*`, `sysop.*` and `models.*` keys are lower case with dots (`sysop.max_steps` keeps its underscore); the environment variable of a key is `SWARMBOX_` plus the key in upper case with `.` turned into `_`. They are creation settings like the others (applied by `swarmbox reset`), but
 they are passed to the box, and enter the fingerprint, only when they differ from the default.
 
 Also environment only: `SWARMBOX_WEB_DOMAIN`, `SWARMBOX_WEB_HOSTNAME` (public address printed by `url`), `SWARMBOX_CLOUDFLARED_IMAGE`; in the box `SWARMBOX_STARSHIP=0` (plain prompt),

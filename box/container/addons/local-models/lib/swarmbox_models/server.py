@@ -1,0 +1,349 @@
+"""The service: `swarmbox-models serve`, an OpenAI-compatible endpoint on 127.0.0.1:17690 that loads a model only when a request needs it.
+
+  GET  /health       {"ok": true, "loaded": bool, "model", "device", "context"}: never loads anything
+  GET  /v1/models    the one model of the settings, without loading it
+  POST /admin/unload stops llama-server now (`swarmbox-models stop`)
+  *    /v1/...       loads the model if needed (llama-server on another loopback port), then forwards the request and streams the answer
+                     back as it comes (server-sent events included)
+  anything else      404
+
+Loading: the place (engine.place) decides the device; on the GPU, the free memory must hold the model (catalogue.need_mb) plus
+catalogue.RESERVE_MB, read through NVML right now, or the request is answered 503 with a sentence (a game, another model or a nested
+container holds the memory). After `idle` seconds with no request and none running, llama-server is stopped, which gives the memory back.
+One model is loaded at a time.
+
+Only loopback: the service listens on 127.0.0.1 and refuses a request whose Host is not 127.0.0.1, localhost or [::1] with its port (a page
+of a browser in the box cannot reach it through a rebinding name). There is no key: anything in the box may call it, as it may run a command.
+"""
+import http.client
+import json
+import os
+import socket
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import catalogue, engine
+
+MAX_BODY = 32 << 20
+LOAD_TIMEOUT = 300   # seconds a model may take to load (a cold disk, a 9 GB file on the CPU)
+
+
+class LoadError(RuntimeError):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def threads():
+    try:
+        n = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        n = os.cpu_count() or 2
+    return max(1, n // 2)
+
+
+class Backend:
+    """The one llama-server, started on demand and stopped when idle."""
+
+    def __init__(self, cfg, log, logfile=None):
+        self.cfg, self.log, self.logfile = cfg, log, logfile
+        self.lock = threading.Lock()
+        self.proc = None
+        self.port = None
+        self.device = None
+        self.name = None
+        self.pidfile = None   # where the pid of llama-server is kept, so a service killed hard does not leave it holding the GPU
+        self.active = 0
+        self.last = time.monotonic()
+
+    def model(self):
+        """The model of the settings on the place it would run now (auto resolved)."""
+        if self.cfg.model != "auto":
+            return self.cfg.model
+        try:
+            device = self.device or engine.place(self.cfg.device)[0]
+        except engine.GpuError:
+            device = "cpu"
+        return catalogue.auto(engine.swarmbox_gpu.total_mb()) if device == "gpu" else catalogue.CPU_MODEL
+
+    def context(self, name):
+        return self.cfg.context if self.cfg.context != "auto" else catalogue.MODELS[name]["context"]
+
+    def loaded(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def acquire(self):
+        """Make sure llama-server runs and count a request in; returns its port. Raises LoadError."""
+        with self.lock:
+            self.active += 1
+            self.last = time.monotonic()
+            try:
+                if not self.loaded():
+                    self._start()
+                return self.port
+            except BaseException:
+                self.active -= 1
+                raise
+
+    def release(self):
+        with self.lock:
+            self.active -= 1
+            self.last = time.monotonic()
+
+    def _start(self):
+        try:
+            device, exe = engine.place(self.cfg.device)
+        except engine.GpuError as e:
+            raise LoadError(503, "no_engine", str(e)) from None
+        name = self.cfg.model if self.cfg.model != "auto" else (
+            catalogue.auto(engine.swarmbox_gpu.total_mb()) if device == "gpu" else catalogue.CPU_MODEL)
+        path = catalogue.path(name, engine.models_dir())
+        if not os.path.isfile(path):
+            raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
+        ctx = self.context(name)
+        if device == "gpu":
+            need = catalogue.need_mb(name, ctx) + catalogue.RESERVE_MB
+            free = engine.swarmbox_gpu.free_mb()
+            if free is None or free < need:
+                raise LoadError(503, "gpu_busy", "the GPU has %s MB free and %s needs %d MB (with %d MB left for others): free some, or "
+                                "set models.device to cpu" % ("no" if free is None else free, name, need, catalogue.RESERVE_MB))
+        port = free_port()
+        argv = [exe, "-m", path, "--host", "127.0.0.1", "--port", str(port), "-c", str(ctx), "--jinja", "--alias", name,
+                "-ngl", "99" if device == "gpu" else "0", "-fa", "on" if device == "gpu" else "auto", "--no-webui"]
+        if device == "cpu":
+            argv += ["-t", str(threads())]
+        out = open(self.logfile, "ab") if self.logfile else subprocess.DEVNULL
+        try:
+            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                    env=dict(os.environ, **engine.env(device)), start_new_session=True)
+        finally:
+            if self.logfile:
+                out.close()
+        self.log("loading %s on the %s (context %d)" % (name, device.upper(), ctx))
+        began = time.monotonic()
+        while time.monotonic() - began < LOAD_TIMEOUT:
+            if proc.poll() is not None:
+                raise LoadError(502, "load_failed", "llama-server exited with %d while loading %s (see %s)"
+                                % (proc.returncode, name, self.logfile or "its log"))
+            if self._healthy(port):
+                self.proc, self.port, self.device, self.name = proc, port, device, name
+                if self.pidfile:
+                    with open(self.pidfile, "w") as f:
+                        f.write("%d\n" % proc.pid)
+                self.log("loaded %s in %.1f s" % (name, time.monotonic() - began))
+                return
+            time.sleep(0.2)
+        self._kill(proc)
+        raise LoadError(504, "load_timeout", "%s did not load within %d s" % (name, LOAD_TIMEOUT))
+
+    @staticmethod
+    def _healthy(port):
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+            c.request("GET", "/health")
+            ok = c.getresponse().status == 200
+            c.close()
+            return ok
+        except OSError:
+            return False
+
+    @staticmethod
+    def _kill(proc):
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+    def stop(self, why):
+        with self.lock:
+            if self.proc is not None:
+                self._kill(self.proc)
+                self.log("unloaded %s (%s)" % (self.name, why))
+            self.proc = self.port = self.device = self.name = None
+            if self.pidfile and os.path.exists(self.pidfile):
+                os.unlink(self.pidfile)
+
+    def kill_leftover(self):
+        """A llama-server of a service that was killed hard (its pid file is still there): stop it, it holds the GPU memory."""
+        if not self.pidfile:
+            return
+        try:
+            with open(self.pidfile) as f:
+                pid = int(f.read().strip())
+            exe = os.path.basename(os.readlink("/proc/%d/exe" % pid))
+            if exe.lstrip(".").startswith("llama-server"):   # the Nix program is a wrapper: .llama-server-wrapped runs
+                os.kill(pid, 15)
+                self.log("stopped the llama-server %d a previous service left" % pid)
+        except (OSError, ValueError):
+            pass
+        try:
+            os.unlink(self.pidfile)
+        except OSError:
+            pass
+
+    def reap(self, now=None):
+        """Stop llama-server when it has been idle for cfg.idle seconds (0: never). Returns True when it stopped it."""
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            idle = self.proc is not None and self.active == 0 and self.cfg.idle > 0 and now - self.last >= self.cfg.idle
+        if idle:
+            self.stop("idle for %d s" % self.cfg.idle)
+        return idle
+
+    def status(self):
+        loaded = self.loaded()
+        name = self.name if loaded else self.model()
+        return {"ok": True, "loaded": loaded, "model": name, "device": self.device if loaded else None, "context": self.context(name)}
+
+
+def endpoint(cfg, port, backend):
+    """What the endpoint file says (docs/local-models.md): any agent that speaks the OpenAI API can read it."""
+    name = backend.model()
+    return {"url": "http://127.0.0.1:%d/v1" % port, "model": name, "context": backend.context(name), "output": catalogue.OUTPUT}
+
+
+def write_endpoint(path, data):
+    tmp = path + ".tmp.%d" % os.getpid()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authorization", "proxy-connection", "host",
+       "content-length"}
+
+
+def make_handler(backend, port):
+    hosts = {"127.0.0.1:%d" % port, "localhost:%d" % port, "[::1]:%d" % port}
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        server_version = "swarmbox-models"
+
+        def log_message(self, fmt, *args):
+            pass
+
+        def send_json(self, status, body):
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(data)
+            self.close_connection = True
+
+        def error(self, status, code, message):
+            self.send_json(status, {"error": {"code": code, "message": message, "type": "swarmbox_models"}})
+
+        def handle_any(self):
+            if self.headers.get("Host", "") not in hosts:
+                return self.error(403, "bad_host", "only 127.0.0.1:%d is served" % port)
+            path = self.path.split("?", 1)[0]
+            if self.command == "GET" and path == "/health":
+                return self.send_json(200, backend.status())
+            if self.command == "GET" and path == "/v1/models":
+                name = backend.model()
+                return self.send_json(200, {"object": "list", "data": [{"id": name, "object": "model", "owned_by": "local-models"}]})
+            if self.command == "POST" and path == "/admin/unload":
+                backend.stop("asked")
+                return self.send_json(200, {"ok": True})
+            if not path.startswith("/v1/"):
+                return self.error(404, "not_found", "no such route")
+            length = self.headers.get("Content-Length")
+            if self.headers.get("Transfer-Encoding"):
+                return self.error(411, "length_required", "send a Content-Length")
+            if length is not None and (not length.isdigit() or int(length) > MAX_BODY):
+                return self.error(413, "too_large", "the body is limited to %d bytes" % MAX_BODY)
+            body = self.rfile.read(int(length)) if length else b""
+            try:
+                bport = backend.acquire()
+            except LoadError as e:
+                return self.error(e.status, e.code, str(e))
+            try:
+                self.forward(bport, body)
+            finally:
+                backend.release()
+
+        def forward(self, bport, body):
+            headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+            headers["Content-Length"] = str(len(body))
+            c = http.client.HTTPConnection("127.0.0.1", bport, timeout=LOAD_TIMEOUT)
+            try:
+                c.request(self.command, self.path, body=body, headers=headers)
+                r = c.getresponse()
+            except OSError as e:
+                c.close()
+                return self.error(502, "engine_failed", "llama-server did not answer: %s" % e)
+            try:
+                self.send_response(r.status)
+                for k, v in r.getheaders():
+                    if k.lower() not in HOP:
+                        self.send_header(k, v)
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                while True:   # the answer has no length of ours: the end of the connection is its end; a stream goes out as it comes
+                    chunk = r.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except OSError:
+                self.close_connection = True   # the client went away: the next request starts fresh
+            finally:
+                c.close()
+
+        do_GET = do_POST = do_PUT = do_DELETE = handle_any
+
+        def do_OPTIONS(self):
+            self.error(405, "method_not_allowed", "no cross-origin requests")
+
+    return Handler
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def serve(cfg, host, port, log, logfile=None, endpoint_file=None, pidfile=None):
+    backend = Backend(cfg, log, logfile)
+    backend.pidfile = pidfile
+    backend.kill_leftover()
+    httpd = Server((host, port), make_handler(backend, port or 0))
+    real_port = httpd.server_address[1]
+    if not port:   # a test asked for any port: the Host check follows the real one
+        httpd.RequestHandlerClass = make_handler(backend, real_port)
+    if endpoint_file:
+        write_endpoint(endpoint_file, endpoint(cfg, real_port, backend))
+    stop = threading.Event()
+
+    def reaper():
+        while not stop.wait(1 if cfg.idle < 30 else 5):
+            backend.reap()
+
+    threading.Thread(target=reaper, daemon=True).start()
+    log("listening on %s:%d" % (host, real_port))
+    try:
+        httpd.serve_forever()
+    finally:
+        stop.set()
+        backend.stop("the service stops")
+        httpd.server_close()
+    return backend
