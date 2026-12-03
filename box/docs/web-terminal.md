@@ -55,4 +55,11 @@ stops trying, writes the line "web terminal keeps crashing; see web-terminal.log
 `swarmbox-web restart` (inside the box). The log is `<workspace>/.local/state/swarmbox/web-terminal.log`. The server always runs with a
 UTF-8 locale.
 
+**Terminal sizes.** An agent's terminal has one size for every window and device that shows it: the last one to type, take focus
+or open it full screen on the phone sets it, and the others show that size. When a window shows the wrong number of columns,
+`<workspace>/.local/state/swarmbox/pty-size.log` says why: one line per event, with the local time, for each attach (the window's
+size, its screen and font, whether it came through the tunnel, the browser), each change of the size and of the client that owns it
+(and the reason: a key, a focus, a window resize, the phone's hold, herdr), each refused resize and each detach. It keeps 2 MiB and
+one older file, `pty-size.log.1`.
+
 [← Back to the README](../../README.md)
