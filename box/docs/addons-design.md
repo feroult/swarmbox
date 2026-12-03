@@ -5,7 +5,7 @@ What is in the box is described in [design.md](design.md) (sections 6 and 8), [s
 since version 2.3 herdr-core is the only multiplexer ([mux-architecture.md](mux-architecture.md)), and the tmux panel of the sysop, the controls strip of the ttyd page and the
 end-to-end harnesses that drove tmux are gone. The measurements below that name tmux are the record of how version 1 was decided.
 
-An **addon** is anything installed on demand in the box, from an AI agent (`claude`) to a program (`go`) to a piece of SwarmBox itself (`voice`, `sysop`). A small **bus** (publish and subscribe) lets addons talk without knowing each other, and the **capabilities of the host** (the first is the tabs of herdr-core) let them read or act on the box. `voice` and `sysop` are two separate pieces.
+An **addon** is anything installed on demand in the box, from an AI agent (`claude`) to a piece of SwarmBox itself (`voice`, `sysop`). A small **bus** (publish and subscribe) lets addons talk without knowing each other, and the **capabilities of the host** (the first is the tabs of herdr-core) let them read or act on the box. `voice` and `sysop` are two separate pieces.
 
 Two rules guide the choices below. **An attribute is in the manifest only if the host acts on it for the addon.** **The bus is plumbing and has no policy**: what to confirm, what is risky and what to refuse belongs to the addon that acts (the sysop).
 
@@ -22,7 +22,7 @@ Two addons connect by one thing only: the same topic name in their settings. `vo
 
 ## Vocabulary
 
-- **Addon:** anything installable on demand in the box: `claude`, `antigravity`, `opencode`, `gcloud`, `voice`, `sysop`. A project's language toolchain is not an addon: it comes from the project's stack ([stacks.md](stacks.md)).
+- **Addon:** anything installable on demand in the box that SwarmBox does something with besides putting it on `PATH`: the agents (`claude`, `antigravity`, `opencode`, `codex`) and SwarmBox's own parts (`voice`, `sysop`, `local-models`). A project's language toolchain is not an addon: it comes from the project's stack; nor is a third-party program for the whole box (`gcloud`, `gh`, `kubectl`): it is a package of nixpkgs ([stacks.md](stacks.md), "Programs for the whole box").
   The command is `swarmbox-addon list | install | remove | update` in the box, and `swarmbox addon ...` on the host, which forwards it into the box
   as it does `swarmbox bus` and `swarmbox tabs`.
 - **Agent:** an AI CLI you work with (`claude`, `antigravity` with the command `agy`, and `opencode`). It is an addon like any other; the word only names what it does.
@@ -192,7 +192,6 @@ anything else that can write a line of text (the panel of the sysop, `swarmbox-s
 | `claude` | `latest`, `UPDATE=self` | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`, `screen.py`) | nothing |
 | `antigravity` | `latest`, `UPDATE=self` | `install.sh`, `statusline.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`) | nothing |
 | `opencode` | `latest`, managed | `install.sh`, `shell.sh`, `prepare.sh`, `agent/` (`agent.conf`, `icon.svg`, `history.py`) | nothing |
-| `gcloud` | pinned | `install.sh` | nothing |
 | `voice` | pinned (whisper.cpp release) | `install.sh`, `prepare.sh`, the library | publishes on `voice.topic` |
 | `sysop` | pinned | `install.sh`, `prepare.sh`, the library, the panel | subscribes on `sysop.topic`; uses the `tabs` capability |
 

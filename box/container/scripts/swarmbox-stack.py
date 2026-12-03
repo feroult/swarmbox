@@ -14,6 +14,12 @@
   swarmbox-stack status --json [DIR...]    the state, the store and every known project (and DIRs), for the Web Studio
   swarmbox-stack upgrade [DIR]             replace a project's .envrc of an older swarmbox-stack (never one edited by hand)
   swarmbox-stack gc [--no-optimise]        remove store paths no project uses, then deduplicate
+  swarmbox-stack global search WORD...     find a nixpkgs package for the whole box (by the program it runs, its name, its text)
+  swarmbox-stack global list [--json]      the packages of the whole box, and the newer version of each the index knows
+  swarmbox-stack global add PKG...         install nixpkgs packages for every shell of the box, outside any project
+  swarmbox-stack global remove PKG...
+  swarmbox-stack global update [PKG...]    install the newer version of each (all by default) from the newest index
+  swarmbox-stack global refresh            download the newest package index (nixpkgs-unstable)
   swarmbox-stack adopt SRC DST             a new worktree DST of SRC: trust each project of DST that is trusted in SRC with the
                                            same environment files (JSON on stdout; swarmbox-worktree create calls it)
 
@@ -22,9 +28,11 @@ Exit codes: 0 done, 1 failed, 2 usage, 3 not available here (no /nix volume, uns
 
 Standard library only. Test-only variables: SWARMBOX_STACK_LIB, SWARMBOX_STACK_NIX_ROOT, SWARMBOX_STACK_MOUNTINFO,
 SWARMBOX_STACK_KVM, SWARMBOX_STACK_HOOK, SWARMBOX_STACK_ALLOW_EPHEMERAL (accept a /nix that is not a volume),
-SWARMBOX_STACK_MIN_FREE_GB (the free space below which doctor fails, default 10).
+SWARMBOX_STACK_MIN_FREE_GB (the free space below which doctor fails, default 10), SWARMBOX_STACK_CHANNEL (the channel the package
+index comes from).
 """
 import hashlib
+import io
 import json
 import os
 import platform
@@ -34,6 +42,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 
 LIB = os.environ.get("SWARMBOX_STACK_LIB", "/usr/local/lib/swarmbox/stack")
@@ -905,7 +914,466 @@ def kvm_usable():
     return os.access(kvm_path(), os.R_OK | os.W_OK)
 
 
+# ------------------------------------------------------------------ global packages (docs/stacks.md, "Programs for the whole box")
+#
+# Any nixpkgs package for every shell of the box, outside any project: a Nix profile of its own, GLOBAL, whose bin bashrc.sh puts on
+# PATH (a project's environment still comes first in its folder). It lives in the /nix volume, so it outlives a reset, and the profile
+# itself is the record of what is installed. Versions come from the package index of the nixpkgs-unstable channel (the
+# packages.json.br it publishes with every release): searching reads a compact copy of it, a package is installed from the exact
+# nixpkgs revision of that index (so the version shown is the version installed), and updating means installing it again from the
+# revision of a newer index.
+
+GLOBAL = os.path.join(STATE, "global")
+EXTRAS = os.path.join(STATE, "global-extras.json")
+COMPONENT_RE = re.compile(r"^(.+)\.components\.([A-Za-z0-9_+-]+)$")
+CHANNEL = os.environ.get("SWARMBOX_STACK_CHANNEL", "https://channels.nixos.org/nixpkgs-unstable")
+INDEX_MAGIC = "#swarmbox-packages v1"
+INDEX_FRESH_S = 3600          # `global update` downloads the index again when the one it has is older than this
+SEARCH_LIMIT = 30
+NIX_NAME_RE = re.compile(r"^[0-9a-z]{32}-(.+)$")
+REV_RE = re.compile(r"^[0-9a-f]{40}$")
+# streams the brotli of the channel's index to stdout: Python's standard library has no brotli, Node (always in the box) has
+DECOMPRESS_JS = ("const z=require('zlib');process.stdin.pipe(z.createBrotliDecompress()).on('error',e=>{console.error(e.message);"
+                 "process.exit(1)}).pipe(process.stdout)")
+
+
+def index_path():
+    return os.path.join(cache_home(), "swarmbox", "packages", "index.tsv")
+
+
+def nix_system():
+    return {"amd64": "x86_64-linux", "arm64": "aarch64-linux"}.get(arch() or "", "")
+
+
+def node_bin():
+    found = shutil.which("node") or ("/usr/local/bin/node" if os.access("/usr/local/bin/node", os.X_OK) else None)
+    if not found:
+        raise Fail("Node.js is needed to read the package index and is not on PATH (incomplete image)", 3)
+    return found
+
+
+def _open_url(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "swarmbox-stack"})
+    return urllib.request.urlopen(req, timeout=60)
+
+
+def iter_index_packages(chunks):
+    """(attribute, value) of every package of the channel's packages.json, read as a stream of text chunks: the file is about
+    420 MB of JSON, so it is never held, or parsed, whole (a whole parse took 2.7 GB of memory)."""
+    dec = json.JSONDecoder()
+    st = {"buf": "", "pos": 0, "eof": False}
+
+    def more():
+        if st["eof"]:
+            return False
+        c = next(chunks, None)
+        if not c:
+            st["eof"] = True
+            return False
+        st["buf"] = st["buf"][st["pos"]:] + c
+        st["pos"] = 0
+        return True
+
+    def ws():
+        while True:
+            b, p = st["buf"], st["pos"]
+            while p < len(b) and b[p] in " \t\r\n":
+                p += 1
+            st["pos"] = p
+            if p < len(b) or not more():
+                return
+
+    def peek():
+        ws()
+        return st["buf"][st["pos"]:st["pos"] + 1]
+
+    def expect(ch):
+        if peek() != ch:
+            raise Fail("the package index is not the expected JSON (wanted %r)" % ch)
+        st["pos"] += 1
+
+    def value():
+        ws()
+        while True:
+            try:
+                v, end = dec.raw_decode(st["buf"], st["pos"])
+            except ValueError:
+                if more():
+                    continue
+                raise Fail("the package index ends in the middle of a value")
+            if end == len(st["buf"]) and more():   # a number cut at the end of a chunk would parse short: read on, then again
+                continue
+            st["pos"] = end
+            return v
+
+    expect("{")
+    while peek() != "}":
+        key = value()
+        expect(":")
+        if key == "packages":
+            expect("{")
+            while peek() != "}":
+                name = value()
+                expect(":")
+                yield name, value()
+                if peek() == ",":
+                    st["pos"] += 1
+            st["pos"] += 1
+        else:
+            value()
+        if peek() == ",":
+            st["pos"] += 1
+
+
+def index_rows(packages, system):
+    """The rows of the compact index: what a box can install (not unfree, broken or insecure, and built for this system)."""
+    clean = lambda s: re.sub(r"\s+", " ", str(s or "")).strip()
+    for attr, v in packages:
+        m = (v or {}).get("meta") or {}
+        if m.get("unfree") or m.get("broken") or m.get("insecure") or m.get("available") is False:
+            continue
+        plats = m.get("platforms")
+        if system and isinstance(plats, list) and plats and system not in plats:
+            continue
+        yield "\t".join((attr, clean(v.get("version")), clean(m.get("mainProgram")), clean(m.get("description"))[:200]))
+
+
+def refresh_index():
+    """Download the newest index of the channel and keep its compact copy; returns its header."""
+    with _open_url(CHANNEL.rstrip("/") + "/git-revision") as r:
+        rev = r.read().decode().strip()
+        base = r.geturl().rsplit("/", 1)[0]     # the release folder the channel points at now
+    if not REV_RE.match(rev):
+        raise Fail("the channel %s gave no revision" % CHANNEL)
+    release = base.rstrip("/").rsplit("/", 1)[-1]
+    out = index_path()
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="swarmbox-packages.", dir=os.path.dirname(out)) as tmp:
+        br = os.path.join(tmp, "packages.json.br")
+        say("swarmbox-stack: downloading the package index of %s (about 10 MB)" % release)
+        with _open_url(base + "/packages.json.br") as r, open(br, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        say("swarmbox-stack: reading the package index")
+        with open(br, "rb") as src:
+            p = subprocess.Popen([node_bin(), "-e", DECOMPRESS_JS], stdin=src, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            text = io.TextIOWrapper(p.stdout, encoding="utf-8")
+            try:
+                rows = list(index_rows(iter_index_packages(iter(lambda: text.read(1 << 20), "")), nix_system()))
+            finally:
+                text.close()
+                err = p.stderr.read().decode(errors="replace").strip()
+                p.wait()
+        if p.returncode != 0:
+            raise Fail("could not unpack the package index: %s" % (err or "exit %d" % p.returncode))
+        if not rows:
+            raise Fail("the package index of %s lists no package" % release)
+        head = "\t".join((INDEX_MAGIC, rev, release, str(int(time.time()))))
+        tmpf = os.path.join(tmp, "index.tsv")
+        with open(tmpf, "w", encoding="utf-8") as f:
+            f.write(head + "\n" + "\n".join(sorted(rows)) + "\n")
+        os.replace(tmpf, out)
+    say("swarmbox-stack: %d packages in the index of %s" % (len(rows), release))
+    return read_index_head()
+
+
+def read_index_head():
+    """{revision, release, fetched} of the index this box has, or None."""
+    try:
+        with open(index_path(), encoding="utf-8") as f:
+            parts = f.readline().rstrip("\n").split("\t")
+    except OSError:
+        return None
+    if len(parts) != 4 or parts[0] != INDEX_MAGIC or not REV_RE.match(parts[1]):
+        return None
+    return {"revision": parts[1], "release": parts[2], "fetched": int(parts[3]) if parts[3].isdigit() else 0}
+
+
+def read_index():
+    """{attribute: (version, program, description)} of the index, or {} when there is none."""
+    if not read_index_head():
+        return {}
+    out = {}
+    with open(index_path(), encoding="utf-8") as f:
+        next(f)
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) == 4:
+                out[p[0]] = (p[1], p[2], p[3])
+    return out
+
+
+def ensure_index(max_age=None):
+    head = read_index_head()
+    if head and (max_age is None or time.time() - head["fetched"] < max_age):
+        return head
+    return refresh_index()
+
+
+def search_score(words, attr, program, desc):
+    """How well a package matches every word of the search (0: not at all). The program it runs counts first: nobody knows that
+    gcloud is google-cloud-sdk."""
+    total = 0
+    a, prog_, d = attr.lower(), program.lower(), desc.lower()
+    leaf = a.rsplit(".", 1)[-1]
+    for w in words:
+        s = 0
+        if w == prog_:
+            s = 100
+        elif w == a or w == leaf:
+            s = 90
+        elif a.startswith(w) or leaf.startswith(w):
+            s = 60
+        elif w in a:
+            s = 40
+        elif w in prog_:
+            s = 35
+        elif w in d:
+            s = 10
+        if not s:
+            return 0
+        total += s
+    return total - (5 if "." in attr else 0)   # a package of a set (python3Packages.x) after a program of its own
+
+
+def read_extras():
+    """{package: {revision, components}} of the packages installed with extra components (a gcloud with gke-gcloud-auth-plugin):
+    an expression has no attribute path or revision in the profile, so they are kept here."""
+    try:
+        with open(EXTRAS, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_extras(extras):
+    with open(EXTRAS + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(extras, f, indent=2, sort_keys=True)
+    os.replace(EXTRAS + ".tmp", EXTRAS)
+
+
+def installed_packages():
+    """The elements of the global profile: [{attr, name, version, revision, components}]."""
+    if not os.path.exists(GLOBAL) or not prog("nix"):
+        return []
+    r = run(["nix", "profile", "list", "--profile", GLOBAL, "--json"], capture=True)
+    try:
+        elems = json.loads(r.stdout or "{}").get("elements") or {}
+    except (ValueError, AttributeError):
+        raise Fail("nix profile list gave no JSON")
+    extras = read_extras()
+    out = []
+    for name, e in sorted(elems.items() if isinstance(elems, dict) else ()):
+        attr = re.sub(r"^legacyPackages\.[^.]+\.", "", e.get("attrPath") or name)
+        url = (e.get("originalUrl") or e.get("url") or "").split("?", 1)[0]
+        rev = url[len("github:NixOS/nixpkgs/"):] if url.startswith("github:NixOS/nixpkgs/") else ""
+        comps = []
+        if not e.get("attrPath") and isinstance(extras.get(attr), dict):
+            rev = str(extras[attr].get("revision") or "")
+            comps = [c for c in extras[attr].get("components") or [] if isinstance(c, str)]
+        version = ""
+        paths = e.get("storePaths") or []
+        if paths:
+            m = NIX_NAME_RE.match(os.path.basename(paths[0]))
+            full = re.sub(r"-(bin|out|lib|dev|man|doc|info|data)$", "", m.group(1)) if m else ""
+            v = re.search(r"-(\d[^-]*(?:-[^-]*)*)$", full)
+            version = v.group(1) if v else ""
+        out.append({"attr": attr, "name": name, "version": version, "revision": rev if REV_RE.match(rev) else "",
+                    "components": comps})
+    return out
+
+
+def is_outdated(p, head, available):
+    """A newer version is in the index: one of another version, from another revision than the one it was installed from (the
+    revision decides when the version cannot be read from the store path's name)."""
+    return bool(head and available and p["revision"] != head["revision"] and available != p["version"])
+
+
+def package_args(attr, rev, comps):
+    """What `nix build` and `nix profile add` take for a package: its flake reference, or, with extra components, the expression
+    that builds it with them (withExtraComponents: the way nixpkgs adds gcloud components, whose own updater is turned off)."""
+    if not comps:
+        return ["github:NixOS/nixpkgs/%s#%s" % (rev, attr)]
+    expr = ('let p = (builtins.getFlake "github:NixOS/nixpkgs/%s").legacyPackages.%s; in p.%s.withExtraComponents '
+            '(map (c: p.%s.components.${c}) [ %s ])' % (rev, nix_system(), attr, attr, " ".join('"%s"' % c for c in comps)))
+    return ["--impure", "--expr", expr]
+
+
+def global_names(args, verb, need=True):
+    if (need and not args) or any(a.startswith("-") for a in args):
+        raise Fail("usage: swarmbox-stack global %s PKG..." % verb, 2)
+    for n in args:
+        if not PKG_RE.match(n):
+            raise Fail("not a package name: %r" % n, 2)
+    return list(dict.fromkeys(args))
+
+
+def generation():
+    m = re.match(r"^global-(\d+)-link$", os.readlink(GLOBAL)) if os.path.islink(GLOBAL) else None
+    return m.group(1) if m else None
+
+
+def global_replace(old, entries):
+    """Take the elements `old` out of the global profile and put in the packages `entries` ([(attr, revision, components)]).
+    Each package is built first, so one that nixpkgs does not have, or that does not build, changes nothing; a failure after that
+    goes back to the generation it started from. Old generations are then dropped, so `gc` can free what they held."""
+    bad = [e[0] for e in entries if run(["nix", "build", "--no-link"] + package_args(*e), capture=True, check=False).returncode != 0]
+    if bad:
+        raise Fail("not a nixpkgs package (or it does not build here): %s; `swarmbox-stack global search` finds names" % ", ".join(bad))
+    start = generation()
+    try:
+        if old:
+            run(["nix", "profile", "remove", "--profile", GLOBAL] + [e["name"] for e in old])
+        for e in entries:
+            run(["nix", "profile", "add", "--profile", GLOBAL] + package_args(*e))
+    except Fail:
+        if start:
+            run(["nix", "profile", "rollback", "--profile", GLOBAL, "--to", start], capture=True, check=False)
+        raise
+    extras = read_extras()
+    for e in old:
+        extras.pop(e["attr"], None)
+    for attr, rev, comps in entries:
+        if comps:
+            extras[attr] = {"revision": rev, "components": sorted(comps)}
+    write_extras(extras)
+    run(["nix", "profile", "wipe-history", "--profile", GLOBAL], capture=True, check=False)
+
+
+def split_component(name):
+    m = COMPONENT_RE.match(name)
+    return (m.group(1), m.group(2)) if m else (name, None)
+
+
+def cmd_global(args):
+    usage = "usage: swarmbox-stack global search WORD... | list | add PKG... | remove PKG... | update [PKG...] | refresh  [--json]"
+    if not args:
+        raise Fail(usage, 2)
+    verb, rest = args[0], args[1:]
+    as_json = "--json" in rest
+    rest = [a for a in rest if a != "--json"]
+    if verb == "refresh":
+        if rest:
+            raise Fail(usage, 2)
+        head = refresh_index()
+        if as_json:
+            print(json.dumps(head))
+        return 0
+    if verb == "search":
+        limit = SEARCH_LIMIT
+        if "--limit" in rest:
+            i = rest.index("--limit")
+            try:
+                limit = max(1, min(200, int(rest[i + 1])))
+            except (IndexError, ValueError):
+                raise Fail(usage, 2)
+            del rest[i:i + 2]
+        words = [w.lower() for w in " ".join(rest).split()]
+        if not words or any(w.startswith("-") for w in words):
+            raise Fail("usage: swarmbox-stack global search WORD... [--limit N] [--json]", 2)
+        ensure_index()
+        have = {p["attr"]: p for p in installed_packages()}
+        index = read_index()
+        hits = []
+        # a component typed whole (google-cloud-sdk.components.gke-gcloud-auth-plugin): the index lists no components
+        base, comp = split_component(" ".join(rest).strip())
+        if comp and base in index and PKG_RE.match(base + ".components." + comp):
+            hits.append((-1000, 0, "%s.components.%s" % (base, comp), index[base][0], "", "a component of %s" % base,
+                         comp in (have.get(base) or {}).get("components", [])))
+        for attr, (version, program, desc) in index.items():
+            s = search_score(words, attr, program, desc)
+            if s:
+                hits.append((-s, len(attr), attr, version, program, desc, attr in have))
+        hits.sort()
+        found = [{"attr": h[2], "version": h[3], "program": h[4], "description": h[5], "installed": h[6]} for h in hits[:limit]]
+        if as_json:
+            print(json.dumps({"query": " ".join(words), "total": len(hits), "results": found}))
+        else:
+            for f in found:
+                print("%-32s %-14s %s%s" % (f["attr"], f["version"], f["description"], "  [installed]" if f["installed"] else ""))
+            if not found:
+                say("swarmbox-stack: nothing matches; a package of a set may need its full name (python3Packages.requests)")
+        return 0
+    if verb == "list":
+        if rest:
+            raise Fail(usage, 2)
+        index, head = read_index(), read_index_head()
+        pkgs = installed_packages()
+        for p in pkgs:
+            avail, _, desc = index.get(p["attr"], (None, "", ""))
+            p.update(available=avail, description=desc, outdated=is_outdated(p, head, avail))
+        if as_json:
+            print(json.dumps({"set_up": is_set_up() if os.path.isdir(NIX_ROOT) else False, "profile": GLOBAL,
+                              "index": head, "packages": pkgs}, indent=2))
+        else:
+            for p in pkgs:
+                print("%-32s %-14s %s%s" % (p["attr"], p["version"], ("+ %s " % " ".join(p["components"])) if p["components"] else "",
+                                            ("-> %s" % p["available"]) if p["outdated"] else ""))
+            if not pkgs:
+                say("swarmbox-stack: no package for the whole box yet (`swarmbox-stack global add PKG`)")
+        return 0
+    if verb in ("add", "remove"):
+        names = global_names(rest, verb)
+        if verb == "add":
+            ensure_setup()
+        have = {p["attr"]: p for p in installed_packages()}
+        head = ensure_index() if verb == "add" else None
+        want = {}   # package -> (revision, components): what it becomes
+        drop = []
+        for n in names:
+            base, comp = split_component(n)
+            cur = have.get(base)
+            rev, comps = want.get(base) or ((cur["revision"] or head and head["revision"], list(cur["components"])) if cur else
+                                            ((head or {}).get("revision"), []))
+            if verb == "add":
+                if (comp is None and cur) or (comp and comp in comps):
+                    continue
+                want[base] = (rev, comps + [comp] if comp else comps)
+            elif not cur or (comp and comp not in comps):
+                raise Fail("not installed for the whole box: %s" % n)
+            elif comp:
+                want[base] = (rev, [c for c in comps if c != comp])
+            else:
+                drop.append(cur)
+        changed = [b for b in want if b not in [d["attr"] for d in drop]]
+        if not changed and not drop:
+            say("swarmbox-stack: already installed: %s" % ", ".join(names))
+            return 0
+        old = drop + [have[b] for b in changed if b in have]
+        entries = [(b, want[b][0], want[b][1]) for b in changed]
+        if entries:
+            say("swarmbox-stack: installing %s" % ", ".join(b + ("" if not c else " with " + ", ".join(c)) for b, _, c in entries))
+        global_replace(old, entries)
+        if verb == "add":
+            say("swarmbox-stack: installed %s for the whole box; a shell opened before this one finds it after `hash -r`" % ", ".join(names))
+        else:
+            say("swarmbox-stack: removed %s (Free space in Settings › Stacks, or `swarmbox-stack gc`, takes it off the disk)" % ", ".join(names))
+        return 0
+    if verb == "update":
+        names = global_names(rest, "update", need=False)
+        pkgs = {p["attr"]: p for p in installed_packages()}
+        missing = [n for n in names if n not in pkgs]
+        if missing:
+            raise Fail("not installed for the whole box: %s" % ", ".join(missing))
+        if not pkgs:
+            say("swarmbox-stack: no package for the whole box to update")
+            return 0
+        ensure_setup()
+        head = ensure_index(INDEX_FRESH_S)
+        index = read_index()
+        todo = [pkgs[n] for n in (names or sorted(pkgs)) if is_outdated(pkgs[n], head, index.get(n, (None,))[0])]
+        if not todo:
+            say("swarmbox-stack: everything is up to date (nixpkgs %s)" % head["release"])
+            return 0
+        say("swarmbox-stack: updating %s" % ", ".join("%s %s -> %s" % (p["attr"], p["version"], index[p["attr"]][0]) for p in todo))
+        global_replace(todo, [(p["attr"], head["revision"], p["components"]) for p in todo])
+        say("swarmbox-stack: updated %d package(s)" % len(todo))
+        return 0
+    raise Fail(usage, 2)
+
+
 COMMANDS = {
+    "global": cmd_global,
     "setup": cmd_setup, "init": cmd_init, "recipes": cmd_recipes, "trust": lambda a: cmd_trust(a, True),
     "untrust": lambda a: cmd_trust(a, False), "build": cmd_build, "info": cmd_info, "doctor": cmd_doctor, "gc": cmd_gc,
     "add": lambda a: cmd_add_remove(a, True), "remove": lambda a: cmd_add_remove(a, False), "adopt": cmd_adopt, "status": cmd_status, "upgrade": lambda a: cmd_upgrade(a),

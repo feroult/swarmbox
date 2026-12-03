@@ -65,7 +65,7 @@ What each group covers (a file name tells the rest):
 | `test_theme.py`, `test_statusline.py`, `test_pull_ui.py`, `test_local_*.py`, `test_dirs.py`, `slow/test_nested_fuse_real.py` | the smaller pieces by name: the theme, the statusline, the pull progress line, `dev/local-up.sh`, the state folders, the nested Podman marker |
 | `test_addon_*.py` | the addon machinery `swarmbox-addon` and `swarmbox-shim` (manifests, link, install, run, prepare, use, remove, doctor, image level, the per-addon installers; the shared fake world is `tests/support/addon_support.py`); `test_addon_real.py` also installs for real in throwaway containers, only with `SWARMBOX_TEST_NETWORK=1` and `SWARMBOX_IMAGE_BUILD=1` |
 | `test_dockerfile.py`, `test_dev_build.py`, `test_image_build.py`, `test_image_with_addons.py`, `test_bashrc_container.py` | the `Dockerfile` (static: pins, checksums, the user, the order of the addon wiring, the data of the smoke test) and the built image (skipped unless `SWARMBOX_IMAGE_BUILD=1`; the image comes from `dev/dev-build.sh` or `SWARMBOX_IMAGE_TAG`, shared by `tests/support/image_support.py`). `tests/slow/smoke_image.py` is the image smoke test (not a `test_*.py`): `SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/smoke_image.py` is the reduced run for a development box, `SWARMBOX_SMOKE_FULL=1` the full run for CI |
-| `test_workflows.py`, `test_release_check.py`, `test_release_script.py`, `test_release_version.py`, `test_gen_notices.py`, `test_record_checksums.py`, `test_name_check.py` | the repository machinery: text checks of the two workflows, the release scripts under `dev/` on fixture repositories (with a fake `curl` and a fake `podman`), the notices generator, the checksum recorder |
+| `test_workflows.py`, `test_release_check.py`, `test_release_script.py`, `test_release_version.py`, `test_gen_notices.py`, `test_name_check.py` | the repository machinery: text checks of the two workflows, the release scripts under `dev/` on fixture repositories (with a fake `curl` and a fake `podman`), the notices generator |
 | `test_guard_names.py`, `test_guard_docs.py`, `test_runner.py`, `test_dev_check.py`, `test_layout.py`, `test_helpers.py` | guards: no old name of the addon concept anywhere (the allowlist of legitimate uses of the old word is in the test) and no default name or image repository written as a literal (read `container/host/DEFAULTS`), both through one read of the repository (`tests/support/repo_scan.py`); the README commands exist and its links resolve, the policy files exist, the notices list what the image installs; the runner and the gate (`dev/check.sh`, the pre-push hook) themselves, the fake `podman` |
 
 Shared helpers (the fake `podman`, the helper archive of an image, a pseudo terminal) are in `tests/support/helpers.py`. Write a test first, with fakes; use a real
@@ -165,14 +165,14 @@ managers can read: the `uses:` lines of the workflows and a literal `FROM` line.
 | `UV_VERSION` | by hand | change the `ARG` |
 | `CHROME_DEVTOOLS_MCP_VERSION` | by hand | change the `ARG` and check its Node range against the base image |
 | `cloudflared image` | by hand | change the default in `container/host/swarmbox-host` AND `cloudflare-setup.py` together (the tests compare them) |
-| `container/addons/gcloud/addon.conf` | by hand, then the checksum script | change `VERSION`, then run `sh dev/record-checksums.sh gcloud` (it downloads the pinned archive for each architecture and records the computed `SHA256_amd64` and `SHA256_arm64`), commit both |
 | `container/addons/claude/addon.conf` | floating (nothing to bump) | `VERSION=latest`; the addon updates itself |
 | `container/addons/antigravity/addon.conf` | floating (nothing to bump) | `VERSION=latest`; the program updates itself (the installer reads the vendor's manifest, which is always the newest release) |
 | `container/addons/opencode/addon.conf` | floating (nothing to bump) | `VERSION=latest` |
 | `container/addons/codex/addon.conf` | floating (nothing to bump) | `VERSION=latest`; `swarmbox addon install codex --force` gets the newest npm release |
 
-A go or gcloud bump without the checksum step leaves the old checksums in the file and the installer refuses the new
-archive; the pull request template reminds you.
+A pinned addon that checks its downloads (`voice`) needs its checksums changed with its `VERSION`, or the installer refuses
+the new files; the pull request template reminds you. Programs from nixpkgs (stacks, Settings › Packages) are pinned by a
+nixpkgs revision, not here.
 
 GitHub Actions are pinned by version tag (`actions/checkout@v4`), not by commit SHA. A SHA is stronger against a moved tag; Dependabot bumps
 tags and can also update SHA-pinned actions, so the choice can be reversed. Whether the Dependabot entries open pull requests as described is

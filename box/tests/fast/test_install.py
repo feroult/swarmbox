@@ -249,7 +249,7 @@ class InstallRunTest(Base):
         return self.pipe_to_sh(self.installer_script(*args), **env)
 
     def test_it_writes_the_script_mode_755_the_support_files_and_the_config(self):
-        r = self.run_installer("--with", "claude,gcloud")
+        r = self.run_installer("--with", "claude,voice")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(read_bytes(self.installed()), read_bytes(SCRIPT))
         self.assertEqual(stat.S_IMODE(os.stat(self.installed()).st_mode), 0o755)
@@ -258,7 +258,7 @@ class InstallRunTest(Base):
         self.assertEqual(sorted(set(os.listdir(support)) - {"calls"}), ["DEFAULTS", "VERSION", "addon-ports", "cloudflare-setup.py"])
         cfg = self.config()
         self.assertIn("IMAGE=%s\n" % IMG, cfg)
-        self.assertIn("WITH=claude,gcloud\n", cfg)
+        self.assertIn("WITH=claude,voice\n", cfg)
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, ".config", "swarmbox", "config")).st_mode), 0o600)
         self.assertEqual([c for c in self.fp.calls() if c[0] == "run"], [["run", "--rm", IMG, "host-helper"]])
         self.assertIn("SWARMBOX v%s" % VERSION, r.stdout)

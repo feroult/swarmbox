@@ -17,7 +17,9 @@ Yarn from the base image, `chrome-devtools-mcp` (npm, pinned), `uv` and `starshi
 Python virtual environment `/opt/flow` (pip and setuptools), and SwarmBox's own scripts. The licenses of all of them are
 below. Everything under "Not shipped in the image" is downloaded on the user's machine, on first use, by the user's own box;
 SwarmBox does not distribute those files. A build with `WITH_ADDONS=<names>` bakes the named addons in; an image built
-like that and published would redistribute them, and then their terms below apply (Claude Code and Google Cloud CLI first of all).
+like that and published would redistribute them, and then their terms below apply (Claude Code first of all).
+Packages installed from nixpkgs (a project's stack, or the packages of the whole box) are downloaded by the user's box from
+the Nix binary cache and are not distributed by SwarmBox either.
 
 ## Full package list
 
@@ -259,16 +261,6 @@ statements below are for people who bake them in or want to know the terms.
   addons volume. It must not be baked into a published image (`WITH_ADDONS=claude` is for private images; a test
   documents this in the manifest list).
 - [verified: LICENSE.md of the installed package; `npm view @anthropic-ai/claude-code license` on 2026-11-08 returns "SEE LICENSE IN README.md"; 2026-11-08]
-
-### Google Cloud CLI (`google-cloud-cli`, addon `gcloud`)
-
-- Version: 592.0.0 (pinned in `container/addons/gcloud/addon.conf`; SHA-256 per architecture recorded by `dev/record-checksums.sh`)
-- License: Apache-2.0 for the CLI and its source "unless otherwise specified by an alternate license file"; use with Google Cloud
-  products is additionally governed by the terms of service of those products. Some bundled components carry their own license files.
-- Source: https://github.com/twistedpair/google-cloud-sdk (a mirror) and https://cloud.google.com/sdk/docs/downloads-versioned-archives; the SDK's `LICENSE` is in the archive.
-- Not redistributed by SwarmBox: downloaded from `dl.google.com` on first use (installed on first use, not in the image).
-- [verified: google-cloud-sdk/LICENSE inside google-cloud-cli-592.0.0-linux-x86_64.tar.gz, "licensed under Apache License v. 2.0 (the License), unless otherwise specified by an alternate license file"; 2026-11-08]
-- [owner-check: the license files of the bundled components (gsutil, bq, the Python and third-party directories of the archive) were not individually read; only the top-level LICENSE was extracted]
 
 ### Antigravity CLI (`agy`, addon `antigravity`)
 

@@ -287,7 +287,7 @@ check_manifest() {
     [ -z "${M[SHA256_arm64]:-}" ] || [ -n "${M[SHA256_amd64]:-}" ] || err "SHA256_amd64 is missing: SHA256_arm64 is declared and both architectures are required"
     if [ -f "$dir/install.sh" ] && [ -z "${M[SHA256_amd64]:-}" ] && [ -z "${M[SHA256_arm64]:-}" ] \
         && grep -v '^[[:space:]]*#' "$dir/install.sh" | grep -q 'ADDON_SHA256'; then
-        err "install.sh verifies ADDON_SHA256 but the manifest declares no SHA256_amd64 and SHA256_arm64 (record them with dev/record-checksums.sh)"
+        err "install.sh verifies ADDON_SHA256 but the manifest declares no SHA256_amd64 and SHA256_arm64 (record them for the pinned VERSION)"
     fi
     check_agent_dir "$dir"
     if [ ! -f "$dir/install.sh" ]; then

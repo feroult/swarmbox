@@ -12,7 +12,7 @@ Two parts.
          and SwarmBox's own state; for npm addons /opt/npm-cache holds no files afterwards (the cache rule);
        - SURVIVES A RESET: the container is removed and a second one is created on the same volume: the addon runs again, installs
          nothing and the version is the same.
-     SWARMBOX_REAL_ADDONS=opencode,gcloud limits the table. A failed first call is retried once (network flakes); the retry is reported.
+     SWARMBOX_REAL_ADDONS=opencode,codex limits the table. A failed first call is retried once (network flakes); the retry is reported.
      claude is covered by tests/fast/test_addon_manifest.py (a different installer shape, fake curl).
 Run: SWARMBOX_TEST_NETWORK=1 SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/test_addon_real.py
 """
@@ -38,7 +38,6 @@ VERSION_RE = r"\d+\.\d+\.\d+"
 TABLE = {
     "opencode": (["opencode", "--version"], VERSION_RE, True),
     "codex": (["codex", "--version"], r"codex-cli " + VERSION_RE, True),
-    "gcloud": (["gcloud", "--version"], r"Google Cloud SDK " + VERSION_RE, False),
 }
 COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py"}
 ROOTS = ["/usr", "/etc", "/opt", "/var", "/root", "/home"]

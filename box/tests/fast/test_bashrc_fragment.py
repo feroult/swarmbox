@@ -311,12 +311,13 @@ class HealthAndPrompt(Base):
 
 class PathAndEnvironment(Base):
     def test_path_additions_in_the_design_order(self):
-        cur = os.path.join(self.data, "swarmbox", "addons", "gcloud", "current", "bin")
+        cur = os.path.join(self.data, "swarmbox", "addons", "voice", "current", "bin")
         os.makedirs(cur)
-        out = self.interactive('echo "P=$PATH"').stdout
+        glob = os.path.join(self.tmp, "global")
+        out = self.interactive('echo "P=$PATH"', SWARMBOX_STACK_GLOBAL=glob).stdout
         path = [l for l in out.splitlines() if l.startswith("P=")][0][2:].split(":")
         user_shims = os.path.join(self.data, "swarmbox", "shims")
-        order = [path.index(p) for p in (user_shims, self.imgshims, cur, os.path.join(self.home, ".local", "bin"))]
+        order = [path.index(p) for p in (user_shims, self.imgshims, cur, os.path.join(self.home, ".local", "bin"), os.path.join(glob, "bin"))]
         self.assertEqual(order, sorted(order), path)
         self.assertEqual(order[0], 0)
 

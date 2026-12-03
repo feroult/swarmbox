@@ -717,5 +717,171 @@ class Gc(Base):
         self.assertEqual(self.stack("gc").returncode, 3)
 
 
+# A nix for `global`: the profile is a JSON file beside the profile link (FAKE_PKGS says which package has which version at which
+# revision; a package it does not name does not build), and every call is logged.
+FAKE_GLOBAL_NIX = r'''#!PYTHON
+import json, os, re, sys
+a = sys.argv[1:]
+open(os.environ["FAKE_LOG"], "a").write("nix " + " ".join(a) + "\n")
+pkgs = json.loads(os.environ["FAKE_PKGS"])
+def parse(args):
+    """[(rev, attr, comps)] of the installables of a build or an add"""
+    if "--expr" in args:
+        e = args[args.index("--expr") + 1]
+        rev, attr = re.search(r'nixpkgs/([0-9a-f]{40})".*?in p\.(\S+)\.withExtraComponents', e).groups()
+        return [(rev, attr, re.findall(r'"([^"]+)"', e.split("[", 1)[1]))]
+    return [(re.match(r"github:NixOS/nixpkgs/([0-9a-f]{40})#(.+)$", x).groups() + ([],)) for x in args if x.startswith("github:")]
+def prof():
+    p = a[a.index("--profile") + 1]
+    try:
+        return p, json.load(open(p + ".fake.json"))
+    except OSError:
+        return p, {}
+def save(p, elems):
+    json.dump(elems, open(p + ".fake.json", "w"))
+    n = len([f for f in os.listdir(os.path.dirname(p)) if f.endswith("-link")]) + 1
+    os.makedirs("%s-%d-link" % (p, n))
+    if os.path.lexists(p):
+        os.unlink(p)
+    os.symlink(os.path.basename(p) + "-%d-link" % n, p)
+if a[0] == "build":
+    sys.exit(0 if all(attr in pkgs.get(rev, {}) for rev, attr, _ in parse(a)) else 1)
+if a[:2] == ["profile", "list"]:
+    print(json.dumps({"version": 3, "elements": prof()[1]}))
+elif a[:2] == ["profile", "add"]:
+    p, elems = prof()
+    for rev, attr, comps in parse(a):
+        e = {"storePaths": ["/nix/store/%s-%s-%s" % ("a" * 32, attr.split(".")[-1], pkgs[rev][attr])]}
+        if not comps:
+            e.update(attrPath="legacyPackages.x86_64-linux." + attr, originalUrl="github:NixOS/nixpkgs/" + rev)
+        elems[attr.split(".")[-1]] = e
+    save(p, elems)
+elif a[:2] == ["profile", "remove"]:
+    p, elems = prof()
+    for n in a[4:]:
+        elems.pop(n)
+    save(p, elems)
+'''
+REV1, REV2 = "1" * 40, "2" * 40
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to unpack the package index")
+class Global(Base):
+    """`swarmbox-stack global`: packages of the whole box from a file:// channel whose index Node compresses as the real one."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_up_fakes()
+        write(os.path.join(self.profile, "bin", "nix"), FAKE_GLOBAL_NIX.replace("PYTHON", sys.executable), 0o755)
+        self.channel = os.path.join(self.tmp, "channel")
+        self.glob = os.path.join(self.nix, "var", "swarmbox", "global")
+        self.pkgs = {REV1: {"hello": "2.12", "google-cloud-sdk": "594.0.0", "jq": "1.8.2"},
+                     REV2: {"hello": "2.13", "google-cloud-sdk": "595.0.0", "jq": "1.8.2"}}
+        self.publish(REV1)
+
+    def publish(self, rev):
+        """The channel at a release: its revision, and its packages.json.br (one unfree package, one of another platform)."""
+        both = ["x86_64-linux", "aarch64-linux"]
+        meta = lambda desc, prog=None, **kw: dict(description=desc, platforms=both, **({"mainProgram": prog} if prog else {}), **kw)
+        packages = {"google-cloud-sdk": {"version": self.pkgs[rev]["google-cloud-sdk"], "meta": meta("Google Cloud command line interface", "gcloud")},
+                    "gcloud-ish": {"version": "1", "meta": meta("Not gcloud but says gcloud")},
+                    "hello": {"version": self.pkgs[rev]["hello"], "meta": meta("Program that produces a familiar, friendly greeting", "hello")},
+                    "jq": {"version": "1.8.2", "meta": meta("JSON processor", "jq")},
+                    "steam": {"version": "1", "meta": meta("Games", "steam", unfree=True)},
+                    "macos-only": {"version": "1", "meta": dict(description="x", platforms=["aarch64-darwin"])}}
+        # the order of the real file: a number and other keys around "packages"
+        text = json.dumps({"version": 2, "packages": packages, "commit": rev}, indent=1)
+        os.makedirs(self.channel, exist_ok=True)
+        write(os.path.join(self.channel, "git-revision"), rev)
+        subprocess.run(["node", "-e", "const z=require('zlib'),fs=require('fs');fs.writeFileSync(process.argv[1],z.brotliCompressSync(fs.readFileSync(0)))",
+                        os.path.join(self.channel, "packages.json.br")], input=text.encode(), check=True)
+
+    def g(self, *args):
+        return self.stack("global", *args, SWARMBOX_STACK_CHANNEL="file://" + self.channel, FAKE_PKGS=json.dumps(self.pkgs),
+                          PATH="%s:/usr/bin:/bin" % os.path.dirname(shutil.which("node")))
+
+    def listed(self):
+        r = self.g("list", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {p["attr"]: p for p in json.loads(r.stdout)["packages"]}
+
+    def test_a_search_downloads_the_index_and_finds_a_package_by_the_program_it_runs(self):
+        r = self.g("search", "gcloud", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        found = [x["attr"] for x in json.loads(r.stdout)["results"]]
+        self.assertEqual(found, ["google-cloud-sdk", "gcloud-ish"])
+        with open(os.path.join(self.home, ".cache", "swarmbox", "packages", "index.tsv")) as f:
+            index = f.read()
+        self.assertTrue(index.startswith("#swarmbox-packages v1\t" + REV1), index[:80])
+        self.assertNotIn("steam", index)
+        self.assertNotIn("macos-only", index)
+        r = self.g("search", "google-cloud-sdk.components.gke-gcloud-auth-plugin", "--json")
+        self.assertEqual(json.loads(r.stdout)["results"][0]["description"], "a component of google-cloud-sdk")
+
+    def test_add_installs_from_the_index_revision_and_an_unknown_name_changes_nothing(self):
+        self.assertEqual(self.g("add", "hello").returncode, 0)
+        self.assertEqual(self.calls("nix profile add"), ["nix profile add --profile %s github:NixOS/nixpkgs/%s#hello" % (self.glob, REV1)])
+        p = self.listed()["hello"]
+        self.assertEqual((p["version"], p["revision"], p["outdated"], p["description"]), ("2.12", REV1, False, "Program that produces a familiar, friendly greeting"))
+        r = self.g("add", "no-such-thing")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not a nixpkgs package", r.stderr)
+        self.assertEqual(len(self.calls("nix profile add")), 1)
+        self.assertEqual(self.g("add", "hello").returncode, 0, "already there")
+        self.assertEqual(len(self.calls("nix profile add")), 1)
+
+    def test_a_newer_index_marks_what_changed_and_update_installs_only_that_again(self):
+        self.assertEqual(self.g("add", "hello", "jq").returncode, 0)
+        self.publish(REV2)
+        self.assertEqual(self.g("refresh").returncode, 0)
+        pkgs = self.listed()
+        self.assertEqual((pkgs["hello"]["outdated"], pkgs["hello"]["available"]), (True, "2.13"))
+        self.assertFalse(pkgs["jq"]["outdated"], "the same version at another revision is not newer")
+        open(self.log, "w").close()
+        r = self.g("update")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([c for c in self.calls("nix profile") if " list " not in c], ["nix profile remove --profile %s hello" % self.glob,
+                                                     "nix profile add --profile %s github:NixOS/nixpkgs/%s#hello" % (self.glob, REV2),
+                                                     "nix profile wipe-history --profile %s" % self.glob])
+        self.assertEqual(self.listed()["hello"]["version"], "2.13")
+        self.assertIn("up to date", self.g("update").stderr)
+
+    def test_a_gcloud_component_rebuilds_it_with_withextracomponents_and_update_keeps_it(self):
+        comp = "google-cloud-sdk.components.gke-gcloud-auth-plugin"
+        self.assertEqual(self.g("add", "google-cloud-sdk").returncode, 0)
+        r = self.g("add", comp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        add = self.calls("nix profile add")[-1]
+        self.assertIn('--impure --expr let p = (builtins.getFlake "github:NixOS/nixpkgs/%s")' % REV1, add)
+        self.assertIn('p.google-cloud-sdk.withExtraComponents (map (c: p.google-cloud-sdk.components.${c}) [ "gke-gcloud-auth-plugin" ])', add)
+        p = self.listed()["google-cloud-sdk"]
+        self.assertEqual((p["components"], p["revision"], p["version"]), (["gke-gcloud-auth-plugin"], REV1, "594.0.0"))
+        self.publish(REV2)
+        self.assertEqual(self.g("refresh").returncode, 0)
+        self.assertEqual(self.g("update").returncode, 0)
+        p = self.listed()["google-cloud-sdk"]
+        self.assertEqual((p["components"], p["revision"], p["version"]), (["gke-gcloud-auth-plugin"], REV2, "595.0.0"))
+        self.assertEqual(self.g("remove", comp).returncode, 0)
+        self.assertEqual(self.calls("nix profile add")[-1], "nix profile add --profile %s github:NixOS/nixpkgs/%s#google-cloud-sdk" % (self.glob, REV2))
+        self.assertEqual(self.listed()["google-cloud-sdk"]["components"], [])
+
+    def test_remove_takes_a_package_out_and_one_not_installed_is_an_error(self):
+        self.assertEqual(self.g("add", "hello", "jq").returncode, 0)
+        self.assertEqual(self.g("remove", "jq").returncode, 0)
+        self.assertEqual(list(self.listed()), ["hello"])
+        r = self.g("remove", "jq")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not installed for the whole box: jq", r.stderr)
+        for bad in ("rm -rf", "a;b", "$(id)"):
+            self.assertEqual(self.g("add", bad).returncode, 2, bad)
+
+    def test_the_index_is_read_as_a_stream_whatever_the_chunks(self):
+        text = json.dumps({"version": 12345, "packages": {"a": {"version": "1"}, "b.c": {"version": "2", "meta": {"x": [1, 2]}}}, "n": 678})
+        for size in (1, 2, 3, 7, len(text)):
+            chunks = iter([text[i:i + size] for i in range(0, len(text), size)])
+            got = list(MOD.iter_index_packages(chunks))
+            self.assertEqual(got, [("a", {"version": "1"}), ("b.c", {"version": "2", "meta": {"x": [1, 2]}})], size)
+
+
 if __name__ == "__main__":
     unittest.main()
