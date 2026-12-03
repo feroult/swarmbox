@@ -1,11 +1,15 @@
 # Notes of the SwarmBox box
 
 You run inside a SwarmBox container; the user is NOT on this machine but sees your work through the Web Studio, from home or
-through a tunnel (a phone, a laptop elsewhere), so `localhost`, `127.0.0.1` and `file://` on their side are not this box.
+through a tunnel (a phone, a laptop elsewhere), so `localhost` and `127.0.0.1` on their side are not this box.
 
 **Showing the user something**
-- A file (a report, a screenshot, Markdown, HTML, a log): print its absolute path, e.g. `/home/agent/work/report.md`; the Web
-  Studio makes it a link, and `swarmbox-open <path>` opens it for them.
+- A file or folder (Markdown, images, standalone HTML, PDF, code, logs, directories): the Web Studio has a built-in viewer
+  for files under `$HOME` or `/tmp` (no HTTP server needed for a single HTML, report or screenshot). To make it a clickable
+  link in the terminal, print either the literal absolute path (e.g. `/home/agent/work/report.md`, no spaces) or a Markdown
+  link with `file:///` (e.g. `[report.md](file:///home/agent/work/report.md)`); never hide a path behind `[label](/abs/path)`
+  without `file:///` or rely on a bare filename outside the current directory. Run `swarmbox-open <path>` to open it directly
+  in their viewer.
 - A server: bind it to `127.0.0.1` on a free port, run `swarmbox-preview <port>` and give the address it prints (`--name <name>`
   adds one that survives a port change); `swarmbox-preview rm <port>` when you stop it. A static build:
   `python3 -m http.server <port> --bind 127.0.0.1 -d <dir>`.
