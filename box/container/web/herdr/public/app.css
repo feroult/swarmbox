@@ -3893,6 +3893,15 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   flex-direction: column;
   gap: 3px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.snav-sep {
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--border);
+  opacity: 0.7;
+  flex-shrink: 0;
 }
 .snav-item {
   appearance: none;
@@ -4551,6 +4560,7 @@ button.settings-ver:hover { color: var(--text); }
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
   }
   .settings-nav-list::-webkit-scrollbar { display: none; }
+  .snav-sep { display: none; }
   .snav-item {
     flex-shrink: 0;
     padding: 8px 12px;
