@@ -10,6 +10,7 @@
 // of it when the voice addon is installed, handling /voice/* and proxying everything else.
 
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -34,6 +35,7 @@ import {
   isTuiTerminal,
   tuiTimings,
 } from './pty-bridge.mjs';
+import { createSizeLog } from './size-log.mjs';
 import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
@@ -81,7 +83,8 @@ export function createGateway(options = {}) {
   const eventClients = new Set();
 
   // Web UI PTY bridge (/ws/pty/:address)
-  const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab });
+  // options.sizeLogFile: where the terminal size log goes (size-log.mjs); none, no log (the tests).
+  const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog: createSizeLog(options.sizeLogFile) });
 
   // Resident box worktree & session hubs
   let hub = null;
@@ -170,7 +173,7 @@ export function createGateway(options = {}) {
     }
   });
 
-  wss.on('connection', async (ws, _req, url) => {
+  wss.on('connection', async (ws, req, url) => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
 
@@ -178,7 +181,7 @@ export function createGateway(options = {}) {
       hub.handleEventsConnection(ws, url);
       return;
     }
-    await ptyBridge.handlePtyConnection(ws, url);
+    await ptyBridge.handlePtyConnection(ws, url, req);
   });
 
   function shutdown() {
@@ -196,7 +199,9 @@ export function createGateway(options = {}) {
 // Direct CLI entry point
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { port, iface } = parseCliArgs(process.argv.slice(2));
-  const gw = createGateway({ reservedPorts: [port] });
+  const xdgState = process.env.XDG_STATE_HOME;
+  const stateDir = path.join(xdgState && xdgState.startsWith('/') ? xdgState : path.join(process.env.HOME || os.homedir(), '.local', 'state'), 'swarmbox');
+  const gw = createGateway({ reservedPorts: [port], sizeLogFile: path.join(stateDir, 'pty-size.log') });
 
   const onSignal = () => {
     gw.shutdown();
