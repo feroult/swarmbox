@@ -5840,3 +5840,6 @@ a.spop-link-btn { text-decoration: none; }
 .tune-item.tune-failed .tune-icon { color: var(--error, #f38ba8); }
 .tune-cfg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tune-res { color: var(--text-dim, inherit); }
+.tune-fit-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 8px; align-items: baseline; padding-left: 24px; }
+.tune-fit-row.tune-fit-none { opacity: .55; }
+.tune-fit-row.tune-best .tune-res { color: var(--ok, #a6e3a1); }

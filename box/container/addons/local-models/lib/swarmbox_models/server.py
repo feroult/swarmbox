@@ -58,6 +58,7 @@ class Backend:
         self.proc = None
         self.port = None
         self.device = None
+        self.on_plan = None   # serve(): writes the endpoint file again when a load fits another context
         self.name = None
         self.plan = None
         self.pidfile = None   # where the pid of llama-server is kept, so a service killed hard does not leave it holding the GPU
@@ -84,7 +85,9 @@ class Backend:
         """The context `name` has (loaded) or would have where it runs now."""
         if self.loaded() and self.name == name and self.plan:
             return self.plan["context"]
-        return placement.plan_for(name, self.now())["context"]
+        cfg = self.now()
+        base = placement.plan_for(name, cfg)
+        return (placement.cached_fit(name, cfg, base=base) or base)["context"]
 
     def loaded(self):
         return self.proc is not None and self.proc.poll() is None
@@ -120,9 +123,15 @@ class Backend:
         path = catalogue.path(name, engine.models_dir())
         if not os.path.isfile(path):
             raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
-        pl = placement.plan_for(name, cfg, device=device)
+        pl = (placement.fitted_plan(name, cfg, exe, say=lambda m: self.log("%s: %s" % (name, m))) if device == "gpu"
+              else placement.plan_for(name, cfg, device=device))
         if not pl["fits"]:
             raise LoadError(503, "does_not_fit", "%s %s" % (name, pl["note"]))
+        if self.on_plan and pl.get("projected"):
+            try:
+                self.on_plan()
+            except OSError:
+                pass
         ctx = pl["context"]
         if device == "gpu":
             need = pl["gpu_mb"] + LOAD_MARGIN_MB
@@ -343,6 +352,7 @@ def serve(cfg, host, port, log, logfile=None, endpoint_file=None, pidfile=None):
         httpd.RequestHandlerClass = make_handler(backend, real_port)
     if endpoint_file:
         write_endpoint(endpoint_file, endpoint(cfg, real_port, backend))
+        backend.on_plan = lambda: write_endpoint(endpoint_file, endpoint(cfg, real_port, backend))
     stop = threading.Event()
 
     def reaper():

@@ -17,13 +17,16 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import types
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import models_support  # noqa: E402
 from models_support import LIB, SCRIPTS  # noqa: E402
 
-from swarmbox_models import catalogue, config, engine, gguf, params, placement, plan, server, tune  # noqa: E402
+from swarmbox_models import catalogue, config, engine, gguf, params, placement, plan, probe, server, tune  # noqa: E402
 
 MB = 1 << 20
 
@@ -190,6 +193,33 @@ class Tune(unittest.TestCase):
         measured = placement.plan_for(self.NAME, cfg, device="gpu")
         self.assertEqual((measured["gpu_mb"], measured.get("measured")), (got["tuned"]["gpu_mb"], True), "the measure, not the estimate")
 
+    def test_what_llama_cpp_projects_to_fit_is_measured_at_a_context_where_it_fits_and_the_service_loads_it(self):
+        # a looped model: its compute buffer grows with the batch times the context, which no expert in RAM gives back. llama.cpp's
+        # projection (the fake: 10000 MB less 200 a layer in RAM, KV ctx/32, compute ub*ctx/2048) needs 5 of 40 layers in RAM at the
+        # least (8192 tokens, -ub 128); near that (9) only 16384 tokens with -ub 128 fits, with 9
+        models_support.write_fit(self.tmp)
+        cfg = config.load({})
+        base = placement.plan_for(self.NAME, cfg, device="gpu")
+        self.assertGreaterEqual(base["context"], 32768)
+        p = self.tune("--progress-json", FAKE_GPU_USED_MB="9000", FAKE_STREAM_TOKENS="3")
+        _, err = p.communicate(timeout=120)
+        self.assertEqual(p.returncode, 0, err)
+        last = [json.loads(line.split("@tune ", 1)[1]) for line in err.splitlines() if "@tune " in line][-1]
+        self.assertEqual(last["context"], 16384)
+        self.assertIn("tuning at 16384 tokens", last["context_note"])
+        self.assertEqual([r["context"] for r in last["fit"]][-3:], [32768, 24576, 16384])
+        self.assertEqual([(o["ubatch"], o["n_cpu_moe"], o["more_than"]) for o in last["fit"][-1]["options"]],
+                         [(2048, None, None), (1024, None, None), (512, None, 9), (256, None, 9), (128, 9, None)])
+        self.assertEqual([(c["n_cpu_moe"], c["ubatch"]) for c in last["configs"]], [(9, 128), (10, 128), (11, 128)], "only near the floor")
+        self.assertEqual(last["configs"][0]["est_mb"], 10000 - 200 * 9 + 512 + 1024 + probe.CUDA_CONTEXT_MB, "the projection")
+        got = params.of(engine.models_dir(), self.NAME)
+        self.assertEqual((got["n_cpu_moe"], got["ubatch"], got["context"]), (9, 128, 16384))
+        # untuned, the service fits the same way by itself
+        params.update(engine.models_dir(), self.NAME, {k: "auto" for k in ("n_cpu_moe", "ubatch", "context")})
+        fitted = placement.fitted_plan(self.NAME, cfg, os.path.join(self.tmp, "llama-server"))
+        self.assertEqual((fitted["context"], fitted["ubatch"], fitted["n_cpu_moe"], fitted["fits"]), (16384, 128, 9, True))
+        self.assertEqual(server.Backend(cfg, lambda m: None).context(self.NAME), 16384, "what the agents are told")
+
     def tune(self, *args, **env):
         return subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_models", "tune", self.NAME, *args], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
@@ -224,6 +254,21 @@ class Tune(unittest.TestCase):
         with open(self.used) as f:
             self.assertEqual(f.read(), "", "its llama-server was stopped (it gives its GPU memory back)")
         self.assertEqual(params.of(engine.models_dir(), self.NAME), {})
+
+    def test_the_next_configuration_waits_for_the_memory_of_the_one_before(self):
+        # a driver that gives the memory back late would make the next configuration look as if it filled the GPU
+        with open(self.used, "w") as f:
+            f.write("9000")
+        threading.Timer(0.6, lambda: open(self.used, "w").close()).start()
+        said = []
+        began = time.monotonic()
+        tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=10)
+        self.assertGreaterEqual(time.monotonic() - began, 0.5)
+        self.assertEqual(said, [])
+        with open(self.used, "w") as f:
+            f.write("9000")
+        tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=0.3)
+        self.assertIn("9000 less than at the start", said[0], "it goes on, and says why the GPU has less")
 
     def test_the_service_loads_nothing_while_a_tuning_holds_the_gpu(self):
         os.makedirs(os.path.dirname(placement.tune_lock_path()))

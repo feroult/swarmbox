@@ -208,7 +208,7 @@ function planLine(pl) {
   if (pl.ngl !== null && pl.ngl !== undefined) bits.push(t('settings.models_plan_ngl', { n: pl.ngl }));
   bits.push(`-ub ${pl.ubatch}`, `KV ${pl.kv}`);
   if (pl.mtp) bits.push('MTP');
-  bits.push(t(pl.measured ? 'settings.models_plan_measured' : 'settings.models_plan_about', { mb: fmtMB(pl.gpu_mb) }));
+  bits.push(t(pl.measured ? 'settings.models_plan_measured' : pl.projected ? 'settings.models_plan_projected' : 'settings.models_plan_about', { mb: fmtMB(pl.gpu_mb) }));
   return bits.join(' · ') + (pl.note ? ` — ${pl.note}` : '');
 }
 
@@ -270,7 +270,8 @@ function renderTune(m) {
   const pct = n ? Math.round(((done + share) / n) * 100) : 0;
   const box = el('div', { class: 'tune-box' });
   const head = running
-    ? (n ? t('settings.tune_head', { i: Math.min(done + 1, n), n, elapsed: clock(d.elapsed_s || 0) }) : t('settings.tune_starting'))
+    ? (n ? t('settings.tune_head', { i: Math.min(done + 1, n), n, elapsed: clock(d.elapsed_s || 0) })
+      : d && d.phase === 'checking' ? t('settings.tune_checking') : t('settings.tune_starting'))
     : (d && d.done ? t('settings.tune_head_done', { n, elapsed: clock(d.elapsed_s || 0) })
       : d && d.cancelled ? t('settings.tune_head_cancelled') : t('settings.tune_head_failed'));
   const eta = !(running && d && d.eta_s) ? '' : d.eta_s < 60 ? t('settings.tune_eta_soon') : t('settings.tune_eta', { left: Math.round(d.eta_s / 60) });
@@ -300,6 +301,24 @@ function renderTune(m) {
   } else if (running && !n) {
     box.appendChild(el('div', { class: 's-row-desc tune-now', text: (state.modelsProgress || t('settings.tune_starting')).replace(/^swarmbox-models: /, '') }));
   }
+  const fit = (d && d.fit) || [];
+  if (fit.length) {
+    // what llama.cpp projects to fit at each context it checked: the fewest layers of experts in RAM, at the batch that needs them
+    const rows = fit.map((r) => {
+      const ok = r.options.filter((o) => o.n_cpu_moe !== null && o.n_cpu_moe !== undefined);
+      const best = ok.length ? ok.reduce((a, o) => (o.n_cpu_moe < a.n_cpu_moe || (o.n_cpu_moe === a.n_cpu_moe && o.ubatch > a.ubatch) ? o : a)) : null;
+      const far = r.options.find((o) => o.more_than !== null && o.more_than !== undefined);
+      const what = !best ? (far ? t('settings.tune_fit_far', { n: far.more_than }) : t('settings.tune_fit_none'))
+        : t(best.n_cpu_moe ? 'settings.tune_fit_ram' : 'settings.tune_fit_gpu', { ub: best.ubatch, n: best.n_cpu_moe, mem: fmtMB(best.mb || 0) });
+      return el('li', { class: `tune-fit-row${best ? '' : ' tune-fit-none'}${d.context === r.context && n ? ' tune-best' : ''}` }, [
+        el('span', { class: 'tune-cfg', text: t('settings.tune_fit_ctx', { ctx: r.context.toLocaleString() }) }),
+        el('span', { class: 'tune-res', text: what }),
+      ]);
+    });
+    box.appendChild(el('div', { class: 's-row-desc', text: t('settings.tune_fit_title') }));
+    box.appendChild(el('ul', { class: 'tune-list tune-fit' }, rows));
+  }
+  if (d && d.context_note) box.appendChild(el('div', { class: 's-row-desc tune-warn', text: d.context_note }));
   if (n) {
     const list = el('ol', { class: 'tune-list' });
     configs.forEach((c, i) => {
@@ -326,7 +345,7 @@ function renderParams(m, st) {
     : t('settings.models_not_tuned') }));
   const fields = [['context', null]];
   if (m.moe) fields.push(['n_cpu_moe', null]);
-  fields.push(['ubatch', ['256', '512', '1024', '2048', '4096']], ['kv', ['f16', 'q8_0', 'q4_0']]);
+  fields.push(['ubatch', ['128', '256', '512', '1024', '2048', '4096']], ['kv', ['f16', 'q8_0', 'q4_0']]);
   if (m.mtp_capable) fields.push(['mtp', ['on', 'off']]);
   const grid = el('div', { class: 'model-params' }, fields.map(([key, opts]) => el('label', { class: 'model-param' }, [
     el('span', { class: 's-row-title', text: t(`settings.models_param_${key}`) }),
