@@ -26,6 +26,17 @@ argv = sys.argv[1:]
 with open(os.environ["FAKE_LLAMA_LOG"], "a") as f:
     f.write(json.dumps({"argv": argv, "ld": os.environ.get("LD_LIBRARY_PATH", "")}) + "\n")
 port = int(argv[argv.index("--port") + 1])
+def opt(flag, default):
+    return argv[argv.index(flag) + 1] if flag in argv else default
+# tuning: it holds GPU memory (FAKE_GPU_USED_MB less 400 per layer of experts in RAM) and answers timings from its flags
+n_cpu_moe, ub, mtp = int(opt("--n-cpu-moe", 0)), int(opt("-ub", 512)), "draft-mtp" in argv
+if os.environ.get("SWARMBOX_TEST_GPU_USED_FILE") and os.environ.get("FAKE_GPU_USED_MB"):
+    with open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w") as f:
+        f.write(str(int(os.environ["FAKE_GPU_USED_MB"]) - 400 * n_cpu_moe + ub // 4))
+    import atexit, signal
+    atexit.register(lambda: open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w").close())
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+TIMINGS = {"predicted_per_second": 100.0 - 3 * n_cpu_moe + (25 if mtp else 0), "prompt_per_second": float(ub)}
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a):
@@ -52,7 +63,8 @@ class H(BaseHTTPRequestHandler):
             self.wfile.write(b"0\r\n\r\n")
             return
         time.sleep(float(req.get("sleep", 0)))
-        self.reply(json.dumps({"argv": argv, "ld": os.environ.get("LD_LIBRARY_PATH", ""), "path": self.path, "got": req}).encode())
+        self.reply(json.dumps({"argv": argv, "ld": os.environ.get("LD_LIBRARY_PATH", ""), "path": self.path, "got": req,
+                               "timings": TIMINGS}).encode())
 ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
 '''
 

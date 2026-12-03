@@ -4377,6 +4377,11 @@ button.settings-ver:hover { color: var(--text); }
 .addon-row:last-child { border-bottom: none; }
 .addon-name { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--text); }
 .addon-desc { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+/* the last line a running install or stack action wrote (jobs.js): one line, monospace, cut with an ellipsis */
+/* the address a user's model came from (Settings > Local models) */
+.addon-desc a.model-source { color: var(--accent); text-decoration: none; margin-left: 6px; }
+.addon-desc a.model-source:hover { text-decoration: underline; }
+.job-progress { font-family: "JetBrains Mono", ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52ch; }
 .addon-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-left: auto; }
 
 .sbtn-primary, .sbtn-ghost {
@@ -5810,3 +5815,10 @@ a.spop-link-btn { text-decoration: none; }
   .nag-cta { height: 46px; }
   .nag-row { min-height: 42px; }
 }
+
+/* Settings > Local models: the Parameters panel of a model */
+.model-params-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border-top: 1px dashed var(--border, rgba(127,127,127,.25)); }
+.model-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.model-param { display: flex; flex-direction: column; gap: 3px; }
+.model-param .s-row-desc { font-size: 11px; }
+.model-param .s-input, .model-param .s-select { width: 100%; }

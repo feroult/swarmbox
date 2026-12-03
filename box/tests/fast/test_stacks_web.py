@@ -1,6 +1,7 @@
 """Settings > Stacks through the real gateway (docs/stacks-design.md): GET /api/stacks hands over `swarmbox-stack status --json`,
 POST /api/stacks/setup and /api/stacks/gc run those two commands and carry their last lines; a known project (one of the status list,
-no other path) can be reviewed (its environment files as text) and trusted, built, upgraded or untrusted.
+no other path) can be reviewed (its environment files as text) and trusted, built, upgraded or untrusted. Each action is the job of
+the stacks (jobs.mjs): the POST answers 202 and the job ends with the command's last lines.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-stack (SWARMBOX_TEST_STACK_BIN) that logs its
 arguments; a second run points SWARMBOX_TEST_STACK_BIN at a program that does not exist (an image without stacks).
@@ -44,6 +45,16 @@ async function api(method, p) {
   const r = await fetch(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base }, body: method === 'POST' ? '{}' : undefined });
   return { status: r.status, data: await r.json().catch(() => ({})) };
 }
+// done(r): follow the job a POST started to its end
+async function done(r) {
+  assert.equal(r.status, 202, JSON.stringify(r.data));
+  let job = r.data.job;
+  while (job.state === 'running') {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    job = (await api('GET', `/api/jobs/${job.id}`)).data;
+  }
+  return job;
+}
 try {
   if (process.env.MODE === 'absent') {
     const r = await api('GET', '/api/stacks');
@@ -57,11 +68,11 @@ try {
     const proj = process.env.PROJ;
     assert.equal(r.data.projects[0].path, proj);
     assert.equal(r.data.projects[0].agent_active, false);
-    r = await api('POST', '/api/stacks/setup');
-    assert.equal(r.status, 200);
-    assert.equal(r.data.message, 'swarmbox-stack: ready');
-    r = await api('POST', '/api/stacks/gc');
-    assert.equal(r.status, 200);
+    let job = await done(await api('POST', '/api/stacks/setup'));
+    assert.equal(job.state, 'ok');
+    assert.equal(job.message, 'swarmbox-stack: ready');
+    job = await done(await api('POST', '/api/stacks/gc'));
+    assert.equal(job.state, 'ok');
     for (const p of ['/api/stacks/trust', '/api/stacks/init', '/api/stacks/untrust']) {
       assert.equal((await api('POST', p)).status, 404, `${p} is not an action of the box (a project's are under /api/stacks/project)`);
     }
@@ -72,20 +83,24 @@ try {
     assert.equal(r.status, 200);
     assert.deepEqual(r.data.files.map((f) => [f.name, f.text]), [['.envrc', 'use devenv\n'], ['devenv.nix', '{ }\n']]);
     for (const action of ['trust', 'build', 'upgrade', 'untrust']) {
-      r = await post('/api/stacks/project', { path: proj, action });
-      assert.equal(r.status, 200, `${action}: ${JSON.stringify(r.data)}`);
+      job = await done(await post('/api/stacks/project', { path: proj, action }));
+      assert.equal(job.state, 'ok', `${action}: ${JSON.stringify(job)}`);
+      assert.equal(job.target, proj);
     }
     assert.deepEqual(calls().filter((c) => !c.startsWith('status')).slice(2), [`trust ${proj}`, `build ${proj}`, `upgrade ${proj}`, `untrust ${proj}`]);
     assert.equal((await post('/api/stacks/project', { path: '/etc', action: 'trust' })).status, 404, 'only a known project');
     assert.equal((await api('GET', '/api/stacks/review?path=%2Fetc')).status, 404);
     assert.equal((await post('/api/stacks/project', { path: proj, action: 'init' })).status, 400);
     fs.writeFileSync(process.env.FAKE_STACK_FAIL, '1');
-    r = await api('POST', '/api/stacks/gc');
-    assert.equal(r.status, 502);
-    assert.equal(r.data.error, 'stack_gc_failed');
-    assert.match(r.data.message, /store is busy/);
+    job = await done(await api('POST', '/api/stacks/gc'));
+    assert.equal(job.state, 'failed');
+    assert.equal(job.error, 'stack_gc_failed');
+    assert.match(job.message, /store is busy/);
   }
   console.log('STACKS_WEB_OK');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
 } finally {
   gw.server.close();
   process.exit(process.exitCode || 0);

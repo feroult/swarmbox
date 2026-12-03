@@ -7,9 +7,10 @@
                      back as it comes (server-sent events included)
   anything else      404
 
-Loading: the place (engine.place) decides the device; on the GPU, the free memory must hold the model (catalogue.need_mb) plus
-catalogue.RESERVE_MB, read through NVML right now, or the request is answered 503 with a sentence (a game, another model or a nested
-container holds the memory). After `idle` seconds with no request and none running, llama-server is stopped, which gives the memory back.
+Loading: the place (engine.place) decides the device and the plan (placement.plan_for: context, experts in RAM, batch, KV type, MTP)
+the command line; on the GPU, the free memory must hold what the plan takes (measured when the model was tuned) plus LOAD_MARGIN_MB,
+read through NVML right now, or the request is answered 503 with a sentence (a game, another model or a nested container holds the
+memory). While `swarmbox-models tune` measures, nothing is loaded (503 tuning). After `idle` seconds with no request and none running, llama-server is stopped, which gives the memory back.
 One model is loaded at a time.
 
 Only loopback: the service listens on 127.0.0.1 and refuses a request whose Host is not 127.0.0.1, localhost or [::1] with its port (a page
@@ -24,10 +25,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import catalogue, engine
+from . import catalogue, engine, placement, plan
 
 MAX_BODY = 32 << 20
 LOAD_TIMEOUT = 300   # seconds a model may take to load (a cold disk, a 9 GB file on the CPU)
+LOAD_MARGIN_MB = 256   # free GPU memory beyond the plan's at load time (on WSL2 an overflow pages to RAM: 5 tokens/s)
 
 
 class LoadError(RuntimeError):
@@ -44,12 +46,7 @@ def free_port():
     return port
 
 
-def threads():
-    try:
-        n = len(os.sched_getaffinity(0))
-    except (AttributeError, OSError):
-        n = os.cpu_count() or 2
-    return max(1, n // 2)
+threads = placement.threads
 
 
 class Backend:
@@ -62,6 +59,7 @@ class Backend:
         self.port = None
         self.device = None
         self.name = None
+        self.plan = None
         self.pidfile = None   # where the pid of llama-server is kept, so a service killed hard does not leave it holding the GPU
         self.active = 0
         self.last = time.monotonic()
@@ -77,7 +75,10 @@ class Backend:
         return catalogue.auto(engine.swarmbox_gpu.total_mb()) if device == "gpu" else catalogue.CPU_MODEL
 
     def context(self, name):
-        return self.cfg.context if self.cfg.context != "auto" else catalogue.MODELS[name]["context"]
+        """The context `name` has (loaded) or would have where it runs now."""
+        if self.loaded() and self.name == name and self.plan:
+            return self.plan["context"]
+        return placement.plan_for(name, self.cfg)["context"]
 
     def loaded(self):
         return self.proc is not None and self.proc.poll() is None
@@ -101,6 +102,8 @@ class Backend:
             self.last = time.monotonic()
 
     def _start(self):
+        if placement.tuning():
+            raise LoadError(503, "tuning", "swarmbox-models tune is measuring the GPU: try again when it ends")
         try:
             device, exe = engine.place(self.cfg.device)
         except engine.GpuError as e:
@@ -110,18 +113,18 @@ class Backend:
         path = catalogue.path(name, engine.models_dir())
         if not os.path.isfile(path):
             raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
-        ctx = self.context(name)
+        pl = placement.plan_for(name, self.cfg, device=device)
+        if not pl["fits"]:
+            raise LoadError(503, "does_not_fit", "%s %s" % (name, pl["note"]))
+        ctx = pl["context"]
         if device == "gpu":
-            need = catalogue.need_mb(name, ctx) + catalogue.RESERVE_MB
+            need = pl["gpu_mb"] + LOAD_MARGIN_MB
             free = engine.swarmbox_gpu.free_mb()
             if free is None or free < need:
-                raise LoadError(503, "gpu_busy", "the GPU has %s MB free and %s needs %d MB (with %d MB left for others): free some, or "
-                                "set models.device to cpu" % ("no" if free is None else free, name, need, catalogue.RESERVE_MB))
+                raise LoadError(503, "gpu_busy", "the GPU has %s MB free and %s needs %d MB: free some, set models.device to cpu, "
+                                "or give it less (Settings > Local models)" % ("no" if free is None else free, name, need))
         port = free_port()
-        argv = [exe, "-m", path, "--host", "127.0.0.1", "--port", str(port), "-c", str(ctx), "--jinja", "--alias", name,
-                "-ngl", "99" if device == "gpu" else "0", "-fa", "on" if device == "gpu" else "auto", "--no-webui"]
-        if device == "cpu":
-            argv += ["-t", str(threads())]
+        argv = plan.argv(pl, exe, path, port, name)
         out = open(self.logfile, "ab") if self.logfile else subprocess.DEVNULL
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
@@ -136,7 +139,7 @@ class Backend:
                 raise LoadError(502, "load_failed", "llama-server exited with %d while loading %s (see %s)"
                                 % (proc.returncode, name, self.logfile or "its log"))
             if self._healthy(port):
-                self.proc, self.port, self.device, self.name = proc, port, device, name
+                self.proc, self.port, self.device, self.name, self.plan = proc, port, device, name, pl
                 if self.pidfile:
                     with open(self.pidfile, "w") as f:
                         f.write("%d\n" % proc.pid)
@@ -172,7 +175,7 @@ class Backend:
             if self.proc is not None:
                 self._kill(self.proc)
                 self.log("unloaded %s (%s)" % (self.name, why))
-            self.proc = self.port = self.device = self.name = None
+            self.proc = self.port = self.device = self.name = self.plan = None
             if self.pidfile and os.path.exists(self.pidfile):
                 os.unlink(self.pidfile)
 
