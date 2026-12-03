@@ -87,6 +87,35 @@ ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
 '''
 
 
+# llama-fit-params: prints the GPU row of its projection for its flags, as the real one does with -fitt 0 -v: weights FAKE_FIT_MODEL_MB
+# less FAKE_FIT_EXPERT_MB per layer of experts in RAM, a KV cache of a thirty-second of the context, and a compute buffer of the batch
+# times the context over FAKE_FIT_COMPUTE_DIV (a looped model's). Each run is a line in $FAKE_FIT_LOG.
+FAKE_FIT = r'''#!/usr/bin/env python3
+import os, sys
+a = sys.argv[1:]
+def opt(flag, default):
+    return int(a[a.index(flag) + 1]) if flag in a else default
+if os.environ.get("FAKE_FIT_LOG"):
+    with open(os.environ["FAKE_FIT_LOG"], "a") as f:
+        f.write(" ".join(a) + "\n")
+ctx, ub, n = opt("-c", 4096), opt("-ub", 512), opt("--n-cpu-moe", 0)
+model = int(os.environ.get("FAKE_FIT_MODEL_MB", "10000")) - int(os.environ.get("FAKE_FIT_EXPERT_MB", "200")) * n
+context, compute = ctx // 32, ub * ctx // int(os.environ.get("FAKE_FIT_COMPUTE_DIV", "2048"))
+self_mb = model + context + compute
+sys.stderr.write("llama_params_fit_impl: projected memory use:\n")
+sys.stderr.write("|   - CUDA0 (NVIDIA Fake)  | 12288 = %d + (%d = %d + %d + %d) + 0 |\n" % (12288 - self_mb, self_mb, model, context, compute))
+'''
+
+
+def write_fit(folder):
+    """A fake llama-fit-params beside the fake llama-server of `folder`."""
+    path = os.path.join(folder, "llama-fit-params")
+    with open(path, "w") as f:
+        f.write(FAKE_FIT)
+    os.chmod(path, 0o755)
+    return path
+
+
 def write_fake(folder):
     path = os.path.join(folder, "llama-server")
     with open(path, "w") as f:

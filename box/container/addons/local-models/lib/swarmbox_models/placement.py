@@ -6,7 +6,7 @@ import fcntl
 import json
 import os
 
-from . import catalogue, engine, gguf, params, plan
+from . import catalogue, engine, gguf, params, plan, probe
 
 
 def threads():
@@ -115,3 +115,97 @@ def tuning():
         return True
     finally:
         f.close()
+
+
+def _fit_key(name, cfg, base, folder):
+    try:
+        st = os.stat(catalogue.path(name, folder))
+        file = [st.st_size, int(st.st_mtime)]
+    except OSError:
+        file = None
+    p = {k: v for k, v in params.of(folder, name).items() if k != "tuned"}
+    return {"file": file, "params": p, "host_context": cfg.context, "total": engine.swarmbox_gpu.total_mb(),
+            "headroom": headroom(folder), "estimate": [base["context"], base["n_cpu_moe"], base["ubatch"], base["kv"], base["mtp"]]}
+
+
+def _fit_cache(name, folder):
+    return os.path.join(folder, ".fit-%s.json" % name)
+
+
+def cached_fit(name, cfg, folder=None, base=None):
+    """The fitted plan of `name` kept by the last fitted_plan, when nothing it depends on changed; else None (never runs llama.cpp)."""
+    folder = folder or engine.models_dir()
+    base = base or plan_for(name, cfg, folder=folder)
+    if base["device"] != "gpu" or base.get("measured"):
+        return None
+    try:
+        with open(_fit_cache(name, folder)) as f:
+            kept = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(kept, dict) or kept.get("key") != json.loads(json.dumps(_fit_key(name, cfg, base, folder))):
+        return None
+    return kept.get("plan") if isinstance(kept.get("plan"), dict) else None
+
+
+def fitted_plan(name, cfg, server_exe, folder=None, say=None):
+    """The plan of `name` on the GPU checked with llama.cpp's own projection (probe.py): the estimate when it fits, else the context,
+    batch and experts in RAM that do (found by projections; a parameter set by hand is kept). A tuned plan (measured) and a box
+    without llama-fit-params keep the estimate. Kept in .fit-NAME.json until something it depends on changes."""
+    folder = folder or engine.models_dir()
+    base = plan_for(name, cfg, device="gpu", folder=folder)
+    fitter = probe.fitter(server_exe)
+    if base.get("measured") or not fitter:
+        return base
+    kept = cached_fit(name, cfg, folder, base)
+    if kept is not None:
+        return kept
+    path = catalogue.path(name, folder)
+    total = engine.swarmbox_gpu.total_mb() or 0
+    room = headroom(folder)
+    budget = total - room
+    cache = {}
+    pr = probe.project(fitter, path, base, cache)
+    if pr is None:
+        return base
+    own = params.of(folder, name)
+    layout = layout_of(name, folder)
+    if pr["total"] <= budget:
+        pl = dict(base, gpu_mb=pr["total"], projected=pr, fits=True)
+        if base["n_cpu_moe"] and own.get("n_cpu_moe") is None and plan.is_moe(layout):
+            # the estimate keeps a margin: the projection says how many layers of experts really need RAM
+            n, p = probe.least_experts(fitter, path, base, base["n_cpu_moe"], budget, cache)
+            if n is not None and n < base["n_cpu_moe"]:
+                pl = dict(pl, n_cpu_moe=n, gpu_mb=p["total"], projected=p,
+                          threads=base["threads"] if n else None)
+    else:
+        fixed_ctx = own.get("context") or (cfg.context if isinstance(cfg.context, int) else None)
+        ubs = (own["ubatch"],) if own.get("ubatch") else probe.UBATCHES
+        if own.get("n_cpu_moe") is not None:   # chosen by hand: kept, said
+            pl = dict(base, gpu_mb=pr["total"], projected=pr, fits=False,
+                      note="llama.cpp needs %d MB on the GPU for it (compute %d MB) and %d MB are left with the headroom: lower its "
+                           "context or batch, or set Experts in RAM to auto" % (pr["total"], pr["compute"], budget))
+        else:
+            found = probe.search(fitter, path, base, layout, budget, fixed_ctx, ubs, cache)
+            best = probe.best_option(found["options"]) if found else None
+            if best is None:
+                pl = dict(base, gpu_mb=pr["total"], projected=pr, fits=False,
+                          note="does not fit in %d MB of GPU memory with %d MB left free, even with every expert in RAM at %d tokens "
+                               "(llama.cpp's projection)" % (total, room, found["context"] if found else base["context"]))
+            else:
+                ctx, ub, n = found["context"], best["ubatch"], best["n_cpu_moe"]
+                pl = dict(base, context=ctx, ubatch=ub, batch=max(2048, 2 * ub), n_cpu_moe=n, ngl=None, mtp=False,
+                          threads=min(threads(), plan.GPU_THREADS) if n else None, gpu_mb=best["projection"]["total"],
+                          projected=best["projection"], fits=True,
+                          note="fitted by llama.cpp's projection (the estimate, %d tokens, needs %d MB): %d tokens, -ub %d%s"
+                               % (base["context"], pr["total"], ctx, ub, ", experts of %d layers in RAM" % n if n else ""))
+                if say:
+                    say(pl["note"])
+    try:
+        tmp = "%s.%d" % (_fit_cache(name, folder), os.getpid())
+        with open(tmp, "w") as f:
+            json.dump({"key": _fit_key(name, cfg, base, folder), "plan": pl}, f)
+        os.replace(tmp, _fit_cache(name, folder))
+    except OSError:
+        pass
+    return pl
