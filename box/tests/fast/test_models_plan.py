@@ -180,7 +180,7 @@ class Tune(unittest.TestCase):
         want = max(fits, key=lambda c: (100 - 3 * c["n_cpu_moe"], c["ubatch"]))
         p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "tune", self.NAME], capture_output=True, text=True,
                            timeout=120, env=dict(os.environ, PYTHONPATH="%s:%s" % (LIB, SCRIPTS), SWARMBOX_TEST_LIB=SCRIPTS,
-                                                 FAKE_GPU_USED_MB=str(fake_used)))
+                                                 FAKE_GPU_USED_MB=str(fake_used), FAKE_STREAM_TOKENS="3"))
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("config %d/%d" % (len(configs), len(configs)), p.stderr)
         self.assertIn("leaves less than the headroom", p.stderr, "a faster one that took too much is not kept")
@@ -189,6 +189,41 @@ class Tune(unittest.TestCase):
         self.assertEqual((got["tuned"]["gen_tps"], got["tuned"]["gpu_total_mb"]), (100.0 - 3 * want["n_cpu_moe"], 12288))
         measured = placement.plan_for(self.NAME, cfg, device="gpu")
         self.assertEqual((measured["gpu_mb"], measured.get("measured")), (got["tuned"]["gpu_mb"], True), "the measure, not the estimate")
+
+    def tune(self, *args, **env):
+        return subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_models", "tune", self.NAME, *args], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                env=dict(os.environ, PYTHONPATH="%s:%s" % (LIB, SCRIPTS), SWARMBOX_TEST_LIB=SCRIPTS, **env))
+
+    def test_a_configuration_that_fills_the_gpu_or_crawls_is_given_up_on_and_the_page_gets_each_step(self):
+        n0 = placement.plan_for(self.NAME, config.load({}), device="gpu")["n_cpu_moe"]
+        # quick: n0 crawls (2 tokens/s) with ub 512 and 1024, and with ub 2048 leaves 88 MB free (on WSL2 the rest goes to RAM); n0-1
+        # fills the GPU too: nothing is kept
+        p = self.tune("--quick", "--progress-json", FAKE_GPU_USED_MB=str(11400 + 400 * n0), FAKE_SLOW_MOE=str(n0))
+        _, err = p.communicate(timeout=120)
+        self.assertEqual(p.returncode, 1, err)
+        self.assertIn("tokens/s: its memory went to RAM, or the CPU does the work", err)
+        self.assertIn("the GPU memory filled up", err)
+        self.assertIn("no configuration", err)
+        states = [json.loads(line.split("@tune ", 1)[1]) for line in err.splitlines() if "@tune " in line]
+        self.assertIn("generating", {s["phase"] for s in states}, "the page sees the step")
+        self.assertEqual([(c["state"], c["why"]) for c in states[-1]["configs"]], [("slow", "slow"), ("slow", "ram"), ("slow", "slow"), ("slow", "ram")])
+        self.assertTrue(all(isinstance(s["elapsed_s"], int) for s in states))
+        self.assertNotIn("tuned", params.of(engine.models_dir(), self.NAME))
+
+    def test_cancel_stops_its_llama_server_and_keeps_nothing(self):
+        p = self.tune(FAKE_GPU_USED_MB="9000", FAKE_STREAM_TOKENS="100000")
+        for line in p.stderr:
+            if "reading the prompt" in line or "generating" in line or "loaded in" in line:
+                break
+        p.terminate()
+        rest = p.communicate(timeout=30)[1]
+        self.assertEqual(p.returncode, 130, rest)
+        self.assertIn("cancelled: nothing was changed", rest)
+        self.assertFalse(placement.tuning(), "the lock is free")
+        with open(self.used) as f:
+            self.assertEqual(f.read(), "", "its llama-server was stopped (it gives its GPU memory back)")
+        self.assertEqual(params.of(engine.models_dir(), self.NAME), {})
 
     def test_the_service_loads_nothing_while_a_tuning_holds_the_gpu(self):
         os.makedirs(os.path.dirname(placement.tune_lock_path()))
