@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import catalogue, engine, placement, plan
+from . import catalogue, config, engine, placement, plan
 
 MAX_BODY = 32 << 20
 LOAD_TIMEOUT = 300   # seconds a model may take to load (a cold disk, a 9 GB file on the CPU)
@@ -64,12 +64,18 @@ class Backend:
         self.active = 0
         self.last = time.monotonic()
 
+    def now(self):
+        """The settings in force: the host's with those chosen in the box on top (config.effective), read at each use so that a choice
+        in Settings > Local models applies at the next load."""
+        return config.effective(self.cfg, engine.models_dir())
+
     def model(self):
         """The model of the settings on the place it would run now (auto resolved)."""
-        if self.cfg.model != "auto":
-            return self.cfg.model
+        cfg = self.now()
+        if cfg.model != "auto":
+            return cfg.model
         try:
-            device = self.device or engine.place(self.cfg.device)[0]
+            device = self.device or engine.place(cfg.device)[0]
         except engine.GpuError:
             device = "cpu"
         return catalogue.auto(engine.swarmbox_gpu.total_mb()) if device == "gpu" else catalogue.CPU_MODEL
@@ -78,7 +84,7 @@ class Backend:
         """The context `name` has (loaded) or would have where it runs now."""
         if self.loaded() and self.name == name and self.plan:
             return self.plan["context"]
-        return placement.plan_for(name, self.cfg)["context"]
+        return placement.plan_for(name, self.now())["context"]
 
     def loaded(self):
         return self.proc is not None and self.proc.poll() is None
@@ -104,16 +110,17 @@ class Backend:
     def _start(self):
         if placement.tuning():
             raise LoadError(503, "tuning", "swarmbox-models tune is measuring the GPU: try again when it ends")
+        cfg = self.now()
         try:
-            device, exe = engine.place(self.cfg.device)
+            device, exe = engine.place(cfg.device)
         except engine.GpuError as e:
             raise LoadError(503, "no_engine", str(e)) from None
-        name = self.cfg.model if self.cfg.model != "auto" else (
+        name = cfg.model if cfg.model != "auto" else (
             catalogue.auto(engine.swarmbox_gpu.total_mb()) if device == "gpu" else catalogue.CPU_MODEL)
         path = catalogue.path(name, engine.models_dir())
         if not os.path.isfile(path):
             raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
-        pl = placement.plan_for(name, self.cfg, device=device)
+        pl = placement.plan_for(name, cfg, device=device)
         if not pl["fits"]:
             raise LoadError(503, "does_not_fit", "%s %s" % (name, pl["note"]))
         ctx = pl["context"]
@@ -200,10 +207,11 @@ class Backend:
     def reap(self, now=None):
         """Stop llama-server when it has been idle for cfg.idle seconds (0: never). Returns True when it stopped it."""
         now = time.monotonic() if now is None else now
+        limit = self.now().idle
         with self.lock:
-            idle = self.proc is not None and self.active == 0 and self.cfg.idle > 0 and now - self.last >= self.cfg.idle
+            idle = self.proc is not None and self.active == 0 and limit > 0 and now - self.last >= limit
         if idle:
-            self.stop("idle for %d s" % self.cfg.idle)
+            self.stop("idle for %d s" % limit)
         return idle
 
     def status(self):
@@ -338,7 +346,7 @@ def serve(cfg, host, port, log, logfile=None, endpoint_file=None, pidfile=None):
     stop = threading.Event()
 
     def reaper():
-        while not stop.wait(1 if cfg.idle < 30 else 5):
+        while not stop.wait(1 if backend.now().idle < 30 else 5):
             backend.reap()
 
     threading.Thread(target=reaper, daemon=True).start()

@@ -122,7 +122,10 @@ Host keys, passed as `SWARMBOX_MODELS_*` only when they differ from the default,
 | `models.context` | `auto` | context window in tokens for every model; `auto` is the largest that fits (plan.py) |
 | `models.idle` | `600` | seconds with no request before the model is unloaded |
 
-The Web Studio settings page gets the same keys, as for voice.
+Settings › Local models applies them in the box instead (`swarmbox-models use`): the box cannot write the host's config, so the
+choice is kept in `models/params.json` ("settings"). It wins over the host keys (`config.effective`), and the service reads it at
+each load. Changing the model then unloads the one in memory, writes the endpoint file again and runs `swarmbox-addon prepare`, which
+renders OpenCode's config again. The host keys stay the defaults of a new box.
 
 ## Security
 

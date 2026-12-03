@@ -1,7 +1,8 @@
 """Settings > Local models through the real gateway: GET /api/models hands over `swarmbox-models status --json` (or available: false
 when the addon is not installed: the shim on PATH is never run, it would install it), POST /api/models/<name>/fetch|remove run as the
 job of the models (tune too), a name that is not in the catalogue is refused, and so is deleting the model the settings use.
-POST /api/models/<name>/params and /api/models/headroom hand over `swarmbox-models params` (a key that is not one runs nothing). POST /api/models/add
+POST /api/models/<name>/params and /api/models/headroom hand over `swarmbox-models params` (a key that is not one runs nothing), and
+POST /api/models/settings applies models.* in the box (`swarmbox-models use`, then `swarmbox-addon prepare`). POST /api/models/add
 runs `swarmbox-models add [--name NAME] -- REF` as that job (an address is never taken for an option). The models.* host
 keys are in /api/config like the voice.* ones.
 
@@ -108,6 +109,14 @@ try {
     }
     assert.equal(job.state, 'ok');
     assert.deepEqual(calls().slice(2), ['params qwen3-4b --set n_cpu_moe=4 --set ubatch=auto', 'params --headroom 1024', 'tune qwen3-4b']);
+
+    // models.* chosen in the box: applied by swarmbox-models use, then the addons prepared again (OpenCode's config); no host command
+    assert.equal((await post('/api/models/settings', { model: 'a b' })).status, 400);
+    r = await post('/api/models/settings', { model: 'qwen3-4b', idle: null });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.available, true);
+    assert.deepEqual(calls().slice(5), ['use --model qwen3-4b --idle host']);
+    assert.deepEqual(fs.readFileSync(process.env.FAKE_ADDON_LOG, 'utf8').split('\n').filter(Boolean), ['prepare']);
   }
   console.log('MODELS_WEB_OK');
 } catch (e) {
@@ -130,6 +139,7 @@ status)
                {"name": "qwen3-8b", "size": 2, "context": 32768, "need_mb": 10102, "downloaded": true}],
     "service": {"running": false, "url": "http://127.0.0.1:1/v1", "loaded": false, "loaded_model": null, "loaded_device": null}}\n' "$d" ;;
 add) echo "swarmbox-models: tiny is added" >&2 ;;
+use) ;;
 params) echo '{"headroom_mb": 2048, "params": {"n_cpu_moe": 4}, "plan": {"context": 65536}}' ;;
 tune) echo "swarmbox-models: config 1/2: GPU" >&2; echo "swarmbox-models: qwen3-4b: kept GPU" >&2 ;;
 fetch) echo "swarmbox-models: $2: 50% of 2.5 GB" >&2; : > "$FAKE_DIR/have"; echo "swarmbox-models: $2 is downloaded" >&2 ;;
@@ -158,13 +168,17 @@ class ModelsSettingsGateway(unittest.TestCase):
         with open(self.fake, "w") as f:
             f.write(FAKE_MODELS)
         os.chmod(self.fake, 0o755)
+        self.fake_addon = os.path.join(self.tmp, "swarmbox-addon")
+        with open(self.fake_addon, "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> "$FAKE_ADDON_LOG"\n')
+        os.chmod(self.fake_addon, 0o755)
 
     def gateway(self, models_bin, mode):
         home = os.path.join(self.tmp, "home")
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
                "XDG_DATA_HOME": os.path.join(home, ".local", "share"), "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
                "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_BIN": models_bin, "MODE": mode,
-               "SWARMBOX_MODELS_IDLE": "60", "FAKE_LOG": os.path.join(self.tmp, "models.log"), "FAKE_DIR": self.tmp}
+               "SWARMBOX_MODELS_IDLE": "60", "SWARMBOX_TEST_ADDON_BIN": self.fake_addon, "FAKE_ADDON_LOG": os.path.join(self.tmp, "addon.log"), "FAKE_LOG": os.path.join(self.tmp, "models.log"), "FAKE_DIR": self.tmp}
         p = subprocess.run(["node", self.run_mjs], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
         self.assertIn("MODELS_WEB_OK", p.stdout)
