@@ -249,6 +249,22 @@ export function beginResizeCycle(sess) {
   sess.resizeFallbackTimer = setTimeout(() => finishResizeCycle(sess), fallbackMs);
 }
 
+// What this window looks like when it asks for a size, for the server's size log (pty-size.log): the window, its pixel
+// ratio, the terminal's box and its font. A wrong column count then shows which of them was off.
+function viewTag(sess) {
+  try {
+    const vv = window.visualViewport;
+    const w = Math.round(vv ? vv.width : window.innerWidth);
+    const h = Math.round(vv ? vv.height : window.innerHeight);
+    const el = sess.term && sess.term.element && sess.term.element.parentElement;
+    const box = el ? `,box${el.clientWidth}x${el.clientHeight}` : '';
+    const fs = sess.term && sess.term.options ? sess.term.options.fontSize : '';
+    return `win${w}x${h},dpr${Math.round((window.devicePixelRatio || 1) * 100) / 100}${box},f${fs}`;
+  } catch (_) {
+    return '';
+  }
+}
+
 export function fitSession(sess, sendResize = true) {
   if (!sess) return;
   if (isTouchPinchOrCooldown()) {
@@ -306,6 +322,7 @@ export function fitSession(sess, sendResize = true) {
         cols: sess.term.cols,
         rows: sess.term.rows,
         seq: sess.resizeSeq,
+        view: viewTag(sess),
       }));
     } else if (canSendResize && !changed && sess.resizing && !sess.resizeAwaitingServer) {
       // Pre-armed resize cycle (e.g. panel toggle) produced identical cols/rows: reveal cleanly.
@@ -552,6 +569,7 @@ export function verifyServerPtySize(sess, serverCols, serverRows) {
       cols: wantCols,
       rows: wantRows,
       seq: sess.resizeSeq,
+      view: viewTag(sess),
     }));
   }
 }
@@ -1294,7 +1312,7 @@ export function openSessionSocket(sess, opts = {}) {
     const reconnectFlag = isReconnect ? '&reconnect=1' : '';
     const focusedFlag = isActiveFocused ? '' : '&focused=0';
     const clientFlag = `&clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`;
-    const wsUrl = `${proto}//${location.host}/ws/pty/${encodeURIComponent(sess.address)}?cols=${initCols}&rows=${initRows}${reconnectFlag}${focusedFlag}${clientFlag}`;
+    const wsUrl = `${proto}//${location.host}/ws/pty/${encodeURIComponent(sess.address)}?cols=${initCols}&rows=${initRows}${reconnectFlag}${focusedFlag}${clientFlag}&view=${encodeURIComponent(viewTag(sess))}`;
     const ws = new WebSocket(wsUrl);
     ws.binaryType = 'arraybuffer';
     sess.ws = ws;
