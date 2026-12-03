@@ -29,13 +29,17 @@ MB = 1 << 20
 
 
 def gguf_with_tensors(kv, tensors, align=32):
-    """A GGUF 3 header with key/values `kv` [(key, int or str)] and a table of `tensors` [(name, bytes)], laid out one after another."""
+    """A GGUF 3 header with key/values `kv` [(key, int, str or list of bool)] and a table of `tensors` [(name, bytes)], laid out one
+    after another."""
     def s(x):
         b = x.encode()
         return struct.pack("<Q", len(b)) + b
     out = b"GGUF" + struct.pack("<IQQ", 3, len(tensors), len(kv))
     for key, v in kv:
-        out += s(key) + (struct.pack("<II", 4, v) if isinstance(v, int) else struct.pack("<I", 8) + s(v))
+        if isinstance(v, list):
+            out += s(key) + struct.pack("<IIQ", 9, 7, len(v)) + bytes(v)
+        else:
+            out += s(key) + (struct.pack("<II", 4, v) if isinstance(v, int) else struct.pack("<I", 8) + s(v))
     off = 0
     for name, size in tensors:
         out += s(name) + struct.pack("<I", 1) + struct.pack("<Q", size) + struct.pack("<IQ", 0, off)
@@ -64,6 +68,19 @@ class Layout(unittest.TestCase):
         self.assertAlmostEqual(lay["state_mb"], 3 * (4096 * 3 + 4096 * 128) * 4 / MB, places=1)
         self.assertTrue(plan.is_moe(lay))
         self.assertIsNone(gguf.read_layout(io.BytesIO(header[:200]), size), "a header cut short says nothing")
+
+    def test_the_sliding_window_layers_come_from_the_files_array_of_booleans(self):
+        # inkling2_loop (Inkling 2 Mini) gives attention.sliding_window_pattern as an array of type 7 (bool): it was refused as
+        # "an array of type 7 in the header", so the model could not be added
+        arch = "inkling2_loop"
+        kv = [("general.architecture", arch), ("%s.block_count" % arch, 6), ("%s.context_length" % arch, 1048576),
+              ("%s.embedding_length" % arch, 2304), ("%s.attention.head_count" % arch, 24), ("%s.attention.head_count_kv" % arch, 8),
+              ("%s.attention.key_length" % arch, 128), ("%s.attention.sliding_window" % arch, 1024),
+              ("%s.attention.sliding_window_pattern" % arch, [True, True, False, True, True, False])]
+        t = [("token_embd.weight", MB)] + [("blk.%d.attn_k.weight" % i, MB) for i in range(6)]
+        header, size = gguf_with_tensors(kv, t)
+        lay = gguf.read_layout(io.BytesIO(header), size)
+        self.assertEqual((lay["kv_layers"], lay["swa_layers"], lay["swa_window"]), (list(range(6)), [0, 1, 3, 4], 1024))
 
 
 def layout(layers=40, moe=0.8, size_mb=13000, trained=262144, kv_layers=None):

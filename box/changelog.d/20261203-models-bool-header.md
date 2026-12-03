@@ -1,0 +1,1 @@
+- Fixed: a model of Hugging Face whose GGUF header has an array of booleans, such as Inkling 2 Mini, can be added to Local models. The box refused it with "an array of type 7 in the header". Its plan now also takes the layers with a sliding window from the file, so it gets the context that really fits.

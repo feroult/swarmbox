@@ -95,6 +95,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | `swarmbox-web restart` signalled a stale, garbage or unsafe pid (0, 1, -1) | `fast/test_web_server.py::Restart::test_a_stale_garbage_or_unsafe_pid_is_refused_and_nothing_is_signalled` | fast |
 | the voice page: light, answers, denied microphone, blur ends the recording, a mic and a light only | `fast/test_voice_web.py` | fast |
 | Settings › Addons: a long install (local-models, several GB) answered only at its end, the voice front cut the silent request at 120 s and the page said "Failed to fetch": an action is now a job that answers at once | `fast/test_addons_web.py::AddonsSettingsGateway::test_install_update_remove` | fast |
+| local-models: a model whose header has an array of booleans (Inkling 2 Mini's sliding_window_pattern) could not be added ("an array of type 7 in the header") | `fast/test_models_plan.py::Layout::test_the_sliding_window_layers_come_from_the_files_array_of_booleans` | fast |
 
 ## Repository machinery, CI and release
 
