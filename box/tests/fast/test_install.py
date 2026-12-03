@@ -264,7 +264,7 @@ class InstallRunTest(Base):
         self.assertIn("SWARMBOX v%s" % VERSION, r.stdout)
         self.assertIn("http://127.0.0.1:7681", r.stdout)
         self.assertIn("Next steps", r.stdout)
-        self.assertIn("Useful commands", r.stdout)
+        self.assertIn("swarmbox remote setup", r.stdout)
         self.assertNotIn("\033[", r.stdout, "non-TTY stdout must stay plain")
 
     def test_welcome_omits_web_url_when_web_is_off(self):
