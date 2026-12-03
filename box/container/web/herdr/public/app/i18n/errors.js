@@ -60,6 +60,12 @@ export default {
     unknown_addon: 'That addon does not exist.',
     unknown_project: 'That project is not known: {detail}',
     stack_status_failed: 'The stack status could not be read.',
+    unknown_model: 'That model is not in the catalogue.',
+    model_in_use: 'That model is the one of the settings: choose another before deleting it.',
+    models_not_installed: 'The local-models addon is not installed.',
+    bad_model_ref: 'Give the address of one .gguf file of Hugging Face.',
+    bad_model_name: 'A name is lower case letters, digits and . _ -, at most 41.',
+    job_lost: 'The Web Studio restarted during the action: open Settings again to see how it ended.',
   },
   'pt-BR': {
     // Tabs and pins
@@ -117,5 +123,11 @@ export default {
     unknown_addon: 'Esse addon não existe.',
     unknown_project: 'Esse projeto não é conhecido: {detail}',
     stack_status_failed: 'Não deu para ler o status da stack.',
+    unknown_model: 'Esse modelo não está no catálogo.',
+    model_in_use: 'Esse é o modelo das configurações: escolha outro antes de apagá-lo.',
+    models_not_installed: 'O addon local-models não está instalado.',
+    bad_model_ref: 'Informe o endereço de um arquivo .gguf do Hugging Face.',
+    bad_model_name: 'Um nome tem letras minúsculas, dígitos e . _ -, até 41.',
+    job_lost: 'O Web Studio reiniciou durante a ação: abra Configurações de novo para ver como terminou.',
   },
 };

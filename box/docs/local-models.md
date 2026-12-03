@@ -10,6 +10,11 @@ swarmbox-models status                  # in the box: engine, models, GPU memory
 opencode                                # the model is OpenCode's default (local/qwen3-8b or local/qwen3-4b)
 ```
 
+The Web Studio does the same in **Settings › Local models**: install the addon, see where the model runs (the GPU and its free
+memory, or the CPU) and whether it is loaded, download or delete a model of the catalogue (with the download's progress), and choose
+the model and the other settings below (they are host keys: the page gives the command to run on the host, then `swarmbox reset`).
+The model the settings use cannot be deleted there.
+
 OpenCode reads the endpoint when the box starts. Right after an install, run `swarmbox-addon prepare` (or restart the box) so that it
 sees the endpoint.
 
@@ -23,10 +28,13 @@ sees the endpoint.
 
   | Name | File | GPU memory at 32768 tokens | Chosen by `auto` |
   |---|---|---|---|
-  | `qwen3-8b` | 5.0 GB | about 10 GB | when the GPU has room for it plus 1.5 GB for others |
-  | `qwen3-4b` | 2.5 GB | about 7.7 GB | on a smaller GPU, and on the CPU |
+  | `qwen3-8b` | 5.0 GB | about 8.4 GB | when the GPU has room for it plus the headroom (2 GB) |
+  | `qwen3-4b` | 2.5 GB | about 6 GB | on a smaller GPU, and on the CPU |
+  | `qwen3.6-35b-a3b` | 13.2 GB | about 13 GB at 64k tokens, some experts in RAM on a smaller GPU | never: choose it |
 
-  Add another one with `swarmbox-models fetch NAME`, then select it with `models.model`.
+  Add another one with `swarmbox-models fetch NAME`, then select it with `models.model`. `qwen3.6-35b-a3b` is a mixture of experts
+  (35B weights, 3B active per token) in the IQ3_XXS quantization: on a 16 GB card it runs all on the GPU with a context of about
+  100k tokens; it needs RAM for the experts that do not fit a smaller card.
 
 On an RTX 5070 Ti (16 GB), `qwen3-8b` loaded in about 4 s, generated 136 tokens per second, and its tool calls worked (OpenCode needs
 them). The engine exists for x86-64 only. On a Mac, run Ollama, llama.cpp or MLX on the host, reach it with `HOST_ACCESS=1`, and give
@@ -35,9 +43,9 @@ its address to OpenCode with `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` ([design.md](
 ## How it runs
 
 - **The service** (`swarmbox-models serve`) starts with the box (the addon's `prepare.sh`) and loads nothing.
-- **First request:** the request to `/v1/...` starts `llama-server` with the model. On the GPU, the free memory is read first. If it
-  cannot hold the model plus 1.5 GB for others (the [voice](voice.md) addon's GPU whisper, for one), the answer is a 503 that says so,
-  and nothing is loaded. A game or another model may hold the memory.
+- **First request:** the request to `/v1/...` starts `llama-server` with the model and its plan (below). On the GPU, the free memory
+  is read first. If it cannot hold what the plan takes, the answer is a 503 that says so, and nothing is loaded. A game or another
+  model may hold the memory.
 - **Idle:** after `models.idle` seconds with no request (default 600), `llama-server` stops and the GPU memory is free again. The next
   request loads the model again. `swarmbox-models stop` unloads it now.
 - **The endpoint file:** `/tmp/swarmbox/local-llm.json` holds the URL, the model, its context and the output limit. OpenCode's
@@ -52,16 +60,67 @@ The host keys, applied when the box is created (`swarmbox config set KEY VALUE`,
 |---|---|---|
 | `models.model` | `auto` | a name of the catalogue (`swarmbox-models list`); `auto` is the largest that fits the GPU, else `qwen3-4b` |
 | `models.device` | `auto` | `auto` (the GPU when the box has one and its engine is installed, else the CPU), `gpu` or `cpu` |
-| `models.context` | `auto` | context window in tokens, 2048 to 131072; `auto` is the model's default (32768). The memory grows with it |
+| `models.context` | `auto` | context window in tokens, 2048 to 131072, for every model; `auto` is the largest that fits (below). A model's own `context` parameter wins |
 | `models.idle` | `600` | seconds with no request before the model is unloaded; `0` never unloads it |
+
+## A model of Hugging Face
+
+Besides the catalogue, you can add any model that is **one `.gguf` file of a public repository**: in Settings › Local models paste
+its address (search for "GGUF" on huggingface.co, open a file and copy the address), or in the box:
+
+```sh
+swarmbox-models add https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/main/Qwen3-0.6B-Q8_0.gguf   # --name NAME to choose its name
+```
+
+The box asks the Hub for the file's commit, size and SHA-256 and pins them, reads the file's header before downloading it (so that a
+file that is not a GGUF the engine reads costs nothing, and the GPU memory it needs is known), downloads it with the same checks as
+the catalogue, and lists it as yours. Choose it with `models.model NAME`. Its plan comes from the file's tensor table, like a model
+of the catalogue once it is downloaded, and it can be tuned. `swarmbox-models remove NAME` deletes it and takes it out of the list.
+
+Not accepted: a repository that needs a login (gated, such as Meta's Llama repositories, or private; look for an ungated GGUF copy),
+a model split in several files (`-00001-of-00003.gguf`), and other formats (safetensors: look for a `-GGUF` repository of the model).
+A model added this way is not tested with OpenCode: some make tool calls poorly, and `auto` never chooses one.
+
+## Parameters and tuning
+
+Each model runs with a **plan** for this box, which Settings › Local models shows on the model's row and in its **Parameters**:
+
+- **The KV cache in `q8_0`** on the GPU: half of `f16`, at the same speed. On the CPU it stays `f16` (`q8_0` made a long prompt four
+  times slower there).
+- **The context:** the largest that fits, up to 131072 tokens and never more than the model was trained with. Only the layers that
+  hold a KV cache count: in a hybrid model such as Qwen3.6, three layers in four are recurrent and take a fixed state, which is why a
+  35B model can have a long context on 16 GB. On the CPU the context is 32768 (a long prompt there takes minutes).
+- **Experts in RAM:** a mixture-of-experts model that does not fit keeps the experts of its first layers on the CPU
+  (`--n-cpu-moe`). Each layer in RAM frees its experts' memory and costs a little speed, so the plan takes the fewest. A dense model
+  that does not fit loses whole layers to the CPU, which is slow, so the plan says so.
+- **The batch:** `-ub 2048` reads a long prompt (an agent's) about twice as fast as 512; `-ub 1024` frees about 0.5 GB and is tried
+  before more experts go to RAM.
+- **MTP** (multi-token prediction, about 25 % faster) when the file has its head and nothing is offloaded by layer.
+- **The headroom:** every plan leaves this much GPU memory free, 2048 MB by default, for the desktop, a game or the voice addon.
+
+The plan of a downloaded model comes from its file (each tensor's size, which layers have a KV cache, the experts, the MTP head).
+Before the download, it comes from the catalogue's numbers. Either way it is an estimate.
+
+**Parameters** sets any of these by hand for one model: context, experts in RAM, batch, KV type and MTP. Each one is `auto` or a
+value. They are kept in the box (`models/params.json`), not as host keys: the next load uses them, with no `swarmbox reset`.
+
+**Tune** (or `swarmbox-models tune NAME`) measures instead of estimating. It unloads the model, then starts each configuration near
+the plan at the plan's context: a few more or fewer layers of experts in RAM, `-ub` 2048 or 1024, MTP on or off. For each one it sends
+the same long prompt twice and reads the engine's speed. It also records the GPU memory the configuration really took. It keeps the
+fastest one that leaves the headroom free. The service loads nothing while a tuning runs. Tuning takes a few minutes. Stop anything
+else that uses the GPU first (a game), or the memory it measures is wrong. A change by hand forgets the tuning.
 
 ## Commands (in the box)
 
 ```
 swarmbox-models status            engine, models, settings, GPU memory, and whether a model is loaded
+swarmbox-models status --json     the same as one JSON object (what Settings › Local models reads)
 swarmbox-models list              the catalogue, what is downloaded and what auto chooses
 swarmbox-models fetch NAME        download a model of the catalogue
-swarmbox-models remove NAME       delete a downloaded model
+swarmbox-models remove NAME       delete a downloaded model (one you added also leaves the list)
+swarmbox-models add REF           add a .gguf of Hugging Face by its address and download it (--name NAME)
+swarmbox-models params NAME       a model's parameters and its plan (JSON); --set KEY=VALUE (auto unsets), --reset, --headroom MB
+swarmbox-models tune NAME         measure configurations on the GPU and keep the fastest that fits (--quick: four of them)
 swarmbox-models stop              unload the model now
 swarmbox-models endpoint          what the endpoint file says
 ```

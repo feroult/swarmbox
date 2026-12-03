@@ -244,6 +244,13 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
     'voice.topic': envField('SWARMBOX_VOICE_TOPIC', 'goal', env),
   };
 
+  const modelsSettings = {
+    'models.model': envField('SWARMBOX_MODELS_MODEL', 'auto', env),
+    'models.device': envField('SWARMBOX_MODELS_DEVICE', 'auto', env),
+    'models.context': envField('SWARMBOX_MODELS_CONTEXT', 'auto', env),
+    'models.idle': envField('SWARMBOX_MODELS_IDLE', '600', env),
+  };
+
   return {
     version,
     commit: readBuildCommit(),
@@ -257,6 +264,9 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
     },
     voice: {
       settings: voiceSettings,
+    },
+    models: {
+      settings: modelsSettings,
     },
     addons,
     installed_agents: installedAgents,

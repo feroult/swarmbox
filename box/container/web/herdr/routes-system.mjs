@@ -39,6 +39,7 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 
+import { getJob, listJobs, sendJob, startJob } from './jobs.mjs';
 import { languageSnapshot, resolveAgentLocale, writeLanguagePrefs } from './agent-language.mjs';
 import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
 import { readPins } from './pins-store.mjs';
@@ -68,6 +69,43 @@ export function formatSysopGoalPayload(body, boxLocale = null) {
 }
 
 const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
+// An install may download gigabytes (local-models: an engine and a model of several GB): it runs as a job, with this much time
+const ADDON_INSTALL_MS = 90 * 60000;
+const STACK_ACTION_MS = 60 * 60000;
+// One stack action at a time, of the box or of any project: they share the Nix store, and a first build is a heavy job
+const STACK_JOB = 'stacks';
+
+// Settings > Local models: the program of the local-models addon, by where swarmbox-addon says it is installed (never the shim on
+// PATH, which would install the addon on first use); null when it is not installed. SWARMBOX_TEST_MODELS_BIN replaces it in tests.
+async function modelsBin() {
+  if (process.env.SWARMBOX_TEST_MODELS_BIN !== undefined) return process.env.SWARMBOX_TEST_MODELS_BIN || null;
+  const r = await runCommand(ADDON_BIN, ['where', 'local-models', 'swarmbox-models'], null, 10000);
+  const p = r.ok ? r.stdout.trim() : '';
+  return p && path.isAbsolute(p) ? p : null;
+}
+
+const MODEL_PARAMS = new Set(['context', 'n_cpu_moe', 'ubatch', 'kv', 'mtp']);
+
+function lastLine(r) {
+  return (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-1).join('').replace(/^swarmbox-models: /, '');
+}
+
+async function modelsStatus(bin) {
+  const r = await runCommand(bin, ['status', '--json'], null, 20000);
+  if (!r.ok) throw new Error((r.stderr || '').trim() || 'swarmbox-models status failed');
+  return JSON.parse(r.stdout);
+}
+
+// stackJob(res, action, args, target): `swarmbox-stack ARGS` as the job of the stacks, on the project `target` ('' for the box); its
+// message is the last lines it wrote
+function stackJob(res, action, args, target = '') {
+  sendJob(res, sendJson, startJob(STACK_JOB, action, async (progress) => {
+    const r = await runCommand(STACK_BIN, args, null, STACK_ACTION_MS, progress);
+    const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n');
+    if (!r.ok) return { ok: false, error: `stack_${action}_failed`, message: tail || `swarmbox-stack ${action} failed` };
+    return { ok: true, message: tail || `swarmbox-stack ${action}: done` };
+  }, target));
+}
 const STACK_REVIEW_FILES = ['.envrc', 'devenv.nix', 'devenv.yaml', 'devenv.local.nix'];
 const STACK_REVIEW_MAX = 64 * 1024;
 
@@ -304,27 +342,18 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 400, { error: 'bad_action', message: `Unknown action: ${action}` });
       return true;
     }
-    const r = await runCommand(STACK_BIN, [action, proj.path], null, 15 * 60000);
-    const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n');
-    if (!r.ok) { sendJson(res, 502, { error: `stack_${action}_failed`, message: tail || `swarmbox-stack ${action} failed` }); return true; }
-    sendJson(res, 200, { ok: true, action, message: tail || `swarmbox-stack ${action}: done` });
+    stackJob(res, action, [action, proj.path], proj.path);
     return true;
   }
   const stackMatch = pathname.match(/^\/api\/stacks\/(setup|gc)$/);
   if (stackMatch && req.method === 'POST') {
-    const action = stackMatch[1];
-    const r = await runCommand(STACK_BIN, [action], null, 15 * 60000);
-    const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n');
-    if (!r.ok) {
-      sendJson(res, 502, { error: `stack_${action}_failed`, message: tail || `swarmbox-stack ${action} failed` });
-      return true;
-    }
-    sendJson(res, 200, { ok: true, action, message: tail || `swarmbox-stack ${action}: done` });
+    stackJob(res, stackMatch[1], [stackMatch[1]]);
     return true;
   }
 
   // Settings > Addons: install, update (a managed addon installed again: the newest release of a floating one, the version the
   // image names for a pinned one; an addon that updates itself is not offered) and remove (the install only, never its settings).
+  // A job of the addon (jobs.mjs): what is refused is refused at once, the rest answers 202 and the page follows the job.
   const addonMatch = pathname.match(/^\/api\/addons\/([a-z0-9][a-z0-9_-]{0,40})\/(install|update|remove)$/);
   if (addonMatch && req.method === 'POST') {
     const [, addonName, action] = addonMatch;
@@ -339,23 +368,127 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       return true;
     }
     const args = { install: ['install', addonName], update: ['install', addonName, '--force'], remove: ['remove', addonName] }[action];
-    const r = await runCommand(ADDON_BIN, args, null, 180000);
+    sendJob(res, sendJson, startJob(`addon:${addonName}`, action, async (progress) => {
+      const r = await runCommand(ADDON_BIN, args, null, action === 'remove' ? 180000 : ADDON_INSTALL_MS, progress);
+      if (!r.ok) {
+        const text = (r.stderr || r.stdout || '').trim();
+        return { ok: false, error: `addon_${action}_failed`, message: text.split('\n').slice(-6).join('\n') || `swarmbox-addon ${args.join(' ')} failed` };
+      }
+      if (action !== 'remove') {
+        progress('swarmbox-addon prepare\n');
+        await runCommand(ADDON_BIN, ['prepare'], null, 60000);
+      }
+      hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
+      return { ok: true, message: r.stdout || `${addonName}: ${action} done`, result: { addon: addonName, config: readBoxConfigSnapshot(hc.listSnapshot()) } };
+    }));
+    return true;
+  }
+
+  // Settings > Local models (docs/local-models.md): the status of the addon (its settings, the GPU, the engines, the catalogue with what
+  // is downloaded, the service), and downloading or deleting one model of the catalogue as THE job of the models (one at a time). The
+  // model the settings use now cannot be deleted here. Its settings are host keys (models.*): the page stages them like the others.
+  if (pathname === '/api/models' && req.method === 'GET') {
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 200, { available: false }); return true; }
+    try {
+      sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
+    } catch (e) {
+      sendJson(res, 502, { error: 'models_status_failed', message: e.message });
+    }
+    return true;
+  }
+  // A .gguf of Hugging Face added to the catalogue of the box (swarmbox-models add: pinned to the commit, checked, then downloaded)
+  if (pathname === '/api/models/add' && req.method === 'POST') {
+    const body = await readBody(req);
+    const ref = typeof body.ref === 'string' ? body.ref.trim() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!ref || ref.length > 600 || /\s/.test(ref)) { sendJson(res, 400, { error: 'bad_model_ref', message: 'Give the address of one .gguf file of Hugging Face' }); return true; }
+    if (name && !/^[a-z0-9][a-z0-9._-]{0,40}$/.test(name)) { sendJson(res, 400, { error: 'bad_model_name', message: `Not a name: ${name}` }); return true; }
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const args = ['add', ...(name ? ['--name', name] : []), '--', ref];   // `--`: a reference is never taken for an option
+    sendJob(res, sendJson, startJob('models', 'add', async (progress) => {
+      const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress);
+      const lines = (r.stderr || r.stdout || '').split('\n').filter(Boolean);
+      if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
+      return { ok: false, error: 'model_add_failed', message: lines.slice(-1).join('') || 'swarmbox-models add failed' };
+    }, name || ''));
+    return true;
+  }
+  // The GPU memory every plan leaves free (swarmbox-models params --headroom): kept in the box, so no reset
+  if (pathname === '/api/models/headroom' && req.method === 'POST') {
+    const body = await readBody(req);
+    const v = body.headroom_mb === null || body.headroom_mb === 'auto' ? 'auto' : String(body.headroom_mb);
+    if (!/^(auto|\d{1,5})$/.test(v)) { sendJson(res, 400, { error: 'bad_model_params', message: 'the headroom is auto or a number of MB' }); return true; }
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const r = await runCommand(bin, ['params', '--headroom', v], null, 20000);
+    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: lastLine(r) }); return true; }
+    sendJson(res, 200, JSON.parse(r.stdout));
+    return true;
+  }
+  // The parameters of one model (context, n_cpu_moe, ubatch, kv, mtp; auto when unset), or all back to auto (reset): kept in the box,
+  // the next load uses them. Answers the parameters and the plan they give.
+  const paramsMatch = pathname.match(/^\/api\/models\/([a-z0-9][a-z0-9._-]{0,40})\/params$/);
+  if (paramsMatch && req.method === 'POST') {
+    const name = paramsMatch[1];
+    const body = await readBody(req);
+    const args = ['params', name];
+    if (body.reset === true) args.push('--reset');
+    const given = body.params && typeof body.params === 'object' ? body.params : {};
+    for (const [k, v] of Object.entries(given)) {
+      const value = v === null ? 'auto' : String(v);
+      if (!MODEL_PARAMS.has(k) || !/^[a-z0-9_]{1,10}$/.test(value)) {
+        sendJson(res, 400, { error: 'bad_model_params', message: `Not a parameter: ${k}` });
+        return true;
+      }
+      args.push('--set', `${k}=${value}`);
+    }
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const r = await runCommand(bin, args, null, 20000);
     if (!r.ok) {
-      sendJson(res, 502, {
-        error: `addon_${action}_failed`,
-        message: r.stderr || r.stdout || `swarmbox-addon ${args.join(' ')} failed`,
-      });
+      const msg = lastLine(r);
+      sendJson(res, /unknown model/.test(msg) ? 404 : 400, { error: /unknown model/.test(msg) ? 'unknown_model' : 'bad_model_params', message: msg });
       return true;
     }
-    if (action !== 'remove') await runCommand(ADDON_BIN, ['prepare'], null, 60000);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    sendJson(res, 200, {
-      ok: true,
-      addon: addonName,
-      action,
-      message: r.stdout || `${addonName}: ${action} done`,
-      config: readBoxConfigSnapshot(hc.listSnapshot()),
-    });
+    sendJson(res, 200, JSON.parse(r.stdout));
+    return true;
+  }
+  const modelMatch = pathname.match(/^\/api\/models\/([a-z0-9][a-z0-9._-]{0,40})\/(fetch|remove|tune)$/);
+  if (modelMatch && req.method === 'POST') {
+    const [, name, action] = modelMatch;
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    let st;
+    try { st = await modelsStatus(bin); } catch (e) { sendJson(res, 502, { error: 'models_status_failed', message: e.message }); return true; }
+    if (!(st.models || []).some((m) => m.name === name)) {
+      sendJson(res, 404, { error: 'unknown_model', message: `Not a model of the catalogue: ${name}` });
+      return true;
+    }
+    if (action === 'remove' && st.model === name) {
+      sendJson(res, 409, { error: 'model_in_use', message: `${name} is the model of the settings` });
+      return true;
+    }
+    sendJob(res, sendJson, startJob('models', action, async (progress) => {
+      const r = await runCommand(bin, [action, name], null, action === 'remove' ? 60000 : ADDON_INSTALL_MS, progress);
+      const lines = (r.stderr || r.stdout || '').split('\n').filter(Boolean);
+      if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
+      return { ok: false, error: `model_${action}_failed`, message: lines.slice(-3).join('\n') || `swarmbox-models ${action} failed` };
+    }, name));
+    return true;
+  }
+
+  // The jobs of Settings (jobs.mjs): one, or all this process knows (a page opened again picks up what still runs)
+  if (pathname === '/api/jobs' && req.method === 'GET') {
+    sendJson(res, 200, { jobs: listJobs() });
+    return true;
+  }
+  const jobMatch = pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})$/);
+  if (jobMatch && req.method === 'GET') {
+    const job = getJob(jobMatch[1]);
+    if (!job) sendJson(res, 404, { error: 'job_lost', message: 'No such job (the Web Studio restarted?)' });
+    else sendJson(res, 200, job);
     return true;
   }
 
