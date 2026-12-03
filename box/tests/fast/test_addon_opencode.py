@@ -197,6 +197,24 @@ class PrepareRenderTest(unittest.TestCase):
         self.assertEqual(d["model"], "local/qwen-test")
         self.assertIs(d["autoupdate"], False)
 
+    def test_the_endpoint_file_gives_the_local_provider_when_the_variables_are_unset_and_they_win_over_it(self):
+        os.makedirs(self.run_dir)
+        write(os.path.join(self.run_dir, "local-llm.json"),
+              json.dumps({"url": "http://127.0.0.1:17690/v1", "model": "qwen3-8b", "context": 32768, "output": 8192}))
+        r = self.prepare()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = self.data()["provider"]["local"]
+        self.assertEqual(p["options"]["baseURL"], "http://127.0.0.1:17690/v1")
+        self.assertEqual(p["models"], {"qwen3-8b": {"name": "qwen3-8b", "limit": {"context": 32768, "output": 8192}}})
+        self.assertEqual(self.data()["model"], "local/qwen3-8b")
+        r = self.prepare(LOCAL_LLM_URL="http://h/v1", LOCAL_LLM_MODEL="mine")
+        self.assertEqual(self.data()["model"], "local/mine")
+        write(os.path.join(self.run_dir, "local-llm.json"), "not json")
+        r = self.prepare()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not a usable endpoint file", r.stderr)
+        self.assertNotIn("provider", self.data())
+
     def test_the_file_is_private_with_the_mcp_mirror_too_whatever_the_umask(self):
         # the configuration can hold LOCAL_LLM_KEY: the file that is moved into place (the mirror step writes a second one) is mode 600
         write(self.src, json.dumps({"mcpServers": {"srv": {"command": "x"}}}))

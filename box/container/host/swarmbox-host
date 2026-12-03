@@ -87,6 +87,7 @@ is_file_key() {
         voice.language|voice.stt.model|voice.stt.device|voice.stt.vocabulary|voice.web|voice.topic) return 0 ;;
         sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.summaries|sysop.countdown|sysop.max_steps|sysop.max_seconds|sysop.topic|sysop.group) return 0 ;;
         mobile.enabled) return 0 ;;
+        models.model|models.device|models.context|models.idle) return 0 ;;
     esac
     return 1
 }
@@ -114,11 +115,12 @@ env_of() {
 VOICE_KEYS='voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic'
 SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group'
 MOBILE_KEYS='mobile.enabled'
-ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS"   # the keys passed to the box only when they differ from its defaults
+MODELS_KEYS='models.model models.device models.context models.idle'
+ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS $MODELS_KEYS"   # the keys passed to the box only when they differ from its defaults
 
 is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
-ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled'
+ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled models.model models.device models.context models.idle'
 
 # Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
 # (the key is unset). AGENT has none here: the box records the first addon of WITH.
@@ -135,6 +137,8 @@ default_val() {
         IMAGE) DEFAULT_VAL=$REGISTRY_REPO:$VERSION_STR ;;
         voice.language) DEFAULT_VAL=auto ;;
         voice.stt.model|voice.stt.device) DEFAULT_VAL=auto ;;
+        models.model|models.device|models.context) DEFAULT_VAL=auto ;;
+        models.idle) DEFAULT_VAL=600 ;;
         voice.web|mobile.enabled) DEFAULT_VAL=1 ;;
         voice.topic|sysop.topic) DEFAULT_VAL=goal ;;
         sysop.group) DEFAULT_VAL=sysop ;;
@@ -697,6 +701,25 @@ validate_value() {
                 auto|gpu|cpu) ;;
                 *) _bad "it must be auto (the GPU when the box has one with memory free, else the CPU), gpu or cpu."; return 1 ;;
             esac
+            ;;
+        models.model)
+            case $V_OUT in
+                [!a-z0-9]*|*[!a-z0-9._-]*) _bad "it must be auto or a model of the local-models catalogue such as qwen3-8b (swarmbox-models list in the box)."; return 1 ;;
+            esac
+            ;;
+        models.device)
+            case $V_OUT in
+                auto|gpu|cpu) ;;
+                *) _bad "it must be auto (the GPU when the box has one, else the CPU), gpu or cpu."; return 1 ;;
+            esac
+            ;;
+        models.context)
+            if [ "$V_OUT" != auto ]; then
+                valid_int_range "$V_OUT" 2048 131072 || { _bad "it must be auto or a whole number of tokens from 2048 to 131072."; return 1; }
+            fi
+            ;;
+        models.idle)
+            valid_int_range "$V_OUT" 0 86400 || { _bad "it must be a whole number of seconds from 0 (never unload) to 86400."; return 1; }
             ;;
         voice.stt.vocabulary)
             [ "${#V_OUT}" -le 500 ] || { _bad "it must be at most 500 characters."; return 1; }

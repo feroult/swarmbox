@@ -234,6 +234,8 @@ COPY container/scripts/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agent
 COPY container/scripts/swarmbox-shim.sh /usr/local/bin/swarmbox-shim
 # The host's GPU in the box and its nested containers (docs/gpu.md): serve runs `swarmbox-gpu setup` at step 6d.
 COPY container/scripts/swarmbox-gpu.sh /usr/local/bin/swarmbox-gpu
+# The GPU code the addons share (NVML, the driver's libraries, a pinned CUDA build from Nix): a few KB of Python, the builds are not here.
+COPY container/scripts/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_gpu.py
 # Stacks: the command, the hook that agents' commands load (BASH_ENV), the pins and the recipes.
 COPY container/scripts/swarmbox-stack.py /usr/local/bin/swarmbox-stack
 COPY container/config/stack-env.sh /usr/local/lib/swarmbox/stack-env.sh
@@ -250,7 +252,7 @@ COPY container/host/ /usr/local/share/swarmbox/host/
 COPY cloudflare-setup.py /usr/local/share/swarmbox/host/cloudflare-setup.py
 COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint
 RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
-        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
+        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_gpu.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
     chmod 755 /usr/local/bin/swarmbox-statusline /usr/local/bin/swarmbox-pubkey \
         /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
     ln -sf /usr/local/bin/swarmbox-open /usr/local/bin/xdg-open && \
