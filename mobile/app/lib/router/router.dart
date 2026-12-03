@@ -1,10 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/activity/presentation/activity_screen.dart';
 import '../features/agent_detail/presentation/lens_screen.dart';
 import '../features/agent_detail/presentation/terminal_screen.dart';
-import '../features/agents/presentation/sessions_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
 import '../features/connection/presentation/connection_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
@@ -26,8 +24,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SysopScreen(),
         routes: [
           GoRoute(path: Routes.sysopChat.substring(1), builder: (context, state) => const SysopChatScreen()),
-          GoRoute(path: Routes.sessions.substring(1), builder: (context, state) => const SessionsScreen()),
-          GoRoute(path: Routes.activity.substring(1), builder: (context, state) => const ActivityScreen()),
           GoRoute(path: Routes.settings.substring(1), builder: (context, state) => const SettingsScreen()),
           GoRoute(path: Routes.connect.substring(1), builder: (context, state) => const ConnectScreen()),
           GoRoute(path: Routes.connection.substring(1), builder: (context, state) => const ConnectionScreen()),

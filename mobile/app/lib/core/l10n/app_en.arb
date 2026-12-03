@@ -1557,5 +1557,22 @@
   "keyRight": "Right",
   "@keyRight": {"description": "The terminal key bar's right arrow, for a screen reader."},
   "terminalTypeAgent": "Type to {agent}…",
-  "@terminalTypeAgent": {"description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.", "placeholders": {"agent": {"type": "String", "example": "Backoff Cap"}}}
+  "@terminalTypeAgent": {"description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.", "placeholders": {"agent": {"type": "String", "example": "Backoff Cap"}}},
+  "operatorWatching": "OPERATOR · WATCHING {count}",
+  "@operatorWatching": {
+    "description": "Kicker above the Sysop operator deck on Home.",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "workspacesLabel": "WORKSPACES",
+  "@workspacesLabel": {
+    "description": "Section divider between the Sysop operator deck and repositories on Home."
+  },
+  "openConversation": "Open conversation →",
+  "@openConversation": {
+    "description": "Footer CTA on the Sysop operator deck on Home."
+  },
+  "newConversationTooltip": "New conversation",
+  "@newConversationTooltip": {
+    "description": "Tooltip for the header button that starts a fresh Sysop conversation."
+  }
 }

@@ -22,12 +22,7 @@ Finder get _home => find.byWidgetPredicate(
 );
 
 void main() {
-  const screens = {
-    Routes.sessions: 'Sessions',
-    Routes.activity: 'Activity',
-    Routes.settings: 'Settings',
-    Routes.connect: 'Your sysop and its agents',
-  };
+  const screens = {Routes.settings: 'Settings', Routes.connect: 'Your sysop and its agents'};
 
   for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This tab is closed.'}.entries) {
     testWidgets('$path opens from the sysop, and Back returns to it', (tester) async {
@@ -42,15 +37,15 @@ void main() {
     });
   }
 
-  testWidgets('the Lens opened from Sessions goes back to Sessions, then to the sysop', (tester) async {
+  testWidgets('the Lens opened from Settings goes back to Settings, then to the sysop', (tester) async {
     final router = (await _pumpApp(tester)).read(routerProvider);
-    unawaited(router.push(Routes.sessions));
+    unawaited(router.push(Routes.settings));
     await tester.pumpAndSettle();
     unawaited(router.push(Routes.lens('t2')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Sessions', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Settings', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);
