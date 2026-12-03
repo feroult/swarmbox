@@ -127,7 +127,8 @@ function listAddonsSnapshot(env = process.env) {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) {}
     for (const ent of entries) {
       if (!ent.isDirectory()) continue;
-      const conf = parseAddonConf(path.join(dir, ent.name, 'addon.conf'));
+      const addonDir = path.join(dir, ent.name);
+      const conf = parseAddonConf(path.join(addonDir, 'addon.conf'));
       if (!conf) continue;
       byName.set(conf.NAME, {
         name: conf.NAME,
@@ -136,6 +137,7 @@ function listAddonsSnapshot(env = process.env) {
         commands: (conf.COMMANDS || '').split(/\s+/).filter(Boolean),
         update: conf.UPDATE || 'managed',
         level,
+        isAgent: fs.existsSync(path.join(addonDir, 'agent', 'agent.conf')),
       });
     }
   }

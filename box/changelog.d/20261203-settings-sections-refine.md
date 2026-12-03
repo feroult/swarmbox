@@ -1,0 +1,1 @@
+- Changed: Settings sidebar now renames "Local models" to "Models" and splits "Addons & System" into three dedicated sections — "Agents" (coding agent addons), "Addons" (optional services and addons), and "System" (MCP servers, Git SSH identity, and keyboard shortcuts).
