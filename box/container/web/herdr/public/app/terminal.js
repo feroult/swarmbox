@@ -1017,7 +1017,7 @@ export function createTabSession(address) {
     linkHandler: {
       allowNonHttpProtocols: true,
       activate: (event, uri) => {
-        if (/^file:\/\//i.test(uri)) {
+        if (/^file:\/\//i.test(uri) || /^\/(?!\/)/.test(uri) || /^~\//.test(uri)) {
           if (event) event.preventDefault();
           const newTab = Boolean(event && (event.button === 1 || event.ctrlKey || event.metaKey));
           openFilePreview(uri, { cwd: terminalCwdFor(address), newTab });
