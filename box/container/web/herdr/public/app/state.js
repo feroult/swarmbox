@@ -186,7 +186,9 @@ export const state = {
   modelsOpen: '',        // the model whose Parameters panel is open
   modelsDraft: {},       // its parameters as typed (key -> text; '' is auto)
   modelsParamsMsg: null, // what the last save, reset or tune of it said
-  modelsHeadroom: null,  // the headroom as typed (null: as the box has it)
+  modelsHeadroom: null,
+  modelsSettingsDraft: {}, // models.context / models.idle as typed
+  modelsSettingsMsg: null,  // what the last apply of a setting said  // the headroom as typed (null: as the box has it)
   stacksProjectMsg: new Map(), // path -> { tone, text } of its last action
   stacksReview: null,    // { project, files } of the project being reviewed before Trust
   fontOffset: 0,

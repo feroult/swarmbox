@@ -118,6 +118,39 @@ class Params(unittest.TestCase):
         self.assertEqual((params.of(folder, "m"), params.headroom(folder, 2048)), ({"context": 8192}, 2048), "what does not hold is dropped")
 
 
+class BoxSettings(unittest.TestCase):
+    def test_chosen_in_the_box_over_the_host_key_applied_at_the_next_load_and_undone(self):
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-use.")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        folder = os.path.join(tmp, "models")
+        os.makedirs(folder)
+        open(catalogue.path("qwen3-4b", folder), "w").close()
+        env = {"PATH": os.environ["PATH"], "HOME": tmp, "PYTHONPATH": "%s:%s" % (LIB, SCRIPTS), "SWARMBOX_TEST_LIB": SCRIPTS,
+               "SWARMBOX_TEST_MODELS_PREFIX": tmp, "SWARMBOX_TEST_GPU_FREE_MB": "none", "SB_RUN_DIR": os.path.join(tmp, "run"),
+               "SWARMBOX_TEST_MODELS_PORT": str(server.free_port()), "SWARMBOX_MODELS_MODEL": "qwen3-8b", "SWARMBOX_MODELS_IDLE": "60"}
+
+        def cli(*args):
+            return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=env, capture_output=True, text=True, timeout=60)
+
+        for args, why in ((["--model", "qwen3-8b"], "not downloaded"), (["--model", "nope"], "models.model"), (["--idle", "-1"], "models.idle")):
+            p = cli("use", *args)
+            self.assertEqual(p.returncode, 2, args)
+            self.assertIn(why, p.stderr, args)
+        p = cli("use", "--model", "qwen3-4b", "--context", "16384")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        st = json.loads(cli("status", "--json").stdout)
+        self.assertEqual((st["model"], st["settings"]["context"], st["settings"]["idle"]), ("qwen3-4b", 16384, 60))
+        self.assertEqual((st["host_settings"]["model"], st["box_settings"]), ("qwen3-8b", {"model": "qwen3-4b", "context": "16384"}))
+        # the running service reads it at each load: its own settings are the host's
+        old = os.environ.get("SWARMBOX_TEST_MODELS_PREFIX")
+        os.environ["SWARMBOX_TEST_MODELS_PREFIX"] = tmp
+        self.addCleanup(lambda: os.environ.pop("SWARMBOX_TEST_MODELS_PREFIX") if old is None else os.environ.__setitem__("SWARMBOX_TEST_MODELS_PREFIX", old))
+        backend = server.Backend(config.load({"SWARMBOX_MODELS_MODEL": "qwen3-8b"}), lambda m: None)
+        self.assertEqual((backend.model(), backend.context("qwen3-4b")), ("qwen3-4b", 16384))
+        self.assertEqual(cli("use", "--model", "host", "--context", "host").returncode, 0)
+        self.assertEqual(backend.model(), "qwen3-8b", "back to the host key")
+
+
 class Tune(unittest.TestCase):
     NAME = "qwen3.6-35b-a3b"
 

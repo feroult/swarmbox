@@ -8,6 +8,10 @@ by `swarmbox-models params` or by `swarmbox-models tune`. They are not host keys
 
 A key that is absent is `auto` (the plan decides, plan.py). The context of a model's parameters wins over models.context. A value that
 does not hold is dropped when the file is read, never guessed.
+
+"settings" holds the models.* settings chosen in the box (Settings > Local models, `swarmbox-models use`): {"model", "device",
+"context", "idle"}, each a string as the host key would be. They win over the host keys (config.effective), which stay the defaults
+of a new box; the service reads them at each load, so a change applies at once, with no `swarmbox reset`.
 """
 import json
 import os
@@ -82,7 +86,9 @@ def load(folder):
         data = {}
     if not isinstance(data, dict):
         data = {}
-    out = {"headroom_mb": None, "models": {}}
+    out = {"headroom_mb": None, "models": {}, "settings": {}}
+    settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
+    out["settings"] = {k: v for k, v in settings.items() if k in SETTINGS and isinstance(v, str) and 0 < len(v) <= 64}
     try:
         out["headroom_mb"] = None if data.get("headroom_mb") is None else check_headroom(data["headroom_mb"])
     except ParamError:
@@ -152,6 +158,23 @@ def set_headroom(folder, value):
     data = load(folder)
     data["headroom_mb"] = None if value in (None, "auto", "") else check_headroom(value)
     _save(folder, data)
+
+
+SETTINGS = ("model", "device", "context", "idle")
+
+
+def set_settings(folder, changes):
+    """Set the box's models.* settings `changes` ({key: text, or None to fall back to the host key}); checked by the caller."""
+    data = load(folder)
+    for k, v in changes.items():
+        if k not in SETTINGS:
+            raise ParamError("unknown setting %s (known: %s)" % (k, ", ".join(SETTINGS)))
+        if v is None or v == "":
+            data["settings"].pop(k, None)
+        else:
+            data["settings"][k] = str(v)
+    _save(folder, data)
+    return data["settings"]
 
 
 def forget(folder, name):

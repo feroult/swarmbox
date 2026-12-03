@@ -9,6 +9,8 @@
   swarmbox-models params [NAME] [--set KEY=VALUE ...] [--reset] [--headroom MB]
                                                        a model's parameters (context, n_cpu_moe, ubatch, kv, mtp; auto when unset)
                                                        and the GPU headroom, with the plan they give (JSON)
+  swarmbox-models use [--model M] [--device D] [--context C] [--idle S]
+                                                       choose them in the box: applied now, over the host keys (`host` undoes one)
   swarmbox-models tune NAME [--quick]                  measure configurations of NAME on the GPU and keep the fastest that fits
   swarmbox-models endpoint                             what the endpoint file says (url, model, context, output)
   swarmbox-models stop                                 unload the model now (the service keeps running)
@@ -90,7 +92,7 @@ def cmd_serve(args, cfg):
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # so the finally of serve stops llama-server
     default = port == config.PORT
     try:
-        server.serve(cfg, host or "127.0.0.1", port, log, logfile=logfile, endpoint_file=endpoint_file() if default else None,
+        server.serve(args.host_cfg, host or "127.0.0.1", port, log, logfile=logfile, endpoint_file=endpoint_file() if default else None,
                      pidfile=os.path.join(run, "llama-server.pid"))
     except OSError as e:
         log("cannot serve on %s: %s" % (args.listen, e))
@@ -103,7 +105,7 @@ def describe_gpu():
     return "none" if free is None else "NVIDIA, %d MB free of %d" % (free, total)
 
 
-def status_json(cfg, health):
+def status_json(cfg, health, host=None):
     """What Settings > Local models shows (the Web Studio reads it): the settings, the GPU, the engines, each model of the catalogue (its
     size, its plan on this box: context, GPU memory, MoE layers on the CPU..., its parameters and tuning, downloaded or not, the one
     `auto` chooses), the headroom and the service."""
@@ -121,6 +123,8 @@ def status_json(cfg, health):
     h = health[1] if running else {}
     return {
         "settings": {"model": cfg.model, "device": cfg.device, "context": cfg.context, "idle": cfg.idle},
+        "host_settings": {k: getattr(host or cfg, k) for k in ("model", "device", "context", "idle")},
+        "box_settings": params.load(folder)["settings"],
         "gpu": None if total is None else {"free_mb": free, "total_mb": total},
         "engines": {d: bool(engine.server_bin(d)) for d in ("gpu", "cpu")},
         "device": device,
@@ -186,6 +190,29 @@ def cmd_params(args, cfg):
     return 0
 
 
+def cmd_use(args, cfg):
+    """models.* chosen in the box (params.py "settings"): checked as the host keys are, kept, then the model in memory is unloaded and
+    the endpoint file written again, so the next request loads what was chosen. OpenCode reads the endpoint file when it is prepared."""
+    folder = engine.models_dir()
+    changes = {k: (None if getattr(args, k) in ("host", "") else getattr(args, k)) for k in params.SETTINGS if getattr(args, k) is not None}
+    if not changes:
+        err("give --model, --device, --context or --idle (a value, or host)")
+        return 2
+    try:
+        config.check(changes, args.host_cfg)
+        if changes.get("model") and catalogue.MODELS.get(changes["model"]) and not os.path.isfile(catalogue.path(changes["model"], folder)):
+            raise config.ConfigError("%s is not downloaded: run `swarmbox-models fetch %s`" % (changes["model"], changes["model"]))
+        params.set_settings(folder, changes)
+    except (config.ConfigError, params.ParamError) as e:
+        err(str(e))
+        return 2
+    now = config.effective(args.host_cfg, folder)
+    reload(now)
+    print(json.dumps({"settings": now._asdict(), "box_settings": params.load(folder)["settings"]}))
+    err("now: model %s, device %s, context %s, idle %s s (a running OpenCode gets it at its next start)" % now)
+    return 0
+
+
 def cmd_tune(args, cfg):
     if args.name not in catalogue.MODELS:
         err("unknown model '%s'" % args.name)
@@ -206,7 +233,7 @@ def cmd_status(args, cfg):
     if args.quiet:
         return 0 if health and health[0] == 200 else 1
     if args.json:
-        print(json.dumps(status_json(cfg, health)))
+        print(json.dumps(status_json(cfg, health, args.host_cfg)))
         return 0
     print("settings: model %s, device %s, context %s, idle %s s" % (cfg.model, cfg.device, cfg.context, cfg.idle))
     print("gpu: %s" % describe_gpu())
@@ -389,6 +416,9 @@ def main(argv=None):
     s.add_argument("--set", action="append", metavar="KEY=VALUE", help="context, n_cpu_moe, ubatch, kv or mtp; VALUE auto unsets it")
     s.add_argument("--reset", action="store_true", help="every parameter of NAME back to auto (and its tuning forgotten)")
     s.add_argument("--headroom", metavar="MB", help="the GPU memory a plan leaves free (auto: %d)" % plan.DEFAULT_HEADROOM_MB)
+    s = sub.add_parser("use", help="choose the model, device, context or idle time in the box: applies now, over the host keys")
+    for key in params.SETTINGS:
+        s.add_argument("--" + key, metavar="VALUE", help="as models.%s; `host` goes back to the host key" % key)
     s = sub.add_parser("tune", help="measure configurations of a model on the GPU and keep the fastest that fits")
     s.add_argument("name")
     s.add_argument("--quick", action="store_true", help="a few configurations only")
@@ -402,12 +432,14 @@ def main(argv=None):
         p.print_help()
         return 2
     try:
-        cfg = config.load()
+        host = config.load()
     except config.ConfigError as e:
         err(str(e))
         return 2
+    args.host_cfg = host
+    cfg = config.effective(host, engine.models_dir())
     return {"serve": cmd_serve, "status": cmd_status, "install": cmd_install, "list": cmd_list, "fetch": cmd_fetch,
-            "remove": cmd_remove, "add": cmd_add, "params": cmd_params, "tune": cmd_tune, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
+            "remove": cmd_remove, "add": cmd_add, "params": cmd_params, "tune": cmd_tune, "use": cmd_use, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
 
 
 if __name__ == "__main__":
