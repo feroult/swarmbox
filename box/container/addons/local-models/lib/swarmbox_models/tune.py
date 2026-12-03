@@ -25,9 +25,10 @@ import subprocess
 import threading
 import time
 
-from . import catalogue, engine, params, placement, plan, server
+from . import catalogue, engine, params, placement, plan, probe, server
 
 MAX_CONFIGS, QUICK_CONFIGS = 12, 4
+SETTLE_S, SETTLE_MB = 20, 256   # between configurations: how long to wait for the GPU's memory to come back, and what counts as back
 LOAD_TIMEOUT = 300
 ASK_TIMEOUT = 600
 MAX_TOKENS = 160
@@ -154,11 +155,35 @@ class Report:
         now = time.monotonic()
         if now - self.last_line >= HEARTBEAT_S:
             s = self.state
-            what = {"loading": "loading the model", "prompt": "reading the prompt", "generating": "generating",
+            what = {"checking": "checking what fits", "loading": "loading the model", "prompt": "reading the prompt", "generating": "generating",
                     "measuring": "measuring"}.get(s["phase"], s["phase"])
             rate = ", %.0f tokens/s" % s["rate"] if s["rate"] else ""
             free = ", %d MB of GPU memory free" % s["free_mb"] if s["free_mb"] is not None else ""
             self.say("config %d/%d: %s, %d s%s%s" % (s["current"] + 1, len(s["configs"]), what, s["phase_s"], rate, free))
+
+
+def probe_candidates(base, layout, options, quick=False):
+    """The configurations to measure from what llama.cpp projects to fit (probe.search): for each batch that fits, its fewest layers
+    of experts in RAM and one or two more (a little slower, more room), with and without MTP when the file has it; the likely fastest
+    first."""
+    mtps = [True, False] if layout["mtp_layers"] else [False]
+    out, seen = [], set()
+    moe = plan.is_moe(layout)
+    for o in sorted(options, key=lambda o: (o["n_cpu_moe"], -o["ubatch"])):
+        steps = (0, 1, 2) if moe else (0,)
+        for k, d in enumerate(steps):
+            n = min(o["n_cpu_moe"] + d, layout["layers"])
+            for mtp in mtps:
+                key = (n, o["ubatch"], mtp)
+                if key in seen:
+                    continue
+                seen.add(key)
+                mb = o["projection"]["total"] if d == 0 and not mtp and o["projection"] else None
+                pl = dict(base, n_cpu_moe=n, ubatch=o["ubatch"], batch=max(2048, 2 * o["ubatch"]), mtp=mtp, ngl=None, note="",
+                          gpu_mb=mb, threads=min(placement.threads(), plan.GPU_THREADS) if n else None)
+                out.append((k, pl))
+    out.sort(key=lambda x: x[0])   # every batch's best first, then the ones with more room
+    return [pl for _, pl in out][:QUICK_CONFIGS if quick else MAX_CONFIGS]
 
 
 def _post(port, body, timeout):
@@ -326,6 +351,20 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
         server.Backend._kill(proc)
 
 
+def settle(free0, rep, wait_s=SETTLE_S):
+    """Wait until the GPU has the memory of the configuration before back (free0 less a little): a driver that gives it back late would
+    make the next one look as if it filled the GPU."""
+    end = time.monotonic() + wait_s
+    while True:
+        f = engine.swarmbox_gpu.free_mb()
+        if f is None or f >= free0 - SETTLE_MB:
+            return
+        if time.monotonic() >= end:
+            rep.say("note: the GPU has %d MB free, %d less than at the start: something else took it, or the driver keeps it" % (f, free0 - f))
+            return
+        time.sleep(0.25)
+
+
 def run(name, cfg, log, quick=False, unload=None, json_out=False):
     """Tune `name` (see the module's docstring) and keep the best; returns it ({plan, gen_tps, prefill_tps, gpu_mb}). Raises TuneError.
     Stopped by SIGTERM or Ctrl-C (KeyboardInterrupt): the llama-server it runs is stopped and nothing is kept."""
@@ -359,7 +398,52 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
         if not base["fits"] or total is None:
             raise TuneError("%s %s" % (name, base["note"] or "does not fit"))
         layout = placement.layout_of(name, folder)
-        configs = candidates(base, layout, total, headroom, quick)
+        configs, fit_rows, context_note = None, [], ""
+        fitter = probe.fitter(exe)
+        if fitter:
+            rep.phase("checking", "checking with llama.cpp what fits on the GPU (its own projection, nothing is loaded)")
+            fixed_ctx = keep.get("context") or (cfg.context if isinstance(cfg.context, int) else None)
+            budget = total - headroom
+
+            def said(ctx, row):
+                def what(n, more):
+                    if n is not None:
+                        return "all on the GPU" if n == 0 else "experts of %d layers in RAM" % n
+                    return "experts of more than %d layers in RAM (much slower)" % more if more is not None else "does not fit"
+                fits = any(n is not None or more is not None for _, n, more, _ in row)
+                compute = max((p["compute"] for _, _, _, p in row if p), default=0)
+                rep.say("at %d tokens: %s%s" % (ctx, ", ".join("-ub %d: %s" % (ub, what(n, more)) for ub, n, more, _ in row),
+                                                "" if fits else " (compute buffer up to %d MB)" % compute))
+                with rep.lock:
+                    fit_rows.append({"context": ctx, "options": [{"ubatch": ub, "n_cpu_moe": n, "more_than": more,
+                                                                  "mb": p["total"] if p and n is not None else None}
+                                                                 for ub, n, more, p in row]})
+                rep.emit(force=True)
+
+            cache = {}
+            found = probe.search(fitter, path, base, layout, budget, fixed_ctx, probe.UBATCHES, cache, said)
+            if found is not None:
+                if not found["options"]:
+                    raise TuneError("%s does not fit in %d MB of GPU memory with %d MB left free, even with every expert in RAM at "
+                                    "%d tokens (llama.cpp's projection): lower the headroom, or the context" % (name, total, headroom,
+                                                                                                                found["context"]))
+                if found["context"] != base["context"]:
+                    context_note = ("at %d tokens it does not fit well (its compute buffer grows with the context): tuning at %d tokens; "
+                                    "set Context to choose another" % (base["context"], found["context"]))
+                    rep.say("note: " + context_note)
+                base = dict(base, context=found["context"])
+                configs = probe_candidates(base, layout, found["options"], quick)
+                for pl in configs:
+                    if pl["gpu_mb"] is None:
+                        p = probe.project(fitter, path, pl, cache)
+                        pl["gpu_mb"] = p["total"] if p else round(plan.gpu_mb(layout, pl["context"], pl["kv"], pl["ubatch"],
+                                                                            pl["n_cpu_moe"], None, pl["mtp"]))
+                # MTP adds its own layer and a draft context: drop what it pushes past the budget
+                configs = [pl for pl in configs if pl["gpu_mb"] <= budget] or configs[:1]
+        if configs is None:
+            configs = candidates(base, layout, total, headroom, quick)
+        with rep.lock:
+            rep.state.update(fit=fit_rows, context_note=context_note)
         time.sleep(1)   # what the service gave back is free now
         free0 = engine.swarmbox_gpu.free_mb()
         if free0 is None:
@@ -380,6 +464,8 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
             rep.say("%s: %s" % (tag, describe(pl)))
             began = time.monotonic()
             floor = max(SLOW_TPS, best["gen_tps"] * SLOW_SHARE) if best else SLOW_TPS
+            if i:
+                settle(free0, rep)
             try:
                 got = measure(pl, exe, path, name, free0, rep, floor)
             except Slow as e:

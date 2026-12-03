@@ -105,11 +105,28 @@ Each model runs with a **plan** for this box, which Settings › Local models sh
 The plan of a downloaded model comes from its file (each tensor's size, which layers have a KV cache, the experts, the MTP head).
 Before the download, it comes from the catalogue's numbers. Either way it is an estimate.
 
+**Checked by llama.cpp.** Before it loads a downloaded model on the GPU, the service asks llama.cpp (`llama-fit-params`, which comes
+with the engine) what the plan really takes. That takes a second and allocates nothing. Some architectures need much more than the
+estimate. A looped model such as Inkling 2 runs some layers several times. Its attention needs a compute buffer that grows with the
+batch times the context: 16 GB at 80k tokens with `-ub 1024`. Moving experts to RAM does not give that memory back. When the
+estimate does not fit, the service takes what llama.cpp says fits: the same search as Tune (below), so a smaller batch, more
+layers of experts in RAM, and if it must, a shorter context. It takes about 10 seconds the first time. When the estimate fits, the service takes the fewest layers of experts in RAM that llama.cpp says fit. A
+parameter set by hand is kept. The plan line then says "by llama.cpp's projection". The result is kept beside the model until its
+file, its parameters or the headroom change.
+
 **Parameters** sets any of these by hand for one model: context, experts in RAM, batch, KV type and MTP. Each one is `auto` or a
 value. They are kept in the box (`models/params.json`), not as host keys: the next load uses them, with no `swarmbox reset`.
 
-**Tune** (or `swarmbox-models tune NAME`) measures instead of estimating. It unloads the model, then starts each configuration near
-the plan at the plan's context: a few more or fewer layers of experts in RAM, `-ub` 2048 or 1024, MTP on or off. For each one it sends
+**Tune** (or `swarmbox-models tune NAME`) measures instead of estimating. It unloads the model. Then it asks llama.cpp what fits
+on the GPU. First it finds the floor: the fewest layers of experts in RAM at all, at a short context and `-ub 128`. Each layer
+above the floor costs speed. Inkling 2 Mini on an RTX 5070 Ti makes 52 tokens/s with 6 layers in RAM, 47 with 7, 38 with 9 and 20
+with 19. So tune looks for the longest context, from the plan's down, where some batch (`-ub` 2048 to 128) fits within two layers
+of the floor (a tenth of the layers in a large model). A smaller batch frees much of a looped model's compute buffer, and it reads
+the prompt slower: 708 tokens/s at `-ub 256` and 440 at 128. Settings lists what fits at each context, and says so when it tunes at
+a shorter context than the plan's. A context set in Parameters is kept. Then tune starts the configurations near the floor: for
+each batch, its fewest layers in RAM and one or two more, with MTP on and off. Before each one it waits for the GPU's memory to come
+back from the one before, so a driver that frees it late cannot make it look full. Without `llama-fit-params`
+it starts configurations near the plan: a few more or fewer layers of experts in RAM, `-ub` 2048 or 1024, MTP on or off. For each one it sends
 the same long prompt twice and reads the engine's speed. It also records the GPU memory the configuration really took. It keeps the
 fastest one that leaves the headroom free. The service loads nothing while a tuning runs. Tuning takes a few minutes. Stop anything
 else that uses the GPU first (a game), or the memory it measures is wrong. A change by hand forgets the tuning.

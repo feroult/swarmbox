@@ -18,7 +18,7 @@ import os
 
 PARAMS_FILE = "params.json"
 KEYS = ("context", "n_cpu_moe", "ubatch", "kv", "mtp")
-UBATCH = (256, 512, 1024, 2048, 4096)
+UBATCH = (128, 256, 512, 1024, 2048, 4096)
 KV = ("f16", "q8_0", "q4_0")
 
 
