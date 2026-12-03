@@ -86,10 +86,16 @@ mkdir -p "$ADDON_PREFIX/bin" "$ADDON_PREFIX/libexec" "$ADDON_PREFIX/models"
 cp "$scratch/build/bin/whisper-cli" "$ADDON_PREFIX/libexec/whisper-cli"
 chmod 755 "$ADDON_PREFIX/libexec/whisper-cli"
 
-echo "voice: downloading the model $model" >&2
-curl -fsSL --retry 3 -o "$scratch/model.bin" "https://huggingface.co/ggerganov/whisper.cpp/resolve/$MODEL_REVISION/ggml-$model.bin" >&2
-verify "$scratch/model.bin" "${MODEL_SHA256[$model]}" "model $model"
-mv "$scratch/model.bin" "$ADDON_PREFIX/models/ggml-$model.bin"
+# an update (swarmbox-addon sync) brings the models of the old version (KEEP): a good one is not downloaded again
+have="$ADDON_PREFIX/models/ggml-$model.bin"
+if [ -f "$have" ] && [ "$(sha256sum "$have" | cut -d' ' -f1)" = "${MODEL_SHA256[$model]}" ]; then
+    echo "voice: the model $model is already here" >&2
+else
+    echo "voice: downloading the model $model" >&2
+    curl -fsSL --retry 3 -o "$scratch/model.bin" "https://huggingface.co/ggerganov/whisper.cpp/resolve/$MODEL_REVISION/ggml-$model.bin" >&2
+    verify "$scratch/model.bin" "${MODEL_SHA256[$model]}" "model $model"
+    mv "$scratch/model.bin" "$have"
+fi
 
 cp -R "$here/lib" "$ADDON_PREFIX/lib"
 find "$ADDON_PREFIX/lib" -name __pycache__ -prune -exec rm -rf {} +

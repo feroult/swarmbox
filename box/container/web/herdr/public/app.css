@@ -4392,6 +4392,10 @@ button.settings-ver:hover { color: var(--text); }
 .addon-desc a.model-source:hover { text-decoration: underline; }
 .job-progress { font-family: "JetBrains Mono", ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52ch; }
 .addon-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-left: auto; }
+/* the install of the addon of a page (Models, Sysop, Voice), at its top */
+.addon-card { flex-shrink: 0; }   /* the page is a column that scrolls: the card keeps its height */
+.addon-card .s-row-title { display: flex; align-items: center; gap: 8px; }
+.addon-card .addon-error { margin: 0 14px 12px; max-height: 9em; overflow: auto; white-space: pre-wrap; }
 
 .sbtn-primary, .sbtn-ghost {
   appearance: none;

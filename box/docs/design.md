@@ -123,7 +123,7 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `config get\|set\|list` | the host configuration (section 9) |
 | `env add\|rm NAME`, `env list` | variables of yours to pass into the box (section 10) |
 | `pubkey` | the box's git SSH public key |
-| `addon list\|install\|update\|use\|remove\|doctor\|new\|validate` | addons inside the box (section 8) |
+| `addon list\|install\|update\|sync\|use\|remove\|doctor\|new\|validate` | addons inside the box (section 8) |
 | `bus pub\|sub\|topics\|watch\|ping\|restart` | the message bus of the box (section 6); `swarmbox-bus --help` in the box |
 | `tabs list\|active\|screen\|send\|open\|rename\|focus\|close` | the tabs (herdr-core terminals) of the box, a capability of the host (section 6); `swarmbox-tabs --help` in the box |
 | `mobile devices\|revoke` | the phones paired with the box for the mobile app: the paired devices, unpairing one (`swarmbox-mobile`; a phone pairs from the app without a code, and the API `/m/v1` is off with `mobile.enabled=0`) |
@@ -331,8 +331,8 @@ An addon is a directory `container/addons/<name>/` with `addon.conf` (manifest),
 (with `gsutil`, `bq`), `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`), `local-models` (llama.cpp and a pinned
 model served on loopback with an OpenAI-compatible API, on the GPU when the box has one, for OpenCode; `docs/local-models.md`).
 
-Manifest keys: `SCHEMA`, `NAME`, `DESCRIPTION`, `VERSION` and `COMMANDS` (mandatory), and `UPDATE` (`managed` or `self`) with `UPDATE_CMD`, `PORTS` and `SHA256_<arch>` where the vendor's checksum is recorded (optional).
-`VERSION` is `latest` (the newest release when the addon is installed) or pinned; `UPDATE=managed` (the default) means SwarmBox installs it again, and `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest`. The manifest says nothing about how a command starts: that is the addon's own `shell.sh`. Full table and reasons: [addons-design.md](addons-design.md).
+Manifest keys: `SCHEMA`, `NAME`, `DESCRIPTION`, `VERSION` and `COMMANDS` (mandatory), and `UPDATE` (`managed` or `self`) with `UPDATE_CMD`, `PORTS`, `SHA256_<arch>` where the vendor's checksum is recorded, and `KEEP` (data folders an update keeps) (optional).
+`VERSION` is `latest` (the newest release when the addon is installed) or pinned; `UPDATE=managed` (the default) means SwarmBox installs it again, and `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest`. A pinned addon follows the image: after `swarmbox update` the box start updates it (`swarmbox-addon sync`, step 12), keeping its `KEEP` folders. The manifest says nothing about how a command starts: that is the addon's own `shell.sh`. Full table and reasons: [addons-design.md](addons-design.md).
 
 **Shims.** A shim is a symlink named after a command, pointing to one dispatcher, `swarmbox-shim`. A call finds its addon in the index (`command addon`),
 runs `swarmbox-addon run`, which, if the addon is not installed, takes an `flock` lock, prints `Installing <name> (first use)...`, runs `install.sh`, and then `exec`s the
@@ -343,10 +343,11 @@ real binary wins. There are no project-level addons: a repository's `install.sh`
 
 **Installed layout:** `<workspace>/.local/share/swarmbox/addons/<name>/<version>/` with a `current` link (managed) or `self/` (self-updating). Installers write only inside their prefix.
 Each install records `NODE_MAJOR`, `ARCH` and `LIBC` in `.swarmbox-env`; a different `ARCH` makes the shim refuse (exit 69) and ask for a reinstall, a different Node or libc warns.
-`swarmbox-addon doctor [--fix]` lists `ok`, `needs reinstall` or `missing`.
+`swarmbox-addon doctor [--fix]` lists `ok`, `needs reinstall`, `update pending` or `missing`.
 
-**Updating.** Managed addons are pinned in the manifest; an addon that says `latest` updates itself (`UPDATE=self`, as the agents do). `update NAME` installs the new version side by side and moves `current`; `use NAME VERSION` rolls
-back. A once-a-day, online-only notice says when a newer version exists (`SWARMBOX_UPDATE_CHECK=0` turns it off). Claude Code is `UPDATE=self`: installed once by the vendor's native
+**Updating.** Three policies (addons-design.md): an addon that updates itself (`UPDATE=self`, as Claude Code does) runs `update NAME`; a floating one
+(`latest`) is installed again with `install NAME --force`; a pinned one follows the image: `sync` (box start, step 12) installs the version the
+image names, moves its `KEEP` folders over, deletes the old version and then starts it. `use NAME VERSION` switches among versions still installed. A once-a-day, online-only notice says when a newer version exists (`SWARMBOX_UPDATE_CHECK=0` turns it off). Claude Code is `UPDATE=self`: installed once by the vendor's native
 installer (npm under a prefix cannot update itself, measured), then it updates itself; `update` runs `claude update`. This costs reproducibility and runs new vendor code in the box.
 gcloud's checksum is recorded by `dev/record-checksums.sh`. `WITH_ADDONS` is a build argument of the Dockerfile that bakes addons into the image with the same installer.
 

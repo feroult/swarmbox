@@ -11,7 +11,8 @@
 #   use NAME VERSION                       switch the active version of a managed addon
 #   remove NAME [--purge]                  delete the install of NAME (--purge also its user-level manifest)
 #   new NAME [--repo | --dir DIR]          write a skeleton that passes validate (user level by default)
-#   doctor [--fix]                         ok / needs reinstall / missing for every addon; --fix reinstalls the ones that need it
+#   sync [NAME]                            bring every installed pinned addon (or NAME) to the version the image names, keeping its KEEP folders
+#   doctor [--fix]                         ok / needs reinstall / update pending / missing for every addon; --fix repairs the ones that need it
 #   prepare                                prepare every installed or WITH-declared addon: an agent's agent/mcp.sh and agent/settings.json, then prepare.sh
 #   anything else                          usage, exit 64
 #
@@ -50,7 +51,7 @@ dir_of() {
 dir_of "$0"
 SELF_DIR=$DIR_V
 SCHEMA_KNOWN=1
-KNOWN_KEYS=(SCHEMA NAME DESCRIPTION VERSION COMMANDS UPDATE UPDATE_CMD PORTS SHA256_amd64 SHA256_arm64)
+KNOWN_KEYS=(SCHEMA NAME DESCRIPTION VERSION COMMANDS UPDATE UPDATE_CMD PORTS SHA256_amd64 SHA256_arm64 KEEP)
 
 # user_addons_dir: the user level, <workspace>/.config/swarmbox/addons (from dirs.sh), or the test override.
 user_addons_dir() {
@@ -107,11 +108,11 @@ load_manifest() {
         LOAD_ERR="addon.conf does not source (it called exit before the end)"
         return 1
     fi
-    # COMMANDS and PORTS are lists of plain words; a glob character would be expanded against the folder swarmbox-addon runs in
-    case "${M[COMMANDS]:-}${M[PORTS]:-}" in
+    # COMMANDS, PORTS and KEEP are lists of plain words; a glob character would be expanded against the folder swarmbox-addon runs in
+    case "${M[COMMANDS]:-}${M[PORTS]:-}${M[KEEP]:-}" in
         *[\*\?\[]*)
             M=()
-            LOAD_ERR="COMMANDS and PORTS are lists of plain words: a glob character (* ? [) is not allowed"
+            LOAD_ERR="COMMANDS, PORTS and KEEP are lists of plain words: a glob character (* ? [) is not allowed"
             return 1 ;;
     esac
     return 0
@@ -277,6 +278,18 @@ check_manifest() {
     esac
     # UPDATE says who updates: managed (SwarmBox installs again, for a pinned version or for latest, the newest release at that moment) or
     # self (the program does, with UPDATE_CMD, and then VERSION is latest: checked above)
+    # KEEP: folders of a pinned managed install that hold data, not program (downloaded models): a new version takes them over (sync)
+    if [ -n "${M[KEEP]:-}" ]; then
+        if [ "$update" = self ] || [ "$version" = latest ]; then
+            err "KEEP is for a pinned managed addon (its folders move to the next version), not for one with VERSION=latest or UPDATE=self"
+        fi
+        for c in ${M[KEEP]}; do
+            case "$c" in
+                bin|.*|*/*) err "KEEP entry '$c' is not a plain folder name of the install (not bin, no / and no leading dot)" ;;
+                *) [[ "$c" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || err "KEEP entry '$c' is not a plain folder name of the install" ;;
+            esac
+        done
+    fi
     for a in amd64 arm64; do
         h=${M[SHA256_$a]:-}
         if [ -n "$h" ] && [[ ! "$h" =~ ^[0-9a-fA-F]{64}$ ]]; then
@@ -775,9 +788,12 @@ install_locked() {
     fi
     if [ "$existed" -eq 0 ]; then
         mkdir -p "$final"
+        # an update (sync): the data folders of the old version (KEEP) move in first, so the installer finds what it would download
+        [ -z "$CARRY_FROM" ] || carry_keep "$CARRY_FROM" "$final"
         status=0
         run_installer "$name" "$final" "$version" "$arch" || status=$?
         if [ "$status" -ne 0 ]; then
+            carry_back "$final"
             rm -rf "$final"
             undo_dirs
             echo "swarmbox-addon: the install of $name failed (installer exit $status). Nothing was installed; the next call retries." >&2
@@ -785,6 +801,7 @@ install_locked() {
         fi
         for c in ${M[COMMANDS]}; do
             if [ ! -f "$final/bin/$c" ] || [ ! -x "$final/bin/$c" ]; then
+                carry_back "$final"
                 rm -rf "$final"
                 undo_dirs
                 echo "swarmbox-addon: the installer of $name finished but bin/$c is missing or not executable. Nothing was installed; the next call retries." >&2
@@ -802,6 +819,89 @@ install_locked() {
     fi
     rm -f "$tmp"
     echo "swarmbox-addon: cannot move the current link of $name" >&2
+    return 1
+}
+
+# ---- update of a pinned addon (sync) -----------------------------------------------------------------------------
+# The image names the version of a pinned managed addon (VERSION). After `swarmbox update` it may name another one than the workspace
+# holds: the update installs it, moves the KEEP folders of the old version (data such as downloaded models, not program) into the new
+# one before its installer runs, so nothing is downloaded again, then deletes the old version. It never runs beside a service of the
+# addon: at box start `prepare` leaves an addon that waits for its update alone (no service of it starts on the old files), and `sync`,
+# in the background of serve step 12, updates it and then prepares it (with the new version, or the old one when the update failed).
+
+# behind NAME: with M loaded and TDIR set, true when NAME is a pinned managed addon whose workspace install is another version than the
+# image names; BEHIND_CUR is that version. A floating (latest) or self-updating addon is never behind: its updates are its own.
+BEHIND_CUR=
+behind() {
+    local cur
+    BEHIND_CUR=
+    [ "${M[UPDATE]:-managed}" != self ] || return 1
+    [ "${M[VERSION]:-latest}" != latest ] || return 1
+    cur=$(readlink "$TDIR/$1/current" 2>/dev/null) || return 1
+    [ -n "$cur" ] && [ "$cur" != "${M[VERSION]}" ] || return 1
+    BEHIND_CUR=$cur
+}
+
+# carry_keep OLD NEW: moves every KEEP folder of M from the version folder OLD into NEW (only one NEW does not have yet); CARRIED lists
+# them for carry_back.
+CARRY_FROM=
+CARRIED=()
+carry_keep() {
+    local k
+    CARRIED=()
+    for k in ${M[KEEP]:-}; do
+        if [ ! -d "$1/$k" ] || [ -L "$1/$k" ]; then continue; fi
+        [ ! -e "$2/$k" ] || continue
+        if mv -T "$1/$k" "$2/$k"; then
+            CARRIED+=("$k")
+            echo "swarmbox-addon: kept $k from ${1##*/}" >&2
+        fi
+    done
+}
+# carry_back NEW: a failed update gives the moved folders back to the old version (CARRY_FROM), before NEW is deleted.
+carry_back() {
+    local k
+    [ -n "$CARRY_FROM" ] || return 0
+    for k in "${CARRIED[@]}"; do
+        [ -e "$CARRY_FROM/$k" ] || mv -T "$1/$k" "$CARRY_FROM/$k" || true
+    done
+    CARRIED=()
+}
+
+# prune_versions NAME: deletes the version folders of NAME in TDIR other than `current` (what an update replaced).
+prune_versions() {
+    local cur d
+    cur=$(readlink "$TDIR/$1/current" 2>/dev/null) || return 0
+    [ -n "$cur" ] || return 0
+    for d in "$TDIR/$1"/*/; do
+        d=${d%/}
+        [ ! -L "$d" ] || continue                       # the current link itself
+        [ "${d##*/}" != "$cur" ] || continue
+        [ -f "$d/.swarmbox-env" ] || continue           # only a version folder
+        rm -rf "$d" && echo "swarmbox-addon: removed $1 ${d##*/} (replaced by $cur)" >&2
+    done
+}
+
+# update_locked NAME: with the lock held and M loaded, updates NAME when it is behind the image. 0 when it was updated or is not behind,
+# 1 when the update failed (the old version stays in use).
+update_locked() {
+    local name=$1 old
+    behind "$name" || return 0
+    old=$BEHIND_CUR
+    CARRY_FROM=$TDIR/$name/$old
+    # an update cut short (the box stopped) left the new folder incomplete, with the KEEP folders in it: they go back first, so the
+    # install that deletes that folder does not delete them
+    [ -f "$TDIR/$name/${M[VERSION]}/.swarmbox-env" ] || carry_keep "$TDIR/$name/${M[VERSION]}" "$CARRY_FROM"
+    if install_locked "$name" "${M[VERSION]}" 0 "Updating $name from $old to ${M[VERSION]}, the version of the image..."; then
+        # the new version was already complete (installed before with --version): what it lacks of KEEP still comes over
+        carry_keep "$CARRY_FROM" "$TDIR/$name/${M[VERSION]}"
+        CARRY_FROM=
+        CARRIED=()
+        prune_versions "$name"
+        return 0
+    fi
+    CARRY_FROM=
+    echo "swarmbox-addon: $name stays at $old" >&2
     return 1
 }
 
@@ -889,7 +989,12 @@ cmd_install() {
         exit 1
     fi
     take_lock || exit 69
-    install_locked "$name" "$version" "$force" "Installing $name..." || { drop_lock; exit 69; }
+    if [ "$IMAGE_MODE" -eq 0 ] && [ -z "$version" ] && [ "$force" -eq 0 ] && behind "$name"; then
+        # installed, but the image names another version: this install is its update (the data kept, the old version deleted)
+        update_locked "$name" || { drop_lock; exit 69; }
+    else
+        install_locked "$name" "$version" "$force" "Installing $name..." || { drop_lock; exit 69; }
+    fi
     drop_lock
     # at build (--image) prepare.sh does not run: it renders files in the workspace home, which serve step 7 does at start
     [ "$IMAGE_MODE" -eq 1 ] || prepare_after_install "$name"
@@ -961,7 +1066,11 @@ cmd_update() {
     need_tdir
     need_manifest "$name"
     if [ "${M[UPDATE]:-managed}" != self ]; then
-        echo "swarmbox-addon: $name is a managed addon: its version comes from the image. After \`swarmbox update\` and \`swarmbox reset\`, run \`swarmbox addon install $name --force\` to get the new one." >&2
+        if [ "${M[VERSION]:-latest}" = latest ]; then
+            echo "swarmbox-addon: $name is a managed addon that follows the newest release: \`swarmbox addon install $name --force\` installs it again." >&2
+        else
+            echo "swarmbox-addon: $name is pinned: its version comes with the image, and the box start updates it after \`swarmbox update\` (now: \`swarmbox addon sync $name\`)." >&2
+        fi
         exit 1
     fi
     if ! is_installed "$name"; then
@@ -1015,10 +1124,12 @@ cmd_list() {
                 cur=$(readlink "$ROOT_V/$name/current" 2>/dev/null || true)
                 if [ -z "$cur" ]; then
                     state="not installed"
-                elif is_installed "$name"; then
-                    state="installed ($cur)"
-                else
+                elif ! is_installed "$name"; then
                     state="needs reinstall ($cur is incomplete)"
+                elif behind "$name"; then
+                    state="update pending ($cur)"
+                else
+                    state="installed ($cur)"
                 fi
             fi
             rows+=("$(printf '%-16s %-8s %-8s %-6s %-22s %s' "$name" "${M[VERSION]:-?}" "${M[UPDATE]:-managed}" "$lvl" "$state" "${M[DESCRIPTION]:-}")")
@@ -1128,10 +1239,58 @@ cmd_prepare() {
             continue
         fi
         has_prepare "$MDIR" || continue
+        if behind "$name" && [ "$PREPARE_BEHIND" -eq 0 ]; then
+            # its update runs in the background (sync, serve step 12), which prepares it after: no service of it on the old files meanwhile
+            echo "swarmbox-addon: $name waits for its update ($BEHIND_CUR to ${M[VERSION]}): swarmbox-addon sync prepares it" >&2
+            continue
+        fi
         if declared_with "$name" || is_installed "$name"; then
             prepare_addon "$name" || failed=1
         fi
     done
+    return "$failed"
+}
+PREPARE_BEHIND=0
+
+# sync [NAME]: updates every installed pinned addon that is behind the image (or only NAME), one after another, each under the lock, then
+# prepares the addons once (an updated one starts its service; one whose update failed starts it with its old version). Exit 0, or 1
+# when an update failed; nothing behind is a quiet 0.
+cmd_sync() {
+    local only="" name udir root d failed=0 tried=0
+    [ $# -le 1 ] || usage
+    if [ $# -eq 1 ]; then only=$1; check_addon_name "$only"; fi
+    need_tdir
+    udir=$(user_addons_dir) || udir=""
+    local -a names
+    if [ -n "$only" ]; then
+        need_manifest "$only"
+        names=("$only")
+    else
+        mapfile -t names < <(
+            for root in "$udir" "$IMAGE_ADDONS"; do
+                [ -d "$root" ] || continue
+                for d in "$root"/*/; do
+                    [ -f "${d}addon.conf" ] || continue
+                    d=${d%/}
+                    printf '%s\n' "${d##*/}"
+                done
+            done | LC_ALL=C sort -u
+        )
+    fi
+    for name in "${names[@]}"; do
+        find_manifest "$name" 2>/dev/null || continue
+        behind "$name" || continue
+        tried=1
+        take_lock || { failed=1; continue; }
+        find_manifest "$name" 2>/dev/null && update_locked "$name" || failed=1
+        drop_lock
+    done
+    [ -z "$only" ] || [ "$tried" -eq 1 ] || echo "swarmbox-addon: $only is at the version of the image, nothing to update" >&2
+    if [ "$tried" -eq 1 ]; then
+        regen_agents
+        PREPARE_BEHIND=1
+        cmd_prepare || true
+    fi
     return "$failed"
 }
 
@@ -1484,6 +1643,10 @@ doctor_classify() {
             DS="needs reinstall"
             DD="$DCUR is incomplete"
             return 0
+        elif behind "$name"; then
+            DS="update pending"
+            DD="$DCUR, the image names ${M[VERSION]} (swarmbox-addon sync)"
+            return 0
         fi
     fi
     fp_check "$name" || return 0
@@ -1499,7 +1662,7 @@ doctor_classify() {
 # only warns and runs.
 cmd_doctor() {
     local fix=0 lvl root d name seen=" " needfix=0 broken=0 failed=0 fixed=0 i
-    local -a rows=() todo=() todover=()
+    local -a rows=() todo=() todover=() tosync=()
     while [ $# -gt 0 ]; do
         case "$1" in
             --fix) [ "$fix" -eq 0 ] || usage; fix=1; shift ;;
@@ -1528,6 +1691,9 @@ cmd_doctor() {
                     needfix=1
                     todo+=("$name")
                     todover+=("$DCUR")
+                elif [ "$DS" = "update pending" ]; then
+                    needfix=1
+                    tosync+=("$name")
                 fi
             fi
             rows+=("$(printf '%-16s %-16s %s' "$name" "$DS" "$DD")")
@@ -1554,6 +1720,13 @@ cmd_doctor() {
         done
         drop_lock
         echo "swarmbox-addon: doctor --fix: reinstalled $fixed of ${#todo[@]} addon(s)" >&2
+    fi
+    if [ "$fix" -eq 1 ] && [ "${#tosync[@]}" -gt 0 ]; then
+        for name in "${tosync[@]}"; do
+            cmd_sync "$name" || failed=1
+        done
+    fi
+    if [ "$fix" -eq 1 ] && [ $((${#todo[@]} + ${#tosync[@]})) -gt 0 ]; then
         [ "$failed" -eq 0 ] || exit 1
         exit "$broken"
     fi
@@ -1566,6 +1739,7 @@ usage: swarmbox addon <command>       (inside the box: swarmbox-addon <command>)
   list                          the addons and their state
   install NAME [--force]        install an addon now (an addon also installs itself the first time you run it)
   update NAME                   update an addon that updates itself (for example claude)
+  sync [NAME]                   bring the pinned addons to the version of the image (box start does it)
   use NAME VERSION              switch to an installed version
   remove NAME [--purge]         remove an install
   doctor [--fix]                check the installs
@@ -1611,6 +1785,7 @@ case "$cmd" in
     new) cmd_new "$@" ;;
     doctor) cmd_doctor "$@" ;;
     prepare) cmd_prepare "$@"; exit $? ;;
+    sync) cmd_sync "$@"; exit $? ;;
     -h|--help|help) usage ;;
     *)
         echo "swarmbox-addon: unknown command '$cmd'" >&2

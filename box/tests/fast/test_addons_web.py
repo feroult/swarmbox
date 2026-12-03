@@ -1,9 +1,10 @@
-"""Settings > Addons through the real gateway: which addons offer Install, Update and Remove, and what each one runs.
+"""The install of an addon through the real gateway (Settings > Agents, Models, Sysop, Voice, System): which addons offer Install,
+Update and Remove, and what each one runs.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-addon (SWARMBOX_TEST_ADDON_BIN) that logs its
-arguments; the addon manifests and installs are folders in mktemp. Update installs a managed addon again (`install NAME --force`): the
-newest release of a floating one, the image's version of a pinned one when it is behind; an addon that updates itself is never
-offered one. Remove (`remove NAME`, never --purge) is offered for a workspace install only. The gateway refuses what it does not offer.
+arguments; the addon manifests and installs are folders in mktemp. Update of a floating addon installs it again (`install NAME
+--force`, the newest release); of a pinned one, offered only when it is behind the image, it is `install NAME`, which is its update
+(swarmbox-addon sync's); an addon that updates itself is never offered one. Remove (`remove NAME`, never --purge) is offered for a workspace install only. The gateway refuses what it does not offer.
 An action is a job (jobs.mjs): the POST answers 202 at once, GET /api/jobs/<id> gives the last line the command wrote while it runs,
 a second POST while it runs gets 409 job_busy with the same job, and the job ends with the box's config or the command's message.
 
@@ -73,6 +74,7 @@ try {
   assert.deepEqual(offer('fresh'), [false, false, false, false]);
   assert.equal(by.floaty.isAgent, true, 'addon with agent/agent.conf is classified as an agent');
   assert.equal(by.behind.isAgent, false, 'addon without agent/agent.conf is not classified as an agent');
+  assert.deepEqual(['floaty', 'behind', 'selfy'].map((n) => by[n].updatePolicy), ['latest', 'image', 'self']);
 
   let r = await act('/api/addons/floaty/update');
   assert.equal(r.data.state, 'ok', JSON.stringify(r.data));
@@ -107,7 +109,7 @@ try {
   assert.equal(r.data.state, 'ok');
   assert.ok(Array.isArray(r.data.result.config.addons), 'the job ends with the config of the box');
   assert.equal((await api('GET', '/api/jobs/00000000-0000-0000-0000-000000000000')).status, 404);
-  assert.deepEqual(calls().slice(0, 7), ['install floaty --force', 'prepare', 'install behind --force', 'prepare', 'remove selfy', 'install fresh', 'prepare']);
+  assert.deepEqual(calls().slice(0, 7), ['install floaty --force', 'prepare', 'install behind', 'prepare', 'remove selfy', 'install fresh', 'prepare']);
   const before = calls().length;
 
   for (const [p, err] of [['/api/addons/selfy/update', 'addon_update_refused'], ['/api/addons/current/update', 'addon_update_refused'],
