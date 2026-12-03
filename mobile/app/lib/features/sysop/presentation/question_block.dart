@@ -61,9 +61,10 @@ class _QuestionBlockState extends ConsumerState<QuestionBlock> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (i, option) in q.options.indexed)
-            // .opt: one row per option, 44 high, a hairline between
+            // .opt: one row per option, 44 high, a hairline between, chevron on the right.
             InkWell(
               key: Key('option-$i'),
+              borderRadius: BorderRadius.circular(8),
               onTap: can ? () => _answer(option) : null,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
@@ -71,9 +72,17 @@ class _QuestionBlockState extends ConsumerState<QuestionBlock> {
                 decoration: BoxDecoration(
                   border: i == 0 ? null : Border(top: BorderSide(color: c.separator)),
                 ),
-                child: Text(
-                  option, // mono 12.5/19
-                  style: SbTheme.mono(fontSize: 12.5, height: 19 / 12.5, color: can ? c.text : c.textDim),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        option, // mono 12.5/19
+                        style: SbTheme.mono(fontSize: 12.5, height: 19 / 12.5, color: can ? c.text : c.textDim),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SbIcon('chev-right', size: 12, color: can ? c.textDim : c.textDim.withValues(alpha: 0.4)),
+                  ],
                 ),
               ),
             ),
@@ -81,23 +90,52 @@ class _QuestionBlockState extends ConsumerState<QuestionBlock> {
           // .free: the answer in your words
           Container(
             constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
-            child: TextField(
-              key: const Key('answer-words'),
-              controller: _words,
-              enabled: can,
-              textInputAction: TextInputAction.send,
-              onSubmitted: _answer,
-              cursorColor: c.accent,
-              style: SbTheme.sans(fontSize: 14, color: c.text),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: l10n.answerInWords,
-                hintStyle: SbTheme.sans(fontSize: 14, color: c.textDim),
-              ),
+            decoration: BoxDecoration(
+              color: c.quiet,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: c.separator),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('answer-words'),
+                    controller: _words,
+                    enabled: can,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: _answer,
+                    cursorColor: c.accent,
+                    style: SbTheme.sans(fontSize: 14, color: c.text),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: l10n.answerInWords,
+                      hintStyle: SbTheme.sans(fontSize: 14, color: c.textDim),
+                    ),
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: _words,
+                  builder: (context, _) {
+                    if (_words.text.trim().isEmpty) return const SizedBox(width: 8);
+                    return IconButton(
+                      key: const Key('answer-send'),
+                      tooltip: l10n.dockSend,
+                      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                      padding: EdgeInsets.zero,
+                      style: IconButton.styleFrom(
+                        backgroundColor: c.accentStrong,
+                        foregroundColor: c.onAccentStrong,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: can ? () => _answer(_words.text) : null,
+                      icon: SbIcon('send', size: 15, color: c.onAccentStrong),
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ],

@@ -27,26 +27,27 @@ class ScreenHead extends StatelessWidget {
             const BackToSysop(),
             const SizedBox(width: 4),
             Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: title, // .name: mono 15/20 · 700
-                      style: SbTheme.mono(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
-                    ),
-                    if (after.isNotEmpty)
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title, // .name: mono 15/20 · 700
+                    key: titleKey,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SbTheme.mono(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
+                  ),
+                  if (after.isNotEmpty)
+                    Text.rich(
                       TextSpan(
-                        style: SbTheme.mono(fontSize: 11, height: 20 / 11, color: c.textDim), // .kind
-                        children: [
-                          const TextSpan(text: '  '),
-                          ...after,
-                        ],
+                        style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim), // .kind
+                        children: after,
                       ),
-                  ],
-                ),
-                key: titleKey,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
               ),
             ),
             ?trailing,

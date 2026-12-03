@@ -79,7 +79,7 @@ class Conversation extends StatelessWidget {
       reverse: true, // the newest at the bottom, as the design's feed is anchored there
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 24),
+      separatorBuilder: (_, _) => const SizedBox(height: 16),
       itemBuilder: (context, i) => items[i].$2,
     );
   }
@@ -189,29 +189,22 @@ class _BriefingCatchUp extends StatelessWidget {
     final c = SbColors.of(context);
     final body = SbTheme.sans(fontSize: 14, height: 1.5, color: c.text);
     final details = briefing.details;
-    return Row(
+    return Column(
       key: const Key('briefing-catch-up'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(padding: EdgeInsets.only(top: 3), child: SbSprite('sysop', size: 16)),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(briefing.headline, key: const Key('briefing-headline'), style: body),
-              if (details.isNotEmpty) ...[
-                const SizedBox(height: 5),
-                Text(
-                  details.take(3).join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
-                ),
-              ],
-            ],
+        const _SysopLabel(),
+        const SizedBox(height: 8),
+        Text(briefing.headline, key: const Key('briefing-headline'), style: body),
+        if (details.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            details.take(3).join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -290,10 +283,28 @@ class _TurnView extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         // .turn: the sysop's head, its actions, what it holds, its words
         const _SysopLabel(),
-        for (final step in turn.steps) ...[const SizedBox(height: 6), _StepRow(step: step)],
+        if (turn.steps.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.only(left: 10),
+            margin: const EdgeInsets.only(left: 7),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: c.separator, width: 1.5)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, step) in turn.steps.indexed) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  _StepRow(step: step),
+                ],
+              ],
+            ),
+          ),
+        ],
         if (turn.held != null) ...[const SizedBox(height: 12), HeldActionBlock(held: turn.held!)],
         if (turn.question != null) ...[const SizedBox(height: 12), QuestionBlock(question: turn.question!)],
         if (turn.reply != null) ...[
@@ -342,25 +353,35 @@ class _StepRow extends StatelessWidget {
   }
 }
 
-/// `.day-div`: "While you were away", centred, mono 10 upper case.
+/// `.day-div`: "While you were away", centred with hairline rules, mono 10 upper case.
 class _AwayDivider extends StatelessWidget {
   const _AwayDivider();
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return Center(
-      child: Text(
-        context.l10n.whileYouWereAway,
-        key: const Key('while-you-were-away'),
-        style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.8),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Divider(height: 1, color: c.separator)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              context.l10n.whileYouWereAway,
+              key: const Key('while-you-were-away'),
+              style: SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.8),
+            ),
+          ),
+          Expanded(child: Divider(height: 1, color: c.separator)),
+        ],
       ),
     );
   }
 }
 
-/// The sysop's catch-up (the gold prototype's first message): how many updates since when, then each agent as a pill
-/// (a tap opens it) and its summary's first sentence; under it the newest time and "catch-up".
+/// The sysop's catch-up: how many updates since when, then each agent as a pill (a tap opens it) with its summary's
+/// first sentence cleanly aligned; under it the newest time and "catch-up".
 class _CatchUp extends StatelessWidget {
   const _CatchUp({required this.agents});
 
@@ -373,42 +394,48 @@ class _CatchUp extends StatelessWidget {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final times = [for (final a in agents) a.summary!.at]..sort();
     String hm(DateTime t) => DateFormat.Hm(locale).format(t.toLocal());
-    final body = SbTheme.sans(fontSize: 14, height: 1.5, color: c.text);
-    return Row(
+    final body = SbTheme.sans(fontSize: 14, height: 20 / 14, color: c.text);
+    return Column(
       key: const Key('catch-up'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(padding: EdgeInsets.only(top: 3), child: SbSprite('sysop', size: 16)),
-        const SizedBox(width: 9),
-        Expanded(
+        const _SysopLabel(),
+        const SizedBox(height: 8),
+        Text(l10n.catchUpSince(agents.length, hm(times.first)), style: body.copyWith(color: c.textMuted)),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: c.surfaceRaised,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: c.separator),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(l10n.catchUpSince(agents.length, hm(times.first)), style: body),
-              const SizedBox(height: 8),
               for (final (i, a) in agents.indexed) ...[
-                if (i > 0) const SizedBox(height: 7),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.middle,
-                        child: _AgentPill(agent: a),
-                      ),
-                      TextSpan(text: ' ${a.summary!.firstSentence}'),
-                    ],
-                  ),
+                if (i > 0) ...[
+                  const SizedBox(height: 10),
+                  Divider(height: 1, color: c.separator),
+                  const SizedBox(height: 10),
+                ],
+                Column(
                   key: Key('catch-up-${a.agentId}'),
-                  style: body,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _AgentPill(agent: a),
+                    const SizedBox(height: 6),
+                    Text(a.summary!.firstSentence, style: body),
+                  ],
                 ),
               ],
-              const SizedBox(height: 5),
-              Text(
-                l10n.catchUpMeta(hm(times.last)),
-                style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
-              ),
             ],
           ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.catchUpMeta(hm(times.last)),
+          style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
         ),
       ],
     );

@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwarmBox Mobile · v6 Gold Conceptual Prototype</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root {
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body.t-dark {
+  color-scheme: dark;
+  --canvas: #090910;
+  --bg: #11111b;
+  --surface: #181825;
+  --card: #1e1e2e;
+  --hover: #2a2b3d;
+  --well: #0b0b13;
+  --border: rgba(203, 166, 247, 0.14);
+  --border-strong: rgba(203, 166, 247, 0.30);
+  --text: #cdd6f4;
+  --text-2: #a6adc8;
+  --text-3: #6c7086;
+  --accent: #cba6f7;
+  --accent-bright: #f5c2e7;
+  --accent-strong: #9c6ade;
+  --on-accent: #ffffff;
+  --accent-bg: rgba(203, 166, 247, 0.14);
+  --cyan: #67e8f9;
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --amber-bg: rgba(251, 191, 36, 0.10);
+  --amber-border: rgba(251, 191, 36, 0.35);
+  --red: #ff6b78;
+  --red-bg: rgba(255, 107, 120, 0.12);
+  --peach: #f6a77a;
+  --bezel: #06060b;
+  --bezel-ring: rgba(255, 255, 255, 0.09);
+  --shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
+  --scrim: rgba(7, 7, 14, 0.66);
+}
+
+body.t-light {
+  color-scheme: light;
+  --canvas: #e2e5ef;
+  --bg: #eff1f5;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --hover: #e6e9f2;
+  --well: #11111b;
+  --border: rgba(136, 57, 239, 0.13);
+  --border-strong: rgba(136, 57, 239, 0.28);
+  --text: #1e2030;
+  --text-2: #5c5f77;
+  --text-3: #8c8fa1;
+  --accent: #8839ef;
+  --accent-bright: #7287fd;
+  --accent-strong: #8839ef;
+  --on-accent: #ffffff;
+  --accent-bg: rgba(136, 57, 239, 0.10);
+  --cyan: #0891b2;
+  --green: #2c8a2e;
+  --amber: #c97a10;
+  --amber-bg: rgba(201, 122, 16, 0.10);
+  --amber-border: rgba(201, 122, 16, 0.34);
+  --red: #d20f39;
+  --red-bg: rgba(210, 15, 57, 0.10);
+  --peach: #fe640b;
+  --bezel: #181825;
+  --bezel-ring: rgba(255, 255, 255, 0.16);
+  --shadow: 0 24px 60px rgba(30, 32, 48, 0.20);
+  --scrim: rgba(24, 24, 37, 0.40);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; font-family: var(--sans); background: var(--canvas); color: var(--text); }
+
+/* Top bar */
+.topbar {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 28px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-title { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+.tb-sub { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.tb-controls { display: flex; align-items: center; gap: 8px; }
+.seg {
+  display: inline-flex; padding: 3px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--border);
+}
+.seg button {
+  border: 0; background: transparent; color: var(--text-2);
+  font-family: var(--sans); font-size: 12px; font-weight: 600;
+  padding: 6px 12px; border-radius: 7px; cursor: pointer;
+}
+.seg button.active { background: var(--accent-strong); color: var(--on-accent); }
+
+/* Intro strip */
+.intro {
+  max-width: 1440px; margin: 24px auto 0; padding: 0 28px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
+}
+.pillar {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 14px 16px;
+}
+.pillar h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.pillar p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.tag-gold {
+  font-family: var(--mono); font-size: 10px; font-weight: 700;
+  padding: 2px 6px; border-radius: 5px;
+  background: var(--accent-bg); color: var(--accent);
+}
+
+/* Gallery */
+.gallery {
+  max-width: 1440px; margin: 28px auto 64px; padding: 0 28px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(398px, 1fr)); gap: 36px 28px;
+  align-items: start;
+}
+.col { display: flex; flex-direction: column; align-items: center; }
+.col-head { width: 390px; margin-bottom: 12px; }
+.col-kicker { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; }
+.col-title { font-size: 17px; font-weight: 700; margin: 2px 0 4px; letter-spacing: -0.02em; }
+.col-desc { font-size: 12.5px; line-height: 1.45; color: var(--text-2); margin: 0; }
+
+/* Phone frame (390x844 logical) */
+.phone {
+  width: 390px; height: 800px; border-radius: 44px; padding: 10px;
+  background: var(--bezel); border: 1px solid var(--bezel-ring);
+  box-shadow: var(--shadow);
+  display: flex; flex-direction: column;
+}
+.screen {
+  flex: 1; border-radius: 34px; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  display: flex; flex-direction: column; position: relative;
+}
+.statusbar {
+  height: 28px; padding: 8px 22px 0; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; font-weight: 600; color: var(--text-2);
+}
+
+/* Common headers */
+.app-head {
+  min-height: 56px; padding: 8px 16px; flex-shrink: 0;
+  display: flex; align-items: center; gap: 10px;
+}
+.app-head.bordered { border-bottom: 1px solid var(--border); }
+.back-btn {
+  width: 32px; height: 32px; display: grid; place-items: center;
+  color: var(--text-2); margin-left: -6px;
+}
+.head-main { flex: 1; min-width: 0; }
+.head-title { font-size: 16px; font-weight: 700; line-height: 20px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head-sub { font-size: 11.5px; line-height: 15px; color: var(--text-3); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head-sub.mono { font-family: var(--mono); font-size: 10.5px; }
+.dot-live { width: 6px; height: 6px; border-radius: 99px; background: var(--green); flex-shrink: 0; }
+
+.pill-inbox {
+  height: 36px; padding: 0 11px; border-radius: 99px;
+  background: var(--amber-bg); border: 1px solid var(--amber-border);
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 700; color: var(--amber);
+}
+.icon-btn {
+  width: 36px; height: 36px; border-radius: 99px;
+  display: grid; place-items: center; color: var(--text-2);
+}
+.icon-btn.accent { background: var(--accent-bg); color: var(--accent); }
+.icon-btn.subtle { background: var(--card); border: 1px solid var(--border); border-radius: 10px; width: 34px; height: 34px; }
+
+/* Scroll body */
+.body { flex: 1; overflow-y: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.body.chat { padding: 16px; gap: 16px; }
+.body.lens { padding: 14px 16px 16px; gap: 14px; }
+.body::-webkit-scrollbar { width: 0; }
+
+/* Sprites & Wells */
+.px { display: inline-flex; image-rendering: pixelated; }
+.px svg { display: block; }
+.well {
+  width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+  display: grid; place-items: center; position: relative;
+}
+.well.sm { width: 32px; height: 32px; border-radius: 9px; }
+.well.claude { background: rgba(217,119,87,0.13); border: 1px solid rgba(217,119,87,0.28); }
+.well.agy    { background: rgba(139,92,246,0.13); border: 1px solid rgba(139,92,246,0.28); }
+.well.opencode { background: rgba(250,204,21,0.13); border: 1px solid rgba(250,204,21,0.28); }
+.well.codex  { background: rgba(74,222,128,0.13); border: 1px solid rgba(74,222,128,0.28); }
+.well.sysop  { background: rgba(139,92,246,0.18); border: 1px solid rgba(103,232,249,0.36); }
+.well.shell  { background: rgba(167,139,250,0.13); border: 1px solid rgba(167,139,250,0.28); }
+
+.well-dot {
+  position: absolute; right: -2px; bottom: -2px;
+  width: 11px; height: 11px; border-radius: 99px;
+  border: 2px solid var(--card);
+}
+.card.blocked .well-dot { border-color: color-mix(in srgb, var(--amber) 10%, var(--bg)); }
+
+/* === CONCEPTUAL UPGRADE: Sysop Operator Console (NOT just another repo card) === */
+.operator-deck {
+  border-radius: 18px;
+  padding: 14px;
+  background: linear-gradient(135deg, rgba(139,92,246,0.18) 0%, rgba(103,232,249,0.08) 100%);
+  border: 1px solid rgba(103,232,249,0.30);
+  display: flex; flex-direction: column; gap: 10px;
+}
+body.t-light .operator-deck {
+  background: linear-gradient(135deg, rgba(136,57,239,0.10) 0%, rgba(8,145,178,0.07) 100%);
+  border-color: rgba(136,57,239,0.28);
+}
+.op-top { display: flex; align-items: center; gap: 12px; }
+.op-kicker {
+  font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em;
+  color: var(--cyan); text-transform: uppercase; display: flex; align-items: center; gap: 6px;
+}
+.op-row { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.op-name { font-size: 15.5px; font-weight: 700; color: var(--text); }
+.badge-new {
+  font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+  background: var(--accent); color: var(--bg);
+}
+.op-msg { font-size: 13px; line-height: 1.4; color: var(--text); }
+.op-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-top: 8px; border-top: 1px solid var(--border);
+  font-family: var(--mono); font-size: 10.5px; color: var(--text-2);
+}
+.op-cta { color: var(--accent); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+
+/* Section divider between Operator and Workspaces */
+.zone-label {
+  display: flex; align-items: center; gap: 10px; margin: 6px 0 0;
+  font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+  color: var(--text-3); text-transform: uppercase;
+}
+.zone-label::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* Repo header (with rescued Sessions signals: book icon + uncommitted) */
+.repo-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 0 2px;
+}
+.repo-left { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11.5px; min-width: 0; }
+.repo-name { font-weight: 700; color: var(--text-2); }
+.stat { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--text-3); }
+.stat.green { color: var(--green); }
+.stat.amber { color: var(--amber); }
+.stat.accent { color: var(--accent-bright); }
+.repo-plus { width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-3); }
+
+/* Uniform-height Agent Card */
+.card {
+  min-height: 100px; border-radius: 16px; position: relative; overflow: hidden;
+  background: var(--card); border: 1px solid var(--border);
+  padding: 12px; display: flex; align-items: center; gap: 12px;
+}
+.card.pointed { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.card.blocked { background: var(--amber-bg); border-color: var(--amber-border); }
+.card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.card-row1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card-title { font-size: 14.5px; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unread-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--accent); flex-shrink: 0; }
+.card-status { font-family: var(--mono); font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.card-detail {
+  font-size: 12.5px; line-height: 17.5px; color: var(--text-2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-family: var(--mono); font-size: 10.5px; color: var(--text-3); margin-top: 1px;
+}
+.meta-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta-ctx { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 10px; }
+.meta-ctx.ok { color: var(--green); }
+.meta-ctx.warn { color: var(--amber); }
+
+.progress-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--hover); }
+.progress-edge > div { height: 100%; background: #d97757; }
+
+/* Worktree compact card */
+.wt-card {
+  border-radius: 12px; padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--mono); font-size: 11px; color: var(--text-2);
+}
+.wt-card .btn-sm {
+  margin-left: auto; height: 30px; padding: 0 12px; border-radius: 8px;
+  background: var(--accent-bg); color: var(--accent);
+  font-family: var(--sans); font-size: 12px; font-weight: 600;
+  display: inline-flex; align-items: center;
+}
+
+/* Secondary Shells/Parked bar */
+.sec-row { display: flex; gap: 8px; margin-top: 4px; }
+.sec-pill {
+  flex: 1; height: 36px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 600; color: var(--text-2);
+}
+.sec-plus {
+  width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--border);
+  display: grid; place-items: center; color: var(--text-2);
+}
+
+/* Unified Dock (48px, r=14 everywhere) */
+.dock {
+  flex-shrink: 0; padding: 8px 12px 10px;
+  background: var(--bg); border-top: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+.dock-capsule {
+  flex: 1; height: 48px; border-radius: 14px; padding: 0 6px 0 10px;
+  background: var(--card); border: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.dock-target {
+  height: 32px; padding: 0 10px 0 8px; border-radius: 9px;
+  background: var(--accent-bg); color: var(--accent-bright);
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 11.5px; font-weight: 700; flex-shrink: 0;
+}
+.dock-ph { font-size: 14px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-stop {
+  width: 48px; height: 48px; border-radius: 14px; background: var(--red-bg);
+  display: grid; place-items: center; color: var(--red); flex-shrink: 0;
+}
+.dock-mic {
+  width: 48px; height: 48px; border-radius: 14px; background: var(--accent-strong);
+  display: grid; place-items: center; color: var(--on-accent); flex-shrink: 0;
+}
+.dock-mic-in {
+  width: 38px; height: 38px; border-radius: 10px; background: var(--accent-strong);
+  display: grid; place-items: center; color: var(--on-accent); margin-left: auto; flex-shrink: 0;
+}
+.mode-toggle {
+  height: 48px; padding: 4px; border-radius: 14px;
+  background: var(--card); border: 1px solid var(--border);
+  display: inline-flex; align-items: stretch; flex-shrink: 0;
+}
+.mode-chip {
+  padding: 0 9px; border-radius: 10px; display: grid; place-items: center;
+  font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--text-3);
+}
+.mode-chip.on { background: var(--accent-strong); color: var(--on-accent); }
+
+/* Chat & Decision Blocks */
+.sysop-lbl { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.steps-rail {
+  margin-left: 7px; padding-left: 12px; border-left: 1.5px solid var(--border);
+  display: flex; flex-direction: column; gap: 6px;
+  font-family: var(--mono); font-size: 11.5px; color: var(--text-3);
+}
+.step { display: flex; gap: 8px; }
+.decision {
+  border-radius: 16px; padding: 16px;
+  background: var(--card); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.decision.warn { background: var(--amber-bg); border-color: var(--amber-border); }
+.dec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dec-q { font-size: 14.5px; font-weight: 700; }
+.decision.warn .dec-q { color: var(--amber); font-size: 13.5px; }
+.dec-t { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.rc-cmd {
+  background: #0b0b13; color: #cdd6f4; border-radius: 10px; padding: 10px 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.4;
+}
+.risk-tag {
+  background: var(--red-bg); color: var(--red); border-radius: 5px;
+  padding: 2px 6px; font-family: var(--sans); font-size: 9.5px; font-weight: 700; flex-shrink: 0;
+}
+.why { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.btn {
+  height: 44px; border-radius: 12px; display: grid; place-items: center;
+  font-size: 14.5px; font-weight: 600;
+}
+.btn.hold { background: var(--accent-bg); border: 1px solid rgba(203,166,247,0.45); color: var(--text); }
+.btn.deny { background: var(--surface); color: var(--text-2); }
+.opt-row {
+  min-height: 44px; display: flex; align-items: center; justify-content: space-between;
+  font-family: var(--mono); font-size: 12.5px; border-top: 1px solid var(--border);
+}
+.opt-row:first-child { border-top: 0; }
+.free-in {
+  height: 44px; border-radius: 12px; padding: 0 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  display: flex; align-items: center; font-size: 13.5px; color: var(--text-3);
+}
+.day-div {
+  display: flex; align-items: center; gap: 12px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: var(--text-3);
+}
+.day-div::before, .day-div::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.catchup-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.agent-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px 3px 5px; border-radius: 99px;
+  background: var(--surface); border: 1px solid var(--border);
+  font-size: 11.5px; font-weight: 600; width: fit-content;
+}
+
+/* Status strip & Lens Timeline */
+.strip {
+  padding: 8px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  font-size: 12px; font-weight: 600;
+}
+.strip.amber { background: var(--amber-bg); color: var(--amber); }
+.strip-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--hover); overflow: hidden; }
+.strip-bar > div { height: 100%; width: 83%; background: #d97757; }
+.strip-tr { font-family: var(--mono); font-size: 11px; color: var(--text-3); font-weight: 500; margin-left: auto; }
+
+.tl-item { display: flex; gap: 12px; }
+.tl-rail { width: 16px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+.tl-node { width: 7px; height: 7px; border-radius: 99px; background: var(--text-3); margin-top: 7px; }
+.tl-line { flex: 1; width: 1.5px; background: var(--border); margin-top: 4px; }
+.tl-content { flex: 1; padding-bottom: 14px; }
+.tl-text { font-size: 14px; line-height: 20px; }
+.tl-text.dim { opacity: 0.55; }
+.tl-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-family: var(--mono); font-size: 10.5px; color: var(--text-3); flex-wrap: wrap; }
+.trig-pill {
+  font-family: var(--sans); font-size: 9.5px; font-weight: 600; padding: 2px 6px;
+  border-radius: 6px; background: var(--card); border: 1px solid var(--border); color: var(--text-2);
+}
+.chip-refresh {
+  margin-left: 28px; height: 32px; padding: 0 10px; border-radius: 8px; width: fit-content;
+  background: var(--card); border: 1px solid var(--border);
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 11px; color: var(--accent-bright);
+}
+.term-card {
+  border-radius: 16px; border: 1px solid var(--border-strong); overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.term-head {
+  padding: 10px 12px; background: var(--card);
+  display: flex; align-items: center; justify-content: space-between;
+  font-family: var(--mono); font-size: 10.5px; color: var(--text-3);
+}
+.term-open { font-family: var(--sans); font-size: 11.5px; font-weight: 600; color: var(--accent); }
+.term-well {
+  background: #0b0b13; color: #a6adc8; padding: 12px;
+  font-family: var(--mono); font-size: 12px; line-height: 17px; white-space: pre-wrap;
+}
+
+/* Sheet overlay */
+.sheet-scrim {
+  position: absolute; inset: 0; background: var(--scrim);
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.sheet {
+  background: var(--surface); border-radius: 24px 24px 0 0;
+  border-top: 1px solid var(--border);
+  padding: 10px 16px 20px; display: flex; flex-direction: column; gap: 12px;
+  max-height: 82%; overflow-y: auto;
+}
+.sheet-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--text-3); opacity: 0.35; margin: 0 auto 2px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; font-size: 15.5px; font-weight: 700; }
+
+/* Kinds grid in New Session */
+.kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.kind {
+  padding: 10px 4px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  font-size: 10.5px; font-weight: 600; color: var(--text-2);
+}
+.kind.on { background: var(--accent-bg); border-color: var(--border-strong); color: var(--accent); }
+.field-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: var(--text-3); text-transform: uppercase; margin-bottom: -6px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.choice {
+  padding: 7px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg);
+  font-family: var(--mono); font-size: 11.5px; color: var(--text-2);
+}
+.choice.on { background: var(--accent-bg); border-color: var(--border-strong); color: var(--accent); font-weight: 600; }
+.btn-full {
+  height: 44px; border-radius: 12px; background: var(--accent-strong); color: var(--on-accent);
+  display: grid; place-items: center; font-size: 14px; font-weight: 600; margin-top: 4px;
+}
+
+/* Terminal full screen */
+.screen.mocha-force { background: #11111b; color: #cdd6f4; }
+.key-grid { display: grid; grid-template-columns: repeat(3,1fr) 8px repeat(5,1fr); gap: 4px; }
+.tkey {
+  height: 38px; border-radius: 10px; background: rgba(255,255,255,0.08); color: #cdd6f4;
+  display: grid; place-items: center; font-family: var(--mono); font-size: 12px; font-weight: 600;
+}
+
+/* Cleanup footer */
+.cleanup {
+  max-width: 1440px; margin: 0 auto 64px; padding: 0 28px;
+}
+.cleanup-box {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 20px;
+}
+.cleanup-box h2 { margin: 0 0 8px; font-size: 15px; }
+.cleanup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 10px; }
+.rm-item {
+  padding: 10px 12px; border-radius: 10px; background: var(--red-bg); border: 1px solid rgba(255,107,120,0.22);
+  font-family: var(--mono); font-size: 11.5px;
+}
+.rm-item b { color: var(--red); display: block; margin-bottom: 3px; }
+.rm-item span { font-family: var(--sans); font-size: 12px; color: var(--text-2); }
+</style>
+</head>
+<body class="t-dark">
+
+<header class="topbar">
+  <div class="tb-left">
+    <svg width="26" height="26" viewBox="0 0 32 32">
+      <polygon points="16,2 29,9.5 16,17 3,9.5" fill="#c4b5fd"/>
+      <polygon points="3,9.5 16,17 16,30 3,22.5" fill="#7c3aed"/>
+      <polygon points="29,9.5 16,17 16,30 29,22.5" fill="#4c1d95"/>
+      <polygon points="16,4.5 24.8,9.5 16,14.5 7.2,9.5" fill="#140c24"/>
+      <polygon points="16,5.6 19.2,7.4 16,9.2 12.8,7.4" fill="#67e8f9"/>
+      <polygon points="12.2,7.8 15.4,9.6 12.2,11.4 9.0,9.6" fill="#f4a27f"/>
+      <polygon points="19.8,7.8 23.0,9.6 19.8,11.4 16.6,9.6" fill="#6ee7b7"/>
+      <polygon points="16,10.0 19.2,11.8 16,13.6 12.8,11.8" fill="#fbbf24"/>
+    </svg>
+    <div>
+      <div class="tb-title">SwarmBox Mobile · Revisão Conceitual v6 (Padrão Ouro)</div>
+      <div class="tb-sub">Mapa completo das 6 superfícies reais · Grade 4 px · Sem telas órfãs</div>
+    </div>
+  </div>
+  <div class="tb-controls">
+    <div class="seg">
+      <button class="active" onclick="setTheme('dark', this)">Mocha</button>
+      <button onclick="setTheme('light', this)">Latte</button>
+    </div>
+  </div>
+</header>
+
+<section class="intro">
+  <div class="pillar">
+    <h3><span class="tag-gold">01</span> Sysop como Operador, não "mais um card"</h3>
+    <p>Na Home, o bloco do Sysop ganha presença própria de console (kicker <code>OPERATOR · LIVE</code>, rodapé com CTA <code>Open console →</code>) separado da zona <code>WORKSPACES</code>.</p>
+  </div>
+  <div class="pillar">
+    <h3><span class="tag-gold">02</span> O melhor de Sessions resgatado na Home</h3>
+    <p>Ícone de contexto <code>📖</code> e mudanças não commitadas <code>● 3</code> no header do repo + indicador discreto de contexto (<code>📖</code> ou <code>no context</code>) em cada card de agente.</p>
+  </div>
+  <div class="pillar">
+    <h3><span class="tag-gold">03</span> Acabamento pixel-perfect unificado</h3>
+    <p>Cards de agente com altura uniforme, sprites 32×32 centralizados em wells 44×44, dock sempre 48 px / r=14, timelines conectadas por trilha vertical e zero cantos duplos.</p>
+  </div>
+  <div class="pillar">
+    <h3><span class="tag-gold">04</span> Arquitetura limpa (só o que existe)</h3>
+    <p>Eliminamos telas e widgets órfãos (<code>SessionsScreen</code>, <code>ActivityScreen</code>, <code>AgentRail</code>, <code>SbAgentTile</code>, <code>SbVoicePanel</code>) mantendo 6 superfícies claras.</p>
+  </div>
+</section>
+
+<main class="gallery">
+
+  <!-- 01 · HOME -->
+  <section class="col">
+    <div class="col-head">
+      <div class="col-kicker">01 · Home ( / )</div>
+      <div class="col-title">Operador no topo + Workspaces abaixo</div>
+      <p class="col-desc">Separação clara entre o console do Sysop e os repositórios. Sinais de contexto (📖) e uncommitted (● 3) resgatados de Sessions sem perder a leveza dos cards.</p>
+    </div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>5G · 92%</span></div>
+      <div class="app-head">
+        <svg width="28" height="28" viewBox="0 0 32 32">
+          <polygon points="16,2 29,9.5 16,17 3,9.5" fill="#c4b5fd"/><polygon points="3,9.5 16,17 16,30 3,22.5" fill="#7c3aed"/><polygon points="29,9.5 16,17 16,30 29,22.5" fill="#4c1d95"/><polygon points="16,4.5 24.8,9.5 16,14.5 7.2,9.5" fill="#140c24"/><polygon points="16,5.6 19.2,7.4 16,9.2 12.8,7.4" fill="#67e8f9"/><polygon points="12.2,7.8 15.4,9.6 12.2,11.4 9.0,9.6" fill="#f4a27f"/><polygon points="19.8,7.8 23.0,9.6 19.8,11.4 16.6,9.6" fill="#6ee7b7"/><polygon points="16,10.0 19.2,11.8 16,13.6 12.8,11.8" fill="#fbbf24"/>
+        </svg>
+        <div class="head-main">
+          <div class="head-title">devbox</div>
+          <div class="head-sub"><span class="dot-live"></span>4 agents · 2 busy · 2 shells</div>
+        </div>
+        <div class="pill-inbox"><span style="width:6px;height:6px;border-radius:99px;background:var(--amber)"></span>2</div>
+        <div class="icon-btn accent">+</div>
+        <div class="icon-btn">⚙</div>
+      </div>
+
+      <div class="body">
+        <!-- Sysop Operator Deck -->
+        <div class="operator-deck">
+          <div class="op-top">
+            <div class="well sysop"><span class="px" data-px="sysop" data-s="32"></span></div>
+            <div style="flex:1;min-width:0">
+              <div class="op-kicker"><span style="width:6px;height:6px;border-radius:99px;background:var(--cyan)"></span>OPERATOR · WATCHING 4</div>
+              <div class="op-row">
+                <span class="op-name">Sysop</span>
+                <span class="badge-new">2 new</span>
+                <span style="margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--text-3)">2m</span>
+              </div>
+            </div>
+          </div>
+          <div class="op-msg">Waiting for you: allow <code>apt-get install libpq-dev</code> in shop-api?</div>
+          <div class="op-foot">
+            <span>Autonomy: confirm risky</span>
+            <span class="op-cta">Open conversation →</span>
+          </div>
+        </div>
+
+        <div class="zone-label">Workspaces</div>
+
+        <!-- Repo 1: shop-api -->
+        <div class="repo-head">
+          <div class="repo-left">
+            <span style="color:var(--text-3)">▾</span>
+            <span class="repo-name">shop-api</span>
+            <span class="stat green">📖 2h</span>
+            <span class="stat">↑2</span>
+            <span class="stat">3</span>
+          </div>
+          <div class="repo-plus">+</div>
+        </div>
+
+        <div class="card pointed">
+          <div class="well claude"><span class="px" data-px="claude" data-s="32"></span><span class="well-dot" style="background:var(--accent-bright)"></span></div>
+          <div class="card-body">
+            <div class="card-row1">
+              <div class="card-title-wrap"><span class="card-title">Auth Retry Fix</span></div>
+              <span class="card-status" style="color:var(--accent-bright)">working 83%</span>
+            </div>
+            <div class="card-detail">Found the failing test: the expiry check uses &lt; where it needs &lt;=.</div>
+            <div class="card-meta">
+              <span class="meta-branch">⎇ auth-retry → main</span>
+              <span class="meta-ctx ok">📖</span>
+            </div>
+          </div>
+          <div class="progress-edge"><div style="width:83%"></div></div>
+        </div>
+
+        <div class="card blocked">
+          <div class="well agy"><span class="px" data-px="agy" data-s="32"></span><span class="well-dot" style="background:var(--amber)"></span></div>
+          <div class="card-body">
+            <div class="card-row1">
+              <div class="card-title-wrap"><span class="card-title">Backoff Cap</span><span class="unread-dot"></span></div>
+              <span class="card-status" style="color:var(--amber)">blocked</span>
+            </div>
+            <div class="card-detail">Wants to run sudo apt-get install libpq-dev to build the Postgres driver.</div>
+            <div class="card-meta">
+              <span class="meta-branch">⎇ backoff-cap → main</span>
+              <span class="meta-ctx ok">📖</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="well opencode"><span class="px" data-px="opencode" data-s="32"></span><span class="well-dot" style="background:var(--green)"></span></div>
+          <div class="card-body">
+            <div class="card-row1">
+              <div class="card-title-wrap"><span class="card-title">Rate Limits</span><span class="unread-dot"></span></div>
+              <span class="card-status" style="color:var(--green)">done</span>
+            </div>
+            <div class="card-detail">Added a token bucket per API key and its tests: 31 pass.</div>
+            <div class="card-meta">
+              <span class="meta-branch">⎇ main</span>
+              <span class="meta-ctx warn">📖 no context</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="wt-card">
+          <span>⎇ retry-jitter → main · 2 commits</span>
+          <span class="btn-sm">merge</span>
+        </div>
+
+        <!-- Repo 2: swarmbox -->
+        <div class="repo-head">
+          <div class="repo-left">
+            <span style="color:var(--text-3)">▾</span>
+            <span class="repo-name">swarmbox</span>
+            <span class="stat accent">📖 writing</span>
+            <span class="stat amber">● 3</span>
+            <span class="stat">1</span>
+          </div>
+          <div class="repo-plus">+</div>
+        </div>
+
+        <div class="card">
+          <div class="well claude"><span class="px" data-px="claude" data-s="32"></span><span class="well-dot" style="background:var(--text-3)"></span></div>
+          <div class="card-body">
+            <div class="card-row1">
+              <div class="card-title-wrap"><span class="card-title">App Flutter UX</span></div>
+              <span class="card-status" style="color:var(--text-3)">idle</span>
+            </div>
+            <div class="card-detail">~/swarmbox/mobile/docs</div>
+            <div class="card-meta">
+              <span class="meta-branch">⎇ wt-0340 → main</span>
+              <span class="meta-ctx ok">📖</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec-row">
+          <div class="sec-pill"><span>Shells (2) · Parked (1)</span><span>⌄</span></div>
+          <div class="sec-plus">+</div>
+        </div>
+      </div>
+
+      <div class="dock">
+        <div class="dock-capsule">
+          <div class="dock-target"><span class="px" data-px="claude" data-s="16"></span>Auth Retry Fix</div>
+          <span class="dock-ph">Steer…</span>
+        </div>
+        <div class="dock-stop">■</div>
+        <div class="dock-mic">🎙</div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 02 · SYSOP CHAT -->
+  <section class="col">
+    <div class="col-head">
+      <div class="col-kicker">02 · Sysop Chat ( /sysop )</div>
+      <div class="col-title">Conversa, decisões e catch-up estruturado</div>
+      <p class="col-desc">Botão discreto de nova conversa no header (não mais escondido só em long-press), trilha vertical de steps, hierarquia clara em Hold/Deny e catch-up em card.</p>
+    </div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>5G · 92%</span></div>
+      <div class="app-head bordered">
+        <div class="back-btn">‹</div>
+        <div class="well sm sysop"><span class="px" data-px="sysop" data-s="16"></span></div>
+        <div class="head-main">
+          <div class="head-title">Sysop</div>
+          <div class="head-sub mono">devbox · 2 repos · 4 agents</div>
+        </div>
+        <div class="icon-btn subtle" title="New conversation">✎</div>
+      </div>
+
+      <div class="body chat">
+        <div class="sysop-lbl"><span class="px" data-px="sysop" data-s="16"></span>Sysop</div>
+        <div class="steps-rail">
+          <div class="step"><span style="color:var(--green)">✓</span><span>read Auth Retry Fix · 1 failing test</span></div>
+          <div class="step"><span style="color:var(--green)">✓</span><span>run Auth Retry Fix · fix tests/test_auth…</span></div>
+          <div class="step"><span style="color:var(--peach)">●</span><span style="color:var(--text-2)">run shop-api · waiting for you</span></div>
+        </div>
+
+        <div class="decision warn">
+          <div class="dec-head"><span class="dec-q">Allow in shop-api?</span><span class="dec-t">0:47</span></div>
+          <div class="rc-cmd"><span>sudo apt-get install -y libpq-dev</span><span class="risk-tag">HIGH RISK</span></div>
+          <div class="why">sudo · system package</div>
+          <div class="btn-row">
+            <div class="btn hold">Hold to allow</div>
+            <div class="btn deny">Deny</div>
+          </div>
+        </div>
+
+        <div class="decision">
+          <div class="dec-head"><span class="dec-q">Which shell installs libpq-dev?</span><span class="dec-t">4:12</span></div>
+          <div>
+            <div class="opt-row"><span>shop-api</span><span style="color:var(--text-3)">›</span></div>
+            <div class="opt-row"><span>podman</span><span style="color:var(--text-3)">›</span></div>
+          </div>
+          <div class="free-in">Or answer in your words…</div>
+        </div>
+
+        <div class="day-div">WHILE YOU WERE AWAY</div>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="sysop-lbl"><span class="px" data-px="sysop" data-s="16"></span>Sysop</div>
+          <div style="font-size:13.5px;color:var(--text-2)">2 updates since 09:13:</div>
+          <div class="catchup-card">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div class="agent-pill"><span class="px" data-px="agy" data-s="16"></span>Backoff Cap</div>
+              <div style="font-size:13.5px;line-height:1.45">Wants to run sudo apt-get install libpq-dev to build the Postgres driver.</div>
+            </div>
+            <div style="height:1px;background:var(--border)"></div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div class="agent-pill"><span class="px" data-px="opencode" data-s="16"></span>Rate Limits</div>
+              <div style="font-size:13.5px;line-height:1.45">Added a token bucket per API key and its tests: 31 pass.</div>
+            </div>
+          </div>
+          <div style="font-family:var(--mono);font-size:10.5px;color:var(--text-3)">09:40 · catch-up</div>
+        </div>
+      </div>
+
+      <div class="dock">
+        <div class="dock-capsule">
+          <div class="dock-target"><span class="px" data-px="claude" data-s="16"></span>Auth Retry Fix</div>
+          <span class="dock-ph">Steer…</span>
+        </div>
+        <div class="dock-stop">■</div>
+        <div class="dock-mic">🎙</div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 03 · LENS WORKING -->
+  <section class="col">
+    <div class="col-head">
+      <div class="col-kicker">03 · Agent Lens — Working ( /agents/:id )</div>
+      <div class="col-title">Narrativa conectada + preview vivo do terminal</div>
+      <p class="col-desc">Timeline conectada por trilha vertical, metadados com separador, chip Refresh compacto, terminal preview mais generoso sem cantos duplos e dock 48 px unificado.</p>
+    </div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>5G · 92%</span></div>
+      <div class="app-head bordered">
+        <div class="back-btn">‹</div>
+        <div class="well sm claude"><span class="px" data-px="claude" data-s="16"></span></div>
+        <div class="head-main">
+          <div class="head-title">Auth Retry Fix</div>
+          <div class="head-sub mono">⎇ auth-retry → main · <span style="color:var(--green)">📖</span></div>
+        </div>
+        <div class="icon-btn" style="font-family:var(--mono);font-size:13px;font-weight:700">&gt;_</div>
+      </div>
+      <div class="strip">
+        <span style="color:var(--accent-bright)">Working</span>
+        <div class="strip-bar"><div></div></div>
+        <span class="strip-tr">83%</span>
+      </div>
+
+      <div class="body lens">
+        <div class="day-div">TODAY</div>
+        <div>
+          <div class="tl-item">
+            <div class="tl-rail"><span class="px" data-px="sysop" data-s="16" style="margin-top:2px"></span><div class="tl-line"></div></div>
+            <div class="tl-content">
+              <div class="tl-text dim">Found the failing test: the expiry check uses &lt; where it needs &lt;=. It fixes that next.</div>
+              <div class="tl-meta"><span class="trig-pill">TURN ENDED</span><span>09:36 · the tab has moved on since</span></div>
+            </div>
+          </div>
+          <div class="tl-item">
+            <div class="tl-rail"><div class="tl-node"></div><div class="tl-line"></div></div>
+            <div class="tl-content">
+              <div class="tl-text" style="color:var(--text-2)">read Auth Retry Fix · 1 failing test</div>
+              <div class="tl-meta"><span class="trig-pill">SYSOP</span><span>09:41</span></div>
+            </div>
+          </div>
+          <div class="tl-item">
+            <div class="tl-rail"><div class="tl-node"></div></div>
+            <div class="tl-content" style="padding-bottom:4px">
+              <div class="tl-text" style="color:var(--text-2)">run Auth Retry Fix · fix tests/test_auth…</div>
+              <div class="tl-meta"><span class="trig-pill">SYSOP</span><span>09:41</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="chip-refresh">↻ Refresh</div>
+
+        <div class="term-card" style="margin-top:4px">
+          <div class="term-head">
+            <span>AGENT TERMINAL · live</span>
+            <span class="term-open">Open terminal →</span>
+          </div>
+          <div class="term-well">&gt; auth retry fix
+
+● Bash(pytest -q · 118 of 142)
+  └ ─────────────────── 83%
+
+  tests/test_auth.py::test_expiry PASSED
+  tests/test_auth.py::test_retry  PASSED
+  Running…</div>
+        </div>
+      </div>
+
+      <div class="dock">
+        <div class="mode-toggle">
+          <div class="mode-chip on">SYSOP</div>
+          <div class="mode-chip">DIRECT</div>
+        </div>
+        <div class="dock-capsule">
+          <span class="dock-ph">Ask sysop…</span>
+          <div class="dock-mic-in">🎙</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 04 · LENS BLOCKED -->
+  <section class="col">
+    <div class="col-head">
+      <div class="col-kicker">04 · Agent Lens — Blocked ( /agents/:id )</div>
+      <div class="col-title">Desbloqueio seguro com Hold to allow</div>
+      <p class="col-desc">Faixa âmbar de atenção, resumo em destaque, card de permissão compacto com botão primário claro e preview exato do diálogo no terminal.</p>
+    </div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>5G · 92%</span></div>
+      <div class="app-head bordered">
+        <div class="back-btn">‹</div>
+        <div class="well sm agy"><span class="px" data-px="agy" data-s="16"></span></div>
+        <div class="head-main">
+          <div class="head-title">Backoff Cap</div>
+          <div class="head-sub mono">⎇ backoff-cap → main · <span style="color:var(--green)">📖</span></div>
+        </div>
+        <div class="icon-btn" style="font-family:var(--mono);font-size:13px;font-weight:700">&gt;_</div>
+      </div>
+      <div class="strip amber">
+        <span>● Blocked</span>
+        <span class="strip-tr">Bash(rm -rf dist)</span>
+      </div>
+
+      <div class="body lens">
+        <div class="day-div">TODAY</div>
+        <div class="tl-item">
+          <div class="tl-rail"><span class="px" data-px="sysop" data-s="16" style="margin-top:2px"></span></div>
+          <div class="tl-content" style="padding-bottom:2px">
+            <div class="tl-text" style="color:var(--amber)">Wants to run sudo apt-get install libpq-dev to build the Postgres driver. Waiting for you to allow it or say another way.</div>
+            <div class="tl-meta"><span class="trig-pill">BLOCKED</span><span>09:40</span></div>
+          </div>
+        </div>
+
+        <div class="decision warn">
+          <div class="dec-head"><span class="dec-q">Permission dialog in terminal</span></div>
+          <div class="rc-cmd"><span>Bash(rm -rf dist)</span></div>
+          <div class="btn-row">
+            <div class="btn hold">Hold to allow</div>
+            <div class="btn deny">Deny</div>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--accent-bright);padding-top:2px">More keys ⌄</div>
+        </div>
+
+        <div class="term-card">
+          <div class="term-head">
+            <span>AGENT TERMINAL · live</span>
+            <span class="term-open">Open terminal →</span>
+          </div>
+          <div class="term-well">● Bash(rm -rf dist)
+
+  Do you want to proceed?
+  ❯ 1. Yes
+    2. Yes, and don't ask again
+    3. No, tell agent differently (esc)</div>
+        </div>
+      </div>
+
+      <div class="dock">
+        <div class="mode-toggle">
+          <div class="mode-chip on">SYSOP</div>
+          <div class="mode-chip">DIRECT</div>
+        </div>
+        <div class="dock-capsule">
+          <span class="dock-ph">Ask sysop…</span>
+          <div class="dock-mic-in">🎙</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 05 · INBOX SHEET -->
+  <section class="col">
+    <div class="col-head">
+      <div class="col-kicker">05 · Inbox Sheet (substitui Activity órfã)</div>
+      <div class="col-title">Central única de pendências sobre a Home</div>
+      <p class="col-desc">Resolve aprovações, perguntas e agentes bloqueados sem perder o contexto da Home. Elimina a sobreposição com a antiga tela Activity.</p>
+    </div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>5G · 92%</span></div>
+      <div class="app-head" style="opacity:0.35">
+        <div class="head-main"><div class="head-title">devbox</div><div class="head-sub">4 agents · 2 busy</div></div>
+      </div>
+      <div class="sheet-scrim">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head"><span>Needs you (2)</span><span style="color:var(--text-3);font-weight:400">✕</span></div>
+          <div style="height:1px;background:var(--border);margin:0 -16px"></div>
+
+          <div class="decision warn">
+            <div class="dec-head"><span class="dec-q">Allow in shop-api?</span><span class="dec-t">0:47</span></div>
+            <div class="rc-cmd"><span>sudo apt-get install -y libpq-dev</span><span class="risk-tag">HIGH RISK</span></div>
+            <div class="why">sudo · system package</div>
+            <div class="btn-row">
+              <div class="btn hold">Hold to allow</div>
+              <div class="btn deny">Deny</div>
+            </div>
+          </div>
+
+          <div class="card blocked" style="min-height:84px">
+            <div class="well agy"><span class="px" data-px="agy" data-s="32"></span><span class="well-dot" style="background:var(--amber)"></span></div>
+            <div class="card-body">
+              <div class="card-row1">
+                <span class="card-title">Backoff Cap</span>
+                <span class="card-status" style="color:var(--amber)">blocked</span>
+              </div>
+              <div class="card-detail">Wants to run sudo apt-get install libpq-dev to build the Postgres driver.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 06 · NEW SESSION SHEET + TERMINAL -->
+  <section class="col">
+    <div class="col-head">
+      <div class="col-kicker">06 · New Session Sheet ( + )</div>
+      <div class="col-title">Criação rápida de agente ou shell</div>
+      <p class="col-desc">Mesma grade 4 px, sprites nítidos, escolha de repositório, worktree isolada e primeira tarefa opcional.</p>
+    </div>
+    <div class="phone"><div class="screen">
+      <div class="statusbar"><span>09:41</span><span>5G · 92%</span></div>
+      <div class="app-head" style="opacity:0.35">
+        <div class="head-main"><div class="head-title">devbox</div><div class="head-sub">4 agents · 2 busy</div></div>
+      </div>
+      <div class="sheet-scrim">
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <div class="sheet-head"><span>New session</span><span style="color:var(--text-3);font-weight:400">✕</span></div>
+
+          <div class="field-lbl">Kind</div>
+          <div class="kinds">
+            <div class="kind on"><span class="px" data-px="claude" data-s="16"></span>Claude</div>
+            <div class="kind"><span class="px" data-px="codex" data-s="16"></span>Codex</div>
+            <div class="kind"><span class="px" data-px="agy" data-s="16"></span>Agy</div>
+            <div class="kind"><span class="px" data-px="opencode" data-s="16"></span>OpenCode</div>
+            <div class="kind"><span class="px" data-px="shell" data-s="16"></span>Shell</div>
+          </div>
+
+          <div class="field-lbl">Repository / folder</div>
+          <div class="pills">
+            <div class="choice on">shop-api</div>
+            <div class="choice">swarmbox</div>
+            <div class="choice">Home (~)</div>
+          </div>
+
+          <div class="field-lbl">Workspace</div>
+          <div class="pills">
+            <div class="choice on">New worktree</div>
+            <div class="choice">Same folder</div>
+          </div>
+
+          <div class="field-lbl">First task (optional)</div>
+          <div class="free-in">e.g. Fix flaky auth test…</div>
+
+          <div class="btn-full">Start Claude in shop-api</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+</main>
+
+<section class="cleanup">
+  <div class="cleanup-box">
+    <h2>Limpeza proposta (código órfão a remover após aprovação)</h2>
+    <div style="font-size:13px;color:var(--text-2)">Tudo abaixo não é mais alcançável pela navegação real do app; remover simplifica o código, elimina testes/goldens duplicados e garante um único design system.</div>
+    <div class="cleanup-grid">
+      <div class="rm-item"><b>SessionsScreen (/sessions)</b><span>Absorvida pela Home; botões +, merge e wake ainda eram stubs (_notYet).</span></div>
+      <div class="rm-item"><b>ActivityScreen (/activity)</b><span>Substituída pelo InboxSheet (pendências) + Sysop Chat (histórico) + Settings (autonomia).</span></div>
+      <div class="rm-item"><b>AgentRail + SbAgentTile</b><span>Carrossel horizontal da Home antiga; sem nenhuma referência ativa.</span></div>
+      <div class="rm-item"><b>SbVoicePanel</b><span>Substituído pelo SbInlineVoiceBar + SbTranscribingBar inline no dock.</span></div>
+    </div>
+  </div>
+</section>
+
+<script>
+const PX = {
+  claude: '<rect x="2" y="2" width="1" height="1" fill="#fbbf24" opacity=".5"/><rect x="4" y="3" width="8" height="1" fill="#e89274"/><rect x="3" y="4" width="10" height="5" fill="#d97757"/><rect x="2" y="6" width="1" height="2" fill="#d97757"/><rect x="13" y="6" width="1" height="2" fill="#d97757"/><rect x="5" y="5" width="1" height="2" fill="#1a1110"/><rect x="10" y="5" width="1" height="2" fill="#1a1110"/><rect x="4" y="9" width="8" height="1" fill="#b85c3e"/><rect x="4" y="10" width="1" height="2" fill="#d97757"/><rect x="6" y="10" width="1" height="2" fill="#d97757"/><rect x="9" y="10" width="1" height="2" fill="#d97757"/><rect x="11" y="10" width="1" height="2" fill="#d97757"/><rect x="1" y="12" width="14" height="2" fill="#5c3626"/><rect x="2" y="14" width="2" height="2" fill="#3d2217"/><rect x="12" y="14" width="2" height="2" fill="#3d2217"/>',
+  codex: '<rect x="3" y="2" width="3" height="2" fill="#4ade80"/><rect x="10" y="2" width="3" height="2" fill="#4ade80"/><rect x="4" y="3" width="1" height="1" fill="#ffffff"/><rect x="5" y="3" width="1" height="1" fill="#0c1a12"/><rect x="10" y="3" width="1" height="1" fill="#ffffff"/><rect x="11" y="3" width="1" height="1" fill="#0c1a12"/><rect x="3" y="4" width="10" height="4" fill="#4ade80"/><rect x="4" y="6" width="1" height="1" fill="#166534"/><rect x="11" y="6" width="1" height="1" fill="#166534"/><rect x="5" y="7" width="6" height="1" fill="#14532d"/><rect x="4" y="8" width="8" height="3" fill="#22c55e"/><rect x="6" y="8" width="4" height="3" fill="#bbf7d0"/><rect x="3" y="10" width="2" height="2" fill="#4ade80"/><rect x="11" y="10" width="2" height="2" fill="#4ade80"/><rect x="1" y="12" width="14" height="2" fill="#1f4d3a"/><rect x="2" y="14" width="2" height="2" fill="#133326"/><rect x="12" y="14" width="2" height="2" fill="#133326"/>',
+  agy: '<rect x="2" y="2" width="1" height="1" fill="#c4b5fd" opacity=".55"/><rect x="13" y="3" width="1" height="1" fill="#8ad7e6" opacity=".65"/><rect x="7" y="1" width="2" height="1" fill="#c4b5fd"/><rect x="5" y="2" width="6" height="1" fill="#a78bfa"/><rect x="4" y="3" width="8" height="2" fill="#8b5cf6"/><rect x="3" y="5" width="10" height="4" fill="#7c3aed"/><rect x="5" y="5" width="6" height="3" fill="#18122b"/><rect x="6" y="6" width="1" height="1" fill="#67e8f9"/><rect x="9" y="6" width="1" height="1" fill="#67e8f9"/><rect x="4" y="9" width="8" height="2" fill="#a78bfa"/><rect x="2" y="7" width="1" height="3" fill="#c4b5fd"/><rect x="13" y="7" width="1" height="3" fill="#c4b5fd"/><rect x="5" y="11" width="2" height="1" fill="#6d28d9"/><rect x="9" y="11" width="2" height="1" fill="#6d28d9"/><rect x="1" y="12" width="14" height="2" fill="#3b2763"/><rect x="2" y="14" width="2" height="2" fill="#261842"/><rect x="12" y="14" width="2" height="2" fill="#261842"/>',
+  opencode: '<rect x="6" y="2" width="4" height="1" fill="#fde047"/><rect x="5" y="3" width="6" height="4" fill="#facc15"/><rect x="6" y="4" width="1" height="1" fill="#18181b"/><rect x="3" y="5" width="2" height="1" fill="#fb923c"/><rect x="4" y="6" width="1" height="1" fill="#f97316"/><rect x="4" y="7" width="8" height="4" fill="#eab308"/><rect x="6" y="8" width="4" height="2" fill="#fde047"/><rect x="12" y="8" width="1" height="2" fill="#facc15"/><rect x="6" y="11" width="2" height="1" fill="#f97316"/><rect x="9" y="11" width="2" height="1" fill="#f97316"/><rect x="1" y="12" width="14" height="2" fill="#6b4423"/><rect x="2" y="14" width="2" height="2" fill="#422915"/><rect x="12" y="14" width="2" height="2" fill="#422915"/>',
+  shell: '<rect x="1" y="2" width="14" height="11" fill="#27222f"/><rect x="2" y="3" width="12" height="9" fill="#0c0b10"/><rect x="4" y="5" width="1" height="1" fill="#a78bfa"/><rect x="5" y="6" width="1" height="1" fill="#a78bfa"/><rect x="6" y="7" width="1" height="1" fill="#c4b5fd"/><rect x="5" y="8" width="1" height="1" fill="#a78bfa"/><rect x="4" y="9" width="1" height="1" fill="#a78bfa"/><rect x="8" y="9" width="4" height="1" fill="#a1a1aa"/><rect x="5" y="13" width="6" height="1" fill="#3f3a4d"/>',
+  sysop: '<rect x="2" y="2" width="1" height="1" fill="#c4b5fd" opacity=".45"/><rect x="13" y="1" width="1" height="1" fill="#67e8f9" opacity=".55"/><rect x="7" y="0" width="2" height="1" fill="#67e8f9"/><rect x="7" y="1" width="1" height="2" fill="#7c3aed"/><rect x="5" y="3" width="6" height="1" fill="#c4b5fd"/><rect x="4" y="4" width="8" height="5" fill="#6d28d9"/><rect x="2" y="5" width="2" height="3" fill="#a78bfa"/><rect x="12" y="5" width="2" height="3" fill="#a78bfa"/><rect x="3" y="8" width="2" height="1" fill="#67e8f9"/><rect x="5" y="5" width="6" height="3" fill="#120e21"/><rect x="6" y="6" width="1" height="1" fill="#67e8f9"/><rect x="9" y="6" width="1" height="1" fill="#67e8f9"/><rect x="7" y="7" width="2" height="1" fill="#c4b5fd"/><rect x="4" y="9" width="8" height="3" fill="#4c1d95"/><rect x="6" y="9" width="4" height="1" fill="#a78bfa"/><rect x="6" y="10" width="1" height="1" fill="#4ade80"/><rect x="9" y="10" width="1" height="1" fill="#c4b5fd"/><rect x="1" y="12" width="14" height="2" fill="#2b1f47"/><rect x="4" y="12" width="8" height="1" fill="#5b21b6"/><rect x="2" y="14" width="2" height="2" fill="#1a132c"/><rect x="12" y="14" width="2" height="2" fill="#1a132c"/>'
+};
+document.querySelectorAll('[data-px]').forEach(el => {
+  const s = el.dataset.s || 24;
+  el.innerHTML = `<svg width="${s}" height="${s}" viewBox="0 0 16 16" shape-rendering="crispEdges">${PX[el.dataset.px]}</svg>`;
+});
+function setTheme(mode, btn) {
+  document.body.className = mode === 'dark' ? 't-dark' : 't-light';
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+</script>
+</body>
+</html>

@@ -29,11 +29,16 @@ class SysopProse extends StatelessWidget {
           code.add(lines[i++]);
         }
         i++; // the closing fence
+        if (blocks.isNotEmpty && blocks.last is! SizedBox) blocks.add(const SizedBox(height: 6));
         blocks.add(
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(8)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.surfaceRaised,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: c.separator),
+            ),
             child: Text(
               code.join('\n'),
               style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.text),
@@ -48,8 +53,12 @@ class SysopProse extends StatelessWidget {
         continue;
       }
       if (_head.hasMatch(line)) {
+        if (blocks.isNotEmpty && blocks.last is! SizedBox) blocks.add(const SizedBox(height: 10));
         blocks.add(
-          Text.rich(_spans(line.replaceFirst(_head, ''), c), style: style.copyWith(fontWeight: FontWeight.w700)),
+          Text.rich(
+            _spans(line.replaceFirst(_head, ''), c),
+            style: style.copyWith(fontSize: (style.fontSize ?? 15) + 1, fontWeight: FontWeight.w700, color: c.text),
+          ),
         );
         continue;
       }
@@ -60,7 +69,7 @@ class SysopProse extends StatelessWidget {
         final rest = line.substring((bullet ?? number)!.end);
         blocks.add(
           Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: const EdgeInsets.only(top: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -75,6 +84,7 @@ class SysopProse extends StatelessWidget {
         );
         continue;
       }
+      if (blocks.isNotEmpty && blocks.last is! SizedBox) blocks.add(const SizedBox(height: 4));
       blocks.add(Text.rich(_spans(line, c), style: style));
     }
     while (blocks.isNotEmpty && blocks.last is SizedBox) {
