@@ -3,14 +3,15 @@ loading it. A GGUF starts with b"GGUF", a version (2 or 3), the tensor count, th
 are general.architecture and, under that name, block_count, attention.head_count(_kv), attention.key_length, embedding_length and
 context_length.
 
-The bytes come from the internet: every length is bounded, an array is skipped (only a short array of numbers is kept: some
-architectures give head_count_kv per layer), and a header that ends early (the first megabytes of a download) gives what was read.
+The bytes come from the internet: every length is bounded, an array is skipped (only a short array of numbers or booleans is kept:
+some architectures give head_count_kv per layer, or which layers have a sliding window), and a header that ends early (the first
+megabytes of a download) gives what was read.
 
 read_layout also reads the tensor table that follows the key/values (name, shape, type, offset of each weight) and gives what a
 placement needs (plan.py): the bytes of each layer apart from its MoE experts, the bytes of its experts, the layers that hold a KV cache
-(a recurrent layer of a hybrid such as Qwen3.5/3.6 has none: it has ssm_* tensors), the sliding-window layers, the MTP layers
-(nextn_predict_layers, the last blocks), the token embedding (it stays in RAM) and the rest (output). A tensor's size is the distance to
-the next offset, so a type this file does not know costs nothing.
+(a recurrent layer of a hybrid such as Qwen3.5/3.6 has none: it has ssm_* tensors), the sliding-window layers (the file's
+attention.sliding_window_pattern, else SWA_PATTERN), the MTP layers (nextn_predict_layers, the last blocks), the token embedding (it
+stays in RAM) and the rest (output). A tensor's size is the distance to the next offset, so a type this file does not know costs nothing.
 """
 import struct
 
@@ -57,7 +58,7 @@ class _Reader:
             sub, n = self.num("<I"), self.num("<Q")
             if n > MAX_ARRAY:
                 raise GgufError("an array of %d elements in the header" % n)
-            if sub in SCALARS and sub != 7:
+            if sub in SCALARS:
                 size = struct.calcsize(SCALARS[sub])
                 if keep and n <= 4096:
                     return list(struct.unpack("<%d%s" % (n, SCALARS[sub][1]), self.take(size * n)))
@@ -123,7 +124,8 @@ def read_meta(f, _tensors=None):
 
 
 EXTRA = {"general.alignment"}
-WANTED = {"block_count", "nextn_predict_layers", "attention.value_length", "attention.sliding_window", "attention.kv_lora_rank",
+WANTED = {"block_count", "nextn_predict_layers", "attention.value_length", "attention.sliding_window", "attention.sliding_window_pattern",
+          "attention.kv_lora_rank",
           "expert_count", "ssm.state_size", "ssm.inner_size", "ssm.conv_kernel", "attention.head_count", "attention.head_count_kv", "attention.key_length", "embedding_length", "context_length"}
 
 
@@ -204,7 +206,10 @@ def read_layout(f, file_size):
     nextn = min(num("nextn_predict_layers"), n - 1)
     window = num("attention.sliding_window")
     swa = []
-    if window and arch in SWA_PATTERN:
+    pattern = meta.get("%s.attention.sliding_window_pattern" % arch)
+    if window and isinstance(pattern, list) and len(pattern) == n and all(isinstance(x, bool) for x in pattern):
+        swa = [i for i in sorted(kv) if pattern[i]]   # the file says which layers have a window (inkling2_loop: 5 in 6)
+    elif window and arch in SWA_PATTERN:
         swa = [i for i in sorted(kv) if (i + 1) % SWA_PATTERN[arch]]
     lora = num("attention.kv_lora_rank")
     head_k = base["head_dim"]
