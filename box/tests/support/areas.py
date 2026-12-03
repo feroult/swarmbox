@@ -109,6 +109,10 @@ AREAS = {
         "test_worktree.py",
         "test_sysop_autoname_worktree.py",
     ),
+    "models": (
+        "test_addon_models.py",
+        "test_models_service.py",
+    ),
     "addons": (
         "test_addon_agent_shell.py",
         "test_addon_antigravity.py",
@@ -175,6 +179,7 @@ PATH_RULES = (
     ("container/addons/antigravity/statusline.sh", "tests", ("test_statusline.py",)),
     ("container/addons/sysop/", "areas", ("sysop",)),
     ("container/addons/voice/", "areas", ("voice",)),
+    ("container/addons/local-models/", "areas", ("models",)),
     ("container/addons/", "areas", ("addons",)),
     ("container/web/herdr/worktree-ops.mjs", "areas", ("herdr", "worktree")),
     ("container/web/herdr/routes-worktrees.mjs", "areas", ("herdr", "worktree")),
@@ -215,6 +220,7 @@ PATH_RULES = (
     ("container/scripts/starship-init.sh", "tests", ("test_starship.py",)),
     ("container/scripts/swarmbox-statusline.sh", "tests", ("test_statusline.py",)),
     ("container/scripts/swarmbox-gpu.sh", "tests", ("test_gpu.py",)),
+    ("container/scripts/swarmbox_gpu.py", "areas", ("voice", "models")),
     ("dev/test-image/", "areas", ("guards",)),
     ("dev/", "areas", ("release",)),
     (".github/workflows/", "areas", ("release",)),
