@@ -7,12 +7,6 @@ abstract final class Routes {
   /// Dedicated multi-agent Sysop conversation screen.
   static const sysopChat = '/sysop';
 
-  /// 05 · every tab, by repository ("all" on the home's agents).
-  static const sessions = '/sessions';
-
-  /// 09 · what needs you, the day's events, automations, notes.
-  static const activity = '/activity';
-
   /// 10 · the box, the sysop's autonomy, the phone's own settings.
   static const settings = '/settings';
 

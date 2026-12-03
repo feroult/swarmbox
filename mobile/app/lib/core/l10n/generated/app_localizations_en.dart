@@ -1151,4 +1151,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String terminalTypeAgent(String agent) {
     return 'Type to $agent…';
   }
+
+  @override
+  String operatorWatching(int count) {
+    return 'OPERATOR · WATCHING $count';
+  }
+
+  @override
+  String get workspacesLabel => 'WORKSPACES';
+
+  @override
+  String get openConversation => 'Open conversation →';
+
+  @override
+  String get newConversationTooltip => 'New conversation';
 }

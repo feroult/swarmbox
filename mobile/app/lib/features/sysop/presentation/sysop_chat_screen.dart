@@ -117,35 +117,61 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
               key: const Key('sysop-chat-header'),
               behavior: HitTestBehavior.opaque,
               onLongPress: () => _confirmReset(context),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(6, 4, 12, 8),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: c.separator)),
-                ),
-                child: Row(
-                  children: [
-                    const BackToSysop(),
-                    const SbSpriteWell(sprite: 'sysop', size: 30, spriteSize: 16),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.turnSysop,
-                            key: const Key('sysop-chat-title'),
-                            style: SbTheme.sans(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.text),
-                          ),
-                          Text(
-                            l10n.sysopChatSub(home.boxName, repoCount, home.agents.length),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
-                          ),
-                        ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: c.separator)),
+                  ),
+                  child: Row(
+                    children: [
+                      const BackToSysop(),
+                      const SbSpriteWell(sprite: 'sysop', size: 32, spriteSize: 16),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.turnSysop,
+                              key: const Key('sysop-chat-title'),
+                              style: SbTheme.sans(
+                                fontSize: 15.5,
+                                height: 20 / 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.text,
+                              ),
+                            ),
+                            Text(
+                              l10n.sysopChatSub(home.boxName, repoCount, home.agents.length),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      IconButton(
+                        key: const Key('sysop-reset-button'),
+                        tooltip: l10n.newConversationTooltip,
+                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(
+                          backgroundColor: c.surfaceRaised,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            side: BorderSide(color: c.separator),
+                          ),
+                        ),
+                        onPressed: () => _confirmReset(context),
+                        icon: SbIcon('refresh-sm', size: 15, color: c.textMuted),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

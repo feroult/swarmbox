@@ -10,11 +10,19 @@ import 'state_dot.dart';
 /// The tint comes from the agent's own brand colour (Claude coral, Codex green, Agy violet, OpenCode amber, Sysop
 /// violet/cyan, Shell lavender) at low alpha, keeping the surface calm in both Mocha and Latte.
 class SbSpriteWell extends StatelessWidget {
-  const SbSpriteWell({super.key, required this.sprite, this.size = 38, this.spriteSize, this.dot, this.dimmed = false});
+  const SbSpriteWell({
+    super.key,
+    required this.sprite,
+    this.size = 44,
+    this.spriteSize,
+    this.dot,
+    this.ringColor,
+    this.dimmed = false,
+  });
 
   final String sprite;
 
-  /// The squircle's side length (40 for list rows, 30 for compact headers, 52 for hero cards).
+  /// The squircle's side length (44 for list cards, 32 for compact headers, 52 for hero cards).
   final double size;
 
   /// The pixel sprite inside (must be a multiple of 16: 16, 32, or 48).
@@ -22,6 +30,9 @@ class SbSpriteWell extends StatelessWidget {
 
   /// Optional live state dot anchored to the bottom-right corner.
   final SbDot? dot;
+
+  /// Background colour for the dot's cutout ring; defaults to [SbColors.surfaceRaised].
+  final Color? ringColor;
 
   /// Parked or inactive sessions render the sprite slightly faded.
   final bool dimmed;
@@ -42,8 +53,8 @@ class SbSpriteWell extends StatelessWidget {
     final c = SbColors.of(context);
     final accent = accentOf(sprite);
     final borderAccent = sprite == 'sysop' ? SbBrand.agentCyan : accent;
-    final radius = (size * 0.29).clamp(8.0, 16.0);
-    final iconSize = spriteSize ?? (size >= 48 ? 32.0 : 16.0);
+    final radius = (size * 0.28).clamp(8.0, 14.0);
+    final iconSize = spriteSize ?? (size >= 40 ? 32.0 : 16.0);
 
     final box = Container(
       width: size,
@@ -74,7 +85,7 @@ class SbSpriteWell extends StatelessWidget {
             bottom: -2,
             child: Container(
               padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(color: c.surfaceRaised, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: ringColor ?? c.surfaceRaised, shape: BoxShape.circle),
               child: SbStateDot(dot!),
             ),
           ),

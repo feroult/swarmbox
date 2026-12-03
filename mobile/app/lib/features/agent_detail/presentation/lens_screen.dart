@@ -162,59 +162,64 @@ class _AgentHeader extends StatelessWidget {
               ? (lens!.base != null ? l10n.branchToBase(card!.branch!, lens!.base!) : card!.branch!)
               : lens!.cwd);
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(6, 4, 10, 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.separator)),
-      ),
-      child: Row(
-        children: [
-          const BackToSysop(),
-          if (card != null) ...[SbSpriteWell(sprite: card.sprite, size: 30, spriteSize: 16), const SizedBox(width: 10)],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  card?.title ?? agentId,
-                  key: const Key('lens-title'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: SbTheme.sans(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.text),
-                ),
-                if (sub != null)
-                  Row(
-                    children: [
-                      if (hasBranch && lens!.base != null) ...[
-                        SbIcon('branch-sm', size: 11, color: c.textDim),
-                        const SizedBox(width: 4),
-                      ],
-                      Expanded(
-                        child: Text(
-                          sub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
-                        ),
-                      ),
-                    ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.separator)),
+        ),
+        child: Row(
+          children: [
+            const BackToSysop(),
+            if (card != null) ...[
+              SbSpriteWell(sprite: card.sprite, size: 32, spriteSize: 16),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    card?.title ?? agentId,
+                    key: const Key('lens-title'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SbTheme.sans(fontSize: 15.5, height: 20 / 15.5, fontWeight: FontWeight.w700, color: c.text),
                   ),
-              ],
-            ),
-          ),
-          if (onOpenTerminal != null)
-            IconButton(
-              key: const Key('open-agent-terminal'),
-              tooltip: l10n.openTerminal,
-              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-              padding: EdgeInsets.zero,
-              onPressed: onOpenTerminal,
-              icon: Text(
-                '>_',
-                style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.textMuted),
+                  if (sub != null)
+                    Row(
+                      children: [
+                        if (hasBranch) ...[SbIcon('branch-sm', size: 11, color: c.textDim), const SizedBox(width: 4)],
+                        Expanded(
+                          child: Text(
+                            sub,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SbTheme.mono(fontSize: 10.5, height: 15 / 10.5, color: c.textDim),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
               ),
             ),
-        ],
+            if (onOpenTerminal != null)
+              IconButton(
+                key: const Key('open-agent-terminal'),
+                tooltip: l10n.openTerminal,
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                padding: EdgeInsets.zero,
+                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                onPressed: onOpenTerminal,
+                icon: Text(
+                  '>_',
+                  style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.textMuted),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -286,11 +291,11 @@ class _AgentTerminalPreview extends StatelessWidget {
     final l10n = context.l10n;
     return InkWell(
       key: const Key('agent-terminal-preview'),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       onTap: onOpen,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: c.separatorStrong),
         ),
         clipBehavior: Clip.antiAlias,
@@ -298,7 +303,7 @@ class _AgentTerminalPreview extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               color: c.surfaceRaised,
               child: Row(
                 children: [
@@ -312,7 +317,9 @@ class _AgentTerminalPreview extends StatelessWidget {
                 ],
               ),
             ),
-            IgnorePointer(child: LensScreenText(agentId: agentId, height: 140, showHeader: false)),
+            IgnorePointer(
+              child: LensScreenText(agentId: agentId, height: 188, showHeader: false, borderRadius: BorderRadius.zero),
+            ),
           ],
         ),
       ),
@@ -331,10 +338,11 @@ class _ModeToggle extends StatelessWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     return Container(
-      padding: const EdgeInsets.all(3),
+      height: 48,
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: c.surfaceRaised,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: c.separator),
       ),
       child: Row(
@@ -384,8 +392,13 @@ class _ModeChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-        decoration: BoxDecoration(color: active ? bg : const Color(0x00000000), borderRadius: BorderRadius.circular(9)),
+        height: double.infinity,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: active ? bg : const Color(0x00000000),
+          borderRadius: BorderRadius.circular(10),
+        ),
         child: Text(
           label,
           style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w700, color: active ? fg : c.textDim),

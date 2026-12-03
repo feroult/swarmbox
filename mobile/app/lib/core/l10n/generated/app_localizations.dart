@@ -1674,6 +1674,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Type to {agent}…'**
   String terminalTypeAgent(String agent);
+
+  /// Kicker above the Sysop operator deck on Home.
+  ///
+  /// In en, this message translates to:
+  /// **'OPERATOR · WATCHING {count}'**
+  String operatorWatching(int count);
+
+  /// Section divider between the Sysop operator deck and repositories on Home.
+  ///
+  /// In en, this message translates to:
+  /// **'WORKSPACES'**
+  String get workspacesLabel;
+
+  /// Footer CTA on the Sysop operator deck on Home.
+  ///
+  /// In en, this message translates to:
+  /// **'Open conversation →'**
+  String get openConversation;
+
+  /// Tooltip for the header button that starts a fresh Sysop conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New conversation'**
+  String get newConversationTooltip;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
