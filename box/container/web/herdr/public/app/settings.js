@@ -20,6 +20,7 @@ import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } fr
 import { t, locale, errorText } from './i18n.js';
 import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
+import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -29,6 +30,7 @@ export const SECTION_META = {
   sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
+  packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
   addons: { title: t('settings.section_addons_title'), sub: t('settings.section_addons_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
@@ -940,6 +942,7 @@ async function followAddonJob(name, job) {
 async function resumeJobs() {
   for (const job of await runningJobs()) {
     if (job.key.startsWith('addon:')) followAddonJob(job.key.slice('addon:'.length), job);
+    else if (job.key === 'stacks' && job.target === PACKAGES_TARGET) followPackagesJob(job);
     else if (job.key === 'stacks' && !state.stacksBusy && !state.stacksProjectBusy) followStackJob(job);
     else if (job.key === 'models') followModelJob(job);
   }
@@ -1415,6 +1418,7 @@ export function renderSettingsBody() {
   else if (state.settingsSection === 'sysop') dom.settingsBodyEl.appendChild(renderSysopSection());
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
+  else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
   else if (state.settingsSection === 'addons') dom.settingsBodyEl.appendChild(renderAddonsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
@@ -1434,6 +1438,7 @@ export function openSettings(section = null) {
   renderSettingsBody();
   loadBoxConfig(true);
   if (state.settingsSection === 'stacks') loadStacks();
+  if (state.settingsSection === 'packages') loadPackages();
   if (state.settingsSection === 'models') loadModels();
   resumeJobs();
 }
@@ -1476,8 +1481,9 @@ export function initSettings() {
       dom.settingsBodyEl.scrollTop = 0;
       renderSettingsBody();
       if (state.settingsSection === 'stacks') loadStacks();
+      if (state.settingsSection === 'packages') loadPackages();
       if (state.settingsSection === 'models') loadModels();
-      if (state.settingsSection !== 'appearance' && state.settingsSection !== 'stacks' && !state.boxConfig) loadBoxConfig(true);
+      if (!['appearance', 'stacks', 'packages'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }
   if (dom.btnHostCopy) {

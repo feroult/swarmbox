@@ -31,7 +31,7 @@ usage() {
 usage: podman run --rm IMAGE install [--default AGENT] [--with ADDONS] [--image REF] | sh
   Prints an installer for the `swarmbox` command; sh runs it. Nothing is written until sh does.
   --default AGENT  the agent the box starts by default (installed; others can be added later, for example claude)
-  --with ADDONS    more addons to have ready (recorded in WITH in the config, for example voice,gcloud)
+  --with ADDONS    more addons to have ready (recorded in WITH in the config, for example voice,sysop)
   --image REF      the image to record (default: the name this image was started under)
 USAGE
 }

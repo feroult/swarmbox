@@ -78,7 +78,7 @@ TARGETS = [
     ("container/scripts/swarmbox-install.sh", 3), ("container/scripts/swarmbox-mcp.sh", 3),
     ("container/scripts/swarmbox-statusline.sh", 2),
     (VOICE + "front.py", 15), (VOICE + "server.py", 8), (VOICE + "stt.py", 5), (VOICE + "config.py", 2),
-    ("dev/release.sh", 5), ("dev/release-check.sh", 4), ("dev/release-version.sh", 2), ("dev/record-checksums.sh", 2),
+    ("dev/release.sh", 5), ("dev/release-check.sh", 4), ("dev/release-version.sh", 2),
     ("install.sh", 4), ("cloudflare-setup.py", 5),
 ]
 

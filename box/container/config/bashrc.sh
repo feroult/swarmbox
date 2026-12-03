@@ -34,11 +34,14 @@ if [ -z "${VIRTUAL_ENV:-}" ] && [ -r "$_sb_venv/bin/activate" ]; then
 fi
 unset _sb_venv
 
-# --- PATH: user shims, image shims, the addons' current/bin, ~/.local/bin, then what was there ---
+# --- PATH: user shims, image shims, the addons' current/bin, ~/.local/bin, the box's packages, then what was there ---
 _sb_path_add() {
     case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH" ;; esac
 }
-# the stack programs (Nix, devenv, direnv) once `swarmbox-stack setup` made their profile; last in priority among these
+# the packages of the whole box (`swarmbox-stack global add`, Settings › Packages): always on PATH, so one installed after this shell
+# started is found too (after `hash -r`); a project's own environment still comes first in its folder
+_sb_path_add "${SWARMBOX_STACK_GLOBAL:-/nix/var/swarmbox/global}/bin"
+# the stack programs (Nix, devenv, direnv) once `swarmbox-stack setup` made their profile; just above the packages
 _sb_stack_profile=${SWARMBOX_STACK_PROFILE:-/nix/var/swarmbox/profile}
 [ -d "$_sb_stack_profile/bin" ] && _sb_path_add "$_sb_stack_profile/bin"
 _sb_path_add "$HOME/.local/bin"

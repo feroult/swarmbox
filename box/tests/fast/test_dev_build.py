@@ -95,10 +95,10 @@ class DevBuild(unittest.TestCase):
             run(fp)
             self.assertFalse(any(a.startswith("WITH_ADDONS") for a in build_call(fp)))
         with FakePodman() as fp:
-            r = run(fp, "--build-arg", "WITH_ADDONS=claude,gcloud", "--build-arg", "NODE_VERSION=22")
+            r = run(fp, "--build-arg", "WITH_ADDONS=claude,voice", "--build-arg", "NODE_VERSION=22")
             self.assertEqual(r.returncode, 0, r.stderr)
             b = build_call(fp)
-            i = b.index("WITH_ADDONS=claude,gcloud")
+            i = b.index("WITH_ADDONS=claude,voice")
             self.assertEqual(b[i - 1], "--build-arg")
             self.assertEqual(sum(1 for a in b if a.startswith("WITH_ADDONS")), 1)
             self.assertLess(i, b.index("NODE_VERSION=22"))

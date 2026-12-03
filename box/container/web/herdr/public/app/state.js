@@ -174,6 +174,15 @@ export const state = {
   stacksMessage: null,   // { tone, text } of the last action
   stacksProjectBusy: '', // the path of the project an action runs on
   stacksProgress: '',    // the last line the running stack action wrote
+  packages: null,        // GET /api/packages: the packages of the whole box (Settings > Packages)
+  packagesError: '',
+  packagesQuery: '',     // the search as typed, its results ({ query, total, results }), and what a failed one said
+  packagesResults: null,
+  packagesSearching: false,
+  packagesSearchMsg: '',
+  packagesBusy: null,    // { action, names } while a job of the packages runs
+  packagesProgress: '',  // the last line it wrote
+  packagesMessage: null, // { tone, text } of the last one
   models: null,          // GET /api/models: Settings > Local models
   modelsError: '',
   modelsBusy: '',        // the model a download or a delete runs on
