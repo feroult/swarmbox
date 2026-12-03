@@ -28,7 +28,8 @@ with open(os.environ["FAKE_LLAMA_LOG"], "a") as f:
 port = int(argv[argv.index("--port") + 1])
 def opt(flag, default):
     return argv[argv.index(flag) + 1] if flag in argv else default
-# tuning: it holds GPU memory (FAKE_GPU_USED_MB less 400 per layer of experts in RAM) and answers timings from its flags
+# tuning: it holds GPU memory (FAKE_GPU_USED_MB less 400 per layer of experts in RAM) and answers timings from its flags; a chat
+# stream comes at that speed (2 tokens/s for --n-cpu-moe FAKE_SLOW_MOE)
 n_cpu_moe, ub, mtp = int(opt("--n-cpu-moe", 0)), int(opt("-ub", 512)), "draft-mtp" in argv
 if os.environ.get("SWARMBOX_TEST_GPU_USED_FILE") and os.environ.get("FAKE_GPU_USED_MB"):
     with open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w") as f:
@@ -51,6 +52,23 @@ class H(BaseHTTPRequestHandler):
         self.reply(b'{"status":"ok"}')
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        if req.get("stream") and req.get("messages"):   # a chat stream as llama-server sends it, at the speed of TIMINGS
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            tps = 2.0 if os.environ.get("FAKE_SLOW_MOE") == str(n_cpu_moe) else TIMINGS["predicted_per_second"]
+            for i in range(int(os.environ.get("FAKE_STREAM_TOKENS") or 30)):
+                event = b"data: " + json.dumps({"choices": [{"delta": {"content": "t%d " % i}}]}).encode() + b"\n\n"
+                try:
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(event), event))
+                    self.wfile.flush()
+                except OSError:
+                    return
+                time.sleep(1.0 / tps)
+            done = b"data: [DONE]\n\n"
+            self.wfile.write(b"%x\r\n%s\r\n0\r\n\r\n" % (len(done), done))
+            return
         if req.get("stream"):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")

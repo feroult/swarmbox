@@ -114,6 +114,20 @@ the same long prompt twice and reads the engine's speed. It also records the GPU
 fastest one that leaves the headroom free. The service loads nothing while a tuning runs. Tuning takes a few minutes. Stop anything
 else that uses the GPU first (a game), or the memory it measures is wrong. A change by hand forgets the tuning.
 
+While it runs, Settings shows where it is: a progress bar, the elapsed time and about how long is left, the configuration that runs
+and its step (loading, reading the prompt, generating with its speed live), and the GPU memory free. Each configuration gets its
+result, the fastest one is marked, and a skipped one says why. The command says the same, a line per step, and one at least every
+5 seconds while a step lasts.
+
+A configuration is skipped as soon as it shows it cannot be the one:
+
+- **The GPU memory fills up** (under 200 MB free). On WSL2 the driver then moves memory to RAM and a model drops to about 5 tokens
+  per second.
+- **It generates far too slowly:** under 5 tokens per second, or a quarter of the best so far, after 4 seconds of output.
+- **Reading the prompt takes more than 3 minutes.**
+
+**Cancel** (or Ctrl-C) stops a tuning at once. The configuration that runs is stopped, and the model's parameters stay as they were.
+
 ## Commands (in the box)
 
 ```
@@ -125,7 +139,8 @@ swarmbox-models remove NAME       delete a downloaded model (one you added also 
 swarmbox-models add REF           add a .gguf of Hugging Face by its address and download it (--name NAME)
 swarmbox-models use --model NAME  choose the model in the box, now (--device, --context, --idle too; host undoes one)
 swarmbox-models params NAME       a model's parameters and its plan (JSON); --set KEY=VALUE (auto unsets), --reset, --headroom MB
-swarmbox-models tune NAME         measure configurations on the GPU and keep the fastest that fits (--quick: four of them)
+swarmbox-models tune NAME         measure configurations on the GPU and keep the fastest that fits (--quick: four of them;
+                                  --progress-json: its state as `@tune {json}` lines too, for Settings)
 swarmbox-models stop              unload the model now
 swarmbox-models endpoint          what the endpoint file says
 ```
