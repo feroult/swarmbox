@@ -1,0 +1,1 @@
+- Changed: the welcome of `swarmbox setup` is shorter: the list of useful commands is gone, and "Next steps" ends with remote access (`swarmbox remote setup`) and `swarmbox --help`; the command and its location share one line.
