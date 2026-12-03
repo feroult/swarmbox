@@ -19,7 +19,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import models_support  # noqa: E402
 
-from swarmbox_models import catalogue, config, engine, server  # noqa: E402
+from swarmbox_models import catalogue, config, engine, placement, plan, server  # noqa: E402
 
 ENV_KEYS = ("SWARMBOX_TEST_GPU_FREE_MB", "SWARMBOX_TEST_GPU_TOTAL_MB", "SWARMBOX_TEST_ARCH", "SWARMBOX_TEST_LLAMA_SERVER",
             "SWARMBOX_TEST_MODELS_PREFIX", "FAKE_LLAMA_LOG", "FAKE_LLAMA_EXIT")
@@ -97,10 +97,10 @@ class Catalogue(Base):
         self.assertTrue(set(catalogue.AUTO_ORDER) <= set(catalogue.MODELS))
 
     def test_the_need_is_the_file_the_kv_cache_and_the_overhead_and_auto_fits_the_gpu(self):
-        # qwen3-8b at 32768 tokens: 4794 MB of file, 36 layers x 8 KV heads x 128 x 2 (key, value) x 2 bytes x 32768 = 4608 MB
-        self.assertEqual(catalogue.need_mb("qwen3-8b"), 4794 + 4608 + catalogue.OVERHEAD_MB)
-        self.assertEqual(catalogue.need_mb("qwen3-8b", 16384), 4794 + 2304 + catalogue.OVERHEAD_MB)
-        need8 = catalogue.need_mb("qwen3-8b") + catalogue.RESERVE_MB
+        # qwen3-8b at 32768 tokens: 4794 MB of file, 36 layers x 8 KV heads x 128 x 2 (key, value) x 34/32 bytes (q8_0) x 32768 = 2448 MB
+        self.assertAlmostEqual(catalogue.need_mb("qwen3-8b"), 4794 + 2448 + plan.overhead_mb(2048), delta=1)
+        self.assertAlmostEqual(catalogue.need_mb("qwen3-8b", 16384), 4794 + 1224 + plan.overhead_mb(2048), delta=1)
+        need8 = catalogue.need_mb("qwen3-8b") + plan.DEFAULT_HEADROOM_MB
         self.assertEqual(catalogue.auto(16303), "qwen3-8b", "an RTX 5070 Ti (16 GB)")
         self.assertEqual(catalogue.auto(need8), "qwen3-8b")
         self.assertEqual(catalogue.auto(need8 - 1), "qwen3-4b")
@@ -162,9 +162,10 @@ class Service(Base):
         self.assertEqual(start["ld"], engine.swarmbox_gpu.DRIVER_LIB)
 
     def test_a_busy_gpu_is_a_503_that_says_so_and_loads_nothing(self):
-        need = catalogue.need_mb("qwen3-8b") + catalogue.RESERVE_MB
-        os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = str(need - 1)
+        os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = "1"
         self.start()
+        need = placement.plan_for("qwen3-8b", self.backend.cfg, device="gpu")["gpu_mb"] + server.LOAD_MARGIN_MB
+        os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = str(need - 1)
         status, body = self.call("POST", "/v1/chat/completions", {})
         self.assertEqual((status, body["error"]["code"]), (503, "gpu_busy"))
         self.assertIn("set models.device to cpu", body["error"]["message"])

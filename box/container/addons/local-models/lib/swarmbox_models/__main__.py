@@ -1,10 +1,15 @@
 """swarmbox-models: the local-models addon (docs/local-models.md).
 
   swarmbox-models serve [--listen HOST:PORT] [--log]   the service (prepare.sh starts it at every box start); one per box
-  swarmbox-models status [-q]                          the engine, the models, the settings, the GPU and whether the service runs
+  swarmbox-models status [-q | --json]                 the engine, the models, the settings, the GPU and whether the service runs
   swarmbox-models install                              the engine of the box (GPU or CPU) and the model of the settings (install.sh)
   swarmbox-models list                                 the catalogue, with what is downloaded
-  swarmbox-models fetch NAME | remove NAME             download or delete a model of the catalogue
+  swarmbox-models fetch NAME | remove NAME             download or delete a model of the catalogue (remove: a user's model leaves it)
+  swarmbox-models add REF [--name NAME]                add a .gguf of Hugging Face (its address) to the catalogue and download it
+  swarmbox-models params [NAME] [--set KEY=VALUE ...] [--reset] [--headroom MB]
+                                                       a model's parameters (context, n_cpu_moe, ubatch, kv, mtp; auto when unset)
+                                                       and the GPU headroom, with the plan they give (JSON)
+  swarmbox-models tune NAME [--quick]                  measure configurations of NAME on the GPU and keep the fastest that fits
   swarmbox-models endpoint                             what the endpoint file says (url, model, context, output)
   swarmbox-models stop                                 unload the model now (the service keeps running)
   swarmbox-models --self-test                          check the install
@@ -21,7 +26,7 @@ import signal
 import sys
 import time
 
-from . import catalogue, config, engine, server
+from . import catalogue, config, engine, gguf, hf, params, placement, plan, server, tune
 
 
 def run_root():
@@ -98,10 +103,111 @@ def describe_gpu():
     return "none" if free is None else "NVIDIA, %d MB free of %d" % (free, total)
 
 
+def status_json(cfg, health):
+    """What Settings > Local models shows (the Web Studio reads it): the settings, the GPU, the engines, each model of the catalogue (its
+    size, its plan on this box: context, GPU memory, MoE layers on the CPU..., its parameters and tuning, downloaded or not, the one
+    `auto` chooses), the headroom and the service."""
+    free, total = engine.swarmbox_gpu.free_mb(), engine.swarmbox_gpu.total_mb()
+    folder = engine.models_dir()
+    have = set(catalogue.installed(folder))
+    stored = params.load(folder)["models"]
+    backend = server.Backend(cfg, lambda m: None)
+    try:
+        device = engine.place(cfg.device)[0]
+        problem = ""
+    except engine.GpuError as e:
+        device, problem = None, str(e)
+    running = bool(health and health[0] == 200)
+    h = health[1] if running else {}
+    return {
+        "settings": {"model": cfg.model, "device": cfg.device, "context": cfg.context, "idle": cfg.idle},
+        "gpu": None if total is None else {"free_mb": free, "total_mb": total},
+        "engines": {d: bool(engine.server_bin(d)) for d in ("gpu", "cpu")},
+        "device": device,
+        "problem": problem,
+        "model": backend.model(),
+        "auto": catalogue.auto(total) if device == "gpu" else catalogue.CPU_MODEL,
+        "plan_device": placement.device_for(cfg),
+        "headroom_mb": placement.headroom(folder),
+        "models": [model_json(n, cfg, folder, n in have, stored.get(n, {}))
+                   for n in sorted(catalogue.MODELS, key=lambda n: (bool(catalogue.MODELS[n].get("custom")), n))],
+        "service": {"running": running, "url": "http://127.0.0.1:%d/v1" % config.PORT, "loaded": bool(h.get("loaded")),
+                    "loaded_model": h.get("model") if h.get("loaded") else None, "loaded_device": h.get("device")},
+    }
+
+
+def model_json(name, cfg, folder, downloaded, stored):
+    m = catalogue.MODELS[name]
+    lay = placement.layout_of(name, folder)
+    pl = placement.plan_for(name, cfg, folder=folder)
+    return {"name": name, "size": m["size"], "context": pl["context"], "need_mb": pl["gpu_mb"], "downloaded": downloaded,
+            "custom": bool(m.get("custom")), "source": m.get("source", ""), "moe": plan.is_moe(lay), "mtp_capable": bool(lay["mtp_layers"]),
+            "layers": lay["layers"], "trained_context": lay["trained_context"], "exact": lay["source"] == "gguf", "plan": pl,
+            "params": {k: stored[k] for k in params.KEYS if k in stored}, "tuned": stored.get("tuned")}
+
+
+def reload(cfg, names=None):
+    """After a change of parameters: unload the model of the service when it is one of `names` (None: any), so that the next request
+    loads it with them, and write the endpoint file again (its context may have changed)."""
+    health = ask("/health")
+    if health and health[0] == 200 and health[1].get("loaded") and (names is None or health[1].get("model") in names):
+        ask("/admin/unload", method="POST")
+    if os.path.exists(endpoint_file()):
+        server.write_endpoint(endpoint_file(), server.endpoint(cfg, config.PORT, server.Backend(cfg, lambda m: None)))
+
+
+def cmd_params(args, cfg):
+    folder = engine.models_dir()
+    if args.name and args.name not in catalogue.MODELS:
+        err("unknown model '%s'" % args.name)
+        return 2
+    try:
+        if args.headroom is not None:
+            params.set_headroom(folder, args.headroom)
+        if args.name and (args.set or args.reset):
+            changes = {k: None for k in params.KEYS} if args.reset else {}
+            for item in args.set or []:
+                key, eq, value = item.partition("=")
+                if not eq:
+                    raise params.ParamError("give KEY=VALUE (not %r)" % item)
+                changes[key.strip()] = value.strip()
+            params.update(folder, args.name, changes, tuned={} if args.reset else None)
+    except params.ParamError as e:
+        err(str(e))
+        return 2
+    if args.headroom is not None:
+        reload(cfg)
+    elif args.name and (args.set or args.reset):
+        reload(cfg, {args.name})
+    out = {"headroom_mb": placement.headroom(folder)}
+    if args.name:
+        out.update(params=params.of(folder, args.name), plan=placement.plan_for(args.name, cfg, folder=folder))
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_tune(args, cfg):
+    if args.name not in catalogue.MODELS:
+        err("unknown model '%s'" % args.name)
+        return 2
+    try:
+        best = tune.run(args.name, cfg, err, quick=args.quick, unload=lambda: ask("/admin/unload", method="POST"))
+    except tune.TuneError as e:
+        err(str(e))
+        return 1
+    reload(cfg, {args.name})
+    err("%s: kept %s (%.1f tokens/s, prefill %d tokens/s, %d MB of GPU memory)" % (args.name, tune.describe(best["plan"]),
+                                                                                  best["gen_tps"], best["prefill_tps"], best["gpu_mb"]))
+    return 0
+
+
 def cmd_status(args, cfg):
     health = ask("/health")
     if args.quiet:
         return 0 if health and health[0] == 200 else 1
+    if args.json:
+        print(json.dumps(status_json(cfg, health)))
+        return 0
     print("settings: model %s, device %s, context %s, idle %s s" % (cfg.model, cfg.device, cfg.context, cfg.idle))
     print("gpu: %s" % describe_gpu())
     for device in ("gpu", "cpu"):
@@ -153,9 +259,11 @@ def cmd_list(args, cfg):
     chosen = catalogue.auto(total)
     for name in sorted(catalogue.MODELS):
         m = catalogue.MODELS[name]
-        print("%-10s %5.1f GB  GPU %5d MB at %d tokens  %s%s" % (name, m["size"] / 1e9, catalogue.need_mb(name), m["context"],
+        pl = placement.plan_for(name, cfg)
+        print("%-16s %5.1f GB  %s  %s%s%s" % (name, m["size"] / 1e9, tune.describe(pl),
                                                                "downloaded" if name in have else "-",
-                                                               "  (auto)" if name == chosen else ""))
+                                                               "  (auto)" if name == chosen else "",
+                                                               "  (added: %s)" % m["source"] if m.get("custom") else ""))
     return 0
 
 
@@ -169,11 +277,70 @@ def cmd_fetch(args, cfg):
     return 0
 
 
+def cmd_add(args, cfg):
+    """Add one .gguf of Hugging Face: pin it (commit, size, SHA-256 from the Hub), read its header before the download (a GGUF the engine
+    reads, the memory it needs), download it with the checks of `fetch`, then record it (catalogue.add_custom)."""
+    folder = engine.models_dir()
+    name = None
+    try:
+        repo, rev, path = hf.parse_ref(args.ref)
+        name = args.name or hf.default_name(path)
+        if not catalogue.NAME_RE.match(name):
+            raise hf.HfError("'%s' cannot be a name: lower case letters, digits and . _ -, at most 41 (--name NAME)" % name)
+        if name in catalogue.BUILTIN:
+            raise hf.HfError("%s is a model of the catalogue: give another name (--name NAME)" % name)
+        err("asking Hugging Face for %s of %s" % (path, repo))
+        entry = hf.resolve(repo, rev, path)
+        old = catalogue.MODELS.get(name)
+        if old is not None:
+            if (old["repo"], old["revision"], old["file"]) == (entry["repo"], entry["revision"], entry["file"]) \
+                    and name in catalogue.installed(folder):
+                err("%s is added already" % name)
+                return 0
+            raise hf.HfError("the name %s is taken by another model: give another one (--name NAME)" % name)
+        entry["source"] = "https://huggingface.co/%s/blob/%s/%s" % (repo, entry["revision"], path)
+        shape = gguf.shape(hf.head_meta(entry))
+        entry.update(layers=1, kv_heads=1, head_dim=1, context=plan.AUTO_MIN)   # until the header is read
+        if shape:
+            entry.update(layers=shape["layers"], kv_heads=shape["kv_heads"], head_dim=shape["head_dim"],
+                         context=shape["trained_context"], trained_context=shape["trained_context"])
+        catalogue.MODELS[name] = dict(entry, custom=True)
+        if shape:
+            err("%s: %s, %.1f GB, %d layers" % (name, shape["arch"], entry["size"] / 1e9, shape["layers"]))
+        err("downloading %s (%.1f GB, once)" % (name, entry["size"] / 1e9))
+        catalogue.fetch(name, folder, err)
+        if not shape:   # the header was longer than the first megabytes
+            with open(catalogue.path(name, folder), "rb") as f:
+                shape = gguf.shape(gguf.read_meta(f))
+            if not shape:
+                os.unlink(catalogue.path(name, folder))
+                raise hf.HfError("%s has no layer count, attention heads or context length in its header: the engine cannot place it" % path)
+            entry.update(layers=shape["layers"], kv_heads=shape["kv_heads"], head_dim=shape["head_dim"],
+                         context=shape["trained_context"], trained_context=shape["trained_context"])
+        catalogue.add_custom(folder, name, entry)
+        err("%s is added: %s on this box; choose it with models.model %s, tune it with swarmbox-models tune %s"
+            % (name, tune.describe(placement.plan_for(name, cfg, folder=folder)), name, name))
+        return 0
+    except (hf.HfError, gguf.GgufError, catalogue.ModelError, OSError) as e:
+        if name and name not in catalogue.BUILTIN and name not in catalogue._read_user(folder):
+            catalogue.MODELS.pop(name, None)
+        err(str(e))
+        return 1
+
+
 def cmd_remove(args, cfg):
     if args.name not in catalogue.MODELS:
         err("unknown model '%s'" % args.name)
         return 2
-    err("%s %s" % (args.name, "is deleted" if catalogue.remove(args.name, engine.models_dir()) else "was not downloaded"))
+    custom = catalogue.MODELS[args.name].get("custom")
+    gone = catalogue.remove(args.name, engine.models_dir())
+    try:
+        os.unlink(os.path.join(engine.models_dir(), ".layout-%s.json" % args.name))
+    except OSError:
+        pass
+    if custom:
+        params.forget(engine.models_dir(), args.name)
+    err("%s %s" % (args.name, "is deleted" if gone else "was not downloaded"))
     return 0
 
 
@@ -208,14 +375,27 @@ def main(argv=None):
     s.add_argument("--log", action="store_true", help="write serve.log and llama-server.log in the state folder")
     s = sub.add_parser("status")
     s.add_argument("-q", "--quiet", action="store_true")
+    s.add_argument("--json", action="store_true", help="the status as one JSON object (Settings > Local models)")
     sub.add_parser("install")
     sub.add_parser("list")
     for name in ("fetch", "remove"):
         s = sub.add_parser(name)
         s.add_argument("name")
+    s = sub.add_parser("add", help="add a .gguf file of Hugging Face (its address) and download it")
+    s.add_argument("ref", help="https://huggingface.co/OWNER/REPO/blob/main/FILE.gguf, or OWNER/REPO/FILE.gguf")
+    s.add_argument("--name", help="the name for models.model (default: from the file name)")
+    s = sub.add_parser("params", help="a model's parameters and the GPU headroom, with the plan they give")
+    s.add_argument("name", nargs="?")
+    s.add_argument("--set", action="append", metavar="KEY=VALUE", help="context, n_cpu_moe, ubatch, kv or mtp; VALUE auto unsets it")
+    s.add_argument("--reset", action="store_true", help="every parameter of NAME back to auto (and its tuning forgotten)")
+    s.add_argument("--headroom", metavar="MB", help="the GPU memory a plan leaves free (auto: %d)" % plan.DEFAULT_HEADROOM_MB)
+    s = sub.add_parser("tune", help="measure configurations of a model on the GPU and keep the fastest that fits")
+    s.add_argument("name")
+    s.add_argument("--quick", action="store_true", help="a few configurations only")
     sub.add_parser("endpoint")
     sub.add_parser("stop")
     args = p.parse_args(argv)
+    catalogue.load_custom(engine.models_dir())   # the user's models are names of the catalogue for the settings too
     if args.self_test:
         return self_test()
     if not args.cmd:
@@ -227,7 +407,7 @@ def main(argv=None):
         err(str(e))
         return 2
     return {"serve": cmd_serve, "status": cmd_status, "install": cmd_install, "list": cmd_list, "fetch": cmd_fetch,
-            "remove": cmd_remove, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
+            "remove": cmd_remove, "add": cmd_add, "params": cmd_params, "tune": cmd_tune, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
 
 
 if __name__ == "__main__":

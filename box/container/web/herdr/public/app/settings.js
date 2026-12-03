@@ -18,6 +18,8 @@ import {
 import { openPopover } from './ui-chrome.js';
 import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
 import { t, locale, errorText } from './i18n.js';
+import { followJob, runningJobs, startJob } from './jobs.js';
+import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -25,6 +27,7 @@ export const SECTION_META = {
   sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
+  models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
@@ -56,11 +59,8 @@ export function shellQuote(val) {
 
 export function currentHostField(group, key) {
   if (!state.boxConfig) return { value: '', default: '', custom: false };
-  const src = group === 'box'
-    ? state.boxConfig.box
-    : group === 'sysop'
-      ? (state.boxConfig.sysop && state.boxConfig.sysop.settings)
-      : (state.boxConfig.voice && state.boxConfig.voice.settings);
+  const sub = { sysop: 'sysop', voice: 'voice', models: 'models' }[group];
+  const src = group === 'box' ? state.boxConfig.box : (sub && state.boxConfig[sub] && state.boxConfig[sub].settings);
   return (src && src[key]) || { value: '', default: '', custom: false };
 }
 
@@ -887,32 +887,58 @@ const ADDON_ACTION_TEXT = {
   update: { busy: t('settings.addon_update_busy'), done: t('settings.addon_update_done'), failed: t('settings.addon_update_failed') },
   remove: { busy: t('settings.addon_remove_busy'), done: t('settings.addon_remove_done'), failed: t('settings.addon_remove_failed') },
 };
+const ADDON_SECTION = { 'local-models': 'models', voice: 'voice', sysop: 'sysop' };
 const addonRemoveArmed = new Map();   // name -> timer: Remove asks for a second click before it runs
 
+// The action runs as a job in the box (jobs.js): an install that downloads gigabytes takes minutes, and the row shows the last line
+// the installer wrote until it ends.
 export async function addonActionLive(name, action) {
   if (state.installingAddons.has(name)) return;
   const text = ADDON_ACTION_TEXT[action];
   state.installingAddons.add(name);
   state.addonMessages.set(name, { tone: '', text: text.busy, action });
   renderSettingsBody();
+  let job = null;
   try {
-    const r = await fetch(`/api/addons/${encodeURIComponent(name)}/${action}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok && d.ok) {
-      if (d.config) state.boxConfig = d.config;
-      state.addonMessages.set(name, { tone: 'ok', text: text.done });
-    } else {
-      state.addonMessages.set(name, { tone: 'warn', text: errorText(d, text.failed), title: d.message || '' });
-    }
+    const s = await startJob(`/api/addons/${encodeURIComponent(name)}/${action}`);
+    if (s.job) job = s.job;
+    else state.addonMessages.set(name, { tone: 'warn', text: errorText(s.error, text.failed), title: s.error.message || '' });
   } catch (err) {
     state.addonMessages.set(name, { tone: 'warn', text: err.message || t('settings.network_error') });
-  } finally {
-    state.installingAddons.delete(name);
-    renderSettingsBody();
+  }
+  state.installingAddons.delete(name);
+  if (job) await followAddonJob(name, job);
+  else renderSettingsBody();
+}
+
+const renderIfShown = (section) => { if (state.settingsOpen && state.settingsSection === section) renderSettingsBody(); };
+
+async function followAddonJob(name, job) {
+  if (state.installingAddons.has(name)) return;
+  const text = ADDON_ACTION_TEXT[job.action] || ADDON_ACTION_TEXT.install;
+  state.installingAddons.add(name);
+  state.addonMessages.set(name, { tone: '', text: text.busy, progress: job.progress, action: job.action });
+  renderSettingsBody();
+  const end = await followJob(job, (j) => {
+    state.addonMessages.set(name, { tone: '', text: text.busy, progress: j.progress, action: j.action });
+    renderIfShown('system');
+  });
+  if (end.state === 'ok') {
+    if (end.result && end.result.config) state.boxConfig = end.result.config;
+    state.addonMessages.set(name, { tone: 'ok', text: text.done });
+  } else {
+    state.addonMessages.set(name, { tone: 'warn', text: errorText(end, text.failed), title: end.message || '' });
+  }
+  state.installingAddons.delete(name);
+  renderSettingsBody();
+}
+
+// resumeJobs(): follow what still runs in the box (Settings opened again, the page reloaded during an install)
+async function resumeJobs() {
+  for (const job of await runningJobs()) {
+    if (job.key.startsWith('addon:')) followAddonJob(job.key.slice('addon:'.length), job);
+    else if (job.key === 'stacks' && !state.stacksBusy && !state.stacksProjectBusy) followStackJob(job);
+    else if (job.key === 'models') followModelJob(job);
   }
 }
 
@@ -949,6 +975,13 @@ export function renderSystemSection() {
       if (busy) {
         rowActions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || t('settings.working'), disabled: 'disabled' }));
       } else if (a.installed) {
+        // an addon with its own section of Settings: a way there
+        if (ADDON_SECTION[a.name]) {
+          rowActions.push(el('button', {
+            type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'),
+            onClick: () => openSettings(ADDON_SECTION[a.name]),
+          }));
+        }
         // the version its program reports for a floating install (`latest`); an addon that updates itself says so
         if (a.selfUpdate) {
           rowActions.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
@@ -992,6 +1025,7 @@ export function renderSystemSection() {
             a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
           ]),
           a.description ? el('div', { class: 'addon-desc', text: a.description }) : null,
+          busy && msg && msg.progress ? el('div', { class: 'addon-desc job-progress', text: msg.progress, title: msg.progress }) : null,
         ]),
         el('div', { class: 'addon-actions' }, rowActions),
       ]));
@@ -1078,20 +1112,49 @@ export async function loadStacks() {
   if (state.settingsOpen && state.settingsSection === 'stacks') renderSettingsBody();
 }
 
+// A stack action runs as THE job of the stacks (one at a time, of the box or of a project: jobs.mjs). A click while one runs follows
+// that one.
+async function startStackJob(body, onRefused) {
+  try {
+    const s = await startJob(body.path ? '/api/stacks/project' : `/api/stacks/${body.action}`, body);
+    if (s.job) return s.job;
+    onRefused({ tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) });
+  } catch (err) {
+    onRefused({ tone: 'warn', text: err.message || String(err) });
+  }
+  return null;
+}
+
+async function followStackJob(job) {
+  const project = job.target || '';
+  if (project) state.stacksProjectBusy = project;
+  else state.stacksBusy = job.action;
+  state.stacksProgress = job.progress || '';
+  renderIfShown('stacks');
+  const end = await followJob(job, (j) => { state.stacksProgress = j.progress || ''; renderIfShown('stacks'); });
+  const ok = end.state === 'ok';
+  if (project) {
+    const done = { trust: t('settings.stack_done_trust'), build: t('settings.stack_done_build'), untrust: t('settings.stack_done_untrust'), upgrade: t('settings.stack_done_upgrade') }[job.action];
+    state.stacksProjectMsg.set(project, ok ? { tone: 'ok', text: done } : { tone: 'warn', text: errorText(end, t('settings.stacks_failed')) });
+    state.stacksProjectBusy = '';
+    state.stacksReview = null;
+  } else {
+    state.stacksMessage = ok ? { tone: 'ok', text: end.message || t('settings.stacks_done') } : { tone: 'warn', text: errorText(end, t('settings.stacks_failed')) };
+    state.stacksBusy = '';
+  }
+  state.stacksProgress = '';
+  await loadStacks();
+}
+
 async function stacksAction(action) {
-  if (state.stacksBusy) return;
+  if (state.stacksBusy || state.stacksProjectBusy) return;
   state.stacksBusy = action;
   state.stacksMessage = null;
   renderSettingsBody();
-  try {
-    const r = await fetch(`/api/stacks/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    const data = await r.json().catch(() => ({}));
-    state.stacksMessage = r.ok ? { tone: 'ok', text: data.message || t('settings.stacks_done') } : { tone: 'warn', text: errorText(data, `HTTP ${r.status}`) };
-  } catch (err) {
-    state.stacksMessage = { tone: 'warn', text: err.message || String(err) };
-  }
+  const job = await startStackJob({ action }, (msg) => { state.stacksMessage = msg; });
   state.stacksBusy = '';
-  await loadStacks();
+  if (job) await followStackJob(job);
+  else await loadStacks();
 }
 
 function armStacksGc() {
@@ -1129,23 +1192,14 @@ function armedButton(p, action, label, armedLabel, title, quiet = false) {
 }
 
 async function stackProjectAction(p, action) {
-  if (state.stacksProjectBusy) return;
+  if (state.stacksProjectBusy || state.stacksBusy) return;
   state.stacksProjectBusy = p.path;
   state.stacksProjectMsg.delete(p.path);
   renderSettingsBody();
-  try {
-    const r = await fetch('/api/stacks/project', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.path, action }),
-    });
-    const data = await r.json().catch(() => ({}));
-    const done = { trust: t('settings.stack_done_trust'), build: t('settings.stack_done_build'), untrust: t('settings.stack_done_untrust'), upgrade: t('settings.stack_done_upgrade') }[action];
-    state.stacksProjectMsg.set(p.path, r.ok ? { tone: 'ok', text: done } : { tone: 'warn', text: errorText(data, `HTTP ${r.status}`) });
-  } catch (err) {
-    state.stacksProjectMsg.set(p.path, { tone: 'warn', text: err.message || String(err) });
-  }
+  const job = await startStackJob({ path: p.path, action }, (msg) => { state.stacksProjectMsg.set(p.path, msg); });
   state.stacksProjectBusy = '';
-  state.stacksReview = null;
-  await loadStacks();
+  if (job) await followStackJob(job);
+  else { state.stacksReview = null; await loadStacks(); }
 }
 
 async function openStackReview(projectPath) {
@@ -1206,7 +1260,8 @@ export function renderStacksSection() {
       el('div', { class: 's-row-title', text: st.state === 'not-set-up' ? t('settings.stack_not_set_up_title') : `Nix ${st.nix || '?'}` }),
       el('div', {
         class: 's-row-desc',
-        text: st.state === 'not-set-up'
+        text: busy === 'setup' && state.stacksProgress ? state.stacksProgress
+          : st.state === 'not-set-up'
           ? t('settings.stack_not_set_up_desc')
           : t('settings.stack_programs_desc', { programs: listWords((st.programs || 'devenv direnv').split(/\s+/).filter(Boolean)) }),
       }),
@@ -1252,8 +1307,9 @@ export function renderStacksSection() {
         }),
       ]),
     ]);
-    if (state.stacksMessage) {
-      store.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: state.stacksMessage.text })]));
+    const storeNote = busy === 'gc' ? state.stacksProgress : (state.stacksMessage && state.stacksMessage.text);
+    if (storeNote) {
+      store.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: storeNote })]));
     }
     frag.appendChild(makeGroup(t('settings.stack_store'), null, store));
   }
@@ -1302,7 +1358,7 @@ export function renderStacksSection() {
           el('span', { text: label }),
           where ? el('span', { class: 'proj-branch-pill', text: where, title: whereTip, style: { marginLeft: '8px', maxWidth: 'none' } }) : null,
         ]),
-        el('div', { class: 's-row-desc', text: msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : t('settings.stack_custom_env'))) }),
+        el('div', { class: running && state.stacksProgress ? 's-row-desc job-progress' : 's-row-desc', text: running && state.stacksProgress ? state.stacksProgress : msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : t('settings.stack_custom_env'))) }),
       ]),
       el('div', { class: 'addon-actions' }, actionsEl),
     ]);
@@ -1329,6 +1385,7 @@ export function renderSettingsBody() {
   else if (state.settingsSection === 'sysop') dom.settingsBodyEl.appendChild(renderSysopSection());
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
+  else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
   syncHostBar();
 }
@@ -1341,9 +1398,13 @@ export function openSettings(section = null) {
   state.settingsOpen = true;
   dom.settingsOverlayEl.classList.add('open');
   dom.settingsOverlayEl.setAttribute('aria-hidden', 'false');
+  // what an action said last time is not news now: the rows show the state of the box again (a failed request no longer sticks)
+  for (const name of [...state.addonMessages.keys()]) if (!state.installingAddons.has(name)) state.addonMessages.delete(name);
   renderSettingsBody();
   loadBoxConfig(true);
   if (state.settingsSection === 'stacks') loadStacks();
+  if (state.settingsSection === 'models') loadModels();
+  resumeJobs();
 }
 
 export function closeSettings() {
@@ -1384,7 +1445,8 @@ export function initSettings() {
       dom.settingsBodyEl.scrollTop = 0;
       renderSettingsBody();
       if (state.settingsSection === 'stacks') loadStacks();
-      else if (state.settingsSection !== 'appearance' && !state.boxConfig) loadBoxConfig(true);
+      if (state.settingsSection === 'models') loadModels();
+      if (state.settingsSection !== 'appearance' && state.settingsSection !== 'stacks' && !state.boxConfig) loadBoxConfig(true);
     });
   }
   if (dom.btnHostCopy) {

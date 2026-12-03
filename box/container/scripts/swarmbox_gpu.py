@@ -9,7 +9,8 @@ realised from the CUDA binary cache of NixOS (signed with the pinned key; `--max
 out-link that is also its garbage-collector root: `swarmbox-stack gc` keeps it until the link is deleted.
 
 Test-only variables: SWARMBOX_TEST_GPU_FREE_MB (the free GPU memory in MB, `none` for no GPU), SWARMBOX_TEST_GPU_TOTAL_MB (its total,
-default 16384, read only with the first), SWARMBOX_TEST_GPU_NIX (the nix program),
+default 16384, read only with the first), SWARMBOX_TEST_GPU_USED_FILE (MB a fake program says it holds: taken from the free memory),
+SWARMBOX_TEST_GPU_NIX (the nix program),
 SWARMBOX_TEST_ARCH (the machine, as for swarmbox-addon).
 """
 import ctypes
@@ -45,7 +46,15 @@ def _memory():
     """(total, free) of the first NVIDIA GPU in MB, or None when there is no GPU the driver can show (no NVML, no device)."""
     test = os.environ.get("SWARMBOX_TEST_GPU_FREE_MB")
     if test is not None:
-        return None if test == "none" else (int(os.environ.get("SWARMBOX_TEST_GPU_TOTAL_MB") or 16384), int(test))
+        if test == "none":
+            return None
+        used = 0
+        try:
+            with open(os.environ.get("SWARMBOX_TEST_GPU_USED_FILE") or "/nonexistent") as f:
+                used = int(f.read().strip() or 0)
+        except (OSError, ValueError):
+            pass
+        return int(os.environ.get("SWARMBOX_TEST_GPU_TOTAL_MB") or 16384), int(test) - used
     for name in (os.path.join(DRIVER_LIB, "libnvidia-ml.so.1"), "libnvidia-ml.so.1"):
         try:
             nv = ctypes.CDLL(name)

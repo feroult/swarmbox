@@ -173,6 +173,20 @@ export const state = {
   stacksBusy: '',        // 'setup' | 'gc' while one runs
   stacksMessage: null,   // { tone, text } of the last action
   stacksProjectBusy: '', // the path of the project an action runs on
+  stacksProgress: '',    // the last line the running stack action wrote
+  models: null,          // GET /api/models: Settings > Local models
+  modelsError: '',
+  modelsBusy: '',        // the model a download or a delete runs on
+  modelsAction: '',      // fetch | remove: which one
+  modelsProgress: '',    // the last line it wrote
+  modelsMsg: new Map(),  // model -> { tone, text } of its last action
+  modelsAddRef: '',      // Add from Hugging Face: the address typed, the name, what the last add said
+  modelsAddName: '',
+  modelsAddMsg: null,
+  modelsOpen: '',        // the model whose Parameters panel is open
+  modelsDraft: {},       // its parameters as typed (key -> text; '' is auto)
+  modelsParamsMsg: null, // what the last save, reset or tune of it said
+  modelsHeadroom: null,  // the headroom as typed (null: as the box has it)
   stacksProjectMsg: new Map(), // path -> { tone, text } of its last action
   stacksReview: null,    // { project, files } of the project being reviewed before Trust
   fontOffset: 0,
