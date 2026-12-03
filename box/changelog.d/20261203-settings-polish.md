@@ -1,0 +1,2 @@
+- Changed: in Settings, Agents has a people icon and Packages takes the grid icon Addons had; Stacks and Packages show a shimmering outline of their rows while they load instead of a lone line of text.
+- Added: Settings › Packages can clear a search (the Clear button, Escape in the search box, or emptying it), back to the installed list alone.
