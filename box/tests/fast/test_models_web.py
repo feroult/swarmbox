@@ -157,7 +157,7 @@ try {
     fs.writeFileSync(`${process.env.FAKE_DIR}/service-down`, '');
     r = await post('/api/models/unload', {});
     assert.equal(r.status, 500);
-    assert.deepEqual(r.data, { error: 'model_unload_failed', message: 'swarmbox-models stop: the service is not running' });
+    assert.deepEqual(r.data, { error: 'model_unload_failed', message: 'the model could not be unloaded: the service is not running' });
     assert.deepEqual(calls().slice(9), ['stop', 'stop']);
   }
   console.log('MODELS_WEB_OK');
