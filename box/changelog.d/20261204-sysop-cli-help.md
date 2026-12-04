@@ -1,0 +1,3 @@
+- Fixed: `swarmbox-sysop help` now prints the help (it said "invalid choice"), an unknown option or command prints one line and `try: swarmbox-sysop --help` instead of the whole usage, the help no longer shows a stray `==SUPPRESS==` line, and every command and `goal`'s options have a help line.
+- Fixed: `swarmbox-sysop goal --timeout` refuses 0 and negative values, and a goal that could not be sent is said in words instead of a code such as `bus_down`.
+- Fixed: the sysop's README and `docs/sysop.md` give the real defaults (model `auto`, no step or time limit), every file the sysop keeps, and the `sysop.autoname` setting.

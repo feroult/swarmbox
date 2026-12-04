@@ -2,6 +2,8 @@
 
 The host passes the non-default values as SWARMBOX_SYSOP_* variables (the same way voice gets SWARMBOX_VOICE_*); missing or empty means the
 default. A wrong value raises ConfigError with a line that names the variable: the service does not start with a setting it cannot honour.
+The ranges below are the ones `swarmbox config set` enforces (swarmbox-host, validate_value); where load() takes a wider range, it is said
+in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only load() checks them.
 
   SWARMBOX_SYSOP_BRAIN             `auto` (default: the brain an agent of the box declares), an agent's name (its preset) or a command
                                    template, see brain.py: split into words like a shell would, but never run
@@ -12,11 +14,17 @@ default. A wrong value raises ConfigError with a line that names the variable: t
   SWARMBOX_SYSOP_GROUP             the group the sysop subscribes with (default sysop; same characters): sysops of one group share the goals, one gets each
   SWARMBOX_SYSOP_MODEL             model name for the brain (default auto: the MODEL of the brain's agent, sonnet for Claude Code)
   SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py
-  SWARMBOX_SYSOP_COUNTDOWN         seconds a low-risk action waits for a veto (default 4; 0 = none)
-  SWARMBOX_SYSOP_APPROVAL_TIMEOUT  seconds a high-risk action waits for the word `run` before it is refused (default 60)
+  SWARMBOX_SYSOP_AUTONAME          1 (default): name the tabs from what is asked in them (autoname.py, with `serve --dock`) | 0: leave them
+                                   [load() also takes true and false]
+  SWARMBOX_SYSOP_AUTOCONTEXT       1 (default): a digest of each repository an agent works in (digest.py) | 0: none, and the digests are
+                                   removed [load() also takes true and false]
+  SWARMBOX_SYSOP_COUNTDOWN         seconds a low-risk action waits for a veto (default 4; 0 = none), a whole number from 0 to 30
+                                   [load(): any number from 0 to 60]
+  SWARMBOX_SYSOP_APPROVAL_TIMEOUT  seconds a high-risk action waits for the word `run` before it is refused (default 60; 1 to 3600)
   SWARMBOX_SYSOP_MAX_STEPS         tool calls (not say/done) per goal (default 0: unlimited, Stop ends the goal; else 1 to 500)
-  SWARMBOX_SYSOP_MAX_SECONDS       seconds per goal, the brain is stopped after that (default 0: unlimited; else 5 to 86400)
-  SWARMBOX_SYSOP_MAX_GOALS         goals that may wait in the queue (default 5)
+  SWARMBOX_SYSOP_MAX_SECONDS       seconds per goal, the brain is stopped after that (default 0: unlimited; else 10 to 3600)
+                                   [load(): 5 to 86400]
+  SWARMBOX_SYSOP_MAX_GOALS         goals that may wait in the queue (default 5; 1 to 100)
   SWARMBOX_SYSOP_SUMMARIES         auto (default: a summary of each tab only while a phone watches the box) | on (always) | off (never), see summary.py
 """
 import re
