@@ -31,7 +31,7 @@ with open(os.path.join(ROOT, "container", "host", "swarmbox-host")) as _f:
 REPO = "localhost:34567/org/swarmbox"
 with open(os.path.join(ROOT, "container", "host", "VERSION")) as _f:
     CUR = _f.read().strip()   # the version of the real script (the tests follow a version bump)
-MSG = "updated to %s; run `swarmbox reset` to use it (running sessions end)\n"
+MSG = "updated 2.0.0 → %s; run `swarmbox reset` to use it (running sessions end)\n"   # from the IMAGE=…:2.0.0 of UpdateBase
 
 
 def snap(path):
@@ -189,6 +189,16 @@ class PlainUpdateTest(UpdateBase):
         self.assertEqual(self.bin_names(), ["swarmbox"])
         self.assertEqual(sorted(set(os.listdir(self.host_dir)) - {"calls"}),   # calls: the fake script records its `version` call
                          ["DEFAULTS", "VERSION", "addon-ports", "cloudflare-setup.py"])
+
+    def test_the_message_says_what_changed_and_advises_reset_only_then(self):
+        self.podman_for("2.0.0")
+        r = self.update()
+        self.assertEqual((r.returncode, r.stdout), (0, "already on 2.0.0, the newest of 2.0: nothing to do\n"), r.stderr)
+        self.write_config("IMAGE=%s:2.0\n" % REPO)   # a moving tag names no version: the image is what it was on
+        self.podman_for("2.0.3")
+        r = self.update()
+        self.assertEqual((r.returncode, r.stdout), (0, "updated %s:2.0 → 2.0.3; run `swarmbox reset` to use it (running sessions end)\n" % REPO),
+                         r.stderr)
 
     def test_the_series_comes_from_the_current_image_tag(self):
         cases = (("2.0.0", "2.0"), ("2.1", "2.1"), ("10.12.3", "10.12"), ("3.4.5-rc1", "3.4"))
@@ -434,7 +444,7 @@ class ToTest(UpdateBase):
         for tag, ver, r, calls, img, got_ver in results:
             with self.subTest(tag=tag):
                 self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(r.stdout, MSG % ver)
+                self.assertEqual(r.stdout, "already on 2.0.0: nothing to do\n" if ver == "2.0.0" else MSG % ver)
                 self.assertEqual(calls, [["pull", "-q", "%s:%s" % (REPO, tag)],
                                          ["run", "--rm", "%s:%s" % (REPO, tag), "host-helper"]])
                 self.assertEqual(img, ["IMAGE=%s:%s" % (REPO, ver)])

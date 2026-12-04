@@ -581,8 +581,15 @@ def model_rows(records, prices, home, since):
     return rows
 
 
+class _Parser(argparse.ArgumentParser):
+    """An argument error is one line and a pointer to --help on stderr, exit 2 (the convention of the box's commands)."""
+
+    def error(self, message):
+        self.exit(2, "%s: %s\ntry: %s --help\n" % (self.prog, message, self.prog))
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="swarmbox-usage", description="Tokens and estimated cost of the box's agents, per worktree.")
+    ap = _Parser(prog="swarmbox-usage", description="Tokens and estimated cost of the box's agents, per worktree.")
     ap.add_argument("--by", choices=GROUPS, default="worktree", help="group by (default: worktree and agent)")
     ap.add_argument("--since", help="only usage since: 24h, 7d, 2w or a date (2026-12-01)")
     ap.add_argument("--json", action="store_true", help="print JSON")
@@ -595,7 +602,8 @@ def main(argv=None):
     ap.add_argument("--ingest", action="store_true", help="only copy what is new from the agents' transcripts into the ledger")
     ap.add_argument("--no-ingest", action="store_true", help="report from the ledger as it is, without reading the transcripts")
     ap.add_argument("--check", action="store_true", help="whether each agent's usage adapter still reads its transcripts")
-    args = ap.parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    args = ap.parse_args(["--help"] if argv == ["help"] else argv)
 
     home = os.path.expanduser("~")
     env = os.environ

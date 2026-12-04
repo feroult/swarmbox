@@ -1012,12 +1012,20 @@ USAGE = """usage: swarmbox-agents COMMAND
 """
 
 
+def _usage_error(msg):
+    sys.stderr.write("swarmbox-agents: %s\ntry: swarmbox-agents --help\n" % msg)
+    return 2
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
         sys.stderr.write(USAGE)
-        return 64
+        return 2
     cmd, rest = argv[0], argv[1:]
+    if cmd in ("-h", "--help", "help"):
+        sys.stdout.write(USAGE)
+        return 0
     if cmd == "list":
         inst = "--installed" in rest
         lst = agents(installed_only=inst)
@@ -1049,8 +1057,7 @@ def main(argv=None):
         if rest[:1] == ["--output"] and len(rest) == 2:
             out = rest[1]
         elif rest:
-            sys.stderr.write(USAGE)
-            return 64
+            return _usage_error("generate takes only --output FILE")
         data = json.dumps(registry_json(), indent=2) + "\n"
         try:
             os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
@@ -1075,8 +1082,8 @@ def main(argv=None):
         for e in errs:
             print(e)
         return 1 if errs else 0
-    sys.stderr.write(USAGE)
-    return 64
+    known = ("list", "get", "resolve", "default", "generate", "sh", "seed", "check")
+    return _usage_error(("wrong arguments for %s" if cmd in known else "unknown command %s") % cmd)
 
 
 if __name__ == "__main__":

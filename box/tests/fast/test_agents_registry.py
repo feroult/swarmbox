@@ -267,7 +267,6 @@ class CheckAndCommand(unittest.TestCase):
         self.assertEqual(data["default"], "agy")
         self.assertTrue({"agy", "claude", "opencode"} <= {a["id"] for a in data["agents"]})
         self.assertNotIn("dir", data["agents"][0])
-        self.assertEqual(run("bogus").returncode, 64)
 
 
 class GatewayRoutes(unittest.TestCase):

@@ -15,7 +15,17 @@
 #
 # Always one line: when the width is known (COLUMNS, else the terminal_width of the input) it drops the limits, then the model, then
 # the branch. It never fails the line: without jq, with input that is not JSON, or in a directory git cannot read, it prints what it
-# can, or nothing, and exits 0.
+# can, or nothing, and exits 0. It takes no arguments: --help prints what it is, any other argument is a usage error (exit 2).
+
+case ${1:-} in
+    '') ;;
+    -h | --help | help)
+        echo "usage: <agent's status JSON> | swarmbox-statusline"
+        echo "  the one-line status of an agent (directory, branch, model, context, usage limits), for the statusLine setting of"
+        echo "  Claude Code and the Antigravity CLI; it reads the JSON the agent gives on standard input and takes no arguments"
+        exit 0 ;;
+    *) printf 'swarmbox-statusline: takes no arguments (got %s)\ntry: swarmbox-statusline --help\n' "$1" >&2; exit 2 ;;
+esac
 
 LC_ALL=C.UTF-8
 export LC_ALL

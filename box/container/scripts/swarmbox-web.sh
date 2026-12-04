@@ -20,11 +20,19 @@
 
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 
-usage() { echo "usage: swarmbox-web run | restart" >&2; exit 64; }
+# shellcheck disable=SC2016  # the backticks are literal
+USAGE='usage: swarmbox-web run | restart
+  run       run the Web Studio on the web port (what the web supervisor of `serve` runs)
+  restart   make the supervisor start the web server again; the box and its terminals stay up'
+usage_error() { printf 'swarmbox-web: %s\ntry: swarmbox-web --help\n' "$1" >&2; exit 2; }
 die() { echo "swarmbox-web: $*" >&2; exit "${2:-1}"; }
 
-[ $# -eq 1 ] || usage
-case "$1" in run|restart) ;; *) usage ;; esac
+[ $# -gt 0 ] || { printf '%s\n' "$USAGE" >&2; exit 2; }
+case "$1" in
+    -h|--help|help) printf '%s\n' "$USAGE"; exit 0 ;;
+    run|restart) [ $# -eq 1 ] || usage_error "$1 takes no arguments" ;;
+    *) usage_error "unknown command $1" ;;
+esac
 MODE=$1
 
 # shellcheck source=/dev/null

@@ -10,7 +10,7 @@
 # `swarmbox-addon` (the manifests are read by `run`, not here). POSIX sh on purpose: dash starts
 # faster than bash and the same text runs under bash and busybox sh.
 #
-# Exit codes: 127 unknown command (the shell's own "command not found"), 64 called as swarmbox-shim itself, 70 the manager is
+# Exit codes: 127 unknown command (the shell's own "command not found"), 2 called as swarmbox-shim itself (0 for --help), 70 the manager is
 # missing or the call chain loops, otherwise whatever `swarmbox-addon run` gives (69 failed install, the program's own status).
 #
 # Test-only variables: SWARMBOX_TEST_USER_SHIMS and SWARMBOX_TEST_IMAGE_SHIMS (as in swarmbox-addon; the
@@ -20,8 +20,13 @@
 cmd=${0##*/}
 case $cmd in
     swarmbox-shim | swarmbox-shim.sh)
-        echo "swarmbox-shim: this is the dispatcher that the command links point to; call a command by its own name (see: swarmbox-addon list)" >&2
-        exit 64
+        help="swarmbox-shim: the dispatcher that the command links of the addons point to; call a command by its own name (see: swarmbox-addon list)"
+        case ${1:-} in
+            -h | --help | help) echo "$help"; exit 0 ;;
+            '') echo "$help" >&2 ;;
+            *) printf 'swarmbox-shim: %s is not a command of the shim itself\ntry: swarmbox-shim --help\n' "$1" >&2 ;;
+        esac
+        exit 2
         ;;
 esac
 

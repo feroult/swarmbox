@@ -16,6 +16,12 @@
 # the same folder, then mv): on failure (exit 2) the old file is untouched and no temporary file is left. Needs jq.
 #
 # Test-only variables: SWARMBOX_TEST_LIB (folder with dirs.sh), SWARMBOX_TEST_MCP_DIR (the image registry).
+case "${1:-}" in
+    -h | --help | help)
+        echo "usage: swarmbox-mcp [generate] [--output FILE]"
+        echo "  write the box's list of MCP servers (default FILE: \$SB_DATA_DIR/mcp-servers.json); serve runs it at every start"
+        exit 0 ;;
+esac
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 # shellcheck source=/dev/null
 . "$SB_LIB/dirs.sh" || { echo "swarmbox-mcp: cannot read $SB_LIB/dirs.sh" >&2; exit 2; }
@@ -28,7 +34,7 @@ OUT="$SB_DATA_DIR/mcp-servers.json"
 while [ $# -gt 0 ]; do
     case "$1" in
         --output) [ $# -ge 2 ] || { echo "swarmbox-mcp: --output needs a file" >&2; exit 2; }; OUT=$2; shift 2 ;;
-        *) echo "usage: swarmbox-mcp [generate] [--output FILE]" >&2; exit 2 ;;
+        *) printf 'swarmbox-mcp: unknown argument %s\ntry: swarmbox-mcp --help\n' "$1" >&2; exit 2 ;;
     esac
 done
 command -v jq > /dev/null 2>&1 || { echo "swarmbox-mcp: jq not found" >&2; exit 2; }

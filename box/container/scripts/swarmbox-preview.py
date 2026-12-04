@@ -276,8 +276,15 @@ def cmd_domain(args):
     return 0
 
 
+class _Parser(argparse.ArgumentParser):
+    """An argument error is one line and a pointer to --help on stderr, exit 2 (the convention of the box's commands)."""
+
+    def error(self, message):
+        self.exit(2, "%s: %s\ntry: %s --help\n" % (self.prog, message, self.prog))
+
+
 def build_parser():
-    p = argparse.ArgumentParser(prog="swarmbox-preview", description=__doc__.split("\n\n")[0],
+    p = _Parser(prog="swarmbox-preview", description=__doc__.split("\n\n")[0],
                                 formatter_class=argparse.RawDescriptionHelpFormatter,
                                 epilog="\n\n".join(__doc__.split("\n\n")[1:3]))
     sub = p.add_subparsers(dest="cmd")
@@ -304,6 +311,8 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0].isdigit():
         argv = ["add"] + argv
+    elif argv[:1] == ["help"]:
+        argv = ["--help"]
     args = build_parser().parse_args(argv)
     handlers = {"add": cmd_add, "url": cmd_url, "ls": cmd_ls, "rm": cmd_rm, "domain": cmd_domain}
     if args.cmd is None:
