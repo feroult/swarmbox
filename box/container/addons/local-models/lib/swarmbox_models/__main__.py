@@ -127,6 +127,7 @@ def status_json(cfg, health, host=None):
         "box_settings": params.load(folder)["settings"],
         "gpu": None if total is None else {"free_mb": free, "total_mb": total},
         "engines": {d: bool(engine.server_bin(d)) for d in ("gpu", "cpu")},
+        "engine_info": {d: engine.info(d) for d in ("gpu", "cpu")},
         "device": device,
         "problem": problem,
         "model": backend.model(),
@@ -247,7 +248,9 @@ def cmd_status(args, cfg):
     print("settings: model %s, device %s, context %s, idle %s s" % (cfg.model, cfg.device, cfg.context, cfg.idle))
     print("gpu: %s" % describe_gpu())
     for device in ("gpu", "cpu"):
-        print("engine %s: %s" % (device, "installed" if engine.server_bin(device) else "not installed"))
+        ei = engine.info(device)
+        desc = ("%s (%s)" % (ei["version"], ei["source"])) if ei["installed"] else "not installed"
+        print("engine %s: %s" % (device, desc))
     have = catalogue.installed(engine.models_dir())
     print("models: %s" % (", ".join(have) or "none downloaded"))
     if health and health[0] == 200:
@@ -380,6 +383,49 @@ def cmd_remove(args, cfg):
     return 0
 
 
+def _clear_fit_caches(folder):
+    try:
+        for fn in os.listdir(folder):
+            if fn.startswith(".fit-") and fn.endswith(".json"):
+                try:
+                    os.unlink(os.path.join(folder, fn))
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
+def cmd_engine(args, cfg):
+    """Inspect, update (from official llama.cpp GitHub releases), or reset (back to the pinned Nix build) the engine."""
+    action = args.action or "status"
+    device = args.device or engine.wanted(cfg.device)
+    if action == "status":
+        print(json.dumps({"device": device, "gpu": engine.info("gpu"), "cpu": engine.info("cpu")}))
+        return 0
+    if action == "update":
+        try:
+            got = engine.update(device, log=err, tag=args.version)
+        except engine.GpuError as e:
+            err(str(e))
+            return 1
+        _clear_fit_caches(engine.models_dir())
+        reload(cfg)
+        print(json.dumps({"device": device, **got}))
+        err("engine %s is now llama.cpp %s (%s)" % (device, got["version"], got["source"]))
+        return 0
+    if action == "reset":
+        removed = engine.reset(device)
+        _clear_fit_caches(engine.models_dir())
+        reload(cfg)
+        got = engine.info(device)
+        print(json.dumps({"device": device, "removed": removed, **got}))
+        err("engine %s reset to pinned llama.cpp %s" % (device, got["version"] or engine.PINNED_VERSION)
+            if removed else "engine %s already uses the pinned llama.cpp %s" % (device, got["version"] or engine.PINNED_VERSION))
+        return 0
+    err("unknown engine action '%s' (use status, update or reset)" % action)
+    return 2
+
+
 def cmd_endpoint(args, cfg):
     print(json.dumps(server.endpoint(cfg, config.PORT, server.Backend(cfg, lambda m: None))))
     return 0
@@ -432,6 +478,10 @@ def main(argv=None):
     s.add_argument("name")
     s.add_argument("--quick", action="store_true", help="a few configurations only")
     s.add_argument("--progress-json", action="store_true", help="also its state as `@tune {json}` lines on stderr (Settings reads them)")
+    s = sub.add_parser("engine", help="inspect, update (GitHub release) or reset (pinned Nix) the llama.cpp engine")
+    s.add_argument("action", nargs="?", choices=("status", "update", "reset"), default="status")
+    s.add_argument("--version", metavar="TAG", help="specific llama.cpp release tag (e.g. b12986); default: latest with binaries")
+    s.add_argument("--device", choices=("gpu", "cpu"), help="which engine to act on (default: the active device)")
     sub.add_parser("endpoint")
     sub.add_parser("stop")
     args = p.parse_args(argv)
@@ -449,7 +499,8 @@ def main(argv=None):
     args.host_cfg = host
     cfg = config.effective(host, engine.models_dir())
     return {"serve": cmd_serve, "status": cmd_status, "install": cmd_install, "list": cmd_list, "fetch": cmd_fetch,
-            "remove": cmd_remove, "add": cmd_add, "params": cmd_params, "tune": cmd_tune, "use": cmd_use, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
+            "remove": cmd_remove, "add": cmd_add, "params": cmd_params, "tune": cmd_tune, "use": cmd_use,
+            "engine": cmd_engine, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
 
 
 if __name__ == "__main__":

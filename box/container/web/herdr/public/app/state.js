@@ -196,6 +196,7 @@ export const state = {
   modelsAddRef: '',      // Add from Hugging Face: the address typed, the name, what the last add said
   modelsAddName: '',
   modelsAddMsg: null,
+  modelsEngineMsg: null, // what the last engine update or reset said
   modelsOpen: '',        // the model whose Parameters panel is open
   modelsDraft: {},       // its parameters as typed (key -> text; '' is auto)
   modelsParamsMsg: null, // what the last save, reset or tune of it said

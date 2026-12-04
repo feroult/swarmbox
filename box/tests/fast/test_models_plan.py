@@ -9,6 +9,7 @@ service loads nothing while a tuning holds the GPU.
 No GPU, no network. Run: python3 -W error tests/fast/test_models_plan.py
 """
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -16,11 +17,13 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
 import types
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -378,6 +381,120 @@ class Tune(unittest.TestCase):
         self.assertIsNotNone(found2["options"][0]["ngl"])
         self.assertLess(found2["options"][0]["ngl"], 40)
         self.assertGreater(found2["options"][0]["ngl"], 10)
+
+
+def _make_tgz(files):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for name, data, mode in files:
+            ti = tarfile.TarInfo(name)
+            ti.size = len(data)
+            ti.mode = mode
+            tf.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
+class EngineUpdate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-engine.")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.makedirs(os.path.join(self.tmp, "models"))
+        pinned_bin = os.path.join(self.tmp, "engine", "llama-cpp-gpu", "bin")
+        os.makedirs(pinned_bin)
+        with open(os.path.join(pinned_bin, "llama-server"), "w") as f:
+            f.write("#!/bin/sh\necho 'version: 1.1.0'\n")
+        os.chmod(os.path.join(pinned_bin, "llama-server"), 0o755)
+
+        main_tgz = _make_tgz([
+            ("llama-b12986/llama-server", b"#!/bin/sh\necho 'version: b12986'\n", 0o755),
+            ("llama-b12986/llama-fit-params", b"#!/bin/sh\necho 'fit'\n", 0o755),
+            ("llama-b12986/libllama.so", b"fake-so", 0o644),
+        ])
+        cudart_tgz = _make_tgz([("cudart/libcudart.so.12", b"fake-cudart", 0o644)])
+        self.bad_sha = False
+        self.files = {
+            "/dl/llama-b12986-bin-ubuntu-cuda-12.8-x64.tar.gz": main_tgz,
+            "/dl/cudart-llama-b12986-bin-ubuntu-cuda-12.8-x64.tar.gz": cudart_tgz,
+        }
+        test_self = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path.startswith("/repos/ggml-org/llama.cpp/releases"):
+                    base = "http://127.0.0.1:%d" % self.server.server_address[1]
+                    sha1 = "0" * 64 if test_self.bad_sha else hashlib.sha256(main_tgz).hexdigest()
+                    sha2 = hashlib.sha256(cudart_tgz).hexdigest()
+                    body = json.dumps([
+                        {"tag_name": "v1.1.1", "draft": False, "assets": []},   # skipped: no binaries
+                        {"tag_name": "b12986", "draft": False, "assets": [
+                            {"name": "llama-b12986-bin-ubuntu-cuda-12.8-x64.tar.gz", "size": len(main_tgz),
+                             "digest": "sha256:" + sha1, "browser_download_url": base + "/dl/llama-b12986-bin-ubuntu-cuda-12.8-x64.tar.gz"},
+                            {"name": "cudart-llama-b12986-bin-ubuntu-cuda-12.8-x64.tar.gz", "size": len(cudart_tgz),
+                             "digest": "sha256:" + sha2, "browser_download_url": base + "/dl/cudart-llama-b12986-bin-ubuntu-cuda-12.8-x64.tar.gz"},
+                        ]},
+                    ]).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if self.path in test_self.files:
+                    data = test_self.files[self.path]
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.shutdown)
+        self.addCleanup(self.srv.server_close)
+        self.gh_url = "http://127.0.0.1:%d" % self.srv.server_address[1]
+        self.env = {"PATH": os.environ["PATH"], "HOME": self.tmp, "PYTHONPATH": "%s:%s" % (LIB, SCRIPTS),
+                    "SWARMBOX_TEST_LIB": SCRIPTS, "SWARMBOX_TEST_MODELS_PREFIX": self.tmp,
+                    "SWARMBOX_TEST_GPU_FREE_MB": "12000", "SWARMBOX_TEST_GPU_TOTAL_MB": "12288",
+                    "SWARMBOX_TEST_ARCH": "x86_64", "SWARMBOX_TEST_GH_URL": self.gh_url,
+                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": str(server.free_port())}
+
+    def cli(self, *args):
+        return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=self.env,
+                              capture_output=True, text=True, timeout=60)
+
+    def test_update_verifies_sha256_switches_binary_and_resets_to_pinned(self):
+        fit_cache = os.path.join(self.tmp, "models", ".fit-qwen3-8b.json")
+        with open(fit_cache, "w") as f:
+            f.write("{}")
+        p = self.cli("engine", "update")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        out = json.loads(p.stdout)
+        self.assertEqual((out["source"], out["version"]), ("custom", "b12986"))
+        self.assertFalse(os.path.exists(fit_cache), "fit cache cleared after engine update")
+        st = json.loads(self.cli("status", "--json").stdout)
+        self.assertEqual((st["engine_info"]["gpu"]["source"], st["engine_info"]["gpu"]["version"]), ("custom", "b12986"))
+        with mock.patch.dict(os.environ, self.env, clear=False):
+            os.environ.pop("SWARMBOX_TEST_LLAMA_SERVER", None)
+            self.assertIn(".engine/gpu/bin/llama-server", engine.server_bin("gpu"))
+            self.assertIn(".engine/gpu/lib", engine.env("gpu").get("LD_LIBRARY_PATH", ""))
+            self.assertTrue(os.path.isfile(os.path.join(engine.custom_dir("gpu"), "lib", "libcudart.so.12")))
+        p2 = self.cli("engine", "reset")
+        self.assertEqual(p2.returncode, 0, p2.stderr)
+        out2 = json.loads(p2.stdout)
+        self.assertEqual((out2["removed"], out2["source"], out2["version"]), (True, "pinned", engine.PINNED_VERSION))
+
+    def test_bad_sha256_is_refused_and_keeps_pinned_engine(self):
+        self.bad_sha = True
+        p = self.cli("engine", "update")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("SHA-256 mismatch", p.stderr)
+        st = json.loads(self.cli("status", "--json").stdout)
+        self.assertEqual(st["engine_info"]["gpu"]["source"], "pinned")
 
 
 if __name__ == "__main__":
