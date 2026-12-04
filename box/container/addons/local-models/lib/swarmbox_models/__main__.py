@@ -31,7 +31,7 @@ import signal
 import sys
 import time
 
-from . import catalogue, config, engine, gguf, hf, params, placement, plan, search, server, tune
+from . import backends, catalogue, config, engine, gguf, hf, params, placement, plan, search, server, tune
 
 
 def run_root():
@@ -131,6 +131,7 @@ def status_json(cfg, health, host=None):
         "gpu": None if total is None else {"free_mb": free, "total_mb": total},
         "engines": {d: bool(engine.server_bin(d)) for d in ("gpu", "cpu")},
         "engine_info": {d: engine.info(d) for d in ("gpu", "cpu")},
+        "basalt": backends.get("basalt").info("gpu"),
         "device": device,
         "problem": problem,
         "model": backend.model(),
@@ -341,18 +342,27 @@ def cmd_add(args, cfg):
                 return 0
             raise hf.HfError("the name %s is taken by another model: give another one (--name NAME)" % name)
         entry["source"] = "https://huggingface.co/%s/blob/%s/%s" % (repo, entry["revision"], path)
-        shape = gguf.shape(hf.head_meta(entry))
-        entry.update(layers=1, kv_heads=1, head_dim=1, context=plan.AUTO_MIN)   # until the header is read
-        if shape:
-            entry.update(layers=shape["layers"], kv_heads=shape["kv_heads"], head_dim=shape["head_dim"],
-                         context=shape["trained_context"], trained_context=shape["trained_context"])
+        be = backends.for_model(path)
+        is_basalt = be.name == "basalt"
+        if is_basalt:
+            entry["backend"] = "basalt"
+            entry.update(layers=1, kv_heads=1, head_dim=1, context=262144, trained_context=262144)
+            shape = {"arch": "basalt", "layers": 1}
+        else:
+            shape = gguf.shape(hf.head_meta(entry))
+            entry.update(layers=1, kv_heads=1, head_dim=1, context=plan.AUTO_MIN)   # until the header is read
+            if shape:
+                entry.update(layers=shape["layers"], kv_heads=shape["kv_heads"], head_dim=shape["head_dim"],
+                             context=shape["trained_context"], trained_context=shape["trained_context"])
         catalogue.MODELS[name] = dict(entry, custom=True)
-        if shape:
+        if shape and not is_basalt:
             err("%s: %s, %.1f GB, %d layers" % (name, shape["arch"], entry["size"] / 1e9, shape["layers"]))
+        elif is_basalt:
+            err("%s: basalt pack, %.1f GB" % (name, entry["size"] / 1e9))
         err("downloading %s (%.1f GB%s, once)" % (name, entry["size"] / 1e9,
                                                   " in %d parts" % len(entry["parts"]) if entry.get("parts") else ""))
         catalogue.fetch(name, folder, err)
-        if not shape:   # the header was longer than the first megabytes
+        if not shape and not is_basalt:   # the header was longer than the first megabytes
             with open(catalogue.path(name, folder), "rb") as f:
                 shape = gguf.shape(gguf.read_meta(f))
             if not shape:
@@ -446,31 +456,37 @@ def _clear_fit_caches(folder):
 
 
 def cmd_engine(args, cfg):
-    """Inspect, update (from official llama.cpp GitHub releases), or reset (back to the pinned Nix build) the engine."""
+    """Inspect, update (from official GitHub releases), or reset/remove an inference engine backend (llamacpp or basalt)."""
     action = args.action or "status"
-    device = args.device or engine.wanted(cfg.device)
+    be_name = getattr(args, "backend", None) or "llamacpp"
+    be = backends.get(be_name)
+    device = args.device or ("gpu" if be_name == "basalt" else engine.wanted(cfg.device))
     if action == "status":
-        print(json.dumps({"device": device, "gpu": engine.info("gpu"), "cpu": engine.info("cpu")}))
+        print(json.dumps({"backend": be_name, "device": device, "gpu": engine.info("gpu"), "cpu": engine.info("cpu"),
+                          "basalt": backends.get("basalt").info("gpu")}))
         return 0
     if action == "update":
         try:
-            got = engine.update(device, log=err, tag=args.version, progress_json=args.progress_json)
+            got = be.update(device, log=err, tag=args.version, progress_json=args.progress_json)
         except engine.GpuError as e:
             err(str(e))
             return 1
         _clear_fit_caches(engine.models_dir())
         reload(cfg)
-        print(json.dumps({"device": device, **got}))
-        err("engine %s is now llama.cpp %s (%s)" % (device, got["version"], got["source"]))
+        print(json.dumps({"backend": be_name, "device": device, **got}))
+        err("engine %s (%s) is now %s (%s)" % (be_name, device, got["version"], got["source"]))
         return 0
     if action == "reset":
-        removed = engine.reset(device)
+        removed = be.reset(device)
         _clear_fit_caches(engine.models_dir())
         reload(cfg)
-        got = engine.info(device)
-        print(json.dumps({"device": device, "removed": removed, **got}))
-        err("engine %s reset to pinned llama.cpp %s" % (device, got["version"] or engine.PINNED_VERSION)
-            if removed else "engine %s already uses the pinned llama.cpp %s" % (device, got["version"] or engine.PINNED_VERSION))
+        got = be.info(device)
+        print(json.dumps({"backend": be_name, "device": device, "removed": removed, **got}))
+        if be_name == "basalt":
+            err("basalt removed" if removed else "basalt is not installed")
+        else:
+            err("engine %s reset to pinned llama.cpp %s" % (device, got["version"] or engine.PINNED_VERSION)
+                if removed else "engine %s already uses the pinned llama.cpp %s" % (device, got["version"] or engine.PINNED_VERSION))
         return 0
     err("unknown engine action '%s' (use status, update or reset)" % action)
     return 2
@@ -535,10 +551,11 @@ def main(argv=None):
     s.add_argument("name")
     s.add_argument("--quick", action="store_true", help="a few configurations only")
     s.add_argument("--progress-json", action="store_true", help="also its state as `@tune {json}` lines on stderr (Settings reads them)")
-    s = sub.add_parser("engine", help="inspect, update (GitHub release) or reset (pinned Nix) the llama.cpp engine")
+    s = sub.add_parser("engine", help="inspect, update (GitHub release) or reset/remove an inference engine (llamacpp or basalt)")
     s.add_argument("action", nargs="?", choices=("status", "update", "reset"), default="status")
-    s.add_argument("--version", metavar="TAG", help="specific llama.cpp release tag (e.g. b12986); default: latest with binaries")
-    s.add_argument("--device", choices=("gpu", "cpu"), help="which engine to act on (default: the active device)")
+    s.add_argument("--backend", choices=("llamacpp", "basalt"), default="llamacpp", help="which engine backend (default: llamacpp)")
+    s.add_argument("--version", metavar="TAG", help="specific release tag (e.g. b12986 or v0.6.2); default: latest with binaries")
+    s.add_argument("--device", choices=("gpu", "cpu"), help="which device engine to act on (default: the active device)")
     s.add_argument("--progress-json", action="store_true", help="emit `@engine {json}` progress lines on stderr")
     sub.add_parser("endpoint")
     sub.add_parser("stop")

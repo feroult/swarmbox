@@ -115,16 +115,25 @@ class Backend:
         if placement.tuning():
             raise LoadError(503, "tuning", "swarmbox-models tune is measuring the GPU: try again when it ends")
         cfg = self.now()
-        try:
-            device, exe = engine.place(cfg.device)
-        except engine.GpuError as e:
-            raise LoadError(503, "no_engine", str(e)) from None
         name = cfg.model if cfg.model != "auto" else (
-            catalogue.auto(engine.swarmbox_gpu.total_mb()) if device == "gpu" else catalogue.CPU_MODEL)
+            catalogue.auto(engine.swarmbox_gpu.total_mb()) if engine.gpu_usable() and engine.server_bin("gpu") else catalogue.CPU_MODEL)
+        be = backends.for_model(catalogue.MODELS.get(name))
+        if be.name != "llamacpp":
+            if not be.supported():
+                raise LoadError(503, "no_engine", "%s requires an NVIDIA Blackwell GPU (compute capability 12.0+)" % be.name)
+            exe = be.server_bin("gpu")
+            if not exe:
+                raise LoadError(503, "no_engine", "%s engine is not installed: run `swarmbox-models engine update --backend %s`" % (be.name, be.name))
+            device = "gpu"
+        else:
+            try:
+                device, exe = engine.place(cfg.device)
+            except engine.GpuError as e:
+                raise LoadError(503, "no_engine", str(e)) from None
         path = catalogue.path(name, engine.models_dir())
         if not catalogue.downloaded(name, engine.models_dir()):
             raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
-        pl = (placement.fitted_plan(name, cfg, exe, say=lambda m: self.log("%s: %s" % (name, m))) if device == "gpu"
+        pl = (placement.fitted_plan(name, cfg, exe, say=lambda m: self.log("%s: %s" % (name, m))) if (device == "gpu" and be.name == "llamacpp")
               else placement.plan_for(name, cfg, device=device))
         if not pl["fits"]:
             raise LoadError(503, "does_not_fit", "%s %s" % (name, pl["note"]))
@@ -134,14 +143,13 @@ class Backend:
             except OSError:
                 pass
         ctx = pl["context"]
-        if device == "gpu":
+        if device == "gpu" and be.name == "llamacpp":
             need = pl["gpu_mb"] + LOAD_MARGIN_MB
             free = engine.swarmbox_gpu.free_mb()
             if free is None or free < need:
                 raise LoadError(503, "gpu_busy", "the GPU has %s MB free and %s needs %d MB: free some, set models.device to cpu, "
                                 "or give it less (Settings > Local models)" % ("no" if free is None else free, name, need))
         port = free_port()
-        be = backends.for_model(catalogue.MODELS.get(name) or path)
         spec = be.spawn_spec(pl, exe, path, port, name)
         out = open(self.logfile, "ab") if self.logfile else subprocess.DEVNULL
         try:

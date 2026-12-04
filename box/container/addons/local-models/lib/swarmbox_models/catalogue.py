@@ -84,9 +84,10 @@ def paths(name, folder):
     if not m.get("custom"):
         return [os.path.join(folder, m["file"])]
     n = len(_parts(m))
+    ext = ".basalt" if (m.get("file", "").lower().endswith(".basalt") or m.get("backend") == "basalt") else ".gguf"
     if n == 1:
-        return [os.path.join(folder, "user-%s.gguf" % name)]
-    return [os.path.join(folder, "user-%s-%05d-of-%05d.gguf" % (name, i, n)) for i in range(1, n + 1)]
+        return [os.path.join(folder, "user-%s%s" % (name, ext))]
+    return [os.path.join(folder, "user-%s-%05d-of-%05d%s" % (name, i, n, ext)) for i in range(1, n + 1)]
 
 
 def path(name, folder):
@@ -181,7 +182,7 @@ def remove(name, folder):
 
 USER_KEYS = {"repo": str, "revision": str, "file": str, "size": int, "sha256": str, "layers": int, "kv_heads": int, "head_dim": int,
              "context": int, "source": str}
-USER_OPTIONAL = {"trained_context": int, "parts": list}
+USER_OPTIONAL = {"trained_context": int, "parts": list, "backend": str}
 MAX_PARTS = 64
 
 

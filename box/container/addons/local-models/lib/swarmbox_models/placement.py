@@ -6,7 +6,7 @@ import fcntl
 import json
 import os
 
-from . import catalogue, engine, gguf, params, plan, probe
+from . import backends, catalogue, engine, gguf, params, plan, probe
 
 
 def threads():
@@ -36,6 +36,9 @@ def layout_of(name, folder=None):
     """The layout of `name`: from its files when it is downloaded (kept beside them while they are the same), else the catalogue's."""
     folder = folder or engine.models_dir()
     m = catalogue.MODELS[name]
+    be = backends.for_model(m)
+    if be.name != "llamacpp":
+        return be.inspect_layout(None, m["size"])
     file = catalogue.file_key(name, folder)
     if file is None:
         return plan.simple_layout(m)

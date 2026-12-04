@@ -120,7 +120,7 @@ async function addModel() {
   else renderSettingsBody();
 }
 
-async function updateEngine() {
+async function updateEngine(backend = 'llamacpp') {
   if (state.modelsBusy) return;
   state.modelsBusy = ENGINE;
   state.modelsAction = 'engine_update';
@@ -128,7 +128,7 @@ async function updateEngine() {
   renderSettingsBody();
   let job = null;
   try {
-    const s = await startJob('/api/models/engine/update', {});
+    const s = await startJob('/api/models/engine/update', { backend });
     if (s.job) job = s.job;
     else state.modelsEngineMsg = { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) };
   } catch (err) {
@@ -139,17 +139,19 @@ async function updateEngine() {
   else renderSettingsBody();
 }
 
-async function resetEngine() {
+async function resetEngine(backend = 'llamacpp') {
   if (state.modelsBusy) return;
   state.modelsBusy = ENGINE;
   state.modelsEngineMsg = null;
   renderSettingsBody();
   try {
-    const r = await fetch('/api/models/engine/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const r = await fetch('/api/models/engine/reset', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend }),
+    });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
     state.models = data;
-    state.modelsEngineMsg = { tone: 'ok', text: t('settings.models_engine_reset_done') };
+    state.modelsEngineMsg = { tone: 'ok', text: t(backend === 'basalt' ? 'settings.models_basalt_removed' : 'settings.models_engine_reset_done') };
   } catch (err) {
     state.modelsEngineMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
   }
@@ -712,8 +714,13 @@ export function renderModelsSection() {
     ]));
   }
   const ei = (st.engine_info || {})[st.device || st.plan_device || 'gpu'];
+  const basalt = st.basalt || null;
   if (ei && ei.installed) {
+    const ej = state.modelsEngineJob;
     const busy = state.modelsBusy === ENGINE;
+    const busyBackend = (ej && ej.target) || 'llamacpp';
+    const busyLlama = busy && busyBackend === 'llamacpp';
+    const busyBasalt = busy && busyBackend === 'basalt';
     const blocked = Boolean(state.modelsBusy);
     const label = t(ei.source === 'custom' ? 'settings.models_engine_custom' : 'settings.models_engine_pinned', { version: ei.version || '' });
     frag.appendChild(el('div', { class: 's-note' }, [
@@ -721,21 +728,40 @@ export function renderModelsSection() {
       el('div', { class: 'addon-actions' }, [
         ei.source === 'custom' && !busy ? el('button', {
           type: 'button', class: 'sbtn-ghost', text: t('settings.models_engine_reset'),
-          disabled: blocked ? 'disabled' : null, onClick: resetEngine,
+          disabled: blocked ? 'disabled' : null, onClick: () => resetEngine('llamacpp'),
         }) : null,
-        busy ? makeBusyBtn(t('settings.models_engine_updating')) : el('button', {
+        busyLlama ? makeBusyBtn(t('settings.models_engine_updating')) : el('button', {
           type: 'button', class: 'sbtn-ghost', text: t('settings.models_engine_update'),
-          disabled: blocked ? 'disabled' : null, onClick: updateEngine,
+          disabled: blocked ? 'disabled' : null, onClick: () => updateEngine('llamacpp'),
         }),
       ]),
     ]));
+    if (basalt && (basalt.supported || basalt.installed)) {
+      const bLabel = basalt.installed
+        ? t('settings.models_basalt_installed', { version: basalt.version || '' })
+        : t('settings.models_basalt_available');
+      frag.appendChild(el('div', { class: 's-note' }, [
+        el('span', { text: bLabel }),
+        el('div', { class: 'addon-actions' }, [
+          basalt.installed && !busy ? el('button', {
+            type: 'button', class: 'sbtn-ghost', text: t('settings.models_delete'),
+            disabled: blocked ? 'disabled' : null, onClick: () => resetEngine('basalt'),
+          }) : null,
+          busyBasalt ? makeBusyBtn(t('settings.models_engine_updating')) : el('button', {
+            type: 'button', class: 'sbtn-ghost',
+            text: t(basalt.installed ? 'settings.models_basalt_update' : 'settings.models_basalt_install'),
+            disabled: blocked ? 'disabled' : null, onClick: () => updateEngine('basalt'),
+          }),
+        ]),
+      ]));
+    }
     if (busy) {
-      const ej = state.modelsEngineJob;
       const d = (ej && ej.detail) || {};
       const pct = typeof d.pct === 'number' ? d.pct : 2;
       const phase = d.phase || 'checking';
+      const engName = busyBackend === 'basalt' ? 'Basalt' : 'llama.cpp';
       const head = d.tag
-        ? t('settings.models_engine_progress_tag', { tag: d.tag, pct })
+        ? t('settings.models_engine_progress_tag', { tag: `${engName} ${d.tag}`, pct })
         : t('settings.models_engine_checking');
       let line = (state.modelsProgress || '').replace(/^swarmbox-models: /, '');
       if (phase === 'downloading' && d.asset) {
@@ -747,7 +773,7 @@ export function renderModelsSection() {
         const step = d.steps > 1 ? ` (${d.step}/${d.steps})` : '';
         line = `${t('settings.models_engine_phase_extracting')}${step}: ${d.asset}`;
       } else if (phase === 'verifying') {
-        line = t('settings.models_engine_phase_verifying', { tag: d.tag || '' });
+        line = d.note || t('settings.models_engine_phase_verifying', { tag: d.tag || '' });
       } else if (!line) {
         line = t('settings.models_engine_checking');
       }
