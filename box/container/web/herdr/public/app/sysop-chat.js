@@ -767,7 +767,7 @@ export function renderSysopEmpty(sysop) {
   icon.innerHTML = pixelIconHtml('sysop');
   const title = document.createElement('div');
   title.className = 'sysop-empty-title';
-  title.textContent = sysop.up ? 'Sysop Operator' : t('sysop.empty_offline');
+  title.textContent = sysop.up ? t('sysop.empty_title') : t('sysop.empty_offline');
   const desc = document.createElement('p');
   desc.className = 'sysop-empty-desc';
   box.append(icon, title, desc);

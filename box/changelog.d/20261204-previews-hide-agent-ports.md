@@ -1,0 +1,1 @@
+- Fixed: the Previews panel's "Detected, not shared" list no longer shows the agents' own internal servers (Antigravity, Claude Code, Codex, OpenCode and their language or MCP servers) or the box's own services, which were noise and would have exposed an internal endpoint through the tunnel if shared; dev servers an agent starts and ports you already shared still show.

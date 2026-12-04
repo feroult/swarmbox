@@ -36,6 +36,7 @@ export default {
     n_failed: { one: '{n} failed', other: '{n} failed' },
     act_step: 'step',
     // the empty conversation
+    empty_title: 'Sysop Operator',
     empty_offline: 'Sysop is offline',
     empty_install: 'Install it in Settings › Sysop, or run {cmd}.',
     empty_open_addons: 'Open Sysop settings →',
@@ -263,6 +264,7 @@ export default {
     acts_count: { one: '{n} ação', other: '{n} ações' },
     n_failed: { one: '{n} falhou', other: '{n} falharam' },
     act_step: 'etapa',
+    empty_title: 'Operador Sysop',
     empty_offline: 'O Sysop está offline',
     empty_install: 'Instale em Configurações › Sysop, ou rode {cmd}.',
     empty_open_addons: 'Abrir as configurações do Sysop →',

@@ -3,7 +3,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { detectLocale, readLanguagePrefs } from './agent-language.mjs';
 import { SB_RUN_DIR, terminalCwd } from './hc-client.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,14 +33,97 @@ export const VENDOR_ASSETS = new Map([
   ['/vendor/fonts/nerd-symbols.woff2', path.join(NODE_MODULES, '@azurity/pure-nerd-font/PureNerdFont.woff2')],
 ]);
 
-// No other origin may frame a page of the Studio: a click in a frame would press a button of the page. server.mjs sets these on
-// every answer of the Studio before any route runs (a preview's answer has its own: preview-proxy.mjs).
-export const STUDIO_FRAME = { 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN' };
+// The headers server.mjs sets on every answer of the Studio before any route runs (a preview's answer has its own:
+// preview-proxy.mjs, which adds these only to the pages it writes itself).
+// - No other origin may frame a page of the Studio: a click in a frame would press a button of the page.
+// - Referrer-Policy: a link out of the Studio (a terminal URL, a preview opened in a tab) does not tell that site the Studio's
+//   address or path; the Studio's own requests keep it.
+// - Permissions-Policy: the Studio uses the microphone (voice) and nothing else that asks a permission, so the rest is shut for it
+//   and every frame. Clipboard and fullscreen are left at their default (the Studio's own origin): naming them here would take away
+//   what the Previews panel's iframe delegates to a preview with its allow attribute (index.html).
+// - Cross-Origin-Opener-Policy: same-origin puts a page opened from another origin in its own browsing context group, so it can
+//   never reach the Studio through window.opener. Every window.open and target=_blank of the Studio already says noopener, and the
+//   panels talk with postMessage to their parent frame (not an opener), so nothing the Studio does relies on an opener.
+export const STUDIO_FRAME = {
+  'Content-Security-Policy': "frame-ancestors 'self'",
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), '
+    + 'midi=(), display-capture=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
 
 export const SECURITY_HEADERS = {
   ...STUDIO_FRAME,
   'X-Content-Type-Options': 'nosniff',
 };
+
+// The answer to a path nothing serves. A browser that navigates (Accept: text/html) gets a small page in the Studio's colours with
+// a way back, in the Studio's language; an API caller gets what it parses: JSON under /api/, plain text under /m/ (the mobile
+// side's shut answer must look exactly like a missing file, routes-mobile.mjs) and for anything that does not ask for HTML.
+const NOT_FOUND_WORDS = {
+  'en-US': { title: 'Page not found', text: 'Nothing here answers to', back: 'Back to the Web Studio' },
+  'pt-BR': { title: 'Página não encontrada', text: 'Nada aqui responde por', back: 'Voltar ao Web Studio' },
+};
+// Its own policy: no script, no request of any kind, only the inline style below.
+const NOT_FOUND_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function notFoundLocale(req) {
+  const prefs = readLanguagePrefs();
+  if (prefs.ui !== 'auto') return prefs.ui;
+  return detectLocale(req.headers['accept-language']) || 'en-US';
+}
+
+export function notFoundPage(pathname, locale = 'en-US') {
+  const w = NOT_FOUND_WORDS[locale] || NOT_FOUND_WORDS['en-US'];
+  let shown = pathname; // as the person typed it (decoded), so it is escaped below and never markup
+  try { shown = decodeURIComponent(pathname); } catch (_) {}
+  return `<!doctype html>
+<html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#11111b"><title>404 · ${escapeHtml(w.title)}</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#11111b;color:#cdd6f4;font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px 16px}
+main{width:100%;max-width:30rem;background:#181825;border:1px solid rgba(203,166,247,.14);border-radius:14px;padding:28px 24px}
+.code{margin:0;color:#cba6f7;font:600 13px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em}
+h1{margin:10px 0 8px;font-size:1.35rem;line-height:1.3}
+p{margin:0 0 22px;color:#a6adc8}
+code{display:block;margin-top:6px;padding:8px 10px;background:#11111b;border-radius:8px;color:#cdd6f4;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+a{display:inline-block;padding:10px 16px;border-radius:10px;background:#8839ef;color:#fff;text-decoration:none;font-weight:600}
+a:hover{background:#9a52f2}
+a:focus-visible{outline:2px solid #f5c2e7;outline-offset:3px}
+</style></head>
+<body><main>
+<p class="code">404</p>
+<h1>${escapeHtml(w.title)}</h1>
+<p>${escapeHtml(w.text)}<code>${escapeHtml(shown)}</code></p>
+<a href="/">${escapeHtml(w.back)}</a>
+</main></body></html>
+`;
+}
+
+// Chosen on the raw path, before any decoding or dot-segment folding (as routes-mobile.mjs's isMobilePath): /m/v1/%2e%2e/api/x is
+// a /m/ path, so it gets the missing-file answer, never the API's.
+export function sendNotFound(req, res) {
+  const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'no-store' };
+  const pathname = String(req.url || '/').split('?')[0];
+  const api = pathname.startsWith('/api/') || pathname === '/api';
+  const mobile = /^\/m(\/|$)/i.test(pathname); // the test of isMobilePath (routes-mobile.mjs imports this file, not the other way)
+  if (api) return sendJson(res, 404, { error: 'not_found', message: 'no such route' });
+  if (!mobile && /\btext\/html\b/i.test(String(req.headers.accept || ''))) {
+    const body = notFoundPage(pathname, notFoundLocale(req));
+    res.writeHead(404, { ...headers, 'Content-Security-Policy': NOT_FOUND_CSP, 'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': Buffer.byteLength(body) });
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  }
+  res.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' });
+  return res.end('Not found');
+}
 
 export const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -46,6 +131,7 @@ export const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
@@ -205,20 +291,122 @@ export function savePastedImage(buf, pasteDir = path.join(SB_RUN_DIR, 'paste')) 
   return { path: filePath, name, bytes: buf.length, mime: fmt.mime };
 }
 
+// Static files over the tunnel: a strong ETag (the content's hash) and Last-Modified on each answer, so a reload asks "still this?"
+// and gets a 304 with no body; text answers compressed (br, else gzip) when the browser accepts it. The hash and the compressed
+// bytes are kept per file and dropped when its mtime or size changes, so a box update is served at once. Pages (.html) stay
+// no-store (they name the scripts to load); vendor assets keep max-age; every other file is no-cache (revalidated each time).
+const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.svg', '.json', '.map']);
+const MIN_COMPRESS_BYTES = 1024;
+const staticCache = new Map(); // filePath -> { mtimeMs, size, content, etag, lastModified, encoded: Map(encoding -> Promise<Buffer>) }
+
+function staticEntry(filePath, cb) {
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) return cb(null);
+    const hit = staticCache.get(filePath);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return cb(hit);
+    fs.readFile(filePath, (err2, content) => {
+      if (err2) return cb(null);
+      const entry = {
+        mtimeMs: st.mtimeMs,
+        size: st.size,
+        content,
+        etag: crypto.createHash('sha256').update(content).digest('base64url').slice(0, 27),
+        lastModified: new Date(Math.floor(st.mtimeMs / 1000) * 1000).toUTCString(),
+        encoded: new Map(),
+      };
+      staticCache.set(filePath, entry);
+      cb(entry);
+    });
+  });
+}
+
+// The encoding to send: br when accepted, else gzip, else none ('identity'); an encoding given q=0 is refused.
+function pickEncoding(acceptEncoding) {
+  const accepted = new Set();
+  for (const part of String(acceptEncoding || '').split(',')) {
+    const [name, ...params] = part.trim().toLowerCase().split(';');
+    const q = params.map((x) => x.trim()).find((x) => x.startsWith('q='));
+    if (name && !(q && Number(q.slice(2)) === 0)) accepted.add(name);
+  }
+  if (accepted.has('br')) return 'br';
+  if (accepted.has('gzip')) return 'gzip';
+  return 'identity';
+}
+
+function compressed(entry, encoding) {
+  let p = entry.encoded.get(encoding);
+  if (!p) {
+    p = new Promise((resolve, reject) => {
+      const done = (err, out) => (err ? reject(err) : resolve(out));
+      if (encoding === 'br') {
+        zlib.brotliCompress(entry.content, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: entry.content.length },
+        }, done);
+      } else {
+        zlib.gzip(entry.content, { level: 9 }, done);
+      }
+    });
+    p.catch(() => entry.encoded.delete(encoding));
+    entry.encoded.set(encoding, p);
+  }
+  return p;
+}
+
+// Whether the browser's copy is still this file: If-None-Match wins over If-Modified-Since (RFC 9110 13.2.2).
+function notModified(req, entry) {
+  const inm = req && req.headers['if-none-match'];
+  if (inm) {
+    return inm.split(',').some((tag) => {
+      const t = tag.trim().replace(/^W\//, '');
+      return t === '*' || t.replace(/^"|"$/g, '').replace(/\.(br|gz)$/, '') === entry.etag;
+    });
+  }
+  const ims = req && Date.parse(req.headers['if-modified-since'] || '');
+  return Number.isFinite(ims) && Date.parse(entry.lastModified) <= ims;
+}
+
 export function serveFile(res, filePath, cacheable = false) {
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
+  const req = res.req;
+  staticEntry(filePath, (entry) => {
+    if (!entry) {
       res.writeHead(404, SECURITY_HEADERS);
       res.end('Not found');
       return;
     }
     const ext = path.extname(filePath);
-    res.writeHead(200, {
+    const page = ext === '.html';
+    const headers = {
       ...SECURITY_HEADERS,
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': cacheable ? 'public, max-age=3600' : 'no-store',
+      'Cache-Control': cacheable ? 'public, max-age=3600' : page ? 'no-store' : 'no-cache',
+    };
+    const compressible = COMPRESSIBLE.has(ext);
+    if (compressible) headers.Vary = 'Accept-Encoding';
+    const encoding = compressible && entry.size >= MIN_COMPRESS_BYTES
+      ? pickEncoding(req && req.headers['accept-encoding'])
+      : 'identity';
+    if (!page) {
+      headers.ETag = `"${entry.etag}${encoding === 'br' ? '.br' : encoding === 'gzip' ? '.gz' : ''}"`;
+      headers['Last-Modified'] = entry.lastModified;
+      if (notModified(req, entry)) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+    }
+    const send = (body) => {
+      if (encoding !== 'identity') headers['Content-Encoding'] = encoding;
+      headers['Content-Length'] = body.length;
+      res.writeHead(200, headers);
+      res.end(body);
+    };
+    if (encoding === 'identity') return send(entry.content);
+    compressed(entry, encoding).then(send, () => {
+      headers.ETag = `"${entry.etag}"`;
+      headers['Content-Length'] = entry.size;
+      res.writeHead(200, headers);
+      res.end(entry.content);
     });
-    res.end(content);
   });
 }
 
