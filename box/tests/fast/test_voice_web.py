@@ -1,10 +1,11 @@
-"""How the web server decides on the voice front, and how the addon follows `swarmbox update`.
+"""How the web server decides on the voice front, how the addon follows `swarmbox update`, and the Studio's voice client.
 
 Real programs: container/scripts/swarmbox-web.sh with the real herdr backend (container/scripts/mux/herdr.sh) over a fake hc, a fake web
 server and a fake `swarmbox-voice` that record their arguments, the real
 swarmbox-addon.sh (its `where` command and `prepare`) over the real manifests of container/addons, and the real voice prepare.sh. Everything
-lives in a mktemp tree; nothing is served. Run with: python3 -W error tests/fast/test_voice_web.py
+lives in a mktemp tree; nothing is served. The client (public/app/voice.js) runs under node with a fake page, microphone and fetch. Run with: python3 -W error tests/fast/test_voice_web.py
 """
+import ast
 import json
 import os
 import shutil
@@ -24,6 +25,7 @@ DIRS_SH = os.path.join(ROOT, "container", "scripts", "dirs.sh")
 MUX_DIR = os.path.join(ROOT, "container", "scripts", "mux")
 ADDONS = os.path.join(ROOT, "container", "addons")
 VOICE = voice_support.VOICE
+APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
 FAKE_VOICE = '#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_DIR/voice.argv"\n'
 
 
@@ -310,6 +312,219 @@ class PrepareAndTheWebServer(PrepareCase):
         entry = read(os.path.join(ROOT, "container", "entrypoint.sh"))
         self.assertIn("swarmbox-addon prepare", entry)
         self.assertLess(entry.index("step 7"), entry.index("step 10"), "prepare runs before the web server starts")
+
+
+# a page of fake elements (by id, focusable), a microphone whose streams and tracks are counted, an AudioContext that can be fed
+# samples, and a fetch that answers from globalThis.answer (a function, an object, or 'fail' / 'hang')
+CLIENT_SETUP = r"""
+const els = new Map();
+const el = (id = '') => {
+  const attrs = {};
+  const e = {
+    id, children: [], style: { setProperty() {} }, dataset: {}, textContent: '', className: '',
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => (k in attrs ? attrs[k] : null), removeAttribute(k) { delete attrs[k]; },
+    on: {}, addEventListener(type, fn) { (e.on[type] ||= []).push(fn); }, removeEventListener() {},
+    click() { for (const fn of e.on.click || []) fn({}); },
+    focus() { document.activeElement = e; }, blur() {},
+    append(...c) { e.children.push(...c); }, appendChild(c) { e.children.push(c); return c; }, prepend() {}, remove() {},
+    insertAdjacentHTML() {}, replaceChildren() {},
+    querySelector: () => null, querySelectorAll: () => [], closest: () => null, contains: () => false,
+    getBoundingClientRect: () => ({ top: 0, left: 0, width: 0, height: 0 }),
+  };
+  return e;
+};
+const byId = (id) => { if (!els.has(id)) els.set(id, el(id)); return els.get(id); };
+globalThis.document = { body: el('body'), documentElement: el('html'), activeElement: null, getElementById: byId,
+  createElement: () => el(), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+document.activeElement = document.body;
+globalThis.window = globalThis;
+globalThis.innerWidth = 1200;
+globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
+const realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 100000 && globalThis.fastUpload ? 150 : ms, ...a);
+const mic = { calls: 0, tracks: [], contexts: [], fail: null, pending: [] };
+const media = { getUserMedia() {
+  mic.calls += 1;
+  return new Promise((resolve, reject) => mic.pending.push(() => {
+    if (mic.fail) { reject(Object.assign(new Error('raw'), { name: mic.fail })); return; }
+    const tracks = [{ stopped: false, stop() { this.stopped = true; } }];
+    mic.tracks.push(...tracks);
+    resolve({ getTracks: () => tracks });
+  }));
+} };
+Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: media, language: 'en-US', languages: ['en-US'] }, configurable: true });
+globalThis.AudioContext = class {
+  constructor() { this.sampleRate = 48000; this.state = 'running'; this.closed = false; this.destination = {}; mic.contexts.push(this); }
+  createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+  createScriptProcessor() { this.proc = { connect() {}, disconnect() {}, onaudioprocess: null }; return this.proc; }
+  close() { this.closed = true; }
+};
+const feed = (seconds) => {
+  const ctx = mic.contexts[mic.contexts.length - 1];
+  for (let i = 0; i < seconds && ctx.proc.onaudioprocess; i++) ctx.proc.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(48000) } });
+};
+const grant = async () => { for (const go of mic.pending.splice(0)) go(); await tick(); };
+const tick = (ms = 0) => new Promise((r) => realTimeout(r, ms));
+globalThis.answer = { ok: true, state: 'sent' };
+globalThis.fetch = async (url, opts = {}) => {
+  if (url !== '/voice/audio') return { ok: false, json: async () => ({}) };
+  const a = globalThis.answer;
+  if (typeof a === 'function') return a();
+  if (a === 'fail') throw new TypeError('Failed to fetch');
+  if (a === 'hang') return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+  return { ok: !!a.ok, json: async () => a };
+};
+const i18n = await import('./i18n.js');
+const { state, dom } = await import('./state.js');
+const voice = await import('./voice.js');
+const region = () => document.body.children.find((c) => c.getAttribute('role') === 'status');
+const said = async () => { await tick(80); return region() ? region().textContent : ''; };
+dom.sysopFeedEl = null;   // the Sysop's conversation is not drawn: the words are read from the status region
+state.voiceAddonAvailable = true;
+voice.initVoice();
+"""
+
+
+def run_client(test, body):
+    script = CLIENT_SETUP + body + "\nprocess.exit(0);\n"
+    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def service_codes():
+    """The codes /voice/audio answers with as `error` or `state`: the service's (server.py) and the front's (front.py) own."""
+    lib = os.path.join(VOICE, "lib", "swarmbox_voice")
+    codes = set()
+    tree = ast.parse(read(os.path.join(lib, "server.py")))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and node.targets[0].id in ("AUDIO_MESSAGES", "STATES"):
+            codes |= {k.value for k in node.value.keys}
+    # nothing_heard and no_listener are states with words of their own (voice.nothing_heard, voice.no_listener)
+    codes -= {"nothing_heard", "no_listener"}
+    for node in ast.walk(ast.parse(read(os.path.join(lib, "front.py")))):
+        if isinstance(node, ast.FunctionDef) and node.name in ("_voice", "_forward"):
+            for call in ast.walk(node):
+                if isinstance(call, ast.Call) and getattr(call.func, "id", "") in ("BadRequest", "send_error"):
+                    codes |= {a.value for a in call.args if isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value.isidentifier()}
+    return codes
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class VoiceClient(unittest.TestCase):
+    def test_every_code_of_the_service_and_the_front_has_words_in_both_locales(self):
+        codes = service_codes()
+        self.assertTrue({"stt_busy", "stt_timeout", "bus_down", "busy", "voice_timeout", "voice_unavailable"} <= codes, codes)
+        r = subprocess.run(["node", "--input-type=module", "-e",
+                            "const c = (await import('./i18n/voice.js')).default; console.log(JSON.stringify(Object.fromEntries("
+                            "Object.entries(c).map(([l, k]) => [l, Object.keys(k)]))));"], cwd=APP, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for loc, keys in json.loads(r.stdout).items():
+            self.assertEqual(sorted(c for c in codes if "code_" + c not in keys), [], loc)
+
+    def test_a_second_tap_during_the_permission_prompt_opens_no_second_stream_and_stopping_stops_everything(self):
+        got = run_client(self, r"""
+dom.btnMic.click(); dom.btnMic.click();
+await grant();
+dom.btnMic.click();
+const calls = mic.calls;
+feed(1);
+voice.stopVoiceCapture(true);
+await tick(20);
+console.log(JSON.stringify({ calls, tracks: mic.tracks.map((t) => t.stopped), closed: mic.contexts.map((c) => c.closed) }));
+""")
+        self.assertEqual(got, {"calls": 1, "tracks": [True], "closed": [True]})
+
+    def test_microphone_errors_say_what_to_do_in_the_studio_language_and_never_the_exception_name(self):
+        got = run_client(self, r"""
+i18n.setLocale('pt-BR');
+const out = {};
+for (const name of ['NotAllowedError', 'SecurityError', 'NotFoundError', 'NotReadableError']) {
+  mic.fail = name;
+  dom.btnMic.click();
+  await grant();
+  out[name] = await said();
+}
+mic.fail = null;
+for (const code of ['not-allowed', 'network', 'no-speech']) out['speech ' + code] = voice.speechErrorText(code);
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true });
+dom.btnMic.click();
+out.insecure = await said();
+console.log(JSON.stringify({ out, tracks: mic.tracks.length, state: dom.appEl.dataset.voiceState, pt: i18n.t('voice.mic_denied') }));
+""")
+        out = got["out"]
+        self.assertEqual(out["NotAllowedError"], got["pt"])
+        self.assertEqual(out["SecurityError"], out["NotAllowedError"])
+        self.assertEqual(out["speech not-allowed"], out["NotAllowedError"])
+        distinct = [out[k] for k in ("NotAllowedError", "NotFoundError", "NotReadableError", "insecure", "speech network", "speech no-speech")]
+        self.assertEqual(len(set(distinct)), len(distinct), out)
+        for text in out.values():
+            self.assertNotRegex(text, r"Error\b|not-allowed|no-speech")
+            self.assertIn(" ", text)
+        self.assertIn("https", out["insecure"])
+        self.assertEqual((got["tracks"], got["state"]), (0, "idle"))
+
+    def test_the_browser_recognition_listens_in_the_studio_language(self):
+        got = run_client(self, r"""
+let made = null;
+globalThis.SpeechRecognition = class { constructor() { made = this; } start() {} stop() {} abort() {} };
+i18n.setLocale('pt-BR');
+state.voiceAddonAvailable = false;
+dom.btnMic.click();
+made.onerror({ error: 'network' });
+console.log(JSON.stringify({ lang: made.lang, said: await said() }));
+""")
+        self.assertEqual(got["lang"], "pt-BR")
+        self.assertIn("internet", got["said"])
+
+    def test_an_upload_that_fails_times_out_or_is_refused_gets_studio_words_and_a_tap_meanwhile_says_still_sending(self):
+        got = run_client(self, r"""
+i18n.setLocale('pt-BR');
+const record = async () => { dom.btnMic.click(); await grant(); feed(1); voice.stopVoiceCapture(true); };
+const out = {};
+globalThis.answer = 'fail';
+await record(); out.fail = await said();
+globalThis.answer = 'hang'; globalThis.fastUpload = true;
+await record(); await tick(5);
+dom.btnMic.click(); out.tap = await said();
+await tick(100); out.timeout = await said();
+for (const a of [{ error: 'stt_busy', message: 'The speech recognizer is busy: try again in a moment.' }, { ok: false, state: 'bus_down', message: 'x' }]) {
+  globalThis.answer = a;
+  await record(); out[a.error || a.state] = await said();
+}
+console.log(JSON.stringify({ out, calls: mic.calls, want: Object.fromEntries(['request_failed', 'still_sending', 'upload_timeout', 'code_stt_busy', 'code_bus_down'].map((k) => [k, i18n.t('voice.' + k)])) }));
+""")
+        out, want = got["out"], got["want"]
+        # what was read last (a quick fake upload reads "Listening Transcribing" in the same breath)
+        for case, key in (("fail", "request_failed"), ("tap", "still_sending"), ("timeout", "upload_timeout"), ("stt_busy", "code_stt_busy"),
+                          ("bus_down", "code_bus_down")):
+            self.assertTrue(out[case].endswith(want[key]), (case, out[case]))
+        self.assertEqual(got["calls"], 4, "the tap during the upload opened no microphone")
+
+    def test_the_mic_is_pressed_while_recording_focus_follows_it_and_a_status_region_announces(self):
+        got = run_client(self, r"""
+const send = document.getElementById('btn-desktop-rec-send');
+const out = { idle: dom.btnMic.getAttribute('aria-pressed') };
+dom.btnMic.focus();
+dom.btnMic.click(); await grant();
+out.rec = { pressed: dom.btnMic.getAttribute('aria-pressed'), focus: document.activeElement === send, said: await said() };
+let answer;
+globalThis.answer = () => new Promise((r) => { answer = () => r({ ok: true, json: async () => ({ ok: true, state: 'sent' }) }); });
+feed(61);
+out.auto = await said();
+answer();
+await tick(20);
+out.end = { pressed: dom.btnMic.getAttribute('aria-pressed'), focus: document.activeElement === dom.btnMic, said: await said() };
+console.log(JSON.stringify({ out, regions: document.body.children.filter((c) => c.getAttribute('role') === 'status').map((c) => c.className),
+  want: [i18n.t('voice.mic_listening'), i18n.t('voice.auto_stopped') + ' ' + i18n.t('sysop.voice_transcribing'), i18n.t('sysop.voice_sent')] }));
+""")
+        out, want = got["out"], got["want"]
+        self.assertEqual(out["idle"], "false")
+        self.assertEqual(out["rec"], {"pressed": "true", "focus": True, "said": want[0]})
+        self.assertEqual(out["auto"], want[1])
+        self.assertEqual(out["end"], {"pressed": "false", "focus": True, "said": want[2]})
+        self.assertEqual(got["regions"], ["sr-only"], "one visually hidden region, made by voice.js")
 
 
 if __name__ == "__main__":
