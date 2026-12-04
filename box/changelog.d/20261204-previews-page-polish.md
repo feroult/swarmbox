@@ -1,0 +1,1 @@
+- Fixed: the Previews page (`/previews` and the Previews panel) now follows the active Web Studio theme, shows visible keyboard focus rings, exposes localized status labels on status indicators and the toolbar Previews count badge, and fits narrow phone screens with touch-sized action buttons.
