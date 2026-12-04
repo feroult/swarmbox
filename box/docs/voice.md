@@ -5,16 +5,26 @@ The design of the split is in [addons-design.md](addons-design.md); [voice-desig
 
 ## How it works for you
 
-1. In the Web Studio ([web-terminal.md](web-terminal.md)), tap **Speak** under the goal input of the sysop panel, speak, then tap **Send** (or the cross to discard). A short note says what happened:
+1. In the Web Studio ([web-terminal.md](web-terminal.md)), tap **Speak** beside the goal input of the Sysop panel (on a phone, in the composer
+   at the bottom), speak while the timer and the level bars run, then tap the send arrow (or ✕ to discard). A recording ends and is sent
+   by itself at 60 seconds. What happens shows in the conversation of the panel, where the goal will appear (a toast when the panel is
+   hidden): *Transcribing*, then *Sent* until the goal's turn is in the conversation, or a short note:
 
    | Note | Meaning |
    |---|---|
-   | Voice goal sent to Sysop. | the bus handed the text to at least one subscriber |
    | Nothing heard. | Whisper found no speech (or only noise) |
    | Nobody is listening (is Sysop running?). | the bus has no subscriber on the topic (the page does not say which) |
+   | Too short — tap Speak, talk, then tap Send. | the recording was under a quarter of a second; nothing was sent |
    | another short sentence | the recognizer, the audio or the bus failed, or a subscriber is busy (the sentence of the service, below) |
 
+   **Speak** and Send are off while the Sysop cannot take a goal (not installed, not running, reconnecting): the composer says why
+   ([sysop.md](sysop.md#the-panel)).
+
 2. What happens next is the business of whoever listens. With the sysop: its panel shows the goal, it works it and asks you when an action is risky ([sysop.md](sysop.md)). The voice path shows nothing else: no transcript, no plan.
+
+Without the addon (no `tap · whisper` hint beside Speak), **Speak** uses the speech recognition of the browser when it has one: what it hears
+is sent from the page as a typed goal would be, not through `voice.topic`, and the browser's own service may send the audio out of the box. A
+browser without it says to install the addon.
 
 Without a subscriber on the topic (for instance the `sysop` addon is not installed) the note says "Nobody is listening". The voice path never shows the topic, the transcript or any detail.
 
@@ -23,7 +33,7 @@ Without a subscriber on the topic (for instance the `sysop` addon is not install
 - The addon: `swarmbox addon install voice` builds `whisper.cpp` inside the box (a few minutes, needs the network and the compiler of the image) and downloads one multilingual model (`small`, about 490 MB). Nothing is in the image. It needs no login and no other addon.
 - On a box with an NVIDIA GPU ([gpu.md](gpu.md)), the GPU part too: see "The GPU" below.
 - `swarmbox-voice`, in the box: `serve` (the service), `front` (the web port, below), `model list|fetch NAME`, `gpu status|install|remove`, `say "text"` and `--self-test`.
-- The microphone is part of the Web Studio (`container/web/herdr/public/app.js`), not of the addon: it shows its hint when `/voice/health` answers, records 16 kHz WAV and posts it to `/voice/audio`.
+- The microphone is part of the Web Studio (`container/web/herdr/public/app/voice.js`), not of the addon: it shows its hint when `/voice/health` answers, records 16 kHz WAV and posts it to `/voice/audio`.
 - The service, on the loopback address of the box, `127.0.0.1:17682`. It is not published: the front starts it.
 - `swarmbox-voice front`: the web terminal port of the box, with the two voice routes in front of the Web Studio.
 
@@ -65,7 +75,8 @@ After `swarmbox update` the addon follows the image: `install.sh` copies `lib/` 
 
 ## Settings
 
-Set them on the host, then recreate the box (the box is told its settings when it is created):
+Set them on the host, then recreate the box (the box is told its settings when it is created). Settings › Voice shows the same keys and stages
+them the same way:
 
 ```bash
 swarmbox addon install voice
@@ -157,7 +168,7 @@ What you see in the Web Studio (or from `swarmbox-voice say`, which prints the s
 | "The GPU speech recognizer is not installed." | `voice.stt.device` is `gpu` and the GPU part is missing | `swarmbox-voice gpu install` (or `swarmbox-voice gpu status` to see why); `voice.stt.device` `auto` uses the CPU meanwhile |
 | "The speech recognizer is busy: try again in a moment." / "took too long." / "failed." / "The recording is too long." | a burst of recordings, a big model on a slow machine, or more than 8 MiB of audio | wait and try again; a smaller `voice.stt.model` (`base`, `small`); say less in one go |
 | the text came out in the wrong language, or as symbols | `voice.language` is `auto` and the phrase is short | `swarmbox config set voice.language pt` (a code, not `pt-br`) and `swarmbox reset` |
-| "Voice goal sent to Sysop.", but nothing happens | voice only publishes; what to do with a goal is for the listener | open its panel (`Alt+S` in the Web Studio), look at `swarmbox bus watch` in a tab, and see [sysop.md](sysop.md) |
+| *Sent*, but nothing happens | voice only publishes; what to do with a goal is for the listener | open its panel (`Alt+S` in the Web Studio), look at `swarmbox bus watch` in a tab, and see [sysop.md](sysop.md) |
 
 The audio is not kept and the transcript is not logged, so a wrong sentence cannot be looked up afterwards: `swarmbox bus watch` in a tab shows what was published, as it passes.
 

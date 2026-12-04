@@ -1,8 +1,12 @@
 # The purple glow
 
-One look for everything SwarmBox draws: near-black, violet and gray, with a glow that lights up in the middle. The welcome of `swarmbox setup` sweeps that glow across its lines; the tab bar of the Web Studio and the cockpit, the progress line of a pull, the colors of `ls` and `grep`, and the terminal in the browser use the same few colors.
+One look for what SwarmBox draws outside the Web Studio's own theme: near-black, violet and gray, with a glow that lights up in the middle. The welcome of `swarmbox setup` sweeps that glow across its lines; the progress line of a pull, the colors of `ls` and `grep`, and the schemes for your own terminal below use the same few colors.
 
-## The palette
+## The Web Studio's themes
+
+The Web Studio and the cockpit come with five dark themes: **Catppuccin** (the default, `DEFAULT_THEME`), **Purple Glow**, **Tokyo Night**, **Nord** and **Rosé Pine**. Pick one in Settings › Appearance; the choice is kept in the browser and in `~/.config/swarmbox/herdr-web-theme`, so the cockpit follows it. Each theme carries the colors of the page and the 16 colors, cursor and selection of the browser terminal, so the terminal changes with it. Purple Glow is the palette below.
+
+## The palette: Purple Glow
 
 | Role | Color | Where it is used |
 |---|---|---|
@@ -43,16 +47,17 @@ them as full cells (the Web Studio, Windows Terminal, Ghostty).
 |---|---|
 | The welcome of `swarmbox setup`, its cube (the favicon in half blocks) and its glow sweep | `welcome_ui_setup` and `w_cube` in `container/host/swarmbox-host` |
 | The prompt | `container/config/starship.toml` |
-| The Web Studio and the cockpit (Purple Glow and the four other themes) | `container/web/herdr/public/app.js`, `container/web/herdr/hc-client.mjs` |
+| The themes of the Web Studio (page colors and terminal palette of each) | `THEMES` and `DEFAULT_THEME` in `container/web/herdr/public/app/themes.js` |
+| The themes of the cockpit, and the saved choice | `HERDR_THEMES`, `DEFAULT_THEME` and `THEME_FILE` in `container/web/herdr/themes.mjs` |
 | The line of a pull (`swarmbox update`) | `ui_c` in `container/host/swarmbox-host` |
-| The 16 colors, the cursor and the selection of the browser terminal | the Purple Glow theme in `container/web/herdr/public/app.js` (Settings of the Web Studio picks another) |
+| The 16 colors, the cursor and the selection of the browser terminal | the `xterm` block of the chosen theme in `container/web/herdr/public/app/themes.js` (the table above is Purple Glow's) |
 | `ls` and `grep` | `LS_COLORS` and `GREP_COLORS` in `container/config/bashrc.sh`, in 256-colour numbers so they look the same in any terminal scheme |
 | The messages of the scripts | `container/scripts/messages.sh` |
 
 ## Your own terminal
 
 The box cannot paint the colors of the terminal you run it in: a selection made with `Shift` and dragged, the background and the 16 colors are your terminal's. These files give it the same
-palette as the browser terminal (`tests/fast/test_theme.py` checks that they agree):
+palette as the Purple Glow terminal of the Web Studio (`tests/fast/test_theme.py` checks that they agree):
 
 - **Windows Terminal:** paste the scheme of [theme/windows-terminal.json](theme/windows-terminal.json) into `"schemes"` in `settings.json`, then set `"colorScheme": "SwarmBox Purple-Glow"` in your profile.
 - **Ghostty:** copy [theme/ghostty](theme/ghostty) to `~/.config/ghostty/themes/swarmbox-purple-glow` and put `theme = swarmbox-purple-glow` in your config.
