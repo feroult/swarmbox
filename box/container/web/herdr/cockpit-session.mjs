@@ -18,11 +18,79 @@ import {
   writeActiveTab,
 } from './hc-client.mjs';
 import { ESC, RESET } from './cockpit-ansi.mjs';
+import { t } from './cockpit-i18n.mjs';
 
 const HeadlessTerminal = xtermHeadless.Terminal || xtermHeadless.default?.Terminal;
 
 export function getRunDir() {
-  return process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
+  return process.env.SB_RUN_DIR || process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
+}
+
+// A failure as a sentence: what happened (`what`, an i18n key), then why and what to do. A known cause gets its own words; anything
+// else keeps a short tail of the raw text, so it can still be searched for.
+const CAUSES = [
+  ['cause.sysop_missing', (s, code) => code === 127 || /\bENOENT\b.*swarmbox-sysop|swarmbox-sysop.*\bENOENT\b/.test(s)],
+  ['cause.tabs_cmd', (s) => /swarmbox-tabs|\bno_backend\b|\bno_session\b/.test(s)],
+  ['cause.daemon', (s) => /not connected|hc disconnected|hc connect|core_disconnected|herdr-core/i.test(s)],
+  ['cause.tab_gone', (s) => /\bnot_found\b|no such (terminal|tab)|no_such_tab|\bno terminal\b|has finished|\bfinished\b/i.test(s)],
+  ['cause.sysop_down', (s) => /sysop is not running|not running/i.test(s)],
+  ['cause.nothing_waiting', (s) => /nothing is waiting/i.test(s)],
+  ['cause.expired', (s) => /approval_expired|no longer waiting/i.test(s)],
+  ['cause.timeout', (s, code) => code === 124 || /timed out/i.test(s)],
+];
+const TAIL = 48;
+
+export function wordFailure(what, raw, code = null) {
+  const text = String((raw && raw.message) || raw || '').replace(/^swarmbox-sysop:\s*/gm, '').replace(/\s+/g, ' ').trim();
+  const hit = CAUSES.find(([, test]) => test(text, code));
+  if (hit) return `${t(what)} ${t(hit[0])}`;
+  if (!text) return t(what);
+  const tail = text.length > TAIL ? `…${text.slice(-TAIL + 1)}` : text;
+  return `${t(what)} ${t('cause.unknown', { tail })}`;
+}
+
+// The daemon connection (HerdrClient reconnects by itself): while it is down the pane shows a bar, and a stand-in stream refuses what is
+// typed with one toast, so no keystroke is dropped without a word; when it is back a toast says so and the active tab is attached again.
+function refusingStream(ctx) {
+  return {
+    refusing: true,
+    write() {
+      if (ctx.refusedToastShown) return;
+      ctx.refusedToastShown = true;
+      ctx.setToast(t('toast.refused'), 4000);
+    },
+    resize() {},
+    focus() {},
+    close() {},
+    pause() {},
+    resume() {},
+  };
+}
+
+export function connectionLost(ctx) {
+  if (ctx.closed || ctx.hcDown) return;
+  ctx.hcDown = true;
+  ctx.refusedToastShown = false;
+  if (ctx.stream && !ctx.stream.refusing) {
+    try { ctx.stream.close(); } catch (_) {}
+  }
+  ctx.attachedAddr = null;
+  ctx.stream = refusingStream(ctx);
+  ctx.scheduleRender();
+}
+
+export function connectionBack(ctx) {
+  if (!ctx.hcDown) return;
+  ctx.hcDown = false;
+  ctx.refusedToastShown = false;
+  if (ctx.stream && ctx.stream.refusing) ctx.stream = null;
+  ctx.setToast(t('toast.reconnected'));
+}
+
+// HerdrClient's own state: no process, or one that has not answered hello yet (a reconnect in progress). A test double without these
+// fields is always up.
+function hcIsDown(hc) {
+  return hc.proc === null || hc.framed === false;
 }
 
 export function readOpenUrlEvent(ctx) {
@@ -50,7 +118,7 @@ export function pollOpenUrl(ctx) {
     const u = new URL(ev.url);
     label = u.host + (u.pathname && u.pathname !== '/' ? u.pathname : '');
   } catch (_) {}
-  ctx.setToast(`Open ${label} (copied · Cmd/Ctrl+click)`, 12000, ev.url);
+  ctx.setToast(t('toast.open_url', { url: label }), 12000, ev.url);
   return true;
 }
 
@@ -90,6 +158,7 @@ export async function startCockpit(ctx) {
   let lastClockMin = new Date().getMinutes();
   ctx.pollTimer = setInterval(() => {
     if (ctx.closed) return;
+    if (hcIsDown(ctx.hc)) connectionLost(ctx);
     const diskTheme = readSavedTheme();
     let dirty = false;
     if (diskTheme !== ctx.themeName) {
@@ -182,6 +251,8 @@ export function syncPaneSize(ctx) {
 }
 
 export function onTerminals(ctx, list) {
+  // a snapshot comes only from a live connection: after a drop, it is the reconnect
+  if (ctx.hcDown && !hcIsDown(ctx.hc)) connectionBack(ctx);
   ctx.terminals = Array.isArray(list) ? list : [];
   ctx.sysop = readSysopSnapshot(ctx.terminals);
   const hasActive = ctx.terminals.some((t) => t.address === ctx.activeAddr);
@@ -211,7 +282,7 @@ export async function ensureActiveAttached(ctx) {
         ctx.terminals = ctx.hc.listSnapshot();
       }
     } catch (err) {
-      ctx.setToast(`Failed to open shell: ${err.message}`);
+      ctx.setToast(wordFailure('fail.shell', err), 6000);
       return;
     }
   }
@@ -224,6 +295,12 @@ export async function ensureActiveAttached(ctx) {
 
 export async function attachTo(ctx, addr) {
   if (ctx.closed || !addr) return;
+  if (ctx.hcDown) {
+    // nothing to attach to yet: the choice is kept, and the reconnect attaches it (the stand-in stream keeps refusing keys)
+    ctx.activeAddr = addr;
+    ctx.setToast(wordFailure('fail.attach', 'core_disconnected'), 6000);
+    return;
+  }
   if (ctx.stream) {
     try { ctx.stream.close(); } catch (_) {}
     ctx.stream = null;
@@ -259,7 +336,11 @@ export async function attachTo(ctx, addr) {
           if (ctx.xterm !== term || ctx.closed) return;
           term.write(buf, () => ctx.scheduleRender());
         },
-        onClose: () => {
+        onClose: (info) => {
+          if (info && info.reason === 'core_disconnected') {
+            if (ctx.attachedAddr === addr) connectionLost(ctx);
+            return;
+          }
           if (ctx.attachedAddr === addr) {
             ctx.attachedAddr = null;
             ctx.stream = null;
@@ -277,7 +358,8 @@ export async function attachTo(ctx, addr) {
     stream.focus(true);
     ctx.scheduleRender(true);
   } catch (err) {
-    ctx.setToast(`Attach error: ${err.message}`);
+    if (ctx.attachedAddr === addr) ctx.attachedAddr = null;
+    ctx.setToast(wordFailure('fail.attach', err), 6000);
   }
 }
 
@@ -300,27 +382,29 @@ export async function createTab(ctx, preset) {
     });
     const addr = created?.terminal?.address || created?.address;
     if (addr) {
-      ctx.setToast(`Opened ${(created.terminal && created.terminal.name) || created.name || preset}`);
+      ctx.setToast(t('toast.opened', { name: (created.terminal && created.terminal.name) || created.name || preset }));
       await ctx._attachTo(addr);
     }
   } catch (err) {
-    ctx.setToast(`New tab failed: ${err.message}`);
+    ctx.setToast(wordFailure('fail.new_tab', err), 6000);
   }
 }
 
 export async function closeActiveTab(ctx) {
   if (ctx.terminals.length <= 1) {
-    ctx.setToast('Last tab — use Ctrl+A d to detach');
+    ctx.setToast(t('toast.last_tab'));
     return;
   }
   const target = ctx.activeAddr;
   if (!target) return;
+  const tab = ctx.terminals.find((x) => x.address === target);
+  const name = (tab && (tab.name || tab.title)) || target;
   try {
     await ctx.hc.call('terminal.kill', { terminal: target });
     ctx.hc.call('terminal.rm', { terminal: target }).catch(() => {});
-    ctx.setToast(`Closed ${target}`);
+    ctx.setToast(t('toast.closed', { name }));
   } catch (err) {
-    ctx.setToast(`Close failed: ${err.message}`);
+    ctx.setToast(wordFailure('fail.close', err), 6000);
   }
 }
 
@@ -345,7 +429,7 @@ export function cycleTheme(ctx) {
   ctx.themeName = next;
   saveTheme(next);
   ctx.prevRows = [];
-  ctx.setToast(`Theme: ${HERDR_THEMES[next].label}`);
+  ctx.setToast(t('toast.theme', { name: HERDR_THEMES[next].label }));
 }
 
 export function toggleSidebar(ctx) {
@@ -385,12 +469,12 @@ export async function submitGoal(ctx) {
   ctx.scheduleRender();
   if (!goal) return;
   if (ctx.activeAddr) writeActiveTab(ctx.activeAddr);
-  ctx.setToast('Sending goal to Sysop…');
+  ctx.setToast(t('toast.goal_sending'));
   const r = await runCommand(ctx.sysopBin, ['goal', '--source', 'cockpit', '--', '-'], goal + '\n');
   if (r.ok) {
-    ctx.setToast(`Goal queued (${r.stdout || 'ok'})`);
+    ctx.setToast(t('toast.goal_queued'));
   } else {
-    ctx.setToast(`Sysop error: ${(r.stderr || r.stdout || 'failed').slice(0, 60)}`);
+    ctx.setToast(wordFailure('fail.goal', r.stderr || r.stdout, r.code), 6000);
   }
   ctx.sysop = readSysopSnapshot(ctx.terminals);
   ctx.scheduleRender();
@@ -400,17 +484,23 @@ export async function sysopAction(ctx, action) {
   if (action === 'approve' && !ctx.sysop.pending && ctx.sysop.blocked.length > 0) {
     const b = ctx.sysop.blocked[0];
     await ctx.hc.call('terminal.send', { terminal: b.terminal, text: 'y', force: true }).catch(() => {});
-    ctx.setToast(`Allowed ${b.name}`);
+    ctx.setToast(t('toast.allowed', { name: b.name }));
     return;
   }
   if (action === 'veto' && !ctx.sysop.pending && ctx.sysop.blocked.length > 0) {
     const b = ctx.sysop.blocked[0];
     await ctx.hc.call('terminal.send', { terminal: b.terminal, text: 'n', force: true }).catch(() => {});
-    ctx.setToast(`Denied ${b.name}`);
+    ctx.setToast(t('toast.denied', { name: b.name }));
     return;
   }
   const r = await runCommand(ctx.sysopBin, [action]);
-  ctx.setToast(r.ok ? `Sysop: ${r.stdout || action}` : `Sysop: ${(r.stderr || r.stdout || 'nothing waiting').slice(0, 56)}`);
+  if (r.ok) {
+    // veto with nothing live waiting stops the running goal instead (swarmbox-sysop veto): say which one happened
+    const stopped = action === 'stop' || /\bstop\b/i.test(`${r.stdout} ${r.stderr}`);
+    ctx.setToast(t(stopped ? 'toast.sysop_stop' : action === 'approve' ? 'toast.sysop_approve' : 'toast.sysop_veto'));
+  } else {
+    ctx.setToast(wordFailure('fail.sysop', r.stderr || r.stdout, r.code), 6000);
+  }
   ctx.sysop = readSysopSnapshot(ctx.terminals);
   ctx.scheduleRender();
 }
