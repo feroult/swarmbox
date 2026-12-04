@@ -170,6 +170,37 @@ function sectionEdited(sec) {
   return false;
 }
 
+// On a phone the sections are a row of chips that scrolls sideways: the active one is brought fully into view (centred when it
+// can be) whenever a section opens, also from outside Settings (the Sysop panel's "Open Sysop settings"). Only the row scrolls,
+// never the sheet or the page, and without animation when the person asked for reduced motion. The edge fades follow the row's
+// scroll position (data-more-left / data-more-right).
+function revealActiveNavChip() {
+  const list = dom.settingsNavEl && dom.settingsNavEl.querySelector('.settings-nav-list');
+  if (!list) return;
+  const chip = list.querySelector('.snav-item.active');
+  if (chip && list.scrollWidth > list.clientWidth + 1) {
+    const lr = list.getBoundingClientRect();
+    const cr = chip.getBoundingClientRect();
+    const target = list.scrollLeft + (cr.left - lr.left) - (lr.width - cr.width) / 2;
+    const left = Math.max(0, Math.min(target, list.scrollWidth - list.clientWidth));
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof list.scrollTo === 'function') list.scrollTo({ left, behavior: still || !state.settingsOpen ? 'auto' : 'smooth' });
+    else list.scrollLeft = left;
+  }
+  if (!list.dataset.fadeBound) {
+    list.dataset.fadeBound = '1';
+    list.addEventListener('scroll', () => syncNavFades(list), { passive: true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => syncNavFades(list)).observe(list);
+  }
+  syncNavFades(list);
+}
+
+function syncNavFades(list) {
+  const max = list.scrollWidth - list.clientWidth;
+  list.toggleAttribute('data-more-left', max > 1 && list.scrollLeft > 1);
+  list.toggleAttribute('data-more-right', max > 1 && list.scrollLeft < max - 1);
+}
+
 export function syncNavIndicators() {
   if (!dom.settingsNavEl) return;
   dom.settingsNavEl.querySelectorAll('.snav-item[data-section]').forEach((btn) => {
@@ -1661,10 +1692,10 @@ export function renderSettingsBody() {
     dom.settingsNavEl.querySelectorAll('.snav-item').forEach((btn) => {
       const isActive = btn.dataset.section === state.settingsSection;
       btn.classList.toggle('active', isActive);
-      if (isActive && typeof btn.scrollIntoView === 'function') {
-        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-      }
+      if (isActive) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
+    revealActiveNavChip();
   }
   dom.settingsBodyEl.innerHTML = '';
   if (state.settingsSection === 'appearance') dom.settingsBodyEl.appendChild(renderAppearanceSection());

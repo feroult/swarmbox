@@ -5194,21 +5194,31 @@ button.settings-ver:hover { color: var(--text); }
     gap: 6px;
     padding-right: 26px;
     scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+    overscroll-behavior-x: contain;
+    --fade-l: 0px;
+    --fade-r: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
   }
+  /* the fades say more chips lie that way; settings.js sets the attributes from the row's scroll position */
+  .settings-nav-list[data-more-left] { --fade-l: 28px; }
+  .settings-nav-list[data-more-right] { --fade-r: 28px; }
   .settings-nav-list::-webkit-scrollbar { display: none; }
   .snav-sep { display: none; }
   .snav-item {
     flex-shrink: 0;
-    padding: 8px 12px;
+    min-height: 40px;
+    padding: 8px 14px;
     font-size: 12px;
     border-radius: 999px;
     border-color: var(--border);
     background: rgba(255, 255, 255, 0.03);
   }
-  .settings-head { padding: 12px 10px 10px 14px; }
-  .settings-head .icon-btn { width: 38px; height: 38px; border-radius: 9px; }
+  .settings-head { padding: 10px 10px 10px 14px; align-items: flex-start; }
+  .settings-head-left { flex: 1; }
+  .settings-title { overflow-wrap: anywhere; }
+  .settings-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .settings-head .esc-close { min-width: 40px; min-height: 40px; border-radius: 10px; }
   .settings-body { padding: 14px 14px 28px; }
   .s-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .s-stat-grid .s-stat:first-child { grid-column: 1 / -1; }
@@ -5221,19 +5231,12 @@ button.settings-ver:hover { color: var(--text); }
   .s-search-bar .s-input { flex: 1 1 180px; }
   .s-seg { align-self: flex-start; flex-wrap: wrap; max-width: 100%; }
   .s-input, .s-select { max-width: none; width: 100%; }
-  .theme-grid {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: 10px;
-    padding-bottom: 4px;
-    scrollbar-width: none;
-  }
-  .theme-grid::-webkit-scrollbar { display: none; }
-  .theme-card {
-    flex: 0 0 148px;
-    scroll-snap-align: start;
-  }
+  /* every theme on screen at once, two columns on a phone (more on a wider one): no card hides past the edge */
+  .theme-grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; }
+  /* long values (paths, model names, commands) stay inside their card */
+  .s-row-info, .s-row-col, .s-row-title, .s-row-desc { min-width: 0; overflow-wrap: anywhere; }
+  .s-select { text-overflow: ellipsis; }
+  .host-bar-cmd { max-width: 100%; }
 }
 
 @media (min-width: 861px) {
