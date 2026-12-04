@@ -102,7 +102,7 @@
     </div>
 
     <div class="sidebar-foot">
-      <div class="conn-pill ok" id="conn-pill" role="status">
+      <div class="conn-pill ok" id="conn-pill" aria-hidden="true">
         <span class="dot"></span>
         <span id="conn-text" data-i18n="page.connecting">connecting…</span>
       </div>
@@ -158,6 +158,14 @@
         </button>
       </div>
     </header>
+    <!-- The connection: lost, still trying (with what to check and Retry now), back online; one polite live region, desk and phone -->
+    <div class="conn-banner" id="conn-banner" data-state="none" role="status">
+      <div class="conn-banner-card">
+        <span class="conn-banner-dot" aria-hidden="true"></span>
+        <span class="conn-banner-words"><span id="conn-banner-text"></span> <span class="conn-banner-hint" id="conn-banner-hint" hidden></span></span>
+        <button type="button" class="conn-retry" id="conn-retry" data-i18n="chrome.conn_retry" hidden>Retry now</button>
+      </div>
+    </div>
 
     <!-- Terminal Canvas -->
     <div class="term-wrap" id="term-wrap">
@@ -178,6 +186,11 @@
             </svg>
           </div>
           <div class="boot-track stage-loader-track"><i></i></div>
+          <div class="stage-loader-offline" id="stage-loader-offline" hidden>
+            <div class="stage-loader-offline-tab" id="stage-loader-offline-tab"></div>
+            <div class="stage-loader-offline-sub" data-i18n="chrome.conn_term_reconnecting">Reconnecting to the terminal…</div>
+            <div class="stage-loader-offline-why" id="stage-loader-offline-why" data-i18n="chrome.conn_term_blocked">Typing is paused until it is back.</div>
+          </div>
           <div class="stage-loader-ctx" id="stage-loader-ctx" hidden>
             <div class="stage-loader-ctx-title" id="stage-loader-ctx-title" data-i18n="page.ctx_preparing">Preparing the context</div>
             <div class="stage-loader-ctx-sub" id="stage-loader-ctx-sub"></div>

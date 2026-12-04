@@ -17,7 +17,7 @@ import {
   computeLineHeight,
   syncAppearanceControls,
 } from './themes.js';
-import { tabAgentKind } from './icons.js';
+import { tabAgentKind, tabTitleParts } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
 import { t as tr } from './i18n.js';
 import {
@@ -150,9 +150,19 @@ export function syncStageLoader() {
     }
   }
   dom.termStageLoaderEl.classList.toggle('is-ctx', waiting);
+  // The terminal's connection is down (syncConnPill's 'offline'): the tab's name, that it reconnects, and why typing waits, over
+  // the last screen dimmed, instead of the bare logo
+  const offline = state.bootDismissed && dom.termWrapEl.classList.contains('term-offline');
+  dom.termStageLoaderEl.classList.toggle('is-offline', offline);
+  if (dom.stageLoaderOfflineEl) {
+    dom.stageLoaderOfflineEl.hidden = !offline;
+    if (offline && dom.stageLoaderOfflineTabEl) dom.stageLoaderOfflineTabEl.textContent = t ? tabTitleParts(t).title : '';
+    if (!offline && dom.stageLoaderOfflineWhyEl) dom.stageLoaderOfflineWhyEl.classList.remove('nudge');
+  }
+  if (dom.stageLoaderCtxEl && offline) dom.stageLoaderCtxEl.hidden = true;
   // During initial page load, #sb-boot already covers the viewport; once dismissed,
   // use the stage-scoped SwarmBox loader whenever a resize or cold tab hydration runs.
-  const show = state.bootDismissed && (busy || waiting || dom.termWrapEl.classList.contains('term-loading'));
+  const show = state.bootDismissed && (busy || waiting || offline || dom.termWrapEl.classList.contains('term-loading'));
   dom.termStageLoaderEl.classList.toggle('visible', show);
 }
 
@@ -501,10 +511,17 @@ export function syncViewport(fromScroll = false) {
   }
 }
 
+// A field of the page the user is typing in (the Sysop composer, a search, a setting): a reconnect or redraw never takes its focus
+function typingElsewhere() {
+  const el = document.activeElement;
+  if (!el || el === document.body || (el.closest && el.closest('.term-pane'))) return false;
+  return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+}
+
 export function focusTerminalIfDesktop() {
   if (state.settingsOpen) return;
   const sess = activeSession();
-  if (sess && window.innerWidth > 860 && document.activeElement !== dom.goalInputEl) {
+  if (sess && window.innerWidth > 860 && document.activeElement !== dom.goalInputEl && !typingElsewhere()) {
     sess.term.focus();
   }
 }
@@ -519,6 +536,13 @@ export function sendPtyInput(data, targetSession = null) {
   }
   if (sess.ws && sess.ws.readyState === 1) {
     sess.ws.send(JSON.stringify({ type: 'input', data }));
+    return;
+  }
+  // The terminal is shown offline (a real outage, not a blip): typing waits, and the overlay's reason lights up so a keystroke is never
+  // dropped without a word, nor replayed into the shell minutes later
+  if (sess === activeSession() && dom.termWrapEl.classList.contains('term-offline')) {
+    const why = dom.stageLoaderOfflineWhyEl;
+    if (why) { why.classList.remove('nudge'); void why.offsetWidth; why.classList.add('nudge'); }
     return;
   }
   // Never silently drop keystrokes when the PTY socket dipped or is reconnecting:
@@ -1297,9 +1321,8 @@ export function openSessionSocket(sess, opts = {}) {
     syncStageLoader();
   }
 
-  if (opts.reset) {
-    sess.term.reset();
-  }
+  // The reset waits for the socket to open (the replay follows it), so while the box is unreachable the last screen stays, dimmed
+  let resetPending = Boolean(opts.reset);
   const gen = (sess.socketGen || 0) + 1;
   sess.socketGen = gen;
 
@@ -1334,6 +1357,7 @@ export function openSessionSocket(sess, opts = {}) {
 
     ws.onopen = () => {
       if (sess.ws !== ws) return;
+      if (resetPending) { resetPending = false; sess.term.reset(); }
       sess.connected = true;
       sess.reconnectDelay = 400;
       if (state.activeId === sess.address) {
