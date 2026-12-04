@@ -16,6 +16,7 @@ Invariants:
 - Never pollutes `history.py`'s 8-goal LLM conversation memory: renames are appended to
   `system_events.jsonl` (rendered as compact inline rows in the Web Studio feed) and `events.jsonl`.
 """
+import fcntl
 import json
 import os
 import re
@@ -34,6 +35,7 @@ SUBMIT_GRACE = 3.0                         # after the user sends a request: sti
 MIN_SCREEN_CHARS = 40
 SCREEN_CHARS = 1500
 MAX_SYSTEM_EVENTS = 200
+MAX_SYSTEM_EVENTS_BYTES = 256 << 10       # the size past which system_events.jsonl is trimmed to its last MAX_SYSTEM_EVENTS lines
 _GENERIC_WORDS = frozenset({"shell", "bash", "zsh", "terminal", "tab", "keep", "none", "untitled"})
 
 
@@ -91,30 +93,43 @@ def build_prompt(cwd, agent, title, screen_text="", requests=None):
 
 
 def append_system_event(path, kind, clock=time.time, **fields):
-    """Append one compact system event JSONL line (mode 0600, bounded to MAX_SYSTEM_EVENTS)."""
+    """Append one compact system event JSONL line (mode 0600). Never raises on its text: a lone surrogate is replaced. The service and the
+    MCP server both append, so append and trim hold an flock on path.lock (as audit.rotate does): no line is lost. The trim reads the file
+    only once it passes MAX_SYSTEM_EVENTS_BYTES, and keeps its last MAX_SYSTEM_EVENTS lines (the readers take at most that many)."""
     try:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         now = float(clock())
         rec = {"id": "ev_%d_%s" % (int(now * 1000), os.urandom(3).hex()), "kind": str(kind), "ts": now}      # two events in one millisecond are two
         rec.update(fields)
-        line = json.dumps(rec, ensure_ascii=False) + "\n"
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC, 0o600)
+        line = (json.dumps(rec, ensure_ascii=False, default=str) + "\n").encode("utf-8", "replace")
+        lock = os.open(path + ".lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
-            os.write(fd, line.encode("utf-8"))
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            try:
+                os.write(fd, line)
+                size = os.fstat(fd).st_size
+            finally:
+                os.close(fd)
+            if size > MAX_SYSTEM_EVENTS_BYTES:
+                _trim_events(path)
         finally:
-            os.close(fd)
-        # Keep the file bounded so long-lived boxes never grow it indefinitely
-        try:
-            with open(path, encoding="utf-8") as f:
-                lines = f.readlines()
-            if len(lines) > MAX_SYSTEM_EVENTS:
-                tmp = "%s.tmp.%d" % (path, os.getpid())
-                with open(tmp, "w", encoding="utf-8") as f:
-                    f.writelines(lines[-MAX_SYSTEM_EVENTS:])
-                os.chmod(tmp, 0o600)
-                os.replace(tmp, path)
-        except OSError:
-            pass
+            os.close(lock)
+    except (OSError, ValueError):
+        pass
+
+
+def _trim_events(path):
+    """Keep the last MAX_SYSTEM_EVENTS lines of path; the caller holds its lock."""
+    try:
+        with open(path, "rb") as f:
+            lines = f.readlines()
+        if len(lines) > MAX_SYSTEM_EVENTS:
+            tmp = "%s.tmp.%d" % (path, os.getpid())
+            with open(tmp, "wb") as f:
+                f.writelines(lines[-MAX_SYSTEM_EVENTS:])
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
     except OSError:
         pass
 

@@ -1,0 +1,4 @@
+- Fixed: a note the sysop cannot read (not UTF-8, a folder named `x.md`, an unreadable file) no longer makes every goal fail or `swarmbox-sysop notes`/`show`/`rm` end in a traceback: the bad note is skipped and named once in `serve.log`, and the commands print one line. A note is written through a unique temporary file that never follows a link.
+- Fixed: the sysop's events file takes any text (a lone surrogate no longer stops the sysop from sending a notification), and the service and the MCP server can append to it at the same time without losing lines.
+- Changed: a failed goal carries a stable `error_code` (`lost`, `queue_full`, `service_stopped`, `disk_full`, `internal`) in its `state.json` and `state` event, and the Web Studio shows it in the panel's language. Its `error` sentence no longer names the exception (that is in `serve.log`).
+- Fixed: the sysop's MCP server answers a line over 1 MiB with a JSON-RPC error and keeps going.

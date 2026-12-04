@@ -43,6 +43,7 @@ SETTLE_CAP = 6.0
 POLL = 0.1
 WAIT_MAX = 30.0
 MAX_RESULT = 20000
+MAX_LINE = 1 << 20      # characters in one JSON-RPC line, as busclient.MAX_LINE
 MAX_SAY = 800
 DONE_MAX = 8000        # rich Markdown reply or structured multi-tab summary; longer is refused once to summarize cleanly
 MAX_LINES = 500
@@ -1071,23 +1072,36 @@ class Server:
         return bad(-32601, "method not found")
 
     def serve(self, fin, fout):
-        for raw in fin:
-            raw = raw.strip()
+        """Answer one JSON-RPC message per line, each at most MAX_LINE characters (the bus client's limit): a longer one is read to its end,
+        dropped and answered with -32600, and the next line is answered as usual."""
+        while True:
+            raw = fin.readline(MAX_LINE + 1)
             if not raw:
-                continue
-            try:
-                msg = json.loads(raw)
-            except ValueError:
-                rep = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
+                break
+            if len(raw) > MAX_LINE and not raw.endswith("\n"):
+                while raw and not raw.endswith("\n"):      # the rest of the long line, in pieces of the cap
+                    raw = fin.readline(MAX_LINE)
+                self.log("a line longer than %d characters was dropped" % MAX_LINE)
+                rep = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request: a line is at most %d characters" % MAX_LINE}}
             else:
-                try:
-                    rep = self.handle(msg)
-                except Exception as e:
-                    self.log("handle failed: %r" % e)
-                    rep = {"jsonrpc": "2.0", "id": msg.get("id") if isinstance(msg, dict) else None, "error": {"code": -32603, "message": "internal error"}}
+                raw = raw.strip()
+                if not raw:
+                    continue
+                rep = self.answer_line(raw)
             if rep is not None:
                 fout.write(json.dumps(rep) + "\n")      # ASCII: a lone surrogate in a screen cannot break the writer
                 fout.flush()
+
+    def answer_line(self, raw):
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
+        try:
+            return self.handle(msg)
+        except Exception as e:
+            self.log("handle failed: %r" % e)
+            return {"jsonrpc": "2.0", "id": msg.get("id") if isinstance(msg, dict) else None, "error": {"code": -32603, "message": "internal error"}}
 
 
 def steady_clock():
