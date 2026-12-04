@@ -118,6 +118,17 @@ function safeRealpath(p) {
   }
 }
 
+// The agents' logins and the tokens of the programs they use: never shown, whatever the agent asks the viewer to open.
+const RESTRICTED_FILES = new Set([
+  '.claude/.credentials.json',
+  '.codex/auth.json',
+  '.local/share/opencode/auth.json',
+  '.config/gh/hosts.yml',
+  '.git-credentials',
+  '.docker/config.json',
+  '.kube/config',
+]);
+
 export function isRestrictedPath(realPath, homeDir) {
   const realHome = safeRealpath(homeDir);
   if (!realPath.startsWith(realHome + path.sep) && realPath !== realHome) return false;
@@ -128,7 +139,7 @@ export function isRestrictedPath(realPath, homeDir) {
   if (lower === '.gnupg' || lower.startsWith('.gnupg/')) return true;
   if (lower === '.swarmbox/env' || lower === '.config/swarmbox/env') return true;
   if (lower === '.aws/credentials' || lower === '.netrc' || lower === '.npmrc') return true;
-  return false;
+  return RESTRICTED_FILES.has(lower);
 }
 
 export function allowedRoots(homeDir, extraRoots = []) {
@@ -248,9 +259,11 @@ export function resolveAndStat(rawInput, { cwd = '', fallbackDir = '', homeDir =
       continue;
     }
     const isDir = st.isDirectory();
+    // A FIFO, a socket or a device is 'other': read and raw refuse it, and nothing here opens it (open() on a FIFO waits for a writer).
+    const kind = isDir ? 'dir' : st.isFile() ? 'file' : 'other';
     let { category, mime } = classifyFile(realPath, isDir);
     // Sniff extensionless small files so README/scripts render as code instead of binary
-    if (!isDir && category === 'binary' && st.size > 0 && st.size <= MAX_TEXT_READ_BYTES) {
+    if (kind === 'file' && category === 'binary' && st.size > 0 && st.size <= MAX_TEXT_READ_BYTES) {
       try {
         const fd = fs.openSync(realPath, 'r');
         const sample = Buffer.alloc(Math.min(4096, st.size));
@@ -269,12 +282,12 @@ export function resolveAndStat(rawInput, { cwd = '', fallbackDir = '', homeDir =
       name: path.basename(realPath) || realPath,
       dir: isDir ? realPath : path.dirname(realPath),
       dirDisplay: toDisplayPath(isDir ? realPath : path.dirname(realPath), homeDir),
-      kind: isDir ? 'dir' : 'file',
+      kind,
       category,
       mime,
       size: st.size,
       mtimeMs: st.mtimeMs,
-      rawUrl: isDir ? '' : encodeRawUrl(realPath),
+      rawUrl: kind === 'file' ? encodeRawUrl(realPath) : '',
       line: parsed.line,
       endLine: parsed.endLine,
       col: parsed.col,
@@ -303,21 +316,22 @@ export function listDirectory(dirPath, homeDir) {
     const real = safeRealpath(full);
     if (isRestrictedPath(real, homeDir)) continue;
     const isDir = st.isDirectory();
+    const kind = isDir ? 'dir' : st.isFile() ? 'file' : 'other';
     const { category, mime } = classifyFile(real, isDir);
     items.push({
       name: ent.name,
       path: real,
       displayPath: toDisplayPath(real, homeDir),
-      kind: isDir ? 'dir' : 'file',
+      kind,
       category,
       mime,
       size: isDir ? 0 : st.size,
       mtimeMs: st.mtimeMs,
-      rawUrl: isDir ? '' : encodeRawUrl(real),
+      rawUrl: kind === 'file' ? encodeRawUrl(real) : '',
     });
   }
   items.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1;
+    if ((a.kind === 'dir') !== (b.kind === 'dir')) return a.kind === 'dir' ? -1 : 1;
     return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   });
   return { items, truncated };
