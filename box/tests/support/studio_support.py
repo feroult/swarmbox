@@ -1,0 +1,551 @@
+"""An isolated Web Studio stack for browser tests: a private herdr-core, the worktree's server.mjs and a headless Chromium.
+
+Nothing of it can reach the box it runs beside. Every process gets an environment built from nothing (never a copy of the caller's):
+HOME, every XDG_* folder, SB_RUN_DIR, SB_BUS_SOCKET and SB_STATE_DIR inside one short `mktemp -d` folder; no HC_* variable (with
+HC_TERMINAL_SOCKET the server's `hc connect` would talk to the live core); a PATH of a private folder plus /usr/bin:/bin, where every
+`swarmbox-*` program is a fake that exits 127, and every SWARMBOX_TEST_*_BIN the server reads names that fake (or the worktree's own
+stdlib script for the usage ledger). The trap this guards against: a stack that changes only XDG_* still reaches the LIVE sysop through
+the default bus socket /tmp/swarmbox/bus.sock and the `swarmbox-sysop` shim on PATH.
+
+    stack = StudioStack(tabs=("alpha", "beta"))
+    stack.start()               # raises StackError when a step fails; stop() is safe at any point
+    page = stack.browser.new_page(); page.navigate(stack.url + "/")
+    stack.stop()                # kills by PID, `hc server stop`, then checks nothing with the folder in its environ survives
+
+Chromium speaks CDP over --remote-debugging-pipe (fds 3 and 4): no debugging port, no websocket library. Standard library only.
+`missing()` names what the machine lacks (hc, node, chromium, the Studio's node_modules) for a skip message.
+"""
+import base64
+import fcntl
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+WEB_SRC = os.path.join(ROOT, "container", "web", "herdr")
+SCRIPTS = os.path.join(ROOT, "container", "scripts")
+# Where the image installs the Web Studio with its node_modules, fonts and vendor files (the worktree has only the sources)
+INSTALLED_WEB = "/usr/local/share/swarmbox/herdr-web"
+LIVE_RUN_DIR = "/tmp/swarmbox"
+CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
+# The programs the Studio runs by name: in the stack each one is the fake (exit 127), first on PATH
+FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-box", "swarmbox-stack", "swarmbox-preview",
+                  "swarmbox-previews", "swarmbox-tabs", "swarmbox-models", "swarmbox-worktree", "swarmbox-usage", "swarmbox-voice")
+FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_BUS_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_STACK_BIN",
+                  "SWARMBOX_TEST_PREVIEW_BIN", "SWARMBOX_TEST_TABS_BIN", "SWARMBOX_TEST_WORKTREE_BIN")
+
+
+# What would tie a process to the live core: the caller's terminal, scope and socket (`hc` follows HC_TERMINAL_SOCKET first)
+INHERITED_HC = ("HC_TERMINAL_SOCKET", "HC_SCOPE", "HC_TERMINAL_ID")
+
+
+class StackError(RuntimeError):
+    pass
+
+
+def chromium_path():
+    for name in CHROMIUM_NAMES:
+        p = shutil.which(name)
+        if p:
+            return p
+    return None
+
+
+def web_modules_dir():
+    """The folder holding node_modules, fonts and vendor for the worktree's server: the worktree's own after `npm ci`, else the image's."""
+    for d in (WEB_SRC, INSTALLED_WEB):
+        if os.path.isdir(os.path.join(d, "node_modules", "ws")):
+            return d
+    return None
+
+
+def missing():
+    """What this machine lacks to run the stack, as one message, or None."""
+    if not os.path.isdir("/proc/self"):
+        return "needs Linux /proc (the stack is checked through /proc/<pid>/environ)"
+    lacks = [n for n, ok in (("hc (herdr-core)", shutil.which("hc")), ("node", shutil.which("node")), ("chromium", chromium_path())) if not ok]
+    if lacks:
+        return "needs %s on PATH" % ", ".join(lacks)
+    if not web_modules_dir():
+        return "needs the Web Studio's node_modules (npm ci in container/web/herdr, or the image's %s)" % INSTALLED_WEB
+    return None
+
+
+def short_tmpdir():
+    """A new folder with a short path: herdr-core's socket path ($XDG_RUNTIME_DIR/herdr-core/default.sock) must stay under 107 bytes."""
+    base = tempfile.gettempdir()
+    if len(base) > 40:
+        base = "/tmp"
+    return tempfile.mkdtemp(prefix="sb-st-", dir=base)
+
+
+def free_port():
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+    finally:
+        s.close()
+
+
+def read_environ(pid):
+    """The environment of a process as a dict, or None once it is gone (or not ours to read)."""
+    try:
+        with open("/proc/%d/environ" % pid, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    env = {}
+    for item in raw.split(b"\0"):
+        k, sep, v = item.partition(b"=")
+        if sep:
+            env[k.decode("utf-8", "replace")] = v.decode("utf-8", "replace")
+    return env
+
+
+def _alive(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"   # a zombie is gone (the runner's units are subreapers)
+    except (OSError, IndexError):
+        return False
+
+
+def pids_with(marker):
+    """The live processes whose environment names `marker` (the stack folder): found by /proc, never by name."""
+    marker_b = marker.encode()
+    out = []
+    for name in os.listdir("/proc"):
+        if not name.isdigit() or int(name) == os.getpid():
+            continue
+        try:
+            with open("/proc/%s/environ" % name, "rb") as f:
+                if marker_b in f.read() and _alive(int(name)):
+                    out.append(int(name))
+        except OSError:
+            continue
+    return out
+
+
+def wait_until(fn, seconds, step=0.05):
+    end = time.monotonic() + seconds
+    while True:
+        v = fn()
+        if v:
+            return v
+        if time.monotonic() >= end:
+            return v
+        time.sleep(step)
+
+
+class StudioStack:
+    def __init__(self, tabs=("alpha", "beta")):
+        self.tabs = tuple(tabs)
+        self.dir = None
+        self.env = None
+        self.url = None
+        self.server = None
+        self.browser = None
+        self.core_pid = None
+        self._hc_started = False
+
+    # --- the environment -------------------------------------------------------------------------------------------------------
+
+    def _make_env(self):
+        d = self.dir
+        dirs = {k: os.path.join(d, v) for k, v in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
+                                                   ("XDG_STATE_HOME", "state"), ("XDG_CACHE_HOME", "cache"),
+                                                   ("XDG_RUNTIME_DIR", "rt"), ("SB_RUN_DIR", "run"))}
+        for p in list(dirs.values()) + [os.path.join(d, "bin"), os.path.join(d, "work")]:
+            os.makedirs(p, mode=0o700, exist_ok=True)
+        bindir = os.path.join(d, "bin")
+        fake = os.path.join(bindir, "sb-fake")
+        with open(fake, "w") as f:
+            f.write("#!/bin/sh\n# the stack's stand-in for every swarmbox-* program: it does nothing and says so\n"
+                    "echo \"$(basename \"$0\"): not in this test stack\" >&2\nexit 127\n")
+        os.chmod(fake, 0o755)
+        # the worktree's own scripts, by python3 (the repository does not keep their mode; the image sets it)
+        wrappers = {}
+        for name in ("swarmbox-usage.py", "swarmbox-box.py"):
+            w = wrappers[name] = os.path.join(bindir, "sb-" + name[:-3])
+            with open(w, "w") as f:
+                f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % os.path.join(SCRIPTS, name))
+            os.chmod(w, 0o755)
+        for name in FAKED_PROGRAMS:
+            os.symlink(fake, os.path.join(bindir, name))
+        for name in ("hc", "herdr-core", "node"):
+            real = shutil.which(name)
+            if real:
+                os.symlink(os.path.realpath(real), os.path.join(bindir, name))
+        env = dict(dirs)
+        env.update({
+            "PATH": bindir + ":/usr/bin:/bin",
+            "LANG": "C.UTF-8",
+            "TERM": "xterm-256color",
+            "SHELL": "/bin/bash",
+            "SB_BUS_SOCKET": os.path.join(dirs["SB_RUN_DIR"], "bus.sock"),
+            "SB_STATE_DIR": os.path.join(dirs["XDG_STATE_HOME"], "swarmbox"),   # the Studio derives its state folder from XDG_STATE_HOME
+            "SWARMBOX_TEST_RUN_DIR": dirs["SB_RUN_DIR"],
+            "SWARMBOX_TEST_USAGE_BIN": wrappers["swarmbox-usage.py"],   # stdlib only; reads the stack's empty HOME
+            # the worktree's box status with no warden: the host folder and the image's ORIGIN are the stack's (and absent)
+            "SWARMBOX_TEST_BOX_BIN": wrappers["swarmbox-box.py"],
+            "SWARMBOX_HOST_DIR": os.path.join(d, "host"),
+            "SWARMBOX_ORIGIN_FILE": os.path.join(d, "ORIGIN"),
+            "SWARMBOX_BOX_PODMAN": fake,
+            "SWARMBOX_BOX_GIT": fake,
+            "SWARMBOX_TEST_MODELS_BIN": "",   # as a box without the local-models addon: {"available": false}
+            "SWARMBOX_NAME": "swarmbox-test-studio",
+        })
+        for var in FAKED_BIN_VARS:
+            env[var] = fake
+        return env
+
+    def check_isolated(self, env, what):
+        """Raise unless `env` (a process's environment) keeps the stack's folders and never names the live box's run folder."""
+        d = self.dir + "/"
+        problems = []
+        for k in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "SB_RUN_DIR", "SB_BUS_SOCKET",
+                  "SB_STATE_DIR"):
+            if not (env.get(k) or "").startswith(d):
+                problems.append("%s=%r is outside the stack" % (k, env.get(k)))
+        # the client's link to a core (herdr-core sets its own HC_RUNTIME in the core, inside the stack)
+        problems += ["%s is set" % k for k in INHERITED_HC if k in env]
+        problems += ["%s=%r is outside the stack" % (k, v) for k, v in env.items() if k.startswith("HC_") and v.startswith("/")
+                     and not v.startswith(d)]
+        problems += ["%s names %s" % (k, LIVE_RUN_DIR) for k, v in env.items() if LIVE_RUN_DIR in v]
+        sysop = env.get("SWARMBOX_TEST_SYSOP_BIN", "")
+        if not sysop.startswith(d):
+            problems.append("SWARMBOX_TEST_SYSOP_BIN=%r is not the stack's fake" % sysop)
+        if problems:
+            raise StackError("%s is not isolated: %s" % (what, "; ".join(problems)))
+
+    # --- start -----------------------------------------------------------------------------------------------------------------
+
+    def _hc(self, *args, timeout=20):
+        return subprocess.run(["hc"] + list(args), env=self.env, cwd=self.dir, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+
+    def _start_core(self):
+        r = self._hc("server", "start")
+        self._hc_started = True
+        if r.returncode != 0:
+            raise StackError("hc server start failed: %s" % r.stderr.decode("utf-8", "replace").strip())
+        r = self._hc("server", "status", "--json")
+        try:
+            self.core_pid = int(json.loads(r.stdout.decode())["pid"])
+        except (ValueError, KeyError, TypeError):
+            raise StackError("hc server status gave no pid: %r" % r.stdout[:200])
+        env = read_environ(self.core_pid)
+        if env is None or env.get("XDG_RUNTIME_DIR") != self.env["XDG_RUNTIME_DIR"]:
+            raise StackError("herdr-core pid %d is not the stack's own core (its XDG_RUNTIME_DIR is %r)"
+                             % (self.core_pid, (env or {}).get("XDG_RUNTIME_DIR")))
+        self.check_isolated(env, "herdr-core")
+        for name in self.tabs:
+            r = self._hc("run", "--bg", "--no-parent", "--json", "--name", name, "--cwd", os.path.join(self.dir, "work"),
+                         "--", "bash", "--noprofile", "--norc")
+            if r.returncode != 0:
+                raise StackError("hc run %s failed: %s" % (name, r.stderr.decode("utf-8", "replace").strip()))
+
+    def _web_dir(self):
+        """A folder of links: the worktree's .mjs and public, the installed node_modules, fonts and vendor (server.mjs resolves its
+        files from its own folder, hence --preserve-symlinks-main)."""
+        web = os.path.join(self.dir, "web")
+        os.makedirs(web)
+        for name in os.listdir(WEB_SRC):
+            if name.endswith(".mjs") or name in ("public", "package.json"):
+                os.symlink(os.path.join(WEB_SRC, name), os.path.join(web, name))
+        mods = web_modules_dir()
+        for name in ("node_modules", "fonts", "vendor"):
+            src = os.path.join(mods, name)
+            if os.path.exists(src) and not os.path.exists(os.path.join(web, name)):
+                os.symlink(src, os.path.join(web, name))
+        return web
+
+    def _start_server(self):
+        web = self._web_dir()
+        port = free_port()
+        self.url = "http://127.0.0.1:%d" % port
+        self._server_log = open(os.path.join(self.dir, "server.log"), "wb")
+        self.server = subprocess.Popen(
+            ["node", "--preserve-symlinks", "--preserve-symlinks-main", os.path.join(web, "server.mjs"), "-p", str(port),
+             "-i", "127.0.0.1"], env=self.env, cwd=web, stdin=subprocess.DEVNULL, stdout=self._server_log,
+            stderr=subprocess.STDOUT)
+        env = wait_until(lambda: read_environ(self.server.pid), 5)
+        self.check_isolated(env or {}, "the Web Studio server")
+
+        def up():
+            if self.server.poll() is not None:
+                raise StackError("the Web Studio exited (%s): %s" % (self.server.returncode, self.server_log()[-2000:]))
+            try:
+                with urllib.request.urlopen(self.url + "/", timeout=2) as r:
+                    return r.status == 200
+            except OSError:
+                return False
+        if not wait_until(up, 20, 0.1):
+            raise StackError("the Web Studio did not answer on %s: %s" % (self.url, self.server_log()[-2000:]))
+
+    def server_log(self):
+        try:
+            with open(os.path.join(self.dir, "server.log"), "rb") as f:
+                return f.read().decode("utf-8", "replace")
+        except OSError:
+            return ""
+
+    def start(self):
+        self.dir = short_tmpdir()
+        self.env = self._make_env()
+        self.check_isolated(self.env, "the stack environment")
+        self._start_core()
+        self._start_server()
+        self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir)
+        return self
+
+    # --- stop ------------------------------------------------------------------------------------------------------------------
+
+    def stop(self):
+        """End everything by PID, stop the core, and raise StackError if a process of the stack survives (after killing it)."""
+        if self.dir is None:
+            return
+        if self.browser is not None:
+            self.browser.close()
+            self.browser = None
+        if self.server is not None:
+            if self.server.poll() is None:
+                self.server.terminate()
+                try:
+                    self.server.wait(5)
+                except subprocess.TimeoutExpired:
+                    self.server.kill()
+                    self.server.wait(5)
+            self._server_log.close()
+            self.server = None
+        if self._hc_started:
+            try:
+                self._hc("server", "stop", timeout=15)
+            except subprocess.TimeoutExpired:
+                pass
+        # `hc server stop` can leave the stack's core (serve, hold) behind: those are ours by their environ, never the live core
+        if not wait_until(lambda: not pids_with(self.dir), 5):
+            for pid in pids_with(self.dir):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            wait_until(lambda: not pids_with(self.dir), 5)
+        stuck = pids_with(self.dir)
+        shutil.rmtree(self.dir, ignore_errors=True)
+        self.dir = None
+        if stuck:
+            raise StackError("processes of the stack outlived it: %s" % stuck)
+
+
+# --- CDP over a pipe -------------------------------------------------------------------------------------------------------------
+
+class Browser:
+    """One headless Chromium, driven over --remote-debugging-pipe. Pages share it; each has its own CDP session."""
+
+    def __init__(self, env, profile, cwd=None):
+        os.makedirs(profile, exist_ok=True)
+        to_chrome_r, self._w = os.pipe()
+        self._r, from_chrome_w = os.pipe()
+        # Chromium reads commands from fd 3 and writes answers to fd 4. The child's ends go above fd 9 first, so that dup2 onto 3
+        # and 4 never overwrites one of them; every other fd of Python is close-on-exec, so close_fds stays off (it would run
+        # after preexec_fn and close 3 and 4).
+        to_chrome_r, from_chrome_w = [self._high(fd) for fd in (to_chrome_r, from_chrome_w)]
+
+        def wire():
+            os.dup2(to_chrome_r, 3)
+            os.dup2(from_chrome_w, 4)
+        args = [chromium_path(), "--headless=new", "--remote-debugging-pipe", "--user-data-dir=" + profile, "--no-first-run",
+                "--no-default-browser-check", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-extensions",
+                "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio",
+                "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "about:blank"]
+        self._log = open(os.path.join(os.path.dirname(profile), "chromium.log"), "wb")
+        self.proc = subprocess.Popen(args, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=self._log, stderr=subprocess.STDOUT,
+                                     preexec_fn=wire, close_fds=False, start_new_session=True)
+        os.close(to_chrome_r)
+        os.close(from_chrome_w)
+        self._next = 0
+        self._lock = threading.Lock()
+        self._cond = threading.Condition()
+        self._answers = {}
+        self._handlers = {}   # sessionId -> fn(method, params)
+        self._closed = False
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    @staticmethod
+    def _high(fd):
+        new = fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10)
+        os.close(fd)
+        return new
+
+    def _read(self):
+        buf = b""
+        while True:
+            try:
+                chunk = os.read(self._r, 65536)
+            except OSError:
+                chunk = b""
+            if not chunk:
+                break
+            buf += chunk
+            while b"\0" in buf:
+                raw, buf = buf.split(b"\0", 1)
+                try:
+                    msg = json.loads(raw.decode("utf-8"))
+                except ValueError:
+                    continue
+                if "id" in msg:
+                    with self._cond:
+                        self._answers[msg["id"]] = msg
+                        self._cond.notify_all()
+                else:
+                    fn = self._handlers.get(msg.get("sessionId"))
+                    if fn:
+                        fn(msg.get("method"), msg.get("params") or {})
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
+
+    def send(self, method, params=None, session=None, timeout=15):
+        with self._lock:
+            self._next += 1
+            mid = self._next
+        msg = {"id": mid, "method": method, "params": params or {}}
+        if session:
+            msg["sessionId"] = session
+        data = json.dumps(msg).encode() + b"\0"
+        with self._lock:
+            os.write(self._w, data)
+        with self._cond:
+            ok = self._cond.wait_for(lambda: mid in self._answers or self._closed, timeout)
+            ans = self._answers.pop(mid, None)
+        if not ok or ans is None:
+            raise StackError("CDP %s: no answer from chromium in %ss" % (method, timeout))
+        if "error" in ans:
+            raise StackError("CDP %s: %s" % (method, ans["error"].get("message")))
+        return ans.get("result") or {}
+
+    def new_page(self, width=1280, height=860, mobile=False):
+        target = self.send("Target.createTarget", {"url": "about:blank"})["targetId"]
+        session = self.send("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
+        return Page(self, target, session, width, height, mobile)
+
+    def close(self):
+        if self.proc.poll() is None:
+            try:
+                self.send("Browser.close", timeout=3)
+            except (StackError, OSError):
+                pass
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)   # its own session (start_new_session): the helpers go with it
+                except OSError:
+                    pass
+                self.proc.wait(5)
+        for fd in (self._w, self._r):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        self._reader.join(2)
+        self._log.close()
+
+
+# What a page counts as an error: an uncaught exception, console.error/assert, or an error entry of the browser's log
+# (a request that failed, a CSP or mixed-content refusal).
+class Page:
+    KEYS = {"k": ("KeyK", 75), "u": ("KeyU", 85), "p": ("KeyP", 80), "Escape": ("Escape", 27)}
+    MODS = {"alt": 1, "ctrl": 2, "meta": 4, "shift": 8}
+
+    def __init__(self, browser, target, session, width, height, mobile):
+        self.browser = browser
+        self.target = target
+        self.session = session
+        self.errors = []
+        self._loaded = threading.Event()
+        browser._handlers[session] = self._event
+        for domain in ("Page", "Runtime", "Log"):
+            self.send(domain + ".enable")
+        self.resize(width, height, mobile)
+
+    def send(self, method, params=None, timeout=15):
+        return self.browser.send(method, params, session=self.session, timeout=timeout)
+
+    def _event(self, method, params):
+        if method == "Runtime.exceptionThrown":
+            d = params.get("exceptionDetails") or {}
+            exc = d.get("exception") or {}
+            self.errors.append("uncaught: %s (%s:%s)" % (exc.get("description") or d.get("text"), d.get("url", ""), d.get("lineNumber")))
+        elif method == "Runtime.consoleAPICalled" and params.get("type") in ("error", "assert"):
+            text = " ".join(str(a.get("value", a.get("description", ""))) for a in params.get("args") or [])
+            self.errors.append("console.%s: %s" % (params.get("type"), text))
+        elif method == "Log.entryAdded":
+            e = params.get("entry") or {}
+            if e.get("level") == "error":
+                self.errors.append("log: %s %s" % (e.get("text"), e.get("url", "")))
+        elif method == "Page.loadEventFired":
+            self._loaded.set()
+
+    def resize(self, width, height, mobile=False):
+        self.send("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile})
+        self.send("Emulation.setTouchEmulationEnabled", {"enabled": bool(mobile), "maxTouchPoints": 5 if mobile else 1})
+
+    def add_init_script(self, source):
+        self.send("Page.addScriptToEvaluateOnNewDocument", {"source": source})
+
+    def navigate(self, url, timeout=20):
+        self._loaded.clear()
+        r = self.send("Page.navigate", {"url": url})
+        if r.get("errorText"):
+            raise StackError("navigate %s: %s" % (url, r["errorText"]))
+        if not self._loaded.wait(timeout):
+            raise StackError("navigate %s: no load event in %ss" % (url, timeout))
+
+    def eval(self, expr, timeout=15):
+        r = self.send("Runtime.evaluate", {"expression": expr, "returnByValue": True, "awaitPromise": True}, timeout=timeout)
+        if r.get("exceptionDetails"):
+            d = r["exceptionDetails"]
+            raise StackError("eval %r: %s" % (expr[:80], (d.get("exception") or {}).get("description") or d.get("text")))
+        return (r.get("result") or {}).get("value")
+
+    def wait_for(self, expr, seconds=10, what=None):
+        """Poll a JS expression until it is truthy; its last value is returned, StackError when it never was."""
+        last = [None]
+
+        def probe():
+            last[0] = self.eval(expr)
+            return last[0]
+        if not wait_until(probe, seconds, 0.1):
+            raise StackError("timed out waiting for %s (last: %r)" % (what or expr, last[0]))
+        return last[0]
+
+    def key(self, key, *mods):
+        code, vk = self.KEYS[key]
+        m = sum(self.MODS[x] for x in mods)
+        base = {"key": key, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk, "modifiers": m}
+        self.send("Input.dispatchKeyEvent", dict(base, type="rawKeyDown"))
+        self.send("Input.dispatchKeyEvent", dict(base, type="keyUp"))
+
+    def screenshot(self, path):
+        data = self.send("Page.captureScreenshot", {"format": "png"})["data"]
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(data))
+        return path
+
+    def close(self):
+        self.browser._handlers.pop(self.session, None)
+        try:
+            self.browser.send("Target.closeTarget", {"targetId": self.target}, timeout=5)
+        except StackError:
+            pass
