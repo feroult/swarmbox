@@ -1056,6 +1056,8 @@ export function createTabSession(address) {
   const paneEl = document.createElement('div');
   paneEl.className = 'term-pane hydrating';
   paneEl.dataset.addr = address;
+  // a cached terminal stays out of the Tab order and the accessibility tree until it is shown (connectPty)
+  paneEl.inert = true;
   dom.terminalHostEl.appendChild(paneEl);
 
   const term = new window.Terminal({
@@ -1540,6 +1542,7 @@ export function connectPty(address, opts = {}) {
   clearTouchOffset(prevSess);
   if (prevSess && prevSess.address !== address) {
     prevSess.paneEl.classList.remove('active');
+    prevSess.paneEl.inert = true;
     if (prevSess.ws && prevSess.ws.readyState === 1) {
       prevSess.ws.send(JSON.stringify({ type: 'focus', focused: false }));
     }
@@ -1559,6 +1562,7 @@ export function connectPty(address, opts = {}) {
   // Also allow explicit user-initiated tab clicks when the browser window is just gaining focus.
   if (!opts.passive) sess.passiveAttach = false;
   sess.paneEl.classList.add('active');
+  sess.paneEl.inert = false;
 
   if (isNew || opts.forceReconnect || !sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
     openSessionSocket(sess, { silent: Boolean(opts.silent), reset: !isNew, passive: Boolean(opts.passive) });

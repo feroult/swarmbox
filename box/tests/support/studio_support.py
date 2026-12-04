@@ -474,7 +474,8 @@ class Browser:
 # What a page counts as an error: an uncaught exception, console.error/assert, or an error entry of the browser's log
 # (a request that failed, a CSP or mixed-content refusal).
 class Page:
-    KEYS = {"k": ("KeyK", 75), "u": ("KeyU", 85), "p": ("KeyP", 80), "Escape": ("Escape", 27), "Tab": ("Tab", 9), "Enter": ("Enter", 13)}
+    KEYS = {"k": ("KeyK", 75), "u": ("KeyU", 85), "p": ("KeyP", 80), "Escape": ("Escape", 27), "Tab": ("Tab", 9), "Enter": ("Enter", 13),
+            "ArrowDown": ("ArrowDown", 40), "Home": ("Home", 36)}
     MODS = {"alt": 1, "ctrl": 2, "meta": 4, "shift": 8}
 
     def __init__(self, browser, target, session, width, height, mobile):

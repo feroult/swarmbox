@@ -88,7 +88,14 @@ export function disarmClose(rerender = true) {
 function armClose(id) {
   if (closeArm) clearTimeout(closeArm.timer);
   closeArm = { id, until: Date.now() + CLOSE_ARM_MS, timer: setTimeout(() => { closeArm = null; rerenderKeepingFocus(); }, CLOSE_ARM_MS) };
+  // armed from its row (Delete): the armed ✕ takes the focus, so "End …?" is what a screen reader says and a second Delete ends it
+  const from = typeof document !== 'undefined' ? document.activeElement : null;
+  const place = from && from.dataset && from.dataset.rowFor === id ? from.dataset.place : '';
   rerenderKeepingFocus();
+  if (place) {
+    const btn = document.querySelector(`[data-close-for="${CSS.escape(id)}"][data-place="${place}"]`);
+    if (btn) btn.focus({ preventScroll: true });
+  }
 }
 
 // closeTab(t): a press on a ✕ (sidebar card or row, top tab, Sessions sheet)
@@ -108,6 +115,7 @@ export function closeTab(t) {
 function wireCloseBtn(btn, t, label, place, rowEl) {
   btn.dataset.closeFor = t.address;
   btn.dataset.place = place;
+  btn.dataset.rowClose = '1';
   if (closeArm && closeArm.id === t.address) {
     btn.classList.add('is-armed');
     btn.textContent = tr('tabs.end_confirm');
@@ -162,17 +170,101 @@ function focusKey(el) {
   if (!ds || !ds.place) return '';
   if (ds.closeFor) return `close|${ds.closeFor}|${ds.place}`;
   if (ds.stuckFor) return `stuck|${ds.stuckFor}|${ds.place}`;
+  if (ds.rowFor) return `row|${ds.rowFor}|${ds.place}`;
   return '';
 }
 
-// a redraw rebuilds the rows: the ✕ or badge that had the focus has it again, so Enter, Space and Esc keep working
-function rerenderKeepingFocus() {
-  const key = typeof document !== 'undefined' ? focusKey(document.activeElement) : '';
-  renderTabs(true);
-  if (!key) return;
-  for (const el of document.querySelectorAll('[data-place]')) {
-    if (focusKey(el) === key) { el.focus(); break; }
+// a redraw rebuilds the rows: the row, ✕ or badge that had the focus has it again, so the arrows, Enter, Space, Delete and Esc keep
+// working; when that tab is gone (closed), the focus goes to its list's stop instead of falling to the page
+function restoreFocus(key) {
+  if (!key || (document.activeElement && document.activeElement !== document.body)) return;
+  const place = key.split('|').pop();
+  let target = null;
+  for (const el of document.querySelectorAll(`[data-place="${place}"]`)) {
+    if (focusKey(el) === key) { target = el; break; }
   }
+  if (!target) target = [...document.querySelectorAll(`[data-row-for][data-place="${place}"]`)].find((r) => r.tabIndex === 0);
+  if (target) target.focus({ preventScroll: true });
+}
+
+function rerenderKeepingFocus() {
+  renderTabs(true);
+}
+
+// The rows of a session list (the sidebar's cards and shells, the top tabs, the Sessions sheet) are one Tab stop, as a tab list is:
+// the selected row (or the one the arrows last reached, or the first) has tabindex 0 and the others -1. That row lends the stop to its
+// own buttons (✕, ⋯, a badge), so they stay one Tab away without 30 tabs meaning 90 stops. ↑/↓ (←/→ on the top tabs), Home and End
+// move, Enter and Space open, Delete closes (the busy tab's ✕ asks twice, as a press on it does).
+const ROW_SCOPES = () => [document.querySelector('#sidebar .sidebar-body'), dom.topbarTabsEl, dom.sessionsSheetBodyEl].filter(Boolean);
+
+function scopeRows(scope) {
+  return [...scope.querySelectorAll('[data-row-for]')].filter((r) => r.getClientRects().length > 0 || r.tabIndex === 0);
+}
+
+function setRowStop(scope, stop) {
+  for (const r of scope.querySelectorAll('[data-row-for]')) {
+    const on = r === stop;
+    r.tabIndex = on ? 0 : -1;
+    for (const b of r.querySelectorAll('button')) b.tabIndex = on ? 0 : -1;
+  }
+}
+
+function syncRowStops() {
+  for (const scope of ROW_SCOPES()) {
+    const rows = [...scope.querySelectorAll('[data-row-for]')];
+    const focused = rows.find((r) => r.contains(document.activeElement));
+    setRowStop(scope, focused || rows.find((r) => r.getAttribute('aria-selected') === 'true') || rows[0] || null);
+  }
+}
+
+function onRowsKeydown(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+  const scope = e.currentTarget;
+  const row = e.target && e.target.closest ? e.target.closest('[data-row-for]') : null;
+  if (!row || !scope.contains(row) || e.target.closest('input')) return;
+  if (e.key === 'Delete') {
+    const x = row.querySelector('[data-row-close]');
+    if (x) { e.preventDefault(); x.click(); }
+    return;
+  }
+  if (e.target !== row) return; // Enter, Space and the arrows on its ✕, ⋯ or badge belong to that button
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    row.click();
+    return;
+  }
+  const rows = scopeRows(scope);
+  const i = rows.indexOf(row);
+  const next = { ArrowDown: rows[i + 1], ArrowRight: rows[i + 1], ArrowUp: rows[i - 1], ArrowLeft: rows[i - 1], Home: rows[0], End: rows[rows.length - 1] };
+  if (!(e.key in next)) return;
+  e.preventDefault();
+  const to = next[e.key];
+  if (!to || to === row) return;
+  setRowStop(scope, to);
+  to.focus();
+  to.scrollIntoView({ block: 'nearest' });
+}
+
+// a row is marked once for the list code above: which tab (or parked pin) it stands for and in which list
+function markRow(row, rowFor, place) {
+  row.dataset.rowFor = rowFor;
+  row.dataset.place = place;
+  row.tabIndex = -1;
+}
+
+// "Now on <title>", once per switch, through the toast's polite live region; a toast on screen keeps it (it says something else)
+let announcedActiveId = '';
+function announceSwitch() {
+  const id = state.activeId || '';
+  const prev = announcedActiveId;
+  announcedActiveId = id;
+  if (!id || !prev || id === prev) return;
+  const t = state.terminals.find((x) => x.address === id);
+  const el = dom.termToastEl;
+  if (!t || !el || el.classList.contains('visible')) return;
+  el.classList.remove('interactive');
+  el.dataset.tone = '';
+  el.textContent = tr('chrome.now_on', { title: tabTitleParts(t).title });
 }
 
 export function releaseTabBarPointer() {
@@ -213,6 +305,22 @@ export function initTabs() {
   }, { capture: true });
   if (dom.sidebarAgentsEl && typeof ResizeObserver === 'function') {
     new ResizeObserver(() => fitRepoCtxPills()).observe(dom.sidebarAgentsEl);
+  }
+  for (const scope of ROW_SCOPES()) {
+    scope.addEventListener('keydown', onRowsKeydown);
+    scope.addEventListener('focusin', (e) => {
+      const row = e.target && e.target.closest ? e.target.closest('[data-row-for]') : null;
+      if (row && row.tabIndex !== 0) setRowStop(scope, row);
+    });
+  }
+  const skip = document.getElementById('skip-to-terminal');
+  if (skip) {
+    skip.addEventListener('click', (e) => {
+      const sess = state.tabSessions && state.tabSessions.get(state.activeId);
+      if (!sess) return; // no tab: the link scrolls to the empty stage, which offers New agent / New shell
+      e.preventDefault();
+      sess.term.focus();
+    });
   }
   if (!wtRefreshTimer) wtRefreshTimer = setInterval(refreshWorktreeStatuses, WT_STATUS_TTL_MS);
 }
@@ -316,6 +424,7 @@ export function buildMobileSessionRow(t, isAgent) {
   row.className = `ms-row${isActive ? ' active' : ''}${tState === 'blocked' ? ' is-blocked' : ''}`;
   row.setAttribute('role', 'option');
   row.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  markRow(row, t.address, 'sheet');
   if (isAgent) applyAgentColor(row, agentKind);
 
   const ico = document.createElement('div');
@@ -522,6 +631,9 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins) {
       const pKind = isAgentId(pin.agent) ? pin.agent : 'shell';
       const row = document.createElement('div');
       row.className = 'ms-row is-parked';
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', 'false');
+      markRow(row, `pin:${pin.id}`, 'sheet');
       applyAgentColor(row, pKind);
 
       const ico = document.createElement('div');
@@ -550,6 +662,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins) {
       const dismissBtn = document.createElement('button');
       dismissBtn.type = 'button';
       dismissBtn.className = 'ms-act-btn ms-close-btn';
+      dismissBtn.dataset.rowClose = '1';
       dismissBtn.title = tr('tabs.dismiss_saved');
       dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: pin.title || tr('tabs.session') }));
       dismissBtn.textContent = '✕';
@@ -635,6 +748,7 @@ export function renderTabs(force = false) {
   const renderKey = tabsRenderKey();
   if (!force && renderKey === lastTabsRenderKey) return;
   lastTabsRenderKey = renderKey;
+  const keepFocus = focusKey(document.activeElement);
   if (dom.sidebarTabsEl) dom.sidebarTabsEl.innerHTML = '';
   if (dom.topbarTabsEl) dom.topbarTabsEl.innerHTML = '';
   if (dom.sidebarAgentsEl) dom.sidebarAgentsEl.innerHTML = '';
@@ -673,8 +787,8 @@ export function renderTabs(force = false) {
       const card = document.createElement('div');
       card.className = `agent-card${isActive ? ' active' : ''}`;
       card.setAttribute('role', 'tab');
-      card.setAttribute('tabindex', '0');
       card.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      markRow(card, t.address, 'card');
       card.dataset.agent = agentKind;
       applyAgentColor(card, agentKind);
       card.dataset.state = tState;
@@ -908,18 +1022,12 @@ export function renderTabs(force = false) {
       card.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || e.detail > 1) return;
         if (e.target && e.target.closest('button, input')) return;
+        e.preventDefault(); // the press opens the tab and its terminal keeps the focus (the row would take it)
         activateCard();
       });
       card.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button, input')) return;
         activateCard();
-      });
-      card.addEventListener('keydown', (e) => {
-        if (e.target !== card) return; // Enter on its ✕, ⋯ or badge presses that button
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          activateCard();
-        }
       });
       grp.cards.push(card);
     } else {
@@ -929,6 +1037,7 @@ export function renderTabs(force = false) {
       btn.className = `tab-item${isActive ? ' active' : ''}${tState === 'blocked' ? ' is-blocked' : ''}${tState === 'working' ? ' is-working' : ''}`;
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      markRow(btn, t.address, 'row');
       btn.title = label;
 
       const info = document.createElement('div');
@@ -975,6 +1084,7 @@ export function renderTabs(force = false) {
       idxEl.className = 'tab-idx';
       idxEl.textContent = idx < 9 ? `Alt+${idx + 1}` : '';
       const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
       closeBtn.className = 'tab-close';
       closeBtn.title = tr('tabs.close_tab');
       closeBtn.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
@@ -994,6 +1104,7 @@ export function renderTabs(force = false) {
       btn.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || e.detail > 1) return;
         if (e.target && e.target.closest('button, input')) return;
+        e.preventDefault(); // the press opens the tab and its terminal keeps the focus (the row would take it)
         activateShellTab();
       });
       btn.addEventListener('click', (e) => {
@@ -1009,6 +1120,7 @@ export function renderTabs(force = false) {
       tt.className = `top-tab${isActive ? ' active' : ''}`;
       tt.setAttribute('role', 'tab');
       tt.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      markRow(tt, t.address, 'top');
       const ttCs = agentKind ? cardStatus(t, tState) : null;
       tt.title = ttCs
         ? cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, t.status), ttCs)
@@ -1057,7 +1169,9 @@ export function renderTabs(force = false) {
         tt.appendChild(tw);
       }
       tt.appendChild(ttClose);
-      tt.addEventListener('click', () => {
+      tt.addEventListener('mousedown', (e) => { if (e.button === 0 && !(e.target && e.target.closest('button'))) e.preventDefault(); });
+      tt.addEventListener('click', (e) => {
+        if (e.target && e.target.closest('button')) return;
         if (state.activeId !== t.address) {
           if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
         } else if (typeof actions.focusTerminalIfDesktop === 'function') {
@@ -1080,6 +1194,8 @@ export function renderTabs(force = false) {
       const pKind = isAgentId(pin.agent) ? pin.agent : 'shell';
       const card = document.createElement('div');
       card.className = 'agent-card is-parked';
+      card.setAttribute('role', 'button');
+      markRow(card, `pin:${pin.id}`, 'card');
       card.dataset.agent = pKind;
       applyAgentColor(card, pKind);
       card.title = pin.missing_cwd
@@ -1103,6 +1219,7 @@ export function renderTabs(force = false) {
       const dismissBtn = document.createElement('button');
       dismissBtn.type = 'button';
       dismissBtn.className = 'agent-card-close';
+      dismissBtn.dataset.rowClose = '1';
       dismissBtn.title = tr('tabs.dismiss_saved');
       dismissBtn.setAttribute('aria-label', tr('tabs.dismiss_named', { name: pin.title || tr('tabs.session') }));
       dismissBtn.textContent = '✕';
@@ -1462,6 +1579,9 @@ export function renderTabs(force = false) {
     dom.statusbarSummaryEl.textContent = parts.join(' · ');
   }
   fitRepoCtxPills();
+  syncRowStops();
+  restoreFocus(keepFocus);
+  announceSwitch();
 }
 
 // A repository group's name keeps the room: when it does not fit beside the context mark, the mark drops its age and keeps the
