@@ -180,8 +180,16 @@ def self_test():
     return 1 if problems else 0
 
 
+class _Parser(argparse.ArgumentParser):
+    """An argument error is one line and a pointer to --help on stderr, exit 2 (the convention of the box's commands)."""
+
+    def error(self, message):
+        self.exit(2, "%s: %s\ntry: swarmbox-voice --help\n" % (self.prog, message))
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="swarmbox-voice", description=__doc__.split("\n")[0])
+    ap = _Parser(prog="swarmbox-voice", description=__doc__.split("\n\n")[0],
+                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n")[1])
     ap.add_argument("--self-test", action="store_true")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve")
@@ -204,6 +212,9 @@ def main(argv=None):
     sy.add_argument("text", nargs="+")
     sy.set_defaults(fn=cmd_say)
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["help"]:
+        ap.print_help()
+        return 0
     argv, server_args = front.split_command(argv) if "front" in argv[:1] else (argv, [])
     args = ap.parse_args(argv)
     if args.self_test:
