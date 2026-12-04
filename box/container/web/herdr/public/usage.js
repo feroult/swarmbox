@@ -9,6 +9,7 @@
 // sessions, the most first. An agent picked in "Per agent" filters the rest. The dollars are what the tokens would cost at the vendors'
 // list prices: an estimate, not a bill. Plain SVG and DOM, no library; every name from the report goes in with textContent.
 
+import { copyText, el } from './app/dom.js';
 import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
 import { THEMES, DEFAULT_THEME } from './app/themes.js';
 
@@ -324,20 +325,6 @@ export function themeOf(name) {
 
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function el(tag, attrs, ...kids) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k === 'class') n.className = v;
-    else if (k === 'text') n.textContent = v;
-    else if (k === 'style') Object.assign(n.style, v);
-    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
-    else n.setAttribute(k, v);
-  }
-  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== '') n.append(c);
-  return n;
-}
 
 // replaceChildren with the empty parts left out: the DOM's own takes a null as the text "null" (the old panel's "null" in its chart)
 function put(node, ...kids) {
@@ -1030,7 +1017,7 @@ function renderDetail(measure) {
   const srows = shown.map((s) => el('div', { class: 'u-s-row' },
     el('span', { class: 'u-agent-name inline' }, swatch(colors[s.agent], 'sw dot'), el('span', { class: 'u-name', text: agentLabel(data.agent_info, s.agent) })),
     el('span', { class: 'u-s-id' }, el('button', { type: 'button', class: 'u-copy mono', text: String(s.session || '?').slice(0, 8), title: t('usage.copy_id', { id: s.session || '' }),
-      onclick: (e) => { navigator.clipboard && navigator.clipboard.writeText(s.session || '').then(() => { e.target.textContent = t('usage.copied'); setTimeout(() => { e.target.textContent = String(s.session || '?').slice(0, 8); }, 1200); }, () => {}); } }),
+      onclick: async (e) => { if (await copyText(s.session || '')) { e.target.textContent = t('usage.copied'); setTimeout(() => { e.target.textContent = String(s.session || '?').slice(0, 8); }, 1200); } } }),
     el('span', { class: 'u-sub', text: s.first ? new Date(s.first).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' })),
     el('span', { class: 'opt mono dim small u-name', text: (s.models || []).join(', ') || s.model || '' }),
     el('span', { class: 'opt u-num dim', text: String(s.messages || 0) }),
