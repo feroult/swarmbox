@@ -5,6 +5,7 @@ import common from './common.js';
 import errors from './errors.js';
 import newagent from './newagent.js';
 import page from './page.js';
+import palette from './palette.js';
 import preview from './preview.js';
 import settings from './settings.js';
 import swarm from './swarm.js';
@@ -16,4 +17,4 @@ import viewer from './viewer.js';
 import voice from './voice.js';
 import worktrees from './worktrees.js';
 
-export default { chrome, common, errors, newagent, page, preview, settings, swarm, sysop, tabs, terminal, themes, viewer, voice, worktrees };
+export default { chrome, common, errors, newagent, page, palette, preview, settings, swarm, sysop, tabs, terminal, themes, viewer, voice, worktrees };

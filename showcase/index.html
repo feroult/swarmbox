@@ -49,13 +49,14 @@
 <main>
 
 <nav class="evo-index" aria-label="Evolutions">
-  <h2>Evolutions (5)</h2>
+  <h2>Evolutions (6)</h2>
   <ul>
     <li><a href="#evo-swarm-dashboard">Swarm overview: every agent at a glance</a> <span class="tag branch">sb/wt-d8f1</span> <span class="tag">evo:swarm-dashboard</span></li>
     <li><a href="#evo-doctor">swarmbox doctor: one command that says what is wrong, and how to fix it</a> <span class="tag branch">sb/wt-d47b</span> <span class="tag">evo:doctor</span></li>
     <li><a href="#evo-session-recap">Session recap: what happened while you were away</a> <span class="tag branch">sb/wt-ef02</span> <span class="tag">evo:session-recap</span></li>
     <li><a href="#evo-worktree-cleanup">Worktree cleanup assistant: reclaim merged and idle worktrees safely</a> <span class="tag branch">sb/wt-43ce</span> <span class="tag">evo:worktree-cleanup</span></li>
     <li><a href="#evo-cost-tracker">Usage &amp;amp; cost tracker: what each agent and worktree spent</a> <span class="tag branch">sb/wt-231a</span> <span class="tag">evo:cost-tracker</span></li>
+    <li><a href="#evo-command-palette">Command palette: Ctrl/Cmd+K to reach any tab, repository or action</a> <span class="tag branch">sb/wt-135f</span> <span class="tag">evo:command-palette</span></li>
   </ul>
 </nav>
 
@@ -371,6 +372,78 @@ sh tests/run.sh commit</pre></li>
 python3 box/container/scripts/swarmbox-usage.py --by model --json</pre></li>
     <li>In a box built from this branch, run <code>swarmbox-usage</code>, or open the Web Studio and go to <strong>Settings › Usage</strong>.</li>
   </ol>
+</article>
+<!-- /evo -->
+
+<!-- evo:command-palette -->
+<article class="evo" id="evo-command-palette">
+  <style>
+    #evo-command-palette .pal { border: 1px solid rgba(203, 166, 247, .34); border-radius: 14px; background: #171324; padding: 10px; max-width: 600px; box-shadow: 0 18px 40px rgba(0, 0, 0, .5); }
+    #evo-command-palette .pal .in { display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 10px; border-bottom: 1px solid var(--border); font-size: 15px; }
+    #evo-command-palette .pal .in .esc { font: 11px var(--mono); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; color: var(--muted); }
+    #evo-command-palette .pal .r { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 8px; border: 1px solid transparent; margin-top: 4px; }
+    #evo-command-palette .pal .r.sel { background: rgba(203, 166, 247, .14); border-color: rgba(203, 166, 247, .34); }
+    #evo-command-palette .pal .ic { width: 18px; text-align: center; color: var(--accent); }
+    #evo-command-palette .pal .tx { flex: 1; min-width: 0; }
+    #evo-command-palette .pal .t { font-size: 13px; }
+    #evo-command-palette .pal .t mark { background: none; color: #f5c2e7; font-weight: 700; }
+    #evo-command-palette .pal .s { font-size: 11px; color: var(--dim); }
+    #evo-command-palette .pal .k { font: 10px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+    #evo-command-palette .pal .ft { border-top: 1px solid var(--border); margin-top: 6px; padding: 7px 4px 0; font: 10.5px var(--mono); color: var(--dim); }
+  </style>
+  <h2>Command palette: Ctrl/Cmd+K to reach any tab, repository or action</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-135f</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag status">tested: 7 new tests + full fast suite green</span>
+    <span class="tag">evo:command-palette</span>
+  </div>
+  <p>With a handful of agents across several repositories, getting somewhere in the Web Studio meant scanning the sidebar, opening
+    the New agent box, or hunting for the worktree popover. The <strong>command palette</strong> puts all of it behind one key:
+    press <kbd>Ctrl</kbd>+<kbd>K</kbd> (or <kbd>Cmd</kbd>+<kbd>K</kbd>, or <kbd>Alt</kbd>+<kbd>K</kbd>), type a few letters, press
+    <kbd>Enter</kbd>. The search is fuzzy: <code>nwt blog</code> finds “New worktree agent in blog”, <code>shop</code> finds the
+    shop-api tab, its repository and its actions.</p>
+
+  <div class="pal" aria-hidden="true">
+    <div class="in"><span>shop</span><span class="esc">Esc ×</span></div>
+    <div class="r sel"><span class="ic">◆</span><span class="tx"><div class="t"><mark>shop</mark>-api checkout</div><div class="s">Claude Code · sb/wt-checkout · ~/shop-api</div></span><span class="k">Alt+1 · tab</span></div>
+    <div class="r"><span class="ic">⑂</span><span class="tx"><div class="t">New worktree agent in <mark>shop</mark>-api</div><div class="s">an agent on its own branch, beside this one</div></span><span class="k">action</span></div>
+    <div class="r"><span class="ic">›</span><span class="tx"><div class="t">Park <mark>shop</mark>-api checkout</div><div class="s">close the tab, keep the session to wake later</div></span><span class="k">action</span></div>
+    <div class="r"><span class="ic">▭</span><span class="tx"><div class="t">Agent in <mark>shop</mark>-api</div><div class="s">~/shop-api</div></span><span class="k">repo</span></div>
+    <div class="ft">↑↓ move · Enter run · Esc close</div>
+  </div>
+
+  <h3>What it reaches</h3>
+  <ul>
+    <li><strong>Tabs</strong>: every open tab, with its agent, branch and folder; Enter switches to it.</li>
+    <li><strong>Parked sessions</strong>: wake one where it left off.</li>
+    <li><strong>Actions on the active tab</strong>: a new worktree agent in its repository, <em>Merge</em> its worktree (opens the
+      existing merge popover), <em>Park</em> it, rename it.</li>
+    <li><strong>Studio actions</strong>: new agent, new shell, Sysop panel, sidebar, next theme, settings, each with its Alt shortcut shown.</li>
+    <li><strong>Repositories</strong>: every repository the box knows (open tabs first, then <code>/api/projects</code>): open an
+      agent in it (the usual New agent launch step) or start a new worktree agent in it directly.</li>
+  </ul>
+
+  <h3>What changed</h3>
+  <ul>
+    <li><code>public/app/palette-match.js</code>: the fuzzy matcher (subsequence, word-start and run bonuses, every word must match), no DOM.</li>
+    <li><code>public/app/palette.js</code>: the commands and the palette box, opened in the Studio popover so Esc, the mobile sheet
+      and focus handling come for free; a <code>palette</code> i18n catalog in English and Brazilian Portuguese.</li>
+    <li><code>app.js</code>: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd> and <kbd>Alt</kbd>+<kbd>K</kbd>; listed in Settings › Keyboard and the status bar.</li>
+    <li><code>routes-tabs.mjs</code>: <code>DELETE /api/tabs/&lt;id&gt;?park=1</code> keeps an auto pin as a parked one (it used
+      to be dropped on close), so <em>Park</em> works on any agent tab.</li>
+    <li>Tests: <code>tests/fast/test_command_palette.py</code> (search, commands, key, Park) and a park step in <code>test_pins_web.py</code>;
+      docs in <code>docs/web-terminal.md</code>; a changelog fragment.</li>
+  </ul>
+
+  <h3>A choice to review</h3>
+  <p>In a terminal, <kbd>Ctrl</kbd>+<kbd>K</kbd> stays the shell's kill-line (bash, zsh and most agent prompts use it), so there
+    the palette opens with <kbd>Cmd</kbd>+<kbd>K</kbd> or <kbd>Alt</kbd>+<kbd>K</kbd>. Everywhere else <kbd>Ctrl</kbd>+<kbd>K</kbd> opens it.</p>
+
+  <h3>How to try it</h3>
+  <pre>git switch sb/wt-135f
+cd box && python3 -W error tests/fast/test_command_palette.py
+# in a box running this branch's Web Studio: press Alt+K (or Cmd+K), type "nwt", Enter</pre>
 </article>
 <!-- /evo -->
 
