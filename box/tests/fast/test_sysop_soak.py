@@ -327,7 +327,8 @@ class Words(unittest.TestCase):
         env["PYTHONPATH"] = ss.LIB
         r = subprocess.run([sys.executable, "-B", "-m", "swarmbox_sysop", "goal", "list the tabs"], env=env, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
         self.assertEqual(r.returncode, 4)
-        self.assertIn("the bus is not running", r.stderr)
+        self.assertIn("the bus is not answering", r.stderr)
+        self.assertNotIn("bus_down", r.stderr)
         self.assertIn("swarmbox-bus restart", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
 

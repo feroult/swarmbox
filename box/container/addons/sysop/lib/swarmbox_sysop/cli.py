@@ -4,24 +4,48 @@
                                                --watch: it runs as a child of a watcher that starts it again when it dies (a kill, a crash), with a back-off and a
                                                stop after five crashes in a minute (watch.py); a second `serve --watch` tells the first to start it now
                                                --dock: start the UI helpers (the herdr agent bridge; skipped when SWARMBOX_MUX=none)
-  swarmbox-sysop goal [--source S] [--wait] [--timeout N] TEXT...    publish a goal on the bus (topic goal); `-` reads the text from stdin;
-                                               prints the goal id. --wait follows the goal to its end (exit 0 done, 1 failed or stopped)
+  swarmbox-sysop goal [--source S] [--client-id ID] [--wait] [--timeout N] TEXT...    publish a goal on the bus (topic goal); prints the goal id;
+                                               TEXT `-` reads the text on stdin. --wait follows the goal to its end, at most --timeout seconds (default 600)
   swarmbox-sysop goal              with no text, on a terminal: asks for the goal on one line (the popup of Ctrl+A then g in herdr)
-  swarmbox-sysop veto                          the veto key: refuses what waits (a countdown is vetoed, an approval is refused)
-  swarmbox-sysop approve                       allow what waits
-  swarmbox-sysop status [--json] [-q]          the service and its goals; exit 0 when it runs, 1 when it does not
+  swarmbox-sysop veto [--id ID] [--by WHO]     the veto key: refuses what waits (a countdown is vetoed, an approval is refused); with nothing
+                                               waiting, stops the running goal
+  swarmbox-sysop approve [--id ID] [--by WHO]  allow what waits
+  swarmbox-sysop answer [--id ID] TEXT...      answer the question the running goal asks
+  swarmbox-sysop status [--json] [-q]          the service and its goals
   swarmbox-sysop stop [GOAL_ID]                the stop key: ends the running goal (and drops the queue), or just GOAL_ID
+  swarmbox-sysop automations [--all] [--json]  the schedules and triggers (--all: the ended ones too)
+  swarmbox-sysop automation pause|resume|cancel ID   pause, resume or cancel one of them
+  swarmbox-sysop notes [list | show NAME | rm NAME]  the sysop's notes (notes.py)
   swarmbox-sysop mcp                           the MCP server of a goal (the brain's MCP config runs this; SWARMBOX_SYSOP_CONTEXT names the goal)
-  swarmbox-sysop context [DIR] [--force]       write the repository digest of the commit of DIR (default: here) now, and print its file
+  swarmbox-sysop context [DIR] [--force] [--check]   write the repository digest of the commit of DIR (default: here) now, and print its file
                                                (what the service does by itself with sysop.autocontext 1; --force makes it again, as the
-                                               Rewrite button of the Web Studio does; the panel shows the call)
+                                               Rewrite button of the Web Studio does; the panel shows the call; --check writes nothing)
   swarmbox-sysop summarize TAB                 ask the service for the summary of TAB now (summary.py; it answers at once with {"ok": true}
                                                and the summary lands in summaries.json); refused with sysop.summaries off
   swarmbox-sysop agent                         interactive OSC 7501 agent bridge for herdr-core / herdr-app (hidden from normal tabs)
   swarmbox-sysop --self-test                   checks the install without a model
+  swarmbox-sysop help | --help | -h            this help, on stdout
 
-Settings: SWARMBOX_SYSOP_* (config.py). Exit codes of `goal` follow swarmbox-bus: 3 nobody listens (the service is not running), 4 the bus is not
-running, 5 too large, 6 bad request, 7 busy.
+Settings: SWARMBOX_SYSOP_* (config.py).
+
+Exit codes. Every command: 2 a usage error (an unknown command or option, a bad value: one line and `try: swarmbox-sysop --help`), 1 a sysop
+folder that cannot be used, 130 interrupted.
+  serve          0 at its end, also when another service already runs; with --watch 2 when the service refused its settings, 1 when it
+                 could not be started
+  goal           0 published (with --wait: done); 1 with --wait, failed, stopped or not ended in --timeout; 2 no text, too long, a bad
+                 --source or --client-id, or a refused setting; and as swarmbox-bus: 3 nobody listens (the service is not running), 4 the
+                 bus is not running, 5 too large, 6 bad request, 7 busy. Asked on a terminal: 1 empty (cancelled), 2 too long, 3 not sent
+  veto, approve  0 done; 1 nothing waits, or the decision could not be written; 2 a bad --by; 8 that action no longer waits
+  answer         0 answered; 1 no question waits, or the answer could not be written; 2 an empty answer
+  status         0 the service runs, 1 it does not
+  stop           0 the service took the stop; 1 it is not running, or has not taken it yet
+  automations    0
+  automation     0 done; 1 no such automation, or it cannot be changed so
+  notes          0; 1 no such note, or a bad name
+  context        0 written or already there (--check: printed); 1 not a repository, or the digest failed; 2 sysop.autocontext is off
+  summarize      0 asked; 2 a bad tab or sysop.summaries off; 3 to 7 as goal
+  mcp, agent     0 at their end
+  --self-test    0 ok, 1 a problem
 """
 import argparse
 import json
@@ -212,10 +236,9 @@ def cmd_goal(args):
         print("swarmbox-sysop: %s" % e, file=sys.stderr)
         return 2
     except busclient.BusError as e:
-        hint = {"no_subscriber": " (is the sysop service running? swarmbox-sysop status)",
-                "bus_down": " (the box starts the bus again within seconds, or run: swarmbox-bus restart)",
-                "busy": " (the sysop is busy with another goal: try again in a moment)"}.get(e.code, "")
-        print("swarmbox-sysop: %s%s" % (e, hint), file=sys.stderr)
+        hint = {"no_subscriber": " (swarmbox-sysop status)", "bus_down": "; or run: swarmbox-bus restart",
+                "busy": ": try again in a moment"}.get(e.code, "")
+        print("swarmbox-sysop: the goal was not sent: %s%s" % (busclient.words(e), hint), file=sys.stderr)
         return EXIT.get(e.code, 1)
     print(gid)
     if not args.wait:
@@ -426,41 +449,69 @@ def self_test():
     return 1 if problems else 0
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(prog="swarmbox-sysop", description=__doc__.split("\n")[0])
-    ap.add_argument("--self-test", action="store_true")
-    sub = ap.add_subparsers(dest="cmd")
-    s = sub.add_parser("serve")
+class _Parser(argparse.ArgumentParser):
+    """A usage error is one line and where to read the help (the convention of tests/fast/test_cli_help.py), exit 2."""
+
+    def error(self, message):
+        m = re.match(r"argument \{[^}]*\}: invalid choice: '([^']*)'", message)
+        if m:       # argparse would list every choice, the hidden ones too
+            message = "unknown command '%s'" % m.group(1)
+        sys.stderr.write("%s: %s\ntry: %s --help\n" % (self.prog, message, self.prog))
+        raise SystemExit(2)
+
+
+def _seconds(raw):
+    """--timeout: a whole number of seconds above 0"""
+    try:
+        v = int(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError("a whole number of seconds expected, got %r" % raw)
+    if v <= 0:
+        raise argparse.ArgumentTypeError("more than 0 seconds expected, got %s" % raw)
+    return v
+
+
+VISIBLE = ("serve", "goal", "status", "stop", "veto", "approve", "answer", "automations", "automation", "notes", "context", "summarize",
+           "mcp", "agent")
+
+
+def parser():
+    ap = _Parser(prog="swarmbox-sysop", description=__doc__.split("\n")[0],
+                 epilog="`swarmbox-sysop COMMAND --help` describes a command. Exit codes: 2 a usage error; the others are in the docstring of cli.py.")
+    ap.add_argument("--self-test", action="store_true", help="check the install without a model")
+    # the metavar lists the visible commands: mcp-proxy has no help line and is left out of it (help=SUPPRESS would print literally)
+    sub = ap.add_subparsers(dest="cmd", metavar="{%s}" % ",".join(VISIBLE))
+    s = sub.add_parser("serve", help="the resident service: reads goals from the bus and runs them, one at a time")
     s.add_argument("--log", action="store_true", help="detached mode: output to serve.log")
     s.add_argument("--dock", action="store_true", help="start the UI helpers (the herdr agent bridge)")
     s.add_argument("--watch", action="store_true", help="run the service as a child and start it again when it dies (what the box does)")
     s.set_defaults(fn=cmd_serve)
-    g = sub.add_parser("goal")
-    g.add_argument("--source", default="cli")
-    g.add_argument("--client-id", default=None)
-    g.add_argument("--wait", action="store_true")
-    g.add_argument("--timeout", type=int, default=600)
-    g.add_argument("text", nargs="*")
+    g = sub.add_parser("goal", help="publish a goal for the sysop and print its id")
+    g.add_argument("--source", default="cli", help="a short lowercase label of who asks: cli (default), panel, voice")
+    g.add_argument("--client-id", default=None, help="the sender's own id of the goal (1..128 characters of [A-Za-z0-9._:-])")
+    g.add_argument("--wait", action="store_true", help="follow the goal to its end: exit 0 done, 1 failed, stopped or past --timeout")
+    g.add_argument("--timeout", type=_seconds, default=600, help="seconds --wait follows the goal (default 600)")
+    g.add_argument("text", nargs="*", metavar="TEXT", help="the goal; - reads it from stdin; none, on a terminal, asks for it")
     g.set_defaults(fn=cmd_goal)
-    t = sub.add_parser("status")
-    t.add_argument("--json", action="store_true")
-    t.add_argument("-q", "--quiet", action="store_true")
+    t = sub.add_parser("status", help="the service and its goals (exit 1 when it is not running)")
+    t.add_argument("--json", action="store_true", help="print it as JSON")
+    t.add_argument("-q", "--quiet", action="store_true", help="print only the recent goals; the exit code says whether it runs")
     t.set_defaults(fn=cmd_status)
-    p = sub.add_parser("stop")
-    p.add_argument("goal", nargs="?", default=None)
+    p = sub.add_parser("stop", help="end the running goal and drop the queue, or end GOAL_ID only")
+    p.add_argument("goal", nargs="?", default=None, metavar="GOAL_ID")
     p.set_defaults(fn=cmd_stop)
-    for name, fn in (("veto", cmd_veto), ("approve", cmd_approve)):
-        k = sub.add_parser(name)
-        k.add_argument("--id", default=None)
-        k.add_argument("--by", default="key")
+    for name, fn, what in (("veto", cmd_veto, "refuse what waits (with nothing waiting: stop the running goal)"), ("approve", cmd_approve, "allow what waits")):
+        k = sub.add_parser(name, help=what)
+        k.add_argument("--id", default=None, help="the approval it is for (default: the one that waits)")
+        k.add_argument("--by", default="key", help="who decides, for the audit file (default key)")
         k.set_defaults(fn=fn)
     an = sub.add_parser("answer", help="answer the question the running goal asks")
-    an.add_argument("--id", default=None)
-    an.add_argument("text", nargs="+")
+    an.add_argument("--id", default=None, help="the question it answers (default: the one that waits)")
+    an.add_argument("text", nargs="+", metavar="TEXT")
     an.set_defaults(fn=cmd_answer)
     au = sub.add_parser("automations", help="list the schedules and triggers")
-    au.add_argument("--all", action="store_true")
-    au.add_argument("--json", action="store_true")
+    au.add_argument("--all", action="store_true", help="the ended ones too")
+    au.add_argument("--json", action="store_true", help="print them as JSON")
     au.set_defaults(fn=cmd_automations)
     a1 = sub.add_parser("automation", help="pause, resume or cancel one")
     a1.add_argument("action", choices=("pause", "resume", "cancel"))
@@ -470,24 +521,33 @@ def main(argv=None):
     no.add_argument("action", nargs="?", choices=("list", "show", "rm"), default="list")
     no.add_argument("name", nargs="?")
     no.set_defaults(fn=cmd_notes)
-    m = sub.add_parser("mcp")
+    m = sub.add_parser("mcp", help="the MCP server of a goal (the brain's MCP config runs it)")
     m.add_argument("--socket", default=None, help=argparse.SUPPRESS)
     m.set_defaults(fn=lambda a: mcpserver.main(socket_path=a.socket))
-    mp = sub.add_parser("mcp-proxy", help=argparse.SUPPRESS)
+    mp = sub.add_parser("mcp-proxy")         # internal: the brain's MCP config runs it; no help line, so it is not listed
     mp.add_argument("socket")
     mp.add_argument("--reconnect", action="store_true", help=argparse.SUPPRESS)
     mp.set_defaults(fn=lambda a: mcpserver.proxy(a.socket, reconnect=a.reconnect))
-    c = sub.add_parser("context")
-    c.add_argument("dir", nargs="?", default=".")
-    c.add_argument("--force", action="store_true")
+    c = sub.add_parser("context", help="write the repository digest of DIR's commit now and print its file")
+    c.add_argument("dir", nargs="?", default=".", metavar="DIR", help="a folder of the repository (default: here)")
+    c.add_argument("--force", action="store_true", help="make it again even when it is there")
     c.add_argument("--check", action="store_true", help="print, as JSON, how far the digest is from DIR's commit; write nothing")
     c.add_argument("--tab", default="", help=argparse.SUPPRESS)
     c.set_defaults(fn=cmd_context)
     sm = sub.add_parser("summarize", help="a summary of TAB now (it lands in summaries.json)")
-    sm.add_argument("tab")
+    sm.add_argument("tab", metavar="TAB")
     sm.set_defaults(fn=cmd_summarize)
-    sub.add_parser("agent").set_defaults(fn=_cmd_agent)
-    args = ap.parse_args(sys.argv[1:] if argv is None else list(argv))
+    sub.add_parser("agent", help="the OSC 7501 agent bridge of herdr (serve --dock starts it)").set_defaults(fn=_cmd_agent)
+    return ap
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    ap = parser()
+    if argv == ["help"]:
+        ap.print_help(sys.stdout)
+        return 0
+    args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
     if not args.cmd:
