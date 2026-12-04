@@ -148,24 +148,20 @@ function hostHelp(data) {
 }
 
 function renderFrom() {
-  const buildBtn = el('button', {
-    type: 'button', class: 'sbtn-primary', text: t('settings.box_build'), disabled: state.boxFromPath && state.boxFromPath.trim() ? null : 'disabled',
-    onClick: () => boxAction('rebuild', { from: state.boxFromPath.trim() }),
-  });
   const input = el('input', {
     id: 'box-from', class: 's-input wide', type: 'text', value: state.boxFromPath || '', placeholder: '~/swarmbox',
     'aria-label': t('settings.box_from_label'),
-    onInput: (e) => {
-      state.boxFromPath = e.target.value;
-      buildBtn.disabled = !e.target.value.trim();
-    },
-    onKeyDown: (e) => { if (e.key === 'Enter' && state.boxFromPath && state.boxFromPath.trim()) boxAction('rebuild', { from: state.boxFromPath.trim() }); },
+    onInput: (e) => { state.boxFromPath = e.target.value; },
+    onKeyDown: (e) => { if (e.key === 'Enter') boxAction('rebuild', { from: (state.boxFromPath || '').trim() }); },
   });
   return el('div', { class: 's-row s-row-col' }, [
     el('div', { class: 's-row-desc', text: t('settings.box_from_desc') }),
     el('div', { class: 's-search-bar' }, [
       input,
-      buildBtn,
+      el('button', {
+        type: 'button', class: 'sbtn-primary', text: t('settings.box_build'),
+        onClick: () => boxAction('rebuild', { from: (state.boxFromPath || '').trim() }),   // empty: swarmbox-box's default
+      }),
     ]),
   ]);
 }
@@ -187,7 +183,8 @@ export function renderBoxGroup() {
   const origin = data.origin;
   const checkout = data.checkout || {};
   const pending = Boolean((st.pending || {}).reset);
-  const canRebuild = Boolean(origin && checkout.exists);
+  const dev = st.dev !== false;   // the rebuild is a dev option of the warden (`swarmbox warden on --dev`); an older host says nothing
+  const canRebuild = dev && Boolean(origin && checkout.exists);
   const on = wardenOn(data);
   const busy = state.boxBusy;
 
@@ -206,6 +203,7 @@ export function renderBoxGroup() {
   if (checkout.exists && checkout.differs) notes.push(t('settings.box_checkout_ahead', { commit: String(checkout.head || '').slice(0, 7) }));
   if (origin && !checkout.exists) notes.push(t('settings.box_checkout_gone', { path: origin.path }));
   if (img.host_script === 'differs') notes.push(t('settings.box_host_script'));
+  if (!dev && on && origin) notes.push(t('settings.box_dev_off'));
   const job = st.job;
   if (job && (job.phase === 'failed' || job.phase === 'rolled-back')) {
     notes.push(t(job.phase === 'rolled-back' ? 'settings.box_rolled_back' : 'settings.box_last_failed', { verb: job.verb || '', message: job.message || '' }));
@@ -254,14 +252,14 @@ export function renderBoxGroup() {
           text: label(v, data),
           onClick: () => run(v),
         })),
-        el('button', {
+        ...(dev ? [el('button', {
           type: 'button',
           class: state.boxFromOpen ? 'sbtn-ghost s-on' : 'sbtn-ghost',
           text: t('settings.box_from_open'),
           onClick: () => { state.boxFromOpen = !state.boxFromOpen; rerender(); },
-        }),
+        })] : []),
       ])]));
-      if (state.boxFromOpen) rows.push(renderFrom());
+      if (dev && state.boxFromOpen) rows.push(renderFrom());
     }
   }
   if (state.boxMessage) rows.push(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', 'data-tone': state.boxMessage.tone, text: state.boxMessage.text })]));

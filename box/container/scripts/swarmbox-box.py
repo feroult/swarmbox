@@ -9,13 +9,15 @@ user turned it on there (`swarmbox warden on`).
   swarmbox-box release                      go back to the published image of this version's series, then reset
   swarmbox-box rebuild [--from PATH] [--no-cache]
                                             build the image from a SwarmBox checkout in the box (PATH, default: the checkout this
-                                            image was built from), hand it to the host, and switch the box to it
+                                            image was built from, else the one around the current folder, else ~/swarmbox),
+                                            hand it to the host, and switch the box to it; a dev
+                                            option, on only after `swarmbox warden on --dev` on the host
 
 The running sessions end on restart, reset, release and rebuild, and the pinned tabs come back. A rebuild builds while the box keeps
 running; only the switch takes it down. When the box does not come up on the new image, the warden puts it back on the old one.
 
 Exit codes: 0 ok (for restart, reset, release and rebuild, also when the connection drops after the warden accepted: the box is going
-down); 1 the job failed or was rolled back, or the build failed; 2 usage; 3 no warden (the host command to run is printed); 4 the warden
+down); 1 the job failed or was rolled back, or the build failed; 2 usage; 3 no warden, or no dev option for a rebuild (the host command to run is printed); 4 the warden
 is busy with another job, or a job ran less than a minute ago.
 
 Progress goes to stderr, one line each (the Web Studio shows the last one); `status --json` prints JSON on stdout.
@@ -146,6 +148,12 @@ def no_warden(verb):
     return NO_WARDEN
 
 
+def dev_off():
+    say("rebuilding the box from inside is a dev option of the warden, and it is off.")
+    say("on the host, run: swarmbox warden on --dev")
+    return NO_WARDEN
+
+
 class Reply:
     """Reads the JSON lines of the warden from a socket, in a thread (the rebuild writes while the host answers)."""
 
@@ -215,6 +223,8 @@ def outcome(verb, reply):
             return BUSY
         if code == "unsupported":
             return NO_WARDEN
+        if code == "dev-off":
+            return dev_off()
         return FAILED
     phases = reply.phases
     if not phases:
@@ -299,8 +309,10 @@ def cmd_status(a):
         st = g["status"] or {}
         img = st.get("image") or {}
         w = st.get("warden") or ("unreachable" if g["reachable"] is False else "unknown")
-        if g["reachable"] is False and w == "on":
-            w = "on (not answering)"
+        if w == "on" and st.get("dev"):
+            w = "on (dev)"
+        if g["reachable"] is False and w.startswith("on"):
+            w += " (not answering)"
         print("warden:   %s%s" % (w, " (%s)" % st["reason"] if st.get("reason") else ""))
         if img.get("current"):
             print("image:    %s (%s)" % (img["current"], img.get("origin") or "?"))
@@ -327,6 +339,25 @@ def cmd_status(a):
 
 
 # ------------------------------------------------------------------------------------------------ rebuild
+
+def default_checkout():
+    """Where a rebuild without --from builds: the checkout this image was built from, else the checkout holding the current
+    folder, else ~/swarmbox; None when none of them is a SwarmBox checkout."""
+    o = read_origin()
+    if o:
+        return o["path"]
+    here = os.getcwd()
+    while True:
+        if os.path.isdir(os.path.join(here, ".git")) or os.path.isfile(os.path.join(here, ".git")):
+            if find_context(here):
+                return here
+        up = os.path.dirname(here)
+        if up == here:
+            break
+        here = up
+    home = os.path.expanduser("~/swarmbox")
+    return home if find_context(home) else None
+
 
 def find_context(path):
     """The build context of a SwarmBox checkout at PATH: PATH/box (the repository) or PATH itself (its box/ folder); None if neither."""
@@ -384,10 +415,9 @@ def cmd_rebuild(a):
         else:
             return usage_error("usage: rebuild [--from PATH] [--no-cache]")
     if path is None:
-        o = read_origin()
-        if not o:
-            return usage_error("this image was not built in a box: give the checkout, rebuild --from PATH")
-        path = o["path"]
+        path = default_checkout()
+        if path is None:
+            return usage_error("no SwarmBox checkout here, in ~/swarmbox, or recorded in the image: rebuild --from PATH")
     path = os.path.abspath(os.path.expanduser(path))
     if "\n" in path or "\r" in path:
         return usage_error("a path with a line break cannot be recorded")
@@ -398,7 +428,10 @@ def cmd_rebuild(a):
     # before minutes of building: is there a warden, and is it free?
     if not os.path.exists(sock_path()):
         return no_warden("load")
-    job = (read_status() or {}).get("job")
+    st = read_status() or {}
+    if st.get("dev") is False:   # a host from before the dev option says nothing, and its warden decides
+        return dev_off()
+    job = st.get("job")
     if isinstance(job, dict) and job.get("phase") in ("accepted", "load", "switch"):
         say("the warden is busy with %s; try again when it ends." % (job.get("verb") or "a job"))
         return BUSY

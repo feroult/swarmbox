@@ -4,7 +4,7 @@
 //
 //   GET  /api/box[?fresh=1]   `swarmbox-box status --json` (--cached unless fresh: polling must not wake the host for nothing), plus
 //                             the gateway's instance and the running job of the box
-//   POST /api/box/restart|reset|release|rebuild   a job; rebuild takes {"from": PATH} (optional: default the checkout of ORIGIN) and
+//   POST /api/box/restart|reset|release|rebuild   a job; rebuild takes {"from": PATH} (optional: swarmbox-box's default, ORIGIN's checkout or ~/swarmbox) and
 //                             {"noCache": true}
 // The Origin check of every POST is the dispatcher's (http-routes.mjs).
 
