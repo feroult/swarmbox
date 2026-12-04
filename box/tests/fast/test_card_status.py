@@ -21,10 +21,14 @@ WT = {"ok": True, "base": "main", "dirty": False, "uncommitted_count": 0, "ahead
       "conflict_files": [], "main_dirty": False}
 
 JS = r"""
-import { agentAxis, workAxis, nextStep, wtStatusDue, wtStatusOf, wtStatusVersion, WT_STATUS_TTL_MS } from './card-status.js';
+import { agentAxis, agentTitle, AGENT_GLYPH, workAxis, nextStep, wtStatusDue, wtStatusOf, wtStatusVersion, WT_STATUS_TTL_MS } from './card-status.js';
+import TABS from './i18n/tabs.js';
 const input = JSON.parse(process.argv[1]);
 const out = {};
 out.agent = input.agent.map(([s, o]) => agentAxis(s, o));
+out.title = input.title.map(([a, bg]) => { const k = agentTitle(a, bg); return [k.key, k.vars.n ?? null]; });
+// every tooltip agentTitle can name has its words (en-US; test_ui_i18n.py keeps the other locales in step)
+out.titleMissing = [...Object.keys(AGENT_GLYPH), 'idle_background'].filter((k) => !(`agent_title_${k}` in TABS['en-US']));
 out.work = input.work.map((st) => { const w = workAxis(st); return w && [w.key, w.n]; });
 out.next = input.next.map(([a, st]) => { const s = nextStep(a, workAxis(st)); return s && s.key; });
 out.due = input.due.map(([entry, agent, now]) => wtStatusDue(entry, agent, now));
@@ -62,6 +66,7 @@ class CardStatus(unittest.TestCase):
         cls.input = {
             "agent": [["blocked", {}], ["error", {}], ["stalled", {}], ["working", {"stuck": True}], ["working", {}],
                       ["idle", {"starting": True}], ["done", {}], ["idle", {}], ["done", {"stuck": True}], ["blocked", {"starting": True}]],
+            "title": [["done", 0], ["idle", 0], ["idle", 2], ["done", 2], ["idle", None]],
             "work": [None, {"error": "not_a_worktree"}, wt(dirty=True, uncommitted_count=3, ahead=2), wt(dirty=True),
                      wt(ahead=2, can_merge=False, conflict_files=["a.css"]), wt(ahead=4), wt(behind=5), wt()],
             "next": [["blocked", wt(dirty=True)], ["error", None], ["stuck", wt(ahead=1)], ["working", wt(dirty=True)],
@@ -82,6 +87,11 @@ class CardStatus(unittest.TestCase):
         # stalled and the stuck detector are one state; needing you or an error wins over starting; stuck only while working
         self.assertEqual(self.got["agent"], ["blocked", "error", "stuck", "stuck", "working", "starting", "done", "idle", "done",
                                              "blocked"])
+
+    def test_agent_title(self):
+        # done and idle get their own words; idle with background jobs (IDLE ⟳n) says its turn is over and how many still run
+        self.assertEqual(self.got["title"], [["done", None], ["idle", None], ["idle_background", 2], ["done", None], ["idle", None]])
+        self.assertEqual(self.got["titleMissing"], [])
 
     def test_work_axis(self):
         # dirty wins over commits ahead; a conflict needs commits ahead; behind alone is still "in base"
