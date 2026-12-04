@@ -1,6 +1,7 @@
 """The Web Studio does not grow with tab switches: 16 tabs (twice the terminals the page keeps), 100 switches in headless Chromium,
 and the page's JS event listeners and heap (after a forced GC) stay flat between the 50th and the 100th. A cached tab keeps its
-scrollback over a switch, and the active terminal comes back when the server restarts.
+scrollback over a switch, and the active terminal comes back when the server restarts. With 40 tabs whose programs report a status
+tick (OSC 7501) 20 times a second in all, two minutes leave the heap and the listeners flat as well.
 
 The stack is tests/support/studio_support.py, as in test_studio_browser.py, and it skips the same way: it needs SWARMBOX_TEST_REAL=1
 (sh dev/test-slow.sh sets it; on a development box: SWARMBOX_TEST_REAL=1 python3 tests/slow/test_studio_memory.py) and hc, node,
@@ -116,6 +117,54 @@ class StudioMemory(unittest.TestCase):
             screen = self.stack._hc("read", TABS[0]).stdout.decode("utf-8", "replace")
             time.sleep(0.2)
         self.assertIn("back-42", screen, "typing after the reconnect did not reach the shell")
+
+
+MANY = tuple("tick-%02d" % i for i in range(40))
+# one tab's program: a working status with a new progress and message (base64, as OSC 7501 wants it) every 2 s, after $1 seconds
+TICKER = ("sleep $1; i=0; while :; do i=$((i+1)); m=$(printf 'step %d' $i | base64); "
+          "printf '\\033]7501;state=working:progress=%d:msg=%s\\007' $((i%100)) \"$m\"; sleep 2; done\n")
+
+
+@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class ManyTabsTicking(unittest.TestCase):
+    def setUp(self):
+        self.stack = studio_support.StudioStack(tabs=MANY)
+        try:
+            self.stack.start()
+        except BaseException:
+            self.stack.stop()
+            raise
+        self.addCleanup(self.stack.stop)
+        page = self.page = self.stack.browser.new_page(1280, 860, False)
+        self.addCleanup(page.close)
+        page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        page.navigate(self.stack.url + "/")
+        page.wait_for("%s.length >= %d" % (ROWS, len(MANY)), 60, "the Studio to list its %d tabs" % len(MANY))
+        page.send("Performance.enable")
+
+    def metrics(self):
+        self.page.send("HeapProfiler.collectGarbage")
+        self.page.send("HeapProfiler.collectGarbage")
+        m = {x["name"]: x["value"] for x in self.page.send("Performance.getMetrics")["metrics"]}
+        return int(m["JSEventListeners"]), m["JSHeapUsedSize"]
+
+    def test_forty_tabs_and_two_minutes_of_status_ticks_stay_flat(self):
+        ticker = os.path.join(self.stack.dir, "work", "tick.sh")
+        with open(ticker, "w") as f:
+            f.write(TICKER)
+        for i, name in enumerate(MANY):   # 40 tabs, each every 2 s, spread over the 2 s: 20 status events a second
+            r = self.stack._hc("send", name, "bash %s %.2f" % (ticker, i * 0.05))
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.page.wait_for("%s.some((r) => /step \\d/.test(r.textContent))" % ROWS, 20, "a status tick on the rows")
+        time.sleep(20)   # warm-up: every row has its status, the caches are full
+        listeners0, heap0 = self.metrics()
+        time.sleep(100)
+        listeners1, heap1 = self.metrics()
+        report = "listeners %d -> %d, heap %.2f -> %.2f MB" % (listeners0, listeners1, heap0 / 1e6, heap1 / 1e6)
+        self.assertLessEqual(listeners1 - listeners0, 10, report)
+        self.assertLessEqual(heap1, heap0 * 1.05, report)
+        self.assertEqual(self.page.eval("%s.length" % ROWS), len(MANY), "a row went missing")
 
 
 if __name__ == "__main__":
