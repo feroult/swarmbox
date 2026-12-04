@@ -1,4 +1,5 @@
-"""Fast test for the terminal size log of the Web Studio (container/web/herdr/size-log.mjs, written by pty-bridge.mjs).
+"""Fast tests for the Web Studio's PTY bridge (container/web/herdr/pty-bridge.mjs): its size log (size-log.mjs), and which attach
+names the active tab.
 
 A PTY has one size for every client attached to it; the log says who attached, from where, and who changed the size.
 Zero real `hc` daemon, zero network: a fake hc and fake sockets, driven from Node.
@@ -73,21 +74,48 @@ assert.match(of('detach')[0], /client=macclien#1 clients=0/);
 console.log('ok');
 """
 
+# A restarted server: no room has an owner, and the page reattaches its cached panes, the background ones with focused=0
+ACTIVE_HARNESS = r"""
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { createPtyBridge } from './pty-bridge.mjs';
+
+class FakeWs extends EventEmitter {
+  constructor() { super(); this.readyState = 1; this.sent = []; }
+  send(d) { this.sent.push(d); }
+  close() { this.readyState = 3; this.emit('close'); }
+}
+const terminals = new Map(['t1', 't2'].map((a) => [a, { address: a, name: a, state: 'live', cols: 100, rows: 30 }]));
+const hc = { terminals, async attach() { return { write() {}, resize() {}, focus() {}, close() {} }; } };
+const written = [];
+const bridge = createPtyBridge({ hc, eventClients: new Set(), writeActiveTab(a) { written.push(a); } });
+const req = { headers: {}, socket: { remoteAddress: '127.0.0.1' } };
+await bridge.handlePtyConnection(new FakeWs(), new URL('http://x/ws/pty/t1?cols=100&rows=30&reconnect=1&clientId=c1'), req);
+await bridge.handlePtyConnection(new FakeWs(), new URL('http://x/ws/pty/t2?cols=100&rows=30&reconnect=1&focused=0&clientId=c1'), req);
+assert.deepEqual(written, ['t1'], 'a background pane named itself the active tab');
+console.log('ok');
+"""
+
 
 class PtySizeLogTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-sizelog-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def test_the_log_says_who_attached_and_who_changed_the_size(self):
+    def run_harness(self, source, *args):
         web = os.path.join(self.tmp, "web")
         stage_herdr_web(web)
         harness = os.path.join(web, "run.mjs")
         with open(harness, "w", encoding="utf-8") as f:
-            f.write(HARNESS)
-        log = os.path.join(self.tmp, "state", "pty-size.log")
-        r = subprocess.run(["node", harness, log], capture_output=True, text=True, timeout=30, cwd=web)
+            f.write(source)
+        r = subprocess.run(["node", harness, *args], capture_output=True, text=True, timeout=30, cwd=web)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_the_log_says_who_attached_and_who_changed_the_size(self):
+        self.run_harness(HARNESS, os.path.join(self.tmp, "state", "pty-size.log"))
+
+    def test_a_background_pane_never_names_the_active_tab(self):
+        self.run_harness(ACTIVE_HARNESS)
 
 
 if __name__ == "__main__":

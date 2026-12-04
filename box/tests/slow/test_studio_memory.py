@@ -99,7 +99,15 @@ class StudioMemory(unittest.TestCase):
         self.stack.server = subprocess.Popen(server.args, env=self.stack.env, cwd=os.path.join(self.stack.dir, "web"),
                                              stdin=subprocess.DEVNULL, stdout=self.stack._server_log, stderr=subprocess.STDOUT)
         page.wait_for(SETTLED + " && document.getElementById('conn-pill').classList.contains('ok')", 20, "the terminal reconnecting")
-        page.eval("(%s.querySelector('textarea').focus(), true)" % ACTIVE_PANE)
+        # the background panes reattach too: none of them takes the selection
+        selected = page.eval("%s.filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.textContent)" % ROWS)
+        self.assertTrue(len(selected) == 1 and TABS[0] in selected[0], "the server restart moved the selection: %r" % selected)
+        # typed where a user types: a click in the pane
+        x, y = page.eval("(() => { const r = %s.querySelector('.xterm-screen').getBoundingClientRect();"
+                         " return [r.left + r.width / 2, r.top + r.height / 2]; })()" % ACTIVE_PANE)
+        for kind in ("mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+        page.wait_for("%s.contains(document.activeElement)" % ACTIVE_PANE, 5, "the clicked pane taking the keyboard")
         page.send("Input.insertText", {"text": "echo back-$((6*7))"})
         page.key("Enter")
         deadline = time.time() + 10

@@ -525,7 +525,9 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       if (clientId) lastActiveClientId = clientId;
       room.ptyCols = cols;
       room.ptyRows = rows;
-      writeActiveTab(termId);
+      // A background pane (focused=0) may size a room nobody owns, as after a server restart when every cached pane reattaches,
+      // but it never names itself the active tab: the page would take that for another client's switch and follow it
+      if (url.searchParams.get('focused') !== '0') writeActiveTab(termId);
     } else {
       // A passive attach (a background window, a reconnect) must never change the PTY: join at its current size.
       attachCols = ptyNow.cols;
