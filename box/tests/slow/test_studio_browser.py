@@ -102,6 +102,24 @@ class StudioInTheBrowser(unittest.TestCase):
         page.key("Escape")
         page.wait_for("!document.getElementById('settings-overlay').classList.contains('open')", 5, "Esc closing Settings")
 
+    def check_settings_focus(self, page):
+        # opened from the keyboard on its toolbar button: the focus moves in, 20 Shift+Tabs from its first control (it has more than 20
+        # after it, so going back is what would leave it) stay inside, Esc gives it back to the button
+        page.eval("(window.__opener = [...document.querySelectorAll('[data-open-settings]')].find((b) => b.offsetParent)).focus(), true")
+        page.key("Enter")
+        page.wait_for("document.getElementById('settings-dialog').contains(document.activeElement)", 5, "the focus moving into Settings")
+        outside = []
+        for _ in range(20):
+            page.key("Tab", "shift")
+            out = page.eval("(() => { const a = document.activeElement; return document.getElementById('settings-dialog').contains(a)"
+                            " ? '' : (a.id || a.className || a.tagName); })()")
+            if out:
+                outside.append(out)
+        self.assertEqual(outside, [], "Shift+Tab left the Settings dialog")
+        page.key("Escape")
+        page.wait_for("document.activeElement === window.__opener && document.getElementById('settings-overlay').inert", 5,
+                      "Esc giving the focus back to the Settings button, the dialog inert")
+
     def check_panel(self, page, key, name, heading_ready):
         self.blur(page)
         page.key(key, "alt")
@@ -117,6 +135,8 @@ class StudioInTheBrowser(unittest.TestCase):
         page = self.open(DESK)
         with self.step(page, "sidebar"):
             self.wait_tabs(page, "sidebar-tabs")
+        with self.step(page, "settings-focus"):
+            self.check_settings_focus(page)
         with self.step(page, "settings"):
             self.check_settings(page)
         with self.step(page, "palette"):
