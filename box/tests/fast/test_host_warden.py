@@ -35,6 +35,8 @@ exit 0
 
 
 class Base(unittest.TestCase):
+    DEV = False   # the dev verbs (load) are on, as `warden on --dev` leaves them
+
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="swarmbox-test-warden."))
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -64,7 +66,11 @@ class Base(unittest.TestCase):
         self.wdir = os.path.join(self.state, "warden", NAME)
         self.units = os.path.join(self.home, ".config", "systemd", "user")
         self.cfg = os.path.join(self.home, ".config", "swarmbox", "config")
+        self.dev_file = os.path.join(self.state, "warden-%s.dev" % NAME)
         self.fp = None
+        if self.DEV:
+            os.makedirs(self.state, exist_ok=True)
+            open(self.dev_file, "w").close()
 
     # ------------------------------------------------------------------ the fake Podman
 
@@ -240,6 +246,7 @@ class OnOffTest(Base):
         self.assertIn("SocketMode=0600\n", sock)
         self.assertIn("ExecStart=%s warden serve %s\n" % (self.helper, NAME), svc)
         self.assertIn("StandardInput=socket\n", svc)
+        self.assertIn("KillMode=process\n", svc, "the box a job starts must outlive the request's unit")
         self.assertIn("SWARMBOX_NAME=%s " % NAME, svc)
         self.assertIn("--user enable --now swarmbox-warden-%s.socket" % NAME, self.sc_calls())
         self.assertEqual(self.status()["warden"], "on")
@@ -271,6 +278,38 @@ class OnOffTest(Base):
         self.run_h("warden", "on")
         r = self.run_h("warden", "status", env=self.env(FAKE_SYSTEMCTL_ACTIVE="1"))
         self.assertEqual(r.stdout, "on\n")
+        self.run_h("warden", "on", "--dev")
+        r = self.run_h("warden", "status", env=self.env(FAKE_SYSTEMCTL_ACTIVE="1"))
+        self.assertEqual(r.stdout, "on (dev)\n")
+
+    def test_on_leaves_dev_off_by_default(self):
+        self.podman()
+        r = self.run_h("warden", "on")
+        self.assertIn("dev: off", r.stdout)
+        self.assertFalse(os.path.exists(self.dev_file))
+        self.assertIs(self.status()["dev"], False)
+
+    def test_dev_is_kept_by_a_plain_on_and_taken_back_by_no_dev(self):
+        self.podman()
+        self.run_h("warden", "on", "--dev")
+        self.assertIs(self.status()["dev"], True)
+        self.run_h("warden", "on")
+        self.assertTrue(os.path.exists(self.dev_file))
+        self.run_h("warden", "on", "--no-dev")
+        self.assertFalse(os.path.exists(self.dev_file))
+        self.assertIs(self.status()["dev"], False)
+
+    def test_off_turns_dev_off_too(self):
+        self.podman()
+        self.run_h("warden", "on", "--dev")
+        self.run_h("warden", "off")
+        self.assertFalse(os.path.exists(self.dev_file))
+
+    def test_on_refuses_an_unknown_option(self):
+        self.podman()
+        r = self.run_h("warden", "on", "--devv")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertEqual(self.sc_calls(), [])
 
 
 class SupportTest(Base):
@@ -362,6 +401,12 @@ class RequestTest(Base):
         self.serve("status\n")
         self.assertEqual(self.status()["job"]["phase"], "interrupted")
 
+    def test_load_without_dev_is_refused_before_reading_the_image(self):
+        r, rep = self.serve(b"load\nx")
+        self.assertEqual(rep[0]["error"], "dev-off", r.stderr)
+        self.assertIn("swarmbox warden on --dev", rep[0]["message"])
+        self.assertEqual([c for c in self.calls() if "load" in c or (c and c[0] in ("stop", "rm"))], [])
+
     def test_an_unsupported_host_answers_unsupported(self):
         _, rep = self.serve("restart\n", SWARMBOX_WORKSPACE=self.home)
         self.assertEqual(rep[0]["error"], "unsupported")
@@ -370,6 +415,8 @@ class RequestTest(Base):
 # ============================================================================ warden serve: the jobs
 
 class JobTest(Base):
+    DEV = True
+
     def test_restart_is_accepted_then_done_and_recorded(self):
         self.podman()
         r, rep = self.serve("restart\n")
@@ -429,6 +476,17 @@ class JobTest(Base):
         self.assertIn(["untag", NEW_ID, "localhost/sha256:" + "b" * 64], self.calls())
         self.assertEqual(self.config_image(), BOX_TAG)
         self.assertFalse(os.path.exists(root), "the throwaway store is removed")
+        runroot = throwaway[0][throwaway[0].index("--runroot") + 1]
+        self.assertLessEqual(len(runroot.encode()), 50, "Podman refuses a longer runroot: " + runroot)
+        self.assertFalse(os.path.exists(runroot), "its runroot is removed too")
+
+    def test_the_runroot_goes_to_the_runtime_folder(self):
+        self.podman()
+        rt = tempfile.mkdtemp(prefix="sbt-rt.", dir="/tmp")
+        self.addCleanup(shutil.rmtree, rt, True)
+        self.serve(b"load\nx", XDG_RUNTIME_DIR=rt)
+        throwaway = [c for c in self.calls() if "--root" in c and "load" in c]
+        self.assertTrue(throwaway[0][throwaway[0].index("--runroot") + 1].startswith(rt + "/swarmbox-load."))
 
     def test_load_never_runs_the_new_image_and_never_untags_with_one_argument(self):
         self.podman()
@@ -502,6 +560,8 @@ class HelperFilesBase(Base):
 
 
 class HostScriptTest(HelperFilesBase):
+    DEV = True
+
     def test_a_loaded_image_with_the_installed_host_files_is_same(self):
         _, rep = self.serve(b"load\nx")
         self.assertEqual(rep[-1]["phase"], "done")
@@ -573,6 +633,8 @@ class UpdateLocalTest(HelperFilesBase):
 @unittest.skipUnless(shutil.which("systemd-socket-activate"), "systemd-socket-activate is not installed")
 class SocketTest(Base):
     """systemd-socket-activate --inetd hands each connection to the helper as standard input and output, as Accept=yes does."""
+    DEV = True
+
     def setUp(self):
         super().setUp()
         self.podman()

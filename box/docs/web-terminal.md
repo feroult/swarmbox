@@ -52,7 +52,8 @@ rebuilds the image from the checkout and switches to it; ⋯ holds the others, *
 ends the running sessions (the pinned tabs come back), so the first click arms it and the second runs it. The page shows
 *Switching…* and reloads by itself when the box answers again. In a terminal of the box the same is `swarmbox-box status|restart|reset|
 release|rebuild [--from PATH]`. It needs the host's warden, a systemd user service of the host (`swarmbox warden on` there,
-[warden-design.md](warden-design.md)); without it the card shows the command to run on the host instead.
+[warden-design.md](warden-design.md); `swarmbox setup` turns it on); without it the card shows the command to run on the host instead.
+Rebuilding from a checkout is a dev option of the warden: until `swarmbox warden on --dev` on the host, the card offers no rebuild.
 
 **That local port has no login.** It is published on `127.0.0.1` only, and the server refuses cross-origin websockets and mutating API
 calls and forbids framing by another origin, but anything running on your machine can open it, and the shell has `sudo`. To reach it from

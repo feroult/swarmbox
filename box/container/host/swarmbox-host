@@ -62,7 +62,8 @@ usage: swarmbox [--plain] [command [args...]]
   command [args...]     run a command in the box, for example: swarmbox claude
   up | stop | reset     start the box without a shell | stop it | recreate it (the workspace is kept)
   restart               stop and start the same box (sessions end, the tabs come back)
-  warden on|off|status  let the box restart, reset or rebuild itself from inside (systemd user services; docs/warden-design.md)
+  warden on|off|status  let the box restart, reset or go back to the release from inside (systemd user services)
+  warden on --dev       also let the box rebuild itself from a checkout; --no-dev takes it back (docs/warden-design.md)
   url                   print the address of the web terminal
   update [--to TAG]     fetch a newer image and refresh this command from it, then run `swarmbox reset`
   update --local        install this command from the image the box runs (built in the box), after showing the diff
@@ -2636,6 +2637,7 @@ warden_paths() {
     WD_LAST=$STATE_DIR/warden-$BOX.last      # when the last job started (seconds)
     WD_INFO=$STATE_DIR/warden-$BOX.info      # the last job, KEY=VALUE lines
     WD_LOG=$STATE_DIR/warden-$BOX.log        # the output of the last job
+    WD_DEV=$STATE_DIR/warden-$BOX.dev        # present: the dev verbs (load) are on (`warden on --dev`)
     _wd_sd=$(self_dir) || die 3 "cannot find the folder of this script."
     WD_SELF=$_wd_sd/${0##*/}
     data_host_dir
@@ -2790,8 +2792,10 @@ TEOF
     fi
     _wd_t=$WARDEN_DIR/.status.json.$$
     rm -f "$_wd_t"
-    printf '{"schema":1,"warden":%s,"reason":%s,"box":%s,"updated":%s,"job":%s,"image":{"current":%s,"previous":%s,"origin":%s,"host_script":%s},"pending":{"reset":%s}}\n' \
-        "$(json_str "$WD_STATE")" "$(json_str "${WD_REASON:-}")" "$(json_str "$BOX")" "$(json_str "$(wd_now)")" "$_wd_job" \
+    _wd_dev=false
+    [ ! -f "$WD_DEV" ] || _wd_dev=true
+    printf '{"schema":1,"warden":%s,"reason":%s,"dev":%s,"box":%s,"updated":%s,"job":%s,"image":{"current":%s,"previous":%s,"origin":%s,"host_script":%s},"pending":{"reset":%s}}\n' \
+        "$(json_str "$WD_STATE")" "$(json_str "${WD_REASON:-}")" "$_wd_dev" "$(json_str "$BOX")" "$(json_str "$(wd_now)")" "$_wd_job" \
         "$(json_str "${C_IMAGE:-}")" "$(json_or_null "$WI_previous")" "$(json_str "$_wd_origin")" "$(json_str "${WI_host_script:-unknown}")" \
         "$_wd_pending" > "$_wd_t" 2> /dev/null || { rm -f "$_wd_t"; return 0; }
     if ! { chmod 644 "$_wd_t" && mv -f "$_wd_t" "$WD_STATUS"; }; then rm -f "$_wd_t"; fi
@@ -2856,11 +2860,16 @@ wd_lock() {
 
 WD_LOCKED=0
 WD_TMP=
+WD_RUN=
 wd_cleanup() {
     # the throwaway store is only files: its folder goes (as the user namespace, which owns them), no image command is run on it
     if [ -n "$WD_TMP" ] && [ -d "$WD_TMP" ]; then
         podman unshare rm -rf "$WD_TMP" > /dev/null 2>&1 || true
         [ ! -d "$WD_TMP" ] || rm -rf "$WD_TMP" 2> /dev/null || true
+    fi
+    if [ -n "$WD_RUN" ] && [ -d "$WD_RUN" ]; then
+        podman unshare rm -rf "$WD_RUN" > /dev/null 2>&1 || true
+        [ ! -d "$WD_RUN" ] || rm -rf "$WD_RUN" 2> /dev/null || true
     fi
     [ "$WD_LOCKED" = 0 ] || rm -rf "$WD_JOB"
     [ -z "${UP_ERRF:-}" ] || rm -f "$UP_ERRF"
@@ -2949,8 +2958,17 @@ wd_load() {
     _wd_base=$XDG_R/swarmbox/warden
     if ! { private_dir "$XDG_R/swarmbox" && private_dir "$_wd_base"; }; then WI_message="cannot create $_wd_base"; return 1; fi
     WD_TMP=$(mktemp -d "$_wd_base/load.XXXXXX") || { WD_TMP=; WI_message="cannot create a folder in $_wd_base"; return 1; }
-    mkdir "$WD_TMP/root" "$WD_TMP/run" || { WI_message="cannot prepare $WD_TMP"; return 1; }
-    _wd_t="podman --root $WD_TMP/root --runroot $WD_TMP/run"
+    mkdir "$WD_TMP/root" || { WI_message="cannot prepare $WD_TMP"; return 1; }
+    # Podman refuses a runroot longer than 50 bytes: it goes to the user's runtime folder, else /tmp (both short, mode 700)
+    WD_RUN=
+    for _wd_rd in "${XDG_RUNTIME_DIR:-}" "${TMPDIR:-/tmp}" /tmp; do
+        if [ -z "$_wd_rd" ] || [ ! -d "$_wd_rd" ]; then continue; fi
+        [ "$(byte_len "$_wd_rd/swarmbox-load.XXXXXX")" -le 50 ] || continue
+        WD_RUN=$(mktemp -d "$_wd_rd/swarmbox-load.XXXXXX" 2> /dev/null) && break
+        WD_RUN=
+    done
+    [ -n "$WD_RUN" ] || { WI_message="cannot create a short folder for the throwaway store (XDG_RUNTIME_DIR or /tmp)"; return 1; }
+    _wd_t="podman --root $WD_TMP/root --runroot $WD_RUN"
     wd_say load "receiving the image"
     # shellcheck disable=SC2086  # _wd_t is the command and its options, split on purpose (the paths come from mktemp)
     if ! head -c "${SWARMBOX_TEST_WARDEN_LOAD_CAP:-17179869184}" | timeout "${SWARMBOX_TEST_WARDEN_LOAD_SECONDS:-1800}" $_wd_t load -q >> "$WD_LOG" 2>&1; then
@@ -3028,6 +3046,11 @@ cmd_warden_serve() {
     if [ "$wd_verb" = status ]; then
         wd_status_write
         wd_say "done" "status.json is up to date"
+        return 0
+    fi
+    if [ "$wd_verb" = load ] && [ ! -f "$WD_DEV" ]; then
+        wd_status_write
+        wd_refuse dev-off "rebuilding the box from inside is a dev option; on the host, run: swarmbox warden on --dev"
         return 0
     fi
     if ! wd_lock; then
@@ -3123,6 +3146,8 @@ wd_unit_text() {
     printf '%s\n' "# Written by \`swarmbox warden on\` (docs/warden-design.md); \`swarmbox warden off\` removes it." \
         "[Unit]" "Description=SwarmBox warden of the box $BOX, one request" "" \
         "[Service]" "Type=simple" "ExecStart=$WD_SELF warden serve $BOX" \
+        "# the box a job starts (its conmon) is born in this unit's cgroup: only the warden ends with the unit, not the box" \
+        "KillMode=process" \
         "Environment=SWARMBOX_NAME=$BOX XDG_CONFIG_HOME=$_wd_cfg XDG_STATE_HOME=$XDG_R XDG_DATA_HOME=$_wd_data PATH=$_wd_path" \
         "StandardInput=socket" "StandardOutput=socket" "StandardError=journal"
 }
@@ -3152,8 +3177,21 @@ wd_write_unit() {
     WD_CHANGED=1
 }
 
+# warden on [--dev|--no-dev]: --dev also lets the box load an image it built (rebuild), --no-dev takes that back; without either,
+# the dev setting stays as it was. A box-built image survives a reset, so it is not on by default.
 cmd_warden_on() {
-    [ $# -eq 0 ] || usage
+    wd_dev_want=
+    case $# in
+        0) ;;
+        1)
+            case $1 in
+                --dev) wd_dev_want=1 ;;
+                --no-dev) wd_dev_want=0 ;;
+                *) usage ;;
+            esac
+            ;;
+        *) usage ;;
+    esac
     load_creation 0
     warden_paths
     ensure_state_dir
@@ -3164,6 +3202,10 @@ cmd_warden_on() {
         die 3 "the box cannot be restarted from inside here: $WD_REASON."
     fi
     warden_dir_ensure
+    case $wd_dev_want in
+        1) : > "$WD_DEV" || die 1 "cannot write $WD_DEV." ;;
+        0) rm -f "$WD_DEV" ;;
+    esac
     mkdir -p "$WD_UNITS" || die 1 "cannot create $WD_UNITS."
     WD_CHANGED=0
     wd_write_unit "$WD_SOCKET_UNIT" "$(wd_unit_text socket)"
@@ -3177,6 +3219,11 @@ cmd_warden_on() {
     WD_REASON=
     wd_status_write
     printf 'the box %s can be restarted from inside now (Settings > System, or swarmbox-box in the box)\n' "$BOX"
+    if [ -f "$WD_DEV" ]; then
+        printf 'dev: on, the box can also rebuild itself from a checkout (swarmbox warden on --no-dev turns it off)\n'
+    else
+        printf 'dev: off, rebuilding from inside needs swarmbox warden on --dev\n'
+    fi
     _wd_m=$(podman container inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' "$BOX" 2> /dev/null) || _wd_m=
     if [ -n "$_wd_m" ]; then
         case "$NL$_wd_m$NL" in
@@ -3202,7 +3249,7 @@ cmd_warden_off() {
         if [ -f "$WD_UNITS/$_wd_u" ]; then rm -f "$WD_UNITS/$_wd_u"; _wd_had=1; fi
     done
     if [ "$_wd_had" = 1 ] && command -v systemctl > /dev/null 2>&1; then systemctl --user daemon-reload > /dev/null 2>&1 || true; fi
-    rm -f "$WD_SOCK"
+    rm -f "$WD_SOCK" "$WD_DEV"
     WD_STATE=off
     WD_REASON=
     wd_status_write
@@ -3218,7 +3265,7 @@ cmd_warden_status() {
         return 0
     fi
     if [ -f "$WD_UNITS/$WD_SOCKET_UNIT" ] && systemctl --user is-active "$WD_SOCKET_UNIT" > /dev/null 2>&1; then
-        printf 'on\n'
+        if [ -f "$WD_DEV" ]; then printf 'on (dev)\n'; else printf 'on\n'; fi
     else
         printf 'off\n'
     fi
@@ -4191,6 +4238,14 @@ cmd_setup() {
         s_web_url="http://127.0.0.1:$R_VAL"
         public_host
         [ -z "$u_host" ] || s_pub_url="https://$u_host"
+    fi
+    # the warden is on by default where it can run, without the dev option (docs/warden-design.md); one line either way
+    if [ "${SWARMBOX_NO_WARDEN:-0}" != 1 ]; then
+        if ( cmd_warden_on ) > /dev/null; then
+            warn "the box can restart, reset and go back to the release from inside (swarmbox warden off turns it off)."
+        else
+            warn "the box restarts from the host only (swarmbox restart); swarmbox warden status says why."
+        fi
     fi
     s_started=0
     if [ "$s_no_start" = 0 ] && [ "${SWARMBOX_NO_START:-0}" != 1 ]; then

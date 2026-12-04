@@ -3,7 +3,8 @@
 Status: **built** for Linux and WSL with systemd (steps 1 to 4 of section 11, 2026-12-03): `swarmbox restart`,
 `swarmbox warden on|off|status|serve`, `swarmbox update --local` (`container/host/swarmbox-host`), `swarmbox-box`
 (`container/scripts/swarmbox-box.py`), `GET/POST /api/box` and the Box card of Settings › System. Not yet: the app's contract
-(step 5), macOS, and an offer of `warden on` in `swarmbox setup`. The spikes behind it are in section 9. It replaced
+(step 5) and macOS. `swarmbox setup` turns the warden on where it can run, and `load` (the rebuild) is a dev option, off until
+`swarmbox warden on --dev` (4.4). The spikes behind it are in section 9. It replaced
 `dev/local-watch.sh` and `dev/local-up.sh`, which were removed (section 8).
 
 From inside the box, the user (in the Web Studio, the app or a shell) can restart the box, apply pending settings (a reset), build
@@ -25,9 +26,10 @@ Goals:
    runs while it is idle.
 3. **No new power for the box**: the box can only ask for what it could already do to itself (end itself, be recreated from the
    host's config) or for what gives it nothing more (run an image it built, with the same creation flags). Section 5.
-4. **Dev mode is not a switch**: *Rebuild* is offered when the running image says it was built from a checkout in the box
-   (4.5), and not otherwise. The first build from a checkout is an explicit action (`swarmbox-box rebuild --from PATH`, or
-   *Build from a checkout…* in the `⋯` menu).
+4. **Dev mode is one switch on the host, `warden on --dev`** (4.4): *Rebuild* is offered when the running image says it was built
+   from a checkout in the box (4.5), and not otherwise. The first build from a checkout is an explicit action
+   (`swarmbox-box rebuild`, or *Build from a checkout…* in the `⋯` menu). Without `--from` it builds the checkout the image was
+   built from, else the checkout around the current folder, else `~/swarmbox`.
 5. **A bad image does not strand the user**: when the box does not come up on the new image, the warden goes back to the previous
    one by itself (4.4).
 
@@ -99,6 +101,7 @@ WantedBy=sockets.target
 # ~/.config/systemd/user/swarmbox-warden-<box>@.service
 [Service]
 ExecStart=<the installed swarmbox> warden serve <box>
+KillMode=process
 Environment=SWARMBOX_NAME=<box> XDG_CONFIG_HOME=… XDG_STATE_HOME=… XDG_DATA_HOME=… PATH=…
 StandardInput=socket
 StandardOutput=socket
@@ -112,6 +115,9 @@ StandardError=journal
   on` rewrites the units only when their text differs, then reloads systemd. A path with a space, a quote, `%`, `$` or a backslash
   is refused rather than escaped for systemd.
 - The service gets the XDG folders and the `PATH` of the shell that ran `warden on`: a user manager's environment has neither.
+- `KillMode=process`: a box the job starts is born in the instance's cgroup (its `conmon`, and with the cgroupfs manager the box
+  itself). With the default `control-group`, systemd ended the new box when the warden exited, right after `wait_ready` had passed
+  (found on WSL, 2026-12-04; `systemd-socket-activate` has no cgroup, so the socket tests could not see it).
 - `<state>` is `STATE_DIR` (`XDG_STATE_HOME`). A socket path longer than `SOCK_LIMIT` is refused (set a shorter
   `XDG_STATE_HOME`).
 - Logs: `journalctl --user -u 'swarmbox-warden-<box>@*'`. Off switch: `swarmbox warden off` disables the socket and removes the
@@ -173,6 +179,11 @@ keeps it so).
 | `load` | 5.3, then `swarmbox reset` on that image, with a rollback | an image it built, with the **same** creation flags | disk and CPU on the host |
 | `release` | `IMAGE` back to the published image of the installed version's series (`REGISTRY_REPO` of `DEFAULTS`, tag X.Y), pull, reset | nothing (the user's own release) | denial of service |
 
+- **`load` is a dev option**, off by default: `swarmbox warden on --dev` turns it on, `--no-dev` and `warden off` take it back
+  (a host-only file, `<state>/warden-<box>.dev`; `status.json` says `"dev"`). Without it the warden answers `load` with
+  `dev-off` before reading the archive, and `swarmbox-box rebuild` and the card say what to run on the host. The other verbs leave
+  the box no new power, but a loaded image survives `reset`, which then stops being the way back to a clean box (only `release`
+  is); a user who does not build the box from a checkout has no use for that.
 - One job at a time per box, at most one job a minute (`busy`, `rate-limited`): an agent cannot reset the box in a loop. A job left
   in `accepted`, `load` or `switch` whose lock has no live holder (a reboot, a kill) shows as `interrupted`.
 - **The values of `ENV_KEYS`**: a systemd service has none of the variables the user exports in a shell, so a reset by the warden
@@ -312,12 +323,14 @@ design puts the boundary: a box-built image gains nothing on the host (5.1), so 
 ## 7. Host CLI
 
 - `swarmbox restart`: new. Stop and start under the lock, then `wait_ready`, the connector and the host connection, like `up`.
-- `swarmbox warden on|off|status`, and `swarmbox warden serve <box>` (internal: what the unit runs).
+- `swarmbox warden on [--dev|--no-dev]|off|status`, and `swarmbox warden serve <box>` (internal: what the unit runs).
+  `status` prints `on (dev)` with the dev option.
 - `swarmbox update --local`: installs the script and support files of the image the box runs, after showing what differs from the
   installed ones and asking on a terminal (no terminal: refuse). It is the only way a box-built script reaches the host. The diff
   is computed **on the host**, from files copied out of the image as in 5.3 step 7, and nothing from the image runs before the
   user says yes. A summary from the box (the sysop, 5.6) may be shown next to it. The host's diff is what the user decides on.
-- `swarmbox setup` offers `warden on` where `status` would say supported, and prints one line either way.
+- `swarmbox setup` runs `warden on` (without `--dev`) and prints one line either way: on, or that the box restarts from the
+  host only, with `swarmbox warden status` for the reason. `SWARMBOX_NO_WARDEN=1` skips it.
 
 ## 8. Findings in the current dev scripts, and their retirement
 
