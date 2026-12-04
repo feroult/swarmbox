@@ -157,6 +157,28 @@ class FilePreviewTests(unittest.TestCase):
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
 
+    def test_raw_html_keeps_allowed_tags_and_drops_scripts_handlers_and_bad_urls(self):
+        md = (
+            '<div align="center">\n\n# Title\n\n</div>\n\n'
+            '<p><a href="LICENSE"><img src="shots/01.png" width="64" onerror="x()"></a> &nbsp;</p>\n\n'
+            'Text <kbd>Ctrl</kbd> <b style="color:red">b</b> <a href="javascript:alert(1)">j</a>'
+            ' <iframe src="https://e.com"></iframe> <!-- hidden --> [`k`](x.md)\n'
+        )
+        res = run_node_json(f"""
+            import './public/viewer.js';
+            const html = globalThis.SwarmBoxViewer.renderMarkdown({json.dumps(md)}, '/home/agent/report');
+            console.log(JSON.stringify({{ html }}));
+        """)
+        html = res["html"]
+        self.assertIn('<div align="center">\n<h1 id="title">Title</h1>\n</div>', html)
+        self.assertIn('<a href="#" class="sbv-md-local-link" data-local-path="/home/agent/report/LICENSE">'
+                      '<img src="/api/files/raw/home/agent/report/shots/01.png" width="64" loading="lazy"></a> &nbsp;', html)
+        self.assertIn("<kbd>Ctrl</kbd> <b>b</b> <a>j</a> &lt;iframe", html)
+        self.assertIn('data-local-path="/home/agent/report/x.md"><code>k</code></a>', html)
+        self.assertNotIn("onerror", html)
+        self.assertNotIn("javascript:", html)
+        self.assertNotIn("hidden", html)
+
     def test_a_mermaid_fence_becomes_a_pending_diagram_block_with_its_escaped_source(self):
         md = "```mermaid\ngraph TD\n  A[<b>x</b>] --> B\n```\n"
         res = run_node_json(f"""
