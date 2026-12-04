@@ -1,0 +1,136 @@
+"""The Web Studio's static files over a slow link: a reload revalidates (ETag / Last-Modified, 304 with no body) instead of downloading
+again, text is compressed (br, else gzip) when the browser accepts it, and a changed file is served at once.
+
+Real program: the herdr HTTP handler (container/web/herdr/*.mjs, copied to a scratch folder with a scratch public/ and vendor file),
+served by node on 127.0.0.1 at a random port. Run with: python3 -W error tests/fast/test_web_static_cache.py
+"""
+import base64
+import gzip
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import stage_herdr_web  # noqa: E402
+
+# Starts the real handler and runs the steps given as JSON on the command line, in order: {"get": path, "headers": {...}} sends a
+# GET with the raw http client (no transparent decoding) and records {status, headers, body (base64)}, "revalidate": true adding
+# the previous answer's ETag as If-None-Match; {"write": path, "text": ...} rewrites a file. Prints the list of answers as JSON.
+HARNESS = r"""
+import fs from 'node:fs';
+import http from 'node:http';
+import { createHttpHandler } from './http-routes.mjs';
+const server = http.createServer(createHttpHandler({}));
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+const { port } = server.address();
+const out = [];
+for (const step of JSON.parse(process.argv[2])) {
+  if (step.write) { fs.writeFileSync(step.write, step.text); continue; }
+  const headers = { ...(step.headers || {}) };
+  if (step.revalidate) headers['If-None-Match'] = out[out.length - 1].headers.etag;
+  out.push(await new Promise((ok, fail) => {
+    http.get({ host: '127.0.0.1', port, path: step.get, headers }, (r) => {
+      const chunks = [];
+      r.on('data', (c) => chunks.push(c));
+      r.on('end', () => ok({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks).toString('base64') }));
+    }).on('error', fail);
+  }));
+}
+server.close();
+console.log(JSON.stringify(out));
+"""
+
+BIG_JS = "export const words = [%s];\n" % ", ".join('"word%d"' % i for i in range(400))
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class StaticCache(unittest.TestCase):
+    def setUp(self):
+        self.web = tempfile.mkdtemp(prefix="swarmbox-test-webcache.")
+        self.addCleanup(shutil.rmtree, self.web, True)
+        stage_herdr_web(self.web)
+        with open(os.path.join(self.web, "run.mjs"), "w") as f:
+            f.write(HARNESS)
+        self.put("public/index.html", "<!DOCTYPE html><title>x</title>")
+        self.put("public/app.js", BIG_JS)
+        self.put("public/tiny.js", "export const x = 1;\n")
+        self.put("node_modules/@xterm/xterm/lib/xterm.js", BIG_JS)
+
+    def put(self, rel, text):
+        path = os.path.join(self.web, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def run_steps(self, *steps):
+        p = subprocess.run(["node", "run.mjs", json.dumps(list(steps))], cwd=self.web, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        answers = json.loads(p.stdout)
+        for a in answers:
+            a["body"] = base64.b64decode(a["body"])
+        return answers
+
+    def test_a_reload_with_the_etag_or_the_date_gets_304_and_no_body(self):
+        (first,) = self.run_steps({"get": "/app.js"})
+        self.assertEqual(first["status"], 200)
+        etag, modified = first["headers"]["etag"], first["headers"]["last-modified"]
+        self.assertTrue(etag.startswith('"'), etag)
+        by_tag, by_date, other = self.run_steps(
+            {"get": "/app.js", "headers": {"If-None-Match": etag}},
+            {"get": "/app.js", "headers": {"If-Modified-Since": modified}},
+            {"get": "/app.js", "headers": {"If-None-Match": '"something-else"', "If-Modified-Since": modified}},
+        )
+        self.assertEqual((by_tag["status"], by_tag["body"]), (304, b""))
+        self.assertEqual(by_tag["headers"]["etag"], etag)
+        self.assertEqual((by_date["status"], by_date["body"]), (304, b""))
+        self.assertEqual(other["status"], 200, "If-None-Match wins over If-Modified-Since")
+
+    def test_pages_are_no_store_app_files_no_cache_and_vendor_files_max_age(self):
+        page, app, vendor = self.run_steps({"get": "/"}, {"get": "/app.js"}, {"get": "/vendor/xterm.js"})
+        self.assertEqual(page["headers"]["cache-control"], "no-store")
+        self.assertNotIn("etag", page["headers"])
+        self.assertEqual(app["headers"]["cache-control"], "no-cache")
+        self.assertEqual(vendor["headers"]["cache-control"], "public, max-age=3600")
+        self.assertIn("etag", vendor["headers"])
+
+    def test_text_is_br_when_accepted_else_gzip_and_tiny_files_are_sent_as_they_are(self):
+        br, gz, plain, refused, tiny = self.run_steps(
+            {"get": "/app.js", "headers": {"Accept-Encoding": "gzip, deflate, br"}},
+            {"get": "/app.js", "headers": {"Accept-Encoding": "gzip"}},
+            {"get": "/app.js"},
+            {"get": "/app.js", "headers": {"Accept-Encoding": "br;q=0, gzip"}},
+            {"get": "/tiny.js", "headers": {"Accept-Encoding": "br, gzip"}},
+        )
+        self.assertEqual(br["headers"]["content-encoding"], "br")
+        self.assertLess(len(br["body"]), len(BIG_JS) // 3)
+        self.assertEqual(gz["headers"]["content-encoding"], "gzip")
+        self.assertEqual(gzip.decompress(gz["body"]).decode(), BIG_JS)
+        self.assertNotIn("content-encoding", plain["headers"])
+        self.assertEqual(plain["body"].decode(), BIG_JS)
+        self.assertEqual(refused["headers"]["content-encoding"], "gzip")
+        self.assertNotIn("content-encoding", tiny["headers"])
+        for a in (br, gz, plain, tiny):
+            self.assertEqual(a["headers"]["vary"], "Accept-Encoding")
+        self.assertEqual(len({br["headers"]["etag"], gz["headers"]["etag"], plain["headers"]["etag"]}), 3)
+        # A compressed copy's ETag still revalidates: the browser sends back the one it was given.
+        (again,) = self.run_steps({"get": "/app.js", "headers": {"Accept-Encoding": "br", "If-None-Match": br["headers"]["etag"]}})
+        self.assertEqual(again["status"], 304)
+
+    def test_a_changed_file_answers_200_with_the_new_content_to_the_old_etag(self):
+        more = BIG_JS + "export const more = true;\n"
+        first, after = self.run_steps(
+            {"get": "/app.js", "headers": {"Accept-Encoding": "gzip"}},
+            {"write": os.path.join(self.web, "public", "app.js"), "text": more},
+            {"get": "/app.js", "headers": {"Accept-Encoding": "gzip"}, "revalidate": True},
+        )
+        self.assertEqual(after["status"], 200)
+        self.assertNotEqual(after["headers"]["etag"], first["headers"]["etag"])
+        self.assertEqual(gzip.decompress(after["body"]).decode(), more)
+
+
+if __name__ == "__main__":
+    unittest.main()

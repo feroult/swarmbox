@@ -1,0 +1,1 @@
+- Changed: the Web Studio reloads much faster over a tunnel or a phone link: its files are compressed (Brotli, else gzip) and a reload only checks whether each file changed, so it downloads about 30 kB instead of 1.3 MB; a box update still shows at once.

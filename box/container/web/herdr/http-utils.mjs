@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { SB_RUN_DIR, terminalCwd } from './hc-client.mjs';
 
@@ -46,6 +47,7 @@ export const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
@@ -205,20 +207,122 @@ export function savePastedImage(buf, pasteDir = path.join(SB_RUN_DIR, 'paste')) 
   return { path: filePath, name, bytes: buf.length, mime: fmt.mime };
 }
 
+// Static files over the tunnel: a strong ETag (the content's hash) and Last-Modified on each answer, so a reload asks "still this?"
+// and gets a 304 with no body; text answers compressed (br, else gzip) when the browser accepts it. The hash and the compressed
+// bytes are kept per file and dropped when its mtime or size changes, so a box update is served at once. Pages (.html) stay
+// no-store (they name the scripts to load); vendor assets keep max-age; every other file is no-cache (revalidated each time).
+const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.svg', '.json', '.map']);
+const MIN_COMPRESS_BYTES = 1024;
+const staticCache = new Map(); // filePath -> { mtimeMs, size, content, etag, lastModified, encoded: Map(encoding -> Promise<Buffer>) }
+
+function staticEntry(filePath, cb) {
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) return cb(null);
+    const hit = staticCache.get(filePath);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return cb(hit);
+    fs.readFile(filePath, (err2, content) => {
+      if (err2) return cb(null);
+      const entry = {
+        mtimeMs: st.mtimeMs,
+        size: st.size,
+        content,
+        etag: crypto.createHash('sha256').update(content).digest('base64url').slice(0, 27),
+        lastModified: new Date(Math.floor(st.mtimeMs / 1000) * 1000).toUTCString(),
+        encoded: new Map(),
+      };
+      staticCache.set(filePath, entry);
+      cb(entry);
+    });
+  });
+}
+
+// The encoding to send: br when accepted, else gzip, else none ('identity'); an encoding given q=0 is refused.
+function pickEncoding(acceptEncoding) {
+  const accepted = new Set();
+  for (const part of String(acceptEncoding || '').split(',')) {
+    const [name, ...params] = part.trim().toLowerCase().split(';');
+    const q = params.map((x) => x.trim()).find((x) => x.startsWith('q='));
+    if (name && !(q && Number(q.slice(2)) === 0)) accepted.add(name);
+  }
+  if (accepted.has('br')) return 'br';
+  if (accepted.has('gzip')) return 'gzip';
+  return 'identity';
+}
+
+function compressed(entry, encoding) {
+  let p = entry.encoded.get(encoding);
+  if (!p) {
+    p = new Promise((resolve, reject) => {
+      const done = (err, out) => (err ? reject(err) : resolve(out));
+      if (encoding === 'br') {
+        zlib.brotliCompress(entry.content, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: entry.content.length },
+        }, done);
+      } else {
+        zlib.gzip(entry.content, { level: 9 }, done);
+      }
+    });
+    p.catch(() => entry.encoded.delete(encoding));
+    entry.encoded.set(encoding, p);
+  }
+  return p;
+}
+
+// Whether the browser's copy is still this file: If-None-Match wins over If-Modified-Since (RFC 9110 13.2.2).
+function notModified(req, entry) {
+  const inm = req && req.headers['if-none-match'];
+  if (inm) {
+    return inm.split(',').some((tag) => {
+      const t = tag.trim().replace(/^W\//, '');
+      return t === '*' || t.replace(/^"|"$/g, '').replace(/\.(br|gz)$/, '') === entry.etag;
+    });
+  }
+  const ims = req && Date.parse(req.headers['if-modified-since'] || '');
+  return Number.isFinite(ims) && Date.parse(entry.lastModified) <= ims;
+}
+
 export function serveFile(res, filePath, cacheable = false) {
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
+  const req = res.req;
+  staticEntry(filePath, (entry) => {
+    if (!entry) {
       res.writeHead(404, SECURITY_HEADERS);
       res.end('Not found');
       return;
     }
     const ext = path.extname(filePath);
-    res.writeHead(200, {
+    const page = ext === '.html';
+    const headers = {
       ...SECURITY_HEADERS,
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': cacheable ? 'public, max-age=3600' : 'no-store',
+      'Cache-Control': cacheable ? 'public, max-age=3600' : page ? 'no-store' : 'no-cache',
+    };
+    const compressible = COMPRESSIBLE.has(ext);
+    if (compressible) headers.Vary = 'Accept-Encoding';
+    const encoding = compressible && entry.size >= MIN_COMPRESS_BYTES
+      ? pickEncoding(req && req.headers['accept-encoding'])
+      : 'identity';
+    if (!page) {
+      headers.ETag = `"${entry.etag}${encoding === 'br' ? '.br' : encoding === 'gzip' ? '.gz' : ''}"`;
+      headers['Last-Modified'] = entry.lastModified;
+      if (notModified(req, entry)) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+    }
+    const send = (body) => {
+      if (encoding !== 'identity') headers['Content-Encoding'] = encoding;
+      headers['Content-Length'] = body.length;
+      res.writeHead(200, headers);
+      res.end(body);
+    };
+    if (encoding === 'identity') return send(entry.content);
+    compressed(entry, encoding).then(send, () => {
+      headers.ETag = `"${entry.etag}"`;
+      headers['Content-Length'] = entry.size;
+      res.writeHead(200, headers);
+      res.end(entry.content);
     });
-    res.end(content);
   });
 }
 
