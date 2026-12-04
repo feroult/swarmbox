@@ -77,6 +77,11 @@ const fake = process.env.FAKE_DIR;
 const run = process.env.SB_RUN_DIR;
 const state = path.join(home, '.local', 'state', 'swarmbox');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Polls `ok` every 20 ms until it holds (true) or `ms` pass (false): waits only as long as the gateway takes.
+const until = async (ok, ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (ok()) return true;
+  return ok();
+};
 const out = (schema, data) => console.log(`RESP ${schema} ${JSON.stringify(data)}`);
 const nowS = () => Math.floor(Date.now() / 1000);
 
@@ -147,7 +152,7 @@ await new Promise((resolve) => voice.listen(0, '127.0.0.1', resolve));
 const voicePort = voice.address().port;
 
 const hc = new FakeHc();
-const mobile = createMobileSide({ env: { ...process.env, SWARMBOX_TEST_VOICE_PORT: String(voicePort) }, version: '0.9.0', log: () => {}, watchRenewMs: 300 });
+const mobile = createMobileSide({ env: { ...process.env, SWARMBOX_TEST_VOICE_PORT: String(voicePort) }, version: '0.9.0', log: () => {}, watchRenewMs: 100 });
 const gw = createGateway({ hc, mobile, sysopPollMs: 100 });
 await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const port = gw.server.address().port;
@@ -511,20 +516,22 @@ try {
   const first = JSON.parse(fs.readFileSync(watching, 'utf8'));
   assert.deepEqual(Object.keys(first), ['until']);
   assert.ok(Math.abs(first.until - (nowS() + 30)) <= 2, JSON.stringify(first));
-  await sleep(1500);
-  assert.ok(JSON.parse(fs.readFileSync(watching, 'utf8')).until > first.until, 'renewed');
+  // Renewed: an `until` set back in the past comes forward again on the next renewal (without waiting a second to tick).
+  fs.writeFileSync(watching, JSON.stringify({ until: 0 }));
+  const readUntil = () => { try { return JSON.parse(fs.readFileSync(watching, 'utf8')).until; } catch (_) { return 0; } };
+  await until(() => readUntil() >= first.until);
+  assert.ok(readUntil() >= first.until, 'renewed');
   const b = socket(reader.token);
   await b.hello;
-  await sleep(400);
+  // Quiet for a sysop poll plus the journal's debounce (100 + 150 ms): what the earlier steps set going has reached `a`.
+  for (let n = a.frames.length, more = true; more; n = a.frames.length) { await sleep(250); more = a.frames.length !== n; }
   a.frames.length = 0;
   fs.writeFileSync(summariesFile, JSON.stringify({ schema: 1, tabs: { t1k: summary('Tests pass now: 142 of 142. Nothing waits.') } }));
-  let updated = [];
-  for (let i = 0; i < 40 && updated.length === 0; i += 1) {
-    await sleep(100);
-    updated = a.frames.filter((f) => f.type === 'agent.updated');
-  }
-  await sleep(500);
-  updated = a.frames.filter((f) => f.type === 'agent.updated');
+  const agentUpdated = () => a.frames.filter((f) => f.type === 'agent.updated');
+  await until(() => agentUpdated().length > 0, 4000);
+  // One: a second would come a sysop poll plus the journal's debounce (100 + 150 ms) later.
+  await sleep(400);
+  const updated = agentUpdated();
   for (const f of a.frames.filter((x) => x.seq)) out('event', f);
   assert.equal(updated.length, 1, JSON.stringify(a.frames));
   assert.equal(updated[0].data.agent_id, 't1k');
@@ -535,25 +542,28 @@ try {
   assert.equal(fs.existsSync(watching), true, 'another phone still watches');
   b.close();
   await b.closed;
-  await sleep(100);
+  await until(() => !fs.existsSync(watching), 2000);
   assert.equal(fs.existsSync(watching), false, 'the last one closed');
 
   // ---- The blocked tab event: once per transition, beside the old ones (unchanged).
   const t1p = terminals[2];
   const busCalls = () => calls().filter((c) => c.name === 'bus');
-  const step = async (st) => {
+  const t1pEvents = () => busCalls().map((c) => ({ argv: c.argv, body: JSON.parse(c.stdin) })).filter((e) => e.body.tab === 't1p');
+  // Each step waits for the events it should bring (in order: one fake bus at a time); a step that brings none goes on at once,
+  // and an extra event it wrongly brought has landed by the time the next step's own one has.
+  const step = async (st, count) => {
     t1p.status = st ? { state: st } : null;
     hc.emit('hc-event', { event: { type: 'status', terminal: 't1p' } });
-    await sleep(50);
+    await until(() => t1pEvents().length >= count, 5000);
   };
-  await step('working');
-  await step('blocked');
-  await step('blocked');
-  await step('working');
-  await step('done');
-  await step('blocked');
-  await sleep(600);
-  const events = busCalls().map((c) => ({ argv: c.argv, body: JSON.parse(c.stdin) })).filter((e) => e.body.tab === 't1p');
+  await step('working', 1);
+  await step('blocked', 2);
+  await step('blocked', 2);
+  await step('working', 3);
+  await step('done', 4);
+  await step('blocked', 5);
+  await sleep(200);
+  const events = t1pEvents();
   for (const e of events) {
     assert.deepEqual(e.argv, ['pub', '--allow-none', '--source', 'gateway', 'tab.events', '-']);
     assert.deepEqual(Object.keys(e.body), ['event', 'tab', 'cwd', 'agent', 'state', 'title', 'title_source']);

@@ -21,6 +21,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import models_support  # noqa: E402
@@ -183,7 +184,8 @@ class Tune(unittest.TestCase):
         self.env = {"SWARMBOX_TEST_GPU_FREE_MB": "12000", "SWARMBOX_TEST_GPU_TOTAL_MB": "12288", "SWARMBOX_TEST_ARCH": "x86_64",
                     "SWARMBOX_TEST_MODELS_PREFIX": self.tmp, "SWARMBOX_TEST_LLAMA_SERVER": models_support.write_fake(self.tmp),
                     "FAKE_LLAMA_LOG": os.path.join(self.tmp, "llama.log"), "SWARMBOX_TEST_GPU_USED_FILE": self.used,
-                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": str(server.free_port())}
+                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": str(server.free_port()),
+                    "SWARMBOX_TEST_TUNE_TIME": "0.1"}
         old = {k: os.environ.get(k) for k in self.env}
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in old.items()])
         os.environ.update(self.env)
@@ -276,15 +278,18 @@ class Tune(unittest.TestCase):
         # a driver that gives the memory back late would make the next configuration look as if it filled the GPU
         with open(self.used, "w") as f:
             f.write("9000")
-        threading.Timer(0.6, lambda: open(self.used, "w").close()).start()
+        patcher = mock.patch.object(tune, "POLL_S", 0.05)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        threading.Timer(0.3, lambda: open(self.used, "w").close()).start()
         said = []
         began = time.monotonic()
         tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=10)
-        self.assertGreaterEqual(time.monotonic() - began, 0.5)
+        self.assertGreaterEqual(time.monotonic() - began, 0.25)
         self.assertEqual(said, [])
         with open(self.used, "w") as f:
             f.write("9000")
-        tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=0.3)
+        tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=0.1)
         self.assertIn("9000 less than at the start", said[0], "it goes on, and says why the GPU has less")
 
     def test_the_service_loads_nothing_while_a_tuning_holds_the_gpu(self):

@@ -132,13 +132,16 @@ export function rememberChoice(choice) {
 
 async function boot() {
   let snap = null;
+  let timer = null;
   try {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), 2500) : null;
+    timer = ctl ? setTimeout(() => ctl.abort(), 2500) : null;
     const r = await fetch('/api/language', ctl ? { signal: ctl.signal } : undefined);
-    if (timer) clearTimeout(timer);
     if (r.ok) snap = await r.json();
-  } catch (_) {}
+  } catch (_) {
+  } finally {
+    if (timer) clearTimeout(timer); // a failed fetch too: no abort left pending
+  }
   bootLanguage = snap && snap.supported ? snap : null;
   const choice = bootLanguage ? bootLanguage.ui || 'auto' : cachedChoice();
   if (bootLanguage) rememberChoice(choice);

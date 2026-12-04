@@ -150,6 +150,7 @@ class Backend:
                 out.close()
         self.log("loading %s on the %s (context %d)" % (name, device.upper(), ctx))
         began = time.monotonic()
+        wait = 0.02   # a quick look first (a small model is up at once), then every 0.2 s
         while time.monotonic() - began < LOAD_TIMEOUT:
             if proc.poll() is not None:
                 raise LoadError(502, "load_failed", "llama-server exited with %d while loading %s (see %s)"
@@ -161,7 +162,8 @@ class Backend:
                         f.write("%d\n" % proc.pid)
                 self.log("loaded %s in %.1f s" % (name, time.monotonic() - began))
                 return
-            time.sleep(0.2)
+            time.sleep(wait)
+            wait = min(wait * 2, 0.2)
         self._kill(proc)
         raise LoadError(504, "load_timeout", "%s did not load within %d s" % (name, LOAD_TIMEOUT))
 

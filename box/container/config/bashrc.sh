@@ -206,12 +206,18 @@ if [ -x "$_sb_stack_profile/bin/direnv" ] && [ -r "$_sb_stack_hook" ]; then
                     _direnv_hook 2>/dev/null
                     if [ -n "$_sb_spin" ]; then
                         kill "$_sb_spin" 2>/dev/null
-                        # the spinner erases its line and its mark on TERM; wait for it so the agent's first output does not race it
+                        # the spinner erases its line and its mark on TERM; wait for it so the agent's first output does not race it.
+                        # A zombie has ended (its parent is a subreaper that has not collected it yet): no need to wait for it.
                         _sb_i=0
-                        while kill -0 "$_sb_spin" 2>/dev/null && [ "$_sb_i" -lt 50 ]; do sleep 0.02; _sb_i=$(( _sb_i + 1 )); done
+                        while kill -0 "$_sb_spin" 2>/dev/null && [ "$_sb_i" -lt 50 ]; do
+                            _sb_st=; { read -r _sb_st < "/proc/$_sb_spin/stat"; } 2>/dev/null
+                            _sb_st=${_sb_st##*) }
+                            [ "${_sb_st%% *}" != Z ] || break
+                            sleep 0.02; _sb_i=$(( _sb_i + 1 ))
+                        done
                         [ -z "$_sb_mark" ] || rm -f "$_sb_mark" "$_sb_mark".* 2>/dev/null
                     fi
-                    unset _sb_spin _sb_d _sb_i _sb_mark
+                    unset _sb_spin _sb_d _sb_i _sb_mark _sb_st
                 fi
             fi
             ;;

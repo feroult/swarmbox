@@ -148,7 +148,7 @@ class Add(unittest.TestCase):
                 self.wfile.write(body)
 
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hub)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(lambda: (httpd.shutdown(), httpd.server_close()))
         self.env = {"PATH": os.environ["PATH"], "HOME": self.tmp, "PYTHONPATH": "%s:%s" % (LIB, SCRIPTS), "SWARMBOX_TEST_LIB": SCRIPTS,
                     "SWARMBOX_TEST_MODELS_PREFIX": self.prefix, "SWARMBOX_TEST_HF_URL": "http://127.0.0.1:%d" % httpd.server_address[1],

@@ -411,6 +411,7 @@ class BusStep(SupervisorCase):
     """Step 6b: the bus broker under supervise_one (the same policy as the web server's), a W step."""
     NAME = "bus"
     SUP_PID = "bus-supervisor.pid"
+    BACKOFF_MS = 250       # one second of the supervisor's backoff, for s_backoff
 
     @classmethod
     def _run_case(cls, fn):
@@ -476,7 +477,8 @@ class BusStep(SupervisorCase):
             return res
 
         def s_backoff(c):
-            p = c.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1")
+            # the real backoff code (scale 1: the first retry is "1 s"), with a second of 250 ms (SWARMBOX_TEST_BACKOFF_MS)
+            p = c.run_ready(SWARMBOX_TEST_BACKOFF_SCALE="1", SWARMBOX_TEST_BACKOFF_MS=str(cls.BACKOFF_MS))
             pid = int(wait_for(lambda: read(os.path.join(c.fake, "bus.pid")).strip(), 10, 0.01))
             t0 = time.time()
             os.kill(pid, signal.SIGKILL)
@@ -487,7 +489,7 @@ class BusStep(SupervisorCase):
             return restarted, dt, log
 
         tasks = {"noping": s_noping, "missing": s_missing, "crash_loop": s_crash_loop, "exit_8": s_exit_8}
-        # the backoff start is mostly the one real second of the backoff: always in a thread of its own, beside the other starts
+        # the backoff start is mostly the wait of the backoff: always in a thread of its own, beside the other starts
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as bg:
             f_backoff = bg.submit(cls._run_case, s_backoff)
             if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
@@ -532,10 +534,10 @@ class BusStep(SupervisorCase):
         self.assertEqual(health, [])
 
     def test_a_killed_broker_is_started_again_with_the_backoff(self):
-        # the real first backoff of one second
+        # the first backoff of one second (of BACKOFF_MS here: the scale 0 of the other starts restarts at once)
         restarted, dt, log = self._res["backoff"]
         self.assertTrue(restarted, "the broker was not restarted")
-        self.assertGreaterEqual(dt, 0.9, "the first retry is after 1 s")
+        self.assertGreaterEqual(dt, 0.9 * self.BACKOFF_MS / 1000, "the first retry is after 1 s")
         self.assertIn("bus exited; restarting in 1 s", log)
 
 
