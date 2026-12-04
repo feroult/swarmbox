@@ -92,5 +92,6 @@ The `antigravity` addon seeds its defaults (`container/addons/antigravity/agent/
 
 ## Fonts
 
-Nothing here needs a Nerd Font: the prompt and the pull line use plain box-drawing characters. The browser terminal asks for JetBrainsMono Nerd Font first and falls back to Cascadia Code, Consolas, Menlo and any monospace
-(`fontFamily=` in `web-terminal.conf` changes it).
+Nothing here needs a Nerd Font: the prompt and the pull line use plain box-drawing characters. The browser terminal asks for JetBrains Mono, SwarmBox Symbols, PureNerdFont, ui-monospace, SFMono-Regular, Menlo, Consolas and
+any monospace, in that order. No setting changes that list, and the themes change only colors: it changes in the code
+(`fontFamily` in `container/web/herdr/public/app/terminal.js`).
