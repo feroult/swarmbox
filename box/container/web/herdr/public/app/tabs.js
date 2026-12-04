@@ -396,12 +396,14 @@ function workLine(cs, cls) {
   return el;
 }
 
-// What a card or row says to assistive tech and in its tooltip: name, agent, state and why, work, next step
+// What a card or row says to assistive tech, in one line and in reading order: name, agent state (axis A), work (axis B), next
+// step, then the agent ("sb-wt-9251, idle, 1 commit not merged into main yet, Next: Review and merge, Claude")
 function cardSentence(label, kindLabel, stateText, cs) {
-  const parts = [`${label} — ${kindLabel}`, `${stateText}: ${cs.agentTitle}`];
+  const parts = [label, String(stateText).toLocaleLowerCase()];
   if (cs.workTitle) parts.push(cs.workTitle);
   if (cs.stepText) parts.push(tr('tabs.next_label', { step: cs.stepText }));
-  return parts.join('. ');
+  parts.push(kindLabel);
+  return parts.join(', ');
 }
 
 // Worktree statuses age while nothing redraws the cards: read the due ones once a minute (a redraw follows only a change)
@@ -804,7 +806,7 @@ export function renderTabs(force = false) {
       if (cs.work) card.dataset.work = cs.work.key;
       const summaryText = tabSummaryText(t);
       const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting ? tr('tabs.state_starting') : stateBadgeText(tState, t.status), cs);
-      card.title = summaryText ? `${sentence}\n${summaryText}` : sentence;
+      card.title = [sentence, cs.agentTitle, summaryText].filter(Boolean).join('\n');
       card.setAttribute('aria-label', sentence);
 
       const main = document.createElement('div');
@@ -812,6 +814,8 @@ export function renderTabs(force = false) {
 
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
+      // the avatar and its corner glyph are pictures of what the card's name already says
+      stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(agentKind);
       if (tState === 'working') phase(stage.querySelector('svg'), 900);
       else if (tState === 'blocked') phase(stage.querySelector('svg'), 550);
@@ -829,6 +833,7 @@ export function renderTabs(force = false) {
       cBadge.className = 'agent-state-box';
       cBadge.textContent = stateBadgeText(tState, t.status);
       cBadge.title = cs.agentTitle;
+      cBadge.setAttribute('aria-hidden', 'true'); // said by the card's name, in its place
 
       const cRight = document.createElement('div');
       cRight.className = 'agent-card-right';
@@ -837,6 +842,7 @@ export function renderTabs(force = false) {
       const cIdx = document.createElement('span');
       cIdx.className = 'agent-card-idx';
       cIdx.textContent = tr('tabs.tab_n', { n: idx + 1 });
+      cIdx.setAttribute('aria-hidden', 'true'); // the Alt+N hint, not part of what the card is
       const cTopActs = document.createElement('div');
       cTopActs.className = 'agent-card-top-acts';
       const cMore = document.createElement('button');
