@@ -124,6 +124,88 @@ console.log(JSON.stringify({
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class Bilingual(unittest.TestCase):
+    def test_pt_br_words_and_the_english_ones_both_find_a_command_accents_or_not(self):
+        got = run_node(self, STATE + r"""
+const { setLocale } = await import('./i18n.js');
+setLocale('pt-BR');
+const { buildCommands } = await import('./palette.js');
+const { rankItems } = await import('./palette-match.js');
+const cmds = buildCommands([]);
+const first = (q) => (rankItems(cmds, q)[0] || { item: {} }).item.id;
+console.log(JSON.stringify({ custo: first('custo'), cost: first('cost'), tema: first('tema'), config: first('configuracoes') }));
+""")
+        self.assertEqual(got, {"custo": "act:usage", "cost": "act:usage", "tema": "act:theme", "config": "act:settings"})
+
+
+# A stub page for the palette's box: elements with attributes, children and listeners, the Studio popover, and timers that run now.
+PAGE = r"""
+class El {
+  constructor(tag) { this.tag = tag; this.children = []; this.parent = null; this.attrs = {}; this.listeners = {}; this.hidden = false;
+    this.className = ''; this.id = ''; this.textContent = ''; this.isConnected = true; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  get classList() { const el = this; return {
+    contains: (c) => el.className.split(' ').includes(c),
+    add: (c) => { if (!el.classList.contains(c)) el.className = (el.className + ' ' + c).trim(); },
+    remove: (c) => { el.className = el.className.split(' ').filter((x) => x !== c).join(' '); },
+    toggle: (c, on) => (on ? el.classList.add(c) : el.classList.remove(c)) }; }
+  set innerHTML(v) { this.children = []; }
+  append(...ns) { for (const n of ns) this.appendChild(n); }
+  appendChild(n) { n.parent = this; this.children.push(n); return n; }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  fire(type, ev = {}) { for (const fn of this.listeners[type] || []) fn({ preventDefault() {}, ...ev }); }
+  focus() { document.activeElement = this; }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  querySelectorAll(sel) { const m = sel.match(/^\.([\w-]+)$/); return m ? this.all().filter((e) => e.classList.contains(m[1])) : []; }
+}
+globalThis.document = { createElement: (t) => new El(t), createDocumentFragment: () => new El('#frag'), createTextNode: (t) => ({ t, all: () => [], classList: { contains: () => false }, getAttribute: () => null }),
+  body: new El('body'), activeElement: null, querySelector: () => null };
+globalThis.requestAnimationFrame = (fn) => fn();
+globalThis.setTimeout = (fn) => { fn(); return 0; };
+globalThis.fetch = async () => ({ ok: false });
+const { dom } = await import('./state.js');
+dom.popoverEl = new El('div'); dom.popoverBackdropEl = new El('div');
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class Box(unittest.TestCase):
+    def test_a_labelled_combobox_whose_active_descendant_follows_the_selection_and_focus_returns_on_close(self):
+        got = run_node(self, STATE + PAGE + r"""
+const { openCommandPalette } = await import('./palette.js');
+const { closePopover } = await import('./ui-chrome.js');
+const before = new El('button'); before.focus();
+openCommandPalette();
+const input = dom.popoverEl.querySelector('.cmdk-input');
+const list = dom.popoverEl.querySelector('.cmdk-list');
+const status = dom.popoverEl.querySelector('.cmdk-status');
+const sel = () => list.all().filter((e) => e.getAttribute('aria-selected') === 'true').map((e) => e.id);
+const out = { dialog: dom.popoverEl.getAttribute('aria-label'), role: input.getAttribute('role'),
+  controls: input.getAttribute('aria-controls') === list.id, listbox: list.getAttribute('role'), focused: document.activeElement === input };
+out.start = [input.getAttribute('aria-activedescendant'), sel()];
+input.fire('keydown', { key: 'ArrowDown' });
+out.down = [input.getAttribute('aria-activedescendant'), sel()];
+input.value = 'zzzzqq'; input.fire('input');
+out.none = [input.getAttribute('aria-activedescendant'), input.getAttribute('aria-expanded'), status.textContent];
+input.value = 'shell'; input.fire('input');
+out.some = status.textContent;
+closePopover();
+out.back = document.activeElement === before;
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual((got["dialog"], got["role"], got["controls"], got["listbox"], got["focused"]),
+                         ("Command palette", "combobox", True, "listbox", True))
+        self.assertEqual(got["start"], ["cmdk-opt-0", ["cmdk-opt-0"]])
+        self.assertEqual(got["down"], ["cmdk-opt-1", ["cmdk-opt-1"]])
+        self.assertEqual(got["none"], [None, "false", "Nothing matches."])
+        self.assertRegex(got["some"], r"^\d+ results?$")
+        self.assertTrue(got["back"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class Park(unittest.TestCase):
     def park(self, address):
         return run_node(self, STATE + r"""

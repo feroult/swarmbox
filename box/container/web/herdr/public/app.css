@@ -6377,11 +6377,20 @@ a.spop-link-btn { text-decoration: none; }
   padding: 1px 5px;
 }
 .cmdk-kind { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); min-width: 44px; text-align: right; }
+.cmdk-list[hidden], .cmdk-empty[hidden] { display: none; }
 .cmdk-empty { color: var(--text-dim); font-size: 12.5px; padding: 18px 10px; text-align: center; }
+/* The polite count for screen readers: in the page, not on screen. */
+.cmdk-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cmdk-foot { border-top: 1px solid var(--border); padding: 7px 4px 1px; color: var(--text-dim); font-family: var(--mono); font-size: 10.5px; }
 @media (max-width: 860px) {
   .studio-popover-backdrop:has(.cmdk) { align-items: flex-end; padding-top: 0; }
   .studio-popover:has(> .cmdk) { max-width: none; }
+  .cmdk-foot, .cmdk-side kbd { display: none; }
+  .cmdk-row { gap: 8px; padding: 9px 8px; }
+  .cmdk-kind { min-width: 0; }
+}
+/* A touch screen has no arrows or Enter to hint at, whatever its width. */
+@media (pointer: coarse) and (hover: none) {
   .cmdk-foot, .cmdk-side kbd { display: none; }
 }
 
