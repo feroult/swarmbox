@@ -7,6 +7,9 @@
 // behind it), ‹ back to the gallery, its address, reload, and a desktop or phone width. ↗ then opens the preview itself.
 //
 // The embedded page talks back with postMessage: { type: 'panel:close' }, and from /previews { type: 'panel:preview', url, title }.
+//
+// While a frame loads, a line says so; when it fails (an error page instead of the Studio's own page, a preview whose server does
+// not answer, or no `load` within FRAME_TIMEOUT_MS), a sentence and Retry show instead of a blank frame.
 
 import { state } from './state.js';
 import { t } from './i18n.js';
@@ -28,6 +31,109 @@ const mark = (name, on) => {
   }
 };
 const show = (id, on) => byId(id)?.classList.toggle('hidden', !on);
+
+export const FRAME_TIMEOUT_MS = 10000;
+// The load of each frame: '' (none shown), 'loading', 'ok' or 'failed'; `page` is the panel's own page, `site` a preview in it.
+const load = { page: '', site: '', timer: { page: null, site: null }, seq: { page: 0, site: 0 } };
+export const frameLoad = () => ({ page: load.page, site: load.site });
+const frameOf = (which) => byId(which === 'site' ? 'page-panel-site' : 'page-panel-frame');
+
+// The line under the panel's head: a status, so its words are announced; built once, shown with `hidden`.
+function loadNote() {
+  let note = byId('page-panel-load');
+  if (note) return note;
+  const panel = byId('page-panel');
+  if (!panel || typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  note = document.createElement('div');
+  note.id = 'page-panel-load';
+  note.setAttribute('role', 'status');
+  note.hidden = true;
+  const line = document.createElement('div');
+  line.className = 's-note';
+  const words = document.createElement('span');
+  words.id = 'page-panel-load-words';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'conn-retry';
+  retry.id = 'btn-panel-retry';
+  retry.hidden = true;
+  retry.addEventListener('click', retryFrame);
+  line.append(words, retry);
+  note.append(line);
+  panel.insertBefore(note, byId('page-panel-frame'));
+  return note;
+}
+
+// What the line says for the frame on show: the preview's when one is open, else the page's.
+function paintLoad() {
+  const status = state.pagePanelPreview ? load.site : load.page;
+  const note = loadNote();
+  if (!note) return;
+  const words = byId('page-panel-load-words');
+  const retry = byId('btn-panel-retry');
+  note.hidden = status !== 'loading' && status !== 'failed';
+  if (words) words.textContent = status === 'failed' ? t('page.panel_failed') : status === 'loading' ? t('page.panel_loading') : '';
+  if (retry) {
+    retry.textContent = t('page.panel_retry');
+    retry.hidden = status !== 'failed';
+  }
+}
+
+function settle(which, status) {
+  if (load.timer[which]) clearTimeout(load.timer[which]);
+  load.timer[which] = null;
+  load[which] = status;
+  // a failed frame goes blank (not the browser's error page, nor half a page) under the sentence; Retry loads it again
+  const frame = status === 'failed' ? frameOf(which) : null;
+  if (frame) frame.src = 'about:blank';
+  paintLoad();
+}
+
+// A frame is given an address: it loads until its `load`, its failure, or the timeout.
+function watchLoad(which, url) {
+  const seq = ++load.seq[which];
+  settle(which, url ? 'loading' : '');
+  if (!url) return;
+  load.timer[which] = setTimeout(() => { if (load.seq[which] === seq && load[which] === 'loading') settle(which, 'failed'); },
+    FRAME_TIMEOUT_MS);
+  // A preview is of another origin, whose error page cannot be told from its own: ask its server whether it answers at all.
+  if (which === 'site' && typeof fetch === 'function') {
+    fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', credentials: 'omit' })
+      .catch(() => { if (load.seq[which] === seq) settle(which, 'failed'); });
+  }
+}
+
+// The panel's own page is of this origin: an error page (the Studio's server down) leaves no document of ours to read, and an
+// error answer says so in its navigation entry.
+export function pageLoadFailed(frame) {
+  try {
+    const doc = frame.contentDocument;
+    if (!doc) return true;
+    const nav = frame.contentWindow?.performance?.getEntriesByType?.('navigation')?.[0];
+    return Boolean(nav && nav.responseStatus >= 400);
+  } catch (_) {
+    return true;
+  }
+}
+
+// A frame's `load` (bound by initPagePanel): about:blank is a close or a reload's first step, never the end of a load.
+export function frameLoaded(which) {
+  const frame = frameOf(which);
+  if (!frame || load[which] !== 'loading' || String(frame.src).startsWith('about:')) return;
+  settle(which, which === 'page' && pageLoadFailed(frame) ? 'failed' : 'ok');
+}
+
+export function retryFrame() {
+  if (state.pagePanelPreview) {
+    reloadPreview();
+    return;
+  }
+  const page = PAGES[state.pagePanel];
+  const frame = byId('page-panel-frame');
+  if (!page || !frame) return;
+  frame.src = `${page.url}?embed=1`;
+  watchLoad('page', frame.src);
+}
 
 // The panel's head and new-tab link for what it shows: the page, or the preview opened in it.
 function paintHead() {
@@ -52,7 +158,10 @@ export function openPanel(name) {
   if (state.pagePanel === name && !state.pagePanelPreview) return true;
   if (state.pagePanel && state.pagePanel !== name) mark(state.pagePanel, false);
   if (state.pagePanelPreview) closePreview();
-  if (state.pagePanel !== name) frame.src = `${page.url}?embed=1`;
+  if (state.pagePanel !== name) {
+    frame.src = `${page.url}?embed=1`;
+    watchLoad('page', frame.src);
+  }
   state.pagePanel = name;
   frame.title = t(page.title);
   paintHead();
@@ -73,6 +182,7 @@ export function closePanel() {
   backdrop?.classList.add('hidden');
   const frame = byId('page-panel-frame');
   if (frame) frame.src = 'about:blank';
+  watchLoad('page', '');
 }
 
 export function togglePanel(name) {
@@ -100,6 +210,7 @@ export function openPreview(url, title) {
   if (state.pagePanel !== 'previews' || !site || !previewUrlOk(url)) return false;
   state.pagePanelPreview = { url, title: String(title || '').slice(0, 120) || url };
   site.src = url;
+  watchLoad('site', url);
   site.title = state.pagePanelPreview.title;
   const link = byId('page-panel-url');
   if (link) {
@@ -120,6 +231,7 @@ export function closePreview() {
   state.pagePanelPreview = null;
   const site = byId('page-panel-site');
   if (site) site.src = 'about:blank';
+  watchLoad('site', '');
   show('page-panel-site-wrap', false);
   show('page-panel-bar', false);
   byId('page-panel-frame')?.classList.remove('hidden');
@@ -130,6 +242,7 @@ export function reloadPreview() {
   const site = byId('page-panel-site');
   if (!state.pagePanelPreview || !site) return;
   site.src = 'about:blank';
+  watchLoad('site', state.pagePanelPreview.url);
   setTimeout(() => { if (state.pagePanelPreview) site.src = state.pagePanelPreview.url; }, 0);
 }
 
@@ -179,6 +292,8 @@ export function initPagePanel() {
   byId('btn-panel-close')?.addEventListener('click', closePanel);
   byId('btn-panel-back')?.addEventListener('click', closePreview);
   byId('btn-panel-reload')?.addEventListener('click', reloadPreview);
+  byId('page-panel-frame')?.addEventListener('load', () => frameLoaded('page'));
+  byId('page-panel-site')?.addEventListener('load', () => frameLoaded('site'));
   byId('btn-panel-newtab')?.addEventListener('click', (ev) => {
     ev.preventDefault();
     openPanelInNewTab();

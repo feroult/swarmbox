@@ -48,12 +48,14 @@ class StudioInTheBrowser(unittest.TestCase):
             raise
         cls.addClassCleanup(cls.stack.stop)
 
-    def open(self, size, path="/"):
+    def open(self, size, path="/", init=None):
         width, height, mobile = size
         page = self.stack.browser.new_page(width, height, mobile)
         self.addCleanup(page.close)
         # a first visit would start the guided tour over the page; this browser has "seen" it
         page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        if init:
+            page.add_init_script(init)
         page.navigate(self.stack.url + path)
         if path == "/":
             # settled: the tab list came over /ws/events and the active tab's terminal is mounted (a tap before that can be undone)
@@ -242,6 +244,27 @@ class StudioInTheBrowser(unittest.TestCase):
             listbox = next(n for n in nodes if role(n) == "listbox" and name(n))
             self.assertTrue(name(listbox))
             page.key("Escape")
+        with self.step(page, "errors"):
+            self.assert_no_errors(page)
+
+    def test_desk_a_dropped_terminal_is_a_polite_status_in_the_accessibility_tree(self):
+        # the server's terminal socket drops and stays down (every new one closes at once, without reaching the server): the overlay
+        # over the terminal is a status named by its words, which a screen reader announces; its spinner stays out of the tree
+        drop = ("(() => { const Real = window.WebSocket; window.__sockets = [];"
+                " window.WebSocket = class extends Real { constructor(url, p) {"
+                "  if (window.__ptyDown && String(url).includes('/ws/pty/')) {"
+                "   const fake = { url: String(url), readyState: 0, send() {}, close() {} };"
+                "   setTimeout(() => { fake.readyState = 3; if (fake.onclose) fake.onclose({}); }, 20); return fake; }"
+                "  super(url, p); window.__sockets.push(this); } }; })()")
+        page = self.open(DESK, init=drop)
+        with self.step(page, "offline-status"):
+            page.eval("window.__ptyDown = true; for (const s of window.__sockets) if (s.url.includes('/ws/pty/')) s.close(); true")
+            page.wait_for("document.getElementById('term-wrap').classList.contains('term-offline')"
+                          " && !document.getElementById('stage-loader-offline').hidden", 10, "the terminal shown offline")
+            nodes = page.send("Accessibility.getFullAXTree")["nodes"]
+            statuses = [(n.get("name") or {}).get("value") for n in nodes if (n.get("role") or {}).get("value") == "status"]
+            self.assertTrue({"Reconnecting to the terminal…", "Reconectando ao terminal…"} & set(statuses), statuses)
+            self.assertIsNone(page.eval("document.getElementById('term-stage-loader').getAttribute('aria-hidden')"))
         with self.step(page, "errors"):
             self.assert_no_errors(page)
 
