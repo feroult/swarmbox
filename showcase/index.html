@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwarmBox · Evolution showcase</title>
+<style>
+  :root { --bg: #0f0f17; --card: #181825; --border: #2c2c44; --text: #cdd6f4; --muted: #a6adc8; --dim: #6c7086;
+    --accent: #cba6f7; --green: #4ade80; --red: #ff6b78; --amber: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 48px 20px 24px; text-align: center; }
+  header h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 920px; margin: 0 auto; padding: 0 20px 64px; display: grid; gap: 20px; }
+  .evo { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; }
+  .evo h2 { margin: 0 0 4px; font-size: 21px; }
+  .evo .meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+  .tag { font-family: var(--mono); font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
+  .tag.branch { color: var(--accent); border-color: rgba(203, 166, 247, .4); }
+  .evo h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); }
+  .evo ul, .evo ol { margin: 0; padding-left: 20px; }
+  .evo li { margin: 3px 0; }
+  code { font-family: var(--mono); font-size: 13px; background: rgba(255, 255, 255, .06); padding: 1px 5px; border-radius: 4px; }
+  pre { font-family: var(--mono); font-size: 13px; background: #11111b; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  .mock { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #11111b; font-size: 13px; }
+  .mock .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mock .c { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; color: var(--muted); }
+  .mock .c b { color: var(--text); margin-right: 4px; }
+  .mock .q { border-left: 3px solid var(--red); padding: 6px 10px; margin: 4px 0; background: var(--card); border-radius: 6px; }
+  .mock .q.stalled { border-left-color: var(--amber); }
+  .mock .q span { color: var(--muted); }
+  .evo-index { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 24px; }
+  .evo-index h2 { margin: 0 0 8px; font-size: 15px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); }
+  .evo-index ul { margin: 0; padding-left: 20px; }
+  .evo-index li { margin: 6px 0; }
+  .evo-index a { color: var(--text); }
+  .tag.status { color: var(--green); border-color: rgba(74, 222, 128, .4); }
+  kbd { font: 12px var(--mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
+  footer { text-align: center; color: var(--dim); font-size: 13px; padding-bottom: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SwarmBox · Evolution showcase</h1>
+  <p>Improvements built overnight by agents, each on its own worktree branch, ready for review.</p>
+</header>
+<main>
+
+
+<nav class="evo-index" aria-label="Evolutions">
+  <h2>Evolutions (1)</h2>
+  <ul>
+    <li><a href="#evo-onboarding-tour">First-run tour: a one-minute guided welcome to the Web Studio</a> <span class="tag branch">sb/wt-107c</span> <span class="tag">evo:onboarding-tour</span></li>
+  </ul>
+</nav>
+
+<!-- evo:onboarding-tour -->
+<article class="evo" id="evo-onboarding-tour">
+  <style>
+    #evo-onboarding-tour .stage { position: relative; height: 270px; border: 1px solid var(--border); border-radius: 10px; background: #0b0b12; overflow: hidden; }
+    #evo-onboarding-tour .side { position: absolute; inset: 0 auto 0 0; width: 170px; border-right: 1px solid var(--border); background: #11111b; padding: 10px; }
+    #evo-onboarding-tour .side .b { height: 22px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; font: 11px var(--mono); color: var(--dim); padding: 3px 8px; }
+    #evo-onboarding-tour .side .b.lit { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 4px rgba(203, 166, 247, .12), 0 0 14px rgba(203, 166, 247, .38); }
+    #evo-onboarding-tour .card { position: absolute; left: 12px; top: 84px; width: 300px; background: #1a1a28; border: 1px solid rgba(203, 166, 247, .34); border-radius: 12px; padding: 12px 14px; box-shadow: 0 14px 36px rgba(0, 0, 0, .5); }
+    #evo-onboarding-tour .card .p { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+    #evo-onboarding-tour .card .t { font-weight: 650; color: #f5c2e7; margin: 3px 0; }
+    #evo-onboarding-tour .card .x { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    #evo-onboarding-tour .card .row { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; }
+    #evo-onboarding-tour .card .row .sk { color: var(--dim); margin-right: auto; }
+    #evo-onboarding-tour .card .row .bt { font: 600 11px var(--mono); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; }
+    #evo-onboarding-tour .card .row .bt.pr { background: linear-gradient(#9c6ade, #7448b5); border-color: transparent; color: #fff; }
+    #evo-onboarding-tour .dots { display: flex; gap: 4px; margin-top: 8px; }
+    #evo-onboarding-tour .dots i { width: 5px; height: 5px; border-radius: 50%; background: #29293e; }
+    #evo-onboarding-tour .dots i.on { width: 13px; border-radius: 3px; background: var(--accent); }
+  </style>
+  <h2>First-run tour: a one-minute guided welcome to the Web Studio</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-107c</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag status">tested: 5 new tests + herdr area green, checked in headless Chromium (desktop and phone)</span>
+    <span class="tag">evo:onboarding-tour</span>
+  </div>
+  <p>Someone opening the Web Studio for the first time sees a sidebar, a terminal and a Sysop button, and has to guess what
+    makes SwarmBox different. The <strong>first-run tour</strong> answers that in five short steps: a welcome, then tabs, worktrees,
+    the Sysop and previews. Each step lights up the control it talks about (the sidebar on a desktop, the session switcher and the
+    Sysop capsule on a phone) and places its card beside it, or in the middle when there is nothing to point at.</p>
+
+  <div class="stage" aria-hidden="true">
+    <div class="side">
+      <div class="b">+ New agent</div>
+      <div class="b lit">›_ SHELLS 2</div>
+    </div>
+    <div class="card">
+      <div class="p">2 of 5</div>
+      <div class="t">Agents and shells live in tabs</div>
+      <div class="x">Each agent and shell is a tab. They keep running when you close the browser: come back from any device and pick up where they are.</div>
+      <div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i></div>
+      <div class="row"><span class="sk">Skip tour</span><span class="bt">Back</span><span class="bt pr">Next</span></div>
+    </div>
+  </div>
+
+  <h3>How it behaves</h3>
+  <ul>
+    <li>Starts once, by itself, in a browser that has never used the Web Studio, after the page is ready. A browser that already
+      holds layout or terminal choices (an existing user) is marked as seen and never interrupted.</li>
+    <li>Dismissible at every step: <kbd>Esc</kbd>, <em>Skip tour</em>, or a click outside the card. <kbd>←</kbd>/<kbd>→</kbd> move
+      between steps; <kbd>Tab</kbd> stays on the card's buttons; the focus returns where it was.</li>
+    <li>Replay any time: <strong>Settings › Appearance › Getting started › Replay tour</strong>.</li>
+    <li>Every word comes from a new <code>tour</code> i18n catalog, in English and Brazilian Portuguese; the Studio's theme colors;
+      motion off under <code>prefers-reduced-motion</code>.</li>
+  </ul>
+
+  <h3>What changed</h3>
+  <ul>
+    <li><code>public/app/tour.js</code>: the steps, the auto-start rule (<code>shouldAutoStart</code>), the card placement
+      (<code>placeCard</code>, no DOM) and the overlay (<code>startTour</code>).</li>
+    <li><code>public/app/i18n/tour.js</code> (registered in <code>i18n/index.js</code>) and four <code>settings.tour_*</code> words.</li>
+    <li><code>public/app/settings.js</code>: the <em>Getting started</em> group with the replay button.</li>
+    <li><code>public/app/state.js</code> / <code>app.js</code>: <code>dismissBoot()</code> offers the tour once the page has painted.</li>
+    <li><code>public/app.css</code>: the dim layer, the lit box and the card.</li>
+    <li>Tests: <code>tests/fast/test_ui_tour.py</code> (steps point at real controls, who gets it, placement, walking the steps,
+      every way of ending it); a changelog fragment.</li>
+  </ul>
+
+  <h3>How to try it</h3>
+  <pre>git switch sb/wt-107c
+cd box && python3 -W error tests/fast/test_ui_tour.py && sh tests/run.sh --area herdr
+# in a box running this branch's Web Studio, open it in a private window (a new browser), or run in the console:
+#   localStorage.removeItem('swarmbox-herdr-tour-seen')  and use Settings › Appearance › Replay tour</pre>
+</article>
+<!-- /evo -->
+
+</main>
+<footer>SwarmBox · each entry lives in its own <code>&lt;!-- evo:… --&gt;</code> block</footer>
+</body>
+</html>

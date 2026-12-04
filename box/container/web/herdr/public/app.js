@@ -87,6 +87,7 @@ import {
   initSysopChat,
 } from './app/sysop-chat.js';
 import { initVoice } from './app/voice.js';
+import { maybeStartTour } from './app/tour.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import {
   openSettings,
@@ -568,6 +569,7 @@ function showSysopReplyOnMobile() {
 // ---- Register Cross-Module Actions (strict DAG wiring) -------------------------------------
 registerActions({
   closeFileDrawer,
+  maybeStartTour,
   connectEvents,
   connectPty,
   ctxRepoForGroup,

@@ -11,8 +11,9 @@ import sysop from './sysop.js';
 import tabs from './tabs.js';
 import terminal from './terminal.js';
 import themes from './themes.js';
+import tour from './tour.js';
 import viewer from './viewer.js';
 import voice from './voice.js';
 import worktrees from './worktrees.js';
 
-export default { chrome, common, errors, newagent, page, preview, settings, sysop, tabs, terminal, themes, viewer, voice, worktrees };
+export default { chrome, common, errors, newagent, page, preview, settings, sysop, tabs, terminal, themes, tour, viewer, voice, worktrees };
