@@ -18,12 +18,20 @@ commit, the size and the SHA-256 the Hub gave when they were added), their file 
 A model split in parts (NAME-00001-of-00003.gguf on the Hub, as llama.cpp's gguf-split writes them) has "parts": [{file, size,
 sha256}, ...] in its entry, in order; its "file" and "sha256" are those of the first part and its "size" the sum. Each part is kept
 as user-NAME-0000i-of-0000N.gguf, the names llama.cpp looks for beside the first one it is given (-m), and is checked on its own.
-A part already in place was checked when it was moved there, so a download that stopped resumes at the next part.
+A part already in place was checked when it was moved there, so a download that stopped resumes at the next part. A file cut short
+(a lost connection, SIGTERM) stays as DEST.part and the next download asks for the rest with a Range request; its SHA-256 is still
+checked over the whole file. The free space of the folder is checked before the first byte.
 """
+import errno
 import hashlib
+import http.client
 import json
 import os
 import re
+import shutil
+import socket
+import ssl
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -51,6 +59,7 @@ BUILTIN = frozenset(MODELS)   # the names of the catalogue: a user's model never
 OUTPUT = 8192   # the output limit OpenCode is told (tokens)
 USER_FILE = "user-models.json"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,40}$")
+TIMEOUT = 60   # seconds a request of a download may wait for the Hub
 
 
 class ModelError(RuntimeError):
@@ -120,44 +129,140 @@ def url(name, file=None):
     return "%s/%s/resolve/%s/%s" % (hf_url(), m["repo"], m["revision"], urllib.parse.quote(file or m["file"]))
 
 
+def net_error(e):
+    """One plain sentence for a failed request to Hugging Face (an HTTP status, refused, no DNS, a timeout, a lost connection), never
+    urllib's own text."""
+    if isinstance(e, urllib.error.HTTPError):
+        e.close()
+        if e.code in (401, 403):
+            return "this model needs a Hugging Face login (or it does not exist): the box keeps no token"
+        if e.code == 404:
+            return "not found on Hugging Face"
+        if e.code == 429:
+            return "Hugging Face is rate-limiting: try again in a minute"
+        if e.code >= 500:
+            return "Hugging Face has a problem (it answered %d): try again later" % e.code
+        return "Hugging Face answered %d" % e.code
+    reason = e.reason if isinstance(e, urllib.error.URLError) and not isinstance(e.reason, str) else e
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return "Hugging Face did not answer in time (timeout): try again later"
+    if isinstance(reason, ConnectionRefusedError):
+        return "Hugging Face is not reachable (connection refused)"
+    if isinstance(reason, socket.gaierror):
+        return "Hugging Face is not reachable (its name does not resolve: no network, or no DNS)"
+    if isinstance(reason, ssl.SSLError):
+        return "the secure connection to Hugging Face failed (%s)" % (getattr(reason, "reason", None) or "TLS")
+    if isinstance(reason, (ConnectionError, http.client.HTTPException)):
+        return "the connection to Hugging Face was lost: try again"
+    detail = getattr(reason, "strerror", None) or (reason if isinstance(reason, str) else None)
+    return "Hugging Face is not reachable (%s)" % detail if detail else "Hugging Face is not reachable"
+
+
+def _gb(n):
+    return "%.1f GB" % (n / 1e9) if n >= 1e8 else "%.1f MB" % (n / 1e6)
+
+
+def _space_error(need, folder):
+    try:
+        free = shutil.disk_usage(folder).free
+    except OSError:
+        free = 0
+    return ModelError("the download needs %s, %s free in %s" % (_gb(need), _gb(free), folder))
+
+
+def _partial(tmp, size):
+    """The bytes of an interrupted download kept in `tmp`: 0 when there is none, or when it is longer than the file (then deleted)."""
+    try:
+        have = os.path.getsize(tmp)
+    except OSError:
+        return 0
+    if have > size:
+        os.unlink(tmp)
+        return 0
+    return have
+
+
+def _open(u, have):
+    """The response for the file from byte `have` on (a Range request), and whether it resumes (206); a server that ignores the range
+    (200) gives the whole file, and a range it refuses (416) is asked again whole."""
+    if have:
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(u, headers={"Range": "bytes=%d-" % have}), timeout=TIMEOUT)
+        except urllib.error.HTTPError as e:
+            e.close()   # its connection
+            if e.code != 416:
+                raise
+        else:
+            return r, r.status == 206
+    return urllib.request.urlopen(u, timeout=TIMEOUT), False
+
+
 def fetch(name, folder, log=lambda m: None):
     """Download `name` into `folder`: each file (each part of a split model) checked by its size and SHA-256, then moved in place; a
-    part already in place is kept. Raises ModelError."""
+    part already in place is kept. An interrupted download stays in DEST.part and the next one resumes it with a Range request; the
+    SHA-256 is still of the whole file. The space left is checked before the first byte. Raises ModelError."""
     if name not in MODELS:
         raise ModelError("unknown model '%s'; known: %s" % (name, ", ".join(sorted(MODELS))))
     m = MODELS[name]
     os.makedirs(folder, exist_ok=True)
     parts = _parts(m)
+    dests = paths(name, folder)
     total = sum(p[1] for p in parts) or 1
-    done, shown = 0, -1
-    for i, ((file, size, sha), dest) in enumerate(zip(parts, paths(name, folder)), 1):
-        if os.path.isfile(dest) and os.path.getsize(dest) == size:
-            done += size
-            continue
+    todo = [(i, p, d) for i, (p, d) in enumerate(zip(parts, dests), 1) if not (os.path.isfile(d) and os.path.getsize(d) == p[1])]
+    need = sum(size - _partial(dest + ".part", size) for _, (_, size, _), dest in todo)
+    if need > shutil.disk_usage(folder).free:
+        raise _space_error(need, folder)
+    done = total - sum(p[1] for _, p, _ in todo)
+    shown = -1
+    for n, (i, (file, size, sha), dest) in enumerate(todo):
         label = name if len(parts) == 1 else "%s (part %d of %d)" % (name, i, len(parts))
+        later = sum(p[1] for _, p, _ in todo[n + 1:])
         tmp = dest + ".part"
-        digest, got = hashlib.sha256(), 0
-        try:
-            with urllib.request.urlopen(url(name, file), timeout=60) as r, open(tmp, "wb") as f:
-                while True:
-                    chunk = r.read(1 << 20)
-                    if not chunk:
-                        break
-                    f.write(chunk)
+        digest, got = hashlib.sha256(), _partial(tmp, size)
+        if got:
+            with open(tmp, "rb") as f:   # the bytes kept count in the checksum: it is of the whole file
+                for chunk in iter(lambda: f.read(1 << 20), b""):
                     digest.update(chunk)
-                    got += len(chunk)
-                    step = (done + got) * 20 // total   # a line every 5 % (Settings > Models shows the last one while it installs)
-                    if step != shown and step < 20:
-                        shown = step
-                        log("%s: %d%% of %.1f GB" % (label, step * 5, total / 1e9))
-            if got != size or digest.hexdigest() != sha:
-                raise ModelError("the download of %s is not the pinned file (size %d, want %d; or the checksum differs)" % (label, got, size))
-            os.replace(tmp, dest)
-        except (OSError, ValueError) as e:
-            raise ModelError("the download of %s failed: %s" % (label, e)) from None
-        finally:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
+        try:
+            if got < size:
+                r, resumed = _open(url(name, file), got)
+                if got and not resumed:
+                    digest, got = hashlib.sha256(), 0
+                if got:
+                    log("%s: resuming at %s of %s" % (label, _gb(got), _gb(size)))
+                with r, open(tmp, "ab" if got else "wb") as f:
+                    while True:
+                        try:
+                            chunk = r.read1(1 << 20)   # what has come: a stalled connection still leaves its bytes in .part
+                        except (OSError, http.client.HTTPException):
+                            break   # the connection ended early: told below, the bytes kept for the next run
+                        if not chunk:
+                            break
+                        try:
+                            f.write(chunk)
+                        except OSError as e:
+                            if e.errno == errno.ENOSPC:
+                                raise _space_error(size - got + later, folder) from None
+                            raise
+                        digest.update(chunk)
+                        got += len(chunk)
+                        step = (done + got) * 20 // total   # a line every 5 % (Settings > Models shows the last one while it installs)
+                        if step != shown and step < 20:
+                            shown = step
+                            log("%s: %d%% of %.1f GB" % (label, step * 5, total / 1e9))
+        except (urllib.error.URLError, http.client.HTTPException, socket.timeout, ConnectionError) as e:
+            raise ModelError("cannot download %s: %s" % (label, net_error(e))) from None
+        except OSError as e:
+            if e.errno == errno.ENOSPC:
+                raise _space_error(size - got + later, folder) from None
+            raise ModelError("the download of %s failed: %s" % (label, e.strerror or e)) from None
+        if got < size:
+            raise ModelError("%s: the connection to Hugging Face was lost at %s of %s; run it again to resume"
+                             % (label, _gb(got), _gb(size)))
+        if got != size or digest.hexdigest() != sha:
+            os.unlink(tmp)
+            raise ModelError("the download of %s is not the pinned file (size %d, want %d; or the checksum differs)" % (label, got, size))
+        os.replace(tmp, dest)
         done += size
 
 

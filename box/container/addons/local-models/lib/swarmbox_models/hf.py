@@ -10,6 +10,7 @@ needs a login (gated or private) is refused: the box keeps no Hugging Face token
 (its commit, whether it is gated), then GET /api/models/REPO/tree/COMMIT/DIR (each file's size and, for a file in LFS, its SHA-256).
 SWARMBOX_TEST_HF_URL replaces the Hub.
 """
+import http.client
 import io
 import json
 import re
@@ -70,11 +71,17 @@ def _get_json(url):
         with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=TIMEOUT) as r:
             return json.loads(r.read(4 << 20))
     except urllib.error.HTTPError as e:
-        if e.code in (401, 403, 404):
-            raise HfError("not found on Hugging Face, or private (%s)" % url.split("/api/models/", 1)[-1]) from None
-        raise HfError("Hugging Face answered %d" % e.code) from None
-    except (OSError, ValueError) as e:
-        raise HfError("Hugging Face cannot be reached: %s" % e) from None
+        e.close()   # its connection
+        repo = url.split("/api/models/", 1)[-1].split("/revision/", 1)[0].split("/tree/", 1)[0]
+        if e.code == 404:
+            raise HfError("%s is not on Hugging Face (look at the address)" % repo) from None
+        if e.code in (401, 403):
+            raise HfError("%s needs a Hugging Face login (private or gated), or it does not exist: the box keeps no token" % repo) from None
+        raise HfError(catalogue.net_error(e)) from None
+    except ValueError:
+        raise HfError("Hugging Face gave an answer that is not JSON: try again later") from None
+    except (OSError, http.client.HTTPException) as e:
+        raise HfError(catalogue.net_error(e)) from None
 
 
 def resolve(repo, rev, path):
@@ -117,11 +124,12 @@ def head_meta(entry):
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             data = r.read(HEAD_BYTES)
     except urllib.error.HTTPError as e:
+        e.close()   # its connection
         if e.code in (401, 403):
             raise HfError("%s needs a Hugging Face login: the box keeps no token" % entry["repo"]) from None
-        raise HfError("the file cannot be read (Hugging Face answered %d)" % e.code) from None
-    except OSError as e:
-        raise HfError("Hugging Face cannot be reached: %s" % e) from None
+        raise HfError("the file cannot be read: %s" % catalogue.net_error(e)) from None
+    except (OSError, http.client.HTTPException) as e:
+        raise HfError(catalogue.net_error(e)) from None
     try:
         return gguf.read_meta(io.BytesIO(data))
     except gguf.GgufError as e:

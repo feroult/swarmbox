@@ -21,6 +21,7 @@ when what is over that fits in the RAM available (a MoE keeps experts in RAM; a 
 is a guess from the size: the plan of a downloaded model comes from its tensors. `recommended` is the largest file that fits the GPU,
 else the largest whose overflow takes at most half the RAM available (the rest stays for the box), else none.
 """
+import http.client
 import json
 import math
 import re
@@ -53,11 +54,16 @@ def _get(path):
         with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=TIMEOUT) as r:
             return json.loads(r.read(16 << 20))
     except urllib.error.HTTPError as e:
-        if e.code in (401, 403, 404):
-            raise SearchError("not found on Hugging Face, or private") from None
-        raise SearchError("Hugging Face answered %d" % e.code) from None
-    except (OSError, ValueError) as e:
-        raise SearchError("Hugging Face cannot be reached: %s" % e) from None
+        e.close()   # its connection
+        if e.code == 404:
+            raise SearchError("not on Hugging Face (look at the name)") from None
+        if e.code in (401, 403):
+            raise SearchError("this needs a Hugging Face login (private or gated), or it does not exist: the box keeps no token") from None
+        raise SearchError(catalogue.net_error(e)) from None
+    except ValueError:
+        raise SearchError("Hugging Face gave an answer that is not JSON: try again later") from None
+    except (OSError, http.client.HTTPException) as e:
+        raise SearchError(catalogue.net_error(e)) from None
 
 
 def words(text):
