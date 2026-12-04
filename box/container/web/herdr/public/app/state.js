@@ -95,7 +95,6 @@ export const dom = {
   voiceHintEl: byId('voice-hint'),
   micLabelEl: byId('mic-label'),
   goalInputEl: byId('goal-input'),
-  themeSwatchEl: byId('theme-swatch'),
   btnMic: byId('btn-mic'),
   btnMobileMic: byId('btn-mobile-mic'),
   termWrapEl: byId('term-wrap'),

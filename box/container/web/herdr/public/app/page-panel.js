@@ -28,6 +28,12 @@ const mark = (name, on) => {
 };
 const show = (id, on) => byId(id)?.classList.toggle('hidden', !on);
 
+// A toolbar button keeps no focus ring once what it opened is closed (with no terminal to take the focus, it would stay lit).
+export function releaseDockFocus() {
+  const a = typeof document !== 'undefined' ? document.activeElement : null;
+  if (a && typeof a.closest === 'function' && a.closest('.studio-dock')) a.blur();
+}
+
 // The panel's head and new-tab link for what it shows: the page, or the preview opened in it.
 function paintHead() {
   const page = PAGES[state.pagePanel];
@@ -71,6 +77,7 @@ export function closePanel() {
   const frame = byId('page-panel-frame');
   if (frame) frame.src = 'about:blank';
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+  releaseDockFocus();
 }
 
 export function togglePanel(name) {

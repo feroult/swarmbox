@@ -23,6 +23,7 @@ import { followModelJob, loadModels, renderModelsSection } from './settings-mode
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 import { startTour } from './tour.js';
+import { releaseDockFocus } from './page-panel.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -1651,6 +1652,7 @@ export function openSettings(section = null) {
   state.settingsOpen = true;
   dom.settingsOverlayEl.classList.add('open');
   dom.settingsOverlayEl.setAttribute('aria-hidden', 'false');
+  markSettingsButtons(true);
   // what an action said last time is not news now: the rows show the state of the box again (a failed request no longer sticks)
   for (const name of [...state.addonMessages.keys()]) if (!state.installingAddons.has(name)) state.addonMessages.delete(name);
   renderSettingsBody();
@@ -1667,7 +1669,14 @@ export function closeSettings() {
   state.settingsOpen = false;
   dom.settingsOverlayEl.classList.remove('open');
   dom.settingsOverlayEl.setAttribute('aria-hidden', 'true');
+  markSettingsButtons(false);
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+  releaseDockFocus();
+}
+
+// The toolbar's Settings buttons are .active while the dialog is open, as the panels' are.
+function markSettingsButtons(on) {
+  for (const b of document.querySelectorAll('[data-open-settings]')) b.classList.toggle('active', on);
 }
 
 export function toggleSettings() {

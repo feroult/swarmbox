@@ -25,7 +25,7 @@ flutter run -d web-server --web-hostname 127.0.0.1 --web-port 3030
 swarmbox-preview 3030 --name flutter    # prints the addresses (flutter.<domain> first); --open also opens it for you
 swarmbox-preview url 3030               # only the address to give (the public one when there is one)
 swarmbox-preview ls                     # the shared ports, up or down
-swarmbox-preview rm 3030                # stop sharing (or --all)
+swarmbox-preview rm 3030 [3031...]      # stop sharing (--down: every port nothing listens on anymore; --all: every one)
 ```
 
 A name is one part of an address: a lowercase letter first, then letters, digits and `-`, up to 40. It belongs to one port
@@ -50,6 +50,11 @@ side panel, a full-screen sheet on a phone; `GET /api/previews` is its data,
   program that listens on it, and **Open** / **Copy link** (the public address through the tunnel, the `*.localhost` one at home).
 - **Detected, not shared**: a port some program listens on (127.0.0.1 or every address) while it runs in a Git repository: a dev
   server not shared yet, with **Copy share command** (`swarmbox-preview <port>`), since the Studio proxies registered ports only.
+
+**Remove** on a shared preview stops sharing it (`DELETE /api/previews/<port>`): at once when it is down, after a second click
+(**Stop sharing?**) while it still answers. **Remove N offline**, beside the Shared heading when some are down, stops sharing every
+port nothing listens on (`POST /api/previews/prune`, which checks the ports again then). Both run `swarmbox-preview rm`, the one
+writer of the registry, and never stop the server itself.
 
 The health dot is checked every 5 seconds while the page is visible: green when the port answers HTTP (`GET /`), amber when it
 accepts but answers no HTTP within 1.5 s, red when nothing listens. The owner of a port is read from `/proc` (`net/tcp`, `net/tcp6`

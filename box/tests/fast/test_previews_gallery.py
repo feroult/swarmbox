@@ -79,7 +79,8 @@ class Harness(unittest.TestCase):
             f.write(HARNESS)
 
     def start(self, mode):
-        env = dict(os.environ, HOME=self.tmp, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
+        env = dict(os.environ, HOME=self.tmp, XDG_STATE_HOME=os.path.join(self.tmp, "state"),
+                   SWARMBOX_TEST_PREVIEW_BIN=os.path.join(ROOT, "container", "scripts", "swarmbox-preview.py"))
         proc = subprocess.Popen(["node", os.path.join(self.web, "harness.mjs"), self.web, self.registry, mode],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=self.repo)
 
@@ -161,6 +162,38 @@ class TestGatewayRoutes(Harness):
         with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
             json.dump({"domains": ["example.com"], "studio": ["web.example.com"]}, f)
         self.assertEqual((home, untold, in_panel("web.example.com"), in_panel("other.example.com")), (True, False, True, False))
+
+    def test_the_studio_stops_sharing_one_port_or_every_port_that_is_down_and_never_for_another_site(self):
+        data = self.start("gateway")
+        dead = socket.socket()
+        dead.bind(("127.0.0.1", 0))
+        down = dead.getsockname()[1]
+        dead.close()
+        with open(self.registry) as f:
+            reg = json.load(f)
+        reg["ports"][str(down)] = {"added": 3}
+        with open(self.registry, "w") as f:
+            json.dump(reg, f)
+
+        def call(method, path, origin=None):
+            c = http.client.HTTPConnection("127.0.0.1", data["front"], timeout=20)
+            self.addCleanup(c.close)
+            host = "127.0.0.1:%d" % data["front"]
+            c.request(method, path, headers={"Host": host, "Origin": origin or "http://" + host})
+            r = c.getresponse()
+            return r.status, json.loads(r.read() or b"{}")
+
+        def shared():
+            with open(self.registry) as f:
+                return sorted(int(k) for k in json.load(f)["ports"])
+        self.assertEqual(call("POST", "/api/previews/prune", origin="https://evil.example")[0], 403)
+        self.assertEqual(call("DELETE", "/api/previews/%d" % data["ports"]["shared"], origin="https://evil.example")[0], 403)
+        self.assertEqual(call("POST", "/api/previews/prune"), (200, {"ok": True, "removed": sorted([1, down])}))
+        self.assertEqual(shared(), [data["ports"]["shared"]], "the one that answers stays")
+        self.assertEqual(call("DELETE", "/api/previews/%d" % data["ports"]["shared"]),
+                         (200, {"ok": True, "removed": [data["ports"]["shared"]]}))
+        self.assertEqual(shared(), [])
+        self.assertEqual(call("DELETE", "/api/previews/70000")[0], 400)
 
 
 if __name__ == "__main__":
