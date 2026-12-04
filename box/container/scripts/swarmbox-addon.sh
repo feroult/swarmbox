@@ -14,7 +14,8 @@
 #   sync [NAME]                            bring every installed pinned addon (or NAME) to the version the image names, keeping its KEEP folders
 #   doctor [--fix]                         ok / needs reinstall / update pending / missing for every addon; --fix repairs the ones that need it
 #   prepare                                prepare every installed or WITH-declared addon: an agent's agent/mcp.sh and agent/settings.json, then prepare.sh
-#   anything else                          usage, exit 64
+#   --help, -h, help                       the command list on stdout, exit 0 (COMMAND --help: the lines of COMMAND)
+#   anything else                          usage, exit 64 (the host's `swarmbox addon` shares this code)
 #
 # Manifests are shell-sourceable KEY=VALUE files. Loading one SOURCES it in a subshell, so it executes arbitrary shell:
 # that is why only two levels are ever read, the image (read-only, built from the repository) and the user level (the user's own
@@ -379,7 +380,11 @@ cmd_validate() {
     fi
     local i
     for ((i = 0; i < ${#NOTES[@]}; i++)); do echo "${NOTES[$i]}"; done
-    echo "swarmbox-addon validate: $TOTAL manifest(s) checked, $FAILED with errors"
+    if [ "$TOTAL" -eq 1 ]; then
+        echo "swarmbox-addon validate: 1 manifest checked, $FAILED with errors"
+    else
+        echo "swarmbox-addon validate: $TOTAL manifests checked, $FAILED with errors"
+    fi
     [ "$FAILED" -eq 0 ]
 }
 
@@ -1719,7 +1724,11 @@ cmd_doctor() {
             fi
         done
         drop_lock
-        echo "swarmbox-addon: doctor --fix: reinstalled $fixed of ${#todo[@]} addon(s)" >&2
+        if [ "${#todo[@]}" -eq 1 ]; then
+            echo "swarmbox-addon: doctor --fix: reinstalled $fixed of 1 addon" >&2
+        else
+            echo "swarmbox-addon: doctor --fix: reinstalled $fixed of ${#todo[@]} addons" >&2
+        fi
     fi
     if [ "$fix" -eq 1 ] && [ "${#tosync[@]}" -gt 0 ]; then
         for name in "${tosync[@]}"; do
@@ -1733,8 +1742,8 @@ cmd_doctor() {
     exit "$needfix"
 }
 
-usage() {
-    cat >&2 <<'USAGE'
+help_text() {
+    cat <<'USAGE'
 usage: swarmbox addon <command>       (inside the box: swarmbox-addon <command>)
   list                          the addons and their state
   install NAME [--force]        install an addon now (an addon also installs itself the first time you run it)
@@ -1746,12 +1755,39 @@ usage: swarmbox addon <command>       (inside the box: swarmbox-addon <command>)
   new NAME [--repo | --dir DIR] start an addon of your own
   validate [DIR]                check addon manifests
 USAGE
+}
+
+# usage [MESSAGE]: a usage error, exit 64. With MESSAGE, that one line; without, the command list; then where the help is.
+usage() {
+    if [ $# -ge 1 ]; then
+        echo "swarmbox-addon: $1" >&2
+    else
+        help_text >&2
+    fi
+    echo "try: swarmbox-addon --help (on the host: swarmbox addon --help)" >&2
     exit 64
+}
+
+# sub_help COMMAND: the line of COMMAND in the command list, or, for the commands the list leaves out (link, run, where,
+# prepare), its line in the header of this file.
+sub_help() {
+    local line found=0
+    while IFS= read -r line; do
+        if [[ "$line" == "  $1 "* ]]; then echo "$line"; found=1; fi
+    done < <(help_text)
+    [ "$found" -eq 1 ] && return 0
+    while IFS= read -r line; do
+        if [[ "$line" == "#   $1 "* ]]; then echo "  ${line#\#   }"; return 0; fi
+    done < "$0"
+    help_text
 }
 
 [ $# -ge 1 ] || usage
 cmd=$1
 shift
+case "${1:-}" in
+    -h|--help) sub_help "$cmd"; exit 0 ;;
+esac
 case "$cmd" in
     validate)
         cmd_validate "$@"
@@ -1786,9 +1822,6 @@ case "$cmd" in
     doctor) cmd_doctor "$@" ;;
     prepare) cmd_prepare "$@"; exit $? ;;
     sync) cmd_sync "$@"; exit $? ;;
-    -h|--help|help) usage ;;
-    *)
-        echo "swarmbox-addon: unknown command '$cmd'" >&2
-        usage
-        ;;
+    -h|--help|help) help_text ;;
+    *) usage "unknown command '$cmd'" ;;
 esac

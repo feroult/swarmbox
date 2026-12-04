@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""swarmbox-mobile: the phones paired with this box (the mobile API /m/v1 of the Web Studio's gateway). Standard library only.
+"""swarmbox-mobile: the phones paired with this box (the mobile API /m/v1 of the Web Studio's gateway).
 
   swarmbox-mobile devices [--json] the paired phones
   swarmbox-mobile revoke DEVICE    unpair one: its tokens stop at its next call
@@ -10,6 +10,7 @@ their public keys); the gateway reads the same files. /m/v1 is off with mobile.e
 
 Exit codes: 0 ok; 1 refused (mobile is off, no such device); 2 usage.
 """
+# Standard library only.
 import contextlib
 import datetime
 import json
@@ -43,6 +44,17 @@ def _read(name, default):
             return json.load(f)
     except (OSError, ValueError):
         return default
+
+
+def _devices():
+    """The entries of devices.json (an empty list when it is missing or not JSON). A file that is JSON but not a devices file
+    stops the command with one line naming it: it is never rewritten, so nothing in it is lost."""
+    data = _read("devices.json", {})
+    found = data.get("devices", []) if isinstance(data, dict) else None
+    if not isinstance(found, list):
+        raise SystemExit("swarmbox-mobile: %s is not a devices file (an object with a \"devices\" list): move it away, "
+                         "then pair the phones again" % os.path.join(state_dir(), "devices.json"))
+    return found
 
 
 def _write(name, data):
@@ -100,7 +112,7 @@ def _paired(found):
 
 
 def devices(as_json):
-    found = _paired(_read("devices.json", {}).get("devices", []))
+    found = _paired(_devices())
     if as_json:
         print(json.dumps([{k: d.get(k) for k in ("device_id", "name", "platform", "paired_at", "paired_by", "email", "last_seen", "scopes")} for d in found]))
         return 0
@@ -123,7 +135,7 @@ def _shown(value):
 
 def revoke(device_id):
     with _locked():
-        found = _read("devices.json", {}).get("devices", [])
+        found = _devices()
         if not any(d.get("device_id") == device_id for d in _paired(found)):
             print(f"swarmbox-mobile: no paired device {_shown(device_id)}", file=sys.stderr)
             return 1
@@ -133,6 +145,8 @@ def revoke(device_id):
         oldest = _iso(now - datetime.timedelta(days=REVOKED_KEPT_DAYS))
         kept = []
         for d in found:
+            if not isinstance(d, dict):
+                continue
             if d.get("device_id") == device_id:
                 kept.append({"device_id": device_id, "revoked": True, "revoked_at": _iso(now)})
             elif not d.get("revoked") or d.get("revoked_at", "") > oldest:
@@ -142,15 +156,25 @@ def revoke(device_id):
     return 0
 
 
-def _usage():
-    print(__doc__.split("\n\n")[1] + "\ntry: swarmbox-mobile --help", file=sys.stderr)
+COMMANDS = __doc__.split("\n\n")[1]
+
+
+def _usage(msg=None):
+    """A usage error: one line (or, with no command, the command list) and where the help is; exit 2."""
+    print("swarmbox-mobile: " + msg if msg else COMMANDS, file=sys.stderr)
+    print("try: swarmbox-mobile --help", file=sys.stderr)
     return 2
 
 
 def main(argv):
-    if not argv or argv[0] in ("-h", "--help", "help"):
+    if not argv:
+        return _usage()
+    if argv[0] in ("-h", "--help", "help"):
         print(__doc__)
-        return 0 if argv else 2
+        return 0
+    if argv[1:2] in (["-h"], ["--help"]) and argv[0] in ("devices", "revoke"):
+        print("\n".join(line for line in COMMANDS.splitlines() if line.split()[1] == argv[0]))
+        return 0
     if os.environ.get("SWARMBOX_MOBILE_ENABLED", "1") == "0":
         print("swarmbox-mobile: mobile is off in this box (mobile.enabled=0)", file=sys.stderr)
         return 1
@@ -165,7 +189,11 @@ def main(argv):
         return devices(as_json)
     if cmd == "revoke" and len(rest) == 1:
         return revoke(rest[0])
-    return _usage()
+    if cmd == "devices":
+        return _usage("devices: unexpected argument '%s'" % rest[0])
+    if cmd == "revoke":
+        return _usage("revoke: give one device id (swarmbox-mobile devices lists them)")
+    return _usage("unknown command '%s'" % cmd)
 
 
 if __name__ == "__main__":

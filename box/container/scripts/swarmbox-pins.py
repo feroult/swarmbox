@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -S
-"""swarmbox-pins: persistent pinned sessions for SwarmBox (CLI and library, Python stdlib only).
+"""swarmbox-pins: persistent pinned sessions for SwarmBox (a command line, and a library).
 
 Stores pinned sessions in $SB_CONFIG_DIR/pins.json (default ~/.config/swarmbox/pins.json) so they
 survive `swarmbox stop`, host reboots, `swarmbox reset`, and image updates.
@@ -12,6 +12,7 @@ survive `swarmbox stop`, host reboots, `swarmbox reset`, and image updates.
 
 Output: JSON on stdout. Failures print {"err": CODE, "msg": TEXT} and exit non-zero.
 """
+# Standard library only.
 import json
 import os
 import re
@@ -472,12 +473,21 @@ def run_cli(argv, env=None):
         if rest:
             raise PinsError("usage", "usage: restore [--boot]")
         return restore_autostart_pins(env=env, on_boot="--boot" in opts)
-    raise PinsError("usage", "unknown command %s" % cmd)
+    raise PinsError("usage", "unknown command '%s'" % cmd)
+
+
+def sub_help(sub):
+    """The line of the command list about SUB, or an empty string."""
+    return "\n".join(line for line in __doc__.splitlines() if line.startswith("  swarmbox-pins %s" % sub)
+                     and line.split()[1] == sub)
 
 
 def main(argv):
     if argv[:1] in (["-h"], ["--help"], ["help"]):
         print(__doc__)
+        return 0
+    if argv[1:2] in (["-h"], ["--help"]) and sub_help(argv[0]):
+        print(sub_help(argv[0]))
         return 0
     try:
         out, rc = run_cli(argv), 0

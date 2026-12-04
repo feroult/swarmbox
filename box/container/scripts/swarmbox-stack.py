@@ -803,7 +803,7 @@ def cmd_doctor(args):
             label = "note" if c["status"] == "info" else "fix"
             print("%-4s %-24s %s%s" % (c["status"], c["check"], c["detail"], ("\n     %s: %s" % (label, c["fix"])) if c["fix"] else ""))
         print({"ready": "stacks are ready.", "not-set-up": "nothing is wrong: stacks are not set up yet (see the fix above).",
-               "problems": "%d problem(s): see the fix under each fail." % len(bad)}[state])
+               "problems": "%s: see the fix under each fail." % ("1 problem" if len(bad) == 1 else "%d problems" % len(bad))}[state])
     return 1 if bad else 0
 
 
@@ -1367,7 +1367,7 @@ def cmd_global(args):
             return 0
         say("swarmbox-stack: updating %s" % ", ".join("%s %s -> %s" % (p["attr"], p["version"], index[p["attr"]][0]) for p in todo))
         global_replace(todo, [(p["attr"], head["revision"], p["components"]) for p in todo])
-        say("swarmbox-stack: updated %d package(s)" % len(todo))
+        say("swarmbox-stack: updated %s" % ("1 package" if len(todo) == 1 else "%d packages" % len(todo)))
         return 0
     raise Fail(usage, 2)
 
@@ -1426,19 +1426,49 @@ def cmd_upgrade(args):
     return 0
 
 
+HELP = __doc__.split("\n\n")[1]
+HELP_WORDS = ("-h", "--help")
+
+
+def sub_help(words):
+    """The lines of the command list about WORDS (`build`, or `global search`): each line that starts with them and the lines
+    that continue it."""
+    out, on = [], False
+    for line in HELP.splitlines():
+        if line.startswith("  swarmbox-stack "):
+            have = line.split()[1:1 + len(words)]
+            on = have == words or (words[0] == "global" and have[:1] == ["global"] and len(words) == 1)
+        if on:
+            out.append(line)
+    return "\n".join(out)
+
+
 def main(argv):
-    if not argv or argv[0] in ("-h", "--help", "help"):
-        print(__doc__.split("\n\n")[1] if len(__doc__.split("\n\n")) > 1 else __doc__)
-        return 0 if argv else 2
+    if not argv:
+        say(HELP)
+        say("try: swarmbox-stack --help")
+        return 2
+    if argv[0] in ("-h", "--help", "help"):
+        print(HELP)
+        return 0
     fn = COMMANDS.get(argv[0])
     if not fn:
-        say("swarmbox-stack: unknown command '%s' (swarmbox-stack --help)" % argv[0])
+        say("swarmbox-stack: unknown command '%s'" % argv[0])
+        say("try: swarmbox-stack --help")
         return 2
+    if argv[1:2] and argv[1] in HELP_WORDS:
+        print(sub_help(argv[:1]))
+        return 0
+    if argv[0] == "global" and argv[2:3] and argv[2] in HELP_WORDS:
+        print(sub_help(argv[:2]) or sub_help(argv[:1]))
+        return 0
     refresh_box_config()
     try:
         return fn(argv[1:])
     except Fail as e:
         say("swarmbox-stack: %s" % e)
+        if e.code == 2:
+            say("try: swarmbox-stack --help")
         return e.code
     except KeyboardInterrupt:
         return 130

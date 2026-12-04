@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -S
-"""swarmbox-bus: the bus of the box (publish and subscribe) and its command line, one file, standard library only.
+"""swarmbox-bus: the bus of the box (publish and subscribe) and its command line.
 
   swarmbox-bus serve                                    run the broker (asyncio, one process, one unix socket); the entrypoint runs this
   swarmbox-bus pub [--source S] [--allow-none] [--] TOPIC [MESSAGE|-]
@@ -48,9 +48,8 @@ A subscriber receives the envelope, one per line:
 id, time and peer are set by the broker (peer from SO_PEERCRED); source is a label declared by the sender, for display, never for authorization.
 A watcher receives {"kind":"pub","topic":T,"envelope":E,"receivers":N,"result":"ok"|CODE}.
 A consumer ignores unknown fields and refuses a larger v.
-
-The client path imports no asyncio (start-up cost, about 13 ms in all); only `serve` does.
 """
+# One file, standard library only. The client path imports no asyncio (start-up cost, about 13 ms in all); only `serve` does.
 import json, os, re, socket, sys, time
 
 VERSION = 1
@@ -420,6 +419,20 @@ def usage_error(msg):
     return USAGE_EXIT
 
 
+COMMANDS = __doc__.split("\n\n")[1]
+
+
+def sub_help(sub):
+    """The lines of the command list about SUB: its line and the lines that continue it."""
+    out, on = [], False
+    for line in COMMANDS.splitlines():
+        if line.startswith("  swarmbox-bus "):
+            on = line.split()[1] == sub
+        if on:
+            out.append(line)
+    return "\n".join(out)
+
+
 def die(code, msg):
     print("swarmbox-bus: " + msg, file=sys.stderr)
     sys.exit(code)
@@ -586,11 +599,15 @@ def cmd_restart():
 
 def main(argv):
     if not argv:
-        print(__doc__, file=sys.stderr)
+        print(COMMANDS, file=sys.stderr)
+        print("try: swarmbox-bus --help", file=sys.stderr)
         return USAGE_EXIT
     cmd, a = argv[0], argv[1:]
     if cmd in ("-h", "--help", "help"):
         print(__doc__)
+        return 0
+    if a[:1] in (["-h"], ["--help"]) and sub_help(cmd):
+        print(sub_help(cmd))
         return 0
     if cmd == "serve":
         return serve(a)
@@ -598,7 +615,7 @@ def main(argv):
         return cmd_pub(a)
     if cmd == "topics":
         if a:
-            return usage_error("usage: topics")
+            return usage_error("topics: unexpected argument '%s'" % a[0])
         s, f = request({"op": "topics"})
         print(json.dumps(one_reply(f)["result"]))
         return 0
@@ -616,13 +633,13 @@ def main(argv):
         return stream(f, False, "-v" in p[0])
     if cmd == "ping":
         if a:
-            return usage_error("usage: ping")
+            return usage_error("ping: unexpected argument '%s'" % a[0])
         s, f = request({"op": "ping"})
         one_reply(f)
         return 0
     if cmd == "restart":
-        return cmd_restart() if not a else usage_error("usage: restart")
-    return usage_error("unknown command %s" % cmd)
+        return cmd_restart() if not a else usage_error("restart: unexpected argument '%s'" % a[0])
+    return usage_error("unknown command '%s'" % cmd)
 
 
 if __name__ == "__main__":
