@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { detectLocale, readLanguagePrefs } from './agent-language.mjs';
 import { SB_RUN_DIR, terminalCwd } from './hc-client.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,14 +32,97 @@ export const VENDOR_ASSETS = new Map([
   ['/vendor/fonts/nerd-symbols.woff2', path.join(NODE_MODULES, '@azurity/pure-nerd-font/PureNerdFont.woff2')],
 ]);
 
-// No other origin may frame a page of the Studio: a click in a frame would press a button of the page. server.mjs sets these on
-// every answer of the Studio before any route runs (a preview's answer has its own: preview-proxy.mjs).
-export const STUDIO_FRAME = { 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN' };
+// The headers server.mjs sets on every answer of the Studio before any route runs (a preview's answer has its own:
+// preview-proxy.mjs, which adds these only to the pages it writes itself).
+// - No other origin may frame a page of the Studio: a click in a frame would press a button of the page.
+// - Referrer-Policy: a link out of the Studio (a terminal URL, a preview opened in a tab) does not tell that site the Studio's
+//   address or path; the Studio's own requests keep it.
+// - Permissions-Policy: the Studio uses the microphone (voice) and nothing else that asks a permission, so the rest is shut for it
+//   and every frame. Clipboard and fullscreen are left at their default (the Studio's own origin): naming them here would take away
+//   what the Previews panel's iframe delegates to a preview with its allow attribute (index.html).
+// - Cross-Origin-Opener-Policy: same-origin puts a page opened from another origin in its own browsing context group, so it can
+//   never reach the Studio through window.opener. Every window.open and target=_blank of the Studio already says noopener, and the
+//   panels talk with postMessage to their parent frame (not an opener), so nothing the Studio does relies on an opener.
+export const STUDIO_FRAME = {
+  'Content-Security-Policy': "frame-ancestors 'self'",
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), '
+    + 'midi=(), display-capture=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
 
 export const SECURITY_HEADERS = {
   ...STUDIO_FRAME,
   'X-Content-Type-Options': 'nosniff',
 };
+
+// The answer to a path nothing serves. A browser that navigates (Accept: text/html) gets a small page in the Studio's colours with
+// a way back, in the Studio's language; an API caller gets what it parses: JSON under /api/, plain text under /m/ (the mobile
+// side's shut answer must look exactly like a missing file, routes-mobile.mjs) and for anything that does not ask for HTML.
+const NOT_FOUND_WORDS = {
+  'en-US': { title: 'Page not found', text: 'Nothing here answers to', back: 'Back to the Web Studio' },
+  'pt-BR': { title: 'Página não encontrada', text: 'Nada aqui responde por', back: 'Voltar ao Web Studio' },
+};
+// Its own policy: no script, no request of any kind, only the inline style below.
+const NOT_FOUND_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function notFoundLocale(req) {
+  const prefs = readLanguagePrefs();
+  if (prefs.ui !== 'auto') return prefs.ui;
+  return detectLocale(req.headers['accept-language']) || 'en-US';
+}
+
+export function notFoundPage(pathname, locale = 'en-US') {
+  const w = NOT_FOUND_WORDS[locale] || NOT_FOUND_WORDS['en-US'];
+  let shown = pathname; // as the person typed it (decoded), so it is escaped below and never markup
+  try { shown = decodeURIComponent(pathname); } catch (_) {}
+  return `<!doctype html>
+<html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#11111b"><title>404 · ${escapeHtml(w.title)}</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#11111b;color:#cdd6f4;font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px 16px}
+main{width:100%;max-width:30rem;background:#181825;border:1px solid rgba(203,166,247,.14);border-radius:14px;padding:28px 24px}
+.code{margin:0;color:#cba6f7;font:600 13px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em}
+h1{margin:10px 0 8px;font-size:1.35rem;line-height:1.3}
+p{margin:0 0 22px;color:#a6adc8}
+code{display:block;margin-top:6px;padding:8px 10px;background:#11111b;border-radius:8px;color:#cdd6f4;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+a{display:inline-block;padding:10px 16px;border-radius:10px;background:#8839ef;color:#fff;text-decoration:none;font-weight:600}
+a:hover{background:#9a52f2}
+a:focus-visible{outline:2px solid #f5c2e7;outline-offset:3px}
+</style></head>
+<body><main>
+<p class="code">404</p>
+<h1>${escapeHtml(w.title)}</h1>
+<p>${escapeHtml(w.text)}<code>${escapeHtml(shown)}</code></p>
+<a href="/">${escapeHtml(w.back)}</a>
+</main></body></html>
+`;
+}
+
+// Chosen on the raw path, before any decoding or dot-segment folding (as routes-mobile.mjs's isMobilePath): /m/v1/%2e%2e/api/x is
+// a /m/ path, so it gets the missing-file answer, never the API's.
+export function sendNotFound(req, res) {
+  const headers = { ...SECURITY_HEADERS, 'Cache-Control': 'no-store' };
+  const pathname = String(req.url || '/').split('?')[0];
+  const api = pathname.startsWith('/api/') || pathname === '/api';
+  const mobile = /^\/m(\/|$)/i.test(pathname); // the test of isMobilePath (routes-mobile.mjs imports this file, not the other way)
+  if (api) return sendJson(res, 404, { error: 'not_found', message: 'no such route' });
+  if (!mobile && /\btext\/html\b/i.test(String(req.headers.accept || ''))) {
+    const body = notFoundPage(pathname, notFoundLocale(req));
+    res.writeHead(404, { ...headers, 'Content-Security-Policy': NOT_FOUND_CSP, 'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': Buffer.byteLength(body) });
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  }
+  res.writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' });
+  return res.end('Not found');
+}
 
 export const MIME = {
   '.html': 'text/html; charset=utf-8',
