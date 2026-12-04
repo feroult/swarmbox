@@ -157,6 +157,23 @@ async function resetEngine() {
   renderSettingsBody();
 }
 
+async function unloadModel() {
+  if (state.modelsBusy) return;
+  state.modelsBusy = '+unload';
+  renderSettingsBody();
+  try {
+    const r = await fetch('/api/models/unload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await r.json();
+    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+    state.models = data;
+    state.modelsEngineMsg = { tone: 'ok', text: t('settings.models_unloaded') };
+  } catch (err) {
+    state.modelsEngineMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.modelsBusy = '';
+  renderSettingsBody();
+}
+
 async function getJson(url) {
   const r = await fetch(url, { cache: 'no-store' });
   const data = await r.json().catch(() => ({}));
@@ -675,7 +692,13 @@ export function renderModelsSection() {
   const service = !svc.running ? t('settings.models_service_down')
     : svc.loaded ? t('settings.models_service_loaded', { model: svc.loaded_model, device: String(svc.loaded_device || '').toUpperCase() })
       : t('settings.models_service_idle', { model: st.model });
-  frag.appendChild(note(!st.device ? 'error' : svc.running ? 'done' : 'off', [where, service].filter(Boolean).join(' · ')));
+  const unloading = state.modelsBusy === '+unload';
+  const unloadBtn = svc.running && svc.loaded
+    ? (unloading ? makeBusyBtn(t('settings.models_unloading')) : el('button', {
+      type: 'button', class: 'sbtn-ghost', text: t('settings.models_unload'),
+      disabled: state.modelsBusy ? 'disabled' : null, onClick: unloadModel,
+    })) : null;
+  frag.appendChild(note(!st.device ? 'error' : svc.running ? 'done' : 'off', [where, service].filter(Boolean).join(' · '), unloadBtn));
   if (svc.running) {
     frag.appendChild(el('div', { class: 's-note' }, [
       el('span', { text: t('settings.models_endpoint') }),

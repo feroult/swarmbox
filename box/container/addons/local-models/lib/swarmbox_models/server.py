@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import catalogue, config, engine, placement, plan, probe
+from . import backends, catalogue, config, engine, placement, plan, probe
 
 MAX_BODY = 32 << 20
 LOAD_TIMEOUT = 300   # seconds a model may take to load (a cold disk, a 9 GB file on the CPU)
@@ -61,6 +61,7 @@ class Backend:
         self.on_plan = None   # serve(): writes the endpoint file again when a load fits another context
         self.name = None
         self.plan = None
+        self.cleanup = None
         self.pidfile = None   # where the pid of llama-server is kept, so a service killed hard does not leave it holding the GPU
         self.active = 0
         self.last = time.monotonic()
@@ -140,11 +141,16 @@ class Backend:
                 raise LoadError(503, "gpu_busy", "the GPU has %s MB free and %s needs %d MB: free some, set models.device to cpu, "
                                 "or give it less (Settings > Local models)" % ("no" if free is None else free, name, need))
         port = free_port()
-        argv = plan.argv(pl, exe, path, port, name)
+        be = backends.for_model(catalogue.MODELS.get(name) or path)
+        spec = be.spawn_spec(pl, exe, path, port, name)
         out = open(self.logfile, "ab") if self.logfile else subprocess.DEVNULL
         try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                                    env=dict(os.environ, **engine.env(device)), start_new_session=True)
+            proc = subprocess.Popen(spec["argv"], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                    env=dict(os.environ, **spec["env"]), start_new_session=True)
+        except BaseException:
+            if spec.get("cleanup"):
+                spec["cleanup"]()
+            raise
         finally:
             if self.logfile:
                 out.close()
@@ -153,13 +159,15 @@ class Backend:
         wait = 0.02   # a quick look first (a small model is up at once), then every 0.2 s
         while time.monotonic() - began < LOAD_TIMEOUT:
             if proc.poll() is not None:
+                if spec.get("cleanup"):
+                    spec["cleanup"]()
                 detail = ""
                 if self.logfile:
                     try:
                         with open(self.logfile, "rb") as lf:
                             lf.seek(0, os.SEEK_END)
                             lf.seek(max(0, lf.tell() - 16384))
-                            diag = probe.diagnose_stderr(lf.read().decode("utf-8", "replace"))
+                            diag = be.diagnose_stderr(lf.read().decode("utf-8", "replace"))
                             detail = diag.get("detail") or ""
                     except OSError:
                         pass
@@ -170,7 +178,7 @@ class Backend:
                     msg += " (see %s)" % self.logfile
                 raise LoadError(502, "load_failed", msg)
             if self._healthy(port):
-                self.proc, self.port, self.device, self.name, self.plan = proc, port, device, name, pl
+                self.proc, self.port, self.device, self.name, self.plan, self.cleanup = proc, port, device, name, pl, spec.get("cleanup")
                 if self.pidfile:
                     with open(self.pidfile, "w") as f:
                         f.write("%d\n" % proc.pid)
@@ -179,6 +187,8 @@ class Backend:
             time.sleep(wait)
             wait = min(wait * 2, 0.2)
         self._kill(proc)
+        if spec.get("cleanup"):
+            spec["cleanup"]()
         raise LoadError(504, "load_timeout", "%s did not load within %d s" % (name, LOAD_TIMEOUT))
 
     @staticmethod
@@ -207,7 +217,12 @@ class Backend:
             if self.proc is not None:
                 self._kill(self.proc)
                 self.log("unloaded %s (%s)" % (self.name, why))
-            self.proc = self.port = self.device = self.name = self.plan = None
+            if self.cleanup:
+                try:
+                    self.cleanup()
+                except OSError:
+                    pass
+            self.proc = self.port = self.device = self.name = self.plan = self.cleanup = None
             if self.pidfile and os.path.exists(self.pidfile):
                 os.unlink(self.pidfile)
 
