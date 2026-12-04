@@ -483,8 +483,15 @@ class EngineUpdate(unittest.TestCase):
         fit_cache = os.path.join(self.tmp, "models", ".fit-qwen3-8b.json")
         with open(fit_cache, "w") as f:
             f.write("{}")
-        p = self.cli("engine", "update")
+        p = self.cli("engine", "update", "--progress-json")
         self.assertEqual(p.returncode, 0, p.stderr)
+        events = [json.loads(line.split("@engine ", 1)[1]) for line in p.stderr.splitlines() if "@engine " in line]
+        self.assertEqual([e["phase"] for e in events][0], "checking")
+        self.assertIn("downloading", {e["phase"] for e in events})
+        self.assertIn("extracting", {e["phase"] for e in events})
+        self.assertIn("verifying", {e["phase"] for e in events})
+        self.assertEqual(events[-1]["phase"], "done")
+        self.assertEqual(events[-1]["pct"], 100)
         out = json.loads(p.stdout)
         self.assertEqual((out["source"], out["version"]), ("custom", "b12986"))
         self.assertFalse(os.path.exists(fit_cache), "fit cache cleared after engine update")

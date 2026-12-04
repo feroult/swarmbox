@@ -45,10 +45,12 @@ export async function followModelJob(job) {
     state.modelsJob = job;
     state.modelsTune = { target: job.target, detail: job.detail || null };
   }
+  if (job.action === 'engine_update') state.modelsEngineJob = job;
   if (shown()) renderSettingsBody();
   const end = await followJob(job, (j) => {
     state.modelsProgress = j.progress || '';
     if (job.action === 'tune') { state.modelsJob = j; if (j.detail) state.modelsTune = { target: job.target, detail: j.detail }; }
+    if (job.action === 'engine_update') state.modelsEngineJob = j;
     if (shown()) renderSettingsBody();
   });
   if (job.action === 'tune') {
@@ -56,6 +58,7 @@ export async function followModelJob(job) {
     state.modelsJob = null;
     state.modelsCancelling = false;
   }
+  if (job.action === 'engine_update') state.modelsEngineJob = null;
   const ok = end.state === 'ok';
   // a download that ended shows as `downloaded`; a delete and a failure say so
   if (job.action === 'tune') {
@@ -690,23 +693,55 @@ export function renderModelsSection() {
     const busy = state.modelsBusy === ENGINE;
     const blocked = Boolean(state.modelsBusy);
     const label = t(ei.source === 'custom' ? 'settings.models_engine_custom' : 'settings.models_engine_pinned', { version: ei.version || '' });
-    const progress = busy && state.modelsProgress ? state.modelsProgress.replace(/^swarmbox-models: /, '') : '';
     frag.appendChild(el('div', { class: 's-note' }, [
       el('span', { text: t('settings.models_engine', { detail: label }) }),
       el('div', { class: 'addon-actions' }, [
-        ei.source === 'custom' ? el('button', {
+        ei.source === 'custom' && !busy ? el('button', {
           type: 'button', class: 'sbtn-ghost', text: t('settings.models_engine_reset'),
           disabled: blocked ? 'disabled' : null, onClick: resetEngine,
         }) : null,
-        el('button', {
-          type: 'button', class: 'sbtn-ghost',
-          text: busy ? t('settings.models_engine_updating') : t('settings.models_engine_update'),
+        busy ? makeBusyBtn(t('settings.models_engine_updating')) : el('button', {
+          type: 'button', class: 'sbtn-ghost', text: t('settings.models_engine_update'),
           disabled: blocked ? 'disabled' : null, onClick: updateEngine,
         }),
       ]),
     ]));
-    if (progress) frag.appendChild(el('div', { class: 's-row-desc job-progress', text: progress }));
-    else if (state.modelsEngineMsg) {
+    if (busy) {
+      const ej = state.modelsEngineJob;
+      const d = (ej && ej.detail) || {};
+      const pct = typeof d.pct === 'number' ? d.pct : 2;
+      const phase = d.phase || 'checking';
+      const head = d.tag
+        ? t('settings.models_engine_progress_tag', { tag: d.tag, pct })
+        : t('settings.models_engine_checking');
+      let line = (state.modelsProgress || '').replace(/^swarmbox-models: /, '');
+      if (phase === 'downloading' && d.asset) {
+        const speed = d.mbps ? ` · ${d.mbps} MB/s` : '';
+        const step = d.steps > 1 ? ` (${d.step}/${d.steps})` : '';
+        const size = d.total_mb ? `${d.got_mb} / ${d.total_mb} MB` : `${d.got_mb || 0} MB`;
+        line = `${t('settings.models_engine_phase_downloading')}${step}: ${d.asset} · ${size}${speed}`;
+      } else if (phase === 'extracting' && d.asset) {
+        const step = d.steps > 1 ? ` (${d.step}/${d.steps})` : '';
+        line = `${t('settings.models_engine_phase_extracting')}${step}: ${d.asset}`;
+      } else if (phase === 'verifying') {
+        line = t('settings.models_engine_phase_verifying', { tag: d.tag || '' });
+      } else if (!line) {
+        line = t('settings.models_engine_checking');
+      }
+      const box = el('div', { class: 'tune-box' });
+      box.appendChild(el('div', { class: 'tune-head' }, [
+        el('span', { class: 's-row-title' }, [el('span', { class: 's-spin', 'aria-hidden': 'true' }), ' ', head]),
+        ej && ej.cancellable ? el('button', {
+          type: 'button', class: 'sbtn-ghost sbtn-danger', text: t('settings.tune_cancel'),
+          onClick: () => cancelJob(ej.id).catch(() => {}),
+        }) : null,
+      ]));
+      const bar = el('div', { class: 'tune-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) });
+      bar.appendChild(el('span', { style: { width: `${pct}%` } }));
+      box.appendChild(bar);
+      box.appendChild(el('div', { class: 's-row-desc tune-now', text: line }));
+      frag.appendChild(box);
+    } else if (state.modelsEngineMsg) {
       frag.appendChild(el('div', { class: 's-row-desc', 'data-tone': state.modelsEngineMsg.tone, text: state.modelsEngineMsg.text }));
     }
   }

@@ -52,7 +52,7 @@ def endpoint_file():
 
 
 def err(msg):
-    print("swarmbox-models: " + msg, file=sys.stderr)
+    print("swarmbox-models: " + msg, file=sys.stderr, flush=True)
 
 
 def ask(path, port=config.PORT, method="GET", timeout=3):
@@ -454,7 +454,7 @@ def cmd_engine(args, cfg):
         return 0
     if action == "update":
         try:
-            got = engine.update(device, log=err, tag=args.version)
+            got = engine.update(device, log=err, tag=args.version, progress_json=args.progress_json)
         except engine.GpuError as e:
             err(str(e))
             return 1
@@ -539,6 +539,7 @@ def main(argv=None):
     s.add_argument("action", nargs="?", choices=("status", "update", "reset"), default="status")
     s.add_argument("--version", metavar="TAG", help="specific llama.cpp release tag (e.g. b12986); default: latest with binaries")
     s.add_argument("--device", choices=("gpu", "cpu"), help="which engine to act on (default: the active device)")
+    s.add_argument("--progress-json", action="store_true", help="emit `@engine {json}` progress lines on stderr")
     sub.add_parser("endpoint")
     sub.add_parser("stop")
     args = p.parse_args(argv)
