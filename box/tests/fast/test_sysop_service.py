@@ -450,6 +450,7 @@ class _FakeBrainProc:
                     with msg_ready:
                         msgs.append("".join(c.get("text", "") for c in (m.get("message") or {}).get("content") or []))
                         msg_ready.notify_all()
+            self._in_r.close()          # the end of its input, as a process's own exit closes it
             with msg_ready:
                 msgs.append(None)
                 msg_ready.notify_all()
@@ -914,6 +915,21 @@ class Automations(Base):
         self.assertIn("agy-quota", heard)
         self.assertIn("the quota of agy resets at 14:00", heard)
 
+    def test_a_bad_note_leaves_the_goals_running_and_is_named_once(self):
+        from swarmbox_sysop import notes
+        notes.write(self.e.paths, "agy-quota", "the quota of agy resets at 14:00")
+        with open(os.path.join(notes.folder(self.e.paths), "latin.md"), "wb") as f:
+            f.write(b"caf\xe9\n")
+        os.mkdir(os.path.join(notes.folder(self.e.paths), "x.md"))
+        self.start()
+        logs = []
+        self.svc.log = logs.append
+        for text in ("hi", "again"):
+            self.assertEqual(self.wait_state(self.goal(text, "web"))["state"], "done")
+        with open(self.logf) as f:
+            self.assertIn("agy-quota", json.load(f)["stdin"])
+        self.assertEqual(len([m for m in logs if "x.md" in m]), 1, logs)
+
 
 class SingleInstance(Base):
     def test_a_probe_of_the_lock_at_the_moment_of_the_start_does_not_cost_the_service(self):
@@ -1275,7 +1291,10 @@ class Survival(Base):
         a = self.goal("a")
         st = self.wait_state(a)
         self.assertEqual(st["state"], "failed")
-        self.assertIn("internal error", st["error"])
+        self.assertEqual((st["error"], st["error_code"]), (service.INTERNAL, "internal"))
+        self.assertNotIn("Error:", read(os.path.join(self.e.paths.goals, a, "state.json")))       # the exception's name is in serve.log only
+        last = [x for x in ipc.read_jsonl(os.path.join(self.e.paths.goals, a, "events.jsonl")) if x.get("type") == "state"][-1]
+        self.assertEqual(last["error_code"], "internal")
         self.assertEqual(self.wait_state(self.goal("b"))["state"], "done")
 
     def test_the_bus_goes_away_and_comes_back(self):

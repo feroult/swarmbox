@@ -169,6 +169,31 @@ class Protocol(Rig):
                 self.assertIn("bad arguments", text)
         self.assertEqual(self.tabs.sent, [])
 
+    def test_a_line_over_the_cap_is_an_invalid_request_and_the_next_line_is_answered(self):
+        import io
+        big = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping", "params": {"pad": "x" * (2 << 20)}})
+        fin, fout = io.StringIO(big + "\n" + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}) + "\n"), io.StringIO()
+        self.srv.serve(fin, fout)
+        lines = [json.loads(x) for x in fout.getvalue().splitlines()]
+        self.assertEqual([(x.get("id"), x.get("error", {}).get("code")) for x in lines], [(None, -32600), (2, None)])
+
+
+class EventsFile(Rig):
+    def test_notify_takes_a_lone_surrogate(self):
+        self.ok("notify", text="half \ud800 of a pair")
+        ev = ipc.read_jsonl(os.path.join(self.e.paths.state, "system_events.jsonl"))
+        self.assertEqual([x["kind"] for x in ev], ["notify"])
+
+    def test_two_processes_appending_lose_no_line(self):
+        path = os.path.join(self.e.paths.state, "system_events.jsonl")
+        code = ("import sys\nfrom swarmbox_sysop.autoname import append_system_event\n"
+                "for i in range(200):\n    append_system_event(sys.argv[1], 'notify', text=sys.argv[2] + str(i))\n")
+        env = dict(os.environ, PYTHONPATH=ss.LIB)
+        procs = [subprocess.Popen([sys.executable, "-B", "-c", code, path, w], env=env) for w in ("a", "b")]
+        for p in procs:
+            self.assertEqual(p.wait(30), 0)
+        self.assertEqual(len(ipc.read_jsonl(path)), 400)
+
 
 class StdioProcess(Rig):
     def test_the_real_process_speaks_json_lines_and_nothing_else_on_stdout(self):
