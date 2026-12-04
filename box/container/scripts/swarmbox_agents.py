@@ -116,7 +116,7 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
 # basic string. The words are passed only when that file exists
 HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json"}
-HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("records",)}
+HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records")}
 
 
 # ---- reading ----------------------------------------------------------------------------------------------------------------------
