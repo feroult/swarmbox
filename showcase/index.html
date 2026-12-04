@@ -49,7 +49,7 @@
 <main>
 
 <nav class="evo-index" aria-label="Evolutions">
-  <h2>Evolutions (8)</h2>
+  <h2>Evolutions (9)</h2>
   <ul>
     <li><a href="#evo-swarm-dashboard">Swarm overview: every agent at a glance</a> <span class="tag branch">sb/wt-d8f1</span> <span class="tag">evo:swarm-dashboard</span></li>
     <li><a href="#evo-doctor">swarmbox doctor: one command that says what is wrong, and how to fix it</a> <span class="tag branch">sb/wt-d47b</span> <span class="tag">evo:doctor</span></li>
@@ -59,6 +59,7 @@
     <li><a href="#evo-command-palette">Command palette: Ctrl/Cmd+K to reach any tab, repository or action</a> <span class="tag branch">sb/wt-135f</span> <span class="tag">evo:command-palette</span></li>
     <li><a href="#evo-onboarding-tour">First-run tour: a one-minute guided welcome to the Web Studio</a> <span class="tag branch">sb/wt-107c</span> <span class="tag">evo:onboarding-tour</span></li>
     <li><a href="#evo-stuck-detector">Stuck detector: a &quot;possibly stuck&quot; badge for silent working agents</a> <span class="tag branch">sb/wt-499e</span> <span class="tag">evo:stuck-detector</span></li>
+    <li><a href="#evo-preview-gallery">Previews gallery: every dev server of the box on one live page</a> <span class="tag branch">sb/wt-a3bb</span> <span class="tag">evo:preview-gallery</span></li>
   </ul>
 </nav>
 
@@ -572,6 +573,67 @@ sh tests/run.sh --area tabs</pre></li>
       <pre>swarmbox-tabs stuck --minutes 1
 swarmbox tabs stuck            # from the host</pre></li>
     <li>For the Web Studio: on the host, <code>swarmbox env add SWARMBOX_STUCK_MINUTES</code> (with e.g. <code>export SWARMBOX_STUCK_MINUTES=1</code>), then <code>swarmbox reset</code>. Ask an agent to run <code>sleep 300</code>: after a minute its card shows <strong>STUCK?</strong>, and the badge goes away as soon as it reports or writes again.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+<!-- evo:preview-gallery -->
+<article class="evo" id="evo-preview-gallery">
+  <style>
+    #evo-preview-gallery .row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 4px 0; background: var(--card); }
+    #evo-preview-gallery .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); flex: none; }
+    #evo-preview-gallery .dot.up { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    #evo-preview-gallery .p { font: 600 13px var(--mono); }
+    #evo-preview-gallery .nm { font-family: var(--mono); color: var(--accent); }
+    #evo-preview-gallery .s { color: var(--muted); font-size: 12px; }
+    #evo-preview-gallery .b { margin-left: auto; border: 1px solid var(--border); border-radius: 6px; padding: 1px 8px; font-size: 12px; color: var(--muted); }
+  </style>
+  <h2>Previews gallery: every dev server of the box on one live page</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-a3bb</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag">swarmbox-preview</span>
+    <span class="tag">evo:preview-gallery</span>
+  </div>
+  <p>With several agents each running a dev server in its own worktree, finding "which port was the docs site again?" meant
+    asking an agent or running <code>swarmbox-preview ls</code> in a terminal. The Studio's new <strong>Previews</strong> page
+    (<code>/previews</code>, linked above Settings in the sidebar) lists every shared preview with its port, name, page title,
+    repository and branch (or worktree), a health dot checked every 5 seconds, and <strong>Open</strong> / <strong>Copy link</strong>
+    (the public address through the tunnel, <code>*.localhost</code> at home). It also <em>detects</em> servers that listen in a
+    repository of the box but are not shared yet, and offers the <code>swarmbox-preview &lt;port&gt;</code> command that shares them.</p>
+  <div class="mock" aria-hidden="true">
+    <div class="row"><span class="dot up"></span><span class="p">:5173</span><span class="nm">demo</span><span class="s">Vite + React · up · HTTP 200 · 3 ms · app @ feature-x</span><span class="b">Open</span></div>
+    <div class="row"><span class="dot"></span><span class="p">:4999</span><span class="s">down</span><span class="b">Copy link</span></div>
+    <div class="row"><span class="dot up"></span><span class="p">:8000</span><span class="s">Docs site · detected, not shared · docs @ sb/wt-1234 · worktree</span><span class="b">Copy share command</span></div>
+  </div>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/web/herdr/previews-gallery.mjs</code>: <code>GET /api/previews</code> reads the preview registry, finds
+      the owner of each listening port in <code>/proc</code> (<code>net/tcp</code>, <code>net/tcp6</code>, the processes' <code>fd</code>
+      links: no subprocess), resolves its repository with the Studio's zero-subprocess Git resolver, and probes <code>GET /</code> on
+      127.0.0.1 (up / listening without HTTP / down, latency, <code>&lt;title&gt;</code>). The web port is never listed.</li>
+    <li><code>public/previews.html</code> + <code>public/previews.js</code> (bundled by esbuild like the viewer): a standalone,
+      responsive page in the Studio's palette, polled only while visible; words in a new <code>previews</code> i18n namespace
+      (en-US and pt-BR). A sidebar link opens it.</li>
+    <li>Docs (<code>box/docs/previews.md</code>, "The gallery"), changelog fragment, tests
+      <code>box/tests/fast/test_previews_gallery.py</code> (shared + detected ports with title, repository and health against real
+      servers; the <code>/proc/net/tcp</code> parser; the gateway serving page and API). Full fast suite and <code>dev/check.sh</code> green;
+      checked in headless Chromium at desktop and phone widths.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Run the tests:
+      <pre>git checkout sb/wt-a3bb
+cd box
+python3 tests/fast/test_previews_gallery.py
+sh tests/run.sh --area herdr</pre></li>
+    <li>In a box built from this branch (Settings → Box → Rebuild from the checkout, after <code>swarmbox warden on --dev</code> on
+      the host), start two servers in a repository and share one:
+      <pre>python3 -m http.server 3030 --bind 127.0.0.1 &amp;
+python3 -m http.server 3031 --bind 127.0.0.1 &amp;
+swarmbox-preview 3030 --name demo</pre></li>
+    <li>Open <strong>Previews</strong> in the Studio's sidebar (or <code>/previews</code>): 3030 is under <em>Shared</em> with a green dot,
+      3031 under <em>Detected, not shared</em>. Stop the 3030 server: within 5 seconds its dot turns red.</li>
   </ol>
 </article>
 <!-- /evo -->
