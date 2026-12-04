@@ -393,17 +393,34 @@ let fontsSettled = false;
 
 // Chromium may drop a background tab's 2D canvases (contextlost) and hand them back blank;
 // xterm repaints only the blinking cursor layer, so the terminal reads as black until a redraw.
+// The canvas addon (0.7) shares one glyph atlas between the terminals of a font and size, and clearing it keeps each page's list
+// of the glyphs drawn on it: cleared on every attach, the list grew by a warm-up's worth with each tab switch. A page the clear
+// wiped (its version moved) gets an empty list too.
+export function clearSessionAtlas(sess) {
+  if (!sess || !sess.term) return;
+  let pages = [];
+  try { pages = sess.canvasAddon._renderer._renderLayers[0]._charAtlas.pages.slice(); } catch (_) {}
+  const versions = pages.map((p) => p.version);
+  try { sess.term.clearTextureAtlas(); } catch (_) {}
+  pages.forEach((p, i) => {
+    if (p.version !== versions[i] && Array.isArray(p._glyphs)) {
+      p._glyphs.length = 0;
+      p._usedPixels = 0;
+    }
+  });
+}
+
 export function repaintSession(sess) {
   if (!sess || !sess.term) return;
   requestAnimationFrame(() => {
-    try { sess.term.clearTextureAtlas(); } catch (_) {}
+    clearSessionAtlas(sess);
     try { sess.term.refresh(0, Math.max(0, sess.term.rows - 1)); } catch (_) {}
   });
 }
 
 export function flushAllTextureAtlases() {
   for (const s of state.tabSessions.values()) {
-    try { s.term.clearTextureAtlas(); } catch (_) {}
+    clearSessionAtlas(s);
   }
 }
 
@@ -717,10 +734,16 @@ export function disposeSession(address) {
     try { sess.ws.close(); } catch (_) {}
     sess.ws = null;
   }
+  if (sess.stopScrollbar) sess.stopScrollbar();
+  // xterm 5.5 never disposes the DPR monitor of its browser service: each disposed terminal would keep a window `resize` listener
+  // and, through it, its own service graph. Disposing it first ends both; Terminal.dispose() then disposes the addons it loaded.
+  try { sess.term._core._coreBrowserService._screenDprMonitor.dispose(); } catch (_) {}
   try { sess.term.dispose(); } catch (_) {}
   if (sess.paneEl && sess.paneEl.parentNode) sess.paneEl.parentNode.removeChild(sess.paneEl);
 }
 
+// The page keeps at most MAX_TAB_SESSIONS (8) terminals: a switch to a ninth disposes the one used longest ago (never the active one),
+// its socket, timers and xterm with its addons, and a later switch back makes it again from the server's replay.
 export function evictOldestSessionIfNeeded() {
   while (state.tabSessions.size >= MAX_TAB_SESSIONS) {
     let oldestAddr = null;
@@ -1081,13 +1104,14 @@ export function createTabSession(address) {
     } catch (_) {}
   }
   term.open(paneEl);
-  attachCanvasRenderer(term);
+  const canvasAddon = attachCanvasRenderer(term);
 
   const sess = {
     address,
     paneEl,
     term,
     fitAddon,
+    canvasAddon,
     ws: null,
     connected: false,
     hydrating: true,
@@ -1229,6 +1253,7 @@ export function createTabSession(address) {
     sbLinger = setTimeout(() => { sbLinger = 0; syncScrollbar(); }, 1200);
     syncScrollbar();
   };
+  sess.stopScrollbar = () => { clearTimeout(sbLinger); sbLinger = 0; };
   paneEl.addEventListener('wheel', sess.pokeScrollbar, { passive: true, capture: true });
   paneEl.addEventListener('mousemove', (e) => {
     const edge = e.clientX >= paneEl.getBoundingClientRect().right - 16;
@@ -1328,7 +1353,7 @@ export function openSessionSocket(sess, opts = {}) {
 
   const startAttach = () => {
     if (sess.socketGen !== gen || state.tabSessions.get(sess.address) !== sess) return;
-    try { sess.term.clearTextureAtlas(); } catch (_) {}
+    clearSessionAtlas(sess);
     fitSession(sess, false);
     const initCols = sess.term.cols || 100;
     const initRows = sess.term.rows || 30;
