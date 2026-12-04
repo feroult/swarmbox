@@ -68,6 +68,8 @@ export default {
 
     // shared words
     copied: '✓ Copied',
+    saved: '✓ Saved',
+    save_failed: 'Could not save',
     retry: 'Retry',
     cancel: 'Cancel',
     confirm: 'Confirm',
@@ -580,6 +582,8 @@ export default {
     box_copy: 'Copiar',
 
     copied: '✓ Copiado',
+    saved: '✓ Salvo',
+    save_failed: 'Não foi possível salvar',
     retry: 'Tentar de novo',
     cancel: 'Cancelar',
     confirm: 'Confirmar',

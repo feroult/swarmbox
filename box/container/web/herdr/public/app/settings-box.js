@@ -7,7 +7,7 @@
 import { state } from './state.js';
 import { t, errorText } from './i18n.js';
 import { startJob } from './jobs.js';
-import { copyTextWithFeedback, el, makeGroup, renderSettingsBody } from './settings.js';
+import { copyTextWithFeedback, el, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
 
 const ARM_MS = 4000;
 const BACK_MAX_MS = 8000;
@@ -148,20 +148,24 @@ function hostHelp(data) {
 }
 
 function renderFrom() {
+  const buildBtn = el('button', {
+    type: 'button', class: 'sbtn-primary', text: t('settings.box_build'), disabled: state.boxFromPath && state.boxFromPath.trim() ? null : 'disabled',
+    onClick: () => boxAction('rebuild', { from: state.boxFromPath.trim() }),
+  });
   const input = el('input', {
     id: 'box-from', class: 's-input wide', type: 'text', value: state.boxFromPath || '', placeholder: '~/swarmbox',
     'aria-label': t('settings.box_from_label'),
-    onInput: (e) => { state.boxFromPath = e.target.value; },
-    onKeyDown: (e) => { if (e.key === 'Enter') boxAction('rebuild', { from: state.boxFromPath.trim() }); },
+    onInput: (e) => {
+      state.boxFromPath = e.target.value;
+      buildBtn.disabled = !e.target.value.trim();
+    },
+    onKeyDown: (e) => { if (e.key === 'Enter' && state.boxFromPath && state.boxFromPath.trim()) boxAction('rebuild', { from: state.boxFromPath.trim() }); },
   });
   return el('div', { class: 's-row s-row-col' }, [
     el('div', { class: 's-row-desc', text: t('settings.box_from_desc') }),
-    el('div', { class: 'addon-actions' }, [
+    el('div', { class: 's-search-bar' }, [
       input,
-      el('button', {
-        type: 'button', class: 'sbtn-primary', text: t('settings.box_build'), disabled: state.boxFromPath && state.boxFromPath.trim() ? null : 'disabled',
-        onClick: () => boxAction('rebuild', { from: state.boxFromPath.trim() }),
-      }),
+      buildBtn,
     ]),
   ]);
 }
@@ -169,14 +173,14 @@ function renderFrom() {
 export function renderBoxGroup() {
   const data = state.box;
   if (!data) {
-    const note = state.boxError
-      ? el('div', { class: 's-note' }, [
+    const content = state.boxError
+      ? el('div', { class: 's-note', 'data-tone': 'error' }, [
         el('span', { class: 'status-dot', 'data-state': 'error' }),
         el('span', { text: t('settings.box_error', { error: state.boxError }) }),
         el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadBox(true) }),
       ])
-      : el('div', { class: 's-note', text: t('settings.box_loading') });
-    return makeGroup(t('settings.box_title'), null, note);
+      : makeSkeleton(t('settings.box_loading'), [2]);
+    return makeGroup(t('settings.box_title'), null, content);
   }
   const st = data.status || {};
   const img = st.image || {};
@@ -211,20 +215,30 @@ export function renderBoxGroup() {
   if (!on) {
     rows.push(hostHelp(data));
   } else if (busy) {
-    rows.push(el('div', { class: 's-row' }, [
+    rows.push(el('div', { class: 's-row is-working' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: t(`settings.box_busy_${busy.verb}`) }),
-        el('div', { class: 's-row-desc', text: state.boxProgress || t('settings.working') }),
+        el('div', { class: 's-row-title' }, [
+          el('span', { class: 's-spin', 'aria-hidden': 'true' }),
+          el('span', { text: t(`settings.box_busy_${busy.verb}`) }),
+        ]),
+        el('div', { class: 's-row-desc job-progress', text: state.boxProgress || t('settings.working') }),
       ]),
+      makeBusyBtn(t('settings.working')),
     ]));
   } else {
     const primary = pending ? 'reset' : (canRebuild && checkout.differs ? 'rebuild' : 'restart');
     const others = ['restart', 'reset', ...(canRebuild ? ['rebuild'] : []), ...(img.origin === 'box-build' || origin ? ['release'] : [])].filter((v) => v !== primary);
     const run = (verb) => armOrRun(verb);
+    const isPrimaryArmed = Boolean(armed && armed.verb === primary);
     const actionsRow = [
-      el('button', { type: 'button', class: 'sbtn-primary', text: label(primary, data), onClick: () => run(primary) }),
       el('button', {
-        type: 'button', class: 'sbtn-ghost', text: '⋯', 'aria-label': t('settings.box_more'), 'aria-expanded': state.boxMenuOpen ? 'true' : 'false',
+        type: 'button',
+        class: isPrimaryArmed ? 'sbtn-primary sbtn-danger' : 'sbtn-primary',
+        text: label(primary, data),
+        onClick: () => run(primary),
+      }),
+      el('button', {
+        type: 'button', class: state.boxMenuOpen ? 'sbtn-ghost s-on' : 'sbtn-ghost', text: '⋯', 'aria-label': t('settings.box_more'), 'aria-expanded': state.boxMenuOpen ? 'true' : 'false',
         onClick: () => { state.boxMenuOpen = !state.boxMenuOpen; rerender(); },
       }),
     ];
@@ -234,8 +248,18 @@ export function renderBoxGroup() {
     ]));
     if (state.boxMenuOpen) {
       rows.push(el('div', { class: 's-row' }, [el('div', { class: 'addon-actions' }, [
-        ...others.map((v) => el('button', { type: 'button', class: 'sbtn-ghost', text: label(v, data), onClick: () => run(v) })),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.box_from_open'), onClick: () => { state.boxFromOpen = !state.boxFromOpen; rerender(); } }),
+        ...others.map((v) => el('button', {
+          type: 'button',
+          class: armed && armed.verb === v ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+          text: label(v, data),
+          onClick: () => run(v),
+        })),
+        el('button', {
+          type: 'button',
+          class: state.boxFromOpen ? 'sbtn-ghost s-on' : 'sbtn-ghost',
+          text: t('settings.box_from_open'),
+          onClick: () => { state.boxFromOpen = !state.boxFromOpen; rerender(); },
+        }),
       ])]));
       if (state.boxFromOpen) rows.push(renderFrom());
     }
