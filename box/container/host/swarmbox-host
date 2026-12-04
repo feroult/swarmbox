@@ -3146,6 +3146,8 @@ wd_unit_text() {
     printf '%s\n' "# Written by \`swarmbox warden on\` (docs/warden-design.md); \`swarmbox warden off\` removes it." \
         "[Unit]" "Description=SwarmBox warden of the box $BOX, one request" "" \
         "[Service]" "Type=simple" "ExecStart=$WD_SELF warden serve $BOX" \
+        "# the box a job starts (its conmon) is born in this unit's cgroup: only the warden ends with the unit, not the box" \
+        "KillMode=process" \
         "Environment=SWARMBOX_NAME=$BOX XDG_CONFIG_HOME=$_wd_cfg XDG_STATE_HOME=$XDG_R XDG_DATA_HOME=$_wd_data PATH=$_wd_path" \
         "StandardInput=socket" "StandardOutput=socket" "StandardError=journal"
 }

@@ -246,6 +246,7 @@ class OnOffTest(Base):
         self.assertIn("SocketMode=0600\n", sock)
         self.assertIn("ExecStart=%s warden serve %s\n" % (self.helper, NAME), svc)
         self.assertIn("StandardInput=socket\n", svc)
+        self.assertIn("KillMode=process\n", svc, "the box a job starts must outlive the request's unit")
         self.assertIn("SWARMBOX_NAME=%s " % NAME, svc)
         self.assertIn("--user enable --now swarmbox-warden-%s.socket" % NAME, self.sc_calls())
         self.assertEqual(self.status()["warden"], "on")

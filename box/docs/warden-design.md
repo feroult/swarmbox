@@ -101,6 +101,7 @@ WantedBy=sockets.target
 # ~/.config/systemd/user/swarmbox-warden-<box>@.service
 [Service]
 ExecStart=<the installed swarmbox> warden serve <box>
+KillMode=process
 Environment=SWARMBOX_NAME=<box> XDG_CONFIG_HOME=… XDG_STATE_HOME=… XDG_DATA_HOME=… PATH=…
 StandardInput=socket
 StandardOutput=socket
@@ -114,6 +115,9 @@ StandardError=journal
   on` rewrites the units only when their text differs, then reloads systemd. A path with a space, a quote, `%`, `$` or a backslash
   is refused rather than escaped for systemd.
 - The service gets the XDG folders and the `PATH` of the shell that ran `warden on`: a user manager's environment has neither.
+- `KillMode=process`: a box the job starts is born in the instance's cgroup (its `conmon`, and with the cgroupfs manager the box
+  itself). With the default `control-group`, systemd ended the new box when the warden exited, right after `wait_ready` had passed
+  (found on WSL, 2026-12-04; `systemd-socket-activate` has no cgroup, so the socket tests could not see it).
 - `<state>` is `STATE_DIR` (`XDG_STATE_HOME`). A socket path longer than `SOCK_LIMIT` is refused (set a shorter
   `XDG_STATE_HOME`).
 - Logs: `journalctl --user -u 'swarmbox-warden-<box>@*'`. Off switch: `swarmbox warden off` disables the socket and removes the
