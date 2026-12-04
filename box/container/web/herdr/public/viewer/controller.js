@@ -1,9 +1,10 @@
 /* Shared Viewer Controller (drawer in index.html & standalone /view?path=... page). */
 
 import { escHtml, fmtBytes } from './utils.js';
-import { t, errorText } from '../app/i18n.js';
+import { t, errorText, locale } from '../app/i18n.js';
 import {
   buildShellHtml,
+  categoryLabel,
   renderBinaryCard,
   renderCodeBlock,
   renderCrumbs,
@@ -12,6 +13,7 @@ import {
   renderImageView,
   renderInlineView,
   renderMarkdownView,
+  renderMediaView,
   setButtonLabel,
   setSubbar,
 } from './renderers.js';
@@ -83,6 +85,8 @@ export function createViewer(opts) {
     zoom: 'fit', // 'fit' | number
     mdRaw: false,
     htmlSource: false,
+    bust: 0, // the cache-buster of an explicit reload (Refresh); 0 otherwise
+    codeJob: null, // the code table still being built in chunks (renderers.js)
     jsonPretty: true,
     codeWrap: false,
     expanded: false,
@@ -136,7 +140,14 @@ export function createViewer(opts) {
     refreshBtn.disabled = Boolean(on);
   }
 
-  const ctx = { state, dom, open, onToast };
+  // failSource(data, unreachable): HTML › Source did not load; the open-error flow, whose Retry opens Source again
+  function failSource(data, unreachable) {
+    const last = state.lastOpen;
+    if (last) last.opts = { ...last.opts, htmlSource: true };
+    showOpenError(state.displayPath || state.path, data, unreachable);
+  }
+
+  const ctx = { state, dom, open, onToast, seq: () => openSeq, failSource };
 
   // The phone's "More actions" menu (on a wide screen the group is inline and the button hidden)
   function menuOpen() {
@@ -249,11 +260,11 @@ export function createViewer(opts) {
       refresh: inlineOpts.refresh && typeof inlineOpts.refresh.onClick === 'function' ? inlineOpts.refresh : null,
     };
 
-    badgeEl.textContent = inlineOpts.badge ? String(inlineOpts.badge) : kind === 'diff' ? 'DIFF' : kind === 'md' ? 'MD' : 'LOG';
+    badgeEl.textContent = inlineOpts.badge ? String(inlineOpts.badge) : t(kind === 'diff' ? 'viewer.badge_diff' : kind === 'md' ? 'viewer.badge_md' : 'viewer.badge_log');
     crumbsEl.innerHTML = '';
     const sp = document.createElement('span');
     sp.className = 'sbv-crumb-cur';
-    sp.textContent = title || (kind === 'diff' ? 'Diff' : t('viewer.output'));
+    sp.textContent = title || (kind === 'diff' ? t('viewer.diff') : t('viewer.output'));
     if (subtitle) sp.title = subtitle;
     crumbsEl.appendChild(sp);
     metaEl.textContent = subtitle;
@@ -294,7 +305,9 @@ export function createViewer(opts) {
     setButtonLabel(copyPathBtn, t('viewer.copy_path'));
     state.zoom = 'fit';
     state.mdRaw = false;
-    state.htmlSource = false;
+    state.htmlSource = Boolean(openOpts.htmlSource);
+    state.bust = openOpts.reload ? Date.now() : 0;
+    state.codeJob = null;
     bodyEl.innerHTML = '<div class="sbv-loading" role="status">' + escHtml(t('viewer.loading')) + '</div>';
     setSubbar(subbarEl, []);
     takeFocus();
@@ -317,7 +330,7 @@ export function createViewer(opts) {
     state.displayPath = stat.displayPath;
     state.info = stat;
 
-    badgeEl.textContent = stat.category.toUpperCase();
+    badgeEl.textContent = categoryLabel(stat.category).toLocaleUpperCase(locale());
     renderCrumbs(crumbsEl, stat.path, stat.displayPath, open);
     metaEl.textContent = stat.kind === 'dir' ? t('viewer.directory') : fmtBytes(stat.size);
 
@@ -358,42 +371,36 @@ export function createViewer(opts) {
       return true;
     }
 
-    if (stat.category === 'pdf') {
-      bodyEl.innerHTML = '';
-      const frame = document.createElement('iframe');
-      frame.className = 'sbv-iframe';
-      frame.src = stat.rawUrl;
-      bodyEl.appendChild(frame);
-      return true;
-    }
-
-    if (stat.category === 'video') {
-      bodyEl.innerHTML = '<div class="sbv-media-stage"><video controls src="' + escHtml(stat.rawUrl) + '"></video></div>';
-      return true;
-    }
-
-    if (stat.category === 'audio') {
-      bodyEl.innerHTML = '<div class="sbv-media-stage"><audio controls src="' + escHtml(stat.rawUrl) + '"></audio></div>';
+    if (stat.category === 'pdf' || stat.category === 'video' || stat.category === 'audio') {
+      renderMediaView(ctx, stat);
       return true;
     }
 
     if (stat.category === 'markdown' || stat.category === 'json' || stat.category === 'code') {
       const data = await getJson('/api/files/read?path=' + encodeURIComponent(stat.path));
       if (stale()) return false;
+      // the server read NUL bytes: a binary file, whatever its name says
+      if (data.binary) {
+        badgeEl.textContent = categoryLabel('binary').toLocaleUpperCase(locale());
+        renderBinaryCard(bodyEl, stat);
+        return true;
+      }
       data.line = stat.line;
       data.endLine = stat.endLine;
+      data.rawUrl = stat.rawUrl;
       if (stat.category === 'markdown') {
         renderMarkdownView(ctx, data);
         return true;
       }
       const isJson = stat.category === 'json';
-      const renderText = () => {
+      // Wrap is a class on the drawn table; Formatted/Raw draw it again, at the same scroll position
+      const textBar = () => {
         const btns = [];
         if (isJson) {
-          btns.push({ label: t('viewer.formatted'), active: state.jsonPretty, onClick: () => { state.jsonPretty = true; renderText(); } });
-          btns.push({ label: t('viewer.raw'), active: !state.jsonPretty, onClick: () => { state.jsonPretty = false; renderText(); } });
+          btns.push({ label: t('viewer.formatted'), active: state.jsonPretty, onClick: () => setPretty(true) });
+          btns.push({ label: t('viewer.raw'), active: !state.jsonPretty, onClick: () => setPretty(false) });
         }
-        btns.push({ label: t('viewer.wrap'), active: state.codeWrap, onClick: () => { state.codeWrap = !state.codeWrap; renderText(); } });
+        btns.push({ label: t('viewer.wrap'), active: state.codeWrap, onClick: toggleWrap });
         btns.push({ spacer: true });
         btns.push({
           label: t('viewer.copy'),
@@ -402,9 +409,20 @@ export function createViewer(opts) {
           },
         });
         setSubbar(subbarEl, btns);
-        renderCodeBlock(ctx, data.content || '', data, isJson);
       };
-      renderText();
+      const setPretty = (on) => {
+        if (state.jsonPretty === on) return;
+        state.jsonPretty = on;
+        textBar();
+        renderCodeBlock(ctx, data.content || '', data, isJson, undefined, true);
+      };
+      const toggleWrap = () => {
+        state.codeWrap = !state.codeWrap;
+        textBar();
+        bodyEl.querySelector('.sbv-code-view')?.classList.toggle('wrap', state.codeWrap);
+      };
+      textBar();
+      renderCodeBlock(ctx, data.content || '', data, isJson);
       return true;
     }
 
@@ -419,8 +437,8 @@ export function createViewer(opts) {
       if (state.inline.refresh) state.inline.refresh.onClick();
       return;
     }
-    if (state.path) open(state.path, { line: state.info?.line });
-    else if (state.lastOpen) open(state.lastOpen.target, state.lastOpen.opts);
+    if (state.path) open(state.path, { line: state.info?.line, reload: true });
+    else if (state.lastOpen) open(state.lastOpen.target, { ...state.lastOpen.opts, reload: true });
   });
   container.querySelector('[data-act="copy-path"]')?.addEventListener('click', () => {
     if (state.inline) {
