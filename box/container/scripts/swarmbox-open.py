@@ -173,11 +173,18 @@ def emit_osc52(url):
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
+    usage = "usage: swarmbox-open <http(s)://url | file>   (a file named like an option or `help`: swarmbox-open -- FILE)\n"
     if args and args[0] == "--":
         args = args[1:]
-    if len(args) != 1 or args[0] in ("-h", "--help"):
-        sys.stderr.write("usage: swarmbox-open <http(s)://url | file>\n")
-        return 0 if args and args[0] in ("-h", "--help") else 2
+    elif args and args[0] in ("-h", "--help", "help"):
+        sys.stdout.write(usage)
+        return 0
+    elif args and args[0].startswith("-"):
+        sys.stderr.write("swarmbox-open: unknown option %s\ntry: swarmbox-open --help\n" % args[0])
+        return 2
+    if len(args) != 1:
+        sys.stderr.write(usage)
+        return 2
 
     url = validate_url(args[0])
     if not url:

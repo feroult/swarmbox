@@ -149,8 +149,13 @@ status() {
     if [ -e "$DROPIN" ]; then echo "default: every nested container gets the GPU unless it passes its own --device list"; else echo "default: only the nested containers that ask for it"; fi
 }
 
+USAGE='usage: swarmbox-gpu setup | status
+  setup    make the host'"'"'s GPU usable in the box and its nested containers (serve runs it at every start)
+  status   what the box has, in a few lines'
 case ${1:-} in
     setup) setup ;;
     status) status ;;
-    *) echo "usage: swarmbox-gpu setup|status" >&2; exit 2 ;;
+    -h | --help | help) echo "$USAGE" ;;
+    '') echo "$USAGE" >&2; exit 2 ;;
+    *) printf 'swarmbox-gpu: unknown command %s\ntry: swarmbox-gpu --help\n' "$1" >&2; exit 2 ;;
 esac

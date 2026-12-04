@@ -60,7 +60,7 @@ class Run(vw.Base):
     def test_usage(self):
         for args in ([], ["render"], ["run", "x"]):
             r = subprocess.run(["bash", vw.WEB] + args, env=self.env(), capture_output=True, text=True, timeout=30)
-            self.assertEqual(r.returncode, 64, args)
+            self.assertEqual(r.returncode, 2, args)
 
 
 class Restart(vw.Base):
