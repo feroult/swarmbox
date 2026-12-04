@@ -4,8 +4,9 @@ job of the models (tune too), a name that is not in the catalogue is refused, an
 POST /api/models/<name>/params and /api/models/headroom hand over `swarmbox-models params` (a key that is not one runs nothing), and
 POST /api/models/settings applies models.* in the box (`swarmbox-models use`, then `swarmbox-addon prepare`). POST /api/models/add
 runs `swarmbox-models add [--name NAME] -- REF` as that job (an address is never taken for an option). GET /api/models/search and
-/api/models/files hand over `swarmbox-models search|files --json -- ARG` (a query is never an option; a bad repository runs nothing). The models.* host
-keys are in /api/config like the voice.* ones.
+/api/models/files hand over `swarmbox-models search|files --json -- ARG` (a query is never an option; a bad repository runs nothing). POST
+/api/models/unload runs `swarmbox-models stop` (a service that is not running: model_unload_failed). The models.* host keys are in
+/api/config like the voice.* ones.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-models (SWARMBOX_TEST_MODELS_BIN) that logs its
 arguments.
@@ -148,6 +149,16 @@ try {
     assert.equal((await api('GET', '/api/models/files?repo=..%2Fx')).data.error, 'bad_model_search');
     assert.equal((await api('GET', '/api/models/files?repo=o%2Fr-GGUF')).data.recommended, 'https://huggingface.co/o/r-GGUF/blob/main/m.gguf');
     assert.deepEqual(calls().slice(7), ['search --json -- --json qwen', 'files --json -- o/r-GGUF']);
+
+    // Unload: swarmbox-models stop, then the status; a service that is not running is an error code the page words
+    r = await post('/api/models/unload', {});
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.available, true);
+    fs.writeFileSync(`${process.env.FAKE_DIR}/service-down`, '');
+    r = await post('/api/models/unload', {});
+    assert.equal(r.status, 500);
+    assert.deepEqual(r.data, { error: 'model_unload_failed', message: 'swarmbox-models stop: the service is not running' });
+    assert.deepEqual(calls().slice(9), ['stop', 'stop']);
   }
   console.log('MODELS_WEB_OK');
 } catch (e) {
@@ -171,6 +182,8 @@ status)
     "service": {"running": false, "url": "http://127.0.0.1:1/v1", "loaded": false, "loaded_model": null, "loaded_device": null}}\n' "$d" ;;
 add) echo "swarmbox-models: tiny is added" >&2 ;;
 use) ;;
+stop) if [ -f "$FAKE_DIR/service-down" ]; then echo "swarmbox-models: the service is not running" >&2; exit 1; fi
+  echo "swarmbox-models: the model is unloaded" >&2 ;;
 search) echo '{"query": "q", "results": [{"repo": "o/r-GGUF", "score": 90}]}' ;;
 files) echo '{"repo": "o/r-GGUF", "models": [], "recommended": "https://huggingface.co/o/r-GGUF/blob/main/m.gguf"}' ;;
 params) echo '{"headroom_mb": 2048, "params": {"n_cpu_moe": 4}, "plan": {"context": 65536}}' ;;

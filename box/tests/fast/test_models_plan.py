@@ -520,7 +520,7 @@ class EngineUpdate(unittest.TestCase):
         self.assertEqual(be.name, "llamacpp")
         self.assertIs(backends.for_model("Qwen4.gguf"), be)
         self.assertIs(backends.for_model({"file": "Qwen4.gguf"}), be)
-        with self.assertRaises(KeyError):
+        with self.assertRaisesRegex(backends.UnknownBackend, "unknown engine backend: nonexistent"):
             backends.get("nonexistent")
         pl = {"device": "cpu", "context": 8192, "n_cpu_moe": 0, "ngl": 0, "ubatch": 512, "batch": 2048, "kv": "f16", "mtp": False, "threads": 4}
         spec = be.spawn_spec(pl, "/bin/llama-server", "/m.gguf", 18080, "m")
