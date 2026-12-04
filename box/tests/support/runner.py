@@ -28,8 +28,10 @@ Options:
     --durations N pass `--durations N` to every file (per-test seconds; Python 3.12 or newer)
     --shuffle [N] run the files in a random order (the seed is printed; N repeats an order)
     --github      for a failed file also print a GitHub `::error` annotation (CI)
-Output: one line per finished file "<file> OK|FAIL <n> tests, <k> skipped, <s> s[, reaped <r>]", the tail of every failed file,
-then "TOTAL <f> files, <n> tests, <x> failed files, <s> s (wall <w> s)" and the slowest files. Every file runs under a child
+Output: one line per finished file "<file> OK|FAIL <n> tests, <k> skipped, <s> s[, reaped <r>]", under it "    skipped <k>: <reason>"
+for each distinct reason a test was skipped for (Linux; a file run as a subprocess reports its count only), the tail of every failed
+file, then "TOTAL <f> files, <n> tests, <x> failed files, <s> s (wall <w> s)", "SKIPPED <k> of <n> tests" when any was, a line
+"ran nothing: <file> (...)" for every passing file none of whose tests ran (all skipped), and the slowest files. Every file runs under a child
 subreaper (in-process forked child on Linux, tests/support/reap_run.py otherwise): when it ends, the processes it left behind are
 killed by PID and counted as `reaped`.
 Exit status: 0 when every run passed, 1 when one failed, 2 on a usage error. Env: SWARMBOX_TESTS_DIR points at another tests folder
@@ -352,6 +354,7 @@ def class_table(abs_path):
 
 
 TIMINGS_LINE = re.compile(r"^reap_run: timings (\{.*\})\n?", re.M)
+SKIPS_LINE = re.compile(r"^reap_run: skips (\{.*\})\n?", re.M)
 
 
 def _parse_output(rel, rc, timed_out, t0, raw):
@@ -364,6 +367,14 @@ def _parse_output(rel, rc, timed_out, t0, raw):
             timings = json.loads(found[-1])
         except ValueError:
             timings = None
+    skips = {}
+    found = SKIPS_LINE.findall(text)
+    if found:
+        text = SKIPS_LINE.sub("", text)
+        try:
+            skips = dict((str(k), int(v)) for k, v in json.loads(found[-1]).items())
+        except (ValueError, TypeError, AttributeError):
+            skips = {}
     n = re.findall(r"^Ran (\d+) tests? in ", text, re.M)
     k = re.findall(r"^(?:OK|FAILED).*skipped=(\d+)", text, re.M)
     secs = re.findall(r"^reap_run: seconds ([0-9.]+)$", text, re.M)
@@ -374,6 +385,7 @@ def _parse_output(rel, rc, timed_out, t0, raw):
         "timeout": timed_out,
         "ran": int(n[-1]) if n else 0,
         "skipped": int(k[-1]) if k else 0,
+        "skips": skips,
         "secs": float(secs[-1]) if secs else round(time.monotonic() - t0, 1),
         "reaped": int(reaped[-1]) if reaped else 0,
         "text": text,
@@ -441,6 +453,32 @@ def _install_timing_hooks(started):
     return finish
 
 
+def _install_skip_hook():
+    """In the child: count the reasons the file's tests are skipped for ({reason: count}), from the result unittest.main reports
+    (the first one a TextTestRunner makes: a test that runs other tests inside itself does not count them)."""
+    import unittest
+    reasons = {}
+    state = {"main": None}
+    make_result = unittest.TextTestRunner._makeResult
+    add_skip = unittest.TestResult.addSkip
+
+    def _makeResult(self):
+        result = make_result(self)
+        if state["main"] is None:
+            state["main"] = result
+        return result
+
+    def addSkip(self, test, reason):
+        if self is state["main"]:
+            why = " ".join(str(reason).split()) or "(no reason given)"
+            reasons[why] = reasons.get(why, 0) + 1
+        return add_skip(self, test, reason)
+
+    unittest.TextTestRunner._makeResult = _makeResult
+    unittest.TestResult.addSkip = addSkip
+    return reasons
+
+
 def _exit_code(status):
     if os.WIFEXITED(status):
         return os.WEXITSTATUS(status)
@@ -495,6 +533,10 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
         finish_timings = _install_timing_hooks(time.monotonic())
     except Exception:   # the cache is an optimisation: a file must run the same without it
         finish_timings = None
+    try:
+        skips = _install_skip_hook()
+    except Exception:   # the reasons are a report: a file must run the same without them
+        skips = None
     rc = 0
     try:
         runpy.run_path(abs_path, run_name="__main__")
@@ -520,6 +562,8 @@ def _exec_in_child(abs_path, classes, o, close_fds, w_fd):
             sys.stderr.write("\nreap_run: timings %s\n" % json.dumps(finish_timings(), separators=(",", ":")))
         except Exception:
             pass
+    if skips:
+        sys.stderr.write("\nreap_run: skips %s\n" % json.dumps(skips, separators=(",", ":")))
     sys.stderr.write("reap_run: seconds %.1f\n" % (time.time() - started))
     if reaped:
         sys.stderr.write("reap_run: reaped %d\n" % reaped)
@@ -605,6 +649,10 @@ def _aggregate_shards(rel, shards):
     timed_out = any(s["timeout"] for s in shards)
     rc = bad[0]["rc"] if bad else 0
     wall = round(max(s["end"] for s in shards) - min(s["start"] for s in shards), 1)
+    skips = {}
+    for s in shards:
+        for why, count in (s.get("skips") or {}).items():
+            skips[why] = skips.get(why, 0) + count
     if bad:
         text = "\n".join(s["text"].rstrip("\n") for s in bad)
     else:
@@ -615,6 +663,7 @@ def _aggregate_shards(rel, shards):
         "timeout": timed_out,
         "ran": sum(s["ran"] for s in shards),
         "skipped": sum(s["skipped"] for s in shards),
+        "skips": skips,
         "secs": wall,
         "reaped": sum(s["reaped"] for s in shards),
         "text": text,
@@ -900,6 +949,8 @@ def main(argv):
         name = os.path.basename(r["file"])
         extra = ", reaped %d" % r["reaped"] if r["reaped"] else ""
         sys.stdout.write("%s %s %d tests, %d skipped, %.1f s%s\n" % (name, "OK" if r["rc"] == 0 else "FAIL", r["ran"], r["skipped"], r["secs"], extra))
+        for why, count in sorted((r.get("skips") or {}).items(), key=lambda x: (-x[1], x[0])):
+            sys.stdout.write("    skipped %d: %s\n" % (count, why))
         if r["rc"] != 0:
             lines = r["text"].splitlines()
             if r["timeout"]:
@@ -999,6 +1050,13 @@ def main(argv):
         sys.stdout.write("TOTAL %d runs\n" % len(results))
     sys.stdout.write("TOTAL %d files, %d tests, %d failed files, %.1f s (wall %.1f s, -j %d)\n" % (
         len(files), sum(r["ran"] for r in results), len(bad), total_s, time.time() - wall0, jobs))
+    all_skipped = sum(r["skipped"] for r in results)
+    if all_skipped:
+        sys.stdout.write("SKIPPED %d of %d tests\n" % (all_skipped, sum(r["ran"] for r in results)))
+    # a file that passed without running a single test: green, and it proved nothing
+    for r in results:
+        if r["rc"] == 0 and r["file"].endswith(".py") and r["ran"] - r["skipped"] <= 0:
+            sys.stdout.write("ran nothing: %s (%s)\n" % (os.path.basename(r["file"]), "%d skipped" % r["skipped"] if r["skipped"] else "no tests"))
     skipped = sum(r["skipped"] for r in results if r["file"].startswith("slow/"))
     if skipped and not os.environ.get("SWARMBOX_TEST_REAL"):
         sys.stdout.write("note: %d slow tests were skipped here (a program they need is missing, or SWARMBOX_TEST_REAL=1 is not set): "

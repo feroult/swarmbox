@@ -14,6 +14,7 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -184,6 +185,22 @@ class StudioInTheBrowser(unittest.TestCase):
 USAGE_READY = ("(d) => !!d.querySelector('h1') && !d.querySelector('.u-error') && !!d.getElementById('u-note')?.textContent.trim()")
 PREVIEWS_READY = ("(d) => !!d.querySelector('h1') && d.getElementById('detected')?.childElementCount > 0"
                   " && !d.getElementById('meta').classList.contains('error')")
+
+@unittest.skipUnless(REAL, "starts a real herdr-core: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class AFailedStart(unittest.TestCase):
+    def test_leaves_no_process_of_the_stack_behind(self):
+        # the core is up and the first tab's shell runs when the second, invalid tab name makes `hc run` fail
+        made = []
+        real_tmpdir = studio_support.short_tmpdir
+        stack = studio_support.StudioStack(tabs=("alpha", "Not a valid name!"))
+        with unittest.mock.patch.object(studio_support, "short_tmpdir", lambda: made.append(real_tmpdir()) or made[-1]):
+            with self.assertRaisesRegex(studio_support.StackError, "hc run Not a valid name! failed"):
+                stack.start()
+        self.assertIsNotNone(stack.core_pid, "the core had started")
+        self.assertEqual(studio_support.pids_with(made[0]), [], "no process with the stack folder in its environ survives")
+        self.assertFalse(os.path.exists(made[0]), "the stack folder is removed")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,9 @@
 #   after --         options for tests/run.sh (-j N, --only a.py, --list, --repeat N, --werror, ...)
 # The image is swarmbox-test-slow:latest, built from dev/test-image/Containerfile when it is missing (needs a network once).
 # The container is named swarmbox-test-slow-<pid>, runs with --read-only, a tmpfs /work and /tmp, the checkout mounted read-only (it is
-# copied to /work/repo) and is removed when it ends. Nothing is written to the checkout and no port is published.
+# copied to /work/repo) and is removed when it ends. Nothing is written to the checkout and no port is published. herdr-core and the
+# Studio's installed files are mounted read-only when this machine has them (a box does), so the browser smoke runs; the tests that need
+# Podman (the image, real stacks, nested FUSE) cannot run in the container, and one line says which variable runs them on a host.
 # Exit status: the runner's (0 passed, 1 a file failed, 2 usage); 3 when podman or the image is not there.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 3
@@ -56,8 +58,25 @@ fi
 # SWARMBOX_TEST_SHOTS=<host folder>: the browser tests save their screenshots there (mounted at /shots)
 SHOTS_ARGS=
 if [ -n "${SWARMBOX_TEST_SHOTS:-}" ] && [ -d "$SWARMBOX_TEST_SHOTS" ]; then SHOTS_ARGS="-v $SWARMBOX_TEST_SHOTS:/shots:rw -e SWARMBOX_TEST_SHOTS=/shots"; fi
-# shellcheck disable=SC2086  # TTY and SHOTS_ARGS are empty or options
-podman run --rm $TTY $SHOTS_ARGS --name "$NAME" --network "$NET" --read-only --userns=keep-id:uid=1000,gid=1000 \
+# The browser smoke needs herdr-core (hc is the same program) and the Studio's installed node_modules, fonts and vendor files, which
+# the test image does not carry: a box has them, so they are mounted read-only at the same paths when this machine has them.
+STUDIO_ARGS=
+CORE=$(command -v herdr-core 2> /dev/null) && CORE=$(readlink -f "$CORE")
+WEB=/usr/local/share/swarmbox/herdr-web
+if [ -n "$CORE" ] && [ -f "$CORE" ] && [ -d "$WEB/node_modules" ]; then
+    STUDIO_ARGS="-v $CORE:/usr/local/bin/herdr-core:ro -v $CORE:/usr/local/bin/hc:ro -v $WEB:$WEB:ro"
+    STUDIO_NOTE="the browser smoke runs (herdr-core and $WEB mounted from this machine)"
+else
+    STUDIO_NOTE="the browser smoke skips: this machine has no herdr-core or no $WEB (run it in a box)"
+fi
+if [ "$SHELL_ONLY" = 0 ] && [ "$SEL" != fast ]; then
+    echo "test-slow: $STUDIO_NOTE" >&2
+    echo "test-slow: not here (they need Podman, which this container lacks; on a host with it: sh tests/run.sh slow): the image tests" \
+        "with SWARMBOX_IMAGE_BUILD=1, real stacks with SWARMBOX_STACK_REAL=1 too, nested FUSE with SWARMBOX_TEST_NESTED=1" \
+        "SWARMBOX_TEST_NETWORK=1 (and SWARMBOX_TEST_SUBID_FIX=1 inside a box)" >&2
+fi
+# shellcheck disable=SC2086  # TTY, SHOTS_ARGS and STUDIO_ARGS are empty or options
+podman run --rm $TTY $SHOTS_ARGS $STUDIO_ARGS --name "$NAME" --network "$NET" --read-only --userns=keep-id:uid=1000,gid=1000 \
     -e SWARMBOX_TEST_REAL=1 -e PYTHONDONTWRITEBYTECODE=1 -e LANG=C.UTF-8 \
     -v "$ROOT/..":/src:ro --tmpfs /work:rw,exec,mode=1777,size=4g --tmpfs /tmp:rw,exec,mode=1777,size=2g \
     "$IMAGE" sh -c "$CMD" test-slow "$SEL" "$@"

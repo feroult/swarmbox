@@ -1,0 +1,2 @@
+- Fixed: in the Web Studio's Settings, the local models section has one name in the menu and on its page: "Local models" ("Modelos locais" in Portuguese), where the menu said "Models".
+- Changed: the test runner lists why tests were skipped, per file, and ends with "SKIPPED n of m tests" and a line for every file that ran none, so a green run where everything skipped is visible; `dev/test-slow.sh` mounts herdr-core and the Studio's installed files when the machine has them, so the browser smoke runs, and says which Podman suites it cannot run and which variable runs them.
