@@ -475,6 +475,17 @@ class JobTest(Base):
         self.assertIn(["untag", NEW_ID, "localhost/sha256:" + "b" * 64], self.calls())
         self.assertEqual(self.config_image(), BOX_TAG)
         self.assertFalse(os.path.exists(root), "the throwaway store is removed")
+        runroot = throwaway[0][throwaway[0].index("--runroot") + 1]
+        self.assertLessEqual(len(runroot.encode()), 50, "Podman refuses a longer runroot: " + runroot)
+        self.assertFalse(os.path.exists(runroot), "its runroot is removed too")
+
+    def test_the_runroot_goes_to_the_runtime_folder(self):
+        self.podman()
+        rt = tempfile.mkdtemp(prefix="sbt-rt.", dir="/tmp")
+        self.addCleanup(shutil.rmtree, rt, True)
+        self.serve(b"load\nx", XDG_RUNTIME_DIR=rt)
+        throwaway = [c for c in self.calls() if "--root" in c and "load" in c]
+        self.assertTrue(throwaway[0][throwaway[0].index("--runroot") + 1].startswith(rt + "/swarmbox-load."))
 
     def test_load_never_runs_the_new_image_and_never_untags_with_one_argument(self):
         self.podman()

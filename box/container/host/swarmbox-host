@@ -2860,11 +2860,16 @@ wd_lock() {
 
 WD_LOCKED=0
 WD_TMP=
+WD_RUN=
 wd_cleanup() {
     # the throwaway store is only files: its folder goes (as the user namespace, which owns them), no image command is run on it
     if [ -n "$WD_TMP" ] && [ -d "$WD_TMP" ]; then
         podman unshare rm -rf "$WD_TMP" > /dev/null 2>&1 || true
         [ ! -d "$WD_TMP" ] || rm -rf "$WD_TMP" 2> /dev/null || true
+    fi
+    if [ -n "$WD_RUN" ] && [ -d "$WD_RUN" ]; then
+        podman unshare rm -rf "$WD_RUN" > /dev/null 2>&1 || true
+        [ ! -d "$WD_RUN" ] || rm -rf "$WD_RUN" 2> /dev/null || true
     fi
     [ "$WD_LOCKED" = 0 ] || rm -rf "$WD_JOB"
     [ -z "${UP_ERRF:-}" ] || rm -f "$UP_ERRF"
@@ -2953,8 +2958,17 @@ wd_load() {
     _wd_base=$XDG_R/swarmbox/warden
     if ! { private_dir "$XDG_R/swarmbox" && private_dir "$_wd_base"; }; then WI_message="cannot create $_wd_base"; return 1; fi
     WD_TMP=$(mktemp -d "$_wd_base/load.XXXXXX") || { WD_TMP=; WI_message="cannot create a folder in $_wd_base"; return 1; }
-    mkdir "$WD_TMP/root" "$WD_TMP/run" || { WI_message="cannot prepare $WD_TMP"; return 1; }
-    _wd_t="podman --root $WD_TMP/root --runroot $WD_TMP/run"
+    mkdir "$WD_TMP/root" || { WI_message="cannot prepare $WD_TMP"; return 1; }
+    # Podman refuses a runroot longer than 50 bytes: it goes to the user's runtime folder, else /tmp (both short, mode 700)
+    WD_RUN=
+    for _wd_rd in "${XDG_RUNTIME_DIR:-}" "${TMPDIR:-/tmp}" /tmp; do
+        if [ -z "$_wd_rd" ] || [ ! -d "$_wd_rd" ]; then continue; fi
+        [ "$(byte_len "$_wd_rd/swarmbox-load.XXXXXX")" -le 50 ] || continue
+        WD_RUN=$(mktemp -d "$_wd_rd/swarmbox-load.XXXXXX" 2> /dev/null) && break
+        WD_RUN=
+    done
+    [ -n "$WD_RUN" ] || { WI_message="cannot create a short folder for the throwaway store (XDG_RUNTIME_DIR or /tmp)"; return 1; }
+    _wd_t="podman --root $WD_TMP/root --runroot $WD_RUN"
     wd_say load "receiving the image"
     # shellcheck disable=SC2086  # _wd_t is the command and its options, split on purpose (the paths come from mktemp)
     if ! head -c "${SWARMBOX_TEST_WARDEN_LOAD_CAP:-17179869184}" | timeout "${SWARMBOX_TEST_WARDEN_LOAD_SECONDS:-1800}" $_wd_t load -q >> "$WD_LOG" 2>&1; then
