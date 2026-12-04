@@ -174,12 +174,14 @@ renders OpenCode's config again. The host keys stay the defaults of a new box.
 
 - It does not serve Claude Code, Codex or Antigravity: they use their own providers. It is for agents that accept an OpenAI-compatible
   endpoint (OpenCode).
-- It does not train or fine-tune, and it has no model store beyond the catalogue and the user's own models. A user's model is one
-  `.gguf` file of a public Hugging Face repository added by its address (`swarmbox-models add`, Settings › Local models). It is pinned
-  like a catalogue entry (the commit, size and SHA-256 the Hub gives when it is added), its header is read before the download (a GGUF
-  the engine reads, and its layout once downloaded), and it is kept in `models/user-models.json`. It is not
-  benchmarked with OpenCode, so `auto` never chooses it. Gated or private repositories and models split in several files are refused:
-  the box keeps no Hugging Face token.
+- It does not train or fine-tune, and it has no model store beyond the catalogue and the user's own models. A user's model is a
+  GGUF of a public Hugging Face repository added by its address (`swarmbox-models add`, Settings › Local models, which can also search
+  the Hub and rank what it finds: `swarmbox-models search`, `files`). It is one `.gguf` file, or a model split in parts
+  (`-00001-of-0000N.gguf`) added whole from the address of any part, each part pinned on its own. It is pinned like a catalogue
+  entry (the commit, size and SHA-256 the Hub gives when it is added), its header is read before the download (a GGUF the engine
+  reads, and its layout once downloaded, from the tensors of every part), and it is kept in `models/user-models.json`. It is not
+  benchmarked with OpenCode, so `auto` never chooses it. Gated or private repositories are refused: the box keeps no Hugging Face
+  token.
 - It does not replace the main agent: a model that fits 16 GB is useful for OpenCode and small tasks, not as an equal of a frontier model.
 
 ## Steps

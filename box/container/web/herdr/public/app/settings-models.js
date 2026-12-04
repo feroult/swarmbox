@@ -113,11 +113,139 @@ async function addModel() {
   else renderSettingsBody();
 }
 
+async function getJson(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+  return data;
+}
+
+async function searchModels() {
+  const q = state.modelsSearchQ.trim();
+  if (!q || state.modelsSearching) return;
+  state.modelsSearching = true;
+  state.modelsFilesRepo = '';
+  state.modelsFiles = null;
+  renderSettingsBody();
+  try {
+    state.modelsSearch = await getJson(`/api/models/search?q=${encodeURIComponent(q)}`);
+  } catch (err) {
+    state.modelsSearch = { error: err.message || t('settings.network_error') };
+  }
+  state.modelsSearching = false;
+  if (shown()) renderSettingsBody();
+}
+
+async function openFiles(repo) {
+  if (state.modelsFilesRepo === repo) { state.modelsFilesRepo = ''; state.modelsFiles = null; renderSettingsBody(); return; }
+  state.modelsFilesRepo = repo;
+  state.modelsFiles = null;
+  state.modelsFilesLoading = true;
+  renderSettingsBody();
+  let got;
+  try {
+    got = await getJson(`/api/models/files?repo=${encodeURIComponent(repo)}`);
+  } catch (err) {
+    got = { error: err.message || t('settings.network_error') };
+  }
+  if (state.modelsFilesRepo !== repo) return;   // another one was opened meanwhile
+  state.modelsFiles = got;
+  state.modelsFilesLoading = false;
+  if (shown()) renderSettingsBody();
+}
+
+const fmtCount = (n) => Number(n || 0).toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 });
+const FIT_TONE = { gpu: 'ok', offload: 'muted', too_big: 'warn' };
+
+// The models of the open repository: quantization, size, parts, how it fits here (a guess from the size), Add & download
+function renderFiles(blocked) {
+  const box = el('div', { class: 'model-files' });
+  const f = state.modelsFiles;
+  if (state.modelsFilesLoading || !f) { box.appendChild(el('div', { class: 's-row-desc job-progress', text: t('settings.models_files_loading') })); return box; }
+  if (f.error) { box.appendChild(el('div', { class: 's-row-desc', 'data-tone': 'warn', text: f.error })); return box; }
+  if (!(f.models || []).length) { box.appendChild(el('div', { class: 's-row-desc', text: t('settings.models_files_none') })); return box; }
+  for (const m of f.models) {
+    const best = m.ref === f.recommended;
+    box.appendChild(el('div', { class: 'addon-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { class: 'addon-name', text: m.quant || m.name, title: m.file }),
+          best ? el('span', { class: 's-badge ok', text: t('settings.models_recommended'), title: t('settings.models_recommended_title') }) : null,
+          m.fit ? el('span', { class: `s-badge ${FIT_TONE[m.fit] || 'muted'}`, text: t(`settings.models_fit_${m.fit}`), title: t('settings.models_fit_title') }) : null,
+        ]),
+        el('div', { class: 'addon-desc', text: fmtGB(m.size) + (m.parts > 1 ? ` · ${t('settings.models_parts', { n: m.parts })}` : '') + ` · ${m.file}` }),
+      ]),
+      el('div', { class: 'addon-actions' }, [
+        el('button', {
+          type: 'button', class: best ? 'sbtn-primary' : 'sbtn-ghost', text: t('settings.models_add'),
+          disabled: blocked || m.fit === 'too_big' ? 'disabled' : null,
+          onClick: () => { state.modelsAddRef = m.ref; state.modelsAddName = ''; addModel(); },
+        }),
+      ]),
+    ]));
+  }
+  return box;
+}
+
+// Search: the GGUF repositories of the Hub, with the score (relevance, popularity, trust) and what it is made of; one opens its models
+function renderSearch(blocked) {
+  const wrap = el('div', {});
+  const go = el('button', {
+    type: 'button', class: 'sbtn-ghost', text: state.modelsSearching ? t('settings.models_searching') : t('settings.models_search'),
+    disabled: state.modelsSearching || !state.modelsSearchQ.trim() ? 'disabled' : null, onClick: () => searchModels(),
+  });
+  const input = el('input', {
+    class: 's-input wide', type: 'search', value: state.modelsSearchQ, placeholder: t('settings.models_search_placeholder'),
+    'aria-label': t('settings.models_search_title'),
+    onInput: (e) => { state.modelsSearchQ = e.target.value; go.disabled = state.modelsSearching || !e.target.value.trim(); },
+    onKeydown: (e) => { if (e.key === 'Enter') searchModels(); },
+  });
+  wrap.appendChild(el('div', { class: 's-row s-row-col' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', text: t('settings.models_search_title') }),
+      el('div', { class: 's-row-desc', text: t('settings.models_search_desc') }),
+    ]),
+    el('div', { class: 'addon-actions' }, [input, go]),
+  ]));
+  const r = state.modelsSearch;
+  if (!r) return wrap;
+  if (r.error) { wrap.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', 'data-tone': 'warn', text: r.error })])); return wrap; }
+  const list = el('div', { class: 'addon-list' });
+  if (!(r.results || []).length) list.appendChild(el('div', { class: 's-row-desc', text: t('settings.models_search_none') }));
+  for (const row of r.results || []) {
+    const open = state.modelsFilesRepo === row.repo;
+    const parts = t('settings.models_score_parts', {
+      relevance: Math.round(row.relevance * 100), popularity: Math.round(row.popularity * 100), trust: Math.round(row.trust * 100),
+    });
+    list.appendChild(el('div', { class: 'addon-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('a', { class: 'addon-name', href: row.url, target: '_blank', rel: 'noopener noreferrer', text: row.repo }),
+          el('span', { class: `s-badge ${row.score >= 75 ? 'ok' : row.score >= 50 ? 'muted' : 'warn'}`, text: String(row.score), title: parts }),
+          el('span', { class: 's-badge muted', text: t(`settings.models_trust_${row.trust_why}`), title: t('settings.models_trust_title') }),
+          row.gated ? el('span', { class: 's-badge warn', text: t('settings.models_gated'), title: t('settings.models_gated_title') }) : null,
+        ]),
+        el('div', { class: 'addon-desc', text: t('settings.models_search_row', { downloads: fmtCount(row.downloads), likes: fmtCount(row.likes) }) + ` · ${parts}` }),
+      ]),
+      el('div', { class: 'addon-actions' }, [
+        el('button', {
+          type: 'button', class: 'sbtn-ghost', text: open ? t('settings.models_files_hide') : t('settings.models_files'),
+          'aria-expanded': open ? 'true' : 'false', disabled: row.gated ? 'disabled' : null, onClick: () => openFiles(row.repo),
+        }),
+      ]),
+    ]));
+    if (open) list.appendChild(renderFiles(blocked));
+  }
+  wrap.appendChild(list);
+  return wrap;
+}
+
 // A .gguf of Hugging Face by its address: pinned to today's commit and checked by its SHA-256, then downloaded (a job, with progress)
 function renderAdd() {
   const busy = state.modelsBusy === ADD;
   const blocked = Boolean(state.modelsBusy);
   const card = el('div', { class: 's-card' });
+  card.appendChild(renderSearch(blocked));
   const addBtn = busy
     ? makeBusyBtn(t('settings.models_adding'))
     : el('button', {

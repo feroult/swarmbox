@@ -69,10 +69,12 @@ keys (`swarmbox config set KEY VALUE`, then `swarmbox reset`) stay the defaults 
 
 ## A model of Hugging Face
 
-Besides the catalogue, you can add any model that is **one `.gguf` file of a public repository**: in Settings › Local models paste
-its address (search for "GGUF" on huggingface.co, open a file and copy the address), or in the box:
+Besides the catalogue, you can add any **GGUF model of a public repository**. In Settings › Local models, search for it (below) or
+paste its address. In the box:
 
 ```sh
+swarmbox-models search "qwen3 8b"                     # ranked GGUF repositories of the Hub
+swarmbox-models files unsloth/Qwen3-8B-GGUF           # its models: address, quantization, size, how each fits this box
 swarmbox-models add https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/main/Qwen3-0.6B-Q8_0.gguf   # --name NAME to choose its name
 ```
 
@@ -81,9 +83,46 @@ file that is not a GGUF the engine reads costs nothing, and the GPU memory it ne
 the catalogue, and lists it as yours. Choose it with `models.model NAME`. Its plan comes from the file's tensor table, like a model
 of the catalogue once it is downloaded, and it can be tuned. `swarmbox-models remove NAME` deletes it and takes it out of the list.
 
+**A model split in parts** (`NAME-00001-of-00002.gguf`, as llama.cpp's `gguf-split` writes a large one, and as Unsloth publishes
+every quantization of Qwen4) is added from the address of any of its parts. Every part must be in the same folder of the
+repository. Each part is pinned and checked by its own SHA-256, and kept as `user-NAME-0000i-of-0000N.gguf`, the names llama.cpp
+looks for beside the first part. A download that stops keeps the parts already checked: `swarmbox-models fetch NAME` downloads only
+the missing ones. The plan reads the tensors of every part.
+
+**A per-layer token embedding table** (`per_layer_token_embd`: Qwen4's n-gram "engram" table, some 11 GB, and Gemma 3n's) stays in
+RAM, with `-ot per_layer_token_embd\.weight=CPU`, as Unsloth runs it. A token reads only a few rows of it, so it costs little speed,
+and the plan does not count it on the GPU.
+
 Not accepted: a repository that needs a login (gated, such as Meta's Llama repositories, or private; look for an ungated GGUF copy),
-a model split in several files (`-00001-of-00003.gguf`), and other formats (safetensors: look for a `-GGUF` repository of the model).
-A model added this way is not tested with OpenCode: some make tool calls poorly, and `auto` never chooses one.
+a split model with a part missing, and other formats (safetensors: look for a `-GGUF` repository of the model). A model added this
+way is not tested with OpenCode: some make tool calls poorly, and `auto` never chooses one.
+
+### Search
+
+**Search Hugging Face** asks the Hub for GGUF repositories that match (its own search, the most downloaded 50) and ranks them by a
+score from 0 to 100 shown on each row, with what it is made of:
+
+- **Relevance, 40 %:** the words of the query in the repository's name. A name that is the query, less `-GGUF`, counts in full.
+- **Popularity, 35 %:** downloads of the last month (1 at a million, on a log scale), likes (1 at 3000) and the Hub's trending score
+  (1 at 50). The best of the three weighs most: a model out today has no downloads counted yet, but it has likes and is trending.
+- **Trust, 25 %:** who published it. A known publisher is 1: the labs that publish their own GGUFs (Qwen, Google, Meta, Mistral...)
+  and the quantizers who publish them for llama.cpp at scale (ggml-org, Unsloth, bartowski, LM Studio, mradermacher). The
+  publisher of the base model it names (someone's own fine-tune) is 0.7. A repository that names its base model is 0.5, and one
+  that does not is 0.2. Trust says who made it, not that a file is good: every file is checked by its SHA-256 against what the Hub
+  says, whoever made it.
+
+A gated or private repository is listed with **needs a login** and scores 0: the box keeps no token, so it cannot download it.
+
+**Models** opens a repository: its `.gguf` models, with a split model's parts as one, and without the files that are not a model
+(`mmproj`, `imatrix`, an MTP head alone). Each shows its quantization, its size and how it fits this box:
+
+- **fits the GPU:** the file plus 1.5 GB fits the GPU's memory less the headroom;
+- **some in RAM:** what is over that fits in the RAM available (a MoE keeps experts in RAM and loses little speed; a dense model
+  loses layers and is slower);
+- **too big:** neither.
+
+That is a guess from the size: once a model is downloaded, its plan comes from its tensors. **Recommended** marks the largest that
+fits the GPU, else the largest whose overflow takes at most half the RAM available. **Add & download** adds it as above.
 
 ## Parameters and tuning
 
@@ -153,7 +192,9 @@ swarmbox-models status --json     the same as one JSON object (what Settings ›
 swarmbox-models list              the catalogue, what is downloaded and what auto chooses
 swarmbox-models fetch NAME        download a model of the catalogue
 swarmbox-models remove NAME       delete a downloaded model (one you added also leaves the list)
-swarmbox-models add REF           add a .gguf of Hugging Face by its address and download it (--name NAME)
+swarmbox-models add REF           add a .gguf of Hugging Face by its address and download it (--name NAME); any part of a split model
+swarmbox-models search QUERY      GGUF repositories of the Hub ranked by relevance, popularity and trust (--limit N, --json)
+swarmbox-models files REPO        the models of one repository: address, quantization, size, how each fits this box (--json)
 swarmbox-models use --model NAME  choose the model in the box, now (--device, --context, --idle too; host undoes one)
 swarmbox-models params NAME       a model's parameters and its plan (JSON); --set KEY=VALUE (auto unsets), --reset, --headroom MB
 swarmbox-models tune NAME         measure configurations on the GPU and keep the fastest that fits (--quick: four of them;

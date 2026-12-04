@@ -5,7 +5,10 @@
   swarmbox-models install                              the engine of the box (GPU or CPU) and the model of the settings (install.sh)
   swarmbox-models list                                 the catalogue, with what is downloaded
   swarmbox-models fetch NAME | remove NAME             download or delete a model of the catalogue (remove: a user's model leaves it)
-  swarmbox-models add REF [--name NAME]                add a .gguf of Hugging Face (its address) to the catalogue and download it
+  swarmbox-models add REF [--name NAME]                add a .gguf of Hugging Face (its address; any part of a split model) to the
+                                                       catalogue and download it
+  swarmbox-models search QUERY [--limit N] [--json]    GGUF repositories of Hugging Face, ranked by relevance, popularity and trust
+  swarmbox-models files REPO [--json]                  the models of one repository: address, quantization, size, how it fits here
   swarmbox-models params [NAME] [--set KEY=VALUE ...] [--reset] [--headroom MB]
                                                        a model's parameters (context, n_cpu_moe, ubatch, kv, mtp; auto when unset)
                                                        and the GPU headroom, with the plan they give (JSON)
@@ -28,7 +31,7 @@ import signal
 import sys
 import time
 
-from . import catalogue, config, engine, gguf, hf, params, placement, plan, server, tune
+from . import catalogue, config, engine, gguf, hf, params, placement, plan, search, server, tune
 
 
 def run_root():
@@ -202,7 +205,7 @@ def cmd_use(args, cfg):
         return 2
     try:
         config.check(changes, args.host_cfg)
-        if changes.get("model") and catalogue.MODELS.get(changes["model"]) and not os.path.isfile(catalogue.path(changes["model"], folder)):
+        if changes.get("model") and catalogue.MODELS.get(changes["model"]) and not catalogue.downloaded(changes["model"], folder):
             raise config.ConfigError("%s is not downloaded: run `swarmbox-models fetch %s`" % (changes["model"], changes["model"]))
         params.set_settings(folder, changes)
     except (config.ConfigError, params.ParamError) as e:
@@ -343,13 +346,14 @@ def cmd_add(args, cfg):
         catalogue.MODELS[name] = dict(entry, custom=True)
         if shape:
             err("%s: %s, %.1f GB, %d layers" % (name, shape["arch"], entry["size"] / 1e9, shape["layers"]))
-        err("downloading %s (%.1f GB, once)" % (name, entry["size"] / 1e9))
+        err("downloading %s (%.1f GB%s, once)" % (name, entry["size"] / 1e9,
+                                                  " in %d parts" % len(entry["parts"]) if entry.get("parts") else ""))
         catalogue.fetch(name, folder, err)
         if not shape:   # the header was longer than the first megabytes
             with open(catalogue.path(name, folder), "rb") as f:
                 shape = gguf.shape(gguf.read_meta(f))
             if not shape:
-                os.unlink(catalogue.path(name, folder))
+                catalogue.remove(name, folder)
                 raise hf.HfError("%s has no layer count, attention heads or context length in its header: the engine cannot place it" % path)
             entry.update(layers=shape["layers"], kv_heads=shape["kv_heads"], head_dim=shape["head_dim"],
                          context=shape["trained_context"], trained_context=shape["trained_context"])
@@ -362,6 +366,52 @@ def cmd_add(args, cfg):
             catalogue.MODELS.pop(name, None)
         err(str(e))
         return 1
+
+
+def cmd_search(args, cfg):
+    try:
+        rows = search.search(args.query, args.limit)
+    except search.SearchError as e:
+        err(str(e))
+        return 1
+    if args.json:
+        print(json.dumps({"query": args.query, "weights": search.SCORE_WEIGHTS, "results": rows}))
+        return 0
+    if not rows:
+        err("no GGUF repository on Hugging Face for '%s'" % args.query)
+        return 0
+    for r in rows:
+        print("%3d  %-56s %9s dl  %5d likes  %-10s%s" % (r["score"], r["repo"], _count(r["downloads"]), r["likes"], r["trust_why"],
+                                                        "  gated: cannot be added" if r["gated"] else ""))
+    err("score = %d%% relevance + %d%% popularity + %d%% trust; the files of one: swarmbox-models files REPO"
+        % tuple(round(100 * search.SCORE_WEIGHTS[k]) for k in ("relevance", "popularity", "trust")))
+    return 0
+
+
+def _count(n):
+    return "%.1fM" % (n / 1e6) if n >= 1e6 else "%.1fk" % (n / 1e3) if n >= 1e3 else str(n)
+
+
+def cmd_files(args, cfg):
+    folder = engine.models_dir()
+    total = engine.swarmbox_gpu.total_mb() if placement.device_for(cfg) == "gpu" else None
+    try:
+        out = search.files(args.repo, total, placement.headroom(folder), placement.ram_available_mb())
+    except search.SearchError as e:
+        err(str(e))
+        return 1
+    if args.json:
+        print(json.dumps(dict(out, gpu_total_mb=total, headroom_mb=placement.headroom(folder))))
+        return 0
+    for m in out["models"]:
+        print("%-12s %6.1f GB  %-8s %s%s%s" % (m["quant"] or "-", m["size"] / 1e9, m["fit"] or "-", m["ref"],
+                                               "  (%d parts)" % m["parts"] if m["parts"] > 1 else "",
+                                               "  <- recommended" if m["ref"] == out["recommended"] else ""))
+    if not out["models"]:
+        err("%s has no .gguf model" % args.repo)
+    else:
+        err("fit is a guess from the size (gpu: all on the GPU; offload: some in RAM, slower); add one with swarmbox-models add ADDRESS")
+    return 0
 
 
 def cmd_remove(args, cfg):
@@ -420,6 +470,13 @@ def main(argv=None):
     s = sub.add_parser("add", help="add a .gguf file of Hugging Face (its address) and download it")
     s.add_argument("ref", help="https://huggingface.co/OWNER/REPO/blob/main/FILE.gguf, or OWNER/REPO/FILE.gguf")
     s.add_argument("--name", help="the name for models.model (default: from the file name)")
+    s = sub.add_parser("search", help="GGUF repositories of Hugging Face, ranked by relevance, popularity and trust")
+    s.add_argument("query")
+    s.add_argument("--limit", type=int, default=15)
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("files", help="the models of one repository of Hugging Face, with how each fits on this box")
+    s.add_argument("repo", help="OWNER/NAME")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("params", help="a model's parameters and the GPU headroom, with the plan they give")
     s.add_argument("name", nargs="?")
     s.add_argument("--set", action="append", metavar="KEY=VALUE", help="context, n_cpu_moe, ubatch, kv or mtp; VALUE auto unsets it")
@@ -449,7 +506,7 @@ def main(argv=None):
     args.host_cfg = host
     cfg = config.effective(host, engine.models_dir())
     return {"serve": cmd_serve, "status": cmd_status, "install": cmd_install, "list": cmd_list, "fetch": cmd_fetch,
-            "remove": cmd_remove, "add": cmd_add, "params": cmd_params, "tune": cmd_tune, "use": cmd_use, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
+            "remove": cmd_remove, "add": cmd_add, "search": cmd_search, "files": cmd_files, "params": cmd_params, "tune": cmd_tune, "use": cmd_use, "endpoint": cmd_endpoint, "stop": cmd_stop}[args.cmd](args, cfg)
 
 
 if __name__ == "__main__":

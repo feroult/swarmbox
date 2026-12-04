@@ -3,7 +3,9 @@
 The reference forms and what is refused before any request; the header of a GGUF (and one cut short, as the first megabytes of a
 download are); then the command against a stand-in for the Hub (its revision and tree API, files served with Range): pinned to the
 commit, its header read before the download, downloaded and checked, recorded, accepted by models.model, listed, and removed whole;
-a gated repository, a file that is not the one the Hub described and a name of the catalogue leave nothing behind.
+a model split in parts added from the address of any part, each part pinned and kept under the names llama.cpp looks for, a part
+that is missing downloaded again alone; a gated repository, a file that is not the one the Hub described, a split model with a part
+missing on the Hub and a name of the catalogue leave nothing behind.
 
 No network, no GPU. Run: python3 -W error tests/fast/test_models_add.py
 """
@@ -60,12 +62,14 @@ class Reference(unittest.TestCase):
             self.assertEqual(hf.parse_ref(ref), want, ref)
         self.assertEqual(hf.parse_ref("https://huggingface.co/o/r/blob/v1.0/sub/x.gguf"), ("o/r", "v1.0", "sub/x.gguf"))
         for ref, why in (("https://huggingface.co/o/r", "not of a repository"), ("https://huggingface.co/o/r/blob/main/x.safetensors", "GGUF only"),
-                         ("o/r/x-00001-of-00003.gguf", "split in several files"), ("o/r/../x.gguf", "is not a name"),
+                         ("o/r/x-00001-of-00001.gguf", "split model the box takes"), ("o/r/../x.gguf", "is not a name"),
                          ("https://huggingface.co/datasets/o/r/blob/main/x.gguf", "not a dataset"), ("o/r/a b.gguf", "address")):
             with self.assertRaises(hf.HfError, msg=ref) as cm:
                 hf.parse_ref(ref)
             self.assertIn(why, str(cm.exception), ref)
+        self.assertEqual(hf.parse_ref("o/r/Q4/x-00002-of-00003.gguf"), ("o/r", "main", "Q4/x-00001-of-00003.gguf"), "any part names the model")
         self.assertEqual(hf.default_name("sub/Qwen3-0.6B-Q8_0.gguf"), "qwen3-0.6b-q8_0")
+        self.assertEqual(hf.default_name("Q4/Big-Q4_K_M-00001-of-00002.gguf"), "big-q4_k_m")
 
 
 class Header(unittest.TestCase):
@@ -99,7 +103,10 @@ class Add(unittest.TestCase):
         self.prefix = os.path.join(self.tmp, "prefix")
         os.makedirs(os.path.join(self.prefix, "models"))
         good = gguf_file(QWEN, pad=3000)
-        self.repos = {"o/tiny-GGUF": (False, {"Tiny-Q8_0.gguf": (good, good), "sub/Bad.gguf": (good + b"x", good)}),
+        second = gguf_file([("split.no", 1), ("split.count", 2)], pad=2000)
+        self.repos = {"o/tiny-GGUF": (False, {"Tiny-Q8_0.gguf": (good, good), "sub/Bad.gguf": (good + b"x", good),
+                                              "Q4/Tiny-Q4-00001-of-00002.gguf": (good, good), "Q4/Tiny-Q4-00002-of-00002.gguf": (second, second),
+                                              "Q2/Gap-00001-of-00003.gguf": (good, good), "Q2/Gap-00003-of-00003.gguf": (second, second)}),
                       "o/locked": ("manual", {"L.gguf": (good, good)})}
         self.requests = []
         test = self
@@ -180,11 +187,32 @@ class Add(unittest.TestCase):
         self.assertEqual(self.left(), ["user-models.json"])
         self.assertNotIn("tiny-q8_0", self.cli("list").stdout)
 
+    def test_a_split_model_added_from_any_part_kept_whole_resumed_by_part_and_removed_whole(self):
+        p = self.cli("add", "https://huggingface.co/o/tiny-GGUF/blob/main/Q4/Tiny-Q4-00002-of-00002.gguf")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("in 2 parts", p.stderr)
+        self.assertEqual(self.left(), ["user-models.json", "user-tiny-q4-00001-of-00002.gguf", "user-tiny-q4-00002-of-00002.gguf"])
+        with open(os.path.join(self.prefix, "models", "user-models.json")) as f:
+            entry = json.load(f)["tiny-q4"]
+        self.assertEqual(entry["file"], "Q4/Tiny-Q4-00001-of-00002.gguf")
+        self.assertEqual([x["file"] for x in entry["parts"]], ["Q4/Tiny-Q4-00001-of-00002.gguf", "Q4/Tiny-Q4-00002-of-00002.gguf"])
+        self.assertEqual(entry["size"], sum(x["size"] for x in entry["parts"]))
+        [mine] = [m for m in json.loads(self.cli("status", "--json").stdout)["models"] if m["custom"]]
+        self.assertEqual((mine["name"], mine["downloaded"], mine["size"]), ("tiny-q4", True, entry["size"]))
+        os.unlink(os.path.join(self.prefix, "models", "user-tiny-q4-00002-of-00002.gguf"))
+        self.assertFalse(json.loads(self.cli("status", "--json").stdout)["models"][-1]["downloaded"], "a part missing: not downloaded")
+        self.requests.clear()
+        self.assertEqual(self.cli("fetch", "tiny-q4").returncode, 0)
+        self.assertEqual([r.rsplit("/", 1)[-1] for r in self.requests], ["Tiny-Q4-00002-of-00002.gguf"], "only the missing part")
+        self.assertEqual(self.cli("remove", "tiny-q4").returncode, 0)
+        self.assertEqual(self.left(), ["user-models.json"])
+
     def test_what_is_refused_leaves_nothing(self):
         for args, why in ((["o/locked/L.gguf"], "needs a Hugging Face login"),
                           (["https://huggingface.co/o/tiny-GGUF/blob/main/sub/Bad.gguf"], "not the pinned file"),
                           (["o/tiny-GGUF/Tiny-Q8_0.gguf", "--name", "qwen3-8b"], "a model of the catalogue"),
-                          (["o/tiny-GGUF/Nope.gguf"], "has no file")):
+                          (["o/tiny-GGUF/Nope.gguf"], "has no file"),
+                          (["o/tiny-GGUF/Q2/Gap-00001-of-00003.gguf"], "every part of a split model must be in the same folder")):
             p = self.cli("add", *args)
             self.assertEqual(p.returncode, 1, args)
             self.assertIn(why, p.stderr, args)

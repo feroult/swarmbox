@@ -72,6 +72,22 @@ class Layout(unittest.TestCase):
         self.assertTrue(plan.is_moe(lay))
         self.assertIsNone(gguf.read_layout(io.BytesIO(header[:200]), size), "a header cut short says nothing")
 
+    def test_a_split_model_counts_every_part_and_its_per_layer_table_stays_in_ram(self):
+        # Qwen4 as Unsloth splits it: the layers in the first part, the 11 GB n-gram table (per_layer_token_embd) alone in the second
+        kv = [("general.architecture", "qwen4moe"), ("qwen4moe.block_count", 2), ("qwen4moe.context_length", 262144),
+              ("qwen4moe.attention.head_count", 16), ("qwen4moe.attention.head_count_kv", 2), ("qwen4moe.attention.key_length", 256)]
+        t = [("token_embd.weight", MB)] + [x for i in range(2) for x in (("blk.%d.attn_k.weight" % i, MB), ("blk.%d.ffn_up_exps.weight" % i, 4 * MB))]
+        first, first_size = gguf_with_tensors(kv + [("split.no", 0), ("split.count", 2)], t)
+        second, second_size = gguf_with_tensors([("split.no", 1), ("split.count", 2)], [("per_layer_token_embd.weight", 8 * MB)])
+        lay = gguf.read_layout(io.BytesIO(first), first_size, [(io.BytesIO(second), second_size)])
+        self.assertEqual((lay["ple_mb"], lay["expert_mb"], lay["rest_mb"], lay["size"]), (8.0, [4.0, 4.0], 0.0, first_size + second_size))
+        pl = plan.plan(lay, "gpu", total_mb=24576)
+        self.assertLess(pl["gpu_mb"], plan.gpu_mb(dict(lay, rest_mb=8.0), pl["context"], pl["kv"], pl["ubatch"], 0, None, pl["mtp"]),
+                        "the table is not counted on the GPU")
+        argv = plan.argv(pl, "llama-server", "/m-00001-of-00002.gguf", 1, "m")
+        self.assertEqual(argv[argv.index("-ot") + 1], "per_layer_token_embd\\.weight=CPU")
+        self.assertNotIn("-ot", plan.argv(plan.plan(dict(lay, ple_mb=0.0), "gpu", total_mb=24576), "x", "m", 1, "m"))
+
     def test_the_sliding_window_layers_come_from_the_files_array_of_booleans(self):
         # inkling2_loop (Inkling 2 Mini) gives attention.sliding_window_pattern as an array of type 7 (bool): it was refused as
         # "an array of type 7 in the header", so the model could not be added

@@ -4597,6 +4597,11 @@ button.settings-ver:hover { color: var(--text); }
 /* the address a user's model came from (Settings > Local models) */
 .addon-desc a.model-source { color: var(--accent); text-decoration: none; margin-left: 6px; }
 .addon-desc a.model-source:hover { text-decoration: underline; }
+/* Settings > Local models: a search result's repository links to the Hub; its models open indented under it */
+.addon-row a.addon-name { text-decoration: none; }
+.addon-row a.addon-name:hover { text-decoration: underline; }
+.model-files { margin: 0 0 4px 18px; border-left: 2px solid var(--border); }
+.model-files > .s-row-desc { padding: 10px 14px; max-width: none; }
 .job-progress {
   font-family: var(--mono);
   font-size: 11px;
