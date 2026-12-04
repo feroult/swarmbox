@@ -1,5 +1,5 @@
 """What an agent card says (public/app/card-status.js): the agent axis, the work axis, the next step, and when a worktree tab's status
-is read again.
+is read again. Table-driven over the matrix of ~/cards-taxonomy.md: one test per function, one subTest per row.
 
 Real program: the ES module run directly under Node.
 Run with: python3 -W error tests/fast/test_card_status.py
@@ -20,6 +20,104 @@ APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
 WT = {"ok": True, "base": "main", "dirty": False, "uncommitted_count": 0, "ahead": 0, "behind": 0, "can_merge": True,
       "conflict_files": [], "main_dirty": False}
 
+
+def wt(**kw):
+    d = dict(WT)
+    d.update(kw)
+    return d
+
+
+# agentAxis(tState, {stuck, starting}) -> the agent axis. Precedence: needs you > error > stuck > starting > working > done > idle.
+AGENT = [
+    (("blocked", {}), "blocked"),
+    (("error", {}), "error"),
+    (("stalled", {}), "stuck"),                            # the sentinel's stalled and the stuck detector are one state
+    (("working", {"stuck": True}), "stuck"),
+    (("working", {}), "working"),
+    (("idle", {"starting": True}), "starting"),
+    (("done", {}), "done"),
+    (("idle", {}), "idle"),
+    (("done", {"stuck": True}), "done"),                   # the detector counts only while working
+    (("idle", {"stuck": True}), "idle"),
+    (("blocked", {"starting": True}), "blocked"),          # needing you wins over starting
+    (("error", {"starting": True}), "error"),
+    (("stalled", {"starting": True}), "stuck"),
+    (("working", {"stuck": True, "starting": True}), "stuck"),
+    (("working", {"starting": True}), "starting"),
+    (("done", {"starting": True}), "starting"),
+    (("", {}), "idle"),                                    # an unknown or missing state reads as idle
+    (("bogus", {}), "idle"),
+]
+
+# agentTitle(agent, background) -> [tooltip key, n]: done and idle have their own words; idle with jobs left running says how many
+TITLE = [
+    (("done", 0), ["done", None]),
+    (("idle", 0), ["idle", None]),
+    (("idle", 2), ["idle_background", 2]),
+    (("done", 2), ["done", None]),                         # only idle shows background jobs
+    (("idle", None), ["idle", None]),
+    (("idle", 1.5), ["idle", None]),                       # not a count
+    (("idle", -1), ["idle", None]),
+    (("working", 3), ["working", None]),
+]
+
+# workAxis(status) -> [key, n, base, behind, mainDirty, conflict files] or None. Precedence: dirty > conflict > unmerged > merged.
+WORK = [
+    (None, None),
+    ("not a status", None),
+    ({"error": "not_a_worktree"}, None),
+    (wt(ok=False), None),
+    (wt(), ["merged", 0, "main", 0, False, None]),         # new or merged: one git fact, "in main"
+    (wt(behind=5), ["merged", 0, "main", 5, False, None]),  # behind alone is a detail of "in main"
+    (wt(dirty=True, uncommitted_count=3), ["dirty", 3, "main", 0, False, None]),
+    (wt(dirty=True), ["dirty", 1, "main", 0, False, None]),  # dirty with no count is still one file
+    (wt(dirty=True, uncommitted_count=3, ahead=2), ["dirty", 3, "main", 0, False, None]),
+    (wt(dirty=True, uncommitted_count=2, ahead=2, can_merge=False, conflict_files=["a.css"]), ["dirty", 2, "main", 0, False, None]),
+    (wt(ahead=2, can_merge=False, conflict_files=["a.css", ""]), ["conflict", 2, "main", 0, False, ["a.css"]]),
+    (wt(ahead=0, can_merge=False), ["merged", 0, "main", 0, False, None]),  # a conflict needs commits ahead
+    (wt(ahead=4), ["unmerged", 4, "main", 0, False, None]),
+    (wt(ahead=1, main_dirty=True), ["unmerged", 1, "main", 0, True, None]),  # a dirty base changes the next step, not the value
+    (wt(ahead=1, behind=3, base="develop"), ["unmerged", 1, "develop", 3, False, None]),
+    (wt(ahead=-2), ["merged", 0, "main", 0, False, None]),
+]
+
+# The work values the next step is taken from (the rows of the taxonomy's axis B)
+WORK_OF = {
+    "none": None,
+    "dirty": wt(dirty=True, uncommitted_count=2),
+    "dirty_ahead": wt(dirty=True, uncommitted_count=1, ahead=2, can_merge=False),
+    "conflict": wt(ahead=1, can_merge=False, conflict_files=["a.css"]),
+    "unmerged": wt(ahead=1),
+    "unmerged_base_dirty": wt(ahead=1, main_dirty=True),
+    "merged": wt(),
+}
+# nextStep(agent, workAxis(status)): every agent state × every work value -> the one next step (None: nothing to do but wait)
+#              none    dirty     dirty_ahead conflict   unmerged  unmerged_base_dirty merged
+NEXT = {
+    "blocked":  ("blocked", "blocked", "blocked", "blocked", "blocked", "blocked", "blocked"),  # needing you beats any work
+    "error":    ("error", "error", "error", "error", "error", "error", "error"),
+    "stuck":    ("stuck", "stuck", "stuck", "stuck", "stuck", "stuck", "stuck"),
+    "working":  (None, None, None, None, None, None, None),                                     # busy: the chip says its words
+    "starting": (None, None, None, None, None, None, None),
+    "done":     ("read", "commit", "commit", "resolve", "merge", "base_dirty", "close"),
+    "idle":     (None, "commit", "commit", "resolve", "merge", "base_dirty", "close"),
+}
+WORK_COLUMNS = ("none", "dirty", "dirty_ahead", "conflict", "unmerged", "unmerged_base_dirty", "merged")
+
+# wtStatusDue(entry, agent, now): first sight; never twice at once; a turn just ended; never mid-turn; then once a minute
+DUE = [
+    ((None, "idle", 0), True),
+    (({"pending": True, "at": 0, "agent": "idle"}, "idle", 10 ** 9), False),
+    (({"pending": True, "at": 0, "agent": "working"}, "done", 10 ** 9), False),
+    (({"at": 1000, "agent": "working"}, "done", 1001), True),
+    (({"at": 1000, "agent": "working"}, "idle", 1001), True),
+    (({"at": 0, "agent": "working"}, "working", 10 ** 9), False),
+    (({"at": 0, "agent": "idle"}, "working", 10 ** 9), False),
+    (({"at": 1000, "agent": "idle"}, "idle", 1000 + 59999), False),
+    (({"at": 1000, "agent": "idle"}, "idle", 1000 + 60000), True),
+    (({"at": 1000, "agent": "done"}, "done", 1000 + 60000), True),
+]
+
 JS = r"""
 import { agentAxis, agentTitle, AGENT_GLYPH, workAxis, nextStep, wtStatusDue, wtStatusOf, wtStatusVersion, WT_STATUS_TTL_MS } from './card-status.js';
 import TABS from './i18n/tabs.js';
@@ -29,8 +127,10 @@ out.agent = input.agent.map(([s, o]) => agentAxis(s, o));
 out.title = input.title.map(([a, bg]) => { const k = agentTitle(a, bg); return [k.key, k.vars.n ?? null]; });
 // every tooltip agentTitle can name has its words (en-US; test_ui_i18n.py keeps the other locales in step)
 out.titleMissing = [...Object.keys(AGENT_GLYPH), 'idle_background'].filter((k) => !(`agent_title_${k}` in TABS['en-US']));
-out.work = input.work.map((st) => { const w = workAxis(st); return w && [w.key, w.n]; });
+out.work = input.work.map((st) => { const w = workAxis(st); return w && [w.key, w.n, w.base, w.behind, w.mainDirty, w.files ?? null]; });
 out.next = input.next.map(([a, st]) => { const s = nextStep(a, workAxis(st)); return s && s.key; });
+// every next step nextStep can name has its words
+out.nextMissing = [...new Set(out.next.filter(Boolean))].filter((k) => !(`next_${k}` in TABS['en-US']));
 out.due = input.due.map(([entry, agent, now]) => wtStatusDue(entry, agent, now));
 out.ttl = WT_STATUS_TTL_MS;
 // the cache: three tabs at once, two requests at a time, one redraw per change, nothing read mid-turn
@@ -53,28 +153,17 @@ console.log(JSON.stringify(out));
 """
 
 
-def wt(**kw):
-    d = dict(WT)
-    d.update(kw)
-    return d
-
-
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class CardStatus(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.next_rows = [((agent, col), NEXT[agent][i]) for agent in NEXT for i, col in enumerate(WORK_COLUMNS)]
         cls.input = {
-            "agent": [["blocked", {}], ["error", {}], ["stalled", {}], ["working", {"stuck": True}], ["working", {}],
-                      ["idle", {"starting": True}], ["done", {}], ["idle", {}], ["done", {"stuck": True}], ["blocked", {"starting": True}]],
-            "title": [["done", 0], ["idle", 0], ["idle", 2], ["done", 2], ["idle", None]],
-            "work": [None, {"error": "not_a_worktree"}, wt(dirty=True, uncommitted_count=3, ahead=2), wt(dirty=True),
-                     wt(ahead=2, can_merge=False, conflict_files=["a.css"]), wt(ahead=4), wt(behind=5), wt()],
-            "next": [["blocked", wt(dirty=True)], ["error", None], ["stuck", wt(ahead=1)], ["working", wt(dirty=True)],
-                     ["starting", None], ["done", wt(dirty=True)], ["idle", wt(ahead=1, can_merge=False)], ["done", wt(ahead=1)],
-                     ["idle", wt(ahead=1, main_dirty=True)], ["idle", wt()], ["done", None], ["idle", None]],
-            "due": [[None, "idle", 0], [{"pending": True, "at": 0, "agent": "idle"}, "idle", 10 ** 9],
-                    [{"at": 1000, "agent": "working"}, "done", 1001], [{"at": 0, "agent": "working"}, "working", 10 ** 9],
-                    [{"at": 1000, "agent": "idle"}, "idle", 1000 + 59999], [{"at": 1000, "agent": "idle"}, "idle", 1000 + 60000]],
+            "agent": [list(i) for i, _ in AGENT],
+            "title": [list(i) for i, _ in TITLE],
+            "work": [i for i, _ in WORK],
+            "next": [[agent, WORK_OF[col]] for (agent, col), _ in cls.next_rows],
+            "due": [list(i) for i, _ in DUE],
             "wt": wt(ahead=2),
         }
         r = subprocess.run(["node", "--input-type=module", "-e", JS, json.dumps(cls.input)], cwd=APP, capture_output=True, text=True,
@@ -83,29 +172,29 @@ class CardStatus(unittest.TestCase):
             raise AssertionError(r.stderr)
         cls.got = json.loads(r.stdout)
 
+    def check_rows(self, rows, got):
+        self.assertEqual(len(got), len(rows))
+        for (given, want), value in zip(rows, got):
+            with self.subTest(given=given):
+                self.assertEqual(value, want)
+
     def test_agent_axis(self):
-        # stalled and the stuck detector are one state; needing you or an error wins over starting; stuck only while working
-        self.assertEqual(self.got["agent"], ["blocked", "error", "stuck", "stuck", "working", "starting", "done", "idle", "done",
-                                             "blocked"])
+        self.check_rows(AGENT, self.got["agent"])
 
     def test_agent_title(self):
-        # done and idle get their own words; idle with background jobs (IDLE ⟳n) says its turn is over and how many still run
-        self.assertEqual(self.got["title"], [["done", None], ["idle", None], ["idle_background", 2], ["done", None], ["idle", None]])
+        self.check_rows(TITLE, self.got["title"])
         self.assertEqual(self.got["titleMissing"], [])
 
     def test_work_axis(self):
-        # dirty wins over commits ahead; a conflict needs commits ahead; behind alone is still "in base"
-        self.assertEqual(self.got["work"], [None, None, ["dirty", 3], ["dirty", 1], ["conflict", 2], ["unmerged", 4], ["merged", 0],
-                                            ["merged", 0]])
+        self.check_rows(WORK, self.got["work"])
 
     def test_next_step(self):
-        self.assertEqual(self.got["next"], ["blocked", "error", "stuck", None, None, "commit", "resolve", "merge", "base_dirty",
-                                            "close", "read", None])
+        self.check_rows(self.next_rows, self.got["next"])
+        self.assertEqual(self.got["nextMissing"], [])
 
     def test_when_a_status_is_read_again(self):
         self.assertEqual(self.got["ttl"], 60000)
-        # first sight; never twice at once; a turn just ended; never mid-turn; then once a minute
-        self.assertEqual(self.got["due"], [True, False, True, False, False, True])
+        self.check_rows(DUE, self.got["due"])
 
     def test_cache_reads_two_at_a_time_and_redraws_on_change(self):
         g = self.got
