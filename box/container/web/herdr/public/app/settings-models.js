@@ -7,7 +7,7 @@
 // and Tune: a job that measures configurations on the GPU and keeps the fastest that leaves the headroom free.
 
 import { state } from './state.js';
-import { t, locale, errorText } from './i18n.js';
+import { t, has, locale, errorText } from './i18n.js';
 import { cancelJob, followJob, startJob } from './jobs.js';
 import {
   copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderAddonCard, renderSettingsBody,
@@ -19,21 +19,64 @@ const fmtMB = (mb) => `${(mb / 1024).toLocaleString(locale(), { minimumFractionD
 const armed = new Map();   // model name -> timer: Delete asks for a second click
 const shown = () => state.settingsOpen && state.settingsSection === 'models';
 
+// What the service said, made fit for one sentence: its last line without the `swarmbox-models: ` prefix and without a Python
+// exception's class name (`ValueError: boom` -> `boom`), with no final full stop (the sentence puts its own)
+export function failDetail(text) {
+  const last = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).pop() || '';
+  return last.replace(/^swarmbox-models: /, '').replace(/^.*?\b(?:Traceback \(most recent call last\):?\s*)/, '')
+    .replace(/^[\w.]*(?:Error|Exception):\s*/, '').replace(/[.\s]+$/, '');
+}
+
+// A failure in one sentence, what happened and what to do next (the `key`, with {detail}); an error code the catalogue knows keeps its
+// own sentence, and an answer that never came (the network, or the Web Studio itself) says so instead of a browser's raw message
+export function failText(key, d, vars = {}) {
+  const code = d && typeof d.error === 'string' ? d.error : '';
+  if (code && has(`errors.${code}`)) return errorText(d);
+  const detail = failDetail((d && (d.message || d.error)) || '') || t('settings.models_no_reason');
+  return t(key, { ...vars, detail });
+}
+
+// A POST or GET of the models' API: the answer, or an Error carrying the answer's body (`data`) for failText
+async function call(url, body = undefined) {
+  let r;
+  try {
+    r = await fetch(url, body === undefined ? { cache: 'no-store' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch {
+    throw Object.assign(new Error(t('settings.models_unreachable')), { data: { message: t('settings.models_unreachable') } });
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(errorText(data, `HTTP ${r.status}`)), { data: Object.keys(data).length ? data : { message: `HTTP ${r.status}` } });
+  return data;
+}
+const dataOf = (err) => err.data || { message: t('settings.models_unreachable') };
+
 export async function loadModels() {
   try {
-    const r = await fetch('/api/models', { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
-    state.models = data;
+    state.models = await call('/api/models');
     state.modelsError = '';
   } catch (err) {
-    state.modelsError = err.message || String(err);
+    state.modelsError = failDetail(errorText(dataOf(err))) || t('settings.models_no_reason');
   }
   if (shown()) renderSettingsBody();
 }
 
 const ADD = '+add';   // modelsBusy while a model is added (its name is known only at the end)
-const ENGINE = '+engine';   // modelsBusy while the llama.cpp engine is updated
+const ENGINE = '+engine';   // modelsBusy while an engine (llama.cpp or Basalt) is updated, installed, reset or removed
+const UNLOAD = '+unload';   // modelsBusy while the loaded model is unloaded
+const ENGINE_NAME = { llamacpp: 'llama.cpp', basalt: 'Basalt' };
+// What runs on an engine while modelsBusy is ENGINE: { backend, op } with op update (a job, with progress) or reset (a llama.cpp
+// back to the pinned build, or Basalt removed): the spinner goes on that button only, with that verb
+let engineOp = null;
+
+// A download or a delete that failed, in its row: a short badge, and the sentence (what happened, what to do) under the model
+const rowFailMsg = (action, d) => {
+  const fetching = action === 'fetch';
+  return {
+    tone: 'warn', text: t(fetching ? 'settings.models_download_failed' : 'settings.models_delete_failed'),
+    detail: failText(fetching ? 'settings.models_download_failed_detail' : 'settings.models_delete_failed_detail', d),
+  };
+};
 
 export async function followModelJob(job) {
   if (state.modelsBusy) return;
@@ -45,7 +88,10 @@ export async function followModelJob(job) {
     state.modelsJob = job;
     state.modelsTune = { target: job.target, detail: job.detail || null };
   }
-  if (job.action === 'engine_update') state.modelsEngineJob = job;
+  if (job.action === 'engine_update') {
+    state.modelsEngineJob = job;
+    engineOp = { backend: job.target || 'llamacpp', op: 'update' };
+  }
   if (shown()) renderSettingsBody();
   const end = await followJob(job, (j) => {
     state.modelsProgress = j.progress || '';
@@ -58,22 +104,22 @@ export async function followModelJob(job) {
     state.modelsJob = null;
     state.modelsCancelling = false;
   }
-  if (job.action === 'engine_update') state.modelsEngineJob = null;
+  if (job.action === 'engine_update') { state.modelsEngineJob = null; engineOp = null; }
   const ok = end.state === 'ok';
   // a download that ended shows as `downloaded`; a delete and a failure say so
   if (job.action === 'tune') {
     state.modelsParamsMsg = ok ? { tone: 'ok', text: (end.message || t('settings.models_tuned')).replace(/^swarmbox-models: /, '') }
-      : { tone: 'warn', text: errorText(end, t('settings.models_tune_failed')).replace(/^swarmbox-models: /, '') };
+      : { tone: 'warn', text: end.state === 'cancelled' ? t('settings.tune_head_cancelled') : failText('settings.models_tune_failed', end) };
     state.modelsDraft = {};
   } else if (job.action === 'add') {
-    state.modelsAddMsg = ok ? { tone: 'ok', text: end.message || t('settings.models_added') } : { tone: 'warn', text: errorText(end, t('settings.models_add_failed')) };
+    state.modelsAddMsg = ok ? { tone: 'ok', text: end.message || t('settings.models_added') } : { tone: 'warn', text: failText('settings.models_add_failed', end) };
     if (ok) { state.modelsAddRef = ''; state.modelsAddName = ''; }
   } else if (job.action === 'engine_update') {
-    state.modelsEngineMsg = ok ? { tone: 'ok', text: (end.message || t('settings.models_engine_updated')).replace(/^swarmbox-models: /, '') }
-      : { tone: 'warn', text: errorText(end, t('settings.models_engine_update_failed')).replace(/^swarmbox-models: /, '') };
+    const engine = ENGINE_NAME[job.target] || ENGINE_NAME.llamacpp;
+    state.modelsEngineMsg = ok ? { tone: 'ok', text: (end.message || t('settings.models_engine_updated', { engine })).replace(/^swarmbox-models: /, '') }
+      : { tone: 'warn', text: end.state === 'cancelled' ? t('settings.models_engine_update_cancelled', { engine }) : failText('settings.models_engine_update_failed', end, { engine }) };
   } else if (!ok) {
-    const text = errorText(end, job.action === 'fetch' ? t('settings.models_download_failed') : t('settings.models_delete_failed'));
-    state.modelsMsg.set(job.target, { tone: 'warn', text, title: end.message || '' });
+    state.modelsMsg.set(job.target, rowFailMsg(job.action, end));
   } else if (job.action === 'remove') state.modelsMsg.set(job.target, { tone: 'ok', text: t('settings.models_deleted') });
   state.modelsAction = '';
   state.modelsBusy = '';
@@ -83,6 +129,10 @@ export async function followModelJob(job) {
 
 async function modelAction(name, action) {
   if (state.modelsBusy) return;
+  const failed = (d) => {
+    if (action === 'tune') { state.modelsParamsMsg = { tone: 'warn', text: failText('settings.models_tune_failed', d) }; return; }
+    state.modelsMsg.set(name, rowFailMsg(action, d));
+  };
   state.modelsBusy = name;
   state.modelsAction = action;
   state.modelsMsg.delete(name);
@@ -91,9 +141,9 @@ async function modelAction(name, action) {
   try {
     const s = await startJob(`/api/models/${encodeURIComponent(name)}/${action}`);
     if (s.job) job = s.job;
-    else state.modelsMsg.set(name, { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) });
-  } catch (err) {
-    state.modelsMsg.set(name, { tone: 'warn', text: err.message || t('settings.network_error') });
+    else failed(s.error || { message: `HTTP ${s.status}` });
+  } catch {
+    failed({ message: t('settings.models_unreachable') });
   }
   state.modelsBusy = '';
   if (job) await followModelJob(job);
@@ -111,9 +161,9 @@ async function addModel() {
   try {
     const s = await startJob('/api/models/add', { ref, name: state.modelsAddName.trim() });
     if (s.job) job = s.job;
-    else state.modelsAddMsg = { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) };
-  } catch (err) {
-    state.modelsAddMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+    else state.modelsAddMsg = { tone: 'warn', text: failText('settings.models_add_failed', s.error || { message: `HTTP ${s.status}` }) };
+  } catch {
+    state.modelsAddMsg = { tone: 'warn', text: failText('settings.models_add_failed', { message: t('settings.models_unreachable') }) };
   }
   state.modelsBusy = '';
   if (job) await followModelJob(job);
@@ -125,16 +175,20 @@ async function updateEngine(backend = 'llamacpp') {
   state.modelsBusy = ENGINE;
   state.modelsAction = 'engine_update';
   state.modelsEngineMsg = null;
+  engineOp = { backend, op: 'update' };
   renderSettingsBody();
   let job = null;
+  const engine = ENGINE_NAME[backend];
   try {
     const s = await startJob('/api/models/engine/update', { backend });
     if (s.job) job = s.job;
-    else state.modelsEngineMsg = { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) };
-  } catch (err) {
-    state.modelsEngineMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+    else state.modelsEngineMsg = { tone: 'warn', text: failText('settings.models_engine_update_failed', s.error || { message: `HTTP ${s.status}` }, { engine }) };
+  } catch {
+    state.modelsEngineMsg = { tone: 'warn', text: failText('settings.models_engine_update_failed', { message: t('settings.models_unreachable') }, { engine }) };
   }
   state.modelsBusy = '';
+  state.modelsAction = '';
+  engineOp = null;
   if (job) await followModelJob(job);
   else renderSettingsBody();
 }
@@ -143,34 +197,30 @@ async function resetEngine(backend = 'llamacpp') {
   if (state.modelsBusy) return;
   state.modelsBusy = ENGINE;
   state.modelsEngineMsg = null;
+  engineOp = { backend, op: 'reset' };
   renderSettingsBody();
+  const basalt = backend === 'basalt';
   try {
-    const r = await fetch('/api/models/engine/reset', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend }),
-    });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
-    state.models = data;
-    state.modelsEngineMsg = { tone: 'ok', text: t(backend === 'basalt' ? 'settings.models_basalt_removed' : 'settings.models_engine_reset_done') };
+    state.models = await call('/api/models/engine/reset', { backend });
+    state.modelsEngineMsg = { tone: 'ok', text: t(basalt ? 'settings.models_basalt_removed' : 'settings.models_engine_reset_done') };
   } catch (err) {
-    state.modelsEngineMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+    state.modelsEngineMsg = { tone: 'warn', text: failText(basalt ? 'settings.models_basalt_remove_failed' : 'settings.models_engine_reset_failed', dataOf(err)) };
   }
   state.modelsBusy = '';
+  engineOp = null;
   renderSettingsBody();
 }
 
 async function unloadModel() {
   if (state.modelsBusy) return;
-  state.modelsBusy = '+unload';
+  state.modelsBusy = UNLOAD;
+  state.modelsUnloadMsg = null;
   renderSettingsBody();
   try {
-    const r = await fetch('/api/models/unload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
-    state.models = data;
-    state.modelsEngineMsg = { tone: 'ok', text: t('settings.models_unloaded') };
+    state.models = await call('/api/models/unload', {});
+    state.modelsUnloadMsg = { tone: 'ok', text: t('settings.models_unloaded') };
   } catch (err) {
-    state.modelsEngineMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+    state.modelsUnloadMsg = { tone: 'warn', text: failText('settings.models_unload_failed', dataOf(err)) };
   }
   state.modelsBusy = '';
   renderSettingsBody();
@@ -663,8 +713,14 @@ function armDelete(name) {
 }
 
 function note(dot, text, button = null, tone = null) {
-  return el('div', { class: 's-note', 'data-tone': tone }, [el('span', { class: 'status-dot', 'data-state': dot }), el('span', { text }), button]);
+  return el('div', { class: 's-note model-note', 'data-tone': tone }, [el('span', { class: 'status-dot', 'data-state': dot }), el('span', { text }), button]);
 }
+
+// One engine's line: its name and version (or why it is not there) and its actions, which go under the text on a phone
+const engineNote = (text, actions) => el('div', { class: 's-note model-note model-engine' }, [
+  el('span', { text }),
+  el('div', { class: 'addon-actions' }, actions),
+]);
 
 // The install of the addon (renderAddonCard): at the top of the page, installed or not; an install or a remove reads the page again
 const addonCard = () => renderAddonCard('local-models', { after: () => loadModels() });
@@ -694,15 +750,18 @@ export function renderModelsSection() {
   const service = !svc.running ? t('settings.models_service_down')
     : svc.loaded ? t('settings.models_service_loaded', { model: svc.loaded_model, device: String(svc.loaded_device || '').toUpperCase() })
       : t('settings.models_service_idle', { model: st.model });
-  const unloading = state.modelsBusy === '+unload';
+  const unloading = state.modelsBusy === UNLOAD;
   const unloadBtn = svc.running && svc.loaded
     ? (unloading ? makeBusyBtn(t('settings.models_unloading')) : el('button', {
       type: 'button', class: 'sbtn-ghost', text: t('settings.models_unload'),
       disabled: state.modelsBusy ? 'disabled' : null, onClick: unloadModel,
     })) : null;
   frag.appendChild(note(!st.device ? 'error' : svc.running ? 'done' : 'off', [where, service].filter(Boolean).join(' · '), unloadBtn));
+  if (state.modelsUnloadMsg && !unloading) {
+    frag.appendChild(el('div', { class: 's-row-desc model-msg', 'data-tone': state.modelsUnloadMsg.tone, text: state.modelsUnloadMsg.text }));
+  }
   if (svc.running) {
-    frag.appendChild(el('div', { class: 's-note' }, [
+    frag.appendChild(el('div', { class: 's-note model-note' }, [
       el('span', { text: t('settings.models_endpoint') }),
       el('code', { text: svc.url }),
       el('button', {
@@ -718,51 +777,41 @@ export function renderModelsSection() {
   if (ei && ei.installed) {
     const ej = state.modelsEngineJob;
     const busy = state.modelsBusy === ENGINE;
-    const busyBackend = (ej && ej.target) || 'llamacpp';
-    const busyLlama = busy && busyBackend === 'llamacpp';
-    const busyBasalt = busy && busyBackend === 'basalt';
+    const op = busy ? (engineOp || { backend: (ej && ej.target) || 'llamacpp', op: 'update' }) : null;
+    const busyBackend = op ? op.backend : 'llamacpp';
     const blocked = Boolean(state.modelsBusy);
+    // the button that runs shows a spinner and its verb; every other button waits, disabled
+    const action = (backend, kind, text, onClick, extra = {}) => (op && op.backend === backend && op.op === kind
+      ? makeBusyBtn(t(kind === 'reset' ? (backend === 'basalt' ? 'settings.models_engine_removing' : 'settings.models_engine_resetting')
+        : (backend === 'basalt' && !(basalt && basalt.installed) ? 'settings.models_engine_installing' : 'settings.models_engine_updating')))
+      : el('button', { type: 'button', class: 'sbtn-ghost', text, disabled: blocked ? 'disabled' : null, onClick, ...extra }));
     const label = t(ei.source === 'custom' ? 'settings.models_engine_custom' : 'settings.models_engine_pinned', { version: ei.version || '' });
-    frag.appendChild(el('div', { class: 's-note' }, [
-      el('span', { text: t('settings.models_engine', { detail: label }) }),
-      el('div', { class: 'addon-actions' }, [
-        ei.source === 'custom' && !busy ? el('button', {
-          type: 'button', class: 'sbtn-ghost', text: t('settings.models_engine_reset'),
-          disabled: blocked ? 'disabled' : null, onClick: () => resetEngine('llamacpp'),
-        }) : null,
-        busyLlama ? makeBusyBtn(t('settings.models_engine_updating')) : el('button', {
-          type: 'button', class: 'sbtn-ghost', text: t('settings.models_engine_update'),
-          disabled: blocked ? 'disabled' : null, onClick: () => updateEngine('llamacpp'),
-        }),
-      ]),
+    frag.appendChild(engineNote(t('settings.models_engine', { detail: label }), [
+      ei.source === 'custom' ? action('llamacpp', 'reset', t('settings.models_engine_reset'), () => resetEngine('llamacpp'),
+        { title: t('settings.models_engine_reset_title') }) : null,
+      action('llamacpp', 'update', t('settings.models_engine_update', { engine: ENGINE_NAME.llamacpp }), () => updateEngine('llamacpp')),
     ]));
     if (basalt && (basalt.supported || basalt.installed)) {
       const bLabel = basalt.installed
-        ? t('settings.models_basalt_installed', { version: basalt.version || '' })
+        ? t('settings.models_engine', { detail: t('settings.models_basalt_installed', { version: basalt.version || '' }) })
         : t('settings.models_basalt_available');
-      frag.appendChild(el('div', { class: 's-note' }, [
-        el('span', { text: bLabel }),
-        el('div', { class: 'addon-actions' }, [
-          basalt.installed && !busy ? el('button', {
-            type: 'button', class: 'sbtn-ghost', text: t('settings.models_delete'),
-            disabled: blocked ? 'disabled' : null, onClick: () => resetEngine('basalt'),
-          }) : null,
-          busyBasalt ? makeBusyBtn(t('settings.models_engine_updating')) : el('button', {
-            type: 'button', class: 'sbtn-ghost',
-            text: t(basalt.installed ? 'settings.models_basalt_update' : 'settings.models_basalt_install'),
-            disabled: blocked ? 'disabled' : null, onClick: () => updateEngine('basalt'),
-          }),
-        ]),
+      frag.appendChild(engineNote(bLabel, [
+        basalt.installed ? action('basalt', 'reset', t('settings.models_engine_remove'), () => resetEngine('basalt')) : null,
+        action('basalt', 'update', t(basalt.installed ? 'settings.models_engine_update' : 'settings.models_engine_install', { engine: ENGINE_NAME.basalt }),
+          () => updateEngine('basalt')),
       ]));
+    } else if (basalt && st.gpu) {
+      // an NVIDIA GPU older than Blackwell: say what Basalt needs and what this box has, instead of an Install that cannot work
+      frag.appendChild(note('off', t('settings.models_basalt_unsupported', { gpu: t('settings.models_gpu_older', { total: fmtMB(st.gpu.total_mb) }) })));
     }
-    if (busy) {
+    if (busy && op.op === 'update') {
       const d = (ej && ej.detail) || {};
       const pct = typeof d.pct === 'number' ? d.pct : 2;
       const phase = d.phase || 'checking';
-      const engName = busyBackend === 'basalt' ? 'Basalt' : 'llama.cpp';
+      const engine = ENGINE_NAME[busyBackend] || ENGINE_NAME.llamacpp;
       const head = d.tag
-        ? t('settings.models_engine_progress_tag', { tag: `${engName} ${d.tag}`, pct })
-        : t('settings.models_engine_checking');
+        ? t('settings.models_engine_progress_tag', { engine, tag: d.tag, pct })
+        : t('settings.models_engine_checking', { engine });
       let line = (state.modelsProgress || '').replace(/^swarmbox-models: /, '');
       if (phase === 'downloading' && d.asset) {
         const speed = d.mbps ? ` · ${d.mbps} MB/s` : '';
@@ -773,13 +822,13 @@ export function renderModelsSection() {
         const step = d.steps > 1 ? ` (${d.step}/${d.steps})` : '';
         line = `${t('settings.models_engine_phase_extracting')}${step}: ${d.asset}`;
       } else if (phase === 'verifying') {
-        line = d.note || t('settings.models_engine_phase_verifying', { tag: d.tag || '' });
+        line = d.note || t('settings.models_engine_phase_verifying', { engine, tag: d.tag || '' });
       } else if (!line) {
-        line = t('settings.models_engine_checking');
+        line = t('settings.models_engine_checking', { engine });
       }
       const box = el('div', { class: 'tune-box' });
       box.appendChild(el('div', { class: 'tune-head' }, [
-        el('span', { class: 's-row-title' }, [el('span', { class: 's-spin', 'aria-hidden': 'true' }), ' ', head]),
+        el('span', { class: 's-row-title model-engine-head' }, [el('span', { class: 's-spin', 'aria-hidden': 'true' }), el('span', { text: head })]),
         ej && ej.cancellable ? el('button', {
           type: 'button', class: 'sbtn-ghost sbtn-danger', text: t('settings.tune_cancel'),
           onClick: () => cancelJob(ej.id).catch(() => {}),
@@ -790,8 +839,8 @@ export function renderModelsSection() {
       box.appendChild(bar);
       box.appendChild(el('div', { class: 's-row-desc tune-now', text: line }));
       frag.appendChild(box);
-    } else if (state.modelsEngineMsg) {
-      frag.appendChild(el('div', { class: 's-row-desc', 'data-tone': state.modelsEngineMsg.tone, text: state.modelsEngineMsg.text }));
+    } else if (state.modelsEngineMsg && !busy) {
+      frag.appendChild(el('div', { class: 's-row-desc model-msg', 'data-tone': state.modelsEngineMsg.tone, text: state.modelsEngineMsg.text }));
     }
   }
 
@@ -804,7 +853,7 @@ export function renderModelsSection() {
     const fits = m.plan ? m.plan.fits : (!st.gpu || m.need_mb <= st.gpu.total_mb);
     const open = state.modelsOpen === m.name;
     const actions = [];
-    if (msg && msg.text && !busy) actions.push(el('span', { class: `s-badge ${msg.tone}`, text: msg.text.slice(0, 40), title: msg.title || null }));
+    if (msg && msg.text && !busy) actions.push(el('span', { class: `s-badge ${msg.tone}`, text: msg.text }));
     if (m.plan) {
       actions.push(el('button', {
         type: 'button', class: open ? 'sbtn-ghost s-on' : 'sbtn-ghost', text: t('settings.models_params'), 'aria-expanded': open ? 'true' : 'false',
@@ -856,6 +905,7 @@ export function renderModelsSection() {
         ]),
         busy && state.modelsProgress && state.modelsAction !== 'tune'
           ? el('div', { class: 'addon-desc job-progress', text: state.modelsProgress.replace(/^swarmbox-models: /, ''), title: state.modelsProgress }) : null,
+        msg && msg.detail && !busy ? el('div', { class: 'addon-desc model-msg', 'data-tone': msg.tone, text: msg.detail }) : null,
       ]),
       el('div', { class: 'addon-actions' }, actions),
     ]));
@@ -882,9 +932,13 @@ export function renderModelsSection() {
       el('div', { class: 'addon-actions' }, [
         el('input', {
           class: 's-input', type: 'number', value: state.modelsHeadroom ?? String(st.headroom_mb ?? ''), placeholder: '2048',
-          'aria-label': t('settings.models_headroom_title'), onInput: (e) => { state.modelsHeadroom = e.target.value; },
+          'aria-label': t('settings.models_headroom_title'), disabled: state.modelsBusy ? 'disabled' : null,
+          onInput: (e) => { state.modelsHeadroom = e.target.value; },
         }),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_save'), onClick: () => saveHeadroom() }),
+        el('button', {
+          type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_save'), disabled: state.modelsBusy ? 'disabled' : null,
+          onClick: () => saveHeadroom(),
+        }),
       ]),
     ]),
   ])));
