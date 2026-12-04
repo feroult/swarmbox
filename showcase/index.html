@@ -49,12 +49,13 @@
 <main>
 
 <nav class="evo-index" aria-label="Evolutions">
-  <h2>Evolutions (4)</h2>
+  <h2>Evolutions (5)</h2>
   <ul>
     <li><a href="#evo-swarm-dashboard">Swarm overview: every agent at a glance</a> <span class="tag branch">sb/wt-d8f1</span> <span class="tag">evo:swarm-dashboard</span></li>
     <li><a href="#evo-doctor">swarmbox doctor: one command that says what is wrong, and how to fix it</a> <span class="tag branch">sb/wt-d47b</span> <span class="tag">evo:doctor</span></li>
     <li><a href="#evo-session-recap">Session recap: what happened while you were away</a> <span class="tag branch">sb/wt-ef02</span> <span class="tag">evo:session-recap</span></li>
     <li><a href="#evo-worktree-cleanup">Worktree cleanup assistant: reclaim merged and idle worktrees safely</a> <span class="tag branch">sb/wt-43ce</span> <span class="tag">evo:worktree-cleanup</span></li>
+    <li><a href="#evo-cost-tracker">Usage &amp;amp; cost tracker: what each agent and worktree spent</a> <span class="tag branch">sb/wt-231a</span> <span class="tag">evo:cost-tracker</span></li>
   </ul>
 </nav>
 
@@ -291,6 +292,85 @@ python3 box/container/scripts/swarmbox-worktree.py cleanup ~/myrepo --days 7 --t
 <span class="d">       app (branch only)</span>
 
 2 to remove, 204.0 MiB reclaimable (dry run: nothing removed; pass --yes to remove them).</pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:cost-tracker -->
+<article class="evo" id="evo-cost-tracker">
+  <style>
+    #evo-cost-tracker .ut { border: 1px solid var(--border); border-radius: 10px; background: #11111b; padding: 12px; font-size: 13px; }
+    #evo-cost-tracker .ut .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    #evo-cost-tracker .ut .chip { font-family: var(--mono); font-size: 12px; border: 1px solid var(--border); border-radius: 7px; padding: 3px 9px; color: var(--muted); }
+    #evo-cost-tracker .ut .chip.on { color: var(--accent); border-color: rgba(203, 166, 247, .5); background: rgba(203, 166, 247, .08); }
+    #evo-cost-tracker .ut .chip.gap { margin-left: 12px; }
+    #evo-cost-tracker .ut .tot { display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; margin: 4px 2px 8px; }
+    #evo-cost-tracker .ut .tot b { color: var(--accent); font-family: var(--mono); font-size: 13px; letter-spacing: 0; }
+    #evo-cost-tracker .ut .row { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--border); padding: 9px 4px; }
+    #evo-cost-tracker .ut .row:first-of-type { border-top: 0; }
+    #evo-cost-tracker .ut .info { flex: 1; min-width: 0; }
+    #evo-cost-tracker .ut .name { font-family: var(--mono); font-weight: 600; }
+    #evo-cost-tracker .ut .desc { color: var(--muted); font-size: 12px; }
+    #evo-cost-tracker .ut .bar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 6px; max-width: 360px; }
+    #evo-cost-tracker .ut .bar span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+    #evo-cost-tracker .ut .cost { font-family: var(--mono); }
+  </style>
+  <h2>Usage &amp; cost tracker: what each agent and worktree spent</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-231a</span>
+    <span class="tag">CLI: swarmbox-usage</span>
+    <span class="tag">Web Studio: Settings › Usage</span>
+    <span class="tag">evo:cost-tracker</span>
+  </div>
+  <p>With many agents working in many worktrees at once, it's hard to tell where the tokens went. The new
+    <code>swarmbox-usage</code> command reads the agents' own session transcripts (Claude Code and Codex, nothing is sent
+    anywhere). It totals input, output and cache tokens per worktree and agent, per agent, per model or per session, for any
+    period. It also estimates the cost at Claude API list prices. The Web Studio shows the same report in a new
+    <strong>Settings › Usage</strong> section.</p>
+  <div class="ut" aria-hidden="true">
+    <div class="chips"><span class="chip">24 hours</span><span class="chip on">7 days</span><span class="chip">30 days</span><span class="chip">All time</span>
+      <span class="chip on gap">Worktree</span><span class="chip">Agent</span><span class="chip">Model</span></div>
+    <div class="tot"><span>Total</span><span><b>$824</b> · 2.4B tokens · 106 sessions</span></div>
+    <div class="row"><div class="info"><div class="name">swarmbox/sb-wt-9831</div><div class="desc">claude · sb/wt-9831 · claude-opus-5-5 · in 2.2k · out 1.0M · cache 404.0M read, 1.9M written · 1 session · 3 days ago</div><div class="bar"><span style="width:100%"></span></div></div><span class="cost">$115</span></div>
+    <div class="row"><div class="info"><div class="name">swarmbox/sb-wt-e2a8</div><div class="desc">claude · sb/wt-e2a8 · claude-opus-5-5 · in 3.0k · out 907.0k · cache 240.2M read, 5.6M written · 1 session · 5 days ago</div><div class="bar"><span style="width:83%"></span></div></div><span class="cost">$95.57</span></div>
+    <div class="row"><div class="info"><div class="name">swarmbox/sb-wt-0b9e</div><div class="desc">codex · gpt model (no price set) · in 28.2k · out 4.1k · cache 484.4k read · 1 session</div><div class="bar"><span style="width:2%"></span></div></div><span class="cost">—</span></div>
+  </div>
+  <pre>$ swarmbox-usage --since 7d --by model
+MODEL             AGENT   SESS  INPUT  OUTPUT  CACHE RD  CACHE WR     COST
+claude-opus-5-5   claude  105   24.8k    8.7M      2.3B     26.4M  $819.77
+claude-haiku-5-5  claude  1         8    6.0k     68.5k     38.3k    $0.01
+TOTAL                     105   24.8k    8.7M      2.3B     26.5M  $819.78
+Cost: an estimate at Claude API list prices, not a bill.</pre>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-usage.py</code> (installed as <code>swarmbox-usage</code>): groups by worktree+agent,
+      agent, model or session; <code>--since 24h|7d|2w|&lt;date&gt;</code>; <code>--json</code>; <code>--prices FILE</code> (or
+      <code>$SWARMBOX_USAGE_PRICES</code>) to add or override prices, such as Codex's. A session counts for the folder it
+      started in, and any folder inside a SwarmBox worktree is shown as <code>&lt;repo&gt;/&lt;name&gt;</code>. Costs include cache
+      writes (5 min at 1.25×, 1 h at 2×) and fast mode (2×). Reading about 850 MB of transcripts takes about 1 s.</li>
+    <li>A new agent hook, <code>agent/usage.py</code> (<code>records(home, env)</code>), so the generic code never names an agent:
+      <code>addons/claude/agent/usage.py</code> counts each assistant message once by message id (split or resumed transcripts
+      repeat it), and <code>addons/codex/agent/usage.py</code> counts how much <code>total_token_usage</code> grew between events.
+      The registry (<code>swarmbox_agents.py</code>) knows the hook and <code>check_dir</code> validates it.</li>
+    <li><code>GET /api/usage?since=&amp;by=</code> in <code>routes-system.mjs</code>: only known values are accepted (anything else returns 400), and
+      <code>{available:false}</code> when the image has no command.</li>
+    <li><strong>Settings › Usage</strong> (<code>public/app/settings-usage.js</code>): period and grouping chips, a total, and one row per
+      worktree with a cost bar. Translated to en-US and pt-BR.</li>
+    <li>Docs: <code>box/docs/usage.md</code>, the hook in <code>agents-design.md</code>, a README link, and a changelog fragment.
+      Tests: <code>box/tests/fast/test_usage.py</code> covers dedupe, cost math, Codex growth, <code>--prices</code>, <code>--since</code>/grouping,
+      and the real gateway route. The full fast suite passes.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-231a
+cd box
+python3 tests/fast/test_usage.py
+sh tests/run.sh commit</pre></li>
+    <li>Run it from the checkout, with no rebuild needed. It reads your own <code>~/.claude</code> and <code>~/.codex</code>:
+      <pre>python3 box/container/scripts/swarmbox-usage.py --since 7d
+python3 box/container/scripts/swarmbox-usage.py --by model --json</pre></li>
+    <li>In a box built from this branch, run <code>swarmbox-usage</code>, or open the Web Studio and go to <strong>Settings › Usage</strong>.</li>
+  </ol>
 </article>
 <!-- /evo -->
 

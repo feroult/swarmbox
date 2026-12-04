@@ -114,9 +114,9 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
 # {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on ($SB_STATE_DIR/sysop/digests/<commit>.md, written by the
 # sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
-HOOKS = {"screen": "screen.py", "history": "history.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
+HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json"}
-HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",)}
+HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("records",)}
 
 
 # ---- reading ----------------------------------------------------------------------------------------------------------------------
@@ -499,7 +499,7 @@ def build_argv(agent, resume="continue", env=None, context=True):
 
 
 def hook(aid, name, env=None):
-    """The Python module of a hook of agent `aid` (`screen` or `history`), or None. Loaded from the agent's folder by path; a hook that
+    """The Python module of a hook of agent `aid` (`screen`, `history` or `usage`), or None. Loaded from the agent's folder by path; a hook that
     fails to import is treated as absent (logged to stderr)."""
     a = get(aid, env)
     if not a or not a["hooks"].get(name) or not HOOKS[name].endswith(".py"):
