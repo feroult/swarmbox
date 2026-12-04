@@ -180,33 +180,40 @@ export function createPreviewsGallery(options = {}) {
 
 let defaultGallery = null;
 
-// Stopping a share goes through swarmbox-preview, the one writer of the registry (it holds the registry's lock):
+// Sharing and stopping a share go through swarmbox-preview, the one writer of the registry (it holds the registry's lock):
+//   POST /api/previews/<port>     share that port (a server the list detected) -> {"ok": true, "shared": port, "urls": [...]}
 //   DELETE /api/previews/<port>   stop sharing that port                     -> {"ok": true, "removed": [port]}
 //   POST /api/previews/prune      stop sharing every port nothing listens on -> {"ok": true, "removed": [ports]}
 // (the same-origin rule of every mutating /api/ route applies: http-routes.mjs)
 export const PREVIEW_BIN = process.env.SWARMBOX_TEST_PREVIEW_BIN || 'swarmbox-preview';
 
-async function stopSharing(res, args) {
-  const r = await runCommand(PREVIEW_BIN, ['rm', '--json', ...args], null, 15000);
-  let removed = null;
-  try { removed = r.ok ? JSON.parse(r.stdout).removed : null; } catch (_) { removed = null; }
-  if (!Array.isArray(removed)) {
-    sendJson(res, r.code === 2 ? 400 : 500, { ok: false, error: 'preview_rm_failed', message: r.stderr || 'swarmbox-preview rm failed' });
+// Runs `swarmbox-preview <args> --json` and answers its JSON (with ok: true), or its message: 400 when it refused (exit 2).
+async function runPreview(res, args) {
+  const r = await runCommand(PREVIEW_BIN, [...args, '--json'], null, 15000);
+  let out = null;
+  try { out = r.ok ? JSON.parse(r.stdout) : null; } catch (_) { out = null; }
+  if (!out || typeof out !== 'object') {
+    const message = String(r.stderr || '').replace(/^swarmbox-preview:\s*/, '') || `swarmbox-preview ${args[0]} failed`;
+    sendJson(res, r.code === 2 ? 400 : 500, { ok: false, error: `preview_${args[0]}_failed`, message });
     return;
   }
-  sendJson(res, 200, { ok: true, removed });
+  sendJson(res, 200, { ok: true, ...out });
 }
 
 // GET /api/previews; GET /previews (the page); the two above. ctx.previewsGallery: the gateway's (server.mjs), else one on the
 // default registry.
 export async function handlePreviewsRoutes(req, res, pathname, ctx = {}) {
   const one = /^\/api\/previews\/(\d{1,5})$/.exec(pathname);
+  if (one && req.method === 'POST') {
+    await runPreview(res, ['add', one[1]]);
+    return true;
+  }
   if (one && req.method === 'DELETE') {
-    await stopSharing(res, [one[1]]);
+    await runPreview(res, ['rm', one[1]]);
     return true;
   }
   if (pathname === '/api/previews/prune' && req.method === 'POST') {
-    await stopSharing(res, ['--down']);
+    await runPreview(res, ['rm', '--down']);
     return true;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;

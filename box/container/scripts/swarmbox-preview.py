@@ -193,6 +193,10 @@ def cmd_add(args):
             entry["name"] = name
         data["ports"][str(port)] = entry
         snapshot = json.loads(json.dumps(data))
+    if args.json:
+        print(json.dumps({"shared": port, "name": snapshot["ports"][str(port)].get("name", ""),
+                          "urls": [url for _kind, url in addresses(port, snapshot)]}))
+        return 0
     label = " (%s)" % snapshot["ports"][str(port)]["name"] if snapshot["ports"][str(port)].get("name") else ""
     print("Port %d shared%s:" % (port, label))
     for kind, url in addresses(port, snapshot):
@@ -281,6 +285,7 @@ def build_parser():
     a.add_argument("port")
     a.add_argument("--name", help="also answer at <name>.<domain> and <name>.localhost (lowercase letters, digits, -)")
     a.add_argument("--open", action="store_true", help="also open it in the browser of the user (swarmbox-open)")
+    a.add_argument("--json", action="store_true", help='print {"shared": port, "name": ..., "urls": [...]} only')
     u = sub.add_parser("url", help="print only the address to give the user")
     u.add_argument("port")
     sub.add_parser("ls", help="the shared ports")
