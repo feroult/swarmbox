@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -S
-"""swarmbox-tabs: the tabs of the box (the terminals of herdr-core, `hc`), a capability of the host. One file, standard library only: it is
-a command line and, at the same time, the library the addons can import by path. No daemon: a call reads or acts on herdr-core and ends.
+"""swarmbox-tabs: the tabs of the box (the terminals of herdr-core, `hc`), a capability of the host. It is a
+command line and, at the same time, the library the addons can import by path. No daemon: a call reads or acts on herdr-core and ends.
 
   swarmbox-tabs list                                     the tabs, a JSON list
   swarmbox-tabs active                                   the active tab, a JSON object
@@ -70,6 +70,7 @@ agent_state, input_box) are importable too. Recommended for an addon: run the co
 exit codes, the lock, the timeouts, the same code path as every other caller, nothing to import from the host's files, a failure that cannot
 take the addon's process down); the library is for tests and for this file's own main(). The cost is one Python start-up (about 15 ms) per call.
 """
+# One file, standard library only.
 import contextlib
 import fcntl
 import json
@@ -1736,9 +1737,23 @@ def run(argv, tabs=None):
     raise usage_error("unknown command %s" % cmd)
 
 
+def sub_help(sub):
+    """The lines of the command list about SUB (its line and the lines that continue it), or an empty string."""
+    out, on = [], False
+    for line in __doc__.split("\n\n")[1].splitlines():
+        if line.startswith("  swarmbox-tabs "):
+            on = line.split()[1] == sub
+        if on:
+            out.append(line)
+    return "\n".join(out)
+
+
 def main(argv):
     if argv[:1] in (["-h"], ["--help"], ["help"]):
         print(__doc__)
+        return 0
+    if argv[1:2] in (["-h"], ["--help"]) and sub_help(argv[0]):
+        print(sub_help(argv[0]))
         return 0
     try:
         out, rc = run(argv), 0

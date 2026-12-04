@@ -214,14 +214,14 @@ class Cli(Base):
     def test_validate_with_no_manifests_passes_and_says_how_many_it_checked(self):
         r = self.validate()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("0 manifest(s) checked", r.stdout)
+        self.assertIn("0 manifests checked", r.stdout)
 
     def test_no_arguments_or_an_unknown_command_is_a_usage_error_64(self):
         for args in ((), ("bogus",)):
             with self.subTest(args=args):
                 r = self.run_addon(*args)
                 self.assertEqual(r.returncode, 64)
-                self.assertIn("usage: swarmbox addon", r.stderr)
+                self.assertIn("try: swarmbox-addon --help", r.stderr)
                 self.assertEqual(r.stdout, "")
 
     def test_the_script_is_bash_and_shellcheck_clean(self):
