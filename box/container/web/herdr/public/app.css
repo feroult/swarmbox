@@ -6829,3 +6829,40 @@ a.spop-link-btn { text-decoration: none; }
 }
 @keyframes page-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .page-panel { animation: none; } }
+
+/* Keyboard and screen reader: the skip link (hidden until it has the focus), the visually hidden heading, and a focus ring on every
+   stop of the main view that had none. The ring is the accent at 2px, at least 4.3:1 against every theme's surfaces; a session row
+   draws it inside its own border, so neighbouring rows never hide it. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100400;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--accent-bright);
+  border: 2px solid var(--accent);
+  font: 600 13px var(--sans);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; outline: none; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+:where(button, a[href], [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.agent-card:focus-visible, .tab-item:focus-visible, .top-tab:focus-visible, .ms-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* a focused row shows its ✕ (as on hover), in the place of its Alt+n hint */
+.tab-item:focus-within .tab-idx { opacity: 0; }

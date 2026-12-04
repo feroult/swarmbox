@@ -154,6 +154,43 @@ class StudioInTheBrowser(unittest.TestCase):
         with self.step(page, "errors"):
             self.assert_no_errors(page)
 
+    def test_desk_keyboard_only(self):
+        # from the top of the page, as a person who has not clicked anywhere: the skip link, the sidebar's buttons, then the tab list
+        # as ONE stop (the selected row); ↓ and Enter switch tab; 40 Tabs never land on a hidden element or a cached terminal
+        page = self.open(DESK)
+        with self.step(page, "keyboard"):
+            # the desk gives the focus to the terminal once it has its screen: only then is nothing going to take it back
+            page.wait_for("!!document.querySelector('.term-pane.active:not(.hydrating)')"
+                          " && !!document.activeElement.closest('.term-pane.active')", 10, "the terminal settled, with the focus")
+            page.eval(FROM_THE_TOP)
+            walk = []
+            for _ in range(40):
+                page.key("Tab")
+                walk.append(page.eval(FOCUSED))
+            self.assertEqual(walk[0]["id"], "skip-to-terminal", walk[:3])
+            rows = [i for i, f in enumerate(walk) if f["row"]]
+            # skip link, About, Collapse sidebar, New agent, New terminal tab: the list is the 6th stop, and one stop for all its rows
+            self.assertTrue(rows and rows[0] < 6, walk[:7])
+            self.assertEqual(len(rows), 1, [walk[i] for i in rows])
+            hidden = [f for f in walk if f["hidden"]]
+            self.assertEqual(hidden, [], "Tab landed on a hidden element")
+            page.eval(FROM_THE_TOP)
+            for _ in range(rows[0] + 1):
+                page.key("Tab")
+            page.key("ArrowDown")
+            page.key("Enter")
+            page.wait_for("document.getElementById('term-ctx-title').textContent === %s"
+                          " && document.getElementById('term-toast').textContent.includes(%s)"
+                          " && !!document.activeElement.closest('.term-pane.active')" % (js(TABS[1]), js(TABS[1])), 5,
+                          "↓ + Enter opening %s, announced, with the focus in its terminal" % TABS[1])
+            # back to the first tab (the other cases expect it), from its row: Home + Enter
+            page.eval("document.querySelector('#sidebar-tabs [data-row-for][tabindex=\"0\"]').focus(), true")
+            page.key("Home")
+            page.key("Enter")
+            page.wait_for("document.getElementById('term-ctx-title').textContent === %s" % js(TABS[0]), 5, "Home + Enter")
+        with self.step(page, "errors"):
+            self.assert_no_errors(page)
+
     def test_phone_sessions_sheet_and_settings(self):
         page = self.open(PHONE)
         with self.step(page, "sessions-sheet"):
@@ -180,6 +217,15 @@ class StudioInTheBrowser(unittest.TestCase):
                     self.assert_no_errors(page)
 
 
+# The sequential focus starts at the top of the page: a focusable node at the start of the body takes the focus and goes away
+FROM_THE_TOP = ("(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur();"
+                " const s = document.createElement('div'); s.tabIndex = -1; document.body.prepend(s); s.focus(); s.remove(); return true; })()")
+# The focused element: its id, whether it is a session row, and whether a person could not see it (no box, hidden, inert, aria-hidden,
+# or inside a terminal that is not the one shown)
+FOCUSED = ("(() => { const a = document.activeElement; const r = a.getBoundingClientRect();"
+           " const hidden = a === document.body || !a.getClientRects().length || getComputedStyle(a).visibility === 'hidden'"
+           " || !!a.closest('[inert], [aria-hidden=\"true\"]') || (!!a.closest('.term-pane') && !a.closest('.term-pane.active'));"
+           " return { id: a.id, cls: String(a.className).slice(0, 40), row: !!a.dataset.rowFor, hidden: hidden, w: r.width }; })()")
 # A page is rendered when its heading is there and its data came: the usage note under the tables (written only with data), the
 # previews' list of detected ports (an empty-state hint at least), and no error message instead.
 USAGE_READY = ("(d) => !!d.querySelector('h1') && !d.querySelector('.u-error') && !!d.getElementById('u-note')?.textContent.trim()")
