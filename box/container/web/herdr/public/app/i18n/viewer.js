@@ -2,8 +2,8 @@
 // (tests/fast/test_ui_i18n.py); en-US is the fallback of a missing key.
 export default {
   'en-US': {
-    page_title: 'SwarmBox File Viewer',
-    doc_title: '{name} — SwarmBox Viewer',
+    page_title: 'File viewer · SwarmBox',
+    doc_title: '{name} · SwarmBox',
     no_path: 'No file path specified. Click any file path in SwarmBox to preview it here.',
     crumbs: 'Path breadcrumb',
     refresh: 'Refresh',
@@ -67,8 +67,8 @@ export default {
     hint_other: 'Try again in a moment.',
   },
   'pt-BR': {
-    page_title: 'Visualizador de arquivos SwarmBox',
-    doc_title: '{name} — Visualizador SwarmBox',
+    page_title: 'Visualizador de arquivos · SwarmBox',
+    doc_title: '{name} · SwarmBox',
     no_path: 'Nenhum caminho de arquivo informado. Clique em qualquer caminho de arquivo no SwarmBox para visualizá-lo aqui.',
     crumbs: 'Caminho',
     refresh: 'Atualizar',

@@ -2,7 +2,7 @@
 // same keys, placeholders and plural forms (tests/fast/test_ui_i18n.py); en-US is the fallback of a missing key.
 export default {
   'en-US': {
-    page_title: 'SwarmBox Previews',
+    page_title: 'Previews · SwarmBox',
     heading: 'Previews',
     loading: 'Loading…',
     shared: 'Shared',
@@ -35,7 +35,7 @@ export default {
     remove_failed: 'Could not remove: {error}',
   },
   'pt-BR': {
-    page_title: 'SwarmBox Previews',
+    page_title: 'Previews · SwarmBox',
     heading: 'Previews',
     loading: 'Carregando…',
     shared: 'Compartilhadas',

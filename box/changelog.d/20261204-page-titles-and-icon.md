@@ -1,0 +1,2 @@
+- Changed: every page of the Web Studio is titled "<page> · SwarmBox" in your language ("Usage · SwarmBox", "doc.md · SwarmBox", "Page not found · SwarmBox"), and the main page's title follows the active tab, led by "(n)" while n agents need you (blocked or in error), so a background browser tab shows when to come back.
+- Added: a web manifest and PNG icons drawn from the existing logo, so "Add to Home Screen" on an iPhone or Android shows the SwarmBox icon instead of a screenshot, and the pages carry a short description.

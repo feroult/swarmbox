@@ -120,6 +120,19 @@ class StaticCache(unittest.TestCase):
         (again,) = self.run_steps({"get": "/app.js", "headers": {"Accept-Encoding": "br", "If-None-Match": br["headers"]["etag"]}})
         self.assertEqual(again["status"], 304)
 
+    def test_the_manifest_and_its_png_icons_are_served_with_their_types(self):
+        # the real manifest and every icon it names (Chromium refuses a manifest or an icon of the wrong type)
+        real = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "container", "web", "herdr", "public")
+        with open(os.path.join(real, "manifest.webmanifest")) as f:
+            manifest = json.load(f)
+        pngs = [i["src"] for i in manifest["icons"] if i["type"] == "image/png"]
+        for rel in ["/manifest.webmanifest"] + pngs:
+            os.makedirs(os.path.dirname(os.path.join(self.web, "public", rel[1:])), exist_ok=True)
+            shutil.copy(os.path.join(real, rel[1:]), os.path.join(self.web, "public", rel[1:]))
+        answers = self.run_steps(*({"get": rel} for rel in ["/manifest.webmanifest"] + pngs))
+        self.assertEqual([a["headers"]["content-type"] for a in answers], ["application/manifest+json"] + ["image/png"] * len(pngs))
+        self.assertTrue(all(a["body"].startswith(b"\x89PNG") for a in answers[1:]))
+
     def test_a_changed_file_answers_200_with_the_new_content_to_the_old_etag(self):
         more = BIG_JS + "export const more = true;\n"
         first, after = self.run_steps(
