@@ -937,10 +937,17 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const info = resolveAndStat(p, { cwd, fallbackDir, homeDir: HOME });
     if (!info.ok) { sendJson(res, info.status || 404, { ok: false, error: info.error, message: info.message }); return true; }
     if (info.kind !== 'file') {
-      sendJson(res, 400, { ok: false, error: 'not_a_file', message: 'target is a directory' });
+      sendJson(res, 400, { ok: false, ...notAFile(info) });
       return true;
     }
-    const read = readTextFile(info.path);
+    let read;
+    try {
+      read = readTextFile(info.path);
+    } catch (err) {
+      const e = fileErrorBody(err);
+      sendJson(res, e.status, { ok: false, error: e.error, message: e.message });
+      return true;
+    }
     sendJson(res, 200, { ...info, content: read.content, truncated: read.truncated, binary: read.binary });
     return true;
   }
@@ -954,8 +961,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       return true;
     }
     if (info.kind !== 'file') {
-      res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Target is a directory');
+      sendJson(res, 400, notAFile(info));
       return true;
     }
     const forceDownload = url.searchParams.get('download') === '1';
@@ -975,20 +981,47 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
         res.end();
         return true;
       }
-      res.writeHead(206, {
+      const partial = {
         ...headers,
         'Content-Range': `bytes ${start}-${end}/${total}`,
         'Content-Length': String(end - start + 1),
-      });
-      if (req.method === 'HEAD') { res.end(); return true; }
-      fs.createReadStream(info.path, { start, end }).pipe(res);
+      };
+      if (req.method === 'HEAD') { res.writeHead(206, partial); res.end(); return true; }
+      streamFile(res, info.path, 206, partial, { start, end });
       return true;
     }
-    res.writeHead(200, { ...headers, 'Content-Length': String(total) });
-    if (req.method === 'HEAD') { res.end(); return true; }
-    fs.createReadStream(info.path).pipe(res);
+    if (req.method === 'HEAD') { res.writeHead(200, { ...headers, 'Content-Length': String(total) }); res.end(); return true; }
+    streamFile(res, info.path, 200, { ...headers, 'Content-Length': String(total) });
     return true;
   }
 
   return false;
+}
+
+// What a refused read says: a folder is one, anything else that is not a file (a FIFO, a socket, a device) is never opened.
+function notAFile(info) {
+  return { error: 'not_a_file', message: info.kind === 'dir' ? 'target is a directory' : 'target is not a regular file' };
+}
+
+// A file that could not be read after its stat (deleted since, no permission): the status and code by its errno, never its path.
+export function fileErrorBody(err) {
+  const errno = err && err.code;
+  if (errno === 'ENOENT' || errno === 'ENOTDIR') return { status: 404, error: 'not_found', message: 'file or directory not found' };
+  if (errno === 'EACCES' || errno === 'EPERM') return { status: 403, error: 'forbidden', message: 'the file cannot be read: permission denied' };
+  return { status: 500, error: 'internal', message: 'the file could not be read' };
+}
+
+// Send a file once it is open: a failure to open it is an {error, message} reply; a failure while sending ends the response.
+export function streamFile(res, filePath, status, headers, range = undefined) {
+  const stream = fs.createReadStream(filePath, range);
+  stream.on('error', (err) => {
+    if (res.headersSent) { res.destroy(); return; }
+    const e = fileErrorBody(err);
+    sendJson(res, e.status, { error: e.error, message: e.message });
+  });
+  stream.once('open', () => {
+    res.writeHead(status, headers);
+    stream.pipe(res);
+  });
+  res.on('close', () => stream.destroy());
 }
