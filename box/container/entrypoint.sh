@@ -18,7 +18,8 @@
 # Test-only variables (not in the configuration table and not read by anything else): SWARMBOX_TEST_LIB (folder holding dirs.sh), SWARMBOX_TEST_RUN_DIR (replaces
 # /tmp/swarmbox), SWARMBOX_TEST_NIX_DIR (replaces /nix), SWARMBOX_TEST_TUN (replaces /dev/net/tun), SWARMBOX_TEST_PODMAN_RUNROOT and SWARMBOX_TEST_NO_STATE_SOCKET=1 and SWARMBOX_TEST_FALLBACK_SOCK (the state folder cannot hold a socket; where the service listens then), SWARMBOX_TEST_PODMAN_LIBPOD_RUN (the folders serve clears before the nested service), SWARMBOX_TEST_PODMAN_GRAPHROOT (the graph root whose stale fuse-overlayfs marker serve removes), SWARMBOX_TEST_FUSE (replaces /dev/fuse), SWARMBOX_TEST_NO_NESTED=1 (no nested Podman: a warning
 # instead of a failure for step 2 and no service at step 8), SWARMBOX_TEST_BACKOFF_SCALE (integer multiplier of the
-# backoff of both supervisors, 0 for none), SWARMBOX_TEST_BUS_WAIT (seconds to wait for the bus to answer, default 2), SWARMBOX_TEST_SERVICE_WAIT (seconds to wait for the nested service, default 10), SWARMBOX_TEST_LOG_EVERY (seconds between two looks of the log trimmer, default 300), SWARMBOX_TEST_LOG_MAX (bytes past which it trims a log, default 4194304),
+# backoff of both supervisors, 0 for none), SWARMBOX_TEST_BACKOFF_MS (milliseconds the supervisors wait per second of backoff, default 1000: the log still
+# says the seconds), SWARMBOX_TEST_BUS_WAIT (seconds to wait for the bus to answer, default 2), SWARMBOX_TEST_SERVICE_WAIT (seconds to wait for the nested service, default 10), SWARMBOX_TEST_LOG_EVERY (seconds between two looks of the log trimmer, default 300), SWARMBOX_TEST_LOG_MAX (bytes past which it trims a log, default 4194304),
 # SWARMBOX_TEST_POLL_HZ (looks per second of the waits for the bus and the nested service, and how soon a stop sends its TERM again: 10 looks; 2 to 1000, default 5: the timeouts stay in seconds).
 
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
@@ -102,23 +103,24 @@ log_trimmer() {
 }
 
 # stop_pid PID: TERM to a child of serve, then waits for its end, looking every 20 ms and sending TERM again every 2 s (SWARMBOX_TEST_POLL_HZ
-# shortens it: 10 / Hz s) while it lives. A subshell that got the first TERM between its fork and its own `trap` lost it (bash resets the traps
+# shortens it: 10 / Hz s; at 100 Hz or more the looks are every 5 ms) while it lives. A subshell that got the first TERM between its fork and its own `trap` lost it (bash resets the traps
 # it inherited), and a plain `wait` would wait for ever: serve never ended and `podman stop` ran into its timeout. The looks read /proc
 # (builtins only) and go on only while the pid is a live child of serve (bash may reap it by itself, and the pid then names another
 # process); without /proc it is a plain wait.
 stop_pid() {
-    local p=$1 n_per_s tick n=0 every st state
+    local p=$1 n_per_s tick n=0 every st state look=0.02
     kill -TERM "$p" 2>/dev/null || return 0
     if [ -r "/proc/$p/stat" ]; then
         poll_tick
         every=$((500 / n_per_s)); [ "$every" -ge 1 ] || every=1
+        if [ "$n_per_s" -ge 100 ]; then look=0.005; every=$((2000 / n_per_s)); fi     # a test's stops: 5 ms looks, the same 10 / Hz s
         while read -r st 2>/dev/null < "/proc/$p/stat"; do
             st=${st##*) }                       # the fields after the command name: state, parent, ...
             state=${st%% *}; st=${st#* }
             if [ "$state" = Z ] || [ "${st%% *}" != "$$" ]; then break; fi
             n=$((n + 1))
             [ $((n % every)) -ne 0 ] || kill -TERM "$p" 2>/dev/null
-            sleep 0.02
+            sleep "$look"
         done
     fi
     wait "$p" 2>/dev/null
@@ -197,7 +199,7 @@ supervise_one() {
     fi
     local tp=0 sp=0 stop=0 restart=0 delay=1 i rc
     local -a exits=() keep=()
-    local scale=${SWARMBOX_TEST_BACKOFF_SCALE:-1}
+    local scale=${SWARMBOX_TEST_BACKOFF_SCALE:-1} unit_ms=${SWARMBOX_TEST_BACKOFF_MS:-1000} ms nap_s
     # shellcheck disable=SC2317,SC2329  # called from the traps below
     kill_pids() {
         [ "$tp" -gt 0 ] && kill "$tp" 2>/dev/null
@@ -248,7 +250,13 @@ supervise_one() {
             continue
         fi
         log "$name exited; restarting in $((delay * scale)) s"
-        nap "$((delay * scale))"
+        if [ "$unit_ms" = 1000 ]; then
+            nap "$((delay * scale))"
+        else    # a test's shorter second
+            ms=$((delay * scale * unit_ms))
+            printf -v nap_s '%d.%03d' $((ms / 1000)) $((ms % 1000))
+            nap "$nap_s"
+        fi
         delay=$((delay * 2)); [ "$delay" -gt 30 ] && delay=30
     done
     exit 0

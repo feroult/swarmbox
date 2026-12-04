@@ -28,6 +28,9 @@ import time
 from . import catalogue, engine, params, placement, plan, probe, server
 
 MAX_CONFIGS, QUICK_CONFIGS = 12, 4
+# Test-only: SWARMBOX_TEST_TUNE_TIME scales every wait and poll of a tuning below (1 in production): the tests run the real loop against
+# a fake llama-server in a tenth of the time.
+TIME = float(os.environ.get("SWARMBOX_TEST_TUNE_TIME") or 1)
 SETTLE_S, SETTLE_MB = 20, 256   # between configurations: how long to wait for the GPU's memory to come back, and what counts as back
 LOAD_TIMEOUT = 300
 ASK_TIMEOUT = 600
@@ -36,7 +39,8 @@ FIRST_TOKEN_S = 180      # a 4000-token prompt read slower than this: the config
 SLOW_TPS = 5.0           # generating slower than this (or SLOW_SHARE of the best so far) after SLOW_AFTER_TOKENS: given up on
 SLOW_SHARE = 0.25
 SLOW_AFTER_TOKENS = 24   # ... or after SLOW_AFTER_S of generating
-SLOW_AFTER_S = 4
+SLOW_AFTER_S = 4 * TIME
+POLL_S = 0.5 * TIME        # how often a step checks the GPU memory, the speed and the process
 SPILL_FREE_MB = 200      # the GPU this full: on WSL2 the driver pages the rest to RAM (5 tokens/s), elsewhere it fails to load
 HEARTBEAT_S = 5          # a line for a person at least this often while a step lasts
 JSON_S = 1.0             # the state for the page at most this often
@@ -240,7 +244,7 @@ def _stream(port, body, rep, floor_tps, check):
     began = time.monotonic()
     try:
         while not got["end"]:
-            reader.join(0.5)
+            reader.join(POLL_S)
             check()
             now = time.monotonic()
             n, first = got["n"], got["first"]
@@ -280,7 +284,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
     done = threading.Event()
 
     def watch():
-        while not done.wait(0.25):
+        while not done.wait(POLL_S / 2):
             f = engine.swarmbox_gpu.free_mb()
             if f is None:
                 continue
@@ -306,7 +310,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
             if time.monotonic() - began > LOAD_TIMEOUT:
                 raise TuneError("it did not load within %d s" % LOAD_TIMEOUT)
             rep.beat()
-            time.sleep(0.2)
+            time.sleep(0.2 * TIME)
         load_s = time.monotonic() - began
         check()
         rep.say("config %d/%d: loaded in %.0f s, %d MB of GPU memory taken" % (rep.state["current"] + 1, len(rep.state["configs"]),
@@ -331,7 +335,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
         asker = threading.Thread(target=ask, daemon=True)
         asker.start()
         while asker.is_alive():
-            asker.join(0.5)
+            asker.join(POLL_S)
             check()
             rep.beat()
         if "error" in box:
@@ -362,7 +366,7 @@ def settle(free0, rep, wait_s=SETTLE_S):
         if time.monotonic() >= end:
             rep.say("note: the GPU has %d MB free, %d less than at the start: something else took it, or the driver keeps it" % (f, free0 - f))
             return
-        time.sleep(0.25)
+        time.sleep(POLL_S / 2)
 
 
 def run(name, cfg, log, quick=False, unload=None, json_out=False):
@@ -444,7 +448,7 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
             configs = candidates(base, layout, total, headroom, quick)
         with rep.lock:
             rep.state.update(fit=fit_rows, context_note=context_note)
-        time.sleep(1)   # what the service gave back is free now
+        time.sleep(2 * POLL_S)   # what the service gave back is free now
         free0 = engine.swarmbox_gpu.free_mb()
         if free0 is None:
             raise TuneError("the GPU's free memory cannot be read (NVML)")
