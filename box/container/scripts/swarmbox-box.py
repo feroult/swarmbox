@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -S
-"""swarmbox-box: restart, reset or rebuild this box from inside it, through the host's warden (docs/warden-design.md). One file,
-standard library only. The box cannot do these alone (its PID 1 ends with it); the warden on the host does them, and only when the
+"""swarmbox-box: restart, reset or rebuild this box from inside it, through the host's warden (docs/warden-design.md). The
+box cannot do these alone (its PID 1 ends with it); the warden on the host does them, and only when the
 user turned it on there (`swarmbox warden on`).
 
   swarmbox-box status [--json] [--cached]   the warden, the image the box runs, what is pending, the checkout it was built from
@@ -28,8 +28,10 @@ first answer (`accepted`, or a refusal). The answer is JSON lines.
 The host's state is <host dir>/status.json. The box is known to the host by the socket, never by what it sends.
 
 Environment.  SWARMBOX_HOST_DIR (the host's folder, default /run/swarmbox-host), SWARMBOX_ORIGIN_FILE (default
-/usr/local/share/swarmbox/ORIGIN), SWARMBOX_BOX_PODMAN (the podman program, default podman), SWARMBOX_BOX_GIT (git).
+/usr/local/share/swarmbox/ORIGIN).
 """
+# One file, standard library only. Test seams, left out of --help: SWARMBOX_BOX_PODMAN (the podman program, default podman) and
+# SWARMBOX_BOX_GIT (git).
 import json
 import os
 import shutil
@@ -68,6 +70,22 @@ def usage_error(msg):
     say(msg)
     print("try: swarmbox-box --help", file=sys.stderr)
     return USAGE_EXIT
+
+
+def commands():
+    """The command list of the help: the paragraph of the lines that start with `  swarmbox-box`."""
+    return next(p for p in __doc__.split("\n\n") if p.startswith("  swarmbox-box "))
+
+
+def sub_help(sub):
+    """The lines of the command list about SUB: its line and the lines that continue it."""
+    out, on = [], False
+    for line in commands().splitlines():
+        if line.startswith("  swarmbox-box "):
+            on = line.split()[1] == sub
+        if on:
+            out.append(line)
+    return "\n".join(out)
 
 
 def sock_path():
@@ -301,7 +319,7 @@ def cmd_status(a):
     js = "--json" in a
     cached = "--cached" in a
     if any(x not in ("--json", "--cached") for x in a):
-        return usage_error("usage: status [--json] [--cached]")
+        return usage_error("status: unknown option '%s'" % next(x for x in a if x not in ("--json", "--cached")))
     g = gather(cached)
     if js:
         print(json.dumps(g))
@@ -413,7 +431,7 @@ def cmd_rebuild(a):
             no_cache = True
             i += 1
         else:
-            return usage_error("usage: rebuild [--from PATH] [--no-cache]")
+            return usage_error("rebuild: --from needs a path" if a[i] == "--from" else "rebuild: unknown option '%s'" % a[i])
     if path is None:
         path = default_checkout()
         if path is None:
@@ -516,19 +534,23 @@ def send_image():
 
 def main(argv):
     if not argv:
-        print(__doc__, file=sys.stderr)
+        print(commands(), file=sys.stderr)
+        print("try: swarmbox-box --help", file=sys.stderr)
         return USAGE_EXIT
     cmd, a = argv[0], argv[1:]
     if cmd in ("-h", "--help", "help"):
         print(__doc__)
         return 0
+    if a[:1] in (["-h"], ["--help"]) and cmd in ("status", "rebuild") + tuple(VERBS):
+        print(sub_help(cmd))
+        return 0
     if cmd == "status":
         return cmd_status(a)
     if cmd in VERBS:
-        return run_verb(cmd) if not a else usage_error("usage: " + cmd)
+        return run_verb(cmd) if not a else usage_error("%s: unexpected argument '%s'" % (cmd, a[0]))
     if cmd == "rebuild":
         return cmd_rebuild(a)
-    return usage_error("unknown command %s" % cmd)
+    return usage_error("unknown command '%s'" % cmd)
 
 
 if __name__ == "__main__":
