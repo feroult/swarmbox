@@ -6408,7 +6408,7 @@ a.spop-link-btn { text-decoration: none; }
   .tour-spot, .tour-card { transition: none; }
 }
 
-/* The Studio's pages in a panel (page-panel.js): /swarm or /usage ?embed=1 beside the terminal on a desk, a full-screen sheet on a phone */
+/* The Studio's pages in a panel (page-panel.js): /usage ?embed=1 beside the terminal on a desk, a full-screen sheet on a phone */
 .page-panel-backdrop {
   position: fixed;
   inset: 0;

@@ -225,7 +225,7 @@ export const state = {
   mobileKeysDismissedForKb: false,
   mobileKbOpen: false,
   fileDrawerOpen: false,
-  pagePanel: '',        // the page in the side panel (page-panel.js): 'swarm', 'usage' or '' when closed
+  pagePanel: '',        // the page in the side panel (page-panel.js): 'usage' or '' when closed
   sysopContext: null,
   sysopView: 'chat',
   lastSysopSnap: null,

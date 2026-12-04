@@ -1,14 +1,12 @@
-// The Studio's own pages in a side panel (a full-screen sheet on a phone): the swarm overview (/swarm) and the usage (/usage), each
-// opened by its top-bar button or the palette, shown with ?embed=1 in a frame. A page polls only while its panel is open (the frame
+// The Studio's own pages in a side panel (a full-screen sheet on a phone): the usage (/usage), opened by its top-bar button or the
+// palette, shown with ?embed=1 in a frame. A page polls only while its panel is open (the frame
 // goes back to about:blank on close). ↗ (or a Ctrl/Cmd/middle click on the button) opens the page in a browser tab of its own.
-// The embedded page talks back with postMessage: { type: 'panel:close' }, or { type: 'panel:open-tab', id } to open an agent's tab
-// here (the panel closes).
+// The embedded page talks back with postMessage: { type: 'panel:close' }.
 
 import { state, actions } from './state.js';
 import { t } from './i18n.js';
 
 export const PAGES = {
-  swarm: { url: '/swarm', button: 'btn-swarm', title: 'page.swarm', wide: false },
   usage: { url: '/usage', button: 'btn-usage', title: 'page.usage_panel', wide: true },
 };
 
@@ -64,10 +62,6 @@ export function handlePanelMessage(ev) {
   if (typeof location !== 'undefined' && ev.origin !== location.origin) return;
   const d = ev.data || {};
   if (d.type === 'panel:close') closePanel();
-  else if (d.type === 'panel:open-tab' && typeof d.id === 'string' && d.id) {
-    closePanel();
-    if (typeof actions.connectPty === 'function') actions.connectPty(d.id);
-  }
 }
 
 export function initPagePanel() {

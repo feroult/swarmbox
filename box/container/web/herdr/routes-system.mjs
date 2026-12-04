@@ -73,7 +73,9 @@ const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
 // their transcripts); USAGE_SWEEP_MS: how often the Web Studio copies what is new into that ledger (server.mjs)
 const USAGE_BIN = process.env.SWARMBOX_TEST_USAGE_BIN || 'swarmbox-usage';
 const USAGE_SINCE = new Set(['24h', '7d', '30d']);
-const USAGE_BY = new Set(['worktree', 'agent', 'model']);
+// or a moment with its offset: the page asks from a local midnight, so a period is whole days of the user's own calendar
+const USAGE_SINCE_AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/;
+const USAGE_BY = new Set(['worktree', 'agent', 'model', 'session']);
 export const USAGE_SWEEP_MS = 3600e3;
 export { USAGE_BIN };
 // An install may download gigabytes (local-models: an engine and a model of several GB): it runs as a job, with this much time
@@ -410,16 +412,21 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     return true;
   }
   // The usage page (/usage, the Studio's Usage panel): the report of swarmbox-usage with its hourly timeline, for a period (24h, 7d,
-  // 30d or all time) and a grouping it knows, nothing else
+  // 30d, from a moment, or all time), compared with the same span `days` earlier, of one folder (`worktree`) or all, and a grouping
+  // it knows, nothing else
   if (pathname === '/api/usage' && req.method === 'GET') {
     const since = String(url.searchParams.get('since') || '');
     const by = String(url.searchParams.get('by') || 'worktree');
-    if ((since && !USAGE_SINCE.has(since)) || !USAGE_BY.has(by)) {
-      sendJson(res, 400, { error: 'bad_usage_query', message: 'since is 24h, 7d or 30d; by is worktree, agent or model' });
+    const days = String(url.searchParams.get('days') || '');
+    const worktree = String(url.searchParams.get('worktree') || '');
+    if ((since && !USAGE_SINCE.has(since) && !(USAGE_SINCE_AT_RE.test(since) && Number.isFinite(Date.parse(since)))) || !USAGE_BY.has(by)
+        || (days && (!since || !/^[1-9]\d{0,2}$/.test(days))) || worktree.length > 4096 || /[\0\n]/.test(worktree) || worktree.startsWith('-')) {
+      sendJson(res, 400, { error: 'bad_usage_query', message: 'since is 24h, 7d, 30d or a time with its offset; days 1-999 with a since; by is worktree, agent, model or session' });
       return true;
     }
     // the timeline per agent whatever the rows are grouped by: the panel draws its columns per agent and lists the worktrees
-    const r = await runCommand(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : [])], null, 60000);
+    const r = await runCommand(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : []),
+      ...(days ? ['--compare-days', days] : []), ...(worktree ? ['--worktree', worktree] : [])], null, 60000);
     if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
     try {
       sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });

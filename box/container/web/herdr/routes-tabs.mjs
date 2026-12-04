@@ -16,9 +16,7 @@ import {
   noteRecentDir,
   readActiveTab,
   readPins,
-  readSentinel,
   readSessionPrefs,
-  readSummaries,
   readSysopSnapshot,
   readWorktreePrefs,
   resolveDefaultAgent,
@@ -30,8 +28,6 @@ import {
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo, normRealPath } from './repo-discovery.mjs';
 import { readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
-import { buildSwarmOverview } from './swarm-overview.mjs';
-import { stuckTerminals } from './session-hub.mjs';
 
 // The older titles of a tab (swarmbox.past_titles, a JSON list, newest first), as swarmbox-tabs keeps them (past_titles there): a rename
 // from the page records the title it replaces, so a name the Sysop's conversation still uses resolves to the renamed tab.
@@ -375,18 +371,6 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       installed_agents: listInstalledAgents(),
       home: HOME,
     });
-    return true;
-  }
-
-  // The swarm overview (swarm-overview.mjs): every agent's state, repository, branch and time in state, and the queue of the
-  // ones that wait on a person. Built from the client's cached terminals and the sentinel file: cheap enough to poll.
-  if (pathname === '/api/swarm' && req.method === 'GET') {
-    const raw = hc.listSnapshot();
-    const terminals = enrichTerminalsWithRepo(raw);
-    sendJson(res, 200, buildSwarmOverview(
-      { terminals, sentinel: readSentinel(), stuck: stuckTerminals(raw), summaries: readSummaries(), active: readActiveTab() },
-      { agentOf: (t) => detectTerminalAgent(t) || 'shell' },
-    ));
     return true;
   }
 

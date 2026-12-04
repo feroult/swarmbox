@@ -160,9 +160,6 @@
           <span class="toggle-dot" aria-hidden="true"></span>
           <span>Sysop</span>
         </button>
-        <a class="icon-btn" id="btn-swarm" href="/swarm" target="_blank" rel="noopener" title="Swarm overview: every agent at a glance, and the ones waiting on you" data-i18n-title="page.swarm_title" aria-label="Swarm overview" data-i18n-aria-label="page.swarm">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        </a>
         <a class="icon-btn" id="btn-usage" href="/usage" target="_blank" rel="noopener" title="Usage: the agents' tokens over time and per worktree, agent or model" data-i18n-title="page.usage_title" aria-label="Usage" data-i18n-aria-label="page.usage_panel">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M21 20H3"/></svg>
         </a>
@@ -549,12 +546,12 @@
   </div>
 </div>
 
-<!-- The Studio's own pages in a panel (/swarm or /usage, ?embed=1): a side panel on a desk, a full-screen sheet on a phone -->
+<!-- The Studio's own pages in a panel (/usage, ?embed=1): a side panel on a desk, a full-screen sheet on a phone -->
 <div class="page-panel-backdrop hidden" id="page-panel-backdrop">
   <aside class="page-panel" id="page-panel" role="dialog" aria-modal="true" aria-labelledby="page-panel-title">
     <header class="page-panel-head">
       <span class="page-panel-title" id="page-panel-title"></span>
-      <a class="icon-btn" id="btn-panel-newtab" href="/swarm" target="_blank" rel="noopener" title="Open in a new browser tab" data-i18n-title="page.panel_newtab" aria-label="Open in a new browser tab" data-i18n-aria-label="page.panel_newtab">
+      <a class="icon-btn" id="btn-panel-newtab" href="/usage" target="_blank" rel="noopener" title="Open in a new browser tab" data-i18n-title="page.panel_newtab" aria-label="Open in a new browser tab" data-i18n-aria-label="page.panel_newtab">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></svg>
       </a>
       <button type="button" class="icon-btn" id="btn-panel-close" title="Close (Esc)" data-i18n-title="page.panel_close" aria-label="Close" data-i18n-aria-label="page.panel_close">

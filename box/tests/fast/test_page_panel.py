@@ -1,5 +1,5 @@
-"""The Studio's pages in a side panel (public/app/page-panel.js): the top-bar buttons and the palette open /swarm and /usage with
-?embed=1 in a side panel (a sheet on a phone) instead of a new browser tab, and an agent picked in the swarm overview opens its tab.
+"""The Studio's pages in a side panel (public/app/page-panel.js): the top-bar button and the palette open /usage with ?embed=1 in a
+side panel (a sheet on a phone) instead of a new browser tab, and the page closes it.
 
 Real programs: the page modules under node, over a fake document of the few elements the panel touches.
 Run with: python3 -W error tests/fast/test_page_panel.py
@@ -22,7 +22,7 @@ const cls = (init) => { const s = new Set(init); return { add: (c) => s.add(c), 
 const frameWin = {};
 const btn = () => ({ classList: cls([]), addEventListener() {} });
 const els = {
-  'btn-swarm': btn(), 'btn-usage': btn(),
+  'btn-usage': btn(),
   'page-panel': { classList: cls([]) },
   'page-panel-backdrop': { classList: cls(['hidden']), addEventListener() {} },
   'page-panel-frame': { src: 'about:blank', contentWindow: frameWin },
@@ -36,11 +36,10 @@ const opened = [];
 globalThis.window = { open: (url) => opened.push(url), addEventListener() {} };
 const { state, registerActions } = await import('./state.js');
 const panel = await import('./page-panel.js');
-const picked = [];
-registerActions({ connectPty: (id) => picked.push(id), openPanel: panel.openPanel });
+registerActions({ openPanel: panel.openPanel });
 const view = () => ({ page: state.pagePanel, hidden: els['page-panel-backdrop'].classList.contains('hidden'),
   src: els['page-panel-frame'].src, newtab: els['btn-panel-newtab'].href, wide: els['page-panel'].classList.contains('wide'),
-  swarmOn: els['btn-swarm'].classList.contains('active'), usageOn: els['btn-usage'].classList.contains('active') });
+  usageOn: els['btn-usage'].classList.contains('active') });
 """
 
 
@@ -52,32 +51,28 @@ def run_node(test, body):
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class PagePanel(unittest.TestCase):
-    def test_a_page_loads_embedded_another_takes_its_place_and_close_blanks_the_frame_so_it_stops_polling(self):
+    def test_the_page_loads_embedded_and_close_blanks_the_frame_so_it_stops_polling(self):
         got = run_node(self, r"""
-panel.openPanel('swarm');
-const swarm = view();
 panel.openPanel('usage');
 const usage = view();
 panel.closePanel();
-console.log(JSON.stringify({ swarm, usage, closed: view() }));
+console.log(JSON.stringify({ usage, closed: view() }));
 """)
-        self.assertEqual(got["swarm"], {"page": "swarm", "hidden": False, "src": "/swarm?embed=1", "newtab": "/swarm", "wide": False,
-                                        "swarmOn": True, "usageOn": False})
         self.assertEqual(got["usage"], {"page": "usage", "hidden": False, "src": "/usage?embed=1", "newtab": "/usage", "wide": True,
-                                        "swarmOn": False, "usageOn": True})
+                                        "usageOn": True})
         self.assertEqual(got["closed"], {"page": "", "hidden": True, "src": "about:blank", "newtab": "/usage", "wide": True,
-                                         "swarmOn": False, "usageOn": False})
+                                         "usageOn": False})
 
-    def test_an_agent_picked_in_the_frame_opens_its_tab_and_closes_the_panel_and_other_senders_are_ignored(self):
+    def test_the_frame_closes_the_panel_and_other_senders_are_ignored(self):
         got = run_node(self, r"""
-panel.openPanel('swarm');
-panel.handlePanelMessage({ source: {}, origin: 'http://studio', data: { type: 'panel:open-tab', id: 't9' } });
-panel.handlePanelMessage({ source: frameWin, origin: 'http://evil', data: { type: 'panel:open-tab', id: 't8' } });
+panel.openPanel('usage');
+panel.handlePanelMessage({ source: {}, origin: 'http://studio', data: { type: 'panel:close' } });
+panel.handlePanelMessage({ source: frameWin, origin: 'http://evil', data: { type: 'panel:close' } });
 const still = view().page;
-panel.handlePanelMessage({ source: frameWin, origin: 'http://studio', data: { type: 'panel:open-tab', id: 't2' } });
-console.log(JSON.stringify({ still, picked, after: view().page }));
+panel.handlePanelMessage({ source: frameWin, origin: 'http://studio', data: { type: 'panel:close' } });
+console.log(JSON.stringify({ still, after: view().page }));
 """)
-        self.assertEqual(got, {"still": "swarm", "picked": ["t2"], "after": ""})
+        self.assertEqual(got, {"still": "usage", "after": ""})
 
     def test_the_palette_opens_the_panel_and_a_new_tab_only_when_the_page_has_no_panel(self):
         got = run_node(self, r"""
@@ -87,11 +82,11 @@ run('act:usage');
 const inPanel = { page: view().page, opened: opened.slice() };
 panel.closePanel();
 delete els['page-panel-frame'];
-run('act:swarm');
+run('act:usage');
 console.log(JSON.stringify({ inPanel, opened }));
 """)
         self.assertEqual(got["inPanel"], {"page": "usage", "opened": []})
-        self.assertEqual(got["opened"], ["/swarm"])
+        self.assertEqual(got["opened"], ["/usage"])
 
 
 if __name__ == "__main__":

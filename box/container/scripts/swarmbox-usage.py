@@ -26,6 +26,8 @@ Usage:
   swarmbox-usage --by model          per model (also: agent, worktree, session)
   swarmbox-usage --json              the same as JSON
   swarmbox-usage --json --timeline   with the tokens and cost of each hour (UTC) per group, for a chart over time
+  swarmbox-usage --since 2026-11-28T00:00:00-03:00 --compare-days 7   from a moment, against the same days of the week before
+  swarmbox-usage --by session --worktree ~/swarmbox                  the sessions of one folder
   swarmbox-usage --ingest            only copy what is new into the ledger
   swarmbox-usage --check             whether each agent's adapter still reads its transcripts (swarmbox-doctor)
 """
@@ -392,7 +394,7 @@ def summarize(records, by, prices, home, since=None):
             row = rows[key] = {"agent": rec["agent"], "worktree": worktree_label(wt), "path": wt, "branch": rec["branch"], "model": rec["model"],
                                "session": rec["session"], "models": set(), "sessions": set(), "messages": 0,
                                "tokens": dict.fromkeys(TOKEN_FIELDS, 0), "cost": 0.0, "cost_kinds": dict.fromkeys(COST_KINDS, 0.0),
-                               "cache_saved": 0.0, "unpriced_tokens": 0, "web_searches": 0, "last": None}
+                               "cache_saved": 0.0, "unpriced_tokens": 0, "web_searches": 0, "first": None, "last": None}
         row["branch"] = row["branch"] or rec["branch"]
         n = {"input": rec["input"], "output": rec["output"], "cache_read": rec["cache_read"],
              "cache_write": rec["cache_write_5m"] + rec["cache_write_1h"]}
@@ -414,6 +416,8 @@ def summarize(records, by, prices, home, since=None):
         row["models"].add(rec["model"])
         if rec["ts"] and (row["last"] is None or rec["ts"] > row["last"]):
             row["last"] = rec["ts"]
+        if rec["ts"] and (row["first"] is None or rec["ts"] < row["first"]):
+            row["first"] = rec["ts"]
     out = []
     for row in rows.values():
         row["models"] = sorted(row["models"])
@@ -424,6 +428,7 @@ def summarize(records, by, prices, home, since=None):
         row["cache_saved"] = round(row["cache_saved"], 6)
         row["cache_hit"] = cache_hit(row["tokens"])
         row["last"] = row["last"].isoformat() if row["last"] else None
+        row["first"] = row["first"].isoformat() if row["first"] else None
         if by != "session":
             row.pop("session")
         if by != "model":
@@ -455,32 +460,41 @@ def group_key(rec, by, home):
     return rec["agent"] if by == "agent" else rec["model"] if by == "model" else rec["session"]
 
 
-def timeline(records, by, prices, home, since=None):
+def timeline(records, by, prices, home, since=None, until=None):
     """The tokens and cost of each hour (UTC, oldest first) per group, and per kind of token: [{"t": iso hour, "tokens": {key: n},
-    "cost": {key: $}, "kinds": {"tokens": {kind: n}, "cost": {kind: $}}}]. Only hours with usage are there; a record without a time is
-    not."""
+    "cost": {key: $}, "kinds": {"tokens": {kind: n}, "cost": {kind: $}}, "group_kinds": {key: {kind: n}}, "worktrees": {short name:
+    [tokens, $]}}]. Only hours with usage in [since, until) are there; a record without a time is not."""
     hours = {}
     for rec in records:
-        if rec["ts"] is None or (since and rec["ts"] < since):
+        if rec["ts"] is None or (since and rec["ts"] < since) or (until and rec["ts"] >= until):
             continue
         ts = rec["ts"] if rec["ts"].tzinfo else rec["ts"].replace(tzinfo=timezone.utc)
         hour = ts.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
-        h = hours.setdefault(hour, {"tokens": {}, "cost": {}, "kind_tokens": dict.fromkeys(TOKEN_FIELDS, 0), "kind_cost": {}})
+        h = hours.setdefault(hour, {"tokens": {}, "cost": {}, "kind_tokens": dict.fromkeys(TOKEN_FIELDS, 0), "kind_cost": {},
+                                    "group_kinds": {}, "worktrees": {}})
         key = group_key(rec, by, home)
-        h["tokens"][key] = h["tokens"].get(key, 0) + sum(rec[k] for k in RECORD_FIELDS)
+        n = sum(rec[k] for k in RECORD_FIELDS)
+        h["tokens"][key] = h["tokens"].get(key, 0) + n
+        gk = h["group_kinds"].setdefault(key, dict.fromkeys(TOKEN_FIELDS, 0))
         for k, v in (("input", rec["input"]), ("output", rec["output"]), ("cache_read", rec["cache_read"]),
                      ("cache_write", rec["cache_write_5m"] + rec["cache_write_1h"])):
             h["kind_tokens"][k] += v
+            gk[k] += v
+        wt = h["worktrees"].setdefault(worktree_label(worktree_of(rec["cwd"], home)), [0, 0.0])
+        wt[0] += n
         kinds = cost_of(rec, prices)
         if kinds:
             dollars = sum(kinds.values())
+            wt[1] += dollars
             if dollars:
                 h["cost"][key] = h["cost"].get(key, 0.0) + dollars
             for k, v in kinds.items():
                 if v:
                     h["kind_cost"][k] = h["kind_cost"].get(k, 0.0) + v
     return [{"t": hour.isoformat().replace("+00:00", "Z"), "tokens": h["tokens"], "cost": {k: round(v, 6) for k, v in h["cost"].items()},
-             "kinds": {"tokens": {k: v for k, v in h["kind_tokens"].items() if v}, "cost": {k: round(v, 6) for k, v in h["kind_cost"].items()}}}
+             "kinds": {"tokens": {k: v for k, v in h["kind_tokens"].items() if v}, "cost": {k: round(v, 6) for k, v in h["kind_cost"].items()}},
+             "group_kinds": {g: {k: v for k, v in kinds.items() if v} for g, kinds in h["group_kinds"].items()},
+             "worktrees": {w: [n, round(c, 6)] for w, (n, c) in h["worktrees"].items()}}
             for hour, h in sorted(hours.items())]
 
 
@@ -533,20 +547,38 @@ def render_table(rows, total, by):
 
 
 def period_total(records, prices, start, end):
-    """The cost and tokens of the records in [start, end): {"cost", "total_tokens", "unpriced_tokens"}."""
-    out = {"cost": 0.0, "total_tokens": 0, "unpriced_tokens": 0}
+    """The cost and tokens of the records in [start, end): {"start", "end", "cost", "total_tokens", "unpriced_tokens", "tokens": {kind:
+    n}, "cache_hit", "sessions"}."""
+    out = {"start": start.isoformat(), "end": end.isoformat(), "cost": 0.0, "total_tokens": 0, "unpriced_tokens": 0,
+           "tokens": dict.fromkeys(TOKEN_FIELDS, 0)}
+    sessions = set()
     for rec in records:
         if rec["ts"] is None or not start <= rec["ts"] < end:
             continue
         n = sum(rec[k] for k in RECORD_FIELDS)
         out["total_tokens"] += n
+        sessions.add((rec["agent"], rec["session"]))
+        for k, v in (("input", rec["input"]), ("output", rec["output"]), ("cache_read", rec["cache_read"]),
+                     ("cache_write", rec["cache_write_5m"] + rec["cache_write_1h"])):
+            out["tokens"][k] += v
         kinds = cost_of(rec, prices)
         if kinds is None:
             out["unpriced_tokens"] += n
         else:
             out["cost"] += sum(kinds.values())
     out["cost"] = round(out["cost"], 6)
+    out["cache_hit"] = cache_hit(out["tokens"])
+    out["sessions"] = len(sessions)
     return out
+
+
+def model_rows(records, prices, home, since):
+    """The report's rows per model, each with its list price (dollars per million tokens: input, output, cache read) or None."""
+    rows, _total = summarize(records, "model", prices, home, since)
+    for r in rows:
+        _key, p = price_for(r["model"], prices)
+        r["price"] = dict(zip(("input", "output", "cache_read"), p)) if p else None
+    return rows
 
 
 def main(argv=None):
@@ -556,6 +588,9 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="print JSON")
     ap.add_argument("--timeline", action="store_true", help="with --json: add the tokens and cost of each hour per group")
     ap.add_argument("--timeline-by", choices=GROUPS, help="with --timeline: the groups of the timeline (default: those of --by)")
+    ap.add_argument("--compare-days", type=int, metavar="N",
+                    help="with --since: the period before is the same span N days earlier (7: the same days of the week before)")
+    ap.add_argument("--worktree", metavar="FOLDER", help="only the sessions of this folder, as the report names it (path)")
     ap.add_argument("--prices", default=os.environ.get("SWARMBOX_USAGE_PRICES", ""), help="JSON file with more model prices")
     ap.add_argument("--ingest", action="store_true", help="only copy what is new from the agents' transcripts into the ledger")
     ap.add_argument("--no-ingest", action="store_true", help="report from the ledger as it is, without reading the transcripts")
@@ -596,17 +631,29 @@ def main(argv=None):
 
     info = {a["id"]: {"label": a.get("label") or a["id"], "color": a.get("color") or ""} for a in swarmbox_agents.agents(env)}
     readers = [a["id"] for a in swarmbox_agents.agents(env) if a["hooks"].get("usage")]
-    previous_start = since - (now - since) if since else None
+    if args.compare_days is not None and (args.compare_days < 1 or not since):
+        print("swarmbox-usage: --compare-days needs --since and a number of days from 1", file=sys.stderr)
+        return 2
+    # the period before: the span just before since, or (--compare-days) the same span N days earlier
+    shift = timedelta(days=args.compare_days) if args.compare_days else (now - since if since else None)
+    previous_start, previous_end = (since - shift, now - shift) if since else (None, None)
+    if previous_end is not None and previous_end > since:
+        previous_end = since
     records = list(ledger_records(con, previous_start))
+    if args.worktree:
+        records = [r for r in records if worktree_of(r["cwd"], home) == args.worktree]
     rows, total = summarize(records, args.by, prices, home, since)
     if args.json:
         first = con.execute("SELECT MIN(ts) FROM records").fetchone()[0]
         report = {"by": args.by, "since": since.isoformat() if since else None, "generated": now.isoformat(),
                   "agents": readers, "agent_info": info, "prices_as_of": PRICES_AS_OF, "rows": rows, "total": total,
-                  "previous": period_total(records, prices, previous_start, since) if since else None,
+                  "previous": period_total(records, prices, previous_start, previous_end) if since else None,
+                  "models": model_rows(records, prices, home, since),
                   "ledger": {"path": path, "first": datetime.fromtimestamp(first, timezone.utc).isoformat() if first else None}}
         if args.timeline:
             report["timeline"] = timeline(records, args.timeline_by or args.by, prices, home, since)
+            if since:
+                report["previous_timeline"] = timeline(records, args.timeline_by or args.by, prices, home, previous_start, previous_end)
         json.dump(report, sys.stdout, indent=None)
         sys.stdout.write("\n")
         return 0
