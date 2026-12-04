@@ -146,8 +146,11 @@ def wait_until(fn, seconds, step=0.05):
 
 
 class StudioStack:
-    def __init__(self, tabs=("alpha", "beta")):
+    def __init__(self, tabs=("alpha", "beta"), real_worktree=False):
+        """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
+        tests that drive real git worktrees; off by default."""
         self.tabs = tuple(tabs)
+        self.real_worktree = bool(real_worktree)
         self.dir = None
         self.env = None
         self.url = None
@@ -205,6 +208,16 @@ class StudioStack:
         })
         for var in FAKED_BIN_VARS:
             env[var] = fake
+        if self.real_worktree:
+            script = os.path.join(SCRIPTS, "swarmbox-worktree.py")
+            if not os.path.isfile(script):
+                raise StackError("real_worktree: no %s" % script)
+            w = os.path.join(bindir, "sb-swarmbox-worktree")
+            with open(w, "w") as f:
+                f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % script)
+            os.chmod(w, 0o755)
+            env["SWARMBOX_TEST_WORKTREE_BIN"] = w
+            env["SB_DATA_DIR"] = os.path.join(dirs["XDG_DATA_HOME"], "swarmbox")   # where the script keeps its worktrees
         return env
 
     def check_isolated(self, env, what):
