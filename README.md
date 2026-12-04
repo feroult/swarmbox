@@ -40,7 +40,7 @@
 
 **Claude Code** (`claude`), **Codex** (`codex`), **OpenCode** (`opencode`), and **Antigravity** (`agy`), ready in one persistent rootless container (`~/swarmbox`) with `sudo`. Your computer stays clean.
 
-| | |
+| Built in | What it gives your agents |
 | :--- | :--- |
 | **Nested Podman** | Agents spin up containers, databases, and test services inside the box ([docs/nested-podman.md](box/docs/nested-podman.md)). |
 | **Nix stacks** | Each repo brings its own pinned toolchain — Go, Node, Python, Flutter ([docs/stacks.md](box/docs/stacks.md)). |
