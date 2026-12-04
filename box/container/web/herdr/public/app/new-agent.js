@@ -166,11 +166,17 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     inputEl.spellcheck = false;
     inputEl.placeholder = browseDir ? tr('newagent.filter_dir', { path: shortDisplayPath(browseDir) || '/' }) : tr('newagent.search_placeholder');
     inputEl.setAttribute('aria-label', tr('newagent.search_aria'));
+    // a combobox over the list below: ↑/↓ move the highlighted row (aria-activedescendant), the focus stays in the field
+    inputEl.setAttribute('role', 'combobox');
+    inputEl.setAttribute('aria-controls', 'nag-list');
+    inputEl.setAttribute('aria-autocomplete', 'list');
     inputEl.addEventListener('input', () => { query = inputEl.value; selRow = 0; renderRows(); });
     search.append(ico, inputEl);
 
     listEl = el('div', 'nag-list');
+    listEl.id = 'nag-list';
     listEl.setAttribute('role', 'listbox');
+    listEl.setAttribute('aria-label', tr('newagent.list_aria'));
     const foot = el('div', 'nag-keys desktop-only');
     foot.append(...keyHints(browseDir
       ? [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_start_here')], ['→', tr('newagent.key_go_inside')], ['←', tr('newagent.key_back')]]
@@ -188,9 +194,27 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     return '';
   };
 
-  // One row of the list: { kind: repo|folder|here|path|other, name, nameDim, sub, stack, tags, path, choose(), enter() }
+  // The highlighted row: its look, aria-selected, and the combobox's aria-activedescendant
+  function markSel() {
+    if (!listEl) return;
+    let selId = '';
+    Array.from(listEl.querySelectorAll('.nag-row')).forEach((c, i) => {
+      c.classList.toggle('is-sel', i === selRow);
+      c.setAttribute('aria-selected', i === selRow ? 'true' : 'false');
+      if (i === selRow) selId = c.id;
+    });
+    if (!inputEl) return;
+    inputEl.setAttribute('aria-expanded', rowsNow.length ? 'true' : 'false');
+    if (selId) inputEl.setAttribute('aria-activedescendant', selId);
+    else inputEl.removeAttribute('aria-activedescendant');
+  }
+
+  // One row of the list: { kind: repo|folder|here|path|other, name, nameDim, sub, stack, tags, path, choose(), enter() }. An option
+  // of the listbox, not a button: the keys act through the search field, and a click acts on the row, by where it lands (a part's tag
+  // starts in that part, › opens its folders, anywhere else chooses the row), so no control sits inside another.
   function rowEl(r, idx) {
-    const row = button(`nag-row${idx === selRow ? ' is-sel' : ''}${r.kind === 'here' ? ' is-here' : ''}`);
+    const row = el('div', `nag-row${idx === selRow ? ' is-sel' : ''}${r.kind === 'here' ? ' is-here' : ''}`);
+    row.id = `nag-opt-${idx}`;
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', idx === selRow ? 'true' : 'false');
     const ico = el('span', `nag-row-ico${r.kind === 'repo' ? ' is-repo' : ''}${r.stack ? ' is-stack' : ''}`);
@@ -201,29 +225,31 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     row.append(ico, nm);
     if (r.sub) row.appendChild(el('span', 'nag-row-sub', r.sub));
     row.appendChild(el('span', 'nag-row-gap'));
-    if (r.stack) row.appendChild(el('span', 'nag-tag is-stack', 'stack'));
+    if (r.stack) row.appendChild(el('span', 'nag-tag is-stack', tr('newagent.stack_tag')));
     const tags = r.tags || [];
     for (const t of tags.slice(0, MAX_TAGS)) {
       const tag = el('span', 'nag-tag is-part', t.name);
+      tag.dataset.path = t.path;
       tag.title = `${tr('newagent.start_in_named', { name: t.name })}${t.summary ? ` · ${t.summary}` : ''}`;
-      tag.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); choose(t.path); });
       row.appendChild(tag);
     }
     if (tags.length > MAX_TAGS) row.appendChild(el('span', 'nag-tag is-more', `+${tags.length - MAX_TAGS}`));
     if (r.enter) {
       const go = el('span', 'nag-go', '›');
       go.title = tr('newagent.its_folders_title');
-      go.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); r.enter(); });
+      go.setAttribute('aria-hidden', 'true');
       row.appendChild(go);
     }
-    row.addEventListener('click', () => r.choose());
+    row.addEventListener('click', (e) => {
+      const part = e.target.closest && e.target.closest('.nag-tag.is-part');
+      if (part && part.dataset.path) { choose(part.dataset.path); return; }
+      if (r.enter && e.target.closest && e.target.closest('.nag-go')) { r.enter(); return; }
+      r.choose();
+    });
     row.addEventListener('mousemove', () => {
       if (selRow === idx) return;
       selRow = idx;
-      Array.from(listEl.querySelectorAll('.nag-row')).forEach((c, i) => {
-        c.classList.toggle('is-sel', i === idx);
-        c.setAttribute('aria-selected', i === idx ? 'true' : 'false');
-      });
+      markSel();
     });
     return row;
   }
@@ -349,6 +375,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       if (g.empty) listEl.appendChild(el('div', 'nag-empty', g.empty));
     }
     if (rowsNow.length === 0) listEl.appendChild(el('div', 'nag-empty', tr('newagent.no_match')));
+    markSel();
     const sel = listEl.querySelectorAll('.nag-row')[selRow];
     if (sel) sel.scrollIntoView({ block: 'nearest' });
   }

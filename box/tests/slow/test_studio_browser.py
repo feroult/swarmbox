@@ -197,6 +197,54 @@ class StudioInTheBrowser(unittest.TestCase):
         with self.step(page, "errors"):
             self.assert_no_errors(page)
 
+    def test_desk_choices_and_the_new_agent_search_in_the_accessibility_tree(self):
+        # what a screen reader gets (CDP Accessibility.getFullAXTree): Settings › Box's four segmented choices are radio groups named
+        # by their rows, one radio checked in each; the New agent search is a combobox whose active descendant is the highlighted row
+        page = self.open(DESK)
+
+        def ax():
+            nodes = page.send("Accessibility.getFullAXTree")["nodes"]
+            role = lambda n: (n.get("role") or {}).get("value")  # noqa: E731
+            name = lambda n: (n.get("name") or {}).get("value") or ""  # noqa: E731
+            prop = lambda n, k: next((p["value"] for p in n.get("properties") or [] if p["name"] == k), None)  # noqa: E731
+            return nodes, role, name, prop
+
+        with self.step(page, "radiogroups"):
+            page.eval("document.querySelector('[data-open-settings]').click(), true")
+            page.eval("document.querySelector('#settings-nav .snav-item[data-section=\"box\"]').click(), true")
+            page.wait_for("document.querySelectorAll('#settings-body [role=radiogroup]').length >= 4", 5, "Settings › Box's choices")
+            nodes, role, name, prop = ax()
+            by_id = {n["nodeId"]: n for n in nodes}
+            groups = {}
+            for g in (n for n in nodes if role(n) == "radiogroup"):
+                kids = [by_id[c] for c in g.get("childIds") or [] if c in by_id]
+                radios = [k for k in kids if role(k) == "radio"]
+                groups[name(g)] = sum(1 for r in radios if (prop(r, "checked") or {}).get("value") == "true"), len(radios)
+            titles = page.eval("['s-seg-boot-mode', 's-seg-ui-language', 's-seg-agent-language', 's-seg-worktree-mode']"
+                               ".map((id) => document.getElementById(id).textContent)")
+            for title in titles:
+                self.assertIn(title, groups, groups)
+                checked, count = groups[title]
+                self.assertEqual(checked, 1, (title, groups[title]))
+                self.assertGreaterEqual(count, 2, (title, groups[title]))
+            page.key("Escape")
+            page.wait_for("!document.getElementById('settings-overlay').classList.contains('open')", 5, "Esc closing Settings")
+        with self.step(page, "combobox"):
+            page.eval("document.getElementById('btn-new-agent').click(), true")
+            page.wait_for("document.activeElement?.classList.contains('nag-input')", 5, "the New agent search, focused")
+            page.key("ArrowDown")
+            nodes, role, name, prop = ax()
+            box = next(n for n in nodes if role(n) == "combobox" and name(n) == page.eval("document.activeElement.getAttribute('aria-label')"))
+            active = ((prop(box, "activedescendant") or {}).get("relatedNodes") or [{}])[0].get("backendDOMNodeId")
+            selected = [n for n in nodes if role(n) == "option" and (prop(n, "selected") or {}).get("value") is True]
+            self.assertEqual(len(selected), 1, selected)
+            self.assertEqual(active, selected[0].get("backendDOMNodeId"))
+            listbox = next(n for n in nodes if role(n) == "listbox" and name(n))
+            self.assertTrue(name(listbox))
+            page.key("Escape")
+        with self.step(page, "errors"):
+            self.assert_no_errors(page)
+
     def test_phone_sessions_sheet_and_settings(self):
         page = self.open(PHONE)
         with self.step(page, "sessions-sheet"):
