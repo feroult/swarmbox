@@ -419,6 +419,7 @@ export default {
     kbd_sysop: 'Toggle Sysop panel',
     kbd_goal: 'Focus Sysop goal box',
     kbd_theme: 'Cycle color theme',
+    kbd_palette: 'Command palette',
     kbd_font: 'Font size − / + / reset',
     keyboard_shortcuts: 'Keyboard Shortcuts',
 
@@ -930,6 +931,7 @@ export default {
     kbd_sysop: 'Mostrar / ocultar o painel do Sysop',
     kbd_goal: 'Focar a caixa de objetivo do Sysop',
     kbd_theme: 'Alternar o tema de cores',
+    kbd_palette: 'Paleta de comandos',
     kbd_font: 'Fonte − / + / restaurar',
     keyboard_shortcuts: 'Atalhos de teclado',
 
