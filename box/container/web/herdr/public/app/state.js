@@ -371,6 +371,14 @@ export function dismissBoot() {
   state.bootDismissed = true;
   if (typeof document !== 'undefined') {
     document.documentElement.classList.add('swarmbox-ready');
+    // Hidden is not stopped: the splash's loops would run for the whole session. Remove it once its fade ends (or soon after, when it
+    // was already hidden and no transition runs).
+    const boot = document.getElementById('sb-boot');
+    if (boot) {
+      const drop = () => boot.remove();
+      boot.addEventListener('transitionend', (e) => { if (e.target === boot && e.propertyName === 'opacity') drop(); });
+      setTimeout(drop, 400);
+    }
   }
   if (typeof actions.syncStageLoader === 'function') actions.syncStageLoader();
   if (typeof actions.maybeStartTour === 'function') actions.maybeStartTour();

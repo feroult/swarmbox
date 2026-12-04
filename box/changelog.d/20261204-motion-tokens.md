@@ -1,0 +1,2 @@
+- Fixed: the Web Studio's boot splash is removed once it has faded, and the terminal's loading cover runs its animation only while it shows, so neither keeps animating unseen for the whole session.
+- Changed: the Web Studio's transitions use three durations (80, 140 and 220 ms) and one easing, and reduced motion is one rule: transitions are instant, looping animations stop, a progress spinner breathes in place, and Settings and the side panels fade in without sliding.
