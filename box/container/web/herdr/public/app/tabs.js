@@ -16,6 +16,7 @@ import {
   pixelIconHtml,
   makeMiniPixelIcon,
   stateBadgeText,
+  stuckBadge,
   stateCornerGlyph,
   stateWord,
 } from './icons.js';
@@ -126,7 +127,9 @@ export function buildMobileSessionRow(t, isAgent) {
     meta.className = 'ms-meta-text';
     const detail = shortBranch || repoBranch || subText || '';
     meta.textContent = detail ? `· ${detail}` : '';
-    sub.append(dot, st, meta);
+    const msStuck = stuckBadge(t);
+    if (msStuck) sub.append(dot, st, msStuck, meta);
+    else sub.append(dot, st, meta);
   } else {
     const meta = document.createElement('span');
     meta.className = 'ms-meta-text';
@@ -357,6 +360,7 @@ export function tabsRenderKey() {
     repoStatuses: state.repoStatuses,
     summaries: state.summaries,
     stackLoading: state.stackLoading,
+    stuck: state.stuck,
     sentinel: state.sentinel
       ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
       : null,
@@ -487,7 +491,9 @@ export function renderTabs(force = false) {
       });
       cTopActs.append(cMore, cClose);
       cRight.append(cIdx, cTopActs);
-      cTop.append(cBadge, cRight);
+      const cStuck = stuckBadge(t);
+      if (cStuck) cTop.append(cBadge, cStuck, cRight);
+      else cTop.append(cBadge, cRight);
 
       const isEditing = state.editingTabId === t.address;
       const cName = document.createElement('div');
@@ -776,6 +782,8 @@ export function renderTabs(force = false) {
         else if (tState === 'blocked') phase(td, 950);
         tt.appendChild(td);
       }
+      const ttStuck = stuckBadge(t);
+      if (ttStuck) { ttStuck.textContent = '⚠'; tt.appendChild(ttStuck); }
       tt.appendChild(ttClose);
       tt.addEventListener('click', () => {
         if (state.activeId !== t.address) {

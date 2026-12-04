@@ -323,6 +323,43 @@ export function effectiveStatus(status, env = process.env) {
   return out;
 }
 
+// ---- the stuck detector (docs/stuck-detector.md): the twin of stuck_threshold_ms, transcript_mtime_ms and stuck_of in Python, checked
+// against the same vectors (tests/support/fixtures/stuck/cases.json). A working agent whose status and transcript have not moved for
+// SWARMBOX_STUCK_MINUTES (default 10, 0 = off) is "possibly stuck": a badge, never an action.
+export const DEFAULT_STUCK_MINUTES = 10;
+const TAB_ID_RE = /^[A-Za-z0-9_.:@-]{1,64}$/;
+
+export function stuckThresholdMs(env = process.env, minutes = undefined) {
+  const raw = minutes !== undefined && minutes !== null ? minutes : env.SWARMBOX_STUCK_MINUTES;
+  const s = raw === undefined || raw === null ? '' : String(raw).trim();
+  let v = s === '' ? DEFAULT_STUCK_MINUTES : Number(s);
+  if (!Number.isFinite(v)) v = DEFAULT_STUCK_MINUTES;
+  return v > 0 ? Math.trunc(v * 60000) : 0;
+}
+
+export function transcriptMtimeMs(tab, env = process.env) {
+  if (!tab || !TAB_ID_RE.test(String(tab))) return null;
+  const p = path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'tabs', `${tab}.session.json`);
+  try {
+    const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const tp = d && typeof d === 'object' ? d.transcript_path : null;
+    if (typeof tp !== 'string' || !tp.startsWith('/')) return null;
+    return Math.trunc(fs.statSync(tp).mtimeMs);
+  } catch (_) {
+    return null;
+  }
+}
+
+export function stuckOf(status, statusMs, activityMs, nowMs, thresholdMs) {
+  if (!thresholdMs || thresholdMs <= 0 || !status || typeof status !== 'object' || status.state !== 'working') return null;
+  const times = [statusMs, activityMs].filter((x) => typeof x === 'number' && Number.isFinite(x) && x > 0).map(Math.trunc);
+  if (times.length === 0) return null;
+  const last = Math.max(...times);
+  const idle = Math.trunc(nowMs) - last;
+  if (idle < thresholdMs) return null;
+  return { since_ms: last, idle_s: Math.floor(idle / 1000) };
+}
+
 function shq(w) {
   return /^[A-Za-z0-9_./=:,+@%-]+$/.test(w) ? w : `'${String(w).replace(/'/g, "'\\''")}'`;
 }

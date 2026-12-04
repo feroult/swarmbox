@@ -1,0 +1,41 @@
+# The stuck detector
+
+An agent can say `working` (OSC 7501) and then make no progress at all: a hung tool call, a network call that never returns, a
+prompt it drew but never reported. The stuck detector points at such tabs. It never acts on them: no keys, no interrupt, no restart.
+
+## The rule
+
+A tab is **possibly stuck** when all of these hold:
+
+- its status, as the box reads it (`effective_status`: a `working` whose message is the agent's `IDLE_MSG` is idle), is `working`;
+- the newest of these two times is at least the threshold old:
+  - `status_ms`: when herdr-core last saw the tab's status change (state, progress or message);
+  - the modification time of the agent's transcript: the file named by `transcript_path` in `<SB_RUN_DIR>/tabs/<tab>.session.json`,
+    the session binding the statusline writes (Claude Code; agents without it go by `status_ms` alone);
+- neither time is unknown for both: a tab with no time to go by is never stuck.
+
+The threshold is `SWARMBOX_STUCK_MINUTES` (default 10; a decimal such as `2.5` works; `0` or less turns the detector off). Pass it into
+the box with `swarmbox env add SWARMBOX_STUCK_MINUTES` on the host, then `swarmbox reset`.
+
+A long command an agent waits on (a 20-minute test run) is reported too: the badge says "possibly", and a look at the tab settles it.
+
+## Where it shows
+
+- **Web Studio:** a dashed amber `STUCK?` badge beside the state of the agent card (and in the mobile session list, and `⚠` on the
+  top bar tab). Its tooltip says since when the tab has been silent. The server sends only `stuck: {<tab>: {since_ms}}` and
+  `stuck_minutes` in the snapshot (`session-hub.mjs` `stuckTerminals`), so a quiet tab does not change the snapshot every tick; it is
+  computed only while a page or a phone is watching.
+- **CLI:** `swarmbox-tabs list` adds `"stuck": {"since_ms", "idle_s"}` to such a tab; `swarmbox-tabs stuck [--minutes N]` (from the host:
+  `swarmbox tabs stuck`) lists only them, as JSON.
+
+## The sysop's `agent.stalled`
+
+The sysop addon has its own, richer probe (`sentinel.py`: transcript, screen hash and CPU time) that turns a tab's state into
+`stalled`. The stuck detector needs no addon and no daemon, and only adds a badge to a tab that is still `working`; when the sentinel
+already says `stalled`, the Studio shows that state and no badge.
+
+## Code
+
+`stuck_threshold_ms`, `transcript_mtime_ms` and `stuck_of` in `container/scripts/swarmbox_agents.py`, with their twins `stuckThresholdMs`,
+`transcriptMtimeMs` and `stuckOf` in `container/web/herdr/agents.mjs`; both meet `tests/support/fixtures/stuck/cases.json`
+(`tests/fast/test_stuck_detector.py`).

@@ -1,0 +1,33 @@
+{
+  "_comment": "Shared vectors of the stuck detector (docs/stuck-detector.md): run by swarmbox_agents.py and by agents.mjs (tests/fast/test_stuck_detector.py). threshold: [SWARMBOX_STUCK_MINUTES or null, the minutes argument or null, the ms wanted]. stuck: [status, status_ms, activity_ms, now_ms, threshold_ms, the result wanted].",
+  "threshold": [
+    [null, null, 600000],
+    ["", null, 600000],
+    ["5", null, 300000],
+    [" 2.5 ", null, 150000],
+    ["0", null, 0],
+    ["-3", null, 0],
+    ["soon", null, 600000],
+    ["nan", null, 600000],
+    ["Infinity", null, 600000],
+    ["5", "1", 60000],
+    [null, "0.5", 30000],
+    ["5", "0", 0]
+  ],
+  "stuck": [
+    [{"state": "working"}, 1000, null, 601000, 600000, {"since_ms": 1000, "idle_s": 600}],
+    [{"state": "working"}, 1000, null, 600999, 600000, null],
+    [{"state": "working"}, 1000, 500000, 700000, 600000, null],
+    [{"state": "working"}, 500000, 1000, 700000, 600000, null],
+    [{"state": "working"}, 1000, 2000, 902500, 600000, {"since_ms": 2000, "idle_s": 900}],
+    [{"state": "working"}, null, 1000, 700000, 600000, {"since_ms": 1000, "idle_s": 699}],
+    [{"state": "working"}, null, null, 99999999, 600000, null],
+    [{"state": "working"}, 0, -5, 99999999, 600000, null],
+    [{"state": "working"}, 1000, null, 99999999, 0, null],
+    [{"state": "idle"}, 1000, null, 99999999, 600000, null],
+    [{"state": "blocked"}, 1000, null, 99999999, 600000, null],
+    [{"state": "done"}, 1000, null, 99999999, 600000, null],
+    [null, 1000, null, 99999999, 600000, null],
+    ["working", 1000, null, 99999999, 600000, null]
+  ]
+}

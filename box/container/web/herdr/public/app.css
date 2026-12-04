@@ -1099,6 +1099,25 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .agent-card[data-state="blocked"] .agent-state-box,
 .agent-card[data-state="stalled"] .agent-state-box { color: var(--amber); border-color: rgba(251, 191, 36, 0.55); }
 .agent-card[data-state="done"] .agent-state-box { color: var(--green); border-color: rgba(74, 222, 128, 0.42); }
+/* the stuck detector's badge (docs/stuck-detector.md): a working agent silent for too long; informative only */
+.stuck-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px dashed rgba(251, 191, 36, 0.6);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber);
+  cursor: help;
+  white-space: nowrap;
+}
+.agent-card-top .stuck-badge { margin-right: auto; }
+.top-tab .stuck-badge { margin-left: 2px; padding: 0 3px; border: none; font-size: 10px; }
 .agent-card-right {
   position: relative;
   display: inline-flex;
