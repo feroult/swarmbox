@@ -174,6 +174,11 @@ export const state = {
   stacksMessage: null,   // { tone, text } of the last action
   stacksProjectBusy: '', // the path of the project an action runs on
   stacksProgress: '',    // the last line the running stack action wrote
+  usage: null,           // GET /api/usage: the agents' tokens and estimated cost (Settings > Usage)
+  usageError: '',
+  usageLoading: '',      // the query being fetched, '' when none
+  usageSince: '7d',      // '24h' | '7d' | '30d' | '' (all time)
+  usageBy: 'worktree',   // 'worktree' | 'agent' | 'model'
   packages: null,        // GET /api/packages: the packages of the whole box (Settings > Packages)
   packagesError: '',
   packagesQuery: '',     // the search as typed, its results ({ query, total, results }), and what a failed one said

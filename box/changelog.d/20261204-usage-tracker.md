@@ -1,0 +1,1 @@
+- Added: `swarmbox-usage` and Settings > Usage in the Web Studio show the tokens each agent spent per worktree (or per agent or model) and their estimated cost at Claude API list prices, read from the agents' own session transcripts (Claude Code and Codex); see docs/usage.md.
