@@ -1,0 +1,2 @@
+- Changed: the command palette works with a screen reader: it is a labelled dialog, the selected row is announced as you move with the arrows, the number of results (or "Nothing matches.") is said once you stop typing, and closing it returns the focus where it was.
+- Changed: the command palette finds commands by their words in Portuguese as well as English ("custo" or "cost" for Usage, "tema" for the theme), with or without accents, and hides the keyboard hint on touch screens.
