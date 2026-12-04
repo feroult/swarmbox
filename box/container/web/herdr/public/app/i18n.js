@@ -8,6 +8,7 @@
 // page. Off a page (node tests), the locale stays en-US and nothing is fetched.
 
 import CATALOGS from './i18n/index.js';
+import { shortcutVars } from './shortcuts.js';
 
 export const UI_LOCALES = ['en-US', 'pt-BR'];
 export const DEFAULT_LOCALE = 'en-US';
@@ -15,6 +16,8 @@ export const LANGUAGE_NAMES = { 'en-US': 'English', 'pt-BR': 'Português (Brasil
 const CACHE_KEY = 'swarmbox.ui-language';
 
 let current = DEFAULT_LOCALE;
+// {keys_<id>}: a shortcut's keys as this platform prints them (app/shortcuts.js), in any entry that names one
+const KEY_VARS = shortcutVars();
 const pluralRules = new Map();
 
 // matchLocale('pt-PT') -> 'pt-BR', 'en-GB' -> 'en-US', 'es' -> null: a supported language by its primary subtag.
@@ -83,7 +86,7 @@ export function t(key, vars = {}) {
   if (value === undefined) { loc = DEFAULT_LOCALE; value = entry(loc, key); }
   if (value === undefined) return key;
   if (typeof value === 'object' && value) value = pluralForm(loc, value, vars.n);
-  return String(value).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m));
+  return String(value).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : KEY_VARS[k] !== undefined ? KEY_VARS[k] : m));
 }
 
 // A failed call's words: the translation of its `error` code (errors.<code>) when there is one, else the server's message, else

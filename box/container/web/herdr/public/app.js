@@ -94,6 +94,7 @@ import {
 } from './app/sysop-layout.js';
 import { initVoice } from './app/voice.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
+import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
@@ -145,31 +146,9 @@ const {
 } = dom;
 
 // ---- Global Keyboard Shortcuts --------------------------------------------------------------
+// The Alt keys and their actions are the table of app/shortcuts.js (also the cheat sheet, the status hint and the tooltips).
 function matchAltShortcut(e) {
-  if (!e || !e.altKey || e.ctrlKey || e.metaKey) return null;
-  const code = e.code || '';
-  const key = e.key || '';
-  const low = key.toLowerCase();
-
-  if (/^Digit[1-9]$/.test(code)) return { action: 'tab', idx: Number(code.slice(5)) - 1 };
-  if (/^Numpad[1-9]$/.test(code)) return { action: 'tab', idx: Number(code.slice(6)) - 1 };
-  if (key >= '1' && key <= '9') return { action: 'tab', idx: Number(key) - 1 };
-
-  if (code === 'KeyN' || low === 'n') return { action: 'new-shell' };
-  if (code === 'KeyA' || low === 'a') return { action: 'new-agent' };
-  if (code === 'KeyR' || low === 'r') return { action: 'rename' };
-  if (code === 'KeyS' || low === 's') return { action: e.shiftKey ? 'sysop-focus' : 'sysop' };
-  if (code === 'KeyB' || low === 'b') return { action: 'sidebar' };
-  if (code === 'KeyG' || low === 'g') return { action: 'goal' };
-  if (code === 'KeyT' || low === 't') return { action: 'theme' };
-  if (code === 'KeyK' || low === 'k') return { action: 'palette' };
-  if (code === 'Comma' || key === ',') return { action: 'settings' };
-  if (code === 'KeyU' || low === 'u') return { action: 'panel', name: 'usage' };
-  if (code === 'KeyP' || low === 'p') return { action: 'panel', name: 'previews' };
-  if (code === 'Equal' || code === 'NumpadAdd' || key === '=' || key === '+') return { action: 'font', delta: 1 };
-  if (code === 'Minus' || code === 'NumpadSubtract' || key === '-' || key === '_') return { action: 'font', delta: -1 };
-  if (code === 'Digit0' || code === 'Numpad0' || key === '0') return { action: 'font', delta: 0 };
-  return null;
+  return matchShortcut(e);
 }
 
 function runAltShortcut(sc) {
