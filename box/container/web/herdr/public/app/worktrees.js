@@ -83,7 +83,8 @@ export function openCollisionPopover(ctx) {
 
   const links = document.createElement('div');
   links.className = 'spop-links';
-  links.innerHTML = `<span>${esc(t('worktrees.mode_label'))} <strong>${esc(state.worktreePrefs.mode)}</strong></span>`;
+  const mode = state.worktreePrefs.mode;
+  links.innerHTML = `<span>${esc(t('worktrees.mode_label'))} <strong>${esc(['ask', 'auto', 'off'].includes(mode) ? t(`settings.worktree_mode_${mode}`) : mode)}</strong></span>`;
   const cfgLink = document.createElement('button');
   cfgLink.type = 'button';
   cfgLink.className = 'spop-link-btn';
