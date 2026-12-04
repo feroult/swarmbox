@@ -57,6 +57,11 @@ export function createHttpHandler(ctx) {
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
       if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;
 
+      // The swarm overview page (/swarm): every agent at a glance, polling GET /api/swarm
+      if (pathname === '/swarm' && (req.method === 'GET' || req.method === 'HEAD')) {
+        return serveFile(res, path.join(PUBLIC_DIR, 'swarm.html'), false);
+      }
+
       // Standalone fullscreen viewer route (/view?path=...)
       if (pathname === '/view' && (req.method === 'GET' || req.method === 'HEAD')) {
         return serveFile(res, path.join(PUBLIC_DIR, 'view.html'), false);
