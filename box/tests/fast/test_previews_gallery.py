@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""The previews gallery of the Web Studio (previews-gallery.mjs): /api/previews and the /previews page.
+
+Run: python3 tests/fast/test_previews_gallery.py
+
+A Node harness runs two fake apps on 127.0.0.1 at random ports, from a folder that looks like a repository (a .git with a HEAD),
+and lists them with the gallery on a temporary registry; the owner of a port is found in the real /proc of the harness.
+Nothing here reaches a live box or the network.
+"""
+import http.client
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT, stage_herdr_web  # noqa: E402
+
+WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
+NODE_MODULES = [p for p in ("/usr/local/share/swarmbox/herdr-web/node_modules", os.path.join(WEB_DIR, "node_modules"))
+                if os.path.isdir(os.path.join(p, "ws"))]
+
+HARNESS = r"""
+import http from 'node:http';
+import fs from 'node:fs';
+const [web, registry, mode] = process.argv.slice(2);
+const page = (title) => http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/html' });
+  res.end(`<!doctype html><html><head><title>${title}</title></head><body>hi</body></html>`);
+});
+const shared = page('My &amp; App'), other = page('Other');
+await new Promise((r) => shared.listen(0, '127.0.0.1', r));
+await new Promise((r) => other.listen(0, '127.0.0.1', r));
+const ports = { shared: shared.address().port, other: other.address().port };
+fs.mkdirSync(registry.replace(/\/[^/]*$/, ''), { recursive: true });
+fs.writeFileSync(registry, JSON.stringify({ domains: ['example.com'],
+  ports: { [ports.shared]: { name: 'hello', added: 1 }, 1: { added: 2 } } }));
+if (mode === 'list') {
+  const { createPreviewsGallery } = await import(`${web}/previews-gallery.mjs`);
+  const out = await createPreviewsGallery({ registryFile: registry }).list({ webPort: 7681 });
+  console.log(JSON.stringify({ ports, out }));
+  process.exit(0);
+}
+const { EventEmitter } = await import('node:events');
+class FakeHc extends EventEmitter { async start() {} close() {} listSnapshot() { return []; } async call() { return {}; } }
+const { createGateway } = await import(`${web}/server.mjs`);
+const front = createGateway({ hc: new FakeHc(), previewRegistry: registry }).server;
+await new Promise((r) => front.listen(0, '127.0.0.1', r));
+console.log(JSON.stringify({ ports, front: front.address().port }));
+"""
+
+PROC_TCP = """  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:0BD6 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 111 1 0
+   1: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 222 1 0
+   2: 0A00000F:0050 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 333 1 0
+   3: 0100007F:0BD6 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1000        0 444 1 0
+"""
+
+
+class Harness(unittest.TestCase):
+    def setUp(self):
+        if not os.path.isdir("/proc/self/fd"):
+            self.skipTest("needs /proc (Linux)")
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-gallery-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.web = os.path.join(self.tmp, "web")
+        stage_herdr_web(self.web)
+        self.registry = os.path.join(self.tmp, "state", "swarmbox", "previews.json")
+        # The apps run in a repository on a branch: .git/HEAD is all resolveGitRepoInfo reads.
+        self.repo = os.path.join(self.tmp, "myrepo")
+        os.makedirs(os.path.join(self.repo, ".git"))
+        with open(os.path.join(self.repo, ".git", "HEAD"), "w") as f:
+            f.write("ref: refs/heads/feature-x\n")
+        with open(os.path.join(self.web, "harness.mjs"), "w") as f:
+            f.write(HARNESS)
+
+    def start(self, mode):
+        env = dict(os.environ, HOME=self.tmp, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
+        proc = subprocess.Popen(["node", os.path.join(self.web, "harness.mjs"), self.web, self.registry, mode],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=self.repo)
+
+        def stop():
+            proc.kill()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+        self.addCleanup(stop)
+        return json.loads(proc.stdout.readline())
+
+
+class TestGalleryList(Harness):
+    def test_shared_and_detected_ports_with_health_title_and_repository(self):
+        data = self.start("list")
+        ports, out = data["ports"], data["out"]
+        by_port = {p["port"]: p for p in out["previews"]}
+        s = by_port[ports["shared"]]
+        self.assertEqual((s["shared"], s["name"], s["status"], s["http_status"], s["title"]), (True, "hello", "up", 200, "My & App"))
+        self.assertEqual((s["repo"]["name"], s["repo"]["branch"]), ("myrepo", "feature-x"))
+        self.assertEqual(s["urls"]["public"], ["https://hello.example.com/", "https://%d.example.com/" % ports["shared"]])
+        self.assertEqual(s["urls"]["local"][0], "http://hello.localhost:7681/")
+        o = by_port[ports["other"]]
+        self.assertEqual((o["shared"], o["status"], o["title"], o["urls"]["local"]), (False, "up", "Other", []))
+        # A shared port nothing listens on is down, and has no owner.
+        self.assertEqual((by_port[1]["status"], by_port[1]["repo"]), ("down", None))
+
+
+class TestProcParsing(unittest.TestCase):
+    def test_only_listening_sockets_on_the_loopback_or_every_address(self):
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-gallery-proc-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.makedirs(os.path.join(tmp, "net"))
+        with open(os.path.join(tmp, "net", "tcp"), "w") as f:
+            f.write(PROC_TCP)
+        web = os.path.join(tmp, "web")
+        stage_herdr_web(web)
+        script = ("const m = await import(process.argv[1] + '/previews-gallery.mjs');"
+                  "console.log(JSON.stringify([...m.listeningSockets(process.argv[2])]));")
+        r = subprocess.run(["node", "--input-type=module", "-e", script, web, tmp], capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [["111", 3030], ["222", 8080]])
+
+
+class TestGatewayRoutes(Harness):
+    def setUp(self):
+        super().setUp()
+        if not NODE_MODULES:
+            self.skipTest("the web server's node_modules (ws) are not installed")
+        os.symlink(NODE_MODULES[0], os.path.join(self.web, "node_modules"))
+        shutil.copytree(os.path.join(WEB_DIR, "public"), os.path.join(self.web, "public"))
+
+    def get(self, port, path):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        self.addCleanup(c.close)
+        c.request("GET", path)
+        r = c.getresponse()
+        return r.status, r.getheader("Content-Type", ""), r.read().decode()
+
+    def test_the_studio_serves_the_page_and_the_list(self):
+        data = self.start("gateway")
+        status, ctype, body = self.get(data["front"], "/api/previews")
+        self.assertEqual((status, "json" in ctype), (200, True), body)
+        listed = json.loads(body)
+        self.assertEqual(listed["web_port"], data["front"], "the local address keeps the port the page was reached at")
+        self.assertIn(data["ports"]["shared"], [p["port"] for p in listed["previews"] if p["shared"]])
+        status, ctype, body = self.get(data["front"], "/previews")
+        self.assertEqual((status, "html" in ctype), (200, True))
+        self.assertIn("/previews.js", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

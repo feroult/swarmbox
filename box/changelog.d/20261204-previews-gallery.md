@@ -1,0 +1,1 @@
+- Added: the Web Studio's Previews page (`/previews`, linked above Settings in the sidebar) lists every shared preview and every server listening in a repository of the box, with its port, name, page title, repository and branch, a live health dot, and Open / Copy link actions.

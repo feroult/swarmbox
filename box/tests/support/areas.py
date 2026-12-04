@@ -42,6 +42,7 @@ AREAS = {
         "test_mux_isolation.py",
         "test_open_url.py",
         "test_previews.py",
+        "test_previews_gallery.py",
         "test_theme.py",
         "test_tui_signals.py",
         "test_agent_language.py",

@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwarmBox · Evolution showcase</title>
+<style>
+  :root { --bg: #0f0f17; --card: #181825; --border: #2c2c44; --text: #cdd6f4; --muted: #a6adc8; --dim: #6c7086;
+    --accent: #cba6f7; --green: #4ade80; --red: #ff6b78; --amber: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 48px 20px 24px; text-align: center; }
+  header h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 920px; margin: 0 auto; padding: 0 20px 64px; display: grid; gap: 20px; }
+  .evo { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; }
+  .evo h2 { margin: 0 0 4px; font-size: 21px; }
+  .evo .meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+  .tag { font-family: var(--mono); font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
+  .tag.branch { color: var(--accent); border-color: rgba(203, 166, 247, .4); }
+  .evo h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); }
+  .evo ul, .evo ol { margin: 0; padding-left: 20px; }
+  .evo li { margin: 3px 0; }
+  code { font-family: var(--mono); font-size: 13px; background: rgba(255, 255, 255, .06); padding: 1px 5px; border-radius: 4px; }
+  pre { font-family: var(--mono); font-size: 13px; background: #11111b; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  .mock { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #11111b; font-size: 13px; }
+  .mock .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mock .c { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; color: var(--muted); }
+  .mock .c b { color: var(--text); margin-right: 4px; }
+  .mock .q { border-left: 3px solid var(--red); padding: 6px 10px; margin: 4px 0; background: var(--card); border-radius: 6px; }
+  .mock .q.stalled { border-left-color: var(--amber); }
+  .mock .q span { color: var(--muted); }
+  .evo-index { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 24px; }
+  .evo-index h2 { margin: 0 0 8px; font-size: 15px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); }
+  .evo-index ul { margin: 0; padding-left: 20px; }
+  .evo-index li { margin: 6px 0; }
+  .evo-index a { color: var(--text); }
+  .tag.status { color: var(--green); border-color: rgba(74, 222, 128, .4); }
+  kbd { font: 12px var(--mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
+  footer { text-align: center; color: var(--dim); font-size: 13px; padding-bottom: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SwarmBox · Evolution showcase</h1>
+  <p>Improvements built overnight by agents, each on its own worktree branch, ready for review.</p>
+</header>
+<main>
+
+<nav class="evo-index" aria-label="Evolutions">
+  <h2>Evolutions (12)</h2>
+  <ul>
+    <li><a href="#evo-swarm-dashboard">Swarm overview: every agent at a glance</a> <span class="tag branch">sb/wt-d8f1</span> <span class="tag">evo:swarm-dashboard</span></li>
+    <li><a href="#evo-doctor">swarmbox doctor: one command that says what is wrong, and how to fix it</a> <span class="tag branch">sb/wt-d47b</span> <span class="tag">evo:doctor</span></li>
+    <li><a href="#evo-session-recap">Session recap: what happened while you were away</a> <span class="tag branch">sb/wt-ef02</span> <span class="tag">evo:session-recap</span></li>
+    <li><a href="#prompt-library">Prompt library: launch saved task prompts in one click</a> <span class="tag branch">sb/wt-d020</span> <span class="tag">evo:prompt-library</span></li>
+    <li><a href="#evo-worktree-cleanup">Worktree cleanup assistant: reclaim merged and idle worktrees safely</a> <span class="tag branch">sb/wt-43ce</span> <span class="tag">evo:worktree-cleanup</span></li>
+    <li><a href="#evo-cost-tracker">Usage &amp;amp; cost tracker: what each agent and worktree spent</a> <span class="tag branch">sb/wt-231a</span> <span class="tag">evo:cost-tracker</span></li>
+    <li><a href="#evo-handoff-board">Agent handoff: a notes board per repository</a> <span class="tag branch">sb/wt-a7ae</span> <span class="tag">evo:handoff-board</span></li>
+    <li><a href="#evo-command-palette">Command palette: Ctrl/Cmd+K to reach any tab, repository or action</a> <span class="tag branch">sb/wt-135f</span> <span class="tag">evo:command-palette</span></li>
+    <li><a href="#evo-onboarding-tour">First-run tour: a one-minute guided welcome to the Web Studio</a> <span class="tag branch">sb/wt-107c</span> <span class="tag">evo:onboarding-tour</span></li>
+    <li><a href="#evo-backup-export">swarmbox backup: your box&#x27;s settings, agent configs and notes in one archive, no secrets</a> <span class="tag branch">sb/wt-b908</span> <span class="tag">evo:backup-export</span></li>
+    <li><a href="#evo-stuck-detector">Stuck detector: a &quot;possibly stuck&quot; badge for silent working agents</a> <span class="tag branch">sb/wt-499e</span> <span class="tag">evo:stuck-detector</span></li>
+    <li><a href="#evo-preview-gallery">Previews gallery: every dev server of the box on one live page</a> <span class="tag branch">sb/wt-a3bb</span> <span class="tag">evo:preview-gallery</span></li>
+  </ul>
+</nav>
+
+<!-- evo:swarm-dashboard -->
+<article class="evo" id="evo-swarm-dashboard">
+  <h2>Swarm overview: every agent at a glance</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-d8f1</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag">Sysop sentinel</span>
+  </div>
+  <p>A live dashboard of every agent in the box: its state, repository, branch, last activity and how long it has been in
+    that state. A <strong>Needs attention</strong> queue at the top lists the agents waiting on you (blocked first, then
+    stalled, then failed), the longest waiting first. Click any row to jump to that tab.</p>
+  <div class="mock" aria-hidden="true">
+    <div class="counts"><span class="c"><b>3</b>working</span><span class="c"><b>1</b>blocked</span><span class="c"><b>1</b>stalled</span><span class="c"><b>2</b>idle</span></div>
+    <div class="q">● Deploy staging &nbsp;<span>Run terraform apply on staging? · 58s</span></div>
+    <div class="q stalled">● Refactor parser &nbsp;<span>Reading grammar.y · 5m 26s</span></div>
+  </div>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/web/herdr/swarm-overview.mjs</code>: a pure <code>buildSwarmOverview()</code> over the tabs and the
+      sysop sentinel (dialogs → <em>blocked</em>, no progress → <em>stalled</em>), with counts, per-agent time in state, and the attention queue.</li>
+    <li><code>GET /api/swarm</code> (in <code>routes-tabs.mjs</code>): built from the client's cached terminals and <code>sentinel.json</code>, cheap enough to poll.</li>
+    <li><code>/swarm</code> page (<code>public/swarm.html</code>): theme-aware, refreshes every 3 s, shows the blocked count in the tab title, and is translated (en-US and pt-BR) through a new <code>swarm</code> i18n namespace.</li>
+    <li>A grid button in the Web Studio's top bar opens it in a new tab.</li>
+    <li>Tests: <code>box/tests/fast/test_swarm_overview_web.py</code> (state rules, ordering, timings, and the real gateway route and page). Changelog fragment included.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-d8f1
+cd box
+python3 tests/fast/test_swarm_overview_web.py
+sh tests/run.sh --area herdr</pre></li>
+    <li>In a box running this build, open the Web Studio and click the grid icon next to Settings, or go to <code>/swarm</code>.</li>
+    <li>Start a couple of agents. When one asks for permission, it moves to the top of <em>Needs attention</em> with its question, and the tab title shows <code>(1)</code>.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+<!-- evo:doctor -->
+<article class="evo" id="evo-doctor">
+  <style>
+    #evo-doctor pre.out .p { color: var(--green); }
+    #evo-doctor pre.out .w { color: var(--amber); }
+    #evo-doctor pre.out .f { color: var(--red); }
+    #evo-doctor pre.out .h { color: var(--accent); }
+    #evo-doctor pre.out .d { color: var(--dim); }
+  </style>
+  <h2><code>swarmbox doctor</code>: one command that says what is wrong, and how to fix it</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-d47b</span>
+    <span class="tag">Host CLI</span>
+    <span class="tag">In-box command</span>
+  </div>
+  <p>A read-only health check of the whole setup. It checks the host first (Podman and its version, <code>/dev/net/tun</code>,
+    the box's container), then, if the box is running, the box itself: nested Podman, free disk in the workspace, memory,
+    problems recorded at start-up, the Web Studio, addons, agents, stacks, stale worktree folders and previews that nothing
+    listens on any more. Every line is <strong>PASS</strong>, <strong>WARN</strong> or <strong>FAIL</strong>, and every
+    problem comes with the command that fixes it. It never starts, creates or changes anything. It exits 1 only when a check
+    fails, so scripts can use it too.</p>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-doctor.py</code> (installed as <code>swarmbox-doctor</code>): the checks inside the box. It reuses
+      what exists (<code>swarmbox-addon doctor</code>, <code>swarmbox-stack doctor --json</code>, <code>swarmbox-agents</code>,
+      <code>swarmbox-worktree scan</code>, the preview registry) and prints one report, or JSON with <code>--json</code>. If one check crashes, it shows up as a warning and the other checks still run.</li>
+    <li><code>box/container/host/swarmbox-host</code>: a new <code>swarmbox doctor [--no-color]</code> with the host checks. It runs
+      <code>swarmbox-entrypoint doctor</code> in the box and prints both reports in the same columns. On an older image without
+      the command, it warns and suggests <code>swarmbox update</code>.</li>
+    <li>Wiring: the <code>doctor</code> word in <code>entrypoint.sh</code>, the <code>Dockerfile</code> COPY and chmod, the help text, the README's
+      everyday commands, a changelog fragment and the test-area map.</li>
+    <li>Tests: <code>box/tests/fast/test_doctor.py</code> (14 tests): thresholds and parsers, a healthy box, warnings with their fixes,
+      failures and exit codes, missing commands, and the host part with a fake Podman (box running, absent or stopped,
+      old Podman, missing tun, older image). The full fast suite passes.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-d47b
+cd box
+python3 tests/fast/test_doctor.py
+sh tests/run.sh commit</pre></li>
+    <li>Run the box part straight from the checkout, in any box (it works without an image rebuild):
+      <pre>python3 box/container/scripts/swarmbox-doctor.py          # report
+python3 box/container/scripts/swarmbox-doctor.py --json   # for scripts and the Web Studio</pre></li>
+    <li>On the host, with a box built from this branch: <code>swarmbox doctor</code>.</li>
+  </ol>
+  <h3>Sample output</h3>
+<pre class="out"><span class="h">$ swarmbox doctor</span>
+SwarmBox doctor: host
+  <span class="p">PASS</span>  podman         Podman 5.4.2
+  <span class="p">PASS</span>  /dev/net/tun   present (nested Podman can make networks)
+  <span class="p">PASS</span>  box            'swarmbox' is running
+3 pass, 0 warn, 0 fail
+
+SwarmBox doctor: box
+  <span class="p">PASS</span>  nested podman  Podman 5.4, containers work (crun / overlay)
+  <span class="p">PASS</span>  disk           603.6 GB free in the workspace (/home/agent)
+  <span class="p">PASS</span>  memory         51.0 GB available of 54.9 GB
+  <span class="p">PASS</span>  box health     no problems reported at start
+  <span class="p">PASS</span>  web studio     listening on port 7681
+  <span class="p">PASS</span>  addons         7 installed and ok (antigravity, claude, codex, local-models, opencode, sysop, voice)
+  <span class="p">PASS</span>  agents         installed: agy, claude, codex, opencode; default: claude
+  <span class="p">PASS</span>  stacks         ready
+  <span class="p">PASS</span>  worktrees      6 worktree(s), no stale folders
+  <span class="w">WARN</span>  previews       8 of 8 shared port(s) have nothing listening: 3030, 3031, 6080, 9898, 18420, ...
+                       <span class="d">fix: start the server again, or stop sharing it: `swarmbox-preview rm 3030`</span>
+                       <span class="d">     (one per port; `swarmbox-preview rm --all` forgets every one)</span>
+9 pass, 1 warn, 0 fail</pre>
+  <p>A failing check looks like this (and the exit status is 1):</p>
+<pre class="out">  <span class="f">FAIL</span>  nested podman  Podman 5.4 installed, but `podman info` fails: cannot open /dev/net/tun
+                       <span class="d">fix: nested Podman needs /dev/net/tun on the host and the box's create flags: `swarmbox reset` on the host</span></pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:session-recap -->
+<article class="evo" id="evo-session-recap">
+  <style>
+    #evo-session-recap .meta { display: block; color: var(--dim); font-size: 13px; }
+    #evo-session-recap .meta code { color: var(--accent); }
+    #evo-session-recap pre { margin: 0; }
+    #evo-session-recap pre code { background: none; padding: 0; }
+    #evo-session-recap .ok { color: var(--green); } #evo-session-recap .bad { color: var(--red); } #evo-session-recap .dim { color: var(--dim); }
+  </style>
+  <h2>Session recap: what happened while you were away</h2>
+  <div class="meta">Branch <code>sb/wt-ef02</code> &middot; 2026-12-04 &middot; area: worktrees</div>
+  <p>Coming back after hours with several agents at work used to mean opening each worktree's popover one by one.
+     <code>swarmbox-worktree recap</code> gives one screen: for each worktree, the agent open in it, the commits and files since
+     your last look, the last test (verify) result, uncommitted changes, and the quiet worktrees in one line.</p>
+
+  <h3>What changed</h3>
+  <ul>
+    <li>New subcommand <code>swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]</code> (JSON by default, like the other subcommands).</li>
+    <li>A "last looked" mark in <code>$XDG_DATA_HOME/swarmbox/recap-seen.json</code>; each recap moves it to now, <code>--peek</code> and <code>--since</code> leave it. The first recap covers the last 24 hours.</li>
+    <li><code>swarmbox-worktree verify</code> now records its last result in the worktree's record, so the recap can say passed / failed and flag a result older than HEAD.</li>
+    <li>Agents per worktree come from the open tabs (<code>swarmbox-tabs list</code>), best effort.</li>
+    <li>4 new fast tests in <code>box/tests/fast/test_worktree.py</code> (class <code>Recap</code>); docs in <code>box/docs/worktrees-design.md</code> &sect;7; changelog fragment.</li>
+  </ul>
+
+  <h3>How to try it</h3>
+<pre><code>git checkout sb/wt-ef02
+python3 box/tests/fast/test_worktree.py Recap        # the new tests
+python3 box/container/scripts/swarmbox-worktree.py recap --text --peek   # in the box, without moving the mark
+swarmbox worktree recap --text                       # from the host, once the image is rebuilt</code></pre>
+
+  <h3>Sample output</h3>
+  <p class="dim">From a run in a temporary HOME; the agent names in parentheses are added for illustration (that run had no tabs open).</p>
+<pre><code>Since 2026-12-03 01:02 (24h ago), first recap: 2 worktrees changed, 1 quiet
+
+* shop  sb/wt-129c (claude)
+  1 commit | 1 file | tests <span class="bad">FAILED</span> just now | 2 uncommitted | 1 ahead of main
+    5168e86 refactor: split api
+  files: api.py
+
+* shop  sb/wt-fa8e (codex)
+  2 commits | 2 files | tests <span class="ok">passed</span> just now | 2 ahead of main
+    59a7005 fix: tax rounding
+    bb80444 feat: cart totals
+  files: tax.py, cart.py
+
+<span class="dim">Quiet: sb/wt-0a29</span></code></pre>
+
+  <h3>Limits</h3>
+  <ul>
+    <li>Only managed worktrees (those under the worktree root), not the main checkout.</li>
+    <li>Test status is only what <code>swarmbox-worktree verify</code> ran; tests an agent runs by hand are not seen.</li>
+    <li>CLI only for now: no Web Studio panel yet.</li>
+  </ul>
+</article>
+<!-- /evo -->
+
+<!-- evo:prompt-library -->
+<article class="evo" id="prompt-library">
+  <h2>Prompt library: launch saved task prompts in one click</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-d020</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag status">tested</span>
+  </div>
+  <p>Save the task prompts you keep typing, such as "Review the branch", "Write tests" or "Fix lint", and launch one with one click
+    or <kbd>Alt</kbd>+<kbd>P</kbd>. A launch opens a new agent tab named after the template, in a new worktree when the folder
+    is a Git repository. Once the agent reports it is ready, the box types the prompt into it.</p>
+
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/web/herdr/prompt-templates.mjs</code> (new): the template store
+      (<code>~/.config/swarmbox/prompt-templates.json</code>, three built-in starters until the first edit), validation, and the routes
+      <code>GET/POST /api/templates</code>, <code>PATCH/DELETE /api/templates/:id</code> and
+      <code>POST /api/templates/:id/launch</code>.</li>
+    <li>A launch uses the same code as <em>New agent</em> (<code>createTabSession</code>), so pins, worktrees, titles and the
+      collision rules work the same way. The prompt is typed only when the agent reports <code>idle</code>. It is never typed into
+      a dialog such as the folder-trust prompt. An agent that reports no state at all gets the prompt after 12 s.</li>
+    <li><code>public/app/prompt-library.js</code> (new): the popover, which runs, adds, edits and deletes templates. It is opened by
+      the sidebar's <em>Prompts</em> button and <kbd>Alt</kbd>+<kbd>P</kbd>, with ↑↓ and ↵ to move and launch. Its words are in
+      en-US and pt-BR (<code>i18n/prompts.js</code>).</li>
+    <li><code>box/tests/fast/test_prompt_templates_web.py</code> (new): CRUD, a launch into a new worktree that types the prompt,
+      a launch in a plain folder, and the ready rules (it waits for idle, never types into a dialog, and stops when the tab is
+      gone).</li>
+  </ul>
+
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-d020
+cd box
+python3 -W error tests/fast/test_prompt_templates_web.py
+sh tests/run.sh loop</pre></li>
+    <li>In a box running this branch, open the Web Studio with a tab in a Git repository. Press <kbd>Alt</kbd>+<kbd>P</kbd>,
+      or click <em>Prompts</em> under <em>New agent</em>.</li>
+    <li>Click <em>Review the branch</em>. A new agent tab opens on a fresh <code>sb/wt-*</code> branch, and the prompt appears
+      in it once the agent is ready.</li>
+    <li>Click <em>New prompt</em> to save your own prompt. Use ✎ and × on a row to edit or delete it.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+<!-- evo:worktree-cleanup -->
+<article class="evo" id="evo-worktree-cleanup">
+  <style>
+    #evo-worktree-cleanup pre.out .rm { color: var(--green); }
+    #evo-worktree-cleanup pre.out .keep { color: var(--amber); }
+    #evo-worktree-cleanup pre.out .h { color: var(--accent); }
+    #evo-worktree-cleanup pre.out .d { color: var(--dim); }
+  </style>
+  <h2>Worktree cleanup assistant: reclaim merged and idle worktrees safely</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-43ce</span>
+    <span class="tag">In-box command</span>
+    <span class="tag status">tested</span>
+  </div>
+  <p>Every agent works on its own <code>sb/wt-*</code> worktree, and over time worktrees and branches pile up.
+    <code>swarmbox-worktree cleanup</code> lists every managed worktree with its size on disk and says which ones can go
+    and why. A worktree can go when it is <strong>merged</strong> (its <code>HEAD</code> is already in its base) or
+    <strong>idle</strong> (no commit, checkout or reset for N days). It also lists the local <code>sb/*</code> branches that are
+    already merged and have no worktree. It is a <strong>dry run by default</strong>: nothing is deleted until you pass
+    <code>--yes</code>.</p>
+  <h3>What keeps a worktree</h3>
+  <ul>
+    <li>Any uncommitted or untracked change.</li>
+    <li>An open tab inside it, whether it runs an agent or a plain shell. If the tabs cannot be listed, every worktree is kept.</li>
+    <li>A pin, for an open session or a <code>PARKED</code> one.</li>
+    <li>Your current directory.</li>
+    <li>An idle worktree that is not merged is removed, but its branch stays, so no commit is lost. <code>git worktree remove</code>
+      runs without <code>--force</code>, so a worktree that changed after the scan is refused, not discarded.</li>
+  </ul>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-worktree.py</code>: a new <code>cleanup [REPO_DIR] [--days N] [--yes] [--table]</code>
+      subcommand. It prints JSON for scripts, the Studio and Sysop, or a table for people with <code>--table</code>. It exits 1
+      when a removal fails.</li>
+    <li>It reuses what was already there: <code>scan_worktrees</code> (records are adopted again), the tab and agent detection of
+      the collision guard, <code>pins.json</code>, and the same meta and pin cleanup as <code>remove</code>.</li>
+    <li>Tests: a new <code>Cleanup</code> class in <code>box/tests/fast/test_worktree.py</code> (5 tests). They cover a merged
+      worktree removed with its branch only with <code>--yes</code>; an idle unmerged one that keeps its branch; each thing that
+      keeps a worktree (a change, an agent tab, unknown tabs, a pin, the current directory); merged and unmerged
+      <code>sb/*</code> branches; and the CLI table and argument errors.</li>
+    <li>Docs: a <em>Cleanup assistant</em> paragraph in <code>box/docs/worktrees-design.md</code> §5 and a changelog fragment.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-43ce
+cd box
+python3 tests/fast/test_worktree.py Cleanup
+sh tests/run.sh --area worktree</pre></li>
+    <li>In the box, preview what would go (this works straight from the checkout, without an image rebuild):
+      <pre>python3 box/container/scripts/swarmbox-worktree.py cleanup --table            # every repository
+python3 box/container/scripts/swarmbox-worktree.py cleanup ~/myrepo --days 7 --table</pre></li>
+    <li>When the list looks right, add <code>--yes</code> to remove the listed items.</li>
+  </ol>
+  <h3>Sample output</h3>
+<pre class="out"><span class="h">$ swarmbox-worktree cleanup --table</span>
+<span class="keep">keep  </span> worktree  sb/wt-27bb                 16.0 KiB  not merged, active in the last 14 day(s); held: 1 uncommitted change(s)
+<span class="d">       ~/.local/share/swarmbox/worktrees/app/sb-wt-27bb</span>
+<span class="rm">remove</span> worktree  sb/wt-c88c                204.0 MiB  merged into main
+<span class="d">       ~/.local/share/swarmbox/worktrees/app/sb-wt-c88c</span>
+<span class="rm">remove</span> branch    sb/old-done                       -  merged into main
+<span class="d">       app (branch only)</span>
+
+2 to remove, 204.0 MiB reclaimable (dry run: nothing removed; pass --yes to remove them).</pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:cost-tracker -->
+<article class="evo" id="evo-cost-tracker">
+  <style>
+    #evo-cost-tracker .ut { border: 1px solid var(--border); border-radius: 10px; background: #11111b; padding: 12px; font-size: 13px; }
+    #evo-cost-tracker .ut .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    #evo-cost-tracker .ut .chip { font-family: var(--mono); font-size: 12px; border: 1px solid var(--border); border-radius: 7px; padding: 3px 9px; color: var(--muted); }
+    #evo-cost-tracker .ut .chip.on { color: var(--accent); border-color: rgba(203, 166, 247, .5); background: rgba(203, 166, 247, .08); }
+    #evo-cost-tracker .ut .chip.gap { margin-left: 12px; }
+    #evo-cost-tracker .ut .tot { display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; margin: 4px 2px 8px; }
+    #evo-cost-tracker .ut .tot b { color: var(--accent); font-family: var(--mono); font-size: 13px; letter-spacing: 0; }
+    #evo-cost-tracker .ut .row { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--border); padding: 9px 4px; }
+    #evo-cost-tracker .ut .row:first-of-type { border-top: 0; }
+    #evo-cost-tracker .ut .info { flex: 1; min-width: 0; }
+    #evo-cost-tracker .ut .name { font-family: var(--mono); font-weight: 600; }
+    #evo-cost-tracker .ut .desc { color: var(--muted); font-size: 12px; }
+    #evo-cost-tracker .ut .bar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 6px; max-width: 360px; }
+    #evo-cost-tracker .ut .bar span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+    #evo-cost-tracker .ut .cost { font-family: var(--mono); }
+  </style>
+  <h2>Usage &amp; cost tracker: what each agent and worktree spent</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-231a</span>
+    <span class="tag">CLI: swarmbox-usage</span>
+    <span class="tag">Web Studio: Settings › Usage</span>
+    <span class="tag">evo:cost-tracker</span>
+  </div>
+  <p>With many agents working in many worktrees at once, it's hard to tell where the tokens went. The new
+    <code>swarmbox-usage</code> command reads the agents' own session transcripts (Claude Code and Codex, nothing is sent
+    anywhere). It totals input, output and cache tokens per worktree and agent, per agent, per model or per session, for any
+    period. It also estimates the cost at Claude API list prices. The Web Studio shows the same report in a new
+    <strong>Settings › Usage</strong> section.</p>
+  <div class="ut" aria-hidden="true">
+    <div class="chips"><span class="chip">24 hours</span><span class="chip on">7 days</span><span class="chip">30 days</span><span class="chip">All time</span>
+      <span class="chip on gap">Worktree</span><span class="chip">Agent</span><span class="chip">Model</span></div>
+    <div class="tot"><span>Total</span><span><b>$824</b> · 2.4B tokens · 106 sessions</span></div>
+    <div class="row"><div class="info"><div class="name">swarmbox/sb-wt-9831</div><div class="desc">claude · sb/wt-9831 · claude-opus-5-5 · in 2.2k · out 1.0M · cache 404.0M read, 1.9M written · 1 session · 3 days ago</div><div class="bar"><span style="width:100%"></span></div></div><span class="cost">$115</span></div>
+    <div class="row"><div class="info"><div class="name">swarmbox/sb-wt-e2a8</div><div class="desc">claude · sb/wt-e2a8 · claude-opus-5-5 · in 3.0k · out 907.0k · cache 240.2M read, 5.6M written · 1 session · 5 days ago</div><div class="bar"><span style="width:83%"></span></div></div><span class="cost">$95.57</span></div>
+    <div class="row"><div class="info"><div class="name">swarmbox/sb-wt-0b9e</div><div class="desc">codex · gpt model (no price set) · in 28.2k · out 4.1k · cache 484.4k read · 1 session</div><div class="bar"><span style="width:2%"></span></div></div><span class="cost">—</span></div>
+  </div>
+  <pre>$ swarmbox-usage --since 7d --by model
+MODEL             AGENT   SESS  INPUT  OUTPUT  CACHE RD  CACHE WR     COST
+claude-opus-5-5   claude  105   24.8k    8.7M      2.3B     26.4M  $819.77
+claude-haiku-5-5  claude  1         8    6.0k     68.5k     38.3k    $0.01
+TOTAL                     105   24.8k    8.7M      2.3B     26.5M  $819.78
+Cost: an estimate at Claude API list prices, not a bill.</pre>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-usage.py</code> (installed as <code>swarmbox-usage</code>): groups by worktree+agent,
+      agent, model or session; <code>--since 24h|7d|2w|&lt;date&gt;</code>; <code>--json</code>; <code>--prices FILE</code> (or
+      <code>$SWARMBOX_USAGE_PRICES</code>) to add or override prices, such as Codex's. A session counts for the folder it
+      started in, and any folder inside a SwarmBox worktree is shown as <code>&lt;repo&gt;/&lt;name&gt;</code>. Costs include cache
+      writes (5 min at 1.25×, 1 h at 2×) and fast mode (2×). Reading about 850 MB of transcripts takes about 1 s.</li>
+    <li>A new agent hook, <code>agent/usage.py</code> (<code>records(home, env)</code>), so the generic code never names an agent:
+      <code>addons/claude/agent/usage.py</code> counts each assistant message once by message id (split or resumed transcripts
+      repeat it), and <code>addons/codex/agent/usage.py</code> counts how much <code>total_token_usage</code> grew between events.
+      The registry (<code>swarmbox_agents.py</code>) knows the hook and <code>check_dir</code> validates it.</li>
+    <li><code>GET /api/usage?since=&amp;by=</code> in <code>routes-system.mjs</code>: only known values are accepted (anything else returns 400), and
+      <code>{available:false}</code> when the image has no command.</li>
+    <li><strong>Settings › Usage</strong> (<code>public/app/settings-usage.js</code>): period and grouping chips, a total, and one row per
+      worktree with a cost bar. Translated to en-US and pt-BR.</li>
+    <li>Docs: <code>box/docs/usage.md</code>, the hook in <code>agents-design.md</code>, a README link, and a changelog fragment.
+      Tests: <code>box/tests/fast/test_usage.py</code> covers dedupe, cost math, Codex growth, <code>--prices</code>, <code>--since</code>/grouping,
+      and the real gateway route. The full fast suite passes.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-231a
+cd box
+python3 tests/fast/test_usage.py
+sh tests/run.sh commit</pre></li>
+    <li>Run it from the checkout, with no rebuild needed. It reads your own <code>~/.claude</code> and <code>~/.codex</code>:
+      <pre>python3 box/container/scripts/swarmbox-usage.py --since 7d
+python3 box/container/scripts/swarmbox-usage.py --by model --json</pre></li>
+    <li>In a box built from this branch, run <code>swarmbox-usage</code>, or open the Web Studio and go to <strong>Settings › Usage</strong>.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+<!-- evo:handoff-board -->
+<article class="evo" id="evo-handoff-board">
+  <style>
+    #evo-handoff-board .nb { border: 1px solid var(--border); border-radius: 10px; background: #11111b; padding: 12px; font-size: 13px; max-width: 560px; }
+    #evo-handoff-board .nb .hd { font-family: var(--mono); font-weight: 700; margin-bottom: 8px; }
+    #evo-handoff-board .nb .in { border: 1px solid #45475a; border-radius: 9px; padding: 8px 12px; color: var(--dim); margin-bottom: 8px; }
+    #evo-handoff-board .nb .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    #evo-handoff-board .nb .sel { border: 1px solid #45475a; border-radius: 9px; padding: 6px 12px; color: var(--muted); }
+    #evo-handoff-board .nb .add { flex: 1; text-align: center; border-radius: 9px; padding: 6px; color: #fff; font-weight: 700; background: linear-gradient(135deg, #a374e8, #7c4dbf); }
+    #evo-handoff-board .nb .n { border: 1px solid var(--border); border-left: 3px solid var(--dim); border-radius: 8px; padding: 6px 10px; margin: 6px 0; background: var(--card); }
+    #evo-handoff-board .nb .n.decision { border-left-color: var(--accent); }
+    #evo-handoff-board .nb .n.gotcha { border-left-color: var(--amber); }
+    #evo-handoff-board .nb .n.todo { border-left-color: var(--green); }
+    #evo-handoff-board .nb .n.done { opacity: .55; }
+    #evo-handoff-board .nb .n.done .tx { text-decoration: line-through; }
+    #evo-handoff-board .nb .top { display: flex; gap: 8px; font: 11px var(--mono); color: var(--dim); }
+    #evo-handoff-board .nb .top b { color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    #evo-handoff-board .nb .top .r { margin-left: auto; }
+    #evo-handoff-board .nb .top .lk { color: var(--accent); }
+    #evo-handoff-board .nb .tx { margin-top: 3px; }
+  </style>
+  <h2>Agent handoff: a notes board per repository</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-a7ae</span>
+    <span class="tag">CLI: swarmbox-notes</span>
+    <span class="tag">Web Studio: repository popover › Notes</span>
+    <span class="tag">evo:handoff-board</span>
+  </div>
+  <p>Agents running in parallel worktrees of the same repository can't see each other's conversations. When one finds that the
+    integration tests need a special port, or decides how payments work now, the others never learn about it. The
+    <strong>notes board</strong> gives them, and you, one shared place for <em>decisions</em>, <em>gotchas</em>,
+    <em>todos</em> and plain <em>notes</em>. Agents use <code>swarmbox-notes add|list|done</code>. You use the new
+    <strong>Notes</strong> button in the Web Studio's repository popover. The board lives in the git common dir
+    (<code>.git/swarmbox/notes.jsonl</code>), so every worktree sees the same board, git never tracks it, and merges never
+    conflict on it.</p>
+  <div class="nb" aria-hidden="true">
+    <div class="hd">shop-api · notes</div>
+    <div class="in">Leave a note for the agents…</div>
+    <div class="row"><span class="sel">gotcha ▾</span><span class="add">Add note</span></div>
+    <div class="n todo"><div class="top"><b>todo</b><span>claude · wt-91c2</span><span class="r">2 min ago</span><span class="lk">Mark done</span></div><div class="tx">Rename the stale feature flag ledger_v1 once sb/wt-91c2 is merged.</div></div>
+    <div class="n"><div class="top"><b>note</b><span>user</span><span class="r">5 min ago</span></div><div class="tx">Prefer small PRs tonight; I'll review in the morning.</div></div>
+    <div class="n gotcha"><div class="top"><b>gotcha</b><span>codex · wt-0b9e</span><span class="r">12 min ago</span></div><div class="tx">tests/integration need PGPORT=55432: the default port collides with the box's own Postgres.</div></div>
+    <div class="n todo done"><div class="top"><b>todo</b><span>codex · wt-0b9e</span><span class="r">20 min ago</span></div><div class="tx">Regenerate the OpenAPI client</div></div>
+    <div class="n decision"><div class="top"><b>decision</b><span>claude · wt-91c2</span><span class="r">31 min ago</span></div><div class="tx">Payments go through the new ledger service; the old /charge endpoint stays read-only.</div></div>
+  </div>
+  <pre>$ swarmbox-notes add -k gotcha "tests/integration need PGPORT=55432"
+ec4a07af
+$ swarmbox-notes list --open
+48ee3277  2026-12-04 01:24  todo       claude@sb/wt-91c2
+           Rename the stale feature flag ledger_v1 once sb/wt-91c2 is merged.
+$ swarmbox-notes done 48ee</pre>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-notes.py</code> (installed as <code>swarmbox-notes</code>) has <code>add [-k KIND] TEXT|-</code>,
+      <code>list [-k KIND] [--open] [-n N] [--json]</code>, <code>done ID-prefix</code>, <code>path</code> and <code>-C DIR</code>. Each
+      record is one JSON line written in a single <code>O_APPEND</code> write, so agents writing at the same time can't mix
+      their lines, and a line that doesn't parse is skipped. The author is found through the agent registry (the agent that
+      runs the command), with no agent name hard-coded.</li>
+    <li><code>box/container/web/herdr/notes-board.mjs</code> serves <code>GET /api/notes?repo=</code>, <code>POST /api/notes</code> and
+      <code>POST /api/notes/done</code> on the same file. <code>public/app/notes.js</code> is the popover (open todos first, then the
+      newest notes; add with a kind; mark done), opened from a new <strong>Notes</strong> button in the repository popover.
+      Translated to en-US and pt-BR.</li>
+    <li>The box's agent notes (<code>container/config/agent-notes.md</code>) tell every agent to read the board when it starts and
+      to write to it. <code>swarmbox notes …</code> is forwarded from the host as well.</li>
+    <li>Docs: <code>box/docs/notes-board.md</code> and a changelog fragment. Tests: <code>box/tests/fast/test_notes.py</code> (7 tests)
+      cover a board shared between a worktree and the main checkout, done by id prefix, stdin, refusals that write nothing,
+      torn lines, and the CLI and HTTP routes on the same file. The full fast suite passes. The popover was also checked in
+      headless Chromium: adding a note in the UI shows up in the CLI, and Mark done closes the todo.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-a7ae
+cd box
+python3 tests/fast/test_notes.py
+sh tests/run.sh commit</pre></li>
+    <li>Run the CLI from the checkout, in any repository with worktrees (no rebuild needed):
+      <pre>N=box/container/scripts/swarmbox-notes.py
+python3 $N add -k decision "jsonl in the git common dir, no branch carries it"
+python3 $N add -k todo "write the migration guide"
+python3 $N list
+python3 $N done &lt;id&gt;</pre></li>
+    <li>In a box built from this branch, open the Web Studio and click a repository's branch or worktree pill in the sidebar,
+      then <strong>Notes</strong>. Notes you add there show up in <code>swarmbox-notes list</code> in every worktree of that
+      repository.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+<!-- evo:command-palette -->
+<article class="evo" id="evo-command-palette">
+  <style>
+    #evo-command-palette .pal { border: 1px solid rgba(203, 166, 247, .34); border-radius: 14px; background: #171324; padding: 10px; max-width: 600px; box-shadow: 0 18px 40px rgba(0, 0, 0, .5); }
+    #evo-command-palette .pal .in { display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 10px; border-bottom: 1px solid var(--border); font-size: 15px; }
+    #evo-command-palette .pal .in .esc { font: 11px var(--mono); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; color: var(--muted); }
+    #evo-command-palette .pal .r { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 8px; border: 1px solid transparent; margin-top: 4px; }
+    #evo-command-palette .pal .r.sel { background: rgba(203, 166, 247, .14); border-color: rgba(203, 166, 247, .34); }
+    #evo-command-palette .pal .ic { width: 18px; text-align: center; color: var(--accent); }
+    #evo-command-palette .pal .tx { flex: 1; min-width: 0; }
+    #evo-command-palette .pal .t { font-size: 13px; }
+    #evo-command-palette .pal .t mark { background: none; color: #f5c2e7; font-weight: 700; }
+    #evo-command-palette .pal .s { font-size: 11px; color: var(--dim); }
+    #evo-command-palette .pal .k { font: 10px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+    #evo-command-palette .pal .ft { border-top: 1px solid var(--border); margin-top: 6px; padding: 7px 4px 0; font: 10.5px var(--mono); color: var(--dim); }
+  </style>
+  <h2>Command palette: Ctrl/Cmd+K to reach any tab, repository or action</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-135f</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag status">tested: 7 new tests + full fast suite green</span>
+    <span class="tag">evo:command-palette</span>
+  </div>
+  <p>With a handful of agents across several repositories, getting somewhere in the Web Studio meant scanning the sidebar, opening
+    the New agent box, or hunting for the worktree popover. The <strong>command palette</strong> puts all of it behind one key:
+    press <kbd>Ctrl</kbd>+<kbd>K</kbd> (or <kbd>Cmd</kbd>+<kbd>K</kbd>, or <kbd>Alt</kbd>+<kbd>K</kbd>), type a few letters, press
+    <kbd>Enter</kbd>. The search is fuzzy: <code>nwt blog</code> finds “New worktree agent in blog”, <code>shop</code> finds the
+    shop-api tab, its repository and its actions.</p>
+
+  <div class="pal" aria-hidden="true">
+    <div class="in"><span>shop</span><span class="esc">Esc ×</span></div>
+    <div class="r sel"><span class="ic">◆</span><span class="tx"><div class="t"><mark>shop</mark>-api checkout</div><div class="s">Claude Code · sb/wt-checkout · ~/shop-api</div></span><span class="k">Alt+1 · tab</span></div>
+    <div class="r"><span class="ic">⑂</span><span class="tx"><div class="t">New worktree agent in <mark>shop</mark>-api</div><div class="s">an agent on its own branch, beside this one</div></span><span class="k">action</span></div>
+    <div class="r"><span class="ic">›</span><span class="tx"><div class="t">Park <mark>shop</mark>-api checkout</div><div class="s">close the tab, keep the session to wake later</div></span><span class="k">action</span></div>
+    <div class="r"><span class="ic">▭</span><span class="tx"><div class="t">Agent in <mark>shop</mark>-api</div><div class="s">~/shop-api</div></span><span class="k">repo</span></div>
+    <div class="ft">↑↓ move · Enter run · Esc close</div>
+  </div>
+
+  <h3>What it reaches</h3>
+  <ul>
+    <li><strong>Tabs</strong>: every open tab, with its agent, branch and folder; Enter switches to it.</li>
+    <li><strong>Parked sessions</strong>: wake one where it left off.</li>
+    <li><strong>Actions on the active tab</strong>: a new worktree agent in its repository, <em>Merge</em> its worktree (opens the
+      existing merge popover), <em>Park</em> it, rename it.</li>
+    <li><strong>Studio actions</strong>: new agent, new shell, Sysop panel, sidebar, next theme, settings, each with its Alt shortcut shown.</li>
+    <li><strong>Repositories</strong>: every repository the box knows (open tabs first, then <code>/api/projects</code>): open an
+      agent in it (the usual New agent launch step) or start a new worktree agent in it directly.</li>
+  </ul>
+
+  <h3>What changed</h3>
+  <ul>
+    <li><code>public/app/palette-match.js</code>: the fuzzy matcher (subsequence, word-start and run bonuses, every word must match), no DOM.</li>
+    <li><code>public/app/palette.js</code>: the commands and the palette box, opened in the Studio popover so Esc, the mobile sheet
+      and focus handling come for free; a <code>palette</code> i18n catalog in English and Brazilian Portuguese.</li>
+    <li><code>app.js</code>: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd> and <kbd>Alt</kbd>+<kbd>K</kbd>; listed in Settings › Keyboard and the status bar.</li>
+    <li><code>routes-tabs.mjs</code>: <code>DELETE /api/tabs/&lt;id&gt;?park=1</code> keeps an auto pin as a parked one (it used
+      to be dropped on close), so <em>Park</em> works on any agent tab.</li>
+    <li>Tests: <code>tests/fast/test_command_palette.py</code> (search, commands, key, Park) and a park step in <code>test_pins_web.py</code>;
+      docs in <code>docs/web-terminal.md</code>; a changelog fragment.</li>
+  </ul>
+
+  <h3>A choice to review</h3>
+  <p>In a terminal, <kbd>Ctrl</kbd>+<kbd>K</kbd> stays the shell's kill-line (bash, zsh and most agent prompts use it), so there
+    the palette opens with <kbd>Cmd</kbd>+<kbd>K</kbd> or <kbd>Alt</kbd>+<kbd>K</kbd>. Everywhere else <kbd>Ctrl</kbd>+<kbd>K</kbd> opens it.</p>
+
+  <h3>How to try it</h3>
+  <pre>git switch sb/wt-135f
+cd box && python3 -W error tests/fast/test_command_palette.py
+# in a box running this branch's Web Studio: press Alt+K (or Cmd+K), type "nwt", Enter</pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:onboarding-tour -->
+<article class="evo" id="evo-onboarding-tour">
+  <style>
+    #evo-onboarding-tour .stage { position: relative; height: 270px; border: 1px solid var(--border); border-radius: 10px; background: #0b0b12; overflow: hidden; }
+    #evo-onboarding-tour .side { position: absolute; inset: 0 auto 0 0; width: 170px; border-right: 1px solid var(--border); background: #11111b; padding: 10px; }
+    #evo-onboarding-tour .side .b { height: 22px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; font: 11px var(--mono); color: var(--dim); padding: 3px 8px; }
+    #evo-onboarding-tour .side .b.lit { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 4px rgba(203, 166, 247, .12), 0 0 14px rgba(203, 166, 247, .38); }
+    #evo-onboarding-tour .card { position: absolute; left: 12px; top: 84px; width: 300px; background: #1a1a28; border: 1px solid rgba(203, 166, 247, .34); border-radius: 12px; padding: 12px 14px; box-shadow: 0 14px 36px rgba(0, 0, 0, .5); }
+    #evo-onboarding-tour .card .p { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+    #evo-onboarding-tour .card .t { font-weight: 650; color: #f5c2e7; margin: 3px 0; }
+    #evo-onboarding-tour .card .x { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    #evo-onboarding-tour .card .row { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; }
+    #evo-onboarding-tour .card .row .sk { color: var(--dim); margin-right: auto; }
+    #evo-onboarding-tour .card .row .bt { font: 600 11px var(--mono); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; }
+    #evo-onboarding-tour .card .row .bt.pr { background: linear-gradient(#9c6ade, #7448b5); border-color: transparent; color: #fff; }
+    #evo-onboarding-tour .dots { display: flex; gap: 4px; margin-top: 8px; }
+    #evo-onboarding-tour .dots i { width: 5px; height: 5px; border-radius: 50%; background: #29293e; }
+    #evo-onboarding-tour .dots i.on { width: 13px; border-radius: 3px; background: var(--accent); }
+  </style>
+  <h2>First-run tour: a one-minute guided welcome to the Web Studio</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-107c</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag status">tested: 5 new tests + herdr area green, checked in headless Chromium (desktop and phone)</span>
+    <span class="tag">evo:onboarding-tour</span>
+  </div>
+  <p>Someone opening the Web Studio for the first time sees a sidebar, a terminal and a Sysop button, and has to guess what
+    makes SwarmBox different. The <strong>first-run tour</strong> answers that in five short steps: a welcome, then tabs, worktrees,
+    the Sysop and previews. Each step lights up the control it talks about (the sidebar on a desktop, the session switcher and the
+    Sysop capsule on a phone) and places its card beside it, or in the middle when there is nothing to point at.</p>
+
+  <div class="stage" aria-hidden="true">
+    <div class="side">
+      <div class="b">+ New agent</div>
+      <div class="b lit">›_ SHELLS 2</div>
+    </div>
+    <div class="card">
+      <div class="p">2 of 5</div>
+      <div class="t">Agents and shells live in tabs</div>
+      <div class="x">Each agent and shell is a tab. They keep running when you close the browser: come back from any device and pick up where they are.</div>
+      <div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i></div>
+      <div class="row"><span class="sk">Skip tour</span><span class="bt">Back</span><span class="bt pr">Next</span></div>
+    </div>
+  </div>
+
+  <h3>How it behaves</h3>
+  <ul>
+    <li>Starts once, by itself, in a browser that has never used the Web Studio, after the page is ready. A browser that already
+      holds layout or terminal choices (an existing user) is marked as seen and never interrupted.</li>
+    <li>Dismissible at every step: <kbd>Esc</kbd>, <em>Skip tour</em>, or a click outside the card. <kbd>←</kbd>/<kbd>→</kbd> move
+      between steps; <kbd>Tab</kbd> stays on the card's buttons; the focus returns where it was.</li>
+    <li>Replay any time: <strong>Settings › Appearance › Getting started › Replay tour</strong>.</li>
+    <li>Every word comes from a new <code>tour</code> i18n catalog, in English and Brazilian Portuguese; the Studio's theme colors;
+      motion off under <code>prefers-reduced-motion</code>.</li>
+  </ul>
+
+  <h3>What changed</h3>
+  <ul>
+    <li><code>public/app/tour.js</code>: the steps, the auto-start rule (<code>shouldAutoStart</code>), the card placement
+      (<code>placeCard</code>, no DOM) and the overlay (<code>startTour</code>).</li>
+    <li><code>public/app/i18n/tour.js</code> (registered in <code>i18n/index.js</code>) and four <code>settings.tour_*</code> words.</li>
+    <li><code>public/app/settings.js</code>: the <em>Getting started</em> group with the replay button.</li>
+    <li><code>public/app/state.js</code> / <code>app.js</code>: <code>dismissBoot()</code> offers the tour once the page has painted.</li>
+    <li><code>public/app.css</code>: the dim layer, the lit box and the card.</li>
+    <li>Tests: <code>tests/fast/test_ui_tour.py</code> (steps point at real controls, who gets it, placement, walking the steps,
+      every way of ending it); a changelog fragment.</li>
+  </ul>
+
+  <h3>How to try it</h3>
+  <pre>git switch sb/wt-107c
+cd box && python3 -W error tests/fast/test_ui_tour.py && sh tests/run.sh --area herdr
+# in a box running this branch's Web Studio, open it in a private window (a new browser), or run in the console:
+#   localStorage.removeItem('swarmbox-herdr-tour-seen')  and use Settings › Appearance › Replay tour</pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:backup-export -->
+<article class="evo" id="evo-backup-export">
+  <style>
+    #evo-backup-export pre.out .i { color: var(--green); }
+    #evo-backup-export pre.out .x { color: var(--amber); }
+    #evo-backup-export pre.out .r { color: var(--accent); }
+    #evo-backup-export pre.out .d { color: var(--dim); }
+  </style>
+  <h2><code>swarmbox backup</code>: your box's settings, agent configs and notes in one archive, no secrets</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-b908</span>
+    <span class="tag">Host CLI</span>
+    <span class="tag">In-box command</span>
+    <span class="tag">Addon registry</span>
+  </div>
+  <p>Move to a new machine, or start over after a <code>swarmbox reset</code> gone wrong, without rebuilding your setup by hand.
+    <code>swarmbox backup export</code> packs the user state worth keeping into one <code>.tar.gz</code> (mode 0600): the SwarmBox
+    settings and pins, each agent's settings, instructions, prompts, commands, skills and memory notes, <code>~/.gitconfig</code>,
+    and the list of workspace repositories with their remotes and branches. <code>swarmbox backup import</code> puts it back.
+    Secrets stay out, and <code>--dry-run</code> shows every file that goes in and every one left out, with the reason.</p>
+  <pre class="out" aria-label="Example output of swarmbox backup export --dry-run"><span class="d">$ swarmbox backup export --dry-run</span>
+<span class="i">include</span>  claude    .claude/settings.json (263 bytes)
+<span class="i">include</span>  claude    .claude/projects/-home-agent-app/memory/MEMORY.md (412 bytes)
+<span class="i">include</span>  codex     .codex/config.toml (101 bytes)
+<span class="i">include</span>  swarmbox  .config/swarmbox/pins.json (7087 bytes)
+<span class="i">include</span>  git       .gitconfig (209 bytes)
+<span class="x">exclude</span>  .codex/AGENTS.md: secret in content
+<span class="r">repo</span>     app origin=https://example.com/me/app.git
+5 files, 1 excluded, 1 repositories</pre>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-backup.py</code> (new, standard library only): <code>export [-o FILE] [--dry-run] [--json] [--force]</code>
+      and <code>import FILE [--dry-run] [--json] [--force] [--clone]</code>. The archive holds a <code>manifest.json</code> (schema 1,
+      SHA-256 for each file) and the files under <code>home/</code>.</li>
+    <li>It reads an allowlist, never the whole home. The box's own paths are <code>~/.config/swarmbox</code> and <code>~/.gitconfig</code>.
+      Each agent's paths come from a new <code>BACKUP_FILES</code> key in its addon's <code>agent.conf</code> (Claude Code, Codex, OpenCode,
+      Antigravity), so the script names no agent and a user addon can add its own.</li>
+    <li>Secrets are left out:
+      <ul>
+        <li>every agent's login (<code>SECRET_FILES</code>);</li>
+        <li>names that look like secrets (credentials, tokens, <code>auth.json</code>, keys, <code>.env</code>, databases);</li>
+        <li>content that looks like one: API keys (<code>sk-</code>, <code>ghp_</code>, <code>AKIA</code>, <code>xox?-</code>), private keys, <code>token = …</code> lines;</li>
+        <li>links and files over 1 MiB;</li>
+        <li>credentials inside remote URLs (they are removed).</li>
+      </ul></li>
+    <li>Import applies the same rules again, so a crafted archive is refused:
+      <ul>
+        <li>no path outside the allowlist, no <code>..</code> and no links;</li>
+        <li>no secret;</li>
+        <li>no file whose checksum differs from the manifest;</li>
+        <li>no repository path outside the workspace.</li>
+      </ul>
+      It writes atomically, never through a link, and keeps a file you have changed unless you pass <code>--force</code>.</li>
+    <li>Wiring: <code>swarmbox backup …</code> on the host is forwarded into the box (<code>swarmbox-host</code>, <code>entrypoint.sh</code>,
+      <code>Dockerfile</code>), and <code>swarmbox help</code> lists it. Docs: <code>docs/design.md</code> and <code>docs/addons-design.md</code>.
+      A changelog fragment is included.</li>
+    <li>Tests: <code>box/tests/fast/test_backup.py</code> covers what goes in and what stays out, the registry-driven paths, credential
+      stripping, the round trip, keep/force/dry-run, <code>--clone</code> and a crafted archive. Routing cases were added to
+      <code>test_entrypoint.py</code> and <code>test_swarmbox_command.py</code>. The full fast suite and <code>dev/check.sh</code> pass.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <pre>git switch sb/wt-b908
+cd box && python3 tests/fast/test_backup.py && sh tests/run.sh --area host
+
+# in the box (or `swarmbox backup …` from the host once the image is rebuilt):
+python3 container/scripts/swarmbox-backup.py export --dry-run       # what would go in, what stays out, and why
+python3 container/scripts/swarmbox-backup.py export -o ~/my-box.tar.gz
+python3 container/scripts/swarmbox-backup.py import ~/my-box.tar.gz --dry-run   # same / keep / would create, per file
+python3 container/scripts/swarmbox-backup.py import ~/my-box.tar.gz --clone     # restore, and clone missing repositories</pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:stuck-detector -->
+<article class="evo" id="evo-stuck-detector">
+  <style>
+    #evo-stuck-detector .card { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 4px 0; background: var(--card); }
+    #evo-stuck-detector .st { font: 700 10px var(--mono); letter-spacing: .08em; border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px; color: var(--accent); }
+    #evo-stuck-detector .stuck { font: 700 10px var(--mono); letter-spacing: .08em; border: 1px dashed rgba(251, 191, 36, .6); border-radius: 3px; padding: 1px 5px; color: var(--amber); }
+    #evo-stuck-detector .card span.n { color: var(--muted); margin-left: auto; font-size: 12px; }
+  </style>
+  <h2>Stuck detector: a "possibly stuck" badge for silent working agents</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-499e</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag">swarmbox-tabs</span>
+    <span class="tag">evo:stuck-detector</span>
+  </div>
+  <p>An agent can say <em>working</em> and then make no progress at all: a hung tool call, a request that never returns. When a
+    working agent's status and transcript have not moved for <code>SWARMBOX_STUCK_MINUTES</code> (default 10, <code>0</code>
+    turns it off), the Web Studio shows a <strong>STUCK?</strong> badge on its card and the CLI lists it. It only reports:
+    nothing is ever typed, interrupted or restarted. It needs no addon or daemon (the sysop's richer <code>stalled</code> probe still wins when it runs).</p>
+  <div class="mock" aria-hidden="true">
+    <div class="card"><span class="st">WORKING</span><span class="stuck" title="no status or transcript activity since 01:22">STUCK?</span><span class="n">Refactor parser · silent since 01:22</span></div>
+    <div class="card"><span class="st">WORKING 40%</span><span class="n">Write tests</span></div>
+  </div>
+  <h3>What changed</h3>
+  <ul>
+    <li>One rule, two twins: <code>stuck_threshold_ms</code> / <code>transcript_mtime_ms</code> / <code>stuck_of</code> in
+      <code>swarmbox_agents.py</code> and <code>stuckThresholdMs</code> / <code>transcriptMtimeMs</code> / <code>stuckOf</code> in
+      <code>agents.mjs</code>, checked against shared vectors (<code>tests/support/fixtures/stuck/cases.json</code>). Activity is the
+      newer of herdr-core's <code>status_ms</code> and the mtime of the transcript named in <code>&lt;run&gt;/tabs/&lt;tab&gt;.session.json</code>.</li>
+    <li>Web Studio: the snapshot carries <code>stuck: {tab: {since_ms}}</code> and <code>stuck_minutes</code>
+      (<code>session-hub.mjs</code>, computed only while someone watches); a dashed amber badge on the agent card, the mobile
+      session list and the top-bar tab, with a tooltip saying since when (en-US and pt-BR).</li>
+    <li>CLI: <code>swarmbox-tabs list</code> adds <code>"stuck": {"since_ms", "idle_s"}</code>; new <code>swarmbox-tabs stuck [--minutes N]</code>
+      (from the host: <code>swarmbox tabs stuck</code>) lists only those tabs.</li>
+    <li>Docs <code>box/docs/stuck-detector.md</code>, changelog fragment, tests <code>box/tests/fast/test_stuck_detector.py</code> (vectors in Python and Node, the CLI against a fake hc, the snapshot, and that nothing acts on a tab). Full fast suite green.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Run the tests:
+      <pre>git checkout sb/wt-499e
+cd box
+python3 tests/fast/test_stuck_detector.py
+sh tests/run.sh --area tabs</pre></li>
+    <li>In a box running this build, list the silent agents (a short threshold makes it easy to see):
+      <pre>swarmbox-tabs stuck --minutes 1
+swarmbox tabs stuck            # from the host</pre></li>
+    <li>For the Web Studio: on the host, <code>swarmbox env add SWARMBOX_STUCK_MINUTES</code> (with e.g. <code>export SWARMBOX_STUCK_MINUTES=1</code>), then <code>swarmbox reset</code>. Ask an agent to run <code>sleep 300</code>: after a minute its card shows <strong>STUCK?</strong>, and the badge goes away as soon as it reports or writes again.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+<!-- evo:preview-gallery -->
+<article class="evo" id="evo-preview-gallery">
+  <style>
+    #evo-preview-gallery .row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 4px 0; background: var(--card); }
+    #evo-preview-gallery .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); flex: none; }
+    #evo-preview-gallery .dot.up { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    #evo-preview-gallery .p { font: 600 13px var(--mono); }
+    #evo-preview-gallery .nm { font-family: var(--mono); color: var(--accent); }
+    #evo-preview-gallery .s { color: var(--muted); font-size: 12px; }
+    #evo-preview-gallery .b { margin-left: auto; border: 1px solid var(--border); border-radius: 6px; padding: 1px 8px; font-size: 12px; color: var(--muted); }
+  </style>
+  <h2>Previews gallery: every dev server of the box on one live page</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-a3bb</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag">swarmbox-preview</span>
+    <span class="tag">evo:preview-gallery</span>
+  </div>
+  <p>With several agents each running a dev server in its own worktree, finding "which port was the docs site again?" meant
+    asking an agent or running <code>swarmbox-preview ls</code> in a terminal. The Studio's new <strong>Previews</strong> page
+    (<code>/previews</code>, linked above Settings in the sidebar) lists every shared preview with its port, name, page title,
+    repository and branch (or worktree), a health dot checked every 5 seconds, and <strong>Open</strong> / <strong>Copy link</strong>
+    (the public address through the tunnel, <code>*.localhost</code> at home). It also <em>detects</em> servers that listen in a
+    repository of the box but are not shared yet, and offers the <code>swarmbox-preview &lt;port&gt;</code> command that shares them.</p>
+  <div class="mock" aria-hidden="true">
+    <div class="row"><span class="dot up"></span><span class="p">:5173</span><span class="nm">demo</span><span class="s">Vite + React · up · HTTP 200 · 3 ms · app @ feature-x</span><span class="b">Open</span></div>
+    <div class="row"><span class="dot"></span><span class="p">:4999</span><span class="s">down</span><span class="b">Copy link</span></div>
+    <div class="row"><span class="dot up"></span><span class="p">:8000</span><span class="s">Docs site · detected, not shared · docs @ sb/wt-1234 · worktree</span><span class="b">Copy share command</span></div>
+  </div>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/web/herdr/previews-gallery.mjs</code>: <code>GET /api/previews</code> reads the preview registry, finds
+      the owner of each listening port in <code>/proc</code> (<code>net/tcp</code>, <code>net/tcp6</code>, the processes' <code>fd</code>
+      links: no subprocess), resolves its repository with the Studio's zero-subprocess Git resolver, and probes <code>GET /</code> on
+      127.0.0.1 (up / listening without HTTP / down, latency, <code>&lt;title&gt;</code>). The web port is never listed.</li>
+    <li><code>public/previews.html</code> + <code>public/previews.js</code> (bundled by esbuild like the viewer): a standalone,
+      responsive page in the Studio's palette, polled only while visible; words in a new <code>previews</code> i18n namespace
+      (en-US and pt-BR). A sidebar link opens it.</li>
+    <li>Docs (<code>box/docs/previews.md</code>, "The gallery"), changelog fragment, tests
+      <code>box/tests/fast/test_previews_gallery.py</code> (shared + detected ports with title, repository and health against real
+      servers; the <code>/proc/net/tcp</code> parser; the gateway serving page and API). Full fast suite and <code>dev/check.sh</code> green;
+      checked in headless Chromium at desktop and phone widths.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Run the tests:
+      <pre>git checkout sb/wt-a3bb
+cd box
+python3 tests/fast/test_previews_gallery.py
+sh tests/run.sh --area herdr</pre></li>
+    <li>In a box built from this branch (Settings → Box → Rebuild from the checkout, after <code>swarmbox warden on --dev</code> on
+      the host), start two servers in a repository and share one:
+      <pre>python3 -m http.server 3030 --bind 127.0.0.1 &amp;
+python3 -m http.server 3031 --bind 127.0.0.1 &amp;
+swarmbox-preview 3030 --name demo</pre></li>
+    <li>Open <strong>Previews</strong> in the Studio's sidebar (or <code>/previews</code>): 3030 is under <em>Shared</em> with a green dot,
+      3031 under <em>Detected, not shared</em>. Stop the 3030 server: within 5 seconds its dot turns red.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+</main>
+<footer>SwarmBox · each entry lives in its own <code>&lt;!-- evo:… --&gt;</code> block</footer>
+</body>
+</html>

@@ -16,6 +16,7 @@ import {
 } from './http-utils.mjs';
 import { handleBoxRoutes } from './routes-box.mjs';
 import { handleMobileRoutes, isMobilePath } from './routes-mobile.mjs';
+import { handlePreviewsRoutes } from './previews-gallery.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleTabAndPinRoutes } from './routes-tabs.mjs';
 import { handleWorktreeRoutes } from './routes-worktrees.mjs';
@@ -27,7 +28,7 @@ export {
   detectImageFormat,
 };
 
-const BUNDLED_ENTRIES = new Set(['/app.js', '/viewer.js']);
+const BUNDLED_ENTRIES = new Set(['/app.js', '/viewer.js', '/previews.js']);
 
 export function createHttpHandler(ctx) {
   return async (req, res) => {
@@ -53,6 +54,7 @@ export function createHttpHandler(ctx) {
         return res.end('Not found');
       }
       if (await handleBoxRoutes(req, res, url, pathname)) return;
+      if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
       if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;
