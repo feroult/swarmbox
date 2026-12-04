@@ -208,6 +208,8 @@
   border-radius: 6px;
   cursor: pointer;
 }
+/* a link drawn as a pill (Open raw file) */
+a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .sbv-pill-btn:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text);
@@ -264,6 +266,10 @@
 .sbv-error-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 .sbv-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   padding: 8px 14px;
   background: rgba(251, 191, 36, 0.1);
   border-bottom: 1px solid rgba(251, 191, 36, 0.28);
@@ -727,6 +733,14 @@
   font-size: 12px;
   color: var(--text-dim);
 }
+.sbv-binary-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.sbv-binary-acts .sbv-pill-btn { padding: 7px 14px; font-size: 13px; }
 .sbv-primary-btn {
   display: inline-flex;
   align-items: center;
