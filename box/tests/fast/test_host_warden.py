@@ -33,6 +33,18 @@ esac
 exit 0
 '''
 
+# The Web Studio's /api/health as the host sees it: each call takes the next line of FAKE_CURL_SEQ (ok or down); ok when none is left.
+FAKE_CURL = r'''#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_CURL_LOG"
+a=ok
+if [ -s "${FAKE_CURL_SEQ:-/nonexistent}" ]; then
+    a=$(head -n 1 "$FAKE_CURL_SEQ")
+    sed -i 1d "$FAKE_CURL_SEQ"
+fi
+[ "$a" = ok ] || exit 7
+printf '{"ok":true,"mux":"herdr"}\n'
+'''
+
 
 class Base(unittest.TestCase):
     DEV = False   # the dev verbs (load) are on, as `warden on --dev` leaves them
@@ -60,6 +72,12 @@ class Base(unittest.TestCase):
         with open(sc, "w") as f:
             f.write(FAKE_SYSTEMCTL)
         os.chmod(sc, 0o755)
+        with open(os.path.join(self.fakebin, "curl"), "w") as f:
+            f.write(FAKE_CURL)
+        os.chmod(os.path.join(self.fakebin, "curl"), 0o755)
+        self.curl_log = os.path.join(self.tmp, "curl.log")
+        self.curl_seq = os.path.join(self.tmp, "curl.seq")
+        open(self.curl_log, "w").close()
         self.sc_log = os.path.join(self.tmp, "systemctl.log")
         open(self.sc_log, "w").close()
         self.state = os.path.join(self.home, ".local", "state", "swarmbox")
@@ -142,6 +160,8 @@ class Base(unittest.TestCase):
             "SWARMBOX_TEST_NAP": "0.01", "SWARMBOX_TEST_READY_TRIES": "5",
             "SWARMBOX_TEST_WARDEN_RATE": "0", "SWARMBOX_TEST_WARDEN_READ_SECONDS": "2",
             "FAKE_SYSTEMCTL_LOG": self.sc_log,
+            "FAKE_CURL_LOG": self.curl_log, "FAKE_CURL_SEQ": self.curl_seq,
+            "SWARMBOX_TEST_WARDEN_WEB_TRIES": "3", "SWARMBOX_TEST_WARDEN_SOAK": "0",
         })
         e.update(extra)
         return e
@@ -517,6 +537,41 @@ class JobTest(Base):
         self.assertIsNone(self.config_image())
         job = self.status()["job"]
         self.assertEqual((job["phase"], job["exit"]), ("rolled-back", 1))
+
+    def curl_answers(self, *answers):
+        with open(self.curl_seq, "w") as f:
+            f.write("".join(a + "\n" for a in answers))
+
+    def test_the_switch_checks_the_web_studio_on_the_published_port(self):
+        self.podman()
+        r, rep = self.serve(b"load\nx")
+        self.assertEqual(rep[-1]["phase"], "done", r.stderr)
+        with open(self.curl_log) as f:
+            urls = [ln.split()[-1] for ln in f if ln.strip()]
+        self.assertEqual(urls, ["http://127.0.0.1:7681/api/health"] * 2, "once when it is up, once after the soak")
+
+    def test_a_box_whose_web_studio_never_answers_runs_the_previous_one_again(self):
+        self.podman()
+        self.curl_answers("down", "down", "down")   # the new image: three tries; the old one then answers
+        r, rep = self.serve(b"load\nx")
+        self.assertEqual(rep[-1]["phase"], "rolled-back", r.stderr)
+        self.assertIn("without a working Web Studio", rep[-1]["message"])
+        self.assertIn(["tag", OLD_ID, BOX_TAG], self.calls())
+        self.assertIsNone(self.config_image())
+
+    def test_a_web_studio_that_stops_answering_after_the_soak_is_rolled_back(self):
+        self.podman()
+        self.curl_answers("ok", "down", "down", "down", "down", "down")
+        r, rep = self.serve(b"load\nx")
+        self.assertEqual(rep[-1]["phase"], "rolled-back", r.stderr)
+
+    def test_with_web_off_nothing_is_checked(self):
+        self.set_config("WEB=0\n")
+        self.podman()
+        self.curl_answers("down", "down", "down")
+        r, rep = self.serve(b"load\nx")
+        self.assertEqual(rep[-1]["phase"], "done", r.stderr)
+        self.assertEqual(os.path.getsize(self.curl_log), 0)
 
     def test_a_box_that_comes_up_on_neither_image_is_failed(self):
         self.podman(exec={"exit": 1}, container={"rules": [

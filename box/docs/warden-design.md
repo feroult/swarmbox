@@ -30,8 +30,8 @@ Goals:
    from a checkout in the box (4.5), and not otherwise. The first build from a checkout is an explicit action
    (`swarmbox-box rebuild`, or *Build from a checkout…* in the `⋯` menu). Without `--from` it builds the checkout the image was
    built from, else the checkout around the current folder, else `~/swarmbox`.
-5. **A bad image does not strand the user**: when the box does not come up on the new image, the warden goes back to the previous
-   one by itself (4.4).
+5. **A bad image does not strand the user**: when the box does not come up on the new image, or comes up without a Web Studio that
+   answers (a remote user has no other way back), the warden goes back to the previous one by itself (4.4).
 
 Non-goals:
 
@@ -190,7 +190,12 @@ keeps it so).
   would create the box without them. Each listed name the warden does not have is taken from the box's own configuration, where
   Podman already keeps it, and passed by name as always. The box keeps its keys and its env-hash.
 - **Rollback**: before a `load` or `release` switch, the warden records the current `IMAGE`. When `wait_ready` fails on the new
-  one, it sets the old one back and resets again (`phase: rolled-back`).
+  one, or the Web Studio does not pass the check below, it sets the old one back and resets again (`phase: rolled-back`).
+- **The Web Studio check** (WEB=1): the readiness marker is written once the web server is started, not once it answers, so after
+  the switch the warden GETs `http://127.0.0.1:<WEB_PORT>/api/health` on the host (the published port the tunnel's connector
+  reaches too), with curl or else python3: it must answer `"ok":true` within 90 s, and again after 15 s (a crash loop fails the
+  second look). A host with neither program logs that the check was skipped. A box that is up and answers but is broken in a way
+  `/api/health` cannot see is not rolled back: `swarmbox-box release`, or the host.
 - `swarmbox-box` exits 0 ok, 1 job failed (or rolled back), 2 usage, 3 no warden (with the host command to run), 4 busy or
   rate-limited.
 

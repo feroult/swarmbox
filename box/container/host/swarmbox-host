@@ -2861,6 +2861,7 @@ wd_lock() {
 WD_LOCKED=0
 WD_TMP=
 WD_RUN=
+WD_WHY=
 wd_cleanup() {
     # the throwaway store is only files: its folder goes (as the user namespace, which owns them), no image command is run on it
     if [ -n "$WD_TMP" ] && [ -d "$WD_TMP" ]; then
@@ -2897,6 +2898,59 @@ wd_restore_image() {
 # wd_switch NEW: IMAGE becomes NEW (empty: the key is removed, so the default, the release of this script, applies) and the box is
 # reset on it. When the box does not come up, the previous IMAGE (and, for a box-built tag, the previous image under it,
 # WD_OLD_ID) comes back and the box is reset again: 0 switched, 1 rolled back, 2 failed and could not roll back.
+# One GET of the Web Studio's /api/health on the host's published port (the way the tunnel reaches it), with curl, else python3.
+# 0: it answered ok; 1: it did not; 2: this host has neither program.
+wd_web_get() {
+    _wd_u="http://127.0.0.1:$C_WEB_PORT/api/health"
+    if command -v curl > /dev/null 2>&1; then
+        _wd_b=$(curl -fsS -m 5 "$_wd_u" 2> /dev/null) || return 1
+    elif command -v python3 > /dev/null 2>&1; then
+        _wd_b=$(python3 -I -c 'import sys, urllib.request; print(urllib.request.urlopen(sys.argv[1], timeout=5).read().decode())' "$_wd_u" 2> /dev/null) || return 1
+    else
+        return 2
+    fi
+    case $_wd_b in
+        *'"ok":true'*) return 0 ;;
+    esac
+    return 1
+}
+
+# After a switch the box is ready, but its readiness marker does not wait for the Web Studio, which a remote user needs to come
+# back at all: it must answer, and still answer after a while (not a crash loop). WEB=0: nothing to check.
+wd_web_ok() {
+    [ "$C_WEB" = 1 ] || return 0
+    _wd_n=0
+    while :; do
+        wd_web_get
+        _wd_r=$?
+        if [ "$_wd_r" = 2 ]; then
+            printf '%s
+' "neither curl nor python3 on the host: the Web Studio was not checked" >> "$WD_LOG"
+            return 0
+        fi
+        [ "$_wd_r" != 0 ] || break
+        _wd_n=$((_wd_n + 1))
+        if [ "$_wd_n" -ge "${SWARMBOX_TEST_WARDEN_WEB_TRIES:-90}" ]; then
+            printf '%s
+' "the Web Studio did not answer on 127.0.0.1:$C_WEB_PORT" >> "$WD_LOG"
+            return 1
+        fi
+        sleep "${SWARMBOX_TEST_NAP:-1}"
+    done
+    sleep "${SWARMBOX_TEST_WARDEN_SOAK:-15}"
+    _wd_n=0
+    until wd_web_get; do
+        _wd_n=$((_wd_n + 1))
+        if [ "$_wd_n" -ge 5 ]; then
+            printf '%s
+' "the Web Studio answered, then stopped answering on 127.0.0.1:$C_WEB_PORT" >> "$WD_LOG"
+            return 1
+        fi
+        sleep "${SWARMBOX_TEST_NAP:-1}"
+    done
+    return 0
+}
+
 wd_switch() {
     if [ -n "$1" ]; then
         wd_run "$WD_SELF" config set IMAGE "$1" || return 2
@@ -2904,13 +2958,18 @@ wd_switch() {
         if [ "$WD_PREV_SET" = 1 ]; then wd_run "$WD_SELF" config unset IMAGE || return 2; fi
     fi
     wd_say switch "the box is being recreated"
-    if wd_run "$WD_SELF" reset; then return 0; fi
-    printf '%s\n' "the box did not come up on the new image; going back to $WI_previous" >> "$WD_LOG"
+    WD_WHY="did not come up"
+    if wd_run "$WD_SELF" reset; then
+        wd_say switch "checking the Web Studio"
+        if wd_web_ok; then return 0; fi
+        WD_WHY="came up without a working Web Studio"
+    fi
+    printf '%s\n' "the box $WD_WHY on the new image; going back to $WI_previous" >> "$WD_LOG"
     if [ -n "${WD_OLD_ID:-}" ]; then
         wd_run podman tag "$WD_OLD_ID" "$WARDEN_TAG_PREFIX$BOX" || true
     fi
     wd_restore_image || return 2
-    if wd_run "$WD_SELF" reset; then return 1; fi
+    if wd_run "$WD_SELF" reset && wd_web_ok; then return 1; fi
     return 2
 }
 
@@ -3108,8 +3167,8 @@ cmd_warden_serve() {
     esac
     case $wd_sw in
         0) ;;
-        1) wd_out=rolled-back; WI_message="the box did not come up on the new image and runs the previous one again" ;;
-        *) wd_out=failed; WI_message="the box did not come up on the new image, and not on the previous one either; run swarmbox reset on the host" ;;
+        1) wd_out=rolled-back; WI_message="the box $WD_WHY on the new image and runs the previous one again" ;;
+        *) wd_out=failed; WI_message="the box $WD_WHY on the new image, and the previous one did not come back either; run swarmbox reset on the host" ;;
     esac
     WI_phase=$wd_out
     case $wd_out in
