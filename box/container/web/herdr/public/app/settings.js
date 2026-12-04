@@ -1679,12 +1679,8 @@ export function initSettings() {
   const btnAbout = document.getElementById('btn-about');
   if (btnAbout) btnAbout.addEventListener('click', () => { openAboutPopover(); });
   if (dom.settingsVersionEl) dom.settingsVersionEl.addEventListener('click', () => { openAboutPopover(); });
-  const btnSidebarSettings = document.getElementById('btn-sidebar-settings');
-  const btnTopbarSettings = document.getElementById('btn-topbar-settings');
   const btnSettingsClose = document.getElementById('btn-settings-close');
   const settingsHandleEl = document.getElementById('settings-handle');
-  if (btnSidebarSettings) btnSidebarSettings.addEventListener('click', () => openSettings());
-  if (btnTopbarSettings) btnTopbarSettings.addEventListener('click', () => openSettings());
   if (btnSettingsClose) btnSettingsClose.addEventListener('click', closeSettings);
   if (settingsHandleEl) settingsHandleEl.addEventListener('click', closeSettings);
   if (dom.settingsOverlayEl) {

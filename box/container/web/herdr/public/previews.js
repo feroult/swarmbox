@@ -1,9 +1,14 @@
 // The previews gallery page (/previews, previews.html): the shared previews and the servers detected in the box, from
-// GET /api/previews (previews-gallery.mjs), polled while the page is visible.
+// GET /api/previews (previews-gallery.mjs), polled while the page is visible. In the Studio's Previews panel (?embed=1,
+// page-panel.js) Open shows the preview in the panel itself when the Studio may frame it (in_panel), ↗ in a browser tab, and
+// Esc closes the panel.
 
 import { applyI18n, t } from './app/i18n.js';
 
 const POLL_MS = 5000;
+const EMBED = typeof document !== 'undefined' && document.body?.classList.contains('embed');
+// Whether the Studio may show a preview in its panel (GET /api/previews in_panel): else Open keeps its browser tab.
+let inPanel = false;
 let lastOk = 0;
 let lastErr = '';
 
@@ -61,9 +66,21 @@ function card(p) {
   const actions = el('div', { class: 'actions' });
   if (p.shared) {
     const url = bestUrl(p.urls);
-    actions.append(
-      el('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener' }, t('previews.open')),
-      el('button', { type: 'button', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
+    const open = el('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener' }, t('previews.open'));
+    if (EMBED && inPanel) {
+      // A plain click opens it in the panel; a Ctrl/Cmd/Shift or middle click keeps the link's own browser tab.
+      open.addEventListener('click', (ev) => {
+        if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+        ev.preventDefault();
+        window.parent.postMessage({ type: 'panel:preview', url, title: p.name || p.title || `:${p.port}` }, location.origin);
+      });
+    }
+    actions.append(open);
+    if (EMBED) {
+      actions.append(el('a', { class: 'btn tab', href: url, target: '_blank', rel: 'noopener', title: t('previews.open_tab'),
+        'aria-label': t('previews.open_tab') }, '↗'));
+    }
+    actions.append(el('button', { type: 'button', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
   } else {
     const cmd = `swarmbox-preview ${p.port}`;
     actions.append(el('button', { type: 'button', title: cmd, onclick: (ev) => copy(cmd, ev.currentTarget) }, t('previews.copy_share')));
@@ -75,6 +92,7 @@ function card(p) {
 }
 
 function render(data) {
+  inPanel = Boolean(data.in_panel);
   const shared = data.previews.filter((p) => p.shared);
   const detected = data.previews.filter((p) => !p.shared);
   document.getElementById('shared').replaceChildren(...(shared.length ? shared.map(card)
@@ -109,6 +127,11 @@ async function poll() {
 
 if (typeof document !== 'undefined') {
   applyI18n(document);
+  if (EMBED) {
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.parent.postMessage({ type: 'panel:close' }, location.origin);
+    });
+  }
   poll();
   setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
   setInterval(() => { if (lastOk && !lastErr) tickMeta(); }, 1000);

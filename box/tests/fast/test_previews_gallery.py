@@ -149,6 +149,19 @@ class TestGatewayRoutes(Harness):
         self.assertEqual((status, "html" in ctype), (200, True))
         self.assertIn("/previews.js", body)
 
+    def test_the_list_says_whether_the_studio_at_this_address_may_show_a_preview_in_its_panel(self):
+        data = self.start("gateway")
+
+        def in_panel(host):
+            c = http.client.HTTPConnection("127.0.0.1", data["front"], timeout=10)
+            self.addCleanup(c.close)
+            c.request("GET", "/api/previews", headers={"Host": host})
+            return json.loads(c.getresponse().read())["in_panel"]
+        home, untold = in_panel("127.0.0.1:%d" % data["front"]), in_panel("web.example.com")
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.com"], "studio": ["web.example.com"]}, f)
+        self.assertEqual((home, untold, in_panel("web.example.com"), in_panel("other.example.com")), (True, False, True, False))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,6 +42,7 @@ import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
+import { STUDIO_FRAME } from './http-utils.mjs';
 
 export {
   HerdrClient,
@@ -132,6 +133,8 @@ export function createGateway(options = {}) {
   const server = http.createServer((req, res) => {
     const m = previews.match(req);
     if (m) return previews.handleRequest(req, res, m);
+    // Every answer of the Studio, whatever route gives it, may be framed by the Studio only (a route may set a stricter policy).
+    for (const [k, v] of Object.entries(STUDIO_FRAME)) res.setHeader(k, v);
     return httpHandler(req, res);
   });
   const wss = new WebSocketServer({ noServer: true });

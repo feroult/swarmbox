@@ -44,6 +44,11 @@
   .empty code, .hint code { font-family: var(--mono); color: var(--text); }
   .hint { color: var(--dim); font-size: 12px; }
   .error { color: var(--red); }
+  body.embed main { padding: 10px 12px 24px; }
+  body.embed header h1 { display: none; }
+  body.embed header { margin-bottom: 4px; }
+  body.embed h2:first-child { margin-top: 8px; }
+  .btn.tab { padding: 5px 8px; }
   @media (max-width: 560px) {
     .card { flex-wrap: wrap; }
     .body { flex-basis: calc(100% - 24px); }
@@ -67,6 +72,7 @@
     <div id="detected"></div>
   </section>
 </main>
+<script>if (new URLSearchParams(location.search).has('embed') && window.parent !== window) document.body.classList.add('embed');</script>
 <script type="module" src="/previews.js"></script>
 </body>
 </html>

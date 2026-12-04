@@ -95,7 +95,8 @@ import {
 import { initVoice } from './app/voice.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
 import { maybeStartTour } from './app/tour.js';
-import { initPagePanel, openPanel, closePanel } from './app/page-panel.js';
+import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
+import { initStudioDock } from './app/studio-dock.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import {
   openSettings,
@@ -163,6 +164,8 @@ function matchAltShortcut(e) {
   if (code === 'KeyT' || low === 't') return { action: 'theme' };
   if (code === 'KeyK' || low === 'k') return { action: 'palette' };
   if (code === 'Comma' || key === ',') return { action: 'settings' };
+  if (code === 'KeyU' || low === 'u') return { action: 'panel', name: 'usage' };
+  if (code === 'KeyP' || low === 'p') return { action: 'panel', name: 'previews' };
   if (code === 'Equal' || code === 'NumpadAdd' || key === '=' || key === '+') return { action: 'font', delta: 1 };
   if (code === 'Minus' || code === 'NumpadSubtract' || key === '-' || key === '_') return { action: 'font', delta: -1 };
   if (code === 'Digit0' || code === 'Numpad0' || key === '0') return { action: 'font', delta: 0 };
@@ -173,6 +176,7 @@ function runAltShortcut(sc) {
   if (!sc) return;
   if (sc.action === 'settings') { toggleSettings(); return; }
   if (state.settingsOpen) return;
+  if (sc.action === 'panel') { togglePanel(sc.name); return; }
   if (sc.action === 'palette') { toggleCommandPalette(); return; }
   if (sc.action === 'tab') {
     if (state.terminals[sc.idx]) {
@@ -214,10 +218,15 @@ function isRealFormField(el) {
 
 window.addEventListener('keydown', (e) => {
   if (state.pagePanel) {
+    const sc = e.altKey && !e.ctrlKey && !e.metaKey ? matchAltShortcut(e) : null;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      closePanel();
+      panelEscape();
+    } else if (sc && sc.action === 'panel') {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePanel(sc.name);
     }
     return;
   }
@@ -744,6 +753,7 @@ initSysopEvents();
 initSysopChat();
 initCommandPalette({ runAltShortcut });
 initPagePanel();
+initStudioDock({ closeSheet: () => setMobileSessions(false) });
 initVoice();
 initSettings();
 

@@ -62,12 +62,12 @@ export async function parkTab(address) {
   return true;
 }
 
-// The Studio's own pages open beside it, as their links in the page do (/previews; /usage when its panel is not there).
+// The Studio's own pages open in a browser tab when their panel is not there.
 function openPage(url) {
   if (typeof window !== 'undefined' && typeof window.open === 'function') window.open(url, '_blank', 'noopener');
 }
 
-// /usage opens in the Studio's side panel (page-panel.js), else in a browser tab.
+// /usage and /previews open in the Studio's side panel (page-panel.js), else in a browser tab.
 function openStudioPage(name) {
   if (typeof actions.openPanel !== 'function' || !actions.openPanel(name)) openPage(`/${name}`);
 }
@@ -155,9 +155,10 @@ export function buildCommands(projects = []) {
   action('sidebar', t('palette.toggle_sidebar'), { hint: 'Alt+B', keywords: 'panel', run: () => runShortcut({ action: 'sidebar' }) });
   action('theme', t('palette.next_theme'), { hint: 'Alt+T', keywords: 'color', run: () => runShortcut({ action: 'theme' }) });
   action('settings', t('palette.settings'), { hint: 'Alt+,', keywords: 'preferences config', run: () => runShortcut({ action: 'settings' }) }); // i18n-ok: a key
-  action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), keywords: 'preview server port dev site', run: () => openPage('/previews') });
+  action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), hint: 'Alt+P', keywords: 'preview server port dev site', run: () => openStudioPage('previews') });
   action('usage', t('palette.usage'), {
     sub: t('palette.usage_sub'),
+    hint: 'Alt+U',
     keywords: 'cost tokens spend money price',
     run: () => openStudioPage('usage'),
   });

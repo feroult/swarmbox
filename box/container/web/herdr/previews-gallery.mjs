@@ -1,7 +1,8 @@
 // The previews gallery (docs/previews.md): one page of the Studio (/previews) listing the dev servers of the box, with their
 // addresses and a live health check.
 //
-//   GET /api/previews   {"web_port": N, "domains": [...], "previews": [entry...]}
+//   GET /api/previews   {"web_port": N, "domains": [...], "in_panel": true, "previews": [entry...]}
+// (in_panel: the Studio, at the address it was reached at, may show a preview in its panel; else Open opens a browser tab)
 //
 // An entry is a port shared with swarmbox-preview (shared: true), or a port some program of a repository listens on that is
 // not shared yet (shared: false: the page offers the command that shares it, since the Studio proxies registered ports only):
@@ -17,7 +18,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { PUBLIC_DIR, sendJson, serveFile } from './http-utils.mjs';
 import { resolveGitRepoInfo } from './repo-discovery.mjs';
-import { NAME_LABEL_RE, createRegistryReader } from './preview-proxy.mjs';
+import { NAME_LABEL_RE, createRegistryReader, studioMayFramePreviews } from './preview-proxy.mjs';
 
 const PROBE_TIMEOUT_MS = 1500;
 const TITLE_BYTES = 64 * 1024;
@@ -138,7 +139,7 @@ export function createPreviewsGallery(options = {}) {
   const probe = options.probe || probePort;
   const owners = options.owners || (() => portOwners(procRoot));
 
-  async function list({ webPort = options.webPort || 7681 } = {}) {
+  async function list({ webPort = options.webPort || 7681, host = '' } = {}) {
     const reg = readRegistry();
     const domains = [...reg.domains].filter((d) => d !== 'localhost');   // the registry's and previews-host.json's
     const owned = owners();
@@ -169,7 +170,8 @@ export function createPreviewsGallery(options = {}) {
         urls: shared ? previewUrls(port, name, domains, webPort) : { public: [], local: [] },
       };
     }));
-    return { web_port: webPort, domains, previews: entries };
+    // in_panel: whether the Studio, at the host it was reached at, may frame its previews (preview-proxy.mjs, studioFrameOrigins)
+    return { web_port: webPort, domains, in_panel: studioMayFramePreviews(host, reg), previews: entries };
   }
 
   return { list };
@@ -189,6 +191,6 @@ export async function handlePreviewsRoutes(req, res, pathname, ctx = {}) {
   // The local address keeps the port the page was reached at (the web port, or the voice front before it).
   const m = /:(\d+)$/.exec(String(req.headers.host || ''));
   const webPort = m ? Number(m[1]) : Number(process.env.SWARMBOX_WEB_PORT || 7681);
-  sendJson(res, 200, await g.list({ webPort }));
+  sendJson(res, 200, await g.list({ webPort, host: req.headers.host }));
   return true;
 }
