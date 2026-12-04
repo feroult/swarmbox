@@ -16,8 +16,37 @@ import {
   visibleWidth,
   wrapText,
 } from './cockpit-ansi.mjs';
+import { sysopPill, t } from './cockpit-i18n.mjs';
+import { keyById, shortChord } from './cockpit-keys.mjs';
+
+// The smallest terminal the cockpit draws in; below it the frame is one line that says so.
+export const MIN_COLS = 40;
+export const MIN_ROWS = 12;
+
+// Below MIN_COLS×MIN_ROWS: every row empty but the middle one, which says the size needed and the size there is.
+export function tinyFrame(W, H) {
+  const vars = { need: `${MIN_COLS}×${MIN_ROWS}`, now: `${W}×${H}` };
+  let text = t('tiny.full', vars);
+  if (visibleWidth(text) > W) text = t('tiny.short', vars);
+  text = fitText(text, Math.min(W, visibleWidth(text)));
+  const rows = new Array(H).fill('');
+  const y = Math.floor((H - 1) / 2);
+  const x = Math.max(0, Math.floor((W - visibleWidth(text)) / 2));
+  rows[y] = ' '.repeat(x) + text;
+  return { W, H, x, y, text, rows };
+}
+
+export function isTiny(ctx) {
+  return ctx.cols() < MIN_COLS || ctx.rows() < MIN_ROWS;
+}
 
 export function buildFrame(ctx) {
+  if (isTiny(ctx)) {
+    const f = tinyFrame(ctx.cols(), ctx.rows());
+    ctx.hitboxes = [];
+    ctx.goalCursorPos = null;
+    return { L: { W: f.W, H: f.H, tiny: true }, rows: f.rows };
+  }
   const L = ctx.layout();
   const pal = ctx.palette();
   ctx.hitboxes = [];
@@ -49,31 +78,45 @@ export function buildFrame(ctx) {
   return { L, rows };
 }
 
+// Writes only what changed: the rows that differ from the last frame, and the cursor when it moved. A render that changed nothing writes
+// zero bytes (no sync or cursor sequence).
 export function renderFrame(ctx) {
+  if (isTiny(ctx)) {
+    const f = tinyFrame(ctx.cols(), ctx.rows());
+    const key = `tiny:${f.W}x${f.H}:${f.text}`;
+    if (ctx.prevRows.tiny === key) return;
+    ctx.prevRows = [];
+    ctx.prevRows.tiny = key;
+    ctx.lastCursor = '';
+    ctx.stdout.write(`${SYNC_START}${ESC}[?25l${RESET}${ESC}[2J${ESC}[${f.y + 1};${f.x + 1}H${f.text}${SYNC_END}`);
+    return;
+  }
   const { L, rows } = ctx.buildFrame();
 
-  let out = SYNC_START + `${ESC}[?25l`;
+  let body = '';
   for (let r = 0; r < L.H; r++) {
     if (ctx.prevRows[r] !== rows[r]) {
-      out += `${ESC}[${r + 1};1H${rows[r]}`;
+      body += `${ESC}[${r + 1};1H${rows[r]}`;
       ctx.prevRows[r] = rows[r];
     }
   }
 
-  // Position real 1-indexed terminal cursor accurately
+  // Position real 1-indexed terminal cursor accurately; '' keeps it hidden
+  let cursor = '';
   if (!ctx.helpOpen) {
     if (ctx.focus === 'goal' && ctx.goalCursorPos) {
-      out += `${ESC}[${ctx.goalCursorPos.y + 1};${ctx.goalCursorPos.x + 1}H${ESC}[?25h`;
+      cursor = `${ESC}[${ctx.goalCursorPos.y + 1};${ctx.goalCursorPos.x + 1}H${ESC}[?25h`;
     } else if (ctx.xterm && ctx.scrollOffset === 0) {
       const b = ctx.xterm.buffer.active;
       const cx = Math.min(L.pane.innerW - 1, Math.max(0, b.cursorX));
       const cy = Math.min(L.pane.h - 1, Math.max(0, b.cursorY));
-      out += `${ESC}[${L.pane.y + cy + 1};${L.pane.x + L.pane.pad + cx + 1}H${ESC}[?25h`;
+      cursor = `${ESC}[${L.pane.y + cy + 1};${L.pane.x + L.pane.pad + cx + 1}H${ESC}[?25h`;
     }
   }
 
-  out += SYNC_END;
-  ctx.stdout.write(out);
+  if (!body && cursor === ctx.lastCursor) return;
+  ctx.lastCursor = cursor;
+  ctx.stdout.write(SYNC_START + `${ESC}[?25l` + body + cursor + SYNC_END);
 }
 
 export function cellSgr(cell, pal) {
@@ -119,7 +162,7 @@ export function renderTerminalPane(ctx, box, pal) {
     const lines = new Array(box.h).fill(emptyRow);
     if (box.h > 2) {
       lines[Math.floor(box.h / 2)] = buildRow(box.w, bgDefault, [
-        { text: '  Connecting to herdr-core…', style: fgHex(pal.dim) },
+        { text: `  ${t(ctx.hcDown ? 'pane.reconnecting' : 'pane.connecting')}`, style: fgHex(pal.dim) },
       ]);
     }
     return lines;
@@ -142,7 +185,17 @@ export function renderTerminalPane(ctx, box, pal) {
     let col = 0;
 
     while (col < box.innerW) {
-      line.getCell(col, cell);
+      // past the end of a line (the buffer is narrower than the pane for a moment) getCell has no cell: a blank, never the last one again
+      if (!line.getCell(col, cell)) {
+        const blank = `${RESET}${fgDefault}${bgDefault}`;
+        if (blank !== lastStyle) {
+          rowStr += blank;
+          lastStyle = blank;
+        }
+        rowStr += ' ';
+        col += 1;
+        continue;
+      }
       const w = cell.getWidth();
       if (w === 0) {
         col += 1;
@@ -168,6 +221,10 @@ export function renderTerminalPane(ctx, box, pal) {
     if (box.pad > 0) rowStr += padStr;
     out.push(rowStr + RESET);
   }
+  // the daemon is gone: one line over the stale output says so until it is back
+  if (ctx.hcDown && out.length > 0) {
+    out[0] = buildRow(box.w, bgHex(pal.band), [{ text: ` ⟳ ${t('pane.reconnecting')}`, style: `${fgHex(pal.amber)}\x1b[1m` }]);
+  }
   return out;
 }
 
@@ -179,8 +236,8 @@ export function renderSysopPanel(ctx, box, pal) {
   const out = [];
 
   // Header row + subtle hairline divider (matching left sidebar & Web UI)
-  const headLeft = ' ● SYSOP';
-  const headRight = `${ss.pill} `;
+  const headLeft = ` ● ${t('panel.title')}`;
+  const headRight = `${sysopPill(ctx.sysop.state)} `;
   const hGap = Math.max(1, box.w - visibleWidth(headLeft) - visibleWidth(headRight));
   out.push(
     buildRow(box.w, bgS, [
@@ -197,8 +254,12 @@ export function renderSysopPanel(ctx, box, pal) {
   const body = [];
 
   const makeDecisionButtonsRow = (denyLabel) => {
-    const allowLbl = box.w >= 28 ? ' Allow ^Aa ' : ' Allow ';
-    const vetoLbl = box.w >= 28 ? ` ${denyLabel} ^Av ` : ` ${denyLabel} `;
+    const allowWord = t('panel.allow');
+    const allowChord = shortChord(keyById('allow'), true).replace(' ', '');
+    const vetoChord = shortChord(keyById('veto'), true).replace(' ', '');
+    const full = 2 + visibleWidth(` ${allowWord} ${allowChord} `) + 1 + visibleWidth(` ${denyLabel} ${vetoChord} `) <= box.w;
+    const allowLbl = full ? ` ${allowWord} ${allowChord} ` : ` ${allowWord} `;
+    const vetoLbl = full ? ` ${denyLabel} ${vetoChord} ` : ` ${denyLabel} `;
     const rowStr = buildRow(box.w, bgBand, [
       { text: '▌', style: fgHex(pal.amber) },
       { text: ' ', style: '' },
@@ -224,7 +285,8 @@ export function renderSysopPanel(ctx, box, pal) {
     const secs = typeof p.deadline === 'number' ? Math.max(0, Math.ceil(p.deadline - Date.now() / 1000)) : null;
     const tabObj = p.tab ? ctx.terminals.find((t) => t.address === p.tab) : null;
     const tabTag = tabObj ? (tabObj.name || p.tab) : (p.tab || '');
-    const title = p.mode === 'veto' ? `SENDING${secs !== null ? ` · ${secs}s` : ''}` : `ALLOW?${secs !== null ? ` · ${secs}s` : ''}`;
+    const secsTxt = secs !== null ? ` · ${t('panel.secs', { n: secs })}` : '';
+    const title = `${t(p.mode === 'veto' ? 'panel.sending' : 'panel.allow_q')}${secsTxt}`;
     const rightTag = tabTag ? `${tabTag} ` : '';
     const tGap = Math.max(1, box.w - 3 - visibleWidth(title) - visibleWidth(rightTag));
     body.push({
@@ -236,7 +298,7 @@ export function renderSysopPanel(ctx, box, pal) {
         { text: rightTag, style: fgHex(pal.muted) },
       ]),
     });
-    for (const ln of wrapText(p.text || 'pending action', box.w - 4, 3)) {
+    for (const ln of wrapText(p.text || t('panel.pending_fallback'), box.w - 4, 3)) {
       body.push({
         raw: buildRow(box.w, bgBand, [
           { text: '▌ ', style: fgHex(pal.amber) },
@@ -256,7 +318,7 @@ export function renderSysopPanel(ctx, box, pal) {
         ]),
       });
     }
-    body.push(makeDecisionButtonsRow('Veto'));
+    body.push(makeDecisionButtonsRow(t('panel.veto')));
     body.push({ raw: buildRow(box.w, bgS, [{ text: '─'.repeat(box.w), style: fgHex(pal.border) }]) });
     body.push({ raw: buildRow(box.w, bgS, []) });
   } else if (ctx.sysop.blocked.length > 0) {
@@ -264,7 +326,7 @@ export function renderSysopPanel(ctx, box, pal) {
     body.push({
       raw: buildRow(box.w, bgBand, [
         { text: '▌ ', style: fgHex(pal.amber) },
-        { text: `◆ BLOCKED · ${b.name}`, style: `${fgHex(pal.amber)}\x1b[1m` },
+        { text: `◆ ${t('panel.blocked', { name: b.name })}`, style: `${fgHex(pal.amber)}\x1b[1m` },
       ]),
     });
     for (const ln of wrapText(b.msg, box.w - 4, 2)) {
@@ -275,7 +337,7 @@ export function renderSysopPanel(ctx, box, pal) {
         ]),
       });
     }
-    body.push(makeDecisionButtonsRow('Deny'));
+    body.push(makeDecisionButtonsRow(t('panel.deny')));
     body.push({ raw: buildRow(box.w, bgS, [{ text: '─'.repeat(box.w), style: fgHex(pal.border) }]) });
     body.push({ raw: buildRow(box.w, bgS, []) });
   }
@@ -283,12 +345,16 @@ export function renderSysopPanel(ctx, box, pal) {
   // Activity feed
   const stepLines = [];
   if (!ctx.sysop.up) {
-    stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ' Sysop service is offline.', style: fgHex(pal.dim) }]) });
-    stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ' Install with:', style: fgHex(pal.dim) }]) });
+    for (const ln of wrapText(t('panel.offline'), box.w - 2, 2)) {
+      stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${ln}`, style: fgHex(pal.dim) }]) });
+    }
+    stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${t('panel.offline_install')}`, style: fgHex(pal.dim) }]) });
     stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ' swarmbox addon install sysop', style: fgHex(pal.muted) }]) });
   } else if (ctx.sysop.steps.length === 0) {
-    stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ' Ready for goals.', style: fgHex(pal.muted) }]) });
-    for (const ln of wrapText('Press ^A g or Alt+G to ask Sysop to work on the active tab or route to your agent.', box.w - 2, 4)) {
+    stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${t('panel.ready')}`, style: fgHex(pal.muted) }]) });
+    const goalKey = keyById('goal');
+    const keys = `${shortChord(goalKey, true)} / ${shortChord(goalKey)}`;
+    for (const ln of wrapText(t('panel.ready_hint', { keys }), box.w - 2, 4)) {
       stepLines.push({ raw: buildRow(box.w, bgS, [{ text: ` ${ln}`, style: fgHex(pal.dim) }]) });
     }
   } else {
@@ -333,7 +399,7 @@ export function renderSysopPanel(ctx, box, pal) {
   const composerTopY = box.y + 2 + feedArea;
 
   // Top border: " ╭─ Goal ────────╮ "
-  const topLabel = isGoal ? '─ Goal ' : '─ Ask Sysop ';
+  const topLabel = `─ ${t(isGoal ? 'goal.label_focus' : 'goal.label')} `;
   const topFill = Math.max(0, innerW - visibleWidth(topLabel));
   out.push(
     buildRow(box.w, bgS, [
@@ -354,7 +420,7 @@ export function renderSysopPanel(ctx, box, pal) {
   let shownDraft = '';
   let cursorOffsetCols = 0;
   if (!isGoal && draftChars.length === 0) {
-    shownDraft = fitText('Type a goal…', textAreaW);
+    shownDraft = fitText(t('goal.placeholder'), textAreaW);
   } else {
     // Scroll window around cursor so typing never clips past right border
     let start = 0;
@@ -396,7 +462,8 @@ export function renderSysopPanel(ctx, box, pal) {
   }
 
   // Bottom border: " ╰─ Enter · Esc ─╯ "
-  const botLabel = isGoal ? '─ ↵ send · Esc ' : '─ ^A g · Alt+G ';
+  const goalK = keyById('goal');
+  const botLabel = isGoal ? `─ ${t('goal.hint_focus')} ` : `─ ${shortChord(goalK, true)} · ${shortChord(goalK)} `;
   const botFill = Math.max(0, innerW - visibleWidth(botLabel));
   out.push(
     buildRow(box.w, bgS, [

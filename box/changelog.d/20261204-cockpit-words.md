@@ -1,0 +1,3 @@
+- Changed: the Terminal Cockpit speaks Portuguese when the box's language is pt-BR (or, with "auto", when the terminal's locale is pt), says when it lost the terminals and why an action failed, and its help shows every key.
+- Fixed: in the Terminal Cockpit, a dropped connection to the terminals shows a "Reconnecting to the terminals…" bar, a key typed meanwhile is refused with a toast instead of vanishing, and a "Reconnected" toast shows when they are back.
+- Fixed: the Terminal Cockpit draws a single "Terminal too small" line below 40×12, its help never cuts entries silently, the footer lists `Ctrl+A ?` and `X` (stop), the "Closed" toast names the tab, an idle redraw writes nothing, and a widened pane no longer repeats the last character of a line.
