@@ -20,6 +20,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import models_support  # noqa: E402
 from models_support import ADDON, ROOT, SCRIPTS  # noqa: E402
+from helpers import reserve_port  # noqa: E402
 
 from swarmbox_models import catalogue, engine  # noqa: E402
 
@@ -131,7 +132,7 @@ class Install(unittest.TestCase):
         # what Settings > Local models reads: the GPU, the engine, the catalogue with what is downloaded, no service (a free port)
         r = subprocess.run([os.path.join(self.prefix, "bin", "swarmbox-models"), "status", "--json"], capture_output=True, text=True,
                            env={"PATH": "/usr/bin:/bin", "HOME": self.tmp, "SWARMBOX_TEST_LIB": SCRIPTS, "SWARMBOX_TEST_GPU_FREE_MB": "14000",
-                                "SWARMBOX_TEST_GPU_TOTAL_MB": "16303", "SWARMBOX_TEST_ARCH": "x86_64", "SWARMBOX_TEST_MODELS_PORT": str(_free_port())})
+                                "SWARMBOX_TEST_GPU_TOTAL_MB": "16303", "SWARMBOX_TEST_ARCH": "x86_64", "SWARMBOX_TEST_MODELS_PORT": held_port(self)})
         self.assertEqual(r.returncode, 0, r.stderr)
         st = json.loads(r.stdout)
         self.assertEqual((st["device"], st["model"], st["auto"], st["gpu"]["total_mb"]), ("gpu", "qwen3-8b", "qwen3-8b", 16303))
@@ -179,7 +180,7 @@ class Prepare(unittest.TestCase):
         write_exec(os.path.join(self.prefix, "bin", "swarmbox-models"), launcher)
         write_exec(os.path.join(self.fake, "swarmbox-addon"), '#!/bin/sh\n[ "$1 $2" = "where local-models" ] && echo "%s/bin/swarmbox-models"\n'
                    % self.prefix)
-        self.port = str(_free_port())
+        self.port = held_port(self)
         self.addCleanup(self.stop_service)
 
     def stop_service(self):
@@ -240,13 +241,12 @@ class Prepare(unittest.TestCase):
         self.assertFalse(os.path.exists(self.run_dir))
 
 
-def _free_port():
-    import socket
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+def held_port(case):
+    """The number of a loopback port that stays this test's until it ends (reserve_port): the service the test starts binds it
+    (SO_REUSEADDR), and until then no other test can take it."""
+    port, hold = reserve_port()
+    case.addCleanup(hold.close)
+    return str(port)
 
 
 if __name__ == "__main__":

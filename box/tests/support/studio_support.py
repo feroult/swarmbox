@@ -21,12 +21,13 @@ import json
 import os
 import shutil
 import signal
-import socket
 import subprocess
 import tempfile
 import threading
 import time
 import urllib.request
+
+from helpers import reserve_port  # (a sibling module: the tests put this folder on sys.path)
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 WEB_SRC = os.path.join(ROOT, "container", "web", "herdr")
@@ -84,15 +85,6 @@ def short_tmpdir():
     if len(base) > 40:
         base = "/tmp"
     return tempfile.mkdtemp(prefix="sb-st-", dir=base)
-
-
-def free_port():
-    s = socket.socket()
-    try:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-    finally:
-        s.close()
 
 
 def read_environ(pid):
@@ -283,7 +275,14 @@ class StudioStack:
 
     def _start_server(self):
         web = self._web_dir()
-        port = free_port()
+        # held until the server answers (it binds it with SO_REUSEADDR, as Node does): a port picked and closed can be taken first
+        port, hold = reserve_port()
+        try:
+            self._start_server_on(web, port)
+        finally:
+            hold.close()
+
+    def _start_server_on(self, web, port):
         self.url = "http://127.0.0.1:%d" % port
         self._server_log = open(os.path.join(self.dir, "server.log"), "wb")
         self.server = subprocess.Popen(
