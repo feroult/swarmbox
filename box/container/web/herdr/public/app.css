@@ -6209,3 +6209,60 @@ a.spop-link-btn { text-decoration: none; }
   .studio-popover:has(> .cmdk) { max-width: none; }
   .cmdk-foot, .cmdk-side kbd { display: none; }
 }
+
+/* First-run tour (app/tour.js): a dim layer, a lit box around the step's control, and the step's card. */
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100500;
+  background: rgba(8, 8, 14, 0.62);
+  animation: tour-fade 0.18s ease-out;
+}
+.tour-layer[data-lit="1"] { background: transparent; }
+.tour-spot {
+  position: fixed;
+  display: none;
+  border-radius: 10px;
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 0 0 9999px rgba(8, 8, 14, 0.62), 0 0 18px var(--accent-glow);
+  pointer-events: auto;
+  transition: left 0.22s ease, top 0.22s ease, width 0.22s ease, height 0.22s ease;
+}
+.tour-layer[data-lit="1"] .tour-spot { display: block; }
+.tour-card {
+  position: fixed;
+  width: min(340px, calc(100vw - 24px));
+  padding: 16px 18px 14px;
+  border-radius: 14px;
+  background: var(--sheet);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-family: var(--sans);
+  transition: left 0.22s ease, top 0.22s ease;
+}
+.tour-progress { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
+.tour-title { margin: 6px 0 6px; font-size: 16px; font-weight: 650; color: var(--accent-bright); }
+.tour-body { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
+.tour-dots { display: flex; gap: 6px; margin: 14px 0 12px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--band); }
+.tour-dots i.on { width: 16px; border-radius: 3px; background: var(--accent); }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-actions [hidden] { display: none; }
+.tour-actions .tour-back { margin-left: auto; }
+.tour-actions .tour-back[hidden] + .tour-next { margin-left: auto; }
+.tour-skip {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.tour-skip:hover, .tour-skip:focus-visible { color: var(--text); text-decoration: underline; }
+@keyframes tour-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .tour-layer { animation: none; }
+  .tour-spot, .tour-card { transition: none; }
+}

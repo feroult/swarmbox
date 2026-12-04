@@ -1,0 +1,1 @@
+- Added: the Web Studio greets a new browser with a short welcome tour (tabs, worktrees, the Sysop and previews) that points at each control, skips with Esc and can be replayed from Settings > Appearance > Welcome tour; in English and Portuguese.
