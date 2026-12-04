@@ -42,7 +42,9 @@ export async function followJob(job, onUpdate = () => {}) {
       if (r.status === 404) return { ...last, state: 'failed', error: 'job_lost', message: data.message || '' };
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       misses = 0;
-      const changed = data.progress !== last.progress || data.state !== last.state || data.detail || last.detail;
+      // a change is a new state, phase or progress (a tune's progress is its `detail`): not merely a detail that exists
+      const changed = data.state !== last.state || data.phase !== last.phase || data.progress !== last.progress
+        || JSON.stringify(data.detail ?? null) !== JSON.stringify(last.detail ?? null);
       last = data;
       if (changed) onUpdate(last);
     } catch (_) {
