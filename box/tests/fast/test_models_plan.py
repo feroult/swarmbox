@@ -500,8 +500,8 @@ class EngineUpdate(unittest.TestCase):
         with mock.patch.dict(os.environ, self.env, clear=False):
             os.environ.pop("SWARMBOX_TEST_LLAMA_SERVER", None)
             self.assertIn(".engine/gpu/bin/llama-server", engine.server_bin("gpu"))
-            self.assertIn(".engine/gpu/lib", engine.env("gpu").get("LD_LIBRARY_PATH", ""))
-            self.assertTrue(os.path.isfile(os.path.join(engine.custom_dir("gpu"), "lib", "libcudart.so.12")))
+            self.assertIn(".engine/gpu/bin", engine.env("gpu").get("LD_LIBRARY_PATH", ""))
+            self.assertTrue(os.path.isfile(os.path.join(engine.custom_dir("gpu"), "bin", "libcudart.so.12")))
         p2 = self.cli("engine", "reset")
         self.assertEqual(p2.returncode, 0, p2.stderr)
         out2 = json.loads(p2.stdout)

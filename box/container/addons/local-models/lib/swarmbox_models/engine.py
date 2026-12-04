@@ -304,11 +304,10 @@ def _extract_safe(archive, dest):
 
 
 def _normalize_engine(raw_dir, out_dir):
-    """Place llama-* binaries into out_dir/bin and shared libraries (*.so*) into out_dir/lib."""
+    """Place llama-* binaries and shared libraries (*.so*) together in out_dir/bin so ggml_backend_load_all() finds libggml-*.so
+    beside the executable."""
     bin_dir = os.path.join(out_dir, "bin")
-    lib_dir = os.path.join(out_dir, "lib")
     os.makedirs(bin_dir, exist_ok=True)
-    os.makedirs(lib_dir, exist_ok=True)
     for cur, _, files in os.walk(raw_dir):
         for name in files:
             src = os.path.join(cur, name)
@@ -316,7 +315,7 @@ def _normalize_engine(raw_dir, out_dir):
             is_bin = name in ("llama-server", "llama-fit-params")
             if not (is_so or is_bin):
                 continue
-            dst = os.path.join(lib_dir if is_so else bin_dir, name)
+            dst = os.path.join(bin_dir, name)
             if os.path.lexists(dst):
                 os.unlink(dst)
             if os.path.islink(src):
