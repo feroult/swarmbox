@@ -10,6 +10,7 @@
 #   env add|rm NAME | env list             the names of host variables passed to the box (ENV_KEYS)
 #   create-flags, fingerprint              the flags of a new box and its fingerprint (no Podman call)
 #   up, reset, stop, url                   the lock, the lookup, creation, readiness, the warnings (`url` does not call Podman)
+#   doctor                                 a pass / warn / fail report of the host, then of the box (swarmbox-doctor in it)
 #   connection                             register `podman -c <name>` for the box
 #   update [--to TAG]                      pull, refresh this script and the support files, tag X.Y.Z locally, write IMAGE
 #   remote setup|status|off|token [options]
@@ -65,6 +66,7 @@ usage: swarmbox [--plain] [command [args...]]
   warden on|off|status  let the box restart, reset or go back to the release from inside (systemd user services)
   warden on --dev       also let the box rebuild itself from a checkout; --no-dev takes it back (docs/warden-design.md)
   url                   print the address of the web terminal
+  doctor [--no-color]   check the host and the box: pass / warn / fail, with a fix for each problem
   update [--to TAG]     fetch a newer image and refresh this command from it, then run `swarmbox reset`
   update --local        install this command from the image the box runs (built in the box), after showing the diff
   version               print the version
@@ -3741,6 +3743,83 @@ public_host() {
     esac
 }
 
+# dr_line STATUS NAME DETAIL [FIX]: one line of the report (STATUS is pass, warn or fail), counted in DR_PASS, DR_WARN, DR_FAIL.
+# The columns are those of swarmbox-doctor in the box, so the two parts of the report line up.
+dr_line() {
+    case $1 in
+        pass) DR_PASS=$((DR_PASS + 1)); d_tag=PASS; d_col=32 ;;
+        warn) DR_WARN=$((DR_WARN + 1)); d_tag=WARN; d_col=33 ;;
+        *) DR_FAIL=$((DR_FAIL + 1)); d_tag=FAIL; d_col=31 ;;
+    esac
+    if [ "$DR_COLOR" = 1 ]; then d_tag=$(printf '\033[%sm%s\033[0m' "$d_col" "$d_tag"); fi
+    printf '  %s  %-13s  %s\n' "$d_tag" "$2" "$3"
+    [ -z "${4-}" ] || printf '        %-13s  fix: %s\n' '' "$4"
+}
+
+# doctor [--no-color]: check the host (Podman, its version, /dev/net/tun, the box's container), then, when the box runs, the box
+# itself (`swarmbox-doctor` in it: disk, memory, nested Podman, addons, agents, stacks, worktrees, previews). It never starts,
+# creates or changes anything. Exit 0 when no check failed (warnings allowed), 1 when one did.
+# shellcheck disable=SC2016  # the backticks in the messages are literal
+cmd_doctor() {
+    DR_COLOR=0
+    d_args=
+    case $# in
+        0) ;;
+        1) [ "$1" = --no-color ] || usage; d_args=--no-color ;;
+        *) usage ;;
+    esac
+    if [ -z "$d_args" ] && [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then DR_COLOR=1; fi
+    init_paths
+    DR_PASS=0; DR_WARN=0; DR_FAIL=0
+    printf 'SwarmBox doctor: host\n'
+    d_run=0
+    if ! command -v podman > /dev/null 2>&1; then
+        dr_line fail podman "Podman is not installed" "Linux: sudo apt install podman (or dnf); macOS: brew install podman"
+    else
+        d_v=$(podman version --format '{{.Client.Version}}' 2> /dev/null) || d_v=
+        d_maj=${d_v%%.*}; d_min=${d_v#*.}; d_min=${d_min%%[!0-9]*}
+        case $d_maj$d_min in
+            ''|*[!0-9]*) dr_line warn podman "could not read the Podman version ('$d_v')" 'run `podman version` to see why' ;;
+            *)
+                if [ "$d_maj" -lt 4 ] || { [ "$d_maj" -eq 4 ] && [ "$d_min" -lt 3 ]; }; then
+                    dr_line fail podman "Podman $d_v, 4.3 or newer is required" "upgrade Podman"
+                else
+                    dr_line pass podman "Podman $d_v"
+                fi ;;
+        esac
+        if [ "${SWARMBOX_TEST_OS:-$(uname -s)}" != Darwin ] && [ "${SWARMBOX_TEST_NO_NESTED:-}" != 1 ]; then
+            if [ -e "${SWARMBOX_TEST_TUN:-/dev/net/tun}" ]; then
+                dr_line pass /dev/net/tun "present (nested Podman can make networks)"
+            else
+                dr_line fail /dev/net/tun "missing: nested Podman needs it" "sudo modprobe tun"
+            fi
+        fi
+        d_st=$(podman container inspect --format '{{.State.Status}}' "$BOX" 2> /dev/null) || d_st=
+        case $d_st in
+            running) dr_line pass box "'$BOX' is running"; d_run=1 ;;
+            '') dr_line warn box "there is no box named '$BOX' yet" 'run `swarmbox` to create and start it' ;;
+            *) dr_line warn box "'$BOX' is $d_st, so its own checks are skipped" 'run `swarmbox up`, then `swarmbox doctor` again' ;;
+        esac
+    fi
+    # the box's part runs first and is printed after the host's summary: a pseudo-terminal (-t) only for color, its CRs removed
+    d_rc=0
+    d_out=
+    if [ "$d_run" = 1 ]; then
+        d_t=
+        if [ "$DR_COLOR" = 1 ]; then d_t=-t; fi
+        # shellcheck disable=SC2086  # d_t and d_args are empty or one word
+        d_out=$(podman exec $d_t -e TERM -e NO_COLOR "$BOX" swarmbox-entrypoint doctor $d_args 2>&1 < /dev/null) || d_rc=$?
+        if [ "$d_rc" = 127 ] || [ "$d_rc" = 126 ]; then
+            dr_line warn "box doctor" "the box's image has no swarmbox-doctor (an older release)" 'run `swarmbox update`, then `swarmbox reset`'
+            d_rc=0
+            d_out=
+        fi
+    fi
+    printf '%s pass, %s warn, %s fail\n' "$DR_PASS" "$DR_WARN" "$DR_FAIL"
+    [ -z "$d_out" ] || printf '\n%s\n' "$d_out" | tr -d '\r'
+    [ "$DR_FAIL" = 0 ] && [ "$d_rc" = 0 ]
+}
+
 # url: the local URL, and the public one when remote access is configured. It never calls Podman.
 cmd_url() {
     [ $# -eq 0 ] || usage
@@ -4372,6 +4451,7 @@ case ${1-} in
     restart) shift; cmd_restart "$@" ;;
     warden) shift; cmd_warden "$@" ;;
     url) shift; cmd_url "$@" ;;
+    doctor) shift; cmd_doctor "$@" ;;
     connection) shift; cmd_connection "$@" ;;
     update) shift; cmd_update "$@" ;;
     remote) shift; cmd_remote "$@" ;;
