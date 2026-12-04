@@ -4,7 +4,7 @@
 set -eu
 # The image repository: the same value as SWARMBOX_DEFAULT_IMAGE_REPO in container/host/DEFAULTS (a test compares them).
 REPO='ghcr.io/feroult/swarmbox'
-VERSION= IMAGE= WITH= DEFAULT=
+VERSION='' IMAGE='' WITH='' DEFAULT=''
 USAGE='usage: sh install.sh [--version X.Y.Z] [--image REF] [--default AGENT] [--with ADDONS]'
 fail() { echo "install.sh: $*" >&2; exit 1; }
 help() { cat <<EOF
