@@ -1,8 +1,16 @@
 // The Web Studio's words of the `errors` namespace: t('errors.<key>'). Every locale has the same keys, placeholders and plural forms
 // (tests/fast/test_ui_i18n.py); en-US is the fallback of a missing key.
 //
-// The keys are the `error` codes a failed call returns (errorText(d, fallback) in i18n.js). Only codes a person can see are here;
-// a code whose server message carries the detail that matters (git_error, timeout, missing_path...) is left out, so its message shows.
+// The keys are the `error` codes a failed call returns (errorText(d, fallback) in i18n.js): every code a server module sends
+// (`error: '<code>'` in box/container/web/herdr/*.mjs) is here, or in UNWORDED below with the reason it is not
+// (tests/fast/test_ui_i18n.py). A code whose server message carries the detail that matters (git_error, timeout...) is sent
+// another way and left out, so its message shows.
+
+// Codes no person sees, so they need no words.
+export const UNWORDED = {
+  no_icon: 'an agent icon an <img> asks for: a missing one shows no icon, not a message',
+};
+
 export default {
   'en-US': {
     // Tabs and pins
@@ -75,6 +83,48 @@ export default {
     model_search_failed: 'Hugging Face could not be searched: {detail}',
     model_unload_failed: 'The model could not be unloaded ({detail}).',
     job_lost: 'The Web Studio restarted during the action: open Settings again to see how it ended.',
+
+    // Calls the page makes on its own: a refusal means the page is out of date or was not opened from the box
+    bad_arg: 'The request was incomplete: reload the page and try again.',
+    bad_action: 'That action is not known: reload the page and try again.',
+    unknown_action: 'That action is not known: reload the page and try again.',
+    unknown_box_action: 'That box action is not known: reload the page and try again.',
+    bad_usage_query: 'That usage filter is not valid: reload the page and try again.',
+    bad_prefs: 'That preference was not saved: reload the page and try again.',
+    bad_language: 'That language is not supported.',
+    bad_origin: 'The call came from another site and was refused: open the Web Studio from its own address.',
+    forbidden: 'Only a program inside the box can do that.',
+    internal: 'Something went wrong in the Web Studio: reload the page and try again.',
+    job_busy: 'That is running already: wait for it to finish.',
+    upload_failed: 'The image was not received: it may be larger than 20 MB.',
+    missing_path: 'That folder or file no longer exists.',
+
+    // More of the Sysop
+    sysop_goal_failed: "The Sysop couldn't take the goal: {detail}",
+    sysop_not_installed: "The Sysop isn't installed: add it in Settings › Sysop.",
+    answer_failed: 'The answer was not sent: the question may no longer be waiting.',
+    stop_failed: 'There was nothing to stop: the Sysop may have finished already.',
+    automation_failed: 'That automation could not be changed: it may have ended already.',
+    note_failed: 'That note could not be removed: it may be gone already.',
+
+    // More of the box, its projects and worktrees
+    box_status_failed: 'The status of the box could not be read: try again in a moment.',
+    bad_box_path: 'Give the path of a SwarmBox checkout in the box.',
+    usage_failed: 'The usage could not be read: try again in a moment.',
+    orphan_project: 'That folder is no longer a worktree: remove the folder instead.',
+    not_an_orphan: 'That folder is not a leftover worktree any more: refresh the list.',
+    no_push_job: 'There is no push of this repository.',
+    no_failed_push: 'There is no refused push to fix for this repository.',
+
+    // More of the local models
+    models_status_failed: 'The status of the local models could not be read: try again in a moment.',
+    model_add_failed: 'The model could not be added: {detail}',
+    model_unload_failed: 'The model could not be unloaded: {detail}',
+    bad_model_params: 'That setting was not accepted: {detail}',
+    bad_engine_backend: 'That is not an engine backend of the box.',
+    bad_engine_version: 'That is not a release tag: use letters, digits and . _ -',
+    engine_update_failed: 'The engine could not be updated: {detail}',
+    engine_reset_failed: 'The engine could not be reset: {detail}',
   },
   'pt-BR': {
     // Tabs and pins
@@ -90,7 +140,7 @@ export default {
     not_a_git_repo: 'Esta pasta não está dentro de um repositório Git: {detail}',
     no_commits: 'O repositório ainda não tem commits: faça um commit inicial antes.',
     no_git: 'O Git não está instalado.',
-    bad_base: 'A branch base não foi encontrado.',
+    bad_base: 'A branch base não foi encontrada.',
     branch_exists: 'Essa branch já existe: {detail}',
     dirty_worktree: 'A worktree tem alterações sem commit: faça o commit antes.',
     dirty_base: 'O repositório principal tem alterações sem commit: faça commit ou stash antes.',
@@ -147,5 +197,47 @@ export default {
     model_search_failed: 'Não deu para buscar no Hugging Face: {detail}',
     model_unload_failed: 'Não deu para descarregar o modelo ({detail}).',
     job_lost: 'O Web Studio reiniciou durante a ação: abra Configurações de novo para ver como terminou.',
+
+    // Calls the page makes on its own: a refusal means the page is out of date or was not opened from the box
+    bad_arg: 'O pedido veio incompleto: recarregue a página e tente de novo.',
+    bad_action: 'Essa ação não é conhecida: recarregue a página e tente de novo.',
+    unknown_action: 'Essa ação não é conhecida: recarregue a página e tente de novo.',
+    unknown_box_action: 'Essa ação da box não é conhecida: recarregue a página e tente de novo.',
+    bad_usage_query: 'Esse filtro de uso não é válido: recarregue a página e tente de novo.',
+    bad_prefs: 'Essa preferência não foi salva: recarregue a página e tente de novo.',
+    bad_language: 'Esse idioma não é suportado.',
+    bad_origin: 'A chamada veio de outro site e foi recusada: abra o Web Studio pelo endereço dele.',
+    forbidden: 'Só um programa dentro da box pode fazer isso.',
+    internal: 'Algo deu errado no Web Studio: recarregue a página e tente de novo.',
+    job_busy: 'Isso já está rodando: espere terminar.',
+    upload_failed: 'A imagem não foi recebida: talvez passe de 20 MB.',
+    missing_path: 'Essa pasta ou arquivo não existe mais.',
+
+    // More of the Sysop
+    sysop_goal_failed: 'O Sysop não conseguiu receber o objetivo: {detail}',
+    sysop_not_installed: 'O Sysop não está instalado: adicione em Configurações › Sysop.',
+    answer_failed: 'A resposta não foi enviada: talvez a pergunta não esteja mais esperando.',
+    stop_failed: 'Não havia nada para parar: talvez o Sysop já tenha terminado.',
+    automation_failed: 'Não deu para alterar essa automação: talvez ela já tenha terminado.',
+    note_failed: 'Não deu para remover essa nota: talvez ela já não exista.',
+
+    // More of the box, its projects and worktrees
+    box_status_failed: 'Não deu para ler o status da box: tente de novo daqui a pouco.',
+    bad_box_path: 'Informe o caminho de um checkout do SwarmBox na box.',
+    usage_failed: 'Não deu para ler o uso: tente de novo daqui a pouco.',
+    orphan_project: 'Essa pasta não é mais uma worktree: remova a pasta.',
+    not_an_orphan: 'Essa pasta não é mais uma worktree abandonada: atualize a lista.',
+    no_push_job: 'Não há push deste repositório.',
+    no_failed_push: 'Não há push recusado para corrigir neste repositório.',
+
+    // More of the local models
+    models_status_failed: 'Não deu para ler o status dos modelos locais: tente de novo daqui a pouco.',
+    model_add_failed: 'Não deu para adicionar o modelo: {detail}',
+    model_unload_failed: 'Não deu para descarregar o modelo: {detail}',
+    bad_model_params: 'Essa configuração não foi aceita: {detail}',
+    bad_engine_backend: 'Isso não é um backend de engine da box.',
+    bad_engine_version: 'Isso não é uma tag de release: use letras, números e . _ -',
+    engine_update_failed: 'Não deu para atualizar a engine: {detail}',
+    engine_reset_failed: 'Não deu para reiniciar a engine: {detail}',
   },
 };
