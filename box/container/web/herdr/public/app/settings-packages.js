@@ -7,7 +7,7 @@
 import { state } from './state.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
-import { el, makeGroup, renderSettingsBody } from './settings.js';
+import { el, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
 
 export const PACKAGES_TARGET = '@packages';
 const armed = new Map();   // package -> timer: Remove asks for a second click
@@ -48,6 +48,16 @@ async function search() {
   if (box) box.focus();
   // the index of a first search is new: the installed list can say what is newer now
   if (!state.packages || !state.packages.index) loadPackages();
+}
+
+// clearSearch(): back to an empty box and no results (the Clear button, Escape, or emptying the box)
+function clearSearch() {
+  state.packagesQuery = '';
+  state.packagesResults = null;
+  state.packagesSearchMsg = '';
+  rerender();
+  const box = document.getElementById('packages-search');
+  if (box) box.focus();
 }
 
 // followPackagesJob(job): the page follows a job of the packages, started here or found running when Settings opened
@@ -117,11 +127,21 @@ function renderSearch() {
   const input = el('input', {
     id: 'packages-search', class: 's-input wide', type: 'search', value: state.packagesQuery,
     placeholder: t('settings.packages_search_placeholder'), 'aria-label': t('settings.packages_search'),
-    onInput: (e) => { state.packagesQuery = e.target.value; },
-    onKeydown: (e) => { if (e.key === 'Enter') search(); },
+    onInput: (e) => {
+      state.packagesQuery = e.target.value;
+      if (!e.target.value && (state.packagesResults || state.packagesSearchMsg)) clearSearch();
+    },
+    onKeydown: (e) => {
+      if (e.key === 'Enter') search();
+      else if (e.key === 'Escape' && (state.packagesQuery || state.packagesResults)) { e.preventDefault(); e.stopPropagation(); clearSearch(); }
+    },
   });
+  const hasSearch = Boolean(state.packagesResults || state.packagesSearchMsg);
   card.appendChild(el('div', { class: 's-row' }, [
     input,
+    hasSearch && !state.packagesSearching
+      ? el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.packages_clear'), onClick: () => clearSearch() })
+      : null,
     el('button', {
       type: 'button', class: 'sbtn-primary', text: state.packagesSearching ? t('settings.packages_searching') : t('settings.packages_search'),
       disabled: state.packagesSearching ? 'disabled' : null, onClick: () => search(),
@@ -240,7 +260,7 @@ export function renderPackagesSection() {
         el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadPackages() }),
       ]);
     }
-    return el('div', { class: 's-note', text: t('settings.packages_loading') });
+    return makeSkeleton(t('settings.packages_loading'), [1, 3]);
   }
   if (data.available === false) return el('div', { class: 's-note', text: t('settings.stacks_unavailable') });
   const frag = document.createDocumentFragment();

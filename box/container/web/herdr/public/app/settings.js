@@ -205,6 +205,29 @@ export function makeGroup(label, rightNode, contentNode) {
   ]);
 }
 
+// makeSkeleton(label, groups): what a section looks like while its data loads, in place of an empty page: shimmering groups of rows
+// (rows per group), read out as the label.
+export function makeSkeleton(label, groups = [2, 3]) {
+  const frag = el('div', { class: 's-skeleton', role: 'status', 'aria-label': label, 'aria-busy': 'true' });
+  groups.forEach((rows, g) => {
+    const card = el('div', { class: 's-card' });
+    for (let i = 0; i < rows; i++) {
+      card.appendChild(el('div', { class: 's-row', 'aria-hidden': 'true' }, [
+        el('div', { class: 's-row-info' }, [
+          el('span', { class: 'sk-line sk-title', style: `width:${[38, 52, 30][(g + i) % 3]}%` }),
+          el('span', { class: 'sk-line sk-desc', style: `width:${[72, 60, 84][(g + i) % 3]}%` }),
+        ]),
+        el('span', { class: 'sk-line sk-btn' }),
+      ]));
+    }
+    frag.appendChild(el('section', { class: 's-group', 'aria-hidden': 'true' }, [
+      el('div', { class: 's-group-head' }, [el('span', { class: 'sk-line sk-label' })]),
+      card,
+    ]));
+  });
+  return frag;
+}
+
 export function makeSettingRow({ title, keyBadge, desc, badge, control, stacked = false }) {
   const titleChildren = [el('span', { text: title })];
   if (keyBadge) titleChildren.push(el('span', { class: 's-row-key', text: keyBadge }));
@@ -1335,7 +1358,7 @@ export function renderStacksSection() {
         el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadStacks() }),
       ]);
     }
-    return el('div', { class: 's-note', text: t('settings.stacks_loading') });
+    return makeSkeleton(t('settings.stacks_loading'), [1, 3]);
   }
   if (st.available === false) {
     return el('div', { class: 's-note', text: t('settings.stacks_unavailable') });

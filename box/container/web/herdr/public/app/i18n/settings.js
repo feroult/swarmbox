@@ -454,6 +454,7 @@ export default {
 
     // Settings > Packages
     packages_loading: 'Reading the packages of this box…',
+    packages_clear: 'Clear',
     packages_error: 'Could not read the packages ({error}).',
     packages_find: 'Find a package',
     packages_search: 'Search',
@@ -956,6 +957,7 @@ export default {
 
     // Configurações > Pacotes
     packages_loading: 'Lendo os pacotes desta box…',
+    packages_clear: 'Limpar',
     packages_error: 'Não deu para ler os pacotes ({error}).',
     packages_find: 'Buscar um pacote',
     packages_search: 'Buscar',
