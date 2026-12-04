@@ -75,7 +75,7 @@ usage: swarmbox [--plain] [command [args...]]
   pubkey                the box's git SSH key
   addon list|install|use|remove NAME  the addons of the box
   bus pub|sub ...                     the box's message bus (swarmbox-bus --help in the box)
-  tabs list|active|screen|send ...    the tabs of the box (swarmbox-tabs --help in the box)
+  tabs list|active|stuck|screen|send  the tabs of the box (swarmbox-tabs --help in the box)
   mobile devices|revoke ...           the phones paired with the box (swarmbox-mobile --help in the box)
   remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --mobile: the phone app too)
   help                  this list

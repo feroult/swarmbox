@@ -1,0 +1,1 @@
+- Added: a stuck detector. An agent that says it is working but whose status and transcript have not moved for 10 minutes (`SWARMBOX_STUCK_MINUTES`, 0 turns it off) gets a "stuck?" badge in the Web Studio, a `stuck` field in `swarmbox-tabs list`, and is listed by `swarmbox tabs stuck [--minutes N]`. It only reports: nothing is done to the tab.
