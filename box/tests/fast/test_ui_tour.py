@@ -62,10 +62,17 @@ class Tour(unittest.TestCase):
         out = run_node(self, "const T = await import(%s); console.log(JSON.stringify(T.TOUR_STEPS));" % json.dumps(TOUR_JS))
         self.assertTrue(3 <= len(out) <= 5, len(out))
         with open(os.path.join(PUBLIC, "index.html"), encoding="utf-8") as f:
-            ids = set(re.findall(r'\bid="([^"]+)"', f.read()))
+            html = f.read()
+        ids = set(re.findall(r'\bid="([^"]+)"', html))
+        classes = {c for m in re.findall(r'\bclass="([^"]+)"', html) for c in m.split()}
         for step in out:
             for sel in step["targets"]:
-                self.assertIn(sel.lstrip("#"), ids, "%s: %s" % (step["id"], sel))
+                if sel.startswith("#"):
+                    self.assertIn(sel[1:], ids, "%s: %s" % (step["id"], sel))
+                elif sel.startswith("."):
+                    self.assertIn(sel[1:], classes, "%s: %s" % (step["id"], sel))
+                else:
+                    self.fail("unexpected selector %s" % sel)
 
     def test_starts_on_its_own_only_for_a_new_browser(self):
         out = run_node(self, """
@@ -134,6 +141,83 @@ console.log(JSON.stringify(ends));
 """ % json.dumps(TOUR_JS))
         for end in out:
             self.assertEqual(end, {"how": end["how"], "closed": 1, "left": 0, "open": False, "stored": "1", "listening": 0})
+
+    def test_tour_layer_stacks_above_empty_state_and_overlays(self):
+        out = run_node(self, """
+const T = await import(%s);
+const s = store();
+T.startTour({ doc, storage: s });
+const layer = doc.body.children[0];
+const mountedOnBody = layer.parent === doc.body && layer.className === 'tour-layer';
+layer.click();
+console.log(JSON.stringify({ mountedOnBody, openAfterBackdropClick: T.tourOpen(), stored: s.getItem(T.TOUR_SEEN_KEY) }));
+""" % json.dumps(TOUR_JS))
+        self.assertEqual(out, {"mountedOnBody": True, "openAfterBackdropClick": False, "stored": "1"})
+
+        with open(os.path.join(PUBLIC, "app.css"), encoding="utf-8") as f:
+            css = f.read()
+        tour_block = re.search(r"\.tour-layer\s*\{([^}]+)\}", css)
+        self.assertIsNotNone(tour_block)
+        tb = tour_block.group(1)
+        self.assertIn("position: fixed", tb)
+        self.assertIn("inset: 0", tb)
+        self.assertIn("isolation: isolate", tb)
+        tour_z = int(re.search(r"z-index:\s*(\d+)", tb).group(1))
+        # Every interactive surface/overlay (everything except the non-interactive #sb-boot splash) must sit below .tour-layer.
+        css_no_boot = re.sub(r"#sb-boot\s*\{[^}]+\}", "", css)
+        other_zs = [int(z) for z in re.findall(r"z-index:\s*(\d+)", css_no_boot) if int(z) != tour_z]
+        self.assertGreater(tour_z, max(other_zs))
+        spot_z = int(re.search(r"\.tour-spot\s*\{[^}]*z-index:\s*(\d+)", css).group(1))
+        card_z = int(re.search(r"\.tour-card\s*\{[^}]*z-index:\s*(\d+)", css).group(1))
+        self.assertGreater(card_z, spot_z)
+
+    def test_toolbar_step_targets_visible_dock_per_layout(self):
+        out = run_node(self, """
+const T = await import(%s);
+const step = T.TOUR_STEPS.find((s) => s.id === 'toolbar');
+const make = (rect, parentElement = null) => Object.assign(new El('div'), { rect, parentElement });
+const hiddenSidebar = make({ left: 0, top: 0, width: 0, height: 800 });
+const openSidebar = make({ left: 0, top: 0, width: 262, height: 800 });
+win.getComputedStyle = (el) => ({ overflow: el === hiddenSidebar || el === openSidebar ? 'hidden' : 'visible' });
+win.document = doc;
+
+// Desktop, sidebar open -> .studio-dock-side
+targets['.studio-dock-side'] = make({ left: 8, top: 740, width: 246, height: 48, right: 254, bottom: 788 }, openSidebar);
+targets['.studio-dock-status'] = make({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
+targets['#btn-mobile-switcher'] = make({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
+const deskOpen = T.findTarget(step, doc) === targets['.studio-dock-side'];
+
+// Desktop, sidebar collapsed (overflow:hidden width 0) -> .studio-dock-status
+targets['.studio-dock-side'] = make({ left: 8, top: 740, width: 246, height: 48, right: 254, bottom: 788 }, hiddenSidebar);
+targets['.studio-dock-status'] = make({ left: 6, top: 774, width: 210, height: 20, right: 216, bottom: 794 });
+const deskHidden = T.findTarget(step, doc) === targets['.studio-dock-status'];
+
+// Phone -> #btn-mobile-switcher
+targets['.studio-dock-side'] = make({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
+targets['.studio-dock-status'] = make({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
+targets['#btn-mobile-switcher'] = make({ left: 12, top: 8, width: 160, height: 34, right: 172, bottom: 42 });
+const phone = T.findTarget(step, doc) === targets['#btn-mobile-switcher'];
+
+console.log(JSON.stringify({ deskOpen, deskHidden, phone }));
+""" % json.dumps(TOUR_JS))
+        self.assertEqual(out, {"deskOpen": True, "deskHidden": True, "phone": True})
+
+    def test_welcome_copy_omits_keyboard_shortcuts_on_phone(self):
+        out = run_node(self, """
+const T = await import(%s);
+win.innerWidth = 1280;
+let tour = T.startTour({ doc, storage: store() });
+const deskBody = find(doc.body.children[0], 'tour-body').textContent;
+tour.close();
+win.innerWidth = 390;
+tour = T.startTour({ doc, storage: store() });
+const phoneBody = find(doc.body.children[0], 'tour-body').textContent;
+tour.close();
+console.log(JSON.stringify({ deskBody, phoneBody }));
+""" % json.dumps(TOUR_JS))
+        self.assertIn("Ctrl+K", out["deskBody"])
+        for shortcut in ("Ctrl+K", "Cmd+K", "Alt+", "Esc"):
+            self.assertNotIn(shortcut, out["phoneBody"])
 
 
 if __name__ == "__main__":
