@@ -65,6 +65,12 @@ REASONS = {200: "OK", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 40
            502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout", 408: "Request Timeout"}
 
 
+def log(text, component="voice-front"):
+    """One line of web-terminal.log (stderr, which the web supervisor appends there): the time, the component and the process first,
+    as serve.log and bus.log write theirs, so a line can be dated and told from the web server's and the voice service's."""
+    print("%s %s[%d]: %s" % (time.strftime("%Y-%m-%dT%H:%M:%S"), component, os.getpid(), text), file=sys.stderr, flush=True)
+
+
 def server_command(argv, port, iface="127.0.0.1"):
     """The web server's command line with its own -p/-i (--port/--interface) replaced: [exe, -p PORT, -i IFACE, other arguments...]."""
     if not argv:
@@ -140,8 +146,7 @@ class Children:
                 return
             if time.monotonic() - started > 60:
                 delay = base
-            print("swarmbox-voice front: the voice service exited (%s); restarting in %.0f s" % (proc.returncode if proc else "?", delay),
-                  file=sys.stderr, flush=True)
+            log("the voice service exited (%s); restarting in %.0f s" % (proc.returncode if proc else "?", delay))
             if self.stop.wait(delay):
                 return
             delay = min(delay * 2, 30.0)
@@ -151,7 +156,7 @@ class Children:
                 try:
                     self.service = self._spawn_service()
                 except OSError as e:
-                    print("swarmbox-voice front: cannot start the voice service: %s" % e, file=sys.stderr, flush=True)
+                    log("cannot start the voice service: %s" % e)
                     self.service = None
 
     @staticmethod
@@ -509,12 +514,12 @@ def run(args, server_args):
         service = ("127.0.0.1", service[1])
         server = server_command(server_args, args.server_port)
     except ValueError as e:
-        print("swarmbox-voice front: %s" % e, file=sys.stderr)
+        log(str(e))
         return 2
     try:
         front = Front(listen, ("127.0.0.1", args.server_port), service)
     except OSError as e:
-        print("swarmbox-voice front: cannot listen on %s: %s" % (args.listen, e), file=sys.stderr)
+        log("cannot listen on %s: %s" % (args.listen, e))
         return 98
     lib = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = dict(os.environ)
@@ -528,12 +533,12 @@ def run(args, server_args):
         try:
             children.start_server()
         except OSError as e:
-            print("swarmbox-voice front: cannot start the web server: %s" % e, file=sys.stderr)
+            log("cannot start the web server: %s" % e)
             return 127
         children.start_service()
         threading.Thread(target=front.serve_forever, daemon=True).start()
-        print("swarmbox-voice front: listening on %s:%d, web server on 127.0.0.1:%d, voice service on 127.0.0.1:%d"
-              % (front.address[0], front.address[1], args.server_port, service[1]), file=sys.stderr, flush=True)
+        log("listening on %s:%d, web server on 127.0.0.1:%d, voice service on 127.0.0.1:%d"
+            % (front.address[0], front.address[1], args.server_port, service[1]))
         poll = min(0.2, _test_delay(0.2))   # a test looks at the server more often (SWARMBOX_TEST_RESTART_DELAY, as the service watcher does)
         while not stopping.is_set() and children.server.poll() is None:
             stopping.wait(poll)

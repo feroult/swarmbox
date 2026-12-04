@@ -182,10 +182,39 @@ run_logged() {
     "$@" >> "$SERVE_LOG" 2>&1
 }
 
+# sup_last_error FILE OFFSET: the last error line the child wrote to FILE past OFFSET (its size when the child started), at most 200
+# characters, or nothing. The web server's own summary of an uncaught error first ("web[42]: uncaught TypeError: ... (at file:line)"), else
+# the last line that reads like an error, not a stack frame. A log the trimmer cut in between gives nothing, which is fine.
+sup_last_error() {
+    local part
+    part=$(tail -c "+$(($2 + 1))" -- "$1" 2>/dev/null | grep -v -e '^[[:space:]]*at ' -e ' supervisor\[[0-9]*\]: ')
+    { printf '%s\n' "$part" | grep -E '\]: (uncaught|unhandled rejection) ' ||
+      printf '%s\n' "$part" | grep -iE 'error|exception|fatal|panic|failed|cannot|denied|refused' | grep -v '^[[:space:]]*Traceback '; } |
+        tail -n 1 | tr -d '\r' | cut -c1-200
+}
+
+# sup_mark FILE TEXT: one supervisor line in the child's log, stamped as the other lines there.
+sup_mark() {
+    printf '%s supervisor[%s]: %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$BASHPID" "$2" >> "$1" 2>/dev/null
+    return 0
+}
+
+# sup_exit_desc STATUS: "code 1, signal -" or, for a child a signal ended (wait gives 128 + its number), "code -, signal KILL".
+sup_exit_desc() {
+    local sig
+    if [ "$1" -gt 128 ] && sig=$(kill -l "$(($1 - 128))" 2>/dev/null); then
+        printf 'code -, signal %s' "$sig"
+    else
+        printf 'code %s, signal -' "$1"
+    fi
+}
+
 # supervise_one NAME HEALTH-LINE LOGFILE RESTART-COMMAND STOP-STATUS COMMAND [ARGS...]: the restart policy of a long-running child
 # (the web server, the bus broker). Runs in a subshell. Restarts it after 1, 2, 4 ... 30 s; after 5 exits within 60 s it records HEALTH-LINE and
 # idles (alive) until RESTART-COMMAND sends USR1; TERM stops it. A child that exits with STOP-STATUS (empty: none) is not restarted and
-# the supervisor ends: someone else runs that service.
+# the supervisor ends: someone else runs that service. Each exit leaves a marker in LOGFILE, where the child's own lines are
+# ("... supervisor[7]: web exited (code 1, signal -) after 42 s; restart 3 in the last hour; last error: ..."): `swarmbox doctor` counts them,
+# and the HEALTH-LINE of a crash loop names that last error too.
 supervise_one() {
     local name=$1 line=$2 wlog=$3 hint=$4 stop_rc=$5
     shift 5
@@ -197,8 +226,8 @@ supervise_one() {
         # shellcheck disable=SC2064  # the path is expanded now, on purpose
         trap "rm -f -- $(printf '%q' "$SUP_PIDFILE")" EXIT
     fi
-    local tp=0 sp=0 stop=0 restart=0 delay=1 i rc
-    local -a exits=() keep=()
+    local tp=0 sp=0 stop=0 restart=0 delay=1 i rc off started why mark given=$line
+    local -a exits=() keep=() hour=()
     local scale=${SWARMBOX_TEST_BACKOFF_SCALE:-1} unit_ms=${SWARMBOX_TEST_BACKOFF_MS:-1000} ms nap_s
     # shellcheck disable=SC2317,SC2329  # called from the traps below
     kill_pids() {
@@ -219,9 +248,11 @@ supervise_one() {
     trap 'restart=1; kill_pids' USR1
     while [ "$stop" = 0 ]; do
         if [ "$restart" = 1 ]; then
-            restart=0; exits=(); delay=1; health_remove "$line"
+            restart=0; exits=(); delay=1; health_remove "$given"
             log "$name restarted by hand; crash count reset"
         fi
+        off=$(wc -c < "$wlog" 2>/dev/null); off=${off//[!0-9]/}
+        started=$SECONDS
         "$@" >> "$wlog" 2>&1 < /dev/null &
         tp=$!
         # a signal that arrived before tp was known must still act on this child
@@ -241,14 +272,25 @@ supervise_one() {
             [ $((SECONDS - i)) -lt 60 ] && keep+=("$i")
         done
         exits=("${keep[@]}")
+        keep=()
+        for i in "${hour[@]}"; do
+            [ $((SECONDS - i)) -lt 3600 ] && keep+=("$i")
+        done
+        hour=("${keep[@]}")
+        why=$(sup_last_error "$wlog" "${off:-0}")
+        mark="$name exited ($(sup_exit_desc "$rc")) after $((SECONDS - started)) s"
         if [ "${#exits[@]}" -ge 5 ]; then
-            health_add "$line"
-            log "$name exited 5 times within 60 s: giving up; waiting for '$hint'"
+            given="$line${why:+; last error: $why}"
+            sup_mark "$wlog" "$mark; 5 exits within 60 s: giving up${why:+; last error: $why}"
+            health_add "$given"
+            log "$name exited 5 times within 60 s: giving up; waiting for '$hint'${why:+; last error: $why}"
             while [ "$restart" = 0 ] && [ "$stop" = 0 ]; do
                 nap infinity
             done
             continue
         fi
+        hour+=("$SECONDS")
+        sup_mark "$wlog" "$mark; restart ${#hour[@]} in the last hour${why:+; last error: $why}"
         log "$name exited; restarting in $((delay * scale)) s"
         if [ "$unit_ms" = 1000 ]; then
             nap "$((delay * scale))"

@@ -3,13 +3,14 @@
 
 usage: swarmbox-doctor [--json] [--no-color]
 
-Checks: nested Podman, workspace disk, memory, the box's health file, the Web Studio, addons (swarmbox-addon doctor), agents
+Checks: nested Podman, workspace disk, memory, the box's health file, the Web Studio and the bus (how often their supervisor restarted
+them in the last hour, from its markers in web-terminal.log and bus.log), addons (swarmbox-addon doctor), agents
 (swarmbox-agents), stacks (swarmbox-stack doctor --json), worktrees (swarmbox-worktree scan: orphan folders) and previews (the
 registry's ports that nothing listens on) and usage (swarmbox-usage --check: an agent whose transcripts its adapter no longer
 reads). Read-only: it changes nothing; the fixes are commands for you to run.
 
-Exit status: 0 when no check failed (warnings allowed), 1 when one did, 2 on a usage error. `swarmbox doctor` on the host runs
-its own checks (Podman, /dev/net/tun, the box's container) and then this command in the box.
+Exit status: 0 when no check failed (warnings allowed), 1 when one did, 2 on a usage error; -h, --help and help print this and
+exit 0. `swarmbox doctor` on the host runs its own checks (Podman, /dev/net/tun, the box's container) and then this command in the box.
 
 Test hooks: SWARMBOX_TEST_MEMINFO replaces /proc/meminfo, SWARMBOX_TEST_DISK_PATH the folder whose free space is checked.
 """
@@ -20,6 +21,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 
 PASS, WARN, FAIL = "pass", "warn", "fail"
 GB = 1 << 30
@@ -29,6 +31,11 @@ MEM_WARN, MEM_FAIL = 1 * GB, 256 * MB
 PODMAN_MIN = (4, 3)
 WEB_PORT_DEFAULT = 7681
 TIMEOUT = 30
+RESTARTS_WARN = 3           # restarts in the last hour that make a service's check a warning
+LOG_TAIL = 256 * 1024       # the end of a log that is read for the markers (the trimmer keeps the logs under 4 MiB)
+# the marker the box's supervisor writes in a service's log when it exits (supervise_one in entrypoint.sh)
+MARK_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d) supervisor\[\d+\]: (\S+) exited \(code \S+, signal \S+\) after \d+ s; "
+                     r"restart \d+ in the last hour(?:; last error: (.*))?$")
 
 
 def check(name, status, detail, fix=""):
@@ -173,16 +180,57 @@ def check_health():
         lines = []
     if not lines:
         return check("box health", PASS, "no problems reported at start")
-    return check("box health", WARN, "; ".join(lines), "see %s/logs/serve.log, then `swarmbox restart` on the host" % state_dir())
+    return check("box health", WARN, "; ".join(lines), "see %s/serve.log, then `swarmbox restart` on the host" % state_dir())
+
+
+def recent_restarts(path, name, now=None):
+    """(restarts of NAME in the last hour, the last error its newest marker names or ""), from the supervisor's markers in the log."""
+    now = time.time() if now is None else now
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - LOG_TAIL))
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        return 0, ""
+    count, last = 0, ""
+    for line in text.splitlines():
+        m = MARK_RE.match(line)
+        if not m or m.group(2) != name:
+            continue
+        try:
+            when = time.mktime(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S"))   # local time, as the supervisor writes it
+        except ValueError:
+            continue
+        if 0 <= now - when < 3600:
+            count += 1
+            last = m.group(3) or last
+    return count, last
+
+
+def restart_warning(name, log, what, now=""):
+    """A warning when the supervisor restarted NAME RESTARTS_WARN times or more in the last hour, else None. NOW: how it is now."""
+    path = os.path.join(state_dir(), log)
+    count, last = recent_restarts(path, name)
+    if count < RESTARTS_WARN:
+        return None
+    return check(what, WARN, "%srestarted %d times in the last hour%s" % (now + ", but " if now else "", count,
+                                                                           "; last error: %s" % last if last else ""),
+                 "`tail -n 50 %s` shows why it exits" % path)
 
 
 def check_web():
     if os.environ.get("SWARMBOX_WEB", "1") == "0":
         return check("web studio", PASS, "off (WEB=0)")
     port = web_port()
-    if listening(port):
-        return check("web studio", PASS, "listening on port %d" % port)
-    return check("web studio", FAIL, "nothing listens on port %d" % port, "`swarmbox restart` on the host")
+    if not listening(port):
+        return check("web studio", FAIL, "nothing listens on port %d" % port, "`swarmbox restart` on the host")
+    now = "listening on port %d" % port
+    return restart_warning("web", "web-terminal.log", "web studio", now) or check("web studio", PASS, now)
+
+
+def check_bus():
+    return restart_warning("bus", "bus.log", "bus") or check("bus", PASS, "no restarts in the last hour")
 
 
 def check_addons():
@@ -288,7 +336,7 @@ def check_usage():
     return check("usage", PASS, "requests in the ledger: %s" % (", ".join(counted) or "none yet"))
 
 
-CHECKS = (check_podman, check_disk, check_memory, check_health, check_web, check_addons, check_agents, check_stacks,
+CHECKS = (check_podman, check_disk, check_memory, check_health, check_web, check_bus, check_addons, check_agents, check_stacks,
           check_worktrees, check_previews, check_usage)
 
 
@@ -325,8 +373,11 @@ def render(results, color=False, title="box"):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if any(a in ("-h", "--help", "help") for a in argv):
+        sys.stdout.write(__doc__.split("\nTest hooks:")[0].rstrip() + "\n")
+        return 0
     unknown = [a for a in argv if a not in ("--json", "--no-color")]
-    if unknown or "-h" in argv:
+    if unknown:
         sys.stderr.write("usage: swarmbox-doctor [--json] [--no-color]\n")
         return 2
     results = run_checks()

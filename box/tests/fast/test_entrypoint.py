@@ -224,6 +224,54 @@ echo "stopped $JANITOR"
         self.assertTrue(out.startswith("stopped "), out)
 
 
+# the Web Studio's CLI start (installLogLines of server.mjs, with ws stubbed), then an error nobody catches
+WEB_CRASH = r"""
+import { registerHooks } from 'node:module';
+registerHooks({ resolve(s, c, next) {
+  return s === 'ws' ? { shortCircuit: true, url: 'data:text/javascript,export class WebSocketServer {}' } : next(s, c);
+} });
+const { installLogLines } = await import('./server.mjs');
+installLogLines('web');
+console.log('listening on %s', 'http://127.0.0.1:1');
+function boom() { throw new TypeError('bad state'); }
+setTimeout(boom, 1);
+"""
+STAMP = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d "
+
+
+class LogLines(unittest.TestCase):
+    """What the web supervisor appends to web-terminal.log: the Web Studio's and the voice front's lines start with the time and the
+    component, as serve.log's; an uncaught error is one summary line before Node's stack, and that line is what the supervisor quotes."""
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_web_lines_are_stamped_and_the_supervisor_quotes_the_summary_of_a_crash(self):
+        tmp = tempfile.mkdtemp(prefix="ep-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        log = os.path.join(tmp, "web-terminal.log")
+        with open(log, "w") as f:
+            rc = subprocess.run(["node", "--input-type=module", "-e", WEB_CRASH], cwd=os.path.join(ROOT, "container", "web", "herdr"),
+                                stdout=f, stderr=subprocess.STDOUT, timeout=60).returncode
+        lines = open(log).read().splitlines()
+        self.assertEqual(rc, 1, lines)
+        self.assertRegex(lines[0], "^" + STAMP + r"web\[\d+\]: listening on http://127.0.0.1:1$")
+        summary = r"web\[\d+\]: uncaught TypeError: bad state \(at .*boom.*\[eval1\]:\d+:\d+\)+$"
+        self.assertRegex(lines[1], "^" + STAMP + summary, "the summary comes first, then Node's own stack")
+        self.assertIn("TypeError: bad state", lines[2:])
+        with open(ENTRYPOINT) as f:
+            text = f.read()
+        fns = "".join(shell_function(text, n) for n in ("sup_last_error", "sup_exit_desc"))
+        out = subprocess.run(["bash", "-c", fns + 'sup_last_error "$1" 0; sup_exit_desc 1; echo; sup_exit_desc 137', "-", log],
+                             capture_output=True, text=True, timeout=30).stdout.splitlines()
+        self.assertEqual(out[1:], ["code 1, signal -", "code -, signal KILL"])
+        self.assertRegex(out[0], "^" + STAMP + summary)
+
+    def test_voice_front_lines_are_stamped(self):
+        lib = os.path.join(ROOT, "container", "addons", "voice", "lib")
+        p = subprocess.run([sys.executable, "-B", "-c", "from swarmbox_voice import front; front.log('listening on x')"],
+                           env={"PATH": "/usr/bin:/bin", "PYTHONPATH": lib}, capture_output=True, text=True, timeout=30)
+        self.assertRegex(p.stderr, "^" + STAMP + r"voice-front\[\d+\]: listening on x\n$")
+
+
 class Static(unittest.TestCase):
     def test_bash_syntax_and_shellcheck(self):
         with open(ENTRYPOINT) as f:
