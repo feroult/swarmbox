@@ -631,6 +631,30 @@ class HostScriptTest(HelperFilesBase):
         with open(self.helper) as f:
             self.assertEqual(f.read(), before)
 
+    def cp_calls(self):
+        p = os.path.join(self.tmp, "cp.log")
+        if not os.path.exists(p):
+            return 0
+        with open(p) as f:
+            return f.read().count("\n")
+
+    def test_status_compares_again_once_the_installed_files_changed(self):
+        self.change_script()
+        self.serve(b"load\nx")
+        self.assertEqual(self.status()["image"]["host_script"], "differs")
+        r = self.run_h("update", "--local", env=self.env(SWARMBOX_TEST_UPDATE_LOCAL_ANSWER="y"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.serve("status\n")
+        self.assertEqual(self.status()["image"]["host_script"], "same", "the answer is not the one kept from the load")
+
+    def test_status_does_not_probe_the_image_again_when_nothing_changed(self):
+        self.serve(b"load\nx")
+        n = self.cp_calls()
+        self.serve("status\n")
+        self.serve("status\n")
+        self.assertEqual(self.cp_calls(), n)
+        self.assertEqual(self.status()["image"]["host_script"], "same")
+
 
 class UpdateLocalTest(HelperFilesBase):
     def update(self, answer=None):

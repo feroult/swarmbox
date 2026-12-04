@@ -2730,11 +2730,11 @@ wd_refuse() {
 
 # The last job, kept in WD_INFO: verb, phase, started, finished, exit, message, previous, host_script.
 wd_info_read() {
-    WI_verb='' WI_phase='' WI_started='' WI_finished='' WI_exit='' WI_message='' WI_previous='' WI_host_script=''
+    WI_verb='' WI_phase='' WI_started='' WI_finished='' WI_exit='' WI_message='' WI_previous='' WI_host_script='' WI_host_sum=''
     [ -f "$WD_INFO" ] || return 0
     while IFS= read -r _wd_l || [ -n "$_wd_l" ]; do
         case ${_wd_l%%=*} in
-            verb|phase|started|finished|exit|message|previous|host_script) eval "WI_${_wd_l%%=*}=\${_wd_l#*=}" ;;
+            verb|phase|started|finished|exit|message|previous|host_script|host_sum) eval "WI_${_wd_l%%=*}=\${_wd_l#*=}" ;;
         esac
     done < "$WD_INFO"
 }
@@ -2742,7 +2742,7 @@ wd_info_read() {
 wd_info_write() {
     _wd_t=$WD_INFO.tmp.$$
     rm -f "$_wd_t"
-    for _wd_k in verb phase started finished exit message previous host_script; do
+    for _wd_k in verb phase started finished exit message previous host_script host_sum; do
         eval "_wd_v=\$WI_$_wd_k"
         # shellcheck disable=SC2154  # _wd_v is assigned by the eval above
         printf '%s=%s\n' "$_wd_k" "$(printf '%s' "$_wd_v" | tr '\n' ' ')"
@@ -2977,6 +2977,7 @@ wd_switch() {
 # created and never started, its helper folder copied out, every file compared byte for byte (a link counts as different).
 wd_host_script() {
     WI_host_script=unknown
+    WI_host_sum=$(wd_host_sum)
     _wd_h=$WD_TMP/helper
     mkdir "$_wd_h" 2> /dev/null || return 0
     _wd_c=$(podman create --name "$BOX-warden-probe-$$" "$1" true 2> /dev/null) || return 0
@@ -3005,6 +3006,27 @@ wd_host_script() {
             return 0
         fi
     done
+}
+
+# A checksum of the installed host files (this script and its support folder): host_script is compared again when it changes.
+wd_host_sum() {
+    support_dir
+    cat "$WD_SELF" "$SUPPORT"/* 2> /dev/null | cksum | tr -d ' \t'
+}
+
+# For `status`: host_script says what the installed files were when it was computed, so it is computed again, against the image
+# the box runs, when they changed since (`swarmbox update --local`, `swarmbox update`) or it was never computed for this image.
+# Not while a job runs: the job owns the info file.
+wd_host_refresh() {
+    [ ! -d "$WD_JOB" ] || return 0
+    wd_info_read
+    [ "$WI_host_sum" != "$(wd_host_sum)" ] || return 0
+    xdg_root "${XDG_DATA_HOME:-}" "$HOME/.local/share"
+    _wd_base=$XDG_R/swarmbox/warden
+    { private_dir "$XDG_R/swarmbox" && private_dir "$_wd_base"; } || return 0
+    WD_TMP=$(mktemp -d "$_wd_base/status.XXXXXX") || { WD_TMP=; return 0; }
+    wd_host_script "$C_IMAGE"
+    wd_info_write
 }
 
 # The image the box sent (the rest of standard input, an OCI archive) goes to the main store laundered: first into a throwaway
@@ -3103,6 +3125,7 @@ cmd_warden_serve() {
     warden_dir_ensure
     wd_load_box
     if [ "$wd_verb" = status ]; then
+        wd_host_refresh
         wd_status_write
         wd_say "done" "status.json is up to date"
         return 0
@@ -3131,7 +3154,7 @@ cmd_warden_serve() {
     : > "$WD_LOG"
     wd_info_read
     WI_verb=$wd_verb WI_phase=accepted WI_started=$(wd_now) WI_finished='' WI_exit='' WI_message=''
-    [ "$wd_verb" = load ] || WI_host_script=
+    [ "$wd_verb" = load ] || { WI_host_script=; WI_host_sum=; }
     wd_info_write
     wd_status_write
     wd_say accepted "$wd_verb"
