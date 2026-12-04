@@ -24,7 +24,7 @@ import { followModelJob, loadModels, renderModelsSection } from './settings-mode
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 import { startTour } from './tour.js';
-import { releaseDockFocus } from './page-panel.js';
+import { openDialog, closeDialog } from './dialog-focus.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -1638,9 +1638,9 @@ export function openSettings(section = null) {
   if (dom.appEl && dom.appEl.dataset.mobileSysop === '1') {
     if (typeof actions.setMobileSysop === 'function') actions.setMobileSysop(false);
   }
+  const wasOpen = state.settingsOpen;
   state.settingsOpen = true;
   dom.settingsOverlayEl.classList.add('open');
-  dom.settingsOverlayEl.setAttribute('aria-hidden', 'false');
   markSettingsButtons(true);
   // what an action said last time is not news now: the rows show the state of the box again (a failed request no longer sticks)
   for (const name of [...state.addonMessages.keys()]) if (!state.installingAddons.has(name)) state.addonMessages.delete(name);
@@ -1651,16 +1651,18 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   resumeJobs();
+  // the focus goes to the section's own entry of the nav (opened again on another section, it follows it there)
+  const current = () => dom.settingsOverlayEl.querySelector(`.snav-item[data-section="${state.settingsSection}"]`);
+  openDialog(dom.settingsOverlayEl, { initial: wasOpen && !section ? null : current });
 }
 
 export function closeSettings() {
   if (!state.settingsOpen) return;
   state.settingsOpen = false;
   dom.settingsOverlayEl.classList.remove('open');
-  dom.settingsOverlayEl.setAttribute('aria-hidden', 'true');
   markSettingsButtons(false);
-  if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
-  releaseDockFocus();
+  // focus back to the opener (or the terminal), then inert, and hidden once the 200 ms fade and slide are over
+  closeDialog(dom.settingsOverlayEl, { hideAfter: 240 });
 }
 
 // The toolbar's Settings buttons are .active while the dialog is open, as the panels' are.

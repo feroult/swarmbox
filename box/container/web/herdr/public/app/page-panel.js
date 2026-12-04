@@ -8,8 +8,9 @@
 //
 // The embedded page talks back with postMessage: { type: 'panel:close' }, and from /previews { type: 'panel:preview', url, title }.
 
-import { state, actions } from './state.js';
+import { state } from './state.js';
 import { t } from './i18n.js';
+import { openDialog, closeDialog } from './dialog-focus.js';
 
 export const PAGES = {
   usage: { url: '/usage', title: 'page.usage_panel', wide: true },
@@ -27,12 +28,6 @@ const mark = (name, on) => {
   }
 };
 const show = (id, on) => byId(id)?.classList.toggle('hidden', !on);
-
-// A toolbar button keeps no focus ring once what it opened is closed (with no terminal to take the focus, it would stay lit).
-export function releaseDockFocus() {
-  const a = typeof document !== 'undefined' ? document.activeElement : null;
-  if (a && typeof a.closest === 'function' && a.closest('.studio-dock')) a.blur();
-}
 
 // The panel's head and new-tab link for what it shows: the page, or the preview opened in it.
 function paintHead() {
@@ -64,7 +59,7 @@ export function openPanel(name) {
   byId('page-panel')?.classList.toggle('wide', page.wide);
   backdrop.classList.remove('hidden');
   mark(name, true);
-  byId('btn-panel-close')?.focus?.();
+  openDialog(backdrop, { initial: byId('btn-panel-close') });
   return true;
 }
 
@@ -73,11 +68,11 @@ export function closePanel() {
   mark(state.pagePanel, false);
   if (state.pagePanelPreview) closePreview();
   state.pagePanel = '';
-  byId('page-panel-backdrop')?.classList.add('hidden');
+  const backdrop = byId('page-panel-backdrop');
+  closeDialog(backdrop);
+  backdrop?.classList.add('hidden');
   const frame = byId('page-panel-frame');
   if (frame) frame.src = 'about:blank';
-  if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
-  releaseDockFocus();
 }
 
 export function togglePanel(name) {

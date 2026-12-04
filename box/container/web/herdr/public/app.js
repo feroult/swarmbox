@@ -98,6 +98,7 @@ import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
+import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import {
   openSettings,
@@ -634,9 +635,12 @@ function setMobileSessions(open) {
   const val = open ? '1' : '0';
   if (open && appEl.dataset.mobileSysop === '1') setMobileSysop(false);
   if (!open) closeCardMenu();
+  const was = appEl.dataset.mobileSessions === '1';
   appEl.dataset.mobileSessions = val;
   if (mobileSwitcherBtn) mobileSwitcherBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (sessionsSheetEl) sessionsSheetEl.setAttribute('aria-hidden', open ? 'false' : 'true');
+  // focus on the sheet's title when it opens, back to the switcher when it closes; closed, inert and hidden after its slide
+  if (open && !was) openDialog(sessionsSheetEl, { initial: () => document.getElementById('sessions-sheet-title') });
+  else if (!open && was) closeDialog(sessionsSheetEl, { hideAfter: 280 });
 }
 
 function setMobileSysop(open) {
@@ -724,6 +728,10 @@ setTimeout(dismissBoot, 4500);
 applyTheme(savedTheme, false);
 initUiChrome();
 initFilePreview();
+// the dialogs closed in the page's markup are inert from the start (none of their controls in the Tab order)
+for (const id of ['settings-overlay', 'studio-popover-backdrop', 'page-panel-backdrop', 'file-drawer-backdrop', 'sessions-sheet']) {
+  initClosedDialog(document.getElementById(id));
+}
 attachTouchScroll();
 initTerminal();
 initTabs();
@@ -983,7 +991,9 @@ if (btnMobileNewShell) {
   });
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && appEl.dataset.mobileSessions === '1') {
+  // Esc closes the dialog on top: Settings, a popover, a panel or the drawer opened from the sheet first
+  const above = state.settingsOpen || state.popoverOpen || state.pagePanel || state.fileDrawerOpen;
+  if (e.key === 'Escape' && appEl.dataset.mobileSessions === '1' && !above) {
     e.preventDefault();
     setMobileSessions(false);
   }
