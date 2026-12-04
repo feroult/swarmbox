@@ -765,6 +765,9 @@ elif a[:2] == ["profile", "remove"]:
 REV1, REV2 = "1" * 40, "2" * 40
 
 
+BROTLI = {}   # the text of a channel index -> its brotli, as Node compresses it
+
+
 @unittest.skipUnless(shutil.which("node"), "node is needed to unpack the package index")
 class Global(Base):
     """`swarmbox-stack global`: packages of the whole box from a file:// channel whose index Node compresses as the real one."""
@@ -793,8 +796,11 @@ class Global(Base):
         text = json.dumps({"version": 2, "packages": packages, "commit": rev}, indent=1)
         os.makedirs(self.channel, exist_ok=True)
         write(os.path.join(self.channel, "git-revision"), rev)
-        subprocess.run(["node", "-e", "const z=require('zlib'),fs=require('fs');fs.writeFileSync(process.argv[1],z.brotliCompressSync(fs.readFileSync(0)))",
-                        os.path.join(self.channel, "packages.json.br")], input=text.encode(), check=True)
+        if text not in BROTLI:   # Node compresses each distinct index once per run: the same text gives the same bytes
+            BROTLI[text] = subprocess.run(["node", "-e", "const z=require('zlib'),fs=require('fs');fs.writeSync(1,z.brotliCompressSync(fs.readFileSync(0)))"],
+                                          input=text.encode(), capture_output=True, check=True).stdout
+        with open(os.path.join(self.channel, "packages.json.br"), "wb") as f:
+            f.write(BROTLI[text])
 
     def g(self, *args):
         return self.stack("global", *args, SWARMBOX_STACK_CHANNEL="file://" + self.channel, FAKE_PKGS=json.dumps(self.pkgs),

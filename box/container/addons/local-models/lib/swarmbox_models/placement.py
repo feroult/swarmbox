@@ -29,7 +29,7 @@ def ram_available_mb():
     return None
 
 
-LAYOUT_VERSION = 2   # 2: the per-layer token embedding table apart (ple_mb), the parts of a split model
+LAYOUT_VERSION = 3   # 2: the per-layer token embedding table with token_embd; 3: the tensors of every part of a split model
 
 
 def layout_of(name, folder=None):
@@ -127,7 +127,7 @@ def _fit_key(name, cfg, base, folder):
     file = catalogue.file_key(name, folder)
     p = {k: v for k, v in params.of(folder, name).items() if k != "tuned"}
     return {"file": file, "params": p, "host_context": cfg.context, "total": engine.swarmbox_gpu.total_mb(),
-            "headroom": headroom(folder), "estimate": [base["context"], base["n_cpu_moe"], base["ubatch"], base["kv"], base["mtp"], bool(base.get("ple"))]}
+            "headroom": headroom(folder), "estimate": [base["context"], base["n_cpu_moe"], base["ubatch"], base["kv"], base["mtp"]]}
 
 
 def _fit_cache(name, folder):
@@ -167,7 +167,10 @@ def fitted_plan(name, cfg, server_exe, folder=None, say=None):
     room = headroom(folder)
     budget = total - room
     cache = {}
-    pr = probe.project(fitter, path, base, cache)
+    try:
+        pr = probe.project(fitter, path, base, cache, strict=True)
+    except probe.ProbeError as e:
+        return dict(base, fits=False, note="llama.cpp cannot load %s: %s (the engine may need a newer llama.cpp)" % (name, e))
     if pr is None:
         return base
     own = params.of(folder, name)
@@ -182,13 +185,14 @@ def fitted_plan(name, cfg, server_exe, folder=None, say=None):
                           threads=base["threads"] if n else None)
     else:
         fixed_ctx = own.get("context") or (cfg.context if isinstance(cfg.context, int) else None)
+        fixed_kv = own.get("kv")
         ubs = (own["ubatch"],) if own.get("ubatch") else probe.UBATCHES
         if own.get("n_cpu_moe") is not None:   # chosen by hand: kept, said
             pl = dict(base, gpu_mb=pr["total"], projected=pr, fits=False,
                       note="llama.cpp needs %d MB on the GPU for it (compute %d MB) and %d MB are left with the headroom: lower its "
                            "context or batch, or set Experts in RAM to auto" % (pr["total"], pr["compute"], budget))
         else:
-            found = probe.search(fitter, path, base, layout, budget, fixed_ctx, ubs, cache)
+            found = probe.search(fitter, path, base, layout, budget, fixed_ctx, ubs, cache, fixed_kv=fixed_kv)
             best = probe.best_option(found["options"]) if found else None
             if best is None:
                 pl = dict(base, gpu_mb=pr["total"], projected=pr, fits=False,
@@ -196,11 +200,15 @@ def fitted_plan(name, cfg, server_exe, folder=None, say=None):
                                "(llama.cpp's projection)" % (total, room, found["context"] if found else base["context"]))
             else:
                 ctx, ub, n = found["context"], best["ubatch"], best["n_cpu_moe"]
-                pl = dict(base, context=ctx, ubatch=ub, batch=max(2048, 2 * ub), n_cpu_moe=n, ngl=None, mtp=False,
-                          threads=min(threads(), plan.GPU_THREADS) if n else None, gpu_mb=best["projection"]["total"],
-                          projected=best["projection"], fits=True,
-                          note="fitted by llama.cpp's projection (the estimate, %d tokens, needs %d MB): %d tokens, -ub %d%s"
-                               % (base["context"], pr["total"], ctx, ub, ", experts of %d layers in RAM" % n if n else ""))
+                ngl, kv = best.get("ngl"), best.get("kv", base["kv"])
+                pl = dict(base, context=ctx, ubatch=ub, batch=max(2048, 2 * ub), n_cpu_moe=n, ngl=ngl, kv=kv, mtp=False,
+                          threads=min(threads(), plan.GPU_THREADS) if (n or ngl is not None) else None,
+                          gpu_mb=best["projection"]["total"], projected=best["projection"], fits=True,
+                          note="fitted by llama.cpp's projection (the estimate, %d tokens, needs %d MB): %d tokens, -ub %d%s%s%s"
+                               % (base["context"], pr["total"], ctx, ub,
+                                  ", experts of %d layers in RAM" % n if n else "",
+                                  ", %d layers on the GPU" % ngl if ngl is not None else "",
+                                  ", KV %s" % kv if kv != base["kv"] else ""))
                 if say:
                     say(pl["note"])
     try:

@@ -127,6 +127,7 @@ Available addons: **`claude`**, **`codex`**, **`opencode`**, **`antigravity`** (
 swarmbox                              # attach to the box in the Terminal Cockpit (shortcut: sx)
 swarmbox --plain                      # plain bash shell without multiplexer
 swarmbox url                          # show local and remote Web Studio URLs
+swarmbox doctor                       # pass / warn / fail check of the host and the box, with fixes
 swarmbox config list                  # show settings and their sources
 swarmbox env add NAME                 # forward a host env var into the box
 swarmbox addon list                   # list available and installed addons
@@ -151,7 +152,7 @@ Full guides live in `box/docs/`:
 
 - **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Theme](box/docs/theme.md)
 - **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Local models](box/docs/local-models.md) · [Addons & Bus](box/docs/addons-design.md)
-- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
+- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Usage](box/docs/usage.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
 
 <div align="center">
 

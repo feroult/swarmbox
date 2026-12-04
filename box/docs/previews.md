@@ -40,6 +40,20 @@ The agents are told this in every session (`container/config/agent-notes.md`, gi
 shown by its absolute path (the Studio opens it in its viewer, `swarmbox-open FILE` opens it for the user), a server by
 `swarmbox-preview`, never by a `localhost` URL, `/api/files/...` or `--ports`.
 
+## The gallery: every preview on one page
+
+The Studio's **Previews** page (`/previews`, linked above Settings in the sidebar; `GET /api/previews` is its data,
+`previews-gallery.mjs`) lists:
+
+- **Shared**: every port of the registry, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
+  program that listens on it, and **Open** / **Copy link** (the public address through the tunnel, the `*.localhost` one at home).
+- **Detected, not shared**: a port some program listens on (127.0.0.1 or every address) while it runs in a Git repository: a dev
+  server not shared yet, with **Copy share command** (`swarmbox-preview <port>`), since the Studio proxies registered ports only.
+
+The health dot is checked every 5 seconds while the page is visible: green when the port answers HTTP (`GET /`), amber when it
+accepts but answers no HTTP within 1.5 s, red when nothing listens. The owner of a port is read from `/proc` (`net/tcp`, `net/tcp6`
+and the processes' `fd` links), with no subprocess. The web port itself is never listed.
+
 ## Through the tunnel: once per domain
 
 On the host, `swarmbox remote setup` asks on its first run whether to add the previews (default yes; `--previews` or
@@ -82,5 +96,5 @@ The registry is `$XDG_STATE_HOME/swarmbox/previews.json` (`{"domains": [...], "p
 `previews-host.json` beside it: `{"domains": [...], "studio": ["web.example.com"]}`),
 written under a lock by `swarmbox-preview` and read by the Studio when it changes.
 
-Tests: `python3 tests/fast/test_previews.py` (proxy, wiring, command), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard
+Tests: `python3 tests/fast/test_previews.py` (proxy, wiring, command), `python3 tests/fast/test_previews_gallery.py` (the gallery), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard
 against a fake Cloudflare API).

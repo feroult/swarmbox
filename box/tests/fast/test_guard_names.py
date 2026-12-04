@@ -99,6 +99,8 @@ WORD_PATTERNS = [
 LEGIT_PHRASES = [
     (r"--tools\b|allowedTools", "the options of the `claude` program that choose the tools of an LLM (`--tools \"\"`, `--allowedTools`)"),
     (r"\btool calls?\b", "a call of an LLM to one of its tools (the budget of the sysop is counted in them)"),
+    (r"server_tool_use", "the `usage.server_tool_use` field of a Claude API response (its web searches), as Claude Code's transcripts carry it"),
+    (r"a changed prompt or tools\b", "the tools an agent's LLM is given, which the prompt cache covers (the Usage panel's cache hit note)"),
     (r"\b(Bash|Write|Read|Edit) tool\b", "the built-in tools of Claude Code, named as its own screen names them (third-party text)"),
     (r"\bbuilt-in tools?\b", "the built-in tools of Claude Code, which the sysop's brain runs without"),
     (r"gives it a few tools that read\b", "the sysop's brain (a program that speaks MCP) is given a few tools: its own words in addon.conf"),

@@ -84,7 +84,7 @@ class Install(unittest.TestCase):
                 super().__init__(*a, directory=hf, **k)
 
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Files)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(lambda: (httpd.shutdown(), httpd.server_close()))
         self.hf_url = "http://127.0.0.1:%d" % httpd.server_address[1]
         self.prefix = os.path.join(self.tmp, "prefix")
@@ -192,12 +192,14 @@ class Prepare(unittest.TestCase):
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             return
-        for _ in range(100):
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
+        for _ in range(500):
+            try:   # gone, or a zombie (under the runner's subreaper nobody reaps the detached service)
+                with open("/proc/%d/stat" % pid) as f:
+                    if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                        return
+            except OSError:
                 return
-            time.sleep(0.05)
+            time.sleep(0.01)
 
     def prepare(self, **extra):
         env = {"PATH": self.fake + ":/usr/bin:/bin", "HOME": self.tmp, "SB_RUN_DIR": self.run_dir, "SB_STATE_DIR": os.path.join(self.tmp, "state"),

@@ -83,6 +83,13 @@ class FakeWarden:
                     self.requests.append(data)
 
     def close(self):
+        # wake the accept and wait for the thread before the fd is closed: a thread still about to accept on that fd number would
+        # otherwise accept on the next test's socket (the number is reused) and answer it with these replies
+        try:
+            self.s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.t.join(10)
         self.s.close()
 
 

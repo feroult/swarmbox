@@ -11,10 +11,8 @@ measured with llama.cpp on an RTX 5070 Ti (16 GB) for coding agents:
   go to the CPU; -np 1 (one user), --fit off (the plan sets everything), -t 12 when weights are on the CPU (more threads were slower);
 - MTP (--spec-type draft-mtp, ~25 % faster) when the file has its head and nothing is offloaded by layer (there it was slower).
 
-The GPU estimate is the weights on the GPU (the token embedding stays in RAM, and so does a per-layer token embedding table, with
--ot per_layer_token_embd=CPU as Unsloth runs Qwen4: its n-gram table is some 11 GB of which a token reads a few rows), the KV cache
-(only the layers that have one; a sliding-window layer holds its window), the recurrent state, and the compute buffers (overhead_mb).
-It is an estimate: tune.py measures.
+The GPU estimate is the weights on the GPU (the token embedding stays in RAM), the KV cache (only the layers that have one; a sliding-
+window layer holds its window), the recurrent state, and the compute buffers (overhead_mb). It is an estimate: tune.py measures.
 """
 MB = 1 << 20
 KV_BYTES = {"f16": 2.0, "q8_0": 34 / 32, "q4_0": 18 / 32}
@@ -23,7 +21,6 @@ AUTO_MAX = 131072       # the most the automatic context grows to
 AUTO_MIN = 8192         # below this the model does not fit (try the CPU, or a smaller model)
 CPU_CONTEXT = 32768     # the automatic context on the CPU (a long prefill there takes minutes)
 DEFAULT_HEADROOM_MB = 2048
-PLE_ARGS = ["-ot", "per_layer_token_embd\\.weight=CPU"]
 MTP_ARGS = ["--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0.7"]
 GPU_THREADS = 12
 
@@ -44,7 +41,7 @@ def simple_layout(m):
             "n_embd": m.get("n_embd", 0), "kv_heads": m["kv_heads"], "head_k": m["head_dim"], "head_v": m.get("head_v", m["head_dim"]),
             "kv_layers": kv, "swa_layers": [], "swa_window": 0, "mtp_layers": m.get("mtp_layers", []),
             "layer_mb": [size_mb * (1 - share) / n] * n, "expert_mb": [size_mb * share / n] * n,
-            "embd_mb": 0.0, "ple_mb": 0.0, "rest_mb": 0.0, "state_mb": m.get("state_mb", 0.0), "size": m["size"]}
+            "embd_mb": 0.0, "rest_mb": 0.0, "state_mb": m.get("state_mb", 0.0), "size": m["size"]}
 
 
 def is_moe(layout):
@@ -91,7 +88,6 @@ def plan(layout, device, total_mb=None, params=None, host_context="auto", headro
     fixed = p.get("context") or (host_context if isinstance(host_context, int) else None)
     can_mtp = bool(layout["mtp_layers"])
     mtp = can_mtp and p.get("mtp") != "off"
-    ple = layout.get("ple_mb", 0) > 0
     if device != "gpu":
         ctx = fixed or min(trained, CPU_CONTEXT)
         kv = p.get("kv") or "f16"
@@ -99,7 +95,7 @@ def plan(layout, device, total_mb=None, params=None, host_context="auto", headro
         need_ram = file_mb(layout) + kv_mb(layout, ctx, kv, ub, False) + 512
         fits = ram_mb is None or need_ram + 2048 <= ram_mb
         return {"device": "cpu", "context": ctx, "n_cpu_moe": 0, "ngl": 0, "ubatch": ub, "batch": max(2048, ub), "kv": kv,
-                "mtp": p.get("mtp") == "on" and can_mtp, "threads": cpu_threads, "gpu_mb": 0, "ram_mb": round(need_ram), "ple": ple,
+                "mtp": p.get("mtp") == "on" and can_mtp, "threads": cpu_threads, "gpu_mb": 0, "ram_mb": round(need_ram),
                 "fits": fits, "note": "" if fits else "needs about %d MB of RAM" % (need_ram + 2048)}
     budget = (total_mb or 0) - headroom_mb
     kv = p.get("kv") or "q8_0"
@@ -136,7 +132,7 @@ def plan(layout, device, total_mb=None, params=None, host_context="auto", headro
     if chosen is None:
         need = gpu_mb(layout, targets[-1], kv, ubs[-1], ns[-1], None, False)
         return {"device": "gpu", "context": targets[-1], "n_cpu_moe": ns[-1], "ngl": None, "ubatch": ubs[-1], "batch": 2048, "kv": kv,
-                "mtp": False, "threads": None, "gpu_mb": round(need), "ram_mb": 0, "fits": False, "ple": ple,
+                "mtp": False, "threads": None, "gpu_mb": round(need), "ram_mb": 0, "fits": False,
                 "note": "does not fit in %d MB of GPU memory with %d MB left free: use the CPU or a smaller model" % (total_mb or 0, headroom_mb)}
     ctx, n, ub, ngl = chosen
     if ngl is not None:
@@ -156,7 +152,7 @@ def plan(layout, device, total_mb=None, params=None, host_context="auto", headro
     cpu_weights = file_mb(layout) - (on_gpu - kv_mb(layout, ctx, kv, ub, mtp) - overhead_mb(ub))
     return {"device": "gpu", "context": ctx, "n_cpu_moe": n, "ngl": ngl, "ubatch": ub, "batch": max(2048, 2 * ub), "kv": kv,
             "mtp": mtp, "threads": min(cpu_threads, GPU_THREADS) if (n or ngl is not None) else None, "gpu_mb": round(on_gpu),
-            "ram_mb": round(max(cpu_weights, 0)), "fits": True, "ple": ple, "note": note}
+            "ram_mb": round(max(cpu_weights, 0)), "fits": True, "note": note}
 
 
 def argv(pl, exe, path, port, alias):
@@ -171,8 +167,6 @@ def argv(pl, exe, path, port, alias):
         out += ["--n-cpu-moe", str(pl["n_cpu_moe"])]
     if pl["threads"]:
         out += ["-t", str(pl["threads"]), "-tb", str(pl["threads"])]
-    if gpu and pl.get("ple"):
-        out += PLE_ARGS
     if pl["mtp"]:
         out += MTP_ARGS
     return out

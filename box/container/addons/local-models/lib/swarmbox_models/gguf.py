@@ -11,10 +11,10 @@ read_layout also reads the tensor table that follows the key/values (name, shape
 placement needs (plan.py): the bytes of each layer apart from its MoE experts, the bytes of its experts, the layers that hold a KV cache
 (a recurrent layer of a hybrid such as Qwen3.5/3.6 has none: it has ssm_* tensors), the sliding-window layers (the file's
 attention.sliding_window_pattern, else SWA_PATTERN), the MTP layers (nextn_predict_layers, the last blocks), the token embedding (it
-stays in RAM), the per-layer token embedding table (per_layer_token_embd: Gemma 3n's, Qwen4's n-gram "engram" table of some 11 GB;
-the plan keeps it in RAM too, with -ot) and the rest (output). A tensor's size is the distance to the next offset, so a type this file
-does not know costs nothing. A model split in parts (gguf-split) has the key/values in its first part and a tensor table in each:
-read_layout is given the other parts too, and their tensors count where their names put them.
+stays in RAM; with it the per-layer table of Gemma 3n and Qwen4, per_layer_token_embd, which llama.cpp keeps there too) and the rest
+(output). A tensor's size is the distance to the next offset, so a type this file does not know costs nothing. A model split in parts
+(gguf-split) has the key/values in its first part and a tensor table in each: read_layout is given the other parts too, and their
+tensors count where their names put them.
 """
 import struct
 
@@ -126,7 +126,7 @@ def read_meta(f, _tensors=None):
     return meta
 
 
-EXTRA = {"general.alignment"}
+EXTRA = {"general.alignment", "tokenizer.ggml.pre"}
 WANTED = {"block_count", "nextn_predict_layers", "attention.value_length", "attention.sliding_window", "attention.sliding_window_pattern",
           "attention.kv_lora_rank",
           "expert_count", "ssm.state_size", "ssm.inner_size", "ssm.conv_kernel", "attention.head_count", "attention.head_count_kv", "attention.key_length", "embedding_length", "context_length"}
@@ -152,7 +152,6 @@ def shape(meta):
     return {"arch": arch, "layers": layers, "kv_heads": kv, "head_dim": head_dim, "trained_context": ctx}
 
 
-PLE_TENSOR = "per_layer_token_embd"
 SWA_PATTERN = {"gemma2": 2, "gemma3": 6, "cohere2": 4, "gpt-oss": 2}   # 1 layer in N is global, the others a sliding window
 MB = 1 << 20
 
@@ -190,7 +189,7 @@ def read_layout(f, file_size, others=()):
     arch = base["arch"]
     n = base["layers"]
     layer_mb, expert_mb = [0.0] * n, [0.0] * n
-    kv, ssm, embd_mb, ple_mb, rest_mb = set(), set(), 0.0, 0.0, 0.0
+    kv, ssm, embd_mb, rest_mb = set(), set(), 0.0, 0.0
     names_by_layer = [set() for _ in range(n)]
     for name, b in size.items():
         if name.startswith("blk."):
@@ -204,10 +203,8 @@ def read_layout(f, file_size, others=()):
                 expert_mb[i] += b / MB
             else:
                 layer_mb[i] += b / MB
-        elif name.startswith("token_embd"):
+        elif name.startswith(("token_embd", "per_layer_token_embd")):
             embd_mb += b / MB
-        elif name.startswith(PLE_TENSOR):
-            ple_mb += b / MB
         else:
             rest_mb += b / MB
     for i, subs in enumerate(names_by_layer):
@@ -245,4 +242,4 @@ def read_layout(f, file_size, others=()):
             "kv_layers": sorted(kv), "swa_layers": swa, "swa_window": window if swa else 0,
             "mtp_layers": list(range(n - nextn, n)) if nextn else [],
             "layer_mb": [round(x, 2) for x in layer_mb], "expert_mb": [round(x, 2) for x in expert_mb],
-            "embd_mb": round(embd_mb, 2), "ple_mb": round(ple_mb, 2), "rest_mb": round(rest_mb, 2), "state_mb": round(state_mb, 2), "size": file_size}
+            "embd_mb": round(embd_mb, 2), "rest_mb": round(rest_mb, 2), "state_mb": round(state_mb, 2), "size": file_size}

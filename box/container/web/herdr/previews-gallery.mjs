@@ -1,0 +1,194 @@
+// The previews gallery (docs/previews.md): one page of the Studio (/previews) listing the dev servers of the box, with their
+// addresses and a live health check.
+//
+//   GET /api/previews   {"web_port": N, "domains": [...], "previews": [entry...]}
+//
+// An entry is a port shared with swarmbox-preview (shared: true), or a port some program of a repository listens on that is
+// not shared yet (shared: false: the page offers the command that shares it, since the Studio proxies registered ports only):
+//   {"port": 3030, "name": "hello", "shared": true, "added": 1764500000,
+//    "status": "up" | "listening" | "down", "http_status": 200, "latency_ms": 4, "title": "My app",
+//    "repo": {"name": "app", "root": "/home/agent/app", "branch": "main", "is_worktree": false, "cwd": "..."} | null,
+//    "command": "vite", "urls": {"public": [...], "local": [...]}}
+// "up": an HTTP answer; "listening": the port accepts but answers no HTTP in time; "down": nothing accepts.
+// The owner of a port is found in /proc (net/tcp and tcp6, then the fd links of the processes the box can read): no subprocess.
+
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { PUBLIC_DIR, sendJson, serveFile } from './http-utils.mjs';
+import { resolveGitRepoInfo } from './repo-discovery.mjs';
+import { NAME_LABEL_RE, createRegistryReader } from './preview-proxy.mjs';
+
+const PROBE_TIMEOUT_MS = 1500;
+const TITLE_BYTES = 64 * 1024;
+
+// The listening TCP sockets of /proc/net/tcp{,6} on the loopback or every address: Map(inode -> port).
+export function listeningSockets(procRoot = '/proc') {
+  const out = new Map();
+  for (const file of ['tcp', 'tcp6']) {
+    let text = '';
+    try { text = fs.readFileSync(path.join(procRoot, 'net', file), 'utf8'); } catch (_) { continue; }
+    for (const line of text.split('\n').slice(1)) {
+      const f = line.trim().split(/\s+/);
+      if (f.length < 10 || f[3] !== '0A') continue;               // 0A: LISTEN
+      const [addr, portHex] = f[1].split(':');
+      const local = /^0+$/.test(addr) || addr === '0100007F' || addr === '00000000000000000000000001000000'
+        || addr === '0000000000000000FFFF00000100007F';
+      if (!local) continue;
+      const port = parseInt(portHex, 16);
+      if (port > 0 && f[9] !== '0') out.set(f[9], port);
+    }
+  }
+  return out;
+}
+
+// Map(port -> {pid, cwd, command}) for the listening sockets owned by a process this user can read.
+export function portOwners(procRoot = '/proc') {
+  const sockets = listeningSockets(procRoot);
+  const owners = new Map();
+  if (!sockets.size) return owners;
+  let pids = [];
+  try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)); } catch (_) { return owners; }
+  for (const pid of pids) {
+    let fds = [];
+    try { fds = fs.readdirSync(path.join(procRoot, pid, 'fd')); } catch (_) { continue; }
+    for (const fd of fds) {
+      let link = '';
+      try { link = fs.readlinkSync(path.join(procRoot, pid, 'fd', fd)); } catch (_) { continue; }
+      const m = /^socket:\[(\d+)\]$/.exec(link);
+      if (!m || !sockets.has(m[1])) continue;
+      const port = sockets.get(m[1]);
+      if (owners.has(port)) continue;
+      let cwd = '';
+      let command = '';
+      try { cwd = fs.readlinkSync(path.join(procRoot, pid, 'cwd')); } catch (_) {}
+      try {
+        const argv = fs.readFileSync(path.join(procRoot, pid, 'cmdline'), 'utf8').split('\0').filter(Boolean);
+        command = argv.slice(0, 3).map((a, i) => (i === 0 ? path.basename(a) : a)).join(' ').slice(0, 120);
+      } catch (_) {}
+      owners.set(port, { pid: Number(pid), cwd, command });
+    }
+  }
+  return owners;
+}
+
+function extractTitle(html) {
+  const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  if (!m) return '';
+  return m[1].replace(/\s+/g, ' ').trim()
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .slice(0, 160);
+}
+
+// probePort(3030) -> {status, http_status, latency_ms, title}: a GET / on 127.0.0.1, as the proxy would send it.
+export function probePort(port, timeoutMs = PROBE_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    let connected = false;
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve({ latency_ms: Date.now() - started, ...v }); } };
+    const req = http.request({
+      host: '127.0.0.1', port, method: 'GET', path: '/',
+      headers: { host: `127.0.0.1:${port}`, accept: 'text/html,*/*', 'user-agent': 'swarmbox-previews' },
+    });
+    const timer = setTimeout(() => {
+      req.destroy();
+      finish({ status: connected ? 'listening' : 'down', http_status: null, title: '' });
+    }, timeoutMs);
+    req.on('socket', (s) => s.on('connect', () => { connected = true; }));
+    req.on('response', (res) => {
+      const isHtml = /html/i.test(String(res.headers['content-type'] || ''));
+      let body = '';
+      const end = () => {
+        clearTimeout(timer);
+        req.destroy();
+        finish({ status: 'up', http_status: res.statusCode, title: isHtml ? extractTitle(body) : '' });
+      };
+      if (!isHtml) return end();
+      res.setEncoding('utf8');
+      res.on('data', (d) => {
+        body += d;
+        if (body.length >= TITLE_BYTES || /<\/title>/i.test(body)) end();
+      });
+      res.on('end', end);
+      res.on('error', end);
+    });
+    req.on('error', () => {
+      clearTimeout(timer);
+      finish({ status: connected ? 'listening' : 'down', http_status: null, title: '' });
+    });
+    req.end();
+  });
+}
+
+// The addresses of a shared port, as swarmbox-preview prints them: by name before by number.
+export function previewUrls(port, name, domains, webPort) {
+  const labels = (NAME_LABEL_RE.test(name || '') && !/^port\d+$/.test(name) ? [name] : []).concat(String(port));
+  return {
+    public: domains.flatMap((d) => labels.map((l) => `https://${l}.${d}/`)),
+    local: labels.map((l) => `http://${l}.localhost:${webPort}/`),
+  };
+}
+
+// createPreviewsGallery({registryFile, procRoot, reservedPorts, webPort, probe, owners}).list() -> the body of /api/previews.
+export function createPreviewsGallery(options = {}) {
+  const readRegistry = options.readRegistry || createRegistryReader(options.registryFile);
+  const procRoot = options.procRoot || '/proc';
+  const reserved = new Set((options.reservedPorts || []).map(Number));
+  const probe = options.probe || probePort;
+  const owners = options.owners || (() => portOwners(procRoot));
+
+  async function list({ webPort = options.webPort || 7681 } = {}) {
+    const reg = readRegistry();
+    const domains = [...reg.domains].filter((d) => d !== 'localhost');   // the registry's and previews-host.json's
+    const owned = owners();
+    const ports = new Set(reg.ports.keys());
+    // A port not shared is a dev server when the program that listens on it runs in a repository.
+    const repos = new Map();
+    for (const [port, o] of owned) {
+      if (reserved.has(port) || port === webPort) continue;
+      const repo = o.cwd ? resolveGitRepoInfo(o.cwd) : null;
+      repos.set(port, repo);
+      if (repo) ports.add(port);
+    }
+    const entries = await Promise.all([...ports].sort((a, b) => a - b).map(async (port) => {
+      const shared = reg.ports.has(port);
+      const entry = shared ? reg.ports.get(port) : {};
+      const name = typeof entry.name === 'string' ? entry.name : '';
+      const o = owned.get(port) || null;
+      const repo = repos.get(port) || null;
+      const health = await probe(port);
+      return {
+        port,
+        name,
+        shared,
+        added: Number.isFinite(entry.added) ? entry.added : null,
+        ...health,
+        repo: repo ? { name: repo.name, root: repo.root, branch: repo.branch || '', is_worktree: Boolean(repo.is_worktree), cwd: o.cwd } : null,
+        command: o ? o.command : '',
+        urls: shared ? previewUrls(port, name, domains, webPort) : { public: [], local: [] },
+      };
+    }));
+    return { web_port: webPort, domains, previews: entries };
+  }
+
+  return { list };
+}
+
+let defaultGallery = null;
+
+// GET /api/previews; GET /previews (the page). ctx.previewsGallery: the gateway's (server.mjs), else one on the default registry.
+export async function handlePreviewsRoutes(req, res, pathname, ctx = {}) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (pathname === '/previews') {
+    serveFile(res, path.join(PUBLIC_DIR, 'previews.html'), false);
+    return true;
+  }
+  if (pathname !== '/api/previews') return false;
+  const g = ctx.previewsGallery || (defaultGallery ||= createPreviewsGallery({ reservedPorts: [7681] }));
+  // The local address keeps the port the page was reached at (the web port, or the voice front before it).
+  const m = /:(\d+)$/.exec(String(req.headers.host || ''));
+  const webPort = m ? Number(m[1]) : Number(process.env.SWARMBOX_WEB_PORT || 7681);
+  sendJson(res, 200, await g.list({ webPort }));
+  return true;
+}

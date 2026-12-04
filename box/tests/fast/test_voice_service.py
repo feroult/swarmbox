@@ -540,7 +540,8 @@ class PreviewModeTests(Base):
 
     def _start_srv(self, svc):
         srv = server.make_server(svc, port=0)
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        # shutdown() waits for serve_forever's next look: 10 ms, not the default half second
+        t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         t.start()
         def stop():
             srv.shutdown()

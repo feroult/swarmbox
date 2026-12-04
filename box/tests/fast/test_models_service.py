@@ -53,7 +53,7 @@ class Base(unittest.TestCase):
         httpd = server.Server(("127.0.0.1", 0), server.make_handler(self.backend, 0))
         self.port = httpd.server_address[1]
         httpd.RequestHandlerClass = server.make_handler(self.backend, self.port)
-        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         t.start()
         self.addCleanup(lambda: (httpd.shutdown(), httpd.server_close(), self.backend.stop("test end"), t.join(5)))
         return self.backend
@@ -204,9 +204,11 @@ class Service(Base):
     def test_a_running_request_keeps_the_model_loaded(self):
         backend = self.start(idle=1)
         self.call("POST", "/v1/chat/completions", {})
-        t = threading.Thread(target=self.call, args=("POST", "/v1/chat/completions", {"sleep": 1}))
+        t = threading.Thread(target=self.call, args=("POST", "/v1/chat/completions", {"sleep": 0.5}))
         t.start()
-        time.sleep(0.3)
+        deadline = time.monotonic() + 10
+        while backend.active == 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
         self.assertFalse(backend.reap(now=time.monotonic() + 100), "a request is running")
         t.join(10)
 

@@ -114,8 +114,8 @@ const mobile = createMobileSide({
   version: '0.9.0',
   beatMs: 5000,
   log: () => {},
-  p1GraceMs: 120,
-  p2CoalesceMs: 140,
+  p1GraceMs: 80,
+  p2CoalesceMs: 80,
   longTaskMs: 120_000,
   relayUrl: `http://127.0.0.1:${relayPort}/push`,
   onPush: (p) => pushes.push(p),
@@ -288,10 +288,10 @@ try {
     },
   });
   mobile.journal.update();
-  await sleep(40); // < p1GraceMs (120ms)
+  await sleep(10); // < p1GraceMs (80ms)
   writeSentinel({ dialogs: {} });
   mobile.journal.update();
-  await sleep(160); // wait past grace
+  await sleep(120); // wait past grace (a push would fire from the grace timer, which expires first)
   assert.equal(pushes.length, 0, `fast-resolved P1 dialog should emit 0 pushes, got ${JSON.stringify(pushes)}`);
 
   // 2b. P1 dialog while Mobile is foreground viewing that agent_id -> 0 pushes!
@@ -311,7 +311,7 @@ try {
     },
   });
   mobile.journal.update();
-  await sleep(180);
+  await sleep(130); // past grace
   assert.equal(pushes.length, 0, `foreground-viewed P1 dialog should emit 0 pushes, got ${JSON.stringify(pushes)}`);
   // Clear dialog and background mobile.
   writeSentinel({ dialogs: {} });
@@ -348,7 +348,7 @@ try {
   for (const t of terminals) t.status = { app: 'claude-code', state: 'done', msg: 'all green' };
   mobile.journal.update();
   await waitFor(() => pushes.length >= 1, 1000, 'coalesced P2 push');
-  await sleep(200);
+  await sleep(100); // past another coalescing window: no second push
   const p2Pushes = pushes.filter((p) => p.type === 'push' && p.severity === 'p2');
   assert.equal(p2Pushes.length, 1, `expected 1 coalesced P2 push, got ${JSON.stringify(p2Pushes)}`);
   assert.equal(p2Pushes[0].count, 3, `expected count=3, got ${p2Pushes[0].count}`);
@@ -360,7 +360,7 @@ try {
   clock += 10_000; // 10s < 120s
   terminals[0].status = { app: 'claude-code', state: 'done', msg: 'lint ok' };
   mobile.journal.update();
-  await sleep(200);
+  await sleep(130); // past the coalescing window a P2 would wait
   assert.equal(pushes.length, 0, `short P3 task should emit 0 pushes, got ${JSON.stringify(pushes)}`);
 
   // 4a. P0 high-risk approval -> immediate push (bypass_dnd=true) with cancel-only token.
