@@ -369,6 +369,20 @@
   color: var(--text-dim);
 }
 
+/* Raw HTML inside Markdown (GitHub's allowlist) */
+.sbv-md img:not(.sbv-md-img) { max-width: 100%; height: auto; vertical-align: middle; }
+.sbv-md details { margin: 0.7em 0; }
+.sbv-md summary { cursor: pointer; font-weight: 600; }
+.sbv-md kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
 /* Directory gallery & list */
 .sbv-dir-view {
   padding: 18px 20px 36px;
