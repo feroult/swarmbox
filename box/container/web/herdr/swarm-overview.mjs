@@ -5,8 +5,10 @@
 // runs no command, so the page can poll it every few seconds.
 //
 // Each agent: its state (the status the tab reports, raised to `blocked` while the sentinel sees a dialog and to `stalled`
-// while it sees no progress, as mobile-dto.mjs does), repository, branch, last activity and time in that state. The
-// attention queue lists the agents that wait on a person: blocked first, then stalled, then error, the longest waiting first.
+// while it sees no progress, as mobile-dto.mjs does), repository, branch, last activity and time in that state. A working
+// agent the stuck detector flags (session-hub.mjs stuckTerminals, docs/stuck-detector.md) is `stalled` too, with `stuck`:
+// one word for "no progress" whether the sysop runs or not. The attention queue lists the agents that wait on a person:
+// blocked first, then stalled, then error, the longest waiting first.
 
 const STATES = new Set(['idle', 'working', 'blocked', 'stalled', 'done', 'error']);
 const ATTENTION_RANK = { blocked: 0, stalled: 1, error: 2 };
@@ -23,7 +25,7 @@ function defaultAgentOf(t) {
 }
 
 // buildSwarmOverview(snapshot, { now, agentOf }) -> { generated_at, counts, agents, attention }
-//   snapshot: { terminals (enriched with repo), sentinel: { dialogs, stalled, pulses }, summaries, active }
+//   snapshot: { terminals (enriched with repo), sentinel: { dialogs, stalled, pulses }, stuck: { address: { since_ms } }, summaries, active }
 //   agentOf(terminal) -> the agent id of a tab (an id of the agent registry, or 'shell')
 export function buildSwarmOverview(snapshot, { now = Date.now(), agentOf = defaultAgentOf } = {}) {
   const s = obj(snapshot) || {};
@@ -32,6 +34,7 @@ export function buildSwarmOverview(snapshot, { now = Date.now(), agentOf = defau
   const stalled = obj(sentinel.stalled) || {};
   const pulses = obj(sentinel.pulses) || {};
   const summaries = obj(s.summaries) || {};
+  const stuckMap = obj(s.stuck) || {};
   const counts = { working: 0, blocked: 0, stalled: 0, idle: 0, done: 0, error: 0 };
   const agents = [];
 
@@ -47,11 +50,13 @@ export function buildSwarmOverview(snapshot, { now = Date.now(), agentOf = defau
     const pulse = obj(pulses[address]);
     const final = raw === 'done' || raw === 'error';
     let state = raw;
+    // the detector only ever flags a working agent; the sentinel's own stall wins (it knows the last activity)
+    const stuck = !dialog && !stall && raw === 'working' ? obj(stuckMap[address]) : null;
     if (dialog && !final) state = 'blocked';
-    else if (stall && !final && raw !== 'blocked') state = 'stalled';
+    else if ((stall || stuck) && !final && raw !== 'blocked') state = 'stalled';
 
     const statusMs = ms(t.status_ms);
-    const stallMs = secMs(stall?.since);
+    const stallMs = secMs(stall?.since) || ms(stuck?.since_ms);
     const sinceMs = state === 'stalled' && stallMs ? stallMs : statusMs;
     const lastMs = Math.max(statusMs || 0, secMs(pulse?.at) || 0, ms(t.created_ms) || 0) || null;
     const summary = obj(summaries[address]);
@@ -64,6 +69,7 @@ export function buildSwarmOverview(snapshot, { now = Date.now(), agentOf = defau
       title: str(lbls['swarmbox.title']) || str(t.title) || str(t.name) || address,
       agent,
       state,
+      stuck: Boolean(stuck),
       message: str(status?.msg) || null,
       repo: str(repo?.name) || null,
       branch: str(repo?.branch) || str(lbls['swarmbox.branch']) || null,
@@ -83,7 +89,7 @@ export function buildSwarmOverview(snapshot, { now = Date.now(), agentOf = defau
     .sort((a, b) => ATTENTION_RANK[a.state] - ATTENTION_RANK[b.state]
       || (b.time_in_state_s ?? -1) - (a.time_in_state_s ?? -1)
       || a.id.localeCompare(b.id))
-    .map((a) => ({ id: a.id, title: a.title, state: a.state, reason: a.question || a.message || a.last_activity || null,
+    .map((a) => ({ id: a.id, title: a.title, state: a.state, stuck: a.stuck, reason: a.question || a.message || a.last_activity || null,
       time_in_state_s: a.time_in_state_s }));
 
   return { generated_at: now, total: agents.length, counts, agents, attention };

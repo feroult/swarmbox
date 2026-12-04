@@ -37,8 +37,13 @@ SNAPSHOT = {
         {"address": "t5", "labels": {}, "status": None, "name": "shell-5"},
         # a finished turn is never raised to blocked by a stale dialog
         {"address": "t6", "labels": {"swarmbox.title": "Done one"}, "status": {"state": "done"}, "status_ms": NOW - 5_000},
+        # the stuck detector flags it and the sysop does not: stalled too, timed from the detector's since_ms
+        {"address": "t7", "labels": {"swarmbox.title": "Silent", "swarmbox.agent": "claude"}, "status": {"state": "working"},
+         "status_ms": NOW - 1_200_000},
         "garbage",
     ],
+    # t4: the sentinel's stall wins; t6: a finished tab is never raised
+    "stuck": {"t7": {"since_ms": NOW - 1_200_000}, "t4": {"since_ms": NOW - 900_000}, "t6": {"since_ms": NOW - 5_000}},
     "sentinel": {
         "dialogs": {"t2": {"dialog_id": "d1", "title": "Run terraform apply?"}, "t6": {"dialog_id": "d2", "title": "stale"}},
         "stalled": {"t4": {"since": (NOW - 300_000) / 1000, "last_activity": "Reading files"}},
@@ -101,7 +106,7 @@ class SwarmOverview(unittest.TestCase):
         cls.by = {a["id"]: a for a in cls.out["agents"]}
 
     def test_each_live_tab_is_one_agent_and_garbage_is_skipped(self):
-        self.assertEqual([a["id"] for a in self.out["agents"]], ["t1", "t2", "t3", "t4", "t5", "t6"])
+        self.assertEqual([a["id"] for a in self.out["agents"]], ["t1", "t2", "t3", "t4", "t5", "t6", "t7"])
 
     def test_an_agent_carries_its_repo_branch_and_time_in_state(self):
         a = self.by["t1"]
@@ -121,16 +126,22 @@ class SwarmOverview(unittest.TestCase):
         self.assertEqual(self.by["t4"]["state"], "stalled")
         self.assertEqual(self.by["t4"]["time_in_state_s"], 300)
 
+    def test_a_working_tab_the_stuck_detector_flags_is_stalled_but_the_sentinel_and_a_final_state_win(self):
+        self.assertEqual((self.by["t7"]["state"], self.by["t7"]["stuck"], self.by["t7"]["time_in_state_s"]), ("stalled", True, 1200))
+        self.assertEqual((self.by["t4"]["stuck"], self.by["t4"]["time_in_state_s"]), (False, 300))
+        self.assertEqual((self.by["t6"]["state"], self.by["t6"]["stuck"]), ("done", False))
+
     def test_a_tab_without_status_is_idle_with_no_time(self):
         self.assertEqual((self.by["t5"]["state"], self.by["t5"]["time_in_state_s"], self.by["t5"]["agent"]), ("idle", None, "shell"))
 
     def test_counts_add_up(self):
-        self.assertEqual(self.out["counts"], {"working": 1, "blocked": 2, "stalled": 1, "idle": 1, "done": 1, "error": 0})
+        self.assertEqual(self.out["counts"], {"working": 1, "blocked": 2, "stalled": 2, "idle": 1, "done": 1, "error": 0})
 
     def test_the_attention_queue_is_blocked_first_then_stalled_the_longest_waiting_first(self):
         q = self.out["attention"]
-        self.assertEqual([a["id"] for a in q], ["t3", "t2", "t4"])
-        self.assertEqual([a["reason"] for a in q], ["Allow rm?", "Run terraform apply?", "Reading files"])
+        self.assertEqual([a["id"] for a in q], ["t3", "t2", "t7", "t4"])
+        self.assertEqual([a["reason"] for a in q], ["Allow rm?", "Run terraform apply?", None, "Reading files"])
+        self.assertEqual([a["stuck"] for a in q], [False, False, True, False])
 
 
 @unittest.skipUnless(NODE, "node not installed")

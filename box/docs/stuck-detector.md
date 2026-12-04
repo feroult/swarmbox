@@ -25,6 +25,8 @@ A long command an agent waits on (a 20-minute test run) is reported too: the bad
   top bar tab). Its tooltip says since when the tab has been silent. The server sends only `stuck: {<tab>: {since_ms}}` and
   `stuck_minutes` in the snapshot (`session-hub.mjs` `stuckTerminals`), so a quiet tab does not change the snapshot every tick; it is
   computed only while a page or a phone is watching.
+- **Swarm overview** (`/swarm`): such a tab counts as `stalled`, with `stuck: true`, and joins the "Needs attention" queue, timed from
+  its `since_ms` (`swarm-overview.mjs`). One word for "no progress" there, with or without the sysop.
 - **CLI:** `swarmbox-tabs list` adds `"stuck": {"since_ms", "idle_s"}` to such a tab; `swarmbox-tabs stuck [--minutes N]` (from the host:
   `swarmbox tabs stuck`) lists only them, as JSON.
 
@@ -32,7 +34,7 @@ A long command an agent waits on (a 20-minute test run) is reported too: the bad
 
 The sysop addon has its own, richer probe (`sentinel.py`: transcript, screen hash and CPU time) that turns a tab's state into
 `stalled`. The stuck detector needs no addon and no daemon, and only adds a badge to a tab that is still `working`; when the sentinel
-already says `stalled`, the Studio shows that state and no badge.
+already says `stalled`, the Studio shows that state and no badge, and the swarm overview times it from the sentinel.
 
 ## Code
 

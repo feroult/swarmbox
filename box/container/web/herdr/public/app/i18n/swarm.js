@@ -26,6 +26,7 @@ export default {
     state_idle: 'idle',
     state_done: 'done',
     state_error: 'error',
+    reason_stuck: 'possibly stuck: says working, but nothing moved for a while',
   },
   'pt-BR': {
     page_title: 'SwarmBox · Visão do enxame',
@@ -52,5 +53,6 @@ export default {
     state_idle: 'ocioso',
     state_done: 'concluído',
     state_error: 'erro',
+    reason_stuck: 'talvez travado: diz que está trabalhando, mas nada mudou há um tempo',
   },
 };
