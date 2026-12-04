@@ -11,7 +11,7 @@ goal (typed, spoken, or from a program) -> bus topic (sysop.topic, default `goal
 brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab   the panel shows each step
 ```
 
-1. A goal is a line of text published on the topic of `sysop.topic` (default `goal`) of the bus ([design.md](design.md), section 6, "The bus"). Today that is `swarmbox-sysop goal "text"` in the box, the key `g`, the panel, or any program that runs `swarmbox bus pub goal` (with the topic of the setting). The `voice` addon publishes where `voice.topic` says (`source` `voice`): when that is the same name as `sysop.topic`, what you say into the microphone of the web terminal arrives as a goal. The two addons know nothing of each other; the shared name is the only connection. The sysop subscribes as a member of the group `sysop.group` (default `sysop`): two sysops in one group handle a goal once between them, one each in turn. Each goal carries a `source`, a label such as `panel`, `voice` or `cli`.
+1. A goal is a line of text published on the topic of `sysop.topic` (default `goal`) of the bus ([design.md](design.md), section 6, "The bus"). Today that is `swarmbox-sysop goal "text"` in the box, `Ctrl+A g` in the cockpit, the panel (`Alt+G` puts the cursor in it), or any program that runs `swarmbox bus pub goal` (with the topic of the setting). The `voice` addon publishes where `voice.topic` says (`source` `voice`): when that is the same name as `sysop.topic`, what you say into the microphone of the web terminal arrives as a goal. The two addons know nothing of each other; the shared name is the only connection. The sysop subscribes as a member of the group `sysop.group` (default `sysop`): two sysops in one group handle a goal once between them, one each in turn. Each goal carries a `source`, a label such as `panel`, `voice` or `cli`.
 2. The resident `swarmbox-sysop serve` takes one goal at a time (up to five wait; the next is dropped and audited). It starts the brain, which gets the goal on its standard input and a list of tools.
 3. The service pre-seeds a compact, nonce-framed `[box state (workspace)]` snapshot (folders with their agents and live states (a folder with `git: true` is a repo; only a repo has a branch and pending worktrees), shells, parked sessions, and installed agents) alongside `[conversation so far]` on the brain's stdin. The brain can inspect further (`box_state`, `read_tab`), act (`run`, `input`, `tab`, `worktree`), check the settled screen, and end with `done`. The tools are served over MCP by `swarmbox-sysop mcp`, backed by `swarmbox-state`, `swarmbox-tabs`, `swarmbox-worktree`, and `swarmbox-pins`. The bus is for goals only, and the brain never sees it.
 4. Before an action is typed, the host rates it and decides what must happen (autonomy levels, below). The panel (the Sysop panel of the Web Studio and of the terminal cockpit, below) shows the goal, the log, the countdown and the approval prompt, and the conversation when there is no goal.
@@ -54,8 +54,8 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   the sysop's own (a clock for a schedule, a bolt for a trigger), never as words of yours.
 - **Questions.** A question of the sysop (`ask`) is a card above the conversation: one button per option and a field for an answer of your
   own; on a phone it opens the sheet. No answer in time: the brain is told and decides what is safe without you.
-- **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events. Settings → Sysop →
-  Notifications → **Allow** lets the browser show it when the page is in the background (a page served over plain HTTP from another machine
+- **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events. Settings › Sysop ›
+  Notifications › **Allow** lets the browser show it when the page is in the background (a page served over plain HTTP from another machine
   cannot have browser notifications).
 - **Notes.** The sysop keeps what it will need later (`note`: what it watches, what you prefer) in `<state>/sysop/notes/`; every goal starts
   with their list, and **+ New** does not remove them. The Events tab shows them under **Notes**, each with **Delete**: nothing the sysop
@@ -89,12 +89,12 @@ cannot type as it reads (control characters, a Tab or a history reference in a s
 and the error tells the brain how to write it. Below `full-auto`, no level lets a high risk go without your approval.
 
 - **At once.** In `full-auto` every action, and in `auto` a harmless one (a prompt for an agent, `ls`, `git status`), is typed without waiting: that is the point of speaking a goal.
-- **Countdown.** The panel shows the action in an amber bar ("sending in 4 s") and sends it after `sysop.countdown` seconds (default 4; `0` sends at once) unless you cancel it: the **Cancel** button of the panel or of the web strip, or `Ctrl+A V`.
+- **Countdown.** The panel shows the action in an amber bar ("sending in 4 s") and sends it after `sysop.countdown` seconds (default 4; `0` sends at once) unless you cancel it: the **Cancel** button of the panel or of the web strip, or `Ctrl+A v`.
 - **Approval.** The action is shown in a red or amber bar ("allow? high risk") with two buttons, **Allow** and **Cancel**. It is not sent until you press Allow (in the panel, on the web strip, or `Ctrl+A a`): one tap, no word to type. If you do not answer within 60 seconds it is refused. A refusal, a veto or a block goes back to the brain as an error; it is told not to try another way round it.
 
 ## Stop and budgets
 
-- **Stop.** Press **Stop** in the Sysop composer (`Esc` when focused), the **Live Strip** above the mobile composer, the mobile terminal dock stop button, or run `swarmbox-sysop stop` (`Ctrl+A X`). Stop interrupts the brain's turn (Claude Code's own interrupt, on its input): the turn ends at once, the process and its session stay for the next goal, and the model's record of what ran is true. A brain that does not end its turn within 3 seconds is killed; the next goal starts a new one on the same session. Clicking `×` on a queued item cancels just that queued goal (`POST /api/sysop/stop` with `{ "goal_id": "..." }`).
+- **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), the **Live Strip** above the mobile composer, the mobile terminal dock stop button, or run `swarmbox-sysop stop` (`Ctrl+A X`). Stop interrupts the brain's turn (Claude Code's own interrupt, on its input): the turn ends at once, the process and its session stay for the next goal, and the model's record of what ran is true. A brain that does not end its turn within 3 seconds is killed; the next goal starts a new one on the same session. Clicking `×` on a queued item cancels just that queued goal (`POST /api/sysop/stop` with `{ "goal_id": "..." }`).
 - **Steps.** Unlimited by default (`sysop.max_steps` = `0`); set `1` to `500` if you want a per-goal tool call cap (`say` and `done` do not count).
 - **Time.** Unlimited by default (`sysop.max_seconds` = `0`); set `10` to `3600` if you want an automatic per-goal timeout.
 
@@ -291,7 +291,7 @@ sysop           -> records the session (sessions/<tab>: the exact text) and a `s
   `CONTEXT_ARGS` with `{context_file}`, `{context_dir}` or `{context_toml}` in the agent's `agent.conf`; OpenCode's own `shell.sh` calls
   `_sb_context`. What an agent got is fixed when it starts: a digest written later reaches the next session, not this one. It writes
   nothing on the terminal but the one waiting line (an agent's screen would cover it at once).
-- **Off.** `swarmbox config set sysop.autocontext 0` and `swarmbox reset` (or the toggle in **Settings → Sysop**): the sysop writes none and
+- **Off.** `swarmbox config set sysop.autocontext 0` and `swarmbox reset` (or the toggle in **Settings › Sysop**): the sysop writes none and
   removes the folder when it starts, so no agent gets an old one and the marks are gone. A digest is only used for its own commit, so after `swarmbox addon remove
   sysop` the next commit has none.
 - **Agents.** Claude Code, Antigravity, Codex and OpenCode get the digest (above); only Claude Code declares `DIGEST`, the call that writes
@@ -326,7 +326,27 @@ The panel is the Sysop panel of the Herdr Web Studio (the web terminal) and of t
 same files of the service (`state.py`, `actions.py`). It shows the conversation of the last 12 hours, what the brain did and said under each
 goal (`Sysop · ▸ N actions`, the steps fold), and, when an action waits for you, a confirmation card in the conversation with the whole text
 of the action and **Allow** and **Cancel**. **New** starts a new conversation (`POST /api/sysop/new`): the panel and the brain forget the goals
-before it. In the cockpit `Ctrl+A s` shows or hides the panel, `Ctrl+A g` types a goal, `Ctrl+A a` allows and `Ctrl+A v` cancels what waits
+before it.
+
+In the Web Studio the panel sits at the right of the desk: `Alt+S` (or the Sysop button of the top bar) shows or hides it, `Alt+Shift+S`
+puts it in the middle of the screen, `Alt+G` puts the cursor in its composer, and the edge between it and the terminal drags (a
+double-click resets the width). It has the two tabs **Chat** and **Events** and the composer at the bottom: the field (`Enter` sends,
+`Shift+Enter` a new line), **Speak** (the microphone, [voice.md](voice.md)), **Send**, and **Stop** while a goal runs. On a
+phone it is a sheet that the Sysop capsule at the bottom of the screen opens; the capsule shows the running goal and its own stop button.
+
+When the sysop cannot take a goal, the panel says which of these it is, instead of a conversation, and the composer says why in its field,
+with **Send** and **Speak** turned off and the suggestions hidden:
+
+| State | What the panel says | What to do |
+|---|---|---|
+| not installed | *The Sysop isn't installed*; **Open Sysop settings** | install it there (Settings › Sysop) or `swarmbox addon install sysop` |
+| installed, not running | *The Sysop isn't running* | `swarmbox addon doctor` says why; `swarmbox-addon prepare` starts it again |
+| reconnecting | *Reconnecting to the Sysop…*: the service runs but lost the bus and keeps trying | wait: it sends again once it is back |
+
+The phone capsule names the state too (*Sysop · offline*, *Sysop · not installed*, *Sysop · reconnecting…*), and so does the label of the
+dot in the panel's header; the Events tab says why it is empty.
+
+In the cockpit `Ctrl+A s` shows or hides the panel, `Ctrl+A g` types a goal, `Ctrl+A a` allows and `Ctrl+A v` cancels what waits
 (or stops the goal); see [herdr-cockpit-design.md](herdr-cockpit-design.md). From any shell of the box, `swarmbox-sysop goal | approve | veto | stop`
 do the same. The panel never takes the focus from the tab you type in.
 
@@ -350,7 +370,8 @@ What you see, why, and what to do. Everything here was met in the soak and end-t
 | `failed: the MCP server of the goal could not start: ...` | the service could not start the goal's MCP server or its socket (a run folder whose path is too long for a unix socket) | `serve.log` of the sysop says why; a shorter `SB_RUN_DIR` |
 | a tool answers that herdr-core is not available (`no_backend`) | no `hc` on the PATH of the service | the image has it, so check what changed the PATH (`swarmbox-tabs list` in a tab shows the error) |
 | a tool answers that there is no herdr-core session (`no_session`) | the herdr-core daemon is not answering | open a tab (`swarmbox attach`, or the web terminal): it starts the daemon again, and the sysop goes on with the next goal |
-| the panel is not there | you hid it (`Ctrl+A s` in the cockpit, the Sysop button of the Web Studio), or the service is down | show it again; `swarmbox-sysop status` |
+| the panel is not there | you hid it (`Ctrl+A s` in the cockpit, `Alt+S` or the Sysop button of the Web Studio) | show it again the same way |
+| the panel says *The Sysop isn't running* and Send is off | the service is down | `swarmbox addon doctor`, `swarmbox-sysop status`; `swarmbox-addon prepare` starts it |
 | `failed: the time budget of 300 s is spent: the brain was stopped` | the goal took longer than `sysop.max_seconds` (a slow model, a long `wait`, an approval nobody gave) | send a smaller goal, or `swarmbox config set sysop.max_seconds 600` and `swarmbox reset`; `haiku` (the default) is the fast model |
 | a tool answers `the budget of 20 tool calls is spent` and the goal ends | the goal needs more steps than `sysop.max_steps` allows | raise `sysop.max_steps`, or split the goal |
 | the goal sits at "waiting for approval" and then ends refused | a high-risk action waits for you, and no answer came in 60 seconds | tap Allow (or `Ctrl+A a` in the cockpit); or Cancel (`Ctrl+A v`) to refuse it at once |

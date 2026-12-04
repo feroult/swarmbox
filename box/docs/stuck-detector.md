@@ -21,10 +21,16 @@ A long command an agent waits on (a 20-minute test run) is reported too: the bad
 
 ## Where it shows
 
-- **Web Studio:** a dashed amber `STUCK?` badge beside the state of the agent card (and in the mobile session list, and `⚠` on the
-  top bar tab). Its tooltip says since when the tab has been silent. The server sends only `stuck: {<tab>: {since_ms}}` and
-  `stuck_minutes` in the snapshot (`session-hub.mjs` `stuckTerminals`), so a quiet tab does not change the snapshot every tick; it is
-  computed only while a page or a phone is watching.
+- **Web Studio:** a dashed amber `STUCK?` badge beside the state of the agent card in the sidebar and of the row in the phone's
+  Sessions sheet, and a `⚠` on the tab of the top bar (shown on the desk when the sidebar is collapsed with `Alt+B`). The badge is a
+  button that says since when the tab has been silent and what the threshold is:
+  - with a mouse, as its tooltip;
+  - pressed (a tap, a click, or `Enter`/`Space` from the keyboard), as a note under the card or row, pressed again to hide it; the
+    `⚠` of a top bar tab shows it as a toast instead. Pressing it never switches to the tab;
+  - to a screen reader, as the description of both the badge and its card, row or tab (`aria-describedby`).
+
+  The server sends only `stuck: {<tab>: {since_ms}}` and `stuck_minutes` in the snapshot (`session-hub.mjs` `stuckTerminals`), so a
+  quiet tab does not change the snapshot every tick; it is computed only while a page or a phone is watching.
 - **CLI:** `swarmbox-tabs list` adds `"stuck": {"since_ms", "idle_s"}` to such a tab; `swarmbox-tabs stuck [--minutes N]` (from the host:
   `swarmbox tabs stuck`) lists only them, as JSON.
 
@@ -36,6 +42,7 @@ already says `stalled`, the Studio shows that state and no badge.
 
 ## Code
 
+`stuckBadge` in `container/web/herdr/public/app/icons.js` and `wireStuckBadge` in `public/app/tabs.js` draw the badge.
 `stuck_threshold_ms`, `transcript_mtime_ms` and `stuck_of` in `container/scripts/swarmbox_agents.py`, with their twins `stuckThresholdMs`,
 `transcriptMtimeMs` and `stuckOf` in `container/web/herdr/agents.mjs`; both meet `tests/support/fixtures/stuck/cases.json`
 (`tests/fast/test_stuck_detector.py`).

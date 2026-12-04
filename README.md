@@ -72,12 +72,20 @@ The installer verifies the checksum, pulls the image, and **starts the box autom
 - **Side by side** — agents group by repository and run in parallel without stepping on each other.
 - **Nothing overwritten** — every agent keeps its own worktree until you are ready, and idle sessions park at zero RAM.
 - **One-click merge** — **Commit & merge into main** from the Studio, and when work clashes, let an agent sort it out.
+- **Recap & cleanup** — `swarmbox worktree recap` tells what changed in each worktree since you last looked; `swarmbox worktree cleanup` lists the merged or idle ones and removes them only with `--yes` ([docs/worktrees-design.md](box/docs/worktrees-design.md)).
 
 ---
 
 ## Sysop & Web Studio
 
 **An agent that operates the box with you.** Ask what is going on, or hand it a goal — the optional `sysop` operator tracks your tabs, routes tasks across agents, parks idle sessions, and asks before anything risky with one-tap **Allow / Cancel** approval cards.
+
+The **Web Studio** around it ([docs/web-terminal.md](box/docs/web-terminal.md)):
+
+- **Studio toolbar** at the bottom left — **Usage** (tokens and list-price cost per worktree, agent and model, [docs/usage.md](box/docs/usage.md)), **Previews** (the servers of the box, [docs/previews.md](box/docs/previews.md)) and **Settings** (themes, agents, Sysop, voice, stacks, packages, local models).
+- **Command palette** (`Ctrl/Cmd+K` or `Alt+K`) for every action and tab, and a short **first-run tour** you can replay from it.
+- **Stuck detector** — a `STUCK?` badge on an agent that says it is working but has shown no progress for 10 minutes; it only points, never acts ([docs/stuck-detector.md](box/docs/stuck-detector.md)).
+- Five dark themes, shared with the Terminal Cockpit ([docs/theme.md](box/docs/theme.md)), in English and Brazilian Portuguese.
 
 <br>
 
@@ -150,7 +158,7 @@ SwarmBox runs in a rootless Podman container, which **shares the kernel** with y
 
 Full guides live in `box/docs/`:
 
-- **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Theme](box/docs/theme.md)
+- **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Stuck detector](box/docs/stuck-detector.md) · [Theme](box/docs/theme.md)
 - **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Local models](box/docs/local-models.md) · [Addons & Bus](box/docs/addons-design.md)
 - **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Usage](box/docs/usage.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
 
