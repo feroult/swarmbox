@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SwarmBox — run your agents, supervise the swarm</title>
-<meta name="description" content="A home where your AI coding agents have everything they need, and a Sysop that helps you keep watch, at your desk or on your phone.">
+<title>SwarmBox — the agentic box for coding swarms</title>
+<meta name="description" content="A meta-harness where your coding agents have everything they need to build, test and run freely — with a built-in Sysop agent that helps you supervise the swarm, from your desk or your phone.">
 <meta name="theme-color" content="#11111b">
 <meta property="og:title" content="SwarmBox">
-<meta property="og:description" content="Run your agents. Supervise the swarm.">
+<meta property="og:description" content="The agentic box for coding swarms.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -54,8 +54,18 @@
       <a class="pill" href="https://github.com/feroult/swarmbox/releases/latest">
         <i class="pill-dot"></i> Open source · Apache-2.0 <span class="pill-arrow">→</span>
       </a>
-      <h1>Run your agents.<br><span class="shine">Supervise the swarm.</span></h1>
-      <p class="lede">A home where your coding agents have everything they need, and a Sysop that helps you keep watch, at your desk or on your phone.</p>
+      <h1>The agentic box<br><span class="h1-flow" id="h1flow">for coding swarms.</span><span class="h1-cur done" id="h1cur" aria-hidden="true"></span></h1>
+      <p class="lede">A meta-harness where your coding agents have everything they need to build, test and run freely — with a built-in Sysop agent that helps you supervise the swarm, from your desk or your phone.</p>
+
+      <div class="sysop-inline" id="sysop-inline" aria-label="Live Sysop status example">
+        <div class="si-head">
+          <i class="px" data-px="sysop"></i>
+          <span class="si-who">SYSOP</span>
+          <span class="si-dot" id="sidot"></span>
+          <span class="si-status shimmer-text" id="sistatus">watching 4 agents…</span>
+        </div>
+        <div class="si-line" id="siline">Auth Retry Fix passed all 24 tests — waiting on your ok to push.</div>
+      </div>
 
       <div class="install" data-install>
         <div class="install-tabs" role="tablist" aria-label="Agent to install">
@@ -163,7 +173,7 @@
   <div class="wrap">
     <div class="center-copy reveal">
       <p class="eyebrow"><b>03</b> · sysop</p>
-      <h2>An agent to help you<br>watch the others.</h2>
+      <h2>An agent that operates<br>the box with you.</h2>
       <p class="body">Ask what is going on, or hand it a goal. The Sysop tracks your agents, parks idle sessions at zero RAM, and asks you before anything risky.</p>
     </div>
 
@@ -206,6 +216,7 @@
               <li>run: fix the retry timeout…</li>
               <li>run: pytest -q</li>
             </ul>
+            <div class="mk-reply" id="mkreply"></div>
             <div class="mk-card" id="mkcard">
               <div class="mk-card-h"><i></i>Confirm action<span>Auth Retry Fix</span></div>
               <code>git push origin main</code>

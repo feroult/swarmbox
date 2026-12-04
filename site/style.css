@@ -137,9 +137,41 @@ button { font: inherit; color: inherit; }
 /* ---------- Type ---------- */
 h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -.035em; color: #e6e9fb; }
 h1 { font-size: clamp(40px, 4.2vw, 60px); line-height: 1.05; }
-@media (min-width: 561px) { h1 .shine { white-space: nowrap; } }
+@media (min-width: 561px) { h1 .shine, h1 .h1-flow { white-space: nowrap; } }
 h2 { font-size: clamp(34px, 4.6vw, 58px); line-height: 1.06; }
 h3 { font-size: 17px; letter-spacing: -.01em; }
+.h1-flow { color: var(--accent); }
+.h1-cur {
+  display: inline-block; width: .14em; height: .86em; margin-left: .08em; vertical-align: -.08em;
+  border-radius: 3px; background: #fff;
+  box-shadow: 0 0 8px #fff, 0 0 18px var(--accent-bright), 0 0 32px var(--accent);
+  animation: pulse .7s steps(2, start) infinite;
+  transition: opacity .35s ease;
+}
+.h1-cur.done { opacity: 0; animation: none; }
+
+/* Sysop Purple Light Flow (matches Web Studio bbs-afterglow & sb-shimmer) */
+@keyframes bbs-afterglow {
+  0% { color: #fff; text-shadow: 0 0 5px #fff, 0 0 14px var(--accent-bright), 0 0 26px var(--accent); }
+  30% { color: #fff; text-shadow: 0 0 4px rgba(255, 255, 255, .75), 0 0 12px var(--accent-bright); }
+  64% { color: var(--accent-bright); text-shadow: 0 0 8px var(--accent-glow); }
+  100% { color: inherit; text-shadow: none; }
+}
+.bbs-glow { animation: bbs-afterglow 560ms ease-out forwards; }
+.bbs-glow-h1 { animation: bbs-afterglow 680ms ease-out forwards; }
+.stream-cur {
+  display: inline-block; width: 7px; height: 13px; margin-left: 3px; vertical-align: -2px;
+  border-radius: 1.5px; background: #fff;
+  box-shadow: 0 0 6px #fff, 0 0 14px var(--accent-bright), 0 0 22px var(--accent-glow);
+  animation: pulse .75s steps(2, start) infinite;
+}
+@keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.shimmer-text {
+  background: linear-gradient(90deg, var(--accent-bright) 0%, var(--accent-bright) 40%, #fff 50%, var(--accent-bright) 60%, var(--accent-bright) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sb-shimmer 2.2s linear infinite;
+}
 .shine {
   background: linear-gradient(100deg, #cba6f7 0%, #f5c2e7 30%, #94e2d5 52%, #cba6f7 72%, #cba6f7 100%);
   background-size: 220% 100%;
@@ -186,8 +218,28 @@ h3 { font-size: 17px; letter-spacing: -.01em; }
 .scroll-cue span { position: absolute; left: 50%; top: 7px; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: var(--accent); animation: cue 1.8s var(--ease) infinite; }
 @keyframes cue { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(10px); } }
 
+/* Inline borderless Sysop whisper in the Hero (fixed 2-line slot, zero layout shift) */
+.sysop-inline {
+  margin-top: 24px;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid rgba(203, 166, 247, .35);
+  max-width: 540px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.si-head { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+.si-who { color: var(--accent); font-weight: 700; letter-spacing: .1em; }
+.si-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: var(--sky); box-shadow: 0 0 8px rgba(103, 232, 249, .75);
+  animation: pulse 1.15s ease-in-out infinite;
+}
+.si-dot.idle { background: var(--green); box-shadow: 0 0 7px rgba(74, 222, 128, .5); animation: none; }
+.si-line { font-size: 13.5px; line-height: 1.55; color: var(--text); height: 3.1em; overflow: hidden; }
+
 /* ---------- Install ---------- */
-.install { margin-top: 38px; max-width: 640px; }
+.install { margin-top: 26px; max-width: 640px; }
 .install-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
 .install-tabs button {
   display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px;
@@ -340,6 +392,7 @@ h3 { font-size: 17px; letter-spacing: -.01em; }
 .mk-steps li.run::before { content: "◌"; color: var(--accent); }
 .mk-steps li.ok { opacity: 1; color: var(--text-muted); }
 .mk-steps li.ok::before { content: "✓"; color: var(--green); }
+.mk-reply { font-size: 12.5px; line-height: 1.55; color: var(--text); min-height: 3.1em; }
 .mk-card {
   margin-top: auto; padding: 12px; border-radius: 12px; border: 1px solid rgba(246, 167, 122, .22);
   box-shadow: inset 3px 0 0 var(--peach); background: rgba(246, 167, 122, .05);
@@ -581,4 +634,5 @@ h3 { font-size: 17px; letter-spacing: -.01em; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .reveal, .wt-row { opacity: 1; transform: none; }
+  .shimmer-text { background: none; color: var(--accent-bright); }
 }

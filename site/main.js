@@ -84,6 +84,69 @@
     });
   });
 
+  /* ---------- Sysop Purple Light Flow (bbs-afterglow) ---------- */
+  function streamGlow(el, text, opts, alive) {
+    opts = opts || {};
+    if (reduce) { el.textContent = text; return Promise.resolve(true); }
+    return new Promise(function (resolve) {
+      el.innerHTML = '';
+      var cur = opts.cursor ? document.createElement('span') : null;
+      if (cur) { cur.className = 'stream-cur'; el.appendChild(cur); }
+      var i = 0, step = opts.step || 2, delay = opts.delay || 24, cls = opts.cls || 'bbs-glow';
+      function tick() {
+        if (alive && !alive()) return resolve(false);
+        if (i >= text.length) {
+          if (cur) setTimeout(function () { if (cur.parentNode) cur.remove(); }, 420);
+          return resolve(true);
+        }
+        var span = document.createElement('span');
+        span.className = cls;
+        span.textContent = text.slice(i, i + step);
+        i += step;
+        if (cur) el.insertBefore(span, cur); else el.appendChild(span);
+        setTimeout(tick, delay);
+      }
+      tick();
+    });
+  }
+
+  /* Hero H1 purple light flow entrance */
+  var h1flow = $('#h1flow'), h1cur = $('#h1cur');
+  if (h1flow && !reduce) {
+    var h1Text = h1flow.textContent;
+    if (h1cur) h1cur.classList.remove('done');
+    streamGlow(h1flow, h1Text, { step: 1, delay: 32, cls: 'bbs-glow-h1', cursor: false }).then(function () {
+      if (h1cur) setTimeout(function () { h1cur.classList.add('done'); }, 800);
+    });
+  }
+
+  /* Hero inline Sysop whisper loop */
+  var siWrap = $('#sysop-inline'), siLine = $('#siline'), siStatus = $('#sistatus'), siDot = $('#sidot');
+  var WHISPERS = [
+    { status: 'watching 4 agents…', text: 'Auth Retry Fix passed all 24 tests — waiting on your ok to push.' },
+    { status: 'checking worktrees…', text: 'Rate Limits hit a conflict in wt-91c0 — want me to have the agent resolve it?' },
+    { status: 'all quiet', text: 'Checkout UI finished building — preview is ready whenever you want a look.' }
+  ];
+  if (siWrap && siLine) {
+    whenVisible(siWrap, async function (alive) {
+      var idx = 0;
+      while (alive()) {
+        var item = WHISPERS[idx % WHISPERS.length];
+        siDot.classList.remove('idle');
+        siStatus.className = 'si-status shimmer-text';
+        siStatus.textContent = item.status;
+        var ok = await streamGlow(siLine, item.text, { step: 2, delay: 24, cursor: true }, alive);
+        if (!ok) return;
+        siDot.classList.add('idle');
+        siStatus.className = 'si-status';
+        siStatus.textContent = 'ready';
+        if (reduce) return;
+        await wait(3400);
+        idx++;
+      }
+    });
+  }
+
   /* ---------- Terminal typing ---------- */
   var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
   /* A line is [html, typed?]. Typed lines appear char by char (markup-free text with a prompt prefix). */
@@ -165,13 +228,14 @@
     { html: '' },
     { html: 'Fixed the retry backoff cap in <span class="c-acc">src/shop/retry.py</span>. All 24 tests pass.', delay: 600 }
   ];
-  var mkterm = $('#mkterm'), steps = $$('#mksteps li'), card = $('#mkcard'), mkstate = $('#mkstate');
+  var mkterm = $('#mkterm'), steps = $$('#mksteps li'), card = $('#mkcard'), mkstate = $('#mkstate'), mkreply = $('#mkreply');
   var stepAt = { 0: 0, 2: 1, 3: 2, 10: 3 }; // line index -> sysop step that completes there
   function resetMock() {
     steps.forEach(function (s) { s.className = ''; });
     steps[0].className = 'run';
+    if (mkreply) mkreply.innerHTML = '';
     card.classList.remove('show');
-    mkstate.textContent = 'working'; mkstate.classList.remove('ask');
+    mkstate.textContent = 'working'; mkstate.className = 'mk-state shimmer-text';
   }
   if (mock) whenVisible(mock, async function (alive) {
     while (alive()) {
@@ -185,9 +249,13 @@
         }
       });
       if (!ok) return;
-      await wait(700);
+      if (mkreply) {
+        var ok2 = await streamGlow(mkreply, 'All 24 tests in Auth Retry Fix are green. Ready to push to origin/main?', { step: 2, delay: 22, cursor: true }, alive);
+        if (!ok2) return;
+      }
+      await wait(450);
       card.classList.add('show');
-      mkstate.textContent = 'allow?'; mkstate.classList.add('ask');
+      mkstate.textContent = 'allow?'; mkstate.className = 'mk-state ask';
       await wait(6000);
       if (reduce) return;
     }
@@ -217,10 +285,15 @@
     }
     ph.voice.classList.add('gone');
     ph.meta.classList.add('show');
-    setState('working');
-    await wait(1500); if (!alive()) return;
+    setState('working', 'shimmer-text');
+    await wait(1100); if (!alive()) return;
     ph.steps.classList.add('show');
-    await wait(1000); if (!alive()) return;
+    var phReply = ph.steps.querySelector('p');
+    if (phReply && !reduce) {
+      var ok = await streamGlow(phReply, 'Fixed the backoff cap in retry.py. All 24 tests in Auth Retry Fix are green.', { step: 2, delay: 22, cursor: true }, alive);
+      if (!ok) return;
+    }
+    await wait(550); if (!alive()) return;
     ph.card.classList.add('show');
     setState('confirm', 'ask');
     void ph.ring.offsetWidth; ph.ring.classList.add('run');
