@@ -14,6 +14,8 @@ The Web Studio does the same in **Settings › Local models**: install the addon
 memory, or the CPU) and whether it is loaded, download or delete a model of the catalogue (with the download's progress), and choose
 the model and the other settings below, **Unload** the model in memory, and update the engine (below). A failure there says in one
 sentence what went wrong and what to do next. The model the settings use cannot be deleted there.
+A download that stops (a lost connection, Cancel, the time limit) keeps what it got: run it again and it resumes, checked whole.
+Before the first byte it checks the folder's free space, and stops with "needs X GB, Y GB free in FOLDER" when the model doesn't fit.
 
 OpenCode reads the endpoint when the box starts. Right after an install, run `swarmbox-addon prepare` (or restart the box) so that it
 sees the endpoint.
