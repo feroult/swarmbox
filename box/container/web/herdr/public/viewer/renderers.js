@@ -4,7 +4,7 @@ import { escHtml, fmtBytes } from './utils.js';
 import { highlightLines } from './highlight.js';
 import { renderMarkdown } from './markdown.js';
 import { renderMermaidBlocks } from './mermaid.js';
-import { t } from '../app/i18n.js';
+import { t, has, locale } from '../app/i18n.js';
 
 const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
@@ -138,7 +138,28 @@ export function setSubbar(subbarEl, buttons) {
   }
 }
 
-export function renderCodeBlock(ctx, content, info, isJson, langOverride) {
+// A long file is drawn up to CODE_LINE_LIMIT lines (the notice says so and offers the raw file); its table is built in chunks, the
+// first at once so the first screen paints, the rest a chunk per frame.
+export const CODE_LINE_LIMIT = 20000;
+const CODE_FIRST_CHUNK = 400;
+const CODE_CHUNK = 5000;
+// afterPaint(fn): fn runs once the next frame has painted (a frame callback runs before its paint; the task after it, after)
+const afterPaint = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
+
+// openRawLink(rawUrl): the existing raw file in a new tab (the next step a notice or a failed view offers)
+export function openRawLink(rawUrl) {
+  const a = document.createElement('a');
+  a.className = 'sbv-pill-btn';
+  a.href = rawUrl;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = t('viewer.open_raw');
+  return a;
+}
+
+// renderCodeBlock(ctx, content, info, isJson, langOverride, keepScroll): the numbered code table. With keepScroll (Formatted/Raw
+// rebuilding the same file) the body keeps its scroll position instead of going to the target line.
+export function renderCodeBlock(ctx, content, info, isJson, langOverride, keepScroll = false) {
   const { state, dom } = ctx;
   let text = content;
   if (isJson && state.jsonPretty) {
@@ -146,102 +167,204 @@ export function renderCodeBlock(ctx, content, info, isJson, langOverride) {
       text = JSON.stringify(JSON.parse(content), null, 2);
     } catch (_) {}
   }
+  let capped = false;
+  const all = String(text == null ? '' : text).split('\n');
+  if (all.length > CODE_LINE_LIMIT) {
+    capped = true;
+    text = all.slice(0, CODE_LINE_LIMIT).join('\n');
+  }
   const langHint = langOverride || (isJson ? 'json' : (info && (info.name || info.path)) || '');
   const highlightedLines = highlightLines(text, langHint);
   const targetStart = info.line ? Number(info.line) : null;
   const targetEnd = info.endLine ? Number(info.endLine) : targetStart;
+  const saved = keepScroll ? { top: dom.bodyEl.scrollTop || 0, left: dom.bodyEl.scrollLeft || 0 } : null;
 
   const wrap = document.createElement('div');
   wrap.className = 'sbv-code-view' + (state.codeWrap ? ' wrap' : '');
   const table = document.createElement('table');
   table.className = 'sbv-code-table';
   const tbody = document.createElement('tbody');
-  let targetRow = null;
-
-  highlightedLines.forEach((lnHtml, idx) => {
-    const num = idx + 1;
-    const tr = document.createElement('tr');
-    if (targetStart && num >= targetStart && num <= (targetEnd || targetStart)) {
-      tr.className = 'sbv-line-hit';
-      if (!targetRow) targetRow = tr;
-    }
-    const tdNum = document.createElement('td');
-    tdNum.className = 'sbv-ln';
-    tdNum.textContent = String(num);
-    const tdCode = document.createElement('td');
-    tdCode.className = 'sbv-lc';
-    tdCode.innerHTML = lnHtml || ' ';
-    tr.appendChild(tdNum);
-    tr.appendChild(tdCode);
-    tbody.appendChild(tr);
-  });
   table.appendChild(tbody);
   wrap.appendChild(table);
   dom.bodyEl.innerHTML = '';
-  if (info.truncated) {
+  if (capped || info.truncated) {
     const note = document.createElement('div');
     note.className = 'sbv-notice';
-    note.textContent = t('viewer.truncated', { size: fmtBytes(info.size) });
+    const words = document.createElement('span');
+    words.textContent = capped
+      ? t('viewer.truncated_lines', { n: CODE_LINE_LIMIT.toLocaleString(locale()), size: fmtBytes(info.size) })
+      : t('viewer.truncated', { size: fmtBytes(info.size) });
+    note.appendChild(words);
+    if (info.rawUrl) note.appendChild(openRawLink(info.rawUrl));
     dom.bodyEl.appendChild(note);
   }
   dom.bodyEl.appendChild(wrap);
-  if (targetRow) {
-    requestAnimationFrame(() => targetRow.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  }
+
+  const job = {};
+  state.codeJob = job;
+  let next = 0;
+  let targetRow = null;
+  const addRows = (count) => {
+    const frag = document.createDocumentFragment();
+    const end = Math.min(highlightedLines.length, next + count);
+    for (; next < end; next++) {
+      const num = next + 1;
+      const tr = document.createElement('tr');
+      if (targetStart && num >= targetStart && num <= (targetEnd || targetStart)) {
+        tr.className = 'sbv-line-hit';
+        if (!targetRow) {
+          targetRow = tr;
+          if (!saved) requestAnimationFrame(() => targetRow.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        }
+      }
+      const tdNum = document.createElement('td');
+      tdNum.className = 'sbv-ln';
+      tdNum.textContent = String(num);
+      const tdCode = document.createElement('td');
+      tdCode.className = 'sbv-lc';
+      tdCode.innerHTML = highlightedLines[next] || ' ';
+      tr.appendChild(tdNum);
+      tr.appendChild(tdCode);
+      frag.appendChild(tr);
+    }
+    tbody.appendChild(frag);
+    if (saved) {
+      dom.bodyEl.scrollTop = saved.top;
+      dom.bodyEl.scrollLeft = saved.left;
+    }
+  };
+  const step = () => {
+    // a newer table, or another view in the body, ends this one
+    if (state.codeJob !== job || wrap.parentNode !== dom.bodyEl) return;
+    addRows(CODE_CHUNK);
+    if (next < highlightedLines.length) afterPaint(step);
+    else state.codeJob = null;
+  };
+  addRows(CODE_FIRST_CHUNK);
+  if (next < highlightedLines.length) afterPaint(step);
+  else state.codeJob = null;
 }
 
+// The file's raw URL; an explicit reload (state.bust, set by Refresh) adds a cache-buster, nothing else does.
+function rawSrc(state, info) {
+  return info.rawUrl + (state.bust ? '?t=' + state.bust : '');
+}
+
+// renderMediaFailure(ctx, info, kind): an image, PDF, video or audio file the browser could not show: one sentence and the raw file.
+export function renderMediaFailure(ctx, info, kind) {
+  const { dom } = ctx;
+  setSubbar(dom.subbarEl, []);
+  dom.bodyEl.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'sbv-error';
+  box.setAttribute('role', 'alert');
+  const title = document.createElement('div');
+  title.className = 'sbv-error-title';
+  title.textContent = t(kind === 'image' ? 'viewer.image_failed' : 'viewer.media_failed');
+  const hint = document.createElement('div');
+  hint.className = 'sbv-error-hint';
+  hint.textContent = t('viewer.hint_media');
+  box.append(title, hint);
+  if (info.rawUrl) {
+    const acts = document.createElement('div');
+    acts.className = 'sbv-error-acts';
+    acts.appendChild(openRawLink(info.rawUrl));
+    box.appendChild(acts);
+  }
+  dom.bodyEl.appendChild(box);
+}
+
+// renderMediaView(ctx, info): a PDF in a frame, a video or an audio file in its player; a load error says so (renderMediaFailure).
+export function renderMediaView(ctx, info) {
+  const { state, dom } = ctx;
+  dom.bodyEl.innerHTML = '';
+  let el;
+  if (info.category === 'pdf') {
+    el = document.createElement('iframe');
+    el.className = 'sbv-iframe';
+  } else {
+    el = document.createElement(info.category === 'video' ? 'video' : 'audio');
+    el.controls = true;
+  }
+  el.addEventListener('error', () => {
+    if (shown.parentNode === dom.bodyEl) renderMediaFailure(ctx, info, info.category);
+  });
+  el.src = rawSrc(state, info);
+  let shown = el;
+  if (info.category !== 'pdf') {
+    shown = document.createElement('div');
+    shown.className = 'sbv-media-stage';
+    shown.appendChild(el);
+  }
+  dom.bodyEl.appendChild(shown);
+}
+
+// renderImageView(ctx, info): the image and its zoom bar. Zoom changes the stage's class and the image's transform, never its URL.
 export function renderImageView(ctx, info) {
   const { state, dom, open } = ctx;
   const hasSibs = state.siblingImages.length > 1 && state.siblingIdx >= 0;
-  const buttons = [
-    { label: t('viewer.zoom_fit'), title: t('viewer.zoom_fit_title'), active: state.zoom === 'fit', onClick: () => { state.zoom = 'fit'; renderImageView(ctx, info); } },
-    { label: '100%', title: t('viewer.zoom_actual'), ariaLabel: t('viewer.zoom_actual'), active: state.zoom === 1, onClick: () => { state.zoom = 1; renderImageView(ctx, info); } },
-    { label: '−', title: t('viewer.zoom_out'), ariaLabel: t('viewer.zoom_out'), onClick: () => { state.zoom = Math.max(0.25, (typeof state.zoom === 'number' ? state.zoom : 1) - 0.25); renderImageView(ctx, info); } },
-    { label: '+', title: t('viewer.zoom_in'), ariaLabel: t('viewer.zoom_in'), onClick: () => { state.zoom = Math.min(4, (typeof state.zoom === 'number' ? state.zoom : 1) + 0.25); renderImageView(ctx, info); } },
-  ];
-  if (hasSibs) {
-    buttons.push({ spacer: true });
-    buttons.push({
-      label: t('viewer.prev'),
-      title: t('viewer.prev_key'),
-      disabled: state.siblingIdx <= 0,
-      onClick: () => open(state.siblingImages[state.siblingIdx - 1].path),
-    });
-    buttons.push({
-      labelOnly: true,
-      label: (state.siblingIdx + 1) + ' / ' + state.siblingImages.length,
-      title: t('viewer.image_pos', { i: state.siblingIdx + 1, n: state.siblingImages.length }),
-    });
-    buttons.push({
-      label: t('viewer.next'),
-      title: t('viewer.next_key'),
-      disabled: state.siblingIdx >= state.siblingImages.length - 1,
-      onClick: () => open(state.siblingImages[state.siblingIdx + 1].path),
-    });
+  const stage = document.createElement('div');
+  const img = document.createElement('img');
+  const zoomTo = (z) => {
+    state.zoom = z;
+    apply();
+  };
+  const step = (d) => zoomTo(Math.min(4, Math.max(0.25, (typeof state.zoom === 'number' ? state.zoom : 1) + d)));
+  function apply() {
+    const buttons = [
+      { label: t('viewer.zoom_fit'), title: t('viewer.zoom_fit_title'), active: state.zoom === 'fit', onClick: () => zoomTo('fit') },
+      { label: '100%', title: t('viewer.zoom_actual'), ariaLabel: t('viewer.zoom_actual'), active: state.zoom === 1, onClick: () => zoomTo(1) },
+      { label: '−', title: t('viewer.zoom_out'), ariaLabel: t('viewer.zoom_out'), onClick: () => step(-0.25) },
+      { label: '+', title: t('viewer.zoom_in'), ariaLabel: t('viewer.zoom_in'), onClick: () => step(0.25) },
+    ];
+    if (hasSibs) {
+      buttons.push({ spacer: true });
+      buttons.push({
+        label: t('viewer.prev'),
+        title: t('viewer.prev_key'),
+        disabled: state.siblingIdx <= 0,
+        onClick: () => open(state.siblingImages[state.siblingIdx - 1].path),
+      });
+      buttons.push({
+        labelOnly: true,
+        label: (state.siblingIdx + 1) + ' / ' + state.siblingImages.length,
+        title: t('viewer.image_pos', { i: state.siblingIdx + 1, n: state.siblingImages.length }),
+      });
+      buttons.push({
+        label: t('viewer.next'),
+        title: t('viewer.next_key'),
+        disabled: state.siblingIdx >= state.siblingImages.length - 1,
+        onClick: () => open(state.siblingImages[state.siblingIdx + 1].path),
+      });
+    }
+    setSubbar(dom.subbarEl, buttons);
+    stage.className = 'sbv-img-stage' + (state.zoom === 'fit' ? ' fit' : ' zoomed');
+    const zoomed = typeof state.zoom === 'number';
+    img.style.transform = zoomed ? 'scale(' + state.zoom + ')' : '';
+    img.style.transformOrigin = zoomed ? 'top left' : '';
   }
-  setSubbar(dom.subbarEl, buttons);
 
   dom.bodyEl.innerHTML = '';
-  const stage = document.createElement('div');
-  stage.className = 'sbv-img-stage' + (state.zoom === 'fit' ? ' fit' : ' zoomed');
-  const img = document.createElement('img');
-  img.src = info.rawUrl + '?t=' + Date.now();
   img.alt = info.name;
-  if (typeof state.zoom === 'number') {
-    img.style.transform = 'scale(' + state.zoom + ')';
-    img.style.transformOrigin = 'top left';
-  }
   img.addEventListener('load', () => {
     if (img.naturalWidth && img.naturalHeight) {
       dom.metaEl.textContent = img.naturalWidth + '×' + img.naturalHeight + ' · ' + fmtBytes(info.size);
     }
   });
-  img.addEventListener('click', () => {
-    state.zoom = state.zoom === 'fit' ? 1 : 'fit';
-    renderImageView(ctx, info);
+  img.addEventListener('error', () => {
+    if (stage.parentNode === dom.bodyEl) renderMediaFailure(ctx, info, 'image');
   });
+  img.addEventListener('click', () => zoomTo(state.zoom === 'fit' ? 1 : 'fit'));
+  img.src = rawSrc(state, info);
+  apply();
   stage.appendChild(img);
   dom.bodyEl.appendChild(stage);
+}
+
+// categoryLabel(code): the words for a file's category ('dir', 'markdown', 'binary'...), never the raw code
+export function categoryLabel(code) {
+  const key = `viewer.cat_${String(code || 'binary')}`;
+  return has(key) ? t(key) : t('viewer.cat_binary');
 }
 
 export function renderDirView(ctx, data) {
@@ -302,9 +425,9 @@ export function renderDirView(ctx, data) {
       row.className = 'sbv-file-row';
       const icon = it.kind === 'dir' ? '📁' : (it.category === 'markdown' ? '📝' : it.category === 'html' ? '🌐' : it.category === 'pdf' ? '📄' : '⌘');
       row.innerHTML =
-        '<span class="sbv-file-ico">' + icon + '</span>' +
+        '<span class="sbv-file-ico" aria-hidden="true">' + icon + '</span>' +
         '<span class="sbv-file-name">' + escHtml(it.name) + (it.kind === 'dir' ? '/' : '') + '</span>' +
-        '<span class="sbv-file-cat">' + escHtml(it.kind === 'dir' ? 'dir' : it.category) + '</span>' +
+        '<span class="sbv-file-cat">' + escHtml(categoryLabel(it.kind === 'dir' ? 'dir' : it.category)) + '</span>' +
         '<span class="sbv-file-size">' + escHtml(it.kind === 'dir' ? '' : fmtBytes(it.size)) + '</span>';
       row.addEventListener('click', () => open(it.path));
       list.appendChild(row);
@@ -375,16 +498,36 @@ export async function renderHtmlView(ctx, info) {
   ]);
 
   if (state.htmlSource) {
-    const res = await fetch('/api/files/read?path=' + encodeURIComponent(info.path));
-    const data = await res.json();
-    renderCodeBlock(ctx, data.content || '', data, false, 'html');
+    // the answer is dropped when the viewer moved on (another open, or back to Preview); a failure takes the open-error flow
+    const seq = ctx.seq ? ctx.seq() : 0;
+    const stale = () => (ctx.seq && ctx.seq() !== seq) || !state.htmlSource || state.info !== info;
+    let data = null;
+    let failed = ''; // '' | 'refused' (the server said no) | 'unreachable' (no answer, or not JSON)
+    try {
+      const res = await fetch('/api/files/read?path=' + encodeURIComponent(info.path));
+      data = await res.json();
+      if (!res.ok || !data || data.ok === false) failed = 'refused';
+    } catch (_) {
+      failed = 'unreachable';
+    }
+    if (stale()) return;
+    if (failed) {
+      if (ctx.failSource) ctx.failSource(failed === 'refused' ? data || {} : null, failed === 'unreachable');
+      return;
+    }
+    if (data.binary) {
+      setSubbar(dom.subbarEl, []);
+      renderBinaryCard(dom.bodyEl, info);
+      return;
+    }
+    renderCodeBlock(ctx, data.content || '', { ...data, rawUrl: info.rawUrl }, false, 'html');
     return;
   }
   dom.bodyEl.innerHTML = '';
   const frame = document.createElement('iframe');
   frame.className = 'sbv-iframe';
   frame.setAttribute('sandbox', 'allow-scripts');
-  frame.src = info.rawUrl + '?t=' + Date.now();
+  frame.src = rawSrc(state, info);
   dom.bodyEl.appendChild(frame);
 }
 
@@ -478,8 +621,19 @@ export function renderInlineView(ctx) {
     renderMermaidBlocks(article);
     return;
   }
-  setSubbar(dom.subbarEl, [
-    { label: t('viewer.wrap'), active: state.codeWrap, onClick: () => { state.codeWrap = !state.codeWrap; renderInlineView(ctx); } },
+  const inlineBar = () => setSubbar(dom.subbarEl, [
+    {
+      label: t('viewer.wrap'),
+      active: state.codeWrap,
+      onClick: () => {
+        // Wrap is a class on the drawn view: the text is not drawn again
+        state.codeWrap = !state.codeWrap;
+        const view = dom.bodyEl.querySelector('.sbv-diff-view, .sbv-log-view');
+        if (!view) return renderInlineView(ctx);
+        view.classList.toggle('wrap', state.codeWrap);
+        inlineBar();
+      },
+    },
     { spacer: true },
     {
       label: t('viewer.copy'),
@@ -488,6 +642,7 @@ export function renderInlineView(ctx) {
       },
     },
   ]);
+  inlineBar();
   if (inl.kind === 'diff') {
     renderDiffContent(ctx, inl.content);
   } else {
@@ -495,11 +650,16 @@ export function renderInlineView(ctx) {
   }
 }
 
+// renderBinaryCard(bodyEl, stat): a file the viewer does not draw (binary, whatever its name says): its name, type and size, the
+// download and the raw file.
 export function renderBinaryCard(bodyEl, stat) {
   bodyEl.innerHTML =
     '<div class="sbv-binary-card">' +
       '<div class="sbv-binary-name">' + escHtml(stat.name) + '</div>' +
       '<div class="sbv-binary-meta">' + escHtml(stat.mime) + ' · ' + escHtml(fmtBytes(stat.size)) + '</div>' +
-      '<a class="sbv-primary-btn" href="' + escHtml(stat.rawUrl + '?download=1') + '" download="' + escHtml(stat.name) + '">' + escHtml(t('viewer.download_file')) + '</a>' +
+      '<div class="sbv-binary-acts">' +
+        '<a class="sbv-primary-btn" href="' + escHtml(stat.rawUrl + '?download=1') + '" download="' + escHtml(stat.name) + '">' + escHtml(t('viewer.download_file')) + '</a>' +
+        '<a class="sbv-pill-btn" href="' + escHtml(stat.rawUrl) + '" target="_blank" rel="noopener noreferrer">' + escHtml(t('viewer.open_raw')) + '</a>' +
+      '</div>' +
     '</div>';
 }
