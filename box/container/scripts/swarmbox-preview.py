@@ -4,7 +4,7 @@
   swarmbox-preview 3030 [--name hello] [--open]   share port 3030 (also as hello.<domain>) and print its addresses
   swarmbox-preview url 3030                       print only the address to give the user (the public one when there is one)
   swarmbox-preview ls                             the shared ports
-  swarmbox-preview rm 3030 | --all                stop sharing
+  swarmbox-preview rm 3030 [3031...] | --down | --all   stop sharing (--down: the ports nothing listens on anymore)
   swarmbox-preview domain [add NAME | rm NAME]    the public domains (`swarmbox remote setup --previews` on the host)
 
 The server listens on 127.0.0.1:<port> inside the box (0.0.0.0 works too); no --ports, no host port. The Web Studio answers
@@ -193,6 +193,10 @@ def cmd_add(args):
             entry["name"] = name
         data["ports"][str(port)] = entry
         snapshot = json.loads(json.dumps(data))
+    if args.json:
+        print(json.dumps({"shared": port, "name": snapshot["ports"][str(port)].get("name", ""),
+                          "urls": [url for _kind, url in addresses(port, snapshot)]}))
+        return 0
     label = " (%s)" % snapshot["ports"][str(port)]["name"] if snapshot["ports"][str(port)].get("name") else ""
     print("Port %d shared%s:" % (port, label))
     for kind, url in addresses(port, snapshot):
@@ -229,16 +233,23 @@ def cmd_ls(_args):
 
 
 def cmd_rm(args):
-    if not args.all and not args.port:
-        die("rm needs a port or --all")
+    if sum(map(bool, (args.port, args.all, args.down))) != 1:
+        die("rm needs ports, --down or --all")
+    ports = [str(parse_port(p)) for p in args.port]
+    # --down: a shared port nothing accepts on is a preview whose server is gone. The check runs before the lock (it waits on
+    # sockets), and the lock keeps a port shared again meanwhile only if it answers then.
+    down = [k for k in sorted(read_registry()["ports"], key=int) if not listening(int(k))] if args.down else []
     with locked() as data:
         if args.all:
             gone = sorted(data["ports"], key=int)
             data["ports"] = {}
         else:
-            port = parse_port(args.port)
-            gone = [str(port)] if data["ports"].pop(str(port), None) is not None else []
-    print("Stopped sharing: %s" % (", ".join(gone) if gone else "nothing"))
+            wanted = ports or [k for k in down if not listening(int(k))]
+            gone = [k for k in wanted if data["ports"].pop(k, None) is not None]
+    if args.json:
+        print(json.dumps({"removed": [int(k) for k in gone]}))
+    else:
+        print("Stopped sharing: %s" % (", ".join(gone) if gone else "nothing"))
     return 0
 
 
@@ -274,12 +285,15 @@ def build_parser():
     a.add_argument("port")
     a.add_argument("--name", help="also answer at <name>.<domain> and <name>.localhost (lowercase letters, digits, -)")
     a.add_argument("--open", action="store_true", help="also open it in the browser of the user (swarmbox-open)")
+    a.add_argument("--json", action="store_true", help='print {"shared": port, "name": ..., "urls": [...]} only')
     u = sub.add_parser("url", help="print only the address to give the user")
     u.add_argument("port")
     sub.add_parser("ls", help="the shared ports")
-    r = sub.add_parser("rm", help="stop sharing a port")
-    r.add_argument("port", nargs="?")
+    r = sub.add_parser("rm", help="stop sharing ports")
+    r.add_argument("port", nargs="*")
+    r.add_argument("--down", action="store_true", help="the shared ports nothing listens on anymore")
     r.add_argument("--all", action="store_true")
+    r.add_argument("--json", action="store_true", help='print {"removed": [ports]}')
     d = sub.add_parser("domain", help="the public domains")
     d.add_argument("action", nargs="?", choices=["add", "rm"])
     d.add_argument("name", nargs="?")

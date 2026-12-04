@@ -21,6 +21,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { STUDIO_FRAME } from './http-utils.mjs';
 
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
 
@@ -165,6 +166,43 @@ export function upstreamHeaders(req, match, { keepUpgrade = false } = {}) {
   return out;
 }
 
+// Who may frame what (the web server decides it for every answer it gives; nothing in front of it changes that):
+// - a page of the Studio: the Studio only (STUDIO_FRAME of http-utils.mjs, set by server.mjs on every answer of the Studio);
+// - a preview: itself and the Studio, whose Previews panel shows it (studioFrameOrigins). At home a preview is
+//   <name>.localhost:<web port>, so the Studio is localhost or 127.0.0.1 on that port; through the tunnel, the Studio's hosts that
+//   `swarmbox remote setup` wrote into previews-host.json. With none told, only the preview itself.
+const HOME_HOSTS = new Set(['localhost', '127.0.0.1']);
+const HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+
+function hostAndPort(hostHeader) {
+  const m = /^([^:]*)(?::(\d{1,5}))?$/.exec(String(hostHeader || '').trim().toLowerCase().replace(/\.$/, ''));
+  return m ? { host: m[1].replace(/\.$/, ''), port: m[2] || '' } : { host: '', port: '' };
+}
+
+export function studioFrameOrigins(hostHeader, match, reg) {
+  if (match.parent === 'localhost') {
+    const { port } = hostAndPort(hostHeader);
+    const p = port ? `:${port}` : '';
+    return [`http://localhost${p}`, `http://127.0.0.1${p}`];
+  }
+  return [...(reg.studio || [])].filter((h) => HOST_RE.test(h)).slice(0, 8).map((h) => `https://${h}`);
+}
+
+// Whether the Studio, reached at `hostHeader`, is one of the origins its previews let frame them (the gallery opens a preview in
+// its panel then, else in a browser tab): at home, or at a Studio host of previews-host.json.
+export function studioMayFramePreviews(hostHeader, reg) {
+  const { host } = hostAndPort(hostHeader);
+  return HOME_HOSTS.has(host) || Boolean(reg.studio && reg.studio.has(host));
+}
+
+// The headers of a preview's answer: the app's own, with one more Content-Security-Policy beside the app's (a browser applies
+// each one) that names who may frame it.
+export function withPreviewFrame(headers, origins) {
+  const csp = ["frame-ancestors 'self'"].concat(origins).join(' ');
+  const prior = headers['content-security-policy'];
+  return { ...headers, 'content-security-policy': prior === undefined ? csp : [].concat(prior, csp) };
+}
+
 // A redirect to the app's own loopback address is made relative, so it stays on the public name.
 export function rewriteLocation(location, port) {
   if (typeof location !== 'string') return location;
@@ -187,6 +225,7 @@ function sendPage(res, status, title, text) {
     + `<title>${escapeHtml(title)}</title><body style="font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 16px">`
     + `<h1 style="font-size:1.2rem">${escapeHtml(title)}</h1><p>${text}</p></body>`;
   res.writeHead(status, {
+    ...STUDIO_FRAME,
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
     'Cache-Control': 'no-store',
@@ -258,7 +297,8 @@ export function createPreviewProxy(options = {}) {
         if (HOP_BY_HOP.has(k)) continue;
         headers[k] = k === 'location' ? rewriteLocation(v, m.port) : v;
       }
-      res.writeHead(upRes.statusCode || 502, upRes.statusMessage, headers);
+      res.writeHead(upRes.statusCode || 502, upRes.statusMessage,
+        withPreviewFrame(headers, studioFrameOrigins(req.headers.host, m, readRegistry())));
       upRes.pipe(res);
     });
     up.on('timeout', () => up.destroy(new Error('timeout')));

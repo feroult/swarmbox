@@ -1,0 +1,2 @@
+- Added: the Previews page shares a detected dev server with one click (Share, where it offered a command to copy), and removes a shared preview (Remove, with a second click while it still answers) or every one that is offline at once (Remove N offline); `swarmbox-preview rm` takes several ports and `--down` for the same from a terminal.
+- Changed: the Settings button of the Studio's toolbar lost the theme dot that read as a notification, and is lit while Settings is open like Usage and Previews; a toolbar button no longer keeps a focus ring after what it opened closes.

@@ -95,7 +95,6 @@ export const dom = {
   voiceHintEl: byId('voice-hint'),
   micLabelEl: byId('mic-label'),
   goalInputEl: byId('goal-input'),
-  themeSwatchEl: byId('theme-swatch'),
   btnMic: byId('btn-mic'),
   btnMobileMic: byId('btn-mobile-mic'),
   termWrapEl: byId('term-wrap'),
@@ -225,7 +224,9 @@ export const state = {
   mobileKeysDismissedForKb: false,
   mobileKbOpen: false,
   fileDrawerOpen: false,
-  pagePanel: '',        // the page in the side panel (page-panel.js): 'usage' or '' when closed
+  pagePanel: '',        // the page in the side panel (page-panel.js): 'usage', 'previews' or '' when closed
+  pagePanelPreview: null, // a preview opened in the previews panel: { url, title }, or null for the gallery
+  pagePanelPreviewSize: 'desktop', // the width that preview is shown at: 'desktop' or 'phone'
   sysopContext: null,
   sysopView: 'chat',
   lastSysopSnap: null,

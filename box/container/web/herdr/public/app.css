@@ -309,7 +309,6 @@ html.swarmbox-ready #sb-boot {
 }
 .app[data-sidebar-open="0"] .sidebar { border-right: none; }
 .app[data-sidebar-open="1"] #btn-sidebar-open { display: none; }
-.app[data-sidebar-open="1"] .topbar-settings-btn { display: none; }
 .app[data-sidebar-open="1"] .topbar-tabs { display: none; }
 .app[data-sidebar-open="0"] .topbar-ctx { display: none; }
 .app[data-sysop-open="1"] #btn-toggle-sysop { display: none; }
@@ -1751,47 +1750,72 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 
 .sidebar-foot {
-  padding: 8px;
+  padding: 6px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
-.settings-launch-btn {
+/* The Studio's toolbar (studio-dock.js): Usage, Previews, Settings at the bottom left (a button is .active while its panel or dialog is open): the sidebar's foot on a desk, the status
+   bar while the sidebar is hidden, the sessions sheet's foot on a phone */
+.studio-dock { display: flex; gap: 4px; }
+.dock-btn {
   appearance: none;
-  width: 100%;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 2px 6px;
+  border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
   font-family: var(--sans);
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1.1;
+  text-decoration: none;
   cursor: pointer;
-  transition: background .12s, color .12s;
+  touch-action: manipulation;
+  transition: background .12s, color .12s, border-color .12s;
 }
-a.settings-launch-btn { text-decoration: none; }
-.settings-launch-btn:active { transform: scale(0.98); }
+.dock-btn:active { transform: scale(0.97); }
+.dock-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dock-btn.active { background: var(--accent-bg); border-color: var(--border-strong); color: var(--accent-bright); }
 @media (hover: hover) {
-  .settings-launch-btn:hover { background: rgba(255, 255, 255, 0.045); color: var(--text); }
+  .dock-btn:hover { background: rgba(255, 255, 255, 0.045); color: var(--text); }
+  .dock-btn.active:hover { background: var(--accent-bg); color: var(--accent-bright); }
 }
-.settings-launch-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.dock-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-badge {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 5px);
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--green);
+  color: #0b1a10;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--surface);
 }
-.theme-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
+/* the status bar's: one slim row of icon and word, there only while the sidebar is hidden */
+.studio-dock-status { flex-shrink: 0; gap: 2px; margin-left: -8px; padding-right: 8px; border-right: 1px solid var(--border); }
+.app[data-sidebar-open="1"] .studio-dock-status { display: none; }
+.studio-dock-status + .sb-left { margin-right: auto; }
+.studio-dock-status .dock-btn { flex: none; flex-direction: row; gap: 5px; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 11px; }
+.studio-dock-status .dock-btn svg { width: 12px; height: 12px; }
+.studio-dock-status .dock-badge { position: static; min-width: 14px; height: 14px; line-height: 14px; font-size: 9px; box-shadow: none; }
 
 /* Connection status: invisible when healthy; only surfaces quietly on reconnect/disconnect */
 .conn-pill {
@@ -3097,7 +3121,6 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     height: 38px;
     border-radius: 9px;
   }
-  .topbar-settings-btn { display: grid !important; }
   .mobile-topbar-keys {
     display: inline-grid !important;
     place-items: center;
@@ -3519,6 +3542,17 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     font-size: 12px;
     color: var(--text-dim);
   }
+  .studio-dock-sheet {
+    flex-shrink: 0;
+    gap: 6px;
+    padding: 8px calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--border);
+    background: var(--sheet);
+  }
+  .studio-dock-sheet .dock-btn { min-height: 52px; font-size: 11.5px; border-radius: 12px; background: var(--surface-2); border-color: var(--border); }
+  .studio-dock-sheet .dock-btn svg { width: 19px; height: 19px; }
+  .studio-dock-sheet .dock-badge { box-shadow: 0 0 0 2px var(--surface-2); }
+  .studio-dock-sheet + .sessions-sheet-foot { border-top: none; }
   .sessions-sheet-foot {
     flex-shrink: 0;
     display: flex;
@@ -6408,7 +6442,7 @@ a.spop-link-btn { text-decoration: none; }
   .tour-spot, .tour-card { transition: none; }
 }
 
-/* The Studio's pages in a panel (page-panel.js): /usage ?embed=1 beside the terminal on a desk, a full-screen sheet on a phone */
+/* The Studio's pages in a panel (page-panel.js): /usage or /previews ?embed=1 beside the terminal on a desk, a full-screen sheet on a phone */
 .page-panel-backdrop {
   position: fixed;
   inset: 0;
@@ -6438,8 +6472,53 @@ a.spop-link-btn { text-decoration: none; }
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
-.page-panel-title { flex: 1; font-size: 14px; font-weight: 600; color: var(--text); }
+.page-panel-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-panel-crumb { color: var(--text-dim); font-weight: 500; margin-right: 6px; }
+#btn-panel-back { margin-left: -8px; }
 .page-panel-frame { flex: 1; width: 100%; border: 0; background: var(--bg); }
+.page-panel-frame.hidden { display: none; }
+/* a preview opened in the previews panel: its address bar and its frame, full width or a phone's */
+.page-panel-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.page-panel-url {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.page-panel-url:hover { color: var(--text); border-color: var(--border-strong); }
+.page-panel-bar .icon-btn { width: 28px; height: 28px; }
+.page-panel-sizes { display: flex; flex-shrink: 0; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.page-panel-sizes button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+.page-panel-sizes button.is-on { background: var(--accent-bg); color: var(--accent-bright); }
+.page-panel-site { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--bg); }
+.page-panel-site-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.page-panel-site.phone { padding: 14px 0; }
+.page-panel-site.phone .page-panel-site-frame { flex: none; width: 390px; max-width: 100%; border: 1px solid var(--border-strong); border-radius: 18px; }
 @media (max-width: 820px) {
   .page-panel-backdrop { background: none; }
   .page-panel, .page-panel.wide {
@@ -6452,6 +6531,11 @@ a.spop-link-btn { text-decoration: none; }
   }
   .page-panel-head { padding-top: calc(6px + env(safe-area-inset-top)); }
   .page-panel-head .icon-btn { width: 38px; height: 38px; border-radius: 9px; }
+  #btn-panel-back { margin-left: -10px; }
+  .page-panel-bar .icon-btn { width: 36px; height: 36px; }
+  .page-panel-sizes { display: none; }
+  .page-panel-site.phone { padding: 0; }
+  .page-panel-site.phone .page-panel-site-frame { flex: 1; width: 100%; border: 0; border-radius: 0; }
 }
 @keyframes page-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .page-panel { animation: none; } }

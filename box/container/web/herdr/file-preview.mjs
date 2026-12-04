@@ -350,7 +350,7 @@ export function sandboxHeadersForRaw(category, fileName, forceDownload = false) 
   if (forceDownload) {
     const safeName = String(fileName || 'download').replace(/["\\\r\n]/g, '_');
     headers['Content-Disposition'] = `attachment; filename="${safeName}"`;
-    headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
+    headers['Content-Security-Policy'] = "default-src 'none'; sandbox; frame-ancestors 'self'";
     return headers;
   }
   if (category === 'html' || category === 'image') {
