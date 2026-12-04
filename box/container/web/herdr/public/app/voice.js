@@ -3,10 +3,19 @@
 import { state, dom, actions } from './state.js';
 import { showTermToast } from './ui-chrome.js';
 import { showVoiceNote, showVoiceTranscribing, voiceGoalSent } from './sysop-chat.js';
-import { t, errorText } from './i18n.js';
+import { t, errorText, has, locale } from './i18n.js';
 
 const VOICE_RATE = 16000;
+const MAX_SECONDS = 60;
+// a little above the front's own wait for the service (UPSTREAM_TIMEOUT, 180 s), so its answer comes first when there is one
+export const UPLOAD_TIMEOUT_MS = 190000;
 let wavRec = null;
+// set before the permission prompt opens: a second tap while it is open is ignored (one stream), a discard cancels the start
+let wavStarting = null;
+// the mic button that started a recording: focus goes back to it when the recording ends
+let originMic = null;
+let liveRegion = null;
+const pendingWords = [];
 let speechRec = null;
 let recTimerHandle = null;
 let recStartMs = 0;
@@ -27,6 +36,66 @@ const btnSheetRecCancel = byId('btn-sheet-rec-cancel');
 const btnSheetRecSend = byId('btn-sheet-rec-send');
 const btnDesktopRecCancel = byId('btn-desktop-rec-cancel');
 const btnDesktopRecSend = byId('btn-desktop-rec-send');
+
+// the Send button that shows in place of each mic button while it records
+function sendFor(mic) {
+  if (mic && mic === dom.btnMic) return btnDesktopRecSend;
+  if (mic && mic === dom.btnSheetMic) return btnSheetRecSend;
+  if (mic && mic === dom.btnMobileMic) return btnMobileRecSend;
+  return null;
+}
+
+function focusIfLost(el, from) {
+  if (!el || typeof el.focus !== 'function' || typeof document === 'undefined') return;
+  const active = document.activeElement;
+  if (!active || active === document.body || from.includes(active)) el.focus({ preventScroll: true });
+}
+
+// a visually hidden status region (created here, so the page markup has none): Listening, Transcribing, Sent and errors are read out
+export function announce(msg) {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (!liveRegion) {
+    liveRegion = document.createElement('div');
+    liveRegion.className = 'sr-only';
+    liveRegion.setAttribute('role', 'status');
+    liveRegion.setAttribute('aria-live', 'polite');
+    liveRegion.id = 'voice-status';
+    document.body.appendChild(liveRegion);
+  }
+  if (!msg) return;
+  // the words of one moment are read together ("Stopped at 60 s, sending. Transcribing"), the region emptied first so a repeat is read
+  if (!pendingWords.length) {
+    liveRegion.textContent = '';
+    setTimeout(() => { liveRegion.textContent = pendingWords.splice(0).join(' '); }, 60);
+  }
+  pendingWords.push(msg);
+}
+
+// a getUserMedia failure in words that say what to do; the DOMException's name is never shown
+export function micErrorText(err) {
+  const name = (err && err.name) || '';
+  if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') return t('voice.mic_denied');
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') return t('voice.mic_not_found');
+  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') return t('voice.mic_in_use');
+  return t('voice.mic_error');
+}
+
+// a speech-recognition error (SpeechRecognitionErrorEvent.error) in the same words; '' for one that needs no message
+export function speechErrorText(code) {
+  if (code === 'not-allowed' || code === 'service-not-allowed') return t('voice.mic_denied');
+  if (code === 'audio-capture') return t('voice.mic_not_found');
+  if (code === 'network') return t('voice.speech_network');
+  if (code === 'no-speech') return t('voice.nothing_heard');
+  if (code === 'aborted') return '';
+  return t('voice.speech_unavailable');
+}
+
+// the words of an answer of /voice/audio that is not "sent": its state or error code (code_<code>), else the server's message
+export function answerText(d) {
+  const code = d && (typeof d.error === 'string' ? d.error : typeof d.state === 'string' ? d.state : '');
+  if (code && has(`voice.code_${code}`)) return t(`voice.code_${code}`);
+  return errorText(d, t('voice.service_failed'));
+}
 
 export function formatRecTime(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -68,6 +137,7 @@ export function resetVoiceBars() {
 // a problem with the voice: a note in the Sysop's conversation; a toast only when the conversation is not on screen
 export function showVoiceFeedback(msg, tone = '', ms = 3500) {
   showVoiceNote(msg, tone, ms);
+  announce(msg);
   const sysopVisible = window.innerWidth <= 860
     ? dom.appEl.dataset.mobileSysop === '1'
     : dom.appEl.dataset.sysopOpen === '1';
@@ -81,11 +151,22 @@ export function setVoiceState(nextState) {
   const isRec = nextState === 'recording';
   dom.btnMic.classList.toggle('recording', isRec);
   dom.btnMobileMic.classList.toggle('recording', isRec);
+  for (const mic of [dom.btnMic, dom.btnMobileMic, dom.btnSheetMic]) {
+    if (mic) mic.setAttribute('aria-pressed', isRec ? 'true' : 'false');
+  }
   if (dom.micLabelEl) dom.micLabelEl.textContent = isRec ? t('voice.mic_listening') : t('voice.mic_speak');
   if (!isRec) {
     clearInterval(recTimerHandle);
     recTimerHandle = null;
     resetVoiceBars();
+  }
+  if (isRec) {
+    announce(t('voice.mic_listening'));
+    focusIfLost(sendFor(originMic), originMic ? [originMic] : []);
+  } else if (nextState === 'idle' && originMic) {
+    const mic = originMic;
+    originMic = null;
+    focusIfLost(mic, [btnMobileRecCancel, btnMobileRecSend, btnSheetRecCancel, btnSheetRecSend, btnDesktopRecCancel, btnDesktopRecSend]);
   }
   requestAnimationFrame(() => {
     if (typeof actions.fitAndResize === 'function') actions.fitAndResize();
@@ -134,17 +215,31 @@ export function releaseWavHandle(rec) {
 }
 
 export async function startWavRecording() {
-  if (wavRec || dom.appEl.dataset.voiceState === 'sending') return;
-  const md = navigator.mediaDevices;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!md || !md.getUserMedia || !AC) {
-    showVoiceFeedback(window.isSecureContext === false ? t('voice.needs_https') : t('voice.cannot_record'), 'error', 6000);
+  if (dom.appEl.dataset.voiceState === 'sending') {
+    showVoiceFeedback(t('voice.still_sending'), 'warn', 3000);
     return;
   }
+  if (wavRec || wavStarting) return;
+  const md = navigator.mediaDevices;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!md) {   // an insecure context (plain http through a tunnel) has no mediaDevices at all
+    showVoiceFeedback(t('voice.needs_https'), 'error', 6000);
+    return;
+  }
+  if (!md.getUserMedia || !AC) {
+    showVoiceFeedback(t('voice.cannot_record'), 'error', 6000);
+    return;
+  }
+  const starting = { cancelled: false };
+  wavStarting = starting;
+  let stream = null;
+  let ctx = null;
   try {
-    const stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-    const ctx = new AC();
+    stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    if (starting.cancelled) throw Object.assign(new Error('cancelled'), { cancelled: true });
+    ctx = new AC();
     if (ctx.state === 'suspended') await ctx.resume();
+    if (starting.cancelled) throw Object.assign(new Error('cancelled'), { cancelled: true });
     const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const rec = { stream, ctx, src, proc, chunks: [], samples: 0, lastPaint: 0 };
@@ -160,11 +255,15 @@ export async function startWavRecording() {
         const rms = Math.sqrt(sumSq / Math.max(1, ch.length / 4));
         updateVoiceBars(Math.min(1, rms * 5.2));
       }
-      if (rec.samples / ctx.sampleRate >= 60) finishWavRecording(true);
+      if (wavRec === rec && rec.samples / ctx.sampleRate >= MAX_SECONDS) {
+        announce(t('voice.auto_stopped'));
+        finishWavRecording(true);
+      }
     };
     src.connect(proc);
     proc.connect(ctx.destination);
     wavRec = rec;
+    wavStarting = null;
     recStartMs = Date.now();
     updateVoiceTimers('0:00');
     setVoiceState('recording');
@@ -172,8 +271,11 @@ export async function startWavRecording() {
       updateVoiceTimers(formatRecTime(Date.now() - recStartMs));
     }, 250);
   } catch (err) {
+    if (wavStarting === starting) wavStarting = null;
+    try { if (stream) stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+    try { if (ctx) ctx.close(); } catch (_) {}
     setVoiceState('idle');
-    showVoiceFeedback(t('voice.mic_error', { error: err.name || err.message }), 'error', 6000);
+    if (!(err && err.cancelled)) showVoiceFeedback(micErrorText(err), 'error', 6000);
   }
 }
 
@@ -195,7 +297,10 @@ export async function finishWavRecording(shouldSend = true) {
   setVoiceState('sending');
   if (typeof actions.showSysopReplyOnMobile === 'function') actions.showSysopReplyOnMobile();
   showVoiceTranscribing();
+  announce(t('sysop.voice_transcribing'));
   const wav = encodeWav(downsample(rec.chunks, rec.samples, rate, VOICE_RATE), VOICE_RATE);
+  const abort = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => { if (abort) abort.abort(); }, UPLOAD_TIMEOUT_MS);
   try {
     const r = await fetch('/voice/audio', {
       method: 'POST',
@@ -203,16 +308,23 @@ export async function finishWavRecording(shouldSend = true) {
       cache: 'no-store',
       headers: { 'Content-Type': 'audio/wav' },
       body: wav,
+      signal: abort ? abort.signal : undefined,
     });
     const d = await r.json().catch(() => ({}));
     setVoiceState('idle');
-    if (d.ok === true && d.state === 'sent') voiceGoalSent();
-    else if (d.state === 'nothing_heard') showVoiceFeedback(t('voice.nothing_heard'), 'warn', 3500);
+    if (d.ok === true && d.state === 'sent') {
+      voiceGoalSent();
+      announce(t('sysop.voice_sent'));
+    } else if (d.state === 'nothing_heard') showVoiceFeedback(t('voice.nothing_heard'), 'warn', 3500);
     else if (d.state === 'no_listener') showVoiceFeedback(t('voice.no_listener'), 'warn', 6000);
-    else showVoiceFeedback(errorText(d, t('voice.service_failed')), 'error', 6000);
+    else showVoiceFeedback(answerText(d), 'error', 6000);
   } catch (e) {
     setVoiceState('idle');
-    showVoiceFeedback(e.message || t('voice.request_failed'), 'error', 6000);
+    // the browser's own words ("Failed to fetch", "Load failed") never reach the user
+    const timedOut = abort && abort.signal.aborted;
+    showVoiceFeedback(t(timedOut ? 'voice.upload_timeout' : 'voice.request_failed'), 'error', 6000);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -225,7 +337,7 @@ export function startBrowserSpeech() {
   }
   if (speechRec) return;
   speechRec = new SpeechRec();
-  speechRec.lang = navigator.language || 'en-US';
+  speechRec.lang = locale();   // the Studio's language, not the browser's
   speechRec.interimResults = false;
   speechRec._discard = false;
   recStartMs = Date.now();
@@ -243,7 +355,12 @@ export function startBrowserSpeech() {
     }
   };
   speechRec.onend = () => { setVoiceState('idle'); speechRec = null; };
-  speechRec.onerror = () => { setVoiceState('idle'); speechRec = null; showVoiceFeedback(t('voice.speech_unavailable'), 'warn', 4000); };
+  speechRec.onerror = (ev) => {
+    setVoiceState('idle');
+    speechRec = null;
+    const msg = speechErrorText(ev && ev.error);
+    if (msg) showVoiceFeedback(msg, ev && ev.error === 'no-speech' ? 'warn' : 'error', 5000);
+  };
   speechRec.start();
 }
 
@@ -260,13 +377,15 @@ export function finishBrowserSpeech(shouldSend = true) {
   }
 }
 
-export function startVoiceCapture() {
+export function startVoiceCapture(mic = null) {
+  if (mic && !wavRec && !wavStarting && !speechRec && dom.appEl.dataset.voiceState !== 'sending') originMic = mic;
   if (state.voiceAddonAvailable) startWavRecording();
   else startBrowserSpeech();
 }
 
 export function stopVoiceCapture(shouldSend) {
   if (wavRec) finishWavRecording(shouldSend);
+  else if (wavStarting) { wavStarting.cancelled = true; wavStarting = null; setVoiceState('idle'); }
   else if (speechRec) finishBrowserSpeech(shouldSend);
   else setVoiceState('idle');
 }
@@ -288,9 +407,11 @@ export function probeVoiceHealth() {
 export function initVoice() {
   if (voiceInitialized || typeof document === 'undefined') return;
   voiceInitialized = true;
-  if (dom.btnMic) dom.btnMic.addEventListener('click', () => startVoiceCapture());
-  if (dom.btnMobileMic) dom.btnMobileMic.addEventListener('click', () => startVoiceCapture());
-  if (dom.btnSheetMic) dom.btnSheetMic.addEventListener('click', () => startVoiceCapture());
+  for (const mic of [dom.btnMic, dom.btnMobileMic, dom.btnSheetMic]) {
+    if (!mic) continue;
+    mic.setAttribute('aria-pressed', 'false');
+    mic.addEventListener('click', () => startVoiceCapture(mic));
+  }
   if (btnMobileRecCancel) btnMobileRecCancel.addEventListener('click', () => stopVoiceCapture(false));
   if (btnMobileRecSend) btnMobileRecSend.addEventListener('click', () => stopVoiceCapture(true));
   if (btnSheetRecCancel) btnSheetRecCancel.addEventListener('click', () => stopVoiceCapture(false));

@@ -151,22 +151,26 @@ Whisper is called through one function (`stt.transcribe`), with `-l` from `voice
 
 ## Troubleshooting
 
-What you see in the Web Studio (or from `swarmbox-voice say`, which prints the sentences of the service with a full stop), why, and what to do.
+What you see in the Web Studio (or from `swarmbox-voice say`, which prints the sentences of the service with a full stop), why, and what to do. The Studio says each of these in its own language (Settings › Box › Language), and a screen reader hears them, with *Listening*, *Transcribing* and *Sent*.
 
 | What you see | Why | What to do |
 |---|---|---|
 | no `tap · whisper` hint next to Speak | the addon is not installed, `voice.web` is `0`, the page is cached from an older box, or the voice service is down | `swarmbox addon install voice`; `swarmbox config get voice.web`; reload the page after `swarmbox reset`; `swarmbox-voice --self-test` in a tab; `curl -s http://127.0.0.1:7681/voice/health` should answer `{"ok": true}` |
-| "Microphone needs HTTPS or localhost." | the page was opened over plain `http` on an address that is not `localhost` (for example the IP of the box on your network): a browser records only on a secure page | open `http://localhost:7681` (`swarmbox url`), or reach the box through the https address of `swarmbox remote setup` |
-| "Microphone error: NotAllowedError" | the browser was told no (or the permission is blocked for this site) | allow the microphone for this address in the site settings of the browser (the lock icon), reload, tap Speak again |
-| "Microphone error: NotFoundError" / "NotReadableError" | no input device, or another program holds it | plug one in, or close the program that uses it |
-| "Browser cannot record audio." | no `getUserMedia` or Web Audio in this browser | use a current Chrome, Edge, Safari or Firefox |
+| "The microphone needs a secure page: open the Studio with https:// or on localhost." | the page was opened over plain `http` on an address that is not `localhost` (for example the IP of the box on your network, or a tunnel without https): such a page has no microphone at all | open `http://localhost:7681` (`swarmbox url`), or reach the box through the https address of `swarmbox remote setup` |
+| "Microphone access is blocked: allow it for this site…" | the browser was told no, or the permission is blocked for this site (also what the browser's own speech recognition says when it is refused) | allow the microphone for this address in the site settings of the browser (the lock icon), reload, tap Speak again |
+| "No microphone found…" / "The microphone is in use by another app…" | no input device, or another program holds it | plug one in, or close the program that uses it, then tap Speak again |
+| "This browser cannot record audio…" | no `getUserMedia` or Web Audio in this browser | use a current Chrome, Edge, Safari or Firefox |
+| "Speech recognition needs the internet…" | without the addon, the Studio uses the browser's own speech recognition, which sends the audio to the browser maker and failed to reach it | check the connection, or `swarmbox addon install voice` for local Whisper |
+| "Still sending the last recording: wait a moment." | Speak was tapped while the previous recording was on its way | wait for *Sent* (or its error), then tap Speak |
+| "Stopped at 60 s, sending." | a recording stops by itself at one minute and is sent as it is | say the rest in a second recording |
+| "The recording could not reach the box…" / "The box took too long to answer…" | the connection dropped while the audio was being sent, or no answer came within about three minutes | check the connection (the tunnel) and say it again |
 | "Nothing heard." | Whisper found no speech: silence, noise, or you tapped Send too soon | speak a little longer and closer; nothing was published |
 | "Nobody is listening (is Sysop running?)."; `swarmbox-voice: Nobody is listening.` and exit 3 | no subscriber on the topic: the `sysop` addon is not installed or not running, or its `sysop.topic` is not the name of `voice.topic` | `swarmbox bus topics` shows who listens on which topic; `swarmbox addon install sysop`; `swarmbox-sysop status` ([sysop.md](sysop.md)); make the two topic settings the same name and `swarmbox reset` |
-| "The listener is busy."; `swarmbox-voice: The listener is busy.` and exit 7 | a subscriber is behind with an earlier message | wait a moment and say it again |
-| "The bus of the box is not answering."; exit 4 | the bus is away (it is restarted within seconds) | `swarmbox-bus ping`; `swarmbox-bus restart` |
-| "The speech recognizer is not installed." / "The speech model is missing." | `whisper-cli` or the model file is not in the install | `swarmbox addon install voice --force`; `swarmbox-voice model list` shows which models are there, `swarmbox-voice model fetch small` gets one |
-| "The GPU speech recognizer is not installed." | `voice.stt.device` is `gpu` and the GPU part is missing | `swarmbox-voice gpu install` (or `swarmbox-voice gpu status` to see why); `voice.stt.device` `auto` uses the CPU meanwhile |
-| "The speech recognizer is busy: try again in a moment." / "took too long." / "failed." / "The recording is too long." | a burst of recordings, a big model on a slow machine, or more than 8 MiB of audio | wait and try again; a smaller `voice.stt.model` (`base`, `small`); say less in one go |
+| "Voice is busy with other recordings…"; `swarmbox-voice: The listener is busy.` and exit 7 | a subscriber is behind with an earlier message | wait a moment and say it again |
+| "The bus of the box is not answering…"; exit 4 | the bus is away (it is restarted within seconds) | `swarmbox-bus ping`; `swarmbox-bus restart` |
+| "The speech recognizer is not installed…" / "The speech model is missing…" | `whisper-cli` or the model file is not in the install | `swarmbox addon install voice --force`; `swarmbox-voice model list` shows which models are there, `swarmbox-voice model fetch small` gets one |
+| "The GPU speech recognizer is not installed…" | `voice.stt.device` is `gpu` and the GPU part is missing | `swarmbox-voice gpu install` (or `swarmbox-voice gpu status` to see why); `voice.stt.device` `auto` uses the CPU meanwhile |
+| "The speech recognizer is busy…" / "…took too long…" / "…failed…" / "The recording is too long…" | a burst of recordings, a big model on a slow machine, or more than 8 MiB of audio | wait and try again; a smaller `voice.stt.model` (`base`, `small`); say less in one go |
 | the text came out in the wrong language, or as symbols | `voice.language` is `auto` and the phrase is short | `swarmbox config set voice.language pt` (a code, not `pt-br`) and `swarmbox reset` |
 | *Sent*, but nothing happens | voice only publishes; what to do with a goal is for the listener | open its panel (`Alt+S` in the Web Studio), look at `swarmbox bus watch` in a tab, and see [sysop.md](sysop.md) |
 
