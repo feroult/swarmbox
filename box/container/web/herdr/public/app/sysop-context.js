@@ -592,5 +592,23 @@ export function initSysopContext() {
       }
     });
   }
-  setInterval(tickCtxSince, 1000);
+  startCtxSinceTimer();
+}
+
+// The counters tick every second while the page shows; a hidden tab stops the timer and gets it back, once, when it shows again
+// (the counters read the clock, so they catch up at once).
+let ctxSinceTimer = null;
+function startCtxSinceTimer() {
+  if (ctxSinceTimer) return;
+  if (document.visibilityState === 'hidden') {
+    document.addEventListener('visibilitychange', startCtxSinceTimer, { once: true });
+    return;
+  }
+  tickCtxSince();
+  ctxSinceTimer = setInterval(() => {
+    if (document.visibilityState !== 'hidden') { tickCtxSince(); return; }
+    clearInterval(ctxSinceTimer);
+    ctxSinceTimer = null;
+    startCtxSinceTimer();
+  }, 1000);
 }

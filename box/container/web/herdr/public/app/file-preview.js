@@ -112,7 +112,7 @@ export function openLogInDrawer(title, subtitle, text) {
 
 export async function openDiffInDrawer(wtPath, title, file) {
   if (!wtPath) return;
-  const baseTitle = title || file || 'Diff';
+  const baseTitle = title || file || t('preview.diff_title');
   openFileDrawerInline({
     title: baseTitle,
     subtitle: t('preview.loading'),
@@ -135,11 +135,11 @@ export async function openDiffInDrawer(wtPath, title, file) {
       return;
     }
     const subParts = [];
-    if (d.branch && d.base) subParts.push(`${d.branch} vs ${d.base}`);
+    if (d.branch && d.base) subParts.push(t('preview.branch_vs_base', { branch: d.branch, base: d.base }));
     if (d.file) subParts.push(d.file);
     if (d.truncated) subParts.push(t('preview.truncated'));
     openFileDrawerInline({
-      title: title || d.file || d.branch || 'Diff',
+      title: title || d.file || d.branch || t('preview.diff_title'),
       subtitle: subParts.join(' · '),
       content: d.diff || '',
       kind: 'diff',
