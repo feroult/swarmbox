@@ -387,7 +387,13 @@ class Supervisor(SupervisorCase):
         self.assertTrue(wait_for(lambda: any("keeps crashing" in l for l in self.health_lines()), 10, 0.01), self.health_lines())
         time.sleep(0.08)
         self.assertEqual(self.starts(), 5)
-        self.assertIn("web terminal keeps crashing; see web-terminal.log", self.health_lines())
+        crashing = "web terminal keeps crashing; see web-terminal.log; last error: Error: listen EADDRINUSE: address already in use"
+        self.assertIn(crashing, self.health_lines())
+        # each exit leaves a marker beside the child's own lines (what `swarmbox doctor` counts); the fifth one gives up
+        marks = [l.split(": ", 1)[1] for l in read(os.path.join(self.state, "web-terminal.log")).splitlines() if " supervisor[" in l]
+        self.assertEqual(len(marks), 5, marks)
+        self.assertRegex(marks[2], r"^web exited \(code 1, signal -\) after \d+ s; restart 3 in the last hour; last error: Error: listen EADDRINUSE")
+        self.assertIn("5 exits within 60 s: giving up", marks[4])
         self.assertIsNone(p.poll(), "the box must stay up")
         self.assertTrue(alive(self.sup_pid()), "the supervisor must stay alive, idle")
         self.assertEqual(self.starts(), 5, "no restart while idle")
@@ -485,8 +491,9 @@ class BusStep(SupervisorCase):
             restarted = wait_for(lambda: cls._starts(c) == 2, 5, 0.01)
             dt = time.time() - t0
             log = c.serve_log()
+            bus_log = read(os.path.join(c.state, "bus.log"))
             c.stop(p)
-            return restarted, dt, log
+            return restarted, dt, log, bus_log
 
         tasks = {"noping": s_noping, "missing": s_missing, "crash_loop": s_crash_loop, "exit_8": s_exit_8}
         # the backoff start is mostly the wait of the backoff: always in a thread of its own, beside the other starts
@@ -535,10 +542,11 @@ class BusStep(SupervisorCase):
 
     def test_a_killed_broker_is_started_again_with_the_backoff(self):
         # the first backoff of one second (of BACKOFF_MS here: the scale 0 of the other starts restarts at once)
-        restarted, dt, log = self._res["backoff"]
+        restarted, dt, log, bus_log = self._res["backoff"]
         self.assertTrue(restarted, "the broker was not restarted")
         self.assertGreaterEqual(dt, 0.9 * self.BACKOFF_MS / 1000, "the first retry is after 1 s")
         self.assertIn("bus exited; restarting in 1 s", log)
+        self.assertRegex(bus_log, r"supervisor\[\d+\]: bus exited \(code -, signal KILL\) after \d+ s; restart 1 in the last hour\n")
 
 
 class StaticOrder(unittest.TestCase):
