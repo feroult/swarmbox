@@ -165,7 +165,7 @@ Every capability has a **default in the core**, so an agent declares only what d
 | **Terminal profile**: hydration and resize timings, late-redraw window, copy glyphs, image paste mode | `agent.conf` (`TERM_*`), or `terminal.mjs` | data / Node | gateway (hydration, resize mask), Web Studio via `/api/agents` | the core's TUI profile |
 | Input semantics: reserved prefixes, permission answer keys | `agent.conf` | data | tabs, sysop policy, gateway `answer` | `/ !`; answering disabled |
 | Prompt history | `history.py`, or `HISTORY=jsonl:...` | Python / data | sysop autoname | redacted screen text |
-| Token usage: one record per request (or per growth of a running total) from the agent's own transcripts | `usage.py` | Python | `swarmbox-usage`, Settings > Usage ([usage.md](usage.md)) | the agent is not in the report |
+| Token usage: one record per request (or per growth of a running total) from the agent's own transcripts | `usage.py` | Python | `swarmbox-usage`, the Web Studio's Usage ([usage.md](usage.md)) | the agent is not in the report |
 | Namer and brain command templates, login hint, default model | `agent.conf` | data | sysop | agent not usable as namer/brain |
 | Repository context: the words that hand the digest to the agent in the form it takes best (`CONTEXT_ARGS`: `{context_file}` the file, `{context_dir}` a folder holding it as `AGENTS.md`, `{context_toml}` its text as a TOML string; an addon with its own `shell.sh` calls `_sb_context`), and the one-shot call that writes the digest (`DIGEST`, `DIGEST_MODEL`) | `agent.conf` | data | generated shell wrapper, sysop autocontext | the agent starts without context; agent not usable to write digests |
 | Secrets: env vars, credential files | `agent.conf` | data | sysop risk | none |

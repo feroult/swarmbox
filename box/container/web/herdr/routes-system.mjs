@@ -69,7 +69,7 @@ export function formatSysopGoalPayload(body, boxLocale = null) {
 }
 
 const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
-// Settings > Usage: `swarmbox-usage --json` (the agents' tokens and estimated cost per worktree, read from their transcripts)
+// The usage page (/usage): `swarmbox-usage --json --timeline` (the agents' tokens and estimated cost per worktree, read from their transcripts)
 const USAGE_BIN = process.env.SWARMBOX_TEST_USAGE_BIN || 'swarmbox-usage';
 const USAGE_SINCE = new Set(['24h', '7d', '30d']);
 const USAGE_BY = new Set(['worktree', 'agent', 'model']);
@@ -406,7 +406,8 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     }
     return true;
   }
-  // Settings > Usage: the report of swarmbox-usage, for a period (24h, 7d, 30d or all time) and a grouping it knows, nothing else
+  // The usage page (/usage, the Studio's Usage panel): the report of swarmbox-usage with its hourly timeline, for a period (24h, 7d,
+  // 30d or all time) and a grouping it knows, nothing else
   if (pathname === '/api/usage' && req.method === 'GET') {
     const since = String(url.searchParams.get('since') || '');
     const by = String(url.searchParams.get('by') || 'worktree');
@@ -414,7 +415,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 400, { error: 'bad_usage_query', message: 'since is 24h, 7d or 30d; by is worktree, agent or model' });
       return true;
     }
-    const r = await runCommand(USAGE_BIN, ['--json', '--by', by, ...(since ? ['--since', since] : [])], null, 60000);
+    const r = await runCommand(USAGE_BIN, ['--json', '--timeline', '--by', by, ...(since ? ['--since', since] : [])], null, 60000);
     if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
     try {
       sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });

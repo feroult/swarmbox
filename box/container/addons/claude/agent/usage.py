@@ -18,7 +18,8 @@ def _jsonl_files(root):
 
 
 def records(home, env):
-    """[{session, cwd, branch, model, ts, speed, input, output, cache_read, cache_write_5m, cache_write_1h}] of every message"""
+    """[{session, cwd, branch, model, ts, speed, geo, web_search, input, output, cache_read, cache_write_5m, cache_write_1h}] of every
+    message (geo: its `inference_geo`; web_search: its server-side web searches, billed apart)"""
     root = os.path.join(env.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude"), "projects")
     seen = set()
     for path in sorted(_jsonl_files(root)):
@@ -57,6 +58,8 @@ def records(home, env):
                 split = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else {}
                 one_hour = min(int(split.get("ephemeral_1h_input_tokens") or 0), written)
                 yield {"session": session, "cwd": cwd, "branch": branch, "model": model, "ts": row.get("timestamp"),
-                       "speed": u.get("speed") or "", "input": int(u.get("input_tokens") or 0),
+                       "speed": u.get("speed") or "", "geo": u.get("inference_geo") or "",
+                       "web_search": int((u.get("server_tool_use") if isinstance(u.get("server_tool_use"), dict) else {}).get("web_search_requests") or 0),
+                       "input": int(u.get("input_tokens") or 0),
                        "output": int(u.get("output_tokens") or 0), "cache_read": int(u.get("cache_read_input_tokens") or 0),
                        "cache_write_5m": written - one_hour, "cache_write_1h": one_hour}

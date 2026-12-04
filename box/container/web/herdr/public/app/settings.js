@@ -22,7 +22,6 @@ import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
-import { loadUsage, renderUsageSection } from './settings-usage.js';
 import { startTour } from './tour.js';
 
 export const SECTION_META = {
@@ -34,7 +33,6 @@ export const SECTION_META = {
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
   packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
-  usage: { title: t('settings.section_usage_title'), sub: t('settings.section_usage_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
@@ -1641,7 +1639,6 @@ export function renderSettingsBody() {
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
-  else if (state.settingsSection === 'usage') dom.settingsBodyEl.appendChild(renderUsageSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
   syncHostBar();
 }
@@ -1660,7 +1657,6 @@ export function openSettings(section = null) {
   loadBoxConfig(true);
   if (state.settingsSection === 'stacks') loadStacks();
   if (state.settingsSection === 'packages') loadPackages();
-  if (state.settingsSection === 'usage') loadUsage();
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   resumeJobs();
@@ -1705,10 +1701,9 @@ export function initSettings() {
       renderSettingsBody();
       if (state.settingsSection === 'stacks') loadStacks();
       if (state.settingsSection === 'packages') loadPackages();
-      if (state.settingsSection === 'usage') loadUsage();
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
-      if (!['appearance', 'stacks', 'packages', 'usage'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
+      if (!['appearance', 'stacks', 'packages'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }
   if (dom.btnHostCopy) {
