@@ -78,7 +78,7 @@ export default {
     needs_input: 'aguardando resposta',
     open: 'Abrir',
     opened: '{host} aberto',
-    removed_pin: 'Pin removido',
+    removed_pin: 'Sessão desafixada',
     rename_session: 'Renomear sessão',
     save: 'Salvar',
     session_title_placeholder: 'Título da sessão…',
