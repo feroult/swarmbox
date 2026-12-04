@@ -30,7 +30,7 @@ from . import backends, catalogue, engine, params, placement, plan, probe, serve
 
 MAX_CONFIGS, QUICK_CONFIGS, MAX_BACKOFF = 12, 4, 3
 # Test-only: SWARMBOX_TEST_TUNE_TIME scales every wait and poll of a tuning below (1 in production): the tests run the real loop against
-# a fake llama-server in a tenth of the time.
+# a fake llama-server in a fraction of the time.
 TIME = float(os.environ.get("SWARMBOX_TEST_TUNE_TIME") or 1)
 SETTLE_S, SETTLE_MB = 20, 256   # between configurations: how long to wait for the GPU's memory to come back, and what counts as back
 LOAD_TIMEOUT = 300

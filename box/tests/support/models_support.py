@@ -16,7 +16,9 @@ sys.path.insert(0, LIB)
 os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = "none"
 
 # A llama-server: answers /health, and /v1/... with what it was started with (argv, LD_LIBRARY_PATH) and the request it got; a request
-# with "stream": true gets two server-sent events. Each start is a line in $FAKE_LLAMA_LOG. FAKE_LLAMA_EXIT makes it exit at once.
+# with "stream": true gets two server-sent events, and a chat stream FAKE_STREAM_TOKENS tokens: at once, at its speed with
+# FAKE_STREAM_PACED, at 4 tokens/s (under the floor of 5) for the experts-in-RAM count FAKE_SLOW_MOE. Each start is a line in
+# $FAKE_LLAMA_LOG. FAKE_LLAMA_EXIT makes it exit at once.
 FAKE_SERVER = r'''#!/usr/bin/env python3
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,9 +39,11 @@ port = int(argv[argv.index("--port") + 1])
 if os.environ.get("SWARMBOX_TEST_GPU_USED_FILE") and os.environ.get("FAKE_GPU_USED_MB"):
     with open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w") as f:
         f.write(str(int(os.environ["FAKE_GPU_USED_MB"]) - 400 * n_cpu_moe + ub // 4))
-    import atexit, signal
-    atexit.register(lambda: open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w").close())
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    import signal
+    def give_back(*_):   # stopped, it gives its GPU memory back; at once, as the end of an interpreter with threads can take seconds
+        open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w").close()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, give_back)
 TIMINGS = {"predicted_per_second": 100.0 - 3 * n_cpu_moe + (25 if mtp else 0), "prompt_per_second": float(ub)}
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -60,7 +64,9 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
-            tps = 2.0 if os.environ.get("FAKE_SLOW_MOE") == str(n_cpu_moe) else TIMINGS["predicted_per_second"]
+            slow = os.environ.get("FAKE_SLOW_MOE") == str(n_cpu_moe)
+            # paced only where a test needs the speed (a crawling configuration, a stream to cancel): the measure is TIMINGS
+            pace = 1.0 / 4.0 if slow else (1.0 / TIMINGS["predicted_per_second"] if os.environ.get("FAKE_STREAM_PACED") else 0)
             for i in range(int(os.environ.get("FAKE_STREAM_TOKENS") or 30)):
                 event = b"data: " + json.dumps({"choices": [{"delta": {"content": "t%d " % i}}]}).encode() + b"\n\n"
                 try:
@@ -68,7 +74,7 @@ class H(BaseHTTPRequestHandler):
                     self.wfile.flush()
                 except OSError:
                     return
-                time.sleep(1.0 / tps)
+                time.sleep(pace)
             done = b"data: [DONE]\n\n"
             self.wfile.write(b"%x\r\n%s\r\n0\r\n\r\n" % (len(done), done))
             return

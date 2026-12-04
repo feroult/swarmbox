@@ -217,7 +217,7 @@ class Tune(unittest.TestCase):
                     "SWARMBOX_TEST_MODELS_PREFIX": self.tmp, "SWARMBOX_TEST_LLAMA_SERVER": models_support.write_fake(self.tmp),
                     "FAKE_LLAMA_LOG": os.path.join(self.tmp, "llama.log"), "SWARMBOX_TEST_GPU_USED_FILE": self.used,
                     "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": str(server.free_port()),
-                    "SWARMBOX_TEST_TUNE_TIME": "0.1"}
+                    "SWARMBOX_TEST_TUNE_TIME": "0.05"}
         old = {k: os.environ.get(k) for k in self.env}
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in old.items()])
         os.environ.update(self.env)
@@ -278,9 +278,9 @@ class Tune(unittest.TestCase):
 
     def test_a_configuration_that_fills_the_gpu_or_crawls_is_given_up_on_and_the_page_gets_each_step(self):
         n0 = placement.plan_for(self.NAME, config.load({}), device="gpu")["n_cpu_moe"]
-        # quick: n0 crawls (2 tokens/s) with ub 512 and 1024, and with ub 2048 leaves 88 MB free (on WSL2 the rest goes to RAM); n0-1
-        # fills the GPU too: nothing is kept
-        p = self.tune("--quick", "--progress-json", FAKE_GPU_USED_MB=str(11400 + 400 * n0), FAKE_SLOW_MOE=str(n0))
+        # quick: n0 crawls (4 tokens/s) with ub 512 and 1024, and with ub 2048 leaves 88 MB free (on WSL2 the rest goes to RAM); n0-1
+        # fills the GPU too: nothing is kept (paced, so that a step lasts long enough for the GPU memory to be seen)
+        p = self.tune("--quick", "--progress-json", FAKE_GPU_USED_MB=str(11400 + 400 * n0), FAKE_SLOW_MOE=str(n0), FAKE_STREAM_PACED="1")
         _, err = p.communicate(timeout=120)
         self.assertEqual(p.returncode, 1, err)
         self.assertIn("tokens/s: its memory went to RAM, or the CPU does the work", err)
@@ -293,7 +293,7 @@ class Tune(unittest.TestCase):
         self.assertNotIn("tuned", params.of(engine.models_dir(), self.NAME))
 
     def test_cancel_stops_its_llama_server_and_keeps_nothing(self):
-        p = self.tune(FAKE_GPU_USED_MB="9000", FAKE_STREAM_TOKENS="100000")
+        p = self.tune(FAKE_GPU_USED_MB="9000", FAKE_STREAM_TOKENS="100000", FAKE_STREAM_PACED="1")
         for line in p.stderr:
             if "reading the prompt" in line or "generating" in line or "loaded in" in line:
                 break
@@ -313,11 +313,11 @@ class Tune(unittest.TestCase):
         patcher = mock.patch.object(tune, "POLL_S", 0.05)
         patcher.start()
         self.addCleanup(patcher.stop)
-        threading.Timer(0.3, lambda: open(self.used, "w").close()).start()
+        threading.Timer(0.15, lambda: open(self.used, "w").close()).start()
         said = []
         began = time.monotonic()
         tune.settle(12000, types.SimpleNamespace(say=said.append), wait_s=10)
-        self.assertGreaterEqual(time.monotonic() - began, 0.25)
+        self.assertGreaterEqual(time.monotonic() - began, 0.12)
         self.assertEqual(said, [])
         with open(self.used, "w") as f:
             f.write("9000")
@@ -465,7 +465,8 @@ class EngineUpdate(unittest.TestCase):
                 self.end_headers()
 
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        # a short poll: shutdown() waits for the loop to see it (half a second by default, in every test)
+        threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(self.srv.shutdown)
         self.addCleanup(self.srv.server_close)
         self.gh_url = "http://127.0.0.1:%d" % self.srv.server_address[1]
