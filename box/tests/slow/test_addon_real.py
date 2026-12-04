@@ -39,7 +39,8 @@ TABLE = {
     "opencode": (["opencode", "--version"], VERSION_RE, True),
     "codex": (["codex", "--version"], r"codex-cli " + VERSION_RE, True),
 }
-COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py"}
+COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py",
+                     "local-models": "tests/fast/test_addon_models.py"}
 ROOTS = ["/usr", "/etc", "/opt", "/var", "/root", "/home"]
 CACHE = "/opt/npm-cache"
 
