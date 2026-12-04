@@ -89,14 +89,14 @@ case $1 in ls) echo '[]' ;; run) echo '{"address":"t1"}' ;; esac
 exit 0
 """
 
-# the fake web server (what the web supervisor runs): records itself and runs, or exits 1 when web.mode is crash
+# the fake web server (what the web supervisor runs): records itself and runs, or says why and exits 1 when web.mode is crash
 FAKE_WEB = """#!/bin/bash
 echo "swarmbox-web $*" >> "$FAKE_DIR/calls.log"
 echo start >> "$FAKE_DIR/web.starts"
 echo $$ > "$FAKE_DIR/web.pid"
 mode=run
 [ -f "$FAKE_DIR/web.mode" ] && mode=$(cat "$FAKE_DIR/web.mode")
-[ "$mode" = crash ] && exit 1
+if [ "$mode" = crash ]; then echo "    at boot (/fake/server.mjs:1:1)"; echo "Error: listen EADDRINUSE: address already in use" >&2; echo "Node.js v24"; exit 1; fi
 exec sleep 1000
 """
 

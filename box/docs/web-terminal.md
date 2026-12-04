@@ -84,9 +84,12 @@ only the microphone. An address the Studio does not have shows a page in its col
 for a program).
 
 **Crashes and logs.** `serve` supervises the web server and restarts it after 1, 2, 4 ... 30 seconds; after five exits within a minute it
-stops trying, writes the line "web terminal keeps crashing; see web-terminal.log" to the `health` file and waits for
-`swarmbox-web restart` (inside the box). The log is `<workspace>/.local/state/swarmbox/web-terminal.log`. The server always runs with a
-UTF-8 locale.
+stops trying, writes the line "web terminal keeps crashing; see web-terminal.log; last error: ..." to the `health` file and waits for
+`swarmbox-web restart` (inside the box). The log is `<workspace>/.local/state/swarmbox/web-terminal.log`: every line of the web server
+(`web[pid]:`), the voice front (`voice-front[pid]:`) and the voice service (`voice[pid]:`) starts with the local time; an error nobody
+caught is one `uncaught ...` line with its first frame before Node's stack; and each exit leaves a supervisor line
+(`supervisor[pid]: web exited (code 1, signal -) after 42 s; restart 3 in the last hour; last error: ...`). `swarmbox doctor` warns when
+the web server (or the bus, from `bus.log`) restarted three times or more in the last hour. The server always runs with a UTF-8 locale.
 
 **Terminal sizes.** An agent's terminal has one size for every window and device that shows it: the last one to type, take focus
 or open it full screen on the phone sets it, and the others show that size. When a window shows the wrong number of columns,

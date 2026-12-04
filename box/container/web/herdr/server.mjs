@@ -12,6 +12,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import util from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HC_BIN, HerdrClient, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
@@ -202,8 +203,39 @@ export function createGateway(options = {}) {
   return { server, wss, hc, shutdown };
 }
 
+// The log (web-terminal.log, where the web supervisor appends stdout and stderr): every line starts with the time, the component and
+// the process, as serve.log and bus.log write theirs ("2026-12-04T18:20:01 web[42]: listening on ..."), so a crash can be dated and
+// told from the voice front's lines. Local time, as theirs.
+export function logStamp(component, date = new Date(), pid = process.pid) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())} ${component}[${pid}]:`;
+}
+
+// errorSummary: one line for an error nobody caught (its kind, the first line of its message and the first frame of our own code,
+// not Node's or a package's), written before Node prints the whole stack, so `swarmbox doctor` and the supervisor can quote it.
+export function errorSummary(err, origin = 'uncaughtException') {
+  const kind = origin === 'unhandledRejection' ? 'unhandled rejection' : 'uncaught';
+  const isErr = err instanceof Error;
+  const name = isErr ? err.name : typeof err;
+  const message = String(isErr ? err.message : util.inspect(err)).split('\n')[0].slice(0, 300);
+  const frames = String((isErr && err.stack) || '').split('\n').filter((l) => /^\s+at /.test(l)).map((l) => l.trim().slice(3));
+  const ours = frames.find((f) => !/\bnode:|node_modules/.test(f)) || frames[0];
+  return `${kind} ${name}: ${message}${ours ? ` (at ${ours.replace('file://', '')})` : ''}`;
+}
+
+// installLogLines: every console line of this process (its modules' too) gets the stamp; an uncaught error gets its summary line
+// (uncaughtExceptionMonitor: Node still prints the stack and exits 1 as before).
+export function installLogLines(component) {
+  for (const m of ['log', 'info', 'warn', 'error']) {
+    const write = console[m].bind(console);
+    console[m] = (...args) => write(`${logStamp(component)} ${util.format(...args)}`);
+  }
+  process.on('uncaughtExceptionMonitor', (err, origin) => console.error(errorSummary(err, origin)));
+}
+
 // Direct CLI entry point
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  installLogLines('web');
   const { port, iface } = parseCliArgs(process.argv.slice(2));
   const xdgState = process.env.XDG_STATE_HOME;
   const stateDir = path.join(xdgState && xdgState.startsWith('/') ? xdgState : path.join(process.env.HOME || os.homedir(), '.local', 'state'), 'swarmbox');
@@ -228,11 +260,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     .start()
     .then(() => {
       gw.server.listen(port, iface, () => {
-        console.log(`swarmbox-herdr-web: listening on http://${iface}:${port}`);
+        console.log(`listening on http://${iface}:${port}`);
       });
     })
     .catch((err) => {
-      console.error('swarmbox-herdr-web: failed to connect to herdr-core:', err.message);
+      console.error('failed to connect to herdr-core:', err.message);
       process.exit(1);
     });
 }

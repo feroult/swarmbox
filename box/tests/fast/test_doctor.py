@@ -13,7 +13,9 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, FakePodman  # noqa: E402
@@ -153,9 +155,52 @@ class BoxReport(unittest.TestCase):
             self.assertEqual(checks[name]["status"], "warn", name)
         self.assertEqual([k for k, c in checks.items() if c["status"] != "pass" and not c["fix"]], [], "each problem has a fix")
 
-    def test_usage_error(self):
+    def test_usage_error_and_help(self):
         p = subprocess.run([sys.executable, DOCTOR, "--bogus"], capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 2)
+        p = subprocess.run([sys.executable, DOCTOR, "--help"], capture_output=True, text=True, timeout=30)
+        self.assertEqual((p.returncode, p.stdout.split("\n")[2]), (0, "usage: swarmbox-doctor [--json] [--no-color]"))
+
+
+class RestartMarkers(unittest.TestCase):
+    """The web studio and bus checks read the markers the supervisor (supervise_one in entrypoint.sh) leaves in their logs."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-doctor.")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.state = os.path.join(self.tmp, "swarmbox")
+        os.makedirs(self.state)
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        self.addCleanup(listener.close)
+        env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": self.tmp, "SWARMBOX_WEB": "1", "SWARMBOX_WEB_PORT": str(listener.getsockname()[1])})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def log(self, name, *minutes_ago):
+        """A log with the service's own lines and one marker per age (minutes); the newest names the last error."""
+        lines = []
+        for i, ago in enumerate(sorted(minutes_ago, reverse=True)):
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - ago * 60))
+            lines += ["%s web[%d]: uncaught TypeError: boom %d (at /w/server.mjs:9:3)" % (stamp, 10 + i, i), "    at x (/w/server.mjs:9:3)",
+                      "%s supervisor[7]: web exited (code 1, signal -) after 3 s; restart %d in the last hour; last error: "
+                      "%s web[%d]: uncaught TypeError: boom %d (at /w/server.mjs:9:3)" % (stamp, i + 1, stamp, 10 + i, i)]
+        with open(os.path.join(self.state, name), "w") as f:
+            f.write("\n".join(lines) + "\n")
+
+    def test_three_restarts_in_the_last_hour_warn_with_the_last_error_and_the_log(self):
+        self.log("web-terminal.log", 90, 50, 20, 1)
+        r = doctor.check_web()
+        self.assertEqual(r["status"], "warn")
+        self.assertRegex(r["detail"], r"^listening on port \d+, but restarted 3 times in the last hour; last error: .* boom 3 ")
+        self.assertIn(os.path.join(self.state, "web-terminal.log"), r["fix"])
+        self.assertEqual(doctor.check_bus()["status"], "pass", "no bus.log: nothing to say")
+
+    def test_a_stable_service_passes(self):
+        self.log("web-terminal.log", 90, 70, 5, 1)    # two in the last hour
+        self.log("bus.log", 3, 2, 1)                  # markers of another service do not count for the bus
+        self.assertEqual((doctor.check_web()["status"], doctor.check_bus()["status"]), ("pass", "pass"))
 
 
 class HostReport(unittest.TestCase):
