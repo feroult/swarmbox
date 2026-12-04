@@ -3,6 +3,7 @@
 // page-panel.js) Open shows the preview in the panel itself when the Studio may frame it (in_panel), ↗ in a browser tab, and
 // Esc closes the panel.
 
+import { copyText, el } from './app/dom.js';
 import { applyI18n, t } from './app/i18n.js';
 
 const POLL_MS = 5000;
@@ -46,17 +47,6 @@ function statusText(status) {
   return t(`previews.status_${status}`);
 }
 
-function el(tag, attrs, ...kids) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === 'class') n.className = v;
-    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
-    else n.setAttribute(k, v);
-  }
-  for (const k of kids) if (k != null && k !== '') n.append(k);
-  return n;
-}
-
 // At home the page is on localhost: the local address; through the tunnel, the public one.
 export function bestUrl(urls, hostname = location.hostname) {
   const h = hostname;
@@ -65,15 +55,7 @@ export function bestUrl(urls, hostname = location.hostname) {
 }
 
 async function copy(text, btn) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (_) {
-    const ta = el('textarea', {}, text);
-    document.body.append(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch (_) {}
-    ta.remove();
-  }
+  await copyText(text);
   const was = btn.textContent;
   btn.textContent = t('previews.copied');
   setTimeout(() => { btn.textContent = was; }, 1200);
