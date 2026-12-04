@@ -102,7 +102,7 @@ function render(data) {
   if (!data.attention.length) queue.replaceChildren(el('div', 'sw-empty', t('swarm.empty_queue')));
   else queue.replaceChildren(...data.attention.map((a) => {
     const it = el('div', `sw-item ${a.state}`);
-    it.append(el('span', `pill ${a.state}`, t(`swarm.state_${a.state}`)), el('strong', '', a.title), el('span', 'sw-reason', a.reason || ''),
+    it.append(el('span', `pill ${a.state}`, t(`swarm.state_${a.state}`)), el('strong', '', a.title), el('span', 'sw-reason', a.reason || (a.stuck ? t('swarm.reason_stuck') : '')),
       el('span', 'mono', dur(a.time_in_state_s)));
     it.title = t('swarm.open_tab');
     it.addEventListener('click', () => openTab(a.id));
