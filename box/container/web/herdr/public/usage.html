@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/app.css">
 <style>
   body.usage { margin: 0; min-height: 100vh; overflow: auto; background: var(--bg); color: var(--text); font-family: var(--sans); }
-  .u-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+  .u-wrap { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
   .u-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .u-head h1 { font-size: 20px; margin: 0; }
   .u-head a { color: var(--accent); text-decoration: none; font-size: 13px; }
@@ -19,57 +19,40 @@
   body.embed .u-status { margin-left: 0; }
   .u-error { color: var(--red); }
   .u-btn { font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  .u-link { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 8px 0 0; cursor: pointer; }
 
-  /* filters: one row above everything they scope */
-  .u-filters { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 16px; }
-  .u-choice { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-  .u-choice-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .05em; margin-right: 6px; }
+  /* the period, and dollars or tokens: one row above everything they scope */
+  .u-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 18px; margin: 12px 0 18px; }
+  .u-choice { display: inline-flex; gap: 2px; flex-wrap: wrap; }
   .u-choice button { font: inherit; font-size: 12px; color: var(--text-muted); background: transparent; border: 1px solid transparent;
     border-radius: 6px; padding: 4px 9px; cursor: pointer; }
   .u-choice button:hover { background: var(--surface-hover); color: var(--text); }
   .u-choice button.on { color: var(--text); border-color: var(--border-strong); background: var(--surface); font-weight: 600; }
   body.u-busy #u-main { opacity: .55; transition: opacity .2s; }
 
-  .u-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-  .u-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; min-width: 0; }
-  .u-kpi-label { font-size: 12px; color: var(--text-muted); }
-  .u-kpi-value { font-size: 24px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .u-kpi:first-child .u-kpi-value { font-size: 30px; }
-  .u-kpi-sub { font-size: 11px; color: var(--text-dim); }
+  /* how much */
+  .u-hero-value { font-size: 40px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .u-hero-sub { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 13px; color: var(--text-muted); }
+  .u-change { font-weight: 600; color: var(--text); }
+  .u-hint { color: var(--text-dim); font-size: 12px; margin: 6px 0 0; }
 
-  .u-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-top: 12px; min-width: 0; }
-  .u-card-head { display: flex; align-items: baseline; gap: 8px; }
-  h2 { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; font-weight: 600; }
-  .u-hint { color: var(--text-dim); font-size: 12px; margin: 0; }
-  .u-card-head .u-hint { margin-left: auto; }
-  p.u-hint { margin-top: 8px; }
-  .u-empty { color: var(--text-dim); font-size: 13px; padding: 12px 0; }
-  .u-grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
-
-  /* segmented bar: one whole, its parts, a 2px surface gap between them */
-  .u-seg { display: flex; gap: 2px; border-radius: 999px; overflow: hidden; background: var(--border); }
-  .u-seg.thin { height: 8px; }
-  .u-seg > span { min-width: 2px; }
-  .u-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 4px; font-size: 12px; color: var(--text-muted); }
-  .u-legend-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-  .u-legend-item b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* per agent: one chip each, a filter */
+  .u-agents { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .u-agent { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 13px; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px 4px 10px; }
+  button.u-agent { cursor: pointer; }
+  button.u-agent:hover { border-color: var(--border-strong); }
+  .u-agent.on { border-color: var(--text-muted); }
+  .u-agent.off { opacity: .5; }
+  .u-agent b { font-weight: 600; font-variant-numeric: tabular-nums; }
   i.sw { flex: none; width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   .u-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-  /* what the tokens are: a tokens bar and a cost bar of the same kinds, then both in a table */
-  .u-kind-bar { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 10px; margin: 6px 0; }
-  .u-kind-bar-label { font-size: 12px; color: var(--text-muted); }
-  .u-ktable { border-collapse: collapse; font-size: 13px; margin-top: 10px; min-width: min(100%, 460px); }
-  .u-ktable th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--border); }
-  .u-ktable td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); }
-  .u-ktable .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .u-ktable .dim { color: var(--text-dim); }
-  .u-ktable .strong { color: var(--text); font-weight: 600; }
-  .u-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-  .u-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
-  .u-cross { stroke: var(--border-strong); stroke-width: 1; }
+  .u-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-top: 14px; min-width: 0; position: relative; }
+  h2 { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; font-weight: 600; }
+  .u-empty { color: var(--text-dim); font-size: 13px; padding: 12px 0; }
 
-  /* the chart over time */
+  /* over time */
   .u-chart { position: relative; width: 100%; }
   .u-chart svg { display: block; overflow: visible; }
   .u-grid { stroke: var(--border); stroke-width: 1; }
@@ -77,56 +60,38 @@
   .u-tick { fill: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; font-family: var(--sans); }
   .u-hit { fill: transparent; cursor: default; outline: none; }
   .u-hit.on, .u-hit:focus-visible { fill: rgba(255, 255, 255, 0.05); }
-  #u-time { position: relative; }
-  .u-tip { position: absolute; top: 74px; z-index: 2; pointer-events: none; background: var(--surface-2, var(--surface)); border: 1px solid var(--border-strong);
-    border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); min-width: 150px; max-width: 280px; }
+  .u-tip { position: absolute; top: 40px; z-index: 2; pointer-events: none; background: var(--surface-2, var(--surface)); border: 1px solid var(--border-strong);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); min-width: 130px; max-width: 260px; }
   .u-tip-title { color: var(--text-muted); margin-bottom: 4px; }
   .u-tip-row { display: flex; align-items: center; gap: 8px; line-height: 1.6; }
   .u-tip-row b { font-variant-numeric: tabular-nums; min-width: 52px; }
   .u-tip-row span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .u-tip-row.total { border-bottom: 1px solid var(--border); margin-bottom: 2px; padding-bottom: 2px; }
-  .u-tip-row.total b { margin-left: 10px; }
-  i.key { flex: none; width: 10px; height: 2px; border-radius: 1px; display: inline-block; }
+  .u-tip-row.total { font-size: 14px; }
 
-  /* each group's share: a meter list under the bar */
-  .u-meters { display: grid; gap: 6px; margin-top: 12px; }
-  .u-meter { display: grid; grid-template-columns: 10px minmax(0, 1.2fr) minmax(60px, 1fr) 72px 44px; align-items: center; gap: 10px; font-size: 13px; }
-  .u-meter-track { height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
-  .u-meter-track > span { display: block; height: 100%; border-radius: 999px; }
-  .u-num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .u-pct { color: var(--text-dim); }
+  /* where */
+  .u-list { list-style: none; margin: 0; padding: 0; }
+  .u-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .u-row:last-child { border-bottom: 0; }
+  .u-row-name { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+  .u-dots { display: inline-flex; gap: 3px; flex: none; }
+  .u-dots i.sw { width: 8px; height: 8px; border-radius: 50%; }
+  .u-sub { color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .u-track { height: 4px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 6px; }
+  .u-track > span { display: block; height: 100%; border-radius: 999px; background: var(--text-muted); }
+  .u-num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; font-size: 14px; }
 
   /* details */
-  .u-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .u-table th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  .u-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  .u-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .u-table td.strong { color: var(--text); font-weight: 600; }
-  .u-table td.name { max-width: 280px; }
-  .u-sub { color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .u-note { color: var(--text-dim); font-size: 12px; margin: 14px 2px 0; line-height: 1.5; }
+  details.u-card summary { cursor: pointer; font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  details.u-card[open] summary { margin-bottom: 10px; }
+  .u-ktable { border-collapse: collapse; font-size: 13px; min-width: min(100%, 360px); }
+  .u-ktable th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--border); }
+  .u-ktable td { padding: 5px 14px 5px 0; border-bottom: 1px solid var(--border); }
+  .u-ktable .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .u-note { color: var(--text-dim); font-size: 12px; margin: 16px 2px 0; line-height: 1.5; }
 
-  @media (min-width: 1100px) { .u-grid2 { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } }
-  @media (max-width: 900px) { .u-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @media (max-width: 760px) {
-    .u-table th:nth-child(2), .u-table td:nth-child(2), .u-table th:nth-child(5), .u-table td:nth-child(5),
-    .u-table th:nth-child(8), .u-table td:nth-child(8) { display: none; }
-  }
-  /* narrow (a phone, or the Studio's panel): two KPIs a row, each detail row a card */
   @media (max-width: 560px) {
     .u-wrap { padding: 14px 12px 32px; }
-    .u-filters { gap: 8px; }
-    .u-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .u-kpi:last-child { grid-column: 1 / -1; }
-    .u-kpi-value, .u-kpi:first-child .u-kpi-value { font-size: 20px; }
-    .u-meter { grid-template-columns: 10px minmax(0, 1fr) 72px 40px; }
-    .u-meter-track { display: none; }
-    .u-table, .u-table tbody { display: block; }
-    .u-table thead { display: none; }
-    .u-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-    .u-table td { display: block !important; padding: 0; border: 0; text-align: left !important; }
-    .u-table td.name { grid-column: 1 / -1; max-width: none; }
-    .u-table td.num::before { content: attr(data-col); display: block; font-size: 11px; color: var(--text-dim); font-weight: 400; }
+    .u-hero-value { font-size: 32px; }
   }
 </style>
 </head>
@@ -140,14 +105,11 @@
   </div>
   <div class="u-filters" id="u-filters"></div>
   <div id="u-main" hidden>
-    <div class="u-kpis" id="u-kpis"></div>
-    <div class="u-card" id="u-kinds"></div>
-    <div class="u-grid2">
-      <div class="u-card" id="u-time"></div>
-      <div class="u-card" id="u-share"></div>
-    </div>
-    <div class="u-card" id="u-hitrate"></div>
-    <div class="u-card" id="u-details"></div>
+    <div id="u-hero"></div>
+    <div class="u-agents" id="u-agents"></div>
+    <div class="u-card" id="u-time"></div>
+    <div class="u-card" id="u-where"></div>
+    <details class="u-card" id="u-details"></details>
     <p class="u-note" id="u-note"></p>
   </div>
 </div>
