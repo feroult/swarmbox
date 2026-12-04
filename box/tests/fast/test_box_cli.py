@@ -101,10 +101,12 @@ class Base(unittest.TestCase):
         with open(os.path.join(self.dir, "status.json"), "w") as f:
             json.dump(data, f)
 
-    def run_cli(self, *args, env=None):
-        e = dict(os.environ, SWARMBOX_HOST_DIR=self.dir, SWARMBOX_ORIGIN_FILE=self.origin)
+    def run_cli(self, *args, env=None, cwd=None):
+        home = os.path.join(self.dir, "home")   # no ~/swarmbox unless a test makes one
+        os.makedirs(home, exist_ok=True)
+        e = dict(os.environ, SWARMBOX_HOST_DIR=self.dir, SWARMBOX_ORIGIN_FILE=self.origin, HOME=home)
         e.update(env or {})
-        return subprocess.run([sys.executable, CLI, *args], capture_output=True, text=True, env=e, timeout=60)
+        return subprocess.run([sys.executable, CLI, *args], capture_output=True, text=True, env=e, timeout=60, cwd=cwd or home)
 
 
 class Verbs(Base):
@@ -272,6 +274,22 @@ class Rebuild(Base):
         os.makedirs(os.path.join(self.dir, "plain"))
         self.warden([])
         self.assertEqual(self.run_cli("rebuild", "--from", os.path.join(self.dir, "plain"), env=self.fake_env()).returncode, 2)
+
+    def test_default_path_is_the_checkout_around_the_current_folder(self):
+        repo = self.checkout()
+        self.warden([{"phase": "accepted"}, {"phase": "done"}])
+        r = self.run_cli("rebuild", env=self.fake_env(), cwd=os.path.join(repo, "box", "container"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("building %s at" % repo, r.stderr)
+
+    def test_default_path_is_home_swarmbox_last(self):
+        repo = self.checkout()
+        os.makedirs(os.path.join(self.dir, "home"), exist_ok=True)
+        os.rename(repo, os.path.join(self.dir, "home", "swarmbox"))
+        self.warden([{"phase": "accepted"}, {"phase": "done"}])
+        r = self.run_cli("rebuild", env=self.fake_env())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("building %s at" % os.path.join(self.dir, "home", "swarmbox"), r.stderr)
 
     def test_no_origin_no_path_is_usage(self):
         self.assertEqual(self.run_cli("rebuild", env=self.fake_env()).returncode, 2)

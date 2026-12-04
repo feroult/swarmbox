@@ -26,9 +26,10 @@ Goals:
    runs while it is idle.
 3. **No new power for the box**: the box can only ask for what it could already do to itself (end itself, be recreated from the
    host's config) or for what gives it nothing more (run an image it built, with the same creation flags). Section 5.
-4. **Dev mode is not a switch**: *Rebuild* is offered when the running image says it was built from a checkout in the box
-   (4.5), and not otherwise. The first build from a checkout is an explicit action (`swarmbox-box rebuild --from PATH`, or
-   *Build from a checkout…* in the `⋯` menu).
+4. **Dev mode is one switch on the host, `warden on --dev`** (4.4): *Rebuild* is offered when the running image says it was built
+   from a checkout in the box (4.5), and not otherwise. The first build from a checkout is an explicit action
+   (`swarmbox-box rebuild`, or *Build from a checkout…* in the `⋯` menu). Without `--from` it builds the checkout the image was
+   built from, else the checkout around the current folder, else `~/swarmbox`.
 5. **A bad image does not strand the user**: when the box does not come up on the new image, the warden goes back to the previous
    one by itself (4.4).
 

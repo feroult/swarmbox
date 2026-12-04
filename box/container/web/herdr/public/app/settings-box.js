@@ -152,15 +152,15 @@ function renderFrom() {
     id: 'box-from', class: 's-input wide', type: 'text', value: state.boxFromPath || '', placeholder: '~/swarmbox',
     'aria-label': t('settings.box_from_label'),
     onInput: (e) => { state.boxFromPath = e.target.value; },
-    onKeyDown: (e) => { if (e.key === 'Enter') boxAction('rebuild', { from: state.boxFromPath.trim() }); },
+    onKeyDown: (e) => { if (e.key === 'Enter') boxAction('rebuild', { from: (state.boxFromPath || '').trim() }); },
   });
   return el('div', { class: 's-row s-row-col' }, [
     el('div', { class: 's-row-desc', text: t('settings.box_from_desc') }),
     el('div', { class: 'addon-actions' }, [
       input,
       el('button', {
-        type: 'button', class: 'sbtn-primary', text: t('settings.box_build'), disabled: state.boxFromPath && state.boxFromPath.trim() ? null : 'disabled',
-        onClick: () => boxAction('rebuild', { from: state.boxFromPath.trim() }),
+        type: 'button', class: 'sbtn-primary', text: t('settings.box_build'),
+        onClick: () => boxAction('rebuild', { from: (state.boxFromPath || '').trim() }),   // empty: swarmbox-box's default
       }),
     ]),
   ]);
