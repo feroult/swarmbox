@@ -26,7 +26,8 @@ goal, `Alt+T` the next theme, `Alt+,` the settings, `Alt+=` / `Alt+-` / `Alt+0` 
 (the page matches the physical key).
 
 **Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the parked sessions (wake one),
-the actions on the active tab (a new worktree agent in its repository, merge its worktree, park it, rename it), the Studio's own actions,
+the actions on the active tab (a new worktree agent in its repository, merge its worktree, park it, rename it), the Studio's own actions
+(among them the swarm overview, the previews, Settings > Usage and the tour again),
 and the repositories of the box (an agent in one, or a new worktree agent in one). Arrows or `Ctrl+N` / `Ctrl+P` move, `Enter` runs,
 `Esc` closes. In a terminal `Ctrl+K` stays the shell's kill-line: there `Cmd+K` or `Alt+K` opens it. Park closes the tab and keeps its
 session (and its worktree) as a parked one, which does not start with the box (`DELETE /api/tabs/<id>?park=1`).

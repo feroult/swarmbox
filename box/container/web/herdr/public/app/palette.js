@@ -1,6 +1,7 @@
 // The command palette (Ctrl+K / Cmd+K, Alt+K): one search box over everything the keyboard can reach. Its rows: the open tabs
 // (jump to one), the parked sessions (wake one), the actions on the active tab (new worktree, merge, park, rename) and of the
-// Studio (new agent, new shell, sysop, sidebar, theme, settings), and the repositories of the box (an agent in one, a worktree of
+// Studio (new agent, new shell, sysop, sidebar, theme, settings, the swarm overview, the previews, Settings > Usage, the tour),
+// and the repositories of the box (an agent in one, a worktree of
 // one). The search is fuzzy (palette-match.js); arrows or Ctrl+N/P move, Enter runs, Esc closes. It opens in the Studio popover,
 // so the global key handling of app.js (Esc, the popover's own keys) applies to it as to every other popover.
 
@@ -11,6 +12,7 @@ import { openPopover, closePopover, showTermToast } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import { openWorktreePopover, wakePin, terminalRepoGroupInfo } from './worktrees.js';
 import { rankItems } from './palette-match.js';
+import { startTour } from './tour.js';
 
 const MAX_ROWS = 60;
 
@@ -58,6 +60,11 @@ export async function parkTab(address) {
   }
   showTermToast(t('palette.parked', { title: tabDisplayName(term) }));
   return true;
+}
+
+// The Studio's own pages (/swarm, /previews) open beside it, as their links in the page do.
+function openPage(url) {
+  if (typeof window !== 'undefined' && typeof window.open === 'function') window.open(url, '_blank', 'noopener');
 }
 
 function spawn(preset, opts) {
@@ -140,6 +147,14 @@ export function buildCommands(projects = []) {
   action('sidebar', t('palette.toggle_sidebar'), { hint: 'Alt+B', keywords: 'panel', run: () => runShortcut({ action: 'sidebar' }) });
   action('theme', t('palette.next_theme'), { hint: 'Alt+T', keywords: 'color', run: () => runShortcut({ action: 'theme' }) });
   action('settings', t('palette.settings'), { hint: 'Alt+,', keywords: 'preferences config', run: () => runShortcut({ action: 'settings' }) }); // i18n-ok: a key
+  action('swarm', t('palette.swarm'), { sub: t('palette.swarm_sub'), keywords: 'overview dashboard agents blocked stalled attention', run: () => openPage('/swarm') });
+  action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), keywords: 'preview server port dev site', run: () => openPage('/previews') });
+  action('usage', t('palette.usage'), {
+    sub: t('palette.usage_sub'),
+    keywords: 'cost tokens spend money price',
+    run: () => { if (typeof actions.openSettings === 'function') actions.openSettings('usage'); },
+  });
+  action('tour', t('palette.tour'), { keywords: 'help onboarding guide welcome', run: () => startTour() });
 
   // The repositories: those of the open tabs, then the rest the box found, each once.
   const seen = new Set();
