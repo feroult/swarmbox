@@ -227,7 +227,7 @@ def _find_release(device, tag=None):
     raise GpuError("no recent llama.cpp release has %s x64 Ubuntu binaries" % device.upper())
 
 
-def _download_asset(asset, dest, log):
+def _download_asset(asset, dest, log, on_progress=None):
     url = asset.get("browser_download_url")
     name = asset.get("name") or "asset"
     want_size = asset.get("size") or 0
@@ -238,26 +238,38 @@ def _download_asset(asset, dest, log):
     log("downloading %s (%.1f MB)" % (name, want_size / 1e6) if want_size else "downloading %s" % name)
     req = urllib.request.Request(url, headers={"User-Agent": "swarmbox-models"})
     h, got, shown = hashlib.sha256(), 0, -1
+    began = time.monotonic()
+    last_emit = 0.0
+    if on_progress:
+        on_progress(0, want_size, 0.0)
     try:
         with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as r, open(dest, "wb") as f:
             while True:
-                chunk = r.read(1 << 20)
+                chunk = r.read(1 << 18)
                 if not chunk:
                     break
                 f.write(chunk)
                 h.update(chunk)
                 got += len(chunk)
+                now = time.monotonic()
+                if on_progress and now - last_emit >= 0.5:
+                    last_emit = now
+                    elapsed = max(now - began, 0.01)
+                    on_progress(got, want_size, got / 1e6 / elapsed)
                 if want_size > 0:
-                    step = got * 10 // want_size
-                    if step != shown and 0 < step < 10:
+                    step = got * 20 // want_size
+                    if step != shown and 0 < step < 20:
                         shown = step
-                        log("%s: %d%% of %.1f MB" % (name, step * 10, want_size / 1e6))
+                        log("%s: %d%% of %.1f MB" % (name, step * 5, want_size / 1e6))
     except OSError as e:
         raise GpuError("failed to download %s: %s" % (name, e)) from None
     if want_size and got != want_size:
         raise GpuError("download of %s is incomplete (got %d bytes, want %d)" % (name, got, want_size))
     if want_sha and h.hexdigest() != want_sha:
         raise GpuError("SHA-256 mismatch for %s (refusing corrupt or tampered archive)" % name)
+    if on_progress:
+        elapsed = max(time.monotonic() - began, 0.01)
+        on_progress(got, want_size or got, got / 1e6 / elapsed)
     return h.hexdigest()
 
 
@@ -292,11 +304,10 @@ def _extract_safe(archive, dest):
 
 
 def _normalize_engine(raw_dir, out_dir):
-    """Place llama-* binaries into out_dir/bin and shared libraries (*.so*) into out_dir/lib."""
+    """Place llama-* binaries and shared libraries (*.so*) together in out_dir/bin so ggml_backend_load_all() finds libggml-*.so
+    beside the executable."""
     bin_dir = os.path.join(out_dir, "bin")
-    lib_dir = os.path.join(out_dir, "lib")
     os.makedirs(bin_dir, exist_ok=True)
-    os.makedirs(lib_dir, exist_ok=True)
     for cur, _, files in os.walk(raw_dir):
         for name in files:
             src = os.path.join(cur, name)
@@ -304,7 +315,7 @@ def _normalize_engine(raw_dir, out_dir):
             is_bin = name in ("llama-server", "llama-fit-params")
             if not (is_so or is_bin):
                 continue
-            dst = os.path.join(lib_dir if is_so else bin_dir, name)
+            dst = os.path.join(bin_dir, name)
             if os.path.lexists(dst):
                 os.unlink(dst)
             if os.path.islink(src):
@@ -315,7 +326,7 @@ def _normalize_engine(raw_dir, out_dir):
                     os.chmod(dst, 0o755)
 
 
-def update(device, log=lambda m: None, tag=None):
+def update(device, log=lambda m: None, tag=None, progress_json=False):
     """Download and install an official llama.cpp GitHub release for `device` ('gpu'|'cpu') into models/.engine/<device>,
     verified by SHA-256 and smoke-tested before switching. Raises GpuError."""
     if device not in ("gpu", "cpu"):
@@ -324,8 +335,15 @@ def update(device, log=lambda m: None, tag=None):
         raise GpuError("the engine is supported on x86-64 only")
     if device == "gpu" and not swarmbox_gpu.present():
         raise GpuError("the box has no NVIDIA GPU (docs/gpu.md: GPU=auto, then swarmbox reset)")
+
+    def emit(**kv):
+        if progress_json:
+            log("@engine " + json.dumps(kv, separators=(",", ":")))
+
+    emit(phase="checking", tag=tag or "", pct=2, note="checking llama.cpp releases on GitHub")
     log("checking llama.cpp releases on GitHub (%s)" % (tag or "latest"))
     resolved_tag, assets = _find_release(device, tag)
+    total_bytes = sum((a.get("size") or 0) for a in assets)
     base_dir = os.path.join(models_dir(), ".engine")
     os.makedirs(base_dir, exist_ok=True)
     with swarmbox_gpu.Lock(base_dir):
@@ -336,9 +354,19 @@ def update(device, log=lambda m: None, tag=None):
             os.makedirs(raw_dir)
             os.makedirs(out_dir)
             recorded = []
-            for asset in assets:
+            done_bytes = 0
+            for idx, asset in enumerate(assets, 1):
                 tgz = os.path.join(stage, os.path.basename(asset["name"]))
-                sha = _download_asset(asset, tgz, log)
+
+                def on_dl(got, size, mbps, _idx=idx, _name=asset["name"], _done=done_bytes):
+                    overall = int(5 + 75 * ((_done + got) / total_bytes)) if total_bytes > 0 else 5 + int(75 * (_idx - 0.5) / len(assets))
+                    emit(phase="downloading", tag=resolved_tag, step=_idx, steps=len(assets), asset=_name,
+                         pct=min(overall, 80), got_mb=round(got / 1e6, 1), total_mb=round(size / 1e6, 1), mbps=round(mbps, 1))
+
+                sha = _download_asset(asset, tgz, log, on_progress=on_dl)
+                done_bytes += asset.get("size") or 0
+                emit(phase="extracting", tag=resolved_tag, step=idx, steps=len(assets), asset=asset["name"],
+                     pct=min(80 + int(12 * idx / len(assets)), 92))
                 log("extracting %s" % asset["name"])
                 _extract_safe(tgz, raw_dir)
                 os.unlink(tgz)
@@ -347,6 +375,8 @@ def update(device, log=lambda m: None, tag=None):
             exe = os.path.join(out_dir, "bin", "llama-server")
             if not os.access(exe, os.X_OK):
                 raise GpuError("llama.cpp release %s archive has no llama-server binary" % resolved_tag)
+            emit(phase="verifying", tag=resolved_tag, pct=95, note="testing llama-server --version")
+            log("verifying llama.cpp %s" % resolved_tag)
             # Smoke-test the binary with its own libraries before switching
             run_env = dict(os.environ)
             if device == "gpu":
@@ -377,6 +407,7 @@ def update(device, log=lambda m: None, tag=None):
                     os.replace(old, dest)
                 raise
             shutil.rmtree(old, ignore_errors=True)
+            emit(phase="done", tag=resolved_tag, pct=100)
             log("updated %s engine to llama.cpp %s" % (device.upper(), resolved_tag))
             return info(device)
         finally:
