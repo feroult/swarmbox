@@ -49,7 +49,7 @@
 <main>
 
 <nav class="evo-index" aria-label="Evolutions">
-  <h2>Evolutions (7)</h2>
+  <h2>Evolutions (8)</h2>
   <ul>
     <li><a href="#evo-swarm-dashboard">Swarm overview: every agent at a glance</a> <span class="tag branch">sb/wt-d8f1</span> <span class="tag">evo:swarm-dashboard</span></li>
     <li><a href="#evo-doctor">swarmbox doctor: one command that says what is wrong, and how to fix it</a> <span class="tag branch">sb/wt-d47b</span> <span class="tag">evo:doctor</span></li>
@@ -58,6 +58,7 @@
     <li><a href="#evo-cost-tracker">Usage &amp;amp; cost tracker: what each agent and worktree spent</a> <span class="tag branch">sb/wt-231a</span> <span class="tag">evo:cost-tracker</span></li>
     <li><a href="#evo-command-palette">Command palette: Ctrl/Cmd+K to reach any tab, repository or action</a> <span class="tag branch">sb/wt-135f</span> <span class="tag">evo:command-palette</span></li>
     <li><a href="#evo-onboarding-tour">First-run tour: a one-minute guided welcome to the Web Studio</a> <span class="tag branch">sb/wt-107c</span> <span class="tag">evo:onboarding-tour</span></li>
+    <li><a href="#evo-stuck-detector">Stuck detector: a &quot;possibly stuck&quot; badge for silent working agents</a> <span class="tag branch">sb/wt-499e</span> <span class="tag">evo:stuck-detector</span></li>
   </ul>
 </nav>
 
@@ -521,6 +522,57 @@ cd box && python3 -W error tests/fast/test_command_palette.py
 cd box && python3 -W error tests/fast/test_ui_tour.py && sh tests/run.sh --area herdr
 # in a box running this branch's Web Studio, open it in a private window (a new browser), or run in the console:
 #   localStorage.removeItem('swarmbox-herdr-tour-seen')  and use Settings › Appearance › Replay tour</pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:stuck-detector -->
+<article class="evo" id="evo-stuck-detector">
+  <style>
+    #evo-stuck-detector .card { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 4px 0; background: var(--card); }
+    #evo-stuck-detector .st { font: 700 10px var(--mono); letter-spacing: .08em; border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px; color: var(--accent); }
+    #evo-stuck-detector .stuck { font: 700 10px var(--mono); letter-spacing: .08em; border: 1px dashed rgba(251, 191, 36, .6); border-radius: 3px; padding: 1px 5px; color: var(--amber); }
+    #evo-stuck-detector .card span.n { color: var(--muted); margin-left: auto; font-size: 12px; }
+  </style>
+  <h2>Stuck detector: a "possibly stuck" badge for silent working agents</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-499e</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag">swarmbox-tabs</span>
+    <span class="tag">evo:stuck-detector</span>
+  </div>
+  <p>An agent can say <em>working</em> and then make no progress at all: a hung tool call, a request that never returns. When a
+    working agent's status and transcript have not moved for <code>SWARMBOX_STUCK_MINUTES</code> (default 10, <code>0</code>
+    turns it off), the Web Studio shows a <strong>STUCK?</strong> badge on its card and the CLI lists it. It only reports:
+    nothing is ever typed, interrupted or restarted. It needs no addon or daemon (the sysop's richer <code>stalled</code> probe still wins when it runs).</p>
+  <div class="mock" aria-hidden="true">
+    <div class="card"><span class="st">WORKING</span><span class="stuck" title="no status or transcript activity since 01:22">STUCK?</span><span class="n">Refactor parser · silent since 01:22</span></div>
+    <div class="card"><span class="st">WORKING 40%</span><span class="n">Write tests</span></div>
+  </div>
+  <h3>What changed</h3>
+  <ul>
+    <li>One rule, two twins: <code>stuck_threshold_ms</code> / <code>transcript_mtime_ms</code> / <code>stuck_of</code> in
+      <code>swarmbox_agents.py</code> and <code>stuckThresholdMs</code> / <code>transcriptMtimeMs</code> / <code>stuckOf</code> in
+      <code>agents.mjs</code>, checked against shared vectors (<code>tests/support/fixtures/stuck/cases.json</code>). Activity is the
+      newer of herdr-core's <code>status_ms</code> and the mtime of the transcript named in <code>&lt;run&gt;/tabs/&lt;tab&gt;.session.json</code>.</li>
+    <li>Web Studio: the snapshot carries <code>stuck: {tab: {since_ms}}</code> and <code>stuck_minutes</code>
+      (<code>session-hub.mjs</code>, computed only while someone watches); a dashed amber badge on the agent card, the mobile
+      session list and the top-bar tab, with a tooltip saying since when (en-US and pt-BR).</li>
+    <li>CLI: <code>swarmbox-tabs list</code> adds <code>"stuck": {"since_ms", "idle_s"}</code>; new <code>swarmbox-tabs stuck [--minutes N]</code>
+      (from the host: <code>swarmbox tabs stuck</code>) lists only those tabs.</li>
+    <li>Docs <code>box/docs/stuck-detector.md</code>, changelog fragment, tests <code>box/tests/fast/test_stuck_detector.py</code> (vectors in Python and Node, the CLI against a fake hc, the snapshot, and that nothing acts on a tab). Full fast suite green.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Run the tests:
+      <pre>git checkout sb/wt-499e
+cd box
+python3 tests/fast/test_stuck_detector.py
+sh tests/run.sh --area tabs</pre></li>
+    <li>In a box running this build, list the silent agents (a short threshold makes it easy to see):
+      <pre>swarmbox-tabs stuck --minutes 1
+swarmbox tabs stuck            # from the host</pre></li>
+    <li>For the Web Studio: on the host, <code>swarmbox env add SWARMBOX_STUCK_MINUTES</code> (with e.g. <code>export SWARMBOX_STUCK_MINUTES=1</code>), then <code>swarmbox reset</code>. Ask an agent to run <code>sleep 300</code>: after a minute its card shows <strong>STUCK?</strong>, and the badge goes away as soon as it reports or writes again.</li>
+  </ol>
 </article>
 <!-- /evo -->
 

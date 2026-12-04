@@ -315,6 +315,8 @@ function connectEvents() {
     if (msg.session_prefs && typeof msg.session_prefs === 'object') state.sessionPrefs = msg.session_prefs;
     if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
     if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
+    if (msg.stuck && typeof msg.stuck === 'object') state.stuck = msg.stuck;
+    if (typeof msg.stuck_minutes === 'number') state.stuckMinutes = msg.stuck_minutes;
     if (msg.stack_loading && typeof msg.stack_loading === 'object') {
       const k = JSON.stringify(msg.stack_loading);
       if (k !== JSON.stringify(state.stackLoading)) {
