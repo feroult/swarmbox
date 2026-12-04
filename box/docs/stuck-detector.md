@@ -21,12 +21,12 @@ A long command an agent waits on (a 20-minute test run) is reported too: the bad
 
 ## Where it shows
 
-- **Web Studio:** a dashed amber `STUCK?` badge beside the state of the agent card in the sidebar and of the row in the phone's
-  Sessions sheet, and a `⚠` on the tab of the top bar (shown on the desk when the sidebar is collapsed with `Alt+B`). The badge is a
+- **Web Studio:** the agent card in the sidebar and the row in the phone's Sessions sheet say `STUCK?` in place of `WORKING`, a dashed
+  amber state badge, and the top bar tab shows `?` (on the desk when the sidebar is collapsed with `Alt+B`). The badge is a
   button that says since when the tab has been silent and what the threshold is:
   - with a mouse, as its tooltip;
   - pressed (a tap, a click, or `Enter`/`Space` from the keyboard), as a note under the card or row, pressed again to hide it; the
-    `⚠` of a top bar tab shows it as a toast instead. Pressing it never switches to the tab;
+    `?` of a top bar tab shows it as a toast instead. Pressing it never switches to the tab;
   - to a screen reader, as the description of both the badge and its card, row or tab (`aria-describedby`).
 
   The server sends only `stuck: {<tab>: {since_ms}}` and `stuck_minutes` in the snapshot (`session-hub.mjs` `stuckTerminals`), so a
@@ -37,8 +37,9 @@ A long command an agent waits on (a 20-minute test run) is reported too: the bad
 ## The sysop's `agent.stalled`
 
 The sysop addon has its own, richer probe (`sentinel.py`: transcript, screen hash and CPU time) that turns a tab's state into
-`stalled`. The stuck detector needs no addon and no daemon, and only adds a badge to a tab that is still `working`; when the sentinel
-already says `stalled`, the Studio shows that state and no badge.
+`stalled`. The stuck detector needs no addon and no daemon, and only marks a tab that is still `working`. The Studio gives both one
+name, `STUCK?` (`agentAxis` in `public/app/card-status.js`): with the sentinel's `stalled` the badge is a plain label, with the
+detector's flag it is the button above.
 
 ## Code
 

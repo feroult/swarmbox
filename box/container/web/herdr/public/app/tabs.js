@@ -17,9 +17,20 @@ import {
   makeMiniPixelIcon,
   stateBadgeText,
   stuckBadge,
-  stateCornerGlyph,
   stateWord,
+  tabStuck,
 } from './icons.js';
+import {
+  agentAxis,
+  AGENT_GLYPH,
+  WORK_GLYPH,
+  workAxis,
+  nextStep,
+  wtStatusOf,
+  wtStatusVersion,
+  forgetWtStatuses,
+  WT_STATUS_TTL_MS,
+} from './card-status.js';
 import { t as tr } from './i18n.js';
 import {
   closeCardMenu,
@@ -203,6 +214,92 @@ export function initTabs() {
   if (dom.sidebarAgentsEl && typeof ResizeObserver === 'function') {
     new ResizeObserver(() => fitRepoCtxPills()).observe(dom.sidebarAgentsEl);
   }
+  if (!wtRefreshTimer) wtRefreshTimer = setInterval(refreshWorktreeStatuses, WT_STATUS_TTL_MS);
+}
+
+// --- what a card says: the agent, its work, the next step (card-status.js) -----------------------------------------------------
+
+let cardsRenderQueued = false;
+function queueCardsRender() {
+  if (cardsRenderQueued) return;
+  cardsRenderQueued = true;
+  setTimeout(() => { cardsRenderQueued = false; renderTabs(); }, 0);
+}
+const cardsFetch = (url, opts) => fetch(url, opts);
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// cardStatus(t, tState, starting) -> the two axes of tab t, its next step and their words; a worktree tab's status is read in the
+// background (the card gains its work chip when it arrives)
+export function cardStatus(t, tState = tabState(t), starting = false) {
+  const agent = agentAxis(tState, { stuck: Boolean(tabStuck(t)), starting });
+  const isWt = Boolean(t && t.labels && t.labels['swarmbox.worktree']);
+  const work = isWt ? workAxis(wtStatusOf(t.address, agent, { fetchFn: cardsFetch, onChange: queueCardsRender })) : null;
+  const step = nextStep(agent, work);
+  let workLabel = '';
+  let workTitle = '';
+  if (work) {
+    const vars = { n: work.n, base: work.base, files: (work.files || []).join(', ') || tr('worktrees.files_fallback') };
+    workLabel = tr(`tabs.work_${work.key}`, vars);
+    workTitle = tr(`tabs.work_title_${work.key}`, vars);
+    if (work.behind > 0) workTitle += ` · ${tr('tabs.work_behind', { n: work.behind, base: work.base })}`;
+  }
+  const stepText = step ? tr(`tabs.next_${step.key}`, step.vars) : '';
+  return { agent, work, step, workLabel, workTitle, stepText, agentTitle: tr(`tabs.agent_title_${agent}`) };
+}
+
+// The work chip of a card: glyph + short words (compact: glyph + count, when a next step follows it), its explanation as title
+// and label
+function workChip(cs, compact = false) {
+  const chip = document.createElement('span');
+  chip.className = 'work-chip';
+  chip.dataset.work = cs.work.key;
+  chip.title = cs.workTitle;
+  chip.setAttribute('aria-label', cs.workTitle);
+  const g = document.createElement('span');
+  g.className = 'work-chip-glyph';
+  g.setAttribute('aria-hidden', 'true');
+  g.textContent = WORK_GLYPH[cs.work.key];
+  const w = document.createElement('span');
+  w.className = 'work-chip-text';
+  w.setAttribute('aria-hidden', 'true');
+  w.textContent = compact ? (cs.work.n > 0 ? String(cs.work.n) : '') : cs.workLabel;
+  chip.append(g);
+  if (w.textContent) chip.appendChild(w);
+  return chip;
+}
+
+// The work line under a card's name: its work chip, then the next step; null when there is neither
+function workLine(cs, cls) {
+  if (!cs.work && !cs.step) return null;
+  const el = document.createElement('div');
+  el.className = cls;
+  if (cs.work) el.appendChild(workChip(cs, Boolean(cs.step)));
+  if (cs.step) {
+    const step = document.createElement('span');
+    step.className = 'next-step';
+    step.dataset.step = cs.step.key;
+    step.textContent = cs.stepText;
+    step.title = tr('tabs.next_label', { step: cs.stepText });
+    el.appendChild(step);
+  }
+  return el;
+}
+
+// What a card or row says to assistive tech and in its tooltip: name, agent, state and why, work, next step
+function cardSentence(label, kindLabel, stateText, cs) {
+  const parts = [`${label} — ${kindLabel}`, `${stateText}: ${cs.agentTitle}`];
+  if (cs.workTitle) parts.push(cs.workTitle);
+  if (cs.stepText) parts.push(tr('tabs.next_label', { step: cs.stepText }));
+  return parts.join('. ');
+}
+
+// Worktree statuses age while nothing redraws the cards: read the due ones once a minute (a redraw follows only a change)
+let wtRefreshTimer = null;
+function refreshWorktreeStatuses() {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  for (const t of state.terminals) {
+    if (t.labels && t.labels['swarmbox.worktree'] && tabAgentKind(t)) cardStatus(t);
+  }
 }
 
 export function buildMobileSessionRow(t, isAgent) {
@@ -247,23 +344,34 @@ export function buildMobileSessionRow(t, isAgent) {
 
   const sub = document.createElement('div');
   sub.className = 'ms-sub';
+  let cs = null;
   if (isAgent) {
+    cs = cardStatus(t, tState);
+    row.dataset.axis = cs.agent;
     const dot = document.createElement('span');
     dot.className = 'status-dot';
     dot.dataset.state = tState;
+    dot.dataset.axis = cs.agent;
     const st = document.createElement('span');
     st.className = 'ms-state';
     st.dataset.state = tState;
+    st.dataset.axis = cs.agent;
     st.textContent = stateBadgeText(tState, t.status);
+    st.title = cs.agentTitle;
     const meta = document.createElement('span');
     meta.className = 'ms-meta-text';
     const detail = shortBranch || repoBranch || subText || '';
     meta.textContent = detail ? `· ${detail}` : '';
+    // the stuck detector's badge is the state word itself (one name for "it may be stuck"), still a button that explains
     const msStuck = stuckBadge(t);
     if (msStuck) {
-      sub.append(dot, st, msStuck, meta);
+      msStuck.classList.add('ms-state');
+      msStuck.dataset.axis = 'stuck';
+      msStuck.textContent = tr('chrome.state_stalled');
+      sub.append(dot, msStuck);
       wireStuckBadge(msStuck, t, row, info, 'sheet');
-    } else sub.append(dot, st, meta);
+    } else sub.append(dot, st);
+    sub.appendChild(meta);
   } else {
     const meta = document.createElement('span');
     meta.className = 'ms-meta-text';
@@ -272,6 +380,9 @@ export function buildMobileSessionRow(t, isAgent) {
   }
 
   info.prepend(top, sub);
+  const msWork = cs ? workLine(cs, 'ms-next') : null;
+  if (msWork) info.appendChild(msWork);
+  if (cs) row.setAttribute('aria-label', cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, t.status), cs));
 
   const acts = document.createElement('div');
   acts.className = 'ms-acts';
@@ -493,6 +604,7 @@ export function tabsRenderKey() {
     stuck: state.stuck,
     stuckMinutes: state.stuckMinutes,
     closeArmed: closeArmedId(),
+    worktreeStatuses: wtStatusVersion(),
     stuckNoteFor,
     sentinel: state.sentinel
       ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
@@ -527,6 +639,7 @@ export function renderTabs(force = false) {
   if (dom.topbarTabsEl) dom.topbarTabsEl.innerHTML = '';
   if (dom.sidebarAgentsEl) dom.sidebarAgentsEl.innerHTML = '';
 
+  forgetWtStatuses(new Set(state.terminals.map((t) => t.address)));
   let agentCount = 0;
   let shellCount = 0;
   let busyCount = 0;
@@ -565,10 +678,17 @@ export function renderTabs(force = false) {
       card.dataset.agent = agentKind;
       applyAgentColor(card, agentKind);
       card.dataset.state = tState;
+      // its launcher waits for the first context of the repository, or its shell loads the project's environment: STARTING
+      const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
+      const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
+      const ctxWaiting = Boolean(stackLoad || (ctxSess && ctxSess.waiting));
+      const cs = cardStatus(t, tState, ctxWaiting);
+      card.dataset.axis = cs.agent;
+      if (cs.work) card.dataset.work = cs.work.key;
       const summaryText = tabSummaryText(t);
-      card.title = summaryText
-        ? `${label} — ${agentLabel(agentKind)} (${stateWord(tState)})\n${summaryText}`
-        : `${label} — ${agentLabel(agentKind)} (${stateWord(tState)})`;
+      const sentence = cardSentence(label, agentLabel(agentKind), ctxWaiting ? tr('tabs.state_starting') : stateBadgeText(tState, t.status), cs);
+      card.title = summaryText ? `${sentence}\n${summaryText}` : sentence;
+      card.setAttribute('aria-label', sentence);
 
       const main = document.createElement('div');
       main.className = 'agent-card-main';
@@ -580,7 +700,8 @@ export function renderTabs(force = false) {
       else if (tState === 'blocked') phase(stage.querySelector('svg'), 550);
       const corner = document.createElement('span');
       corner.className = 'pixel-corner';
-      corner.textContent = stateCornerGlyph(tState);
+      corner.setAttribute('aria-hidden', 'true');
+      corner.textContent = AGENT_GLYPH[cs.agent];
       stage.appendChild(corner);
 
       const cInfo = document.createElement('div');
@@ -590,6 +711,7 @@ export function renderTabs(force = false) {
       const cBadge = document.createElement('span');
       cBadge.className = 'agent-state-box';
       cBadge.textContent = stateBadgeText(tState, t.status);
+      cBadge.title = cs.agentTitle;
 
       const cRight = document.createElement('div');
       cRight.className = 'agent-card-right';
@@ -620,9 +742,13 @@ export function renderTabs(force = false) {
       wireCloseBtn(cClose, t, label, 'card', card);
       cTopActs.append(cMore, cClose);
       cRight.append(cIdx, cTopActs);
+      // the stuck detector's badge is the state box itself (one name for "it may be stuck"), still a button that explains
       const cStuck = stuckBadge(t);
-      if (cStuck) cTop.append(cBadge, cStuck, cRight);
-      else cTop.append(cBadge, cRight);
+      if (cStuck) {
+        cStuck.classList.add('agent-state-box');
+        cStuck.textContent = tr('chrome.state_stalled');
+      }
+      cTop.append(cStuck || cBadge, cRight);
 
       const isEditing = state.editingTabId === t.address;
       const cName = document.createElement('div');
@@ -670,9 +796,6 @@ export function renderTabs(force = false) {
       if (summaryText) cMsg.title = summaryText;
 
       // its launcher waits for the first context of the repository: the card says so, and counts
-      const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
-      const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
-      const ctxWaiting = Boolean(stackLoad || (ctxSess && ctxSess.waiting));
       if (stackLoad) {
         // before that, its shell loads the project's environment (devenv; the first time in a new worktree takes seconds)
         cBadge.textContent = tr('tabs.state_starting');
@@ -699,6 +822,8 @@ export function renderTabs(force = false) {
       }
 
       cInfo.append(cTop, cName, cMsg);
+      const cWork = workLine(cs, 'agent-card-next');
+      if (cWork) cInfo.appendChild(cWork);
       if (cStuck) wireStuckBadge(cStuck, t, card, cInfo, 'card');
       main.append(stage, cInfo);
       card.appendChild(main);
@@ -884,7 +1009,11 @@ export function renderTabs(force = false) {
       tt.className = `top-tab${isActive ? ' active' : ''}`;
       tt.setAttribute('role', 'tab');
       tt.setAttribute('aria-selected', isActive ? 'true' : 'false');
-      tt.title = `${label} — ${subText || stateWord(tState)}`;
+      const ttCs = agentKind ? cardStatus(t, tState) : null;
+      tt.title = ttCs
+        ? cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, t.status), ttCs)
+        : `${label} — ${subText || stateWord(tState)}`;
+      tt.setAttribute('aria-label', tt.title);
 
       const ttName = document.createElement('span');
       ttName.className = 'top-tab-name';
@@ -901,19 +1030,31 @@ export function renderTabs(force = false) {
       wireCloseBtn(ttClose, t, label, 'top', tt);
 
       tt.append(makeMiniPixelIcon(iconKind), ttName, ttNum);
-      if (tState === 'working' || tState === 'blocked' || tState === 'done') {
-        const td = document.createElement('span');
-        td.className = 'status-dot';
-        td.dataset.state = tState;
-        if (tState === 'working') phase(td, 1400);
-        else if (tState === 'blocked') phase(td, 950);
-        tt.appendChild(td);
-      }
-      const ttStuck = stuckBadge(t);
+      // the agent's glyph in its colour (never a colour-only dot), then its work's glyph; the words are in the tab's label
+      const ttStuck = ttCs ? stuckBadge(t) : null;
       if (ttStuck) {
-        ttStuck.textContent = '⚠';
+        ttStuck.classList.add('top-tab-state');
+        ttStuck.dataset.axis = 'stuck';
+        ttStuck.textContent = AGENT_GLYPH.stuck;
         tt.appendChild(ttStuck);
         wireStuckBadge(ttStuck, t, tt, null, 'top');
+      } else if (ttCs && ttCs.agent !== 'idle') {
+        const td = document.createElement('span');
+        td.className = 'top-tab-state';
+        td.dataset.axis = ttCs.agent;
+        td.setAttribute('aria-hidden', 'true');
+        td.textContent = AGENT_GLYPH[ttCs.agent];
+        if (ttCs.agent === 'working') phase(td, 1400);
+        else if (ttCs.agent === 'blocked') phase(td, 950);
+        tt.appendChild(td);
+      }
+      if (ttCs && ttCs.work) {
+        const tw = document.createElement('span');
+        tw.className = 'top-tab-work';
+        tw.dataset.work = ttCs.work.key;
+        tw.setAttribute('aria-hidden', 'true');
+        tw.textContent = ttCs.work.n > 0 ? `${WORK_GLYPH[ttCs.work.key]}${ttCs.work.n}` : WORK_GLYPH[ttCs.work.key];
+        tt.appendChild(tw);
       }
       tt.appendChild(ttClose);
       tt.addEventListener('click', () => {
@@ -1196,19 +1337,34 @@ export function renderTabs(force = false) {
     const isLiveWt = Boolean(active.labels && active.labels['swarmbox.worktree'] && (!active.repo || active.repo.is_worktree));
     const aWtBranch = isLiveWt ? (active.labels['swarmbox.branch'] || 'worktree') : '';
     const aWtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
-    if (dom.topbarWtBtnEl) {
-      dom.topbarWtBtnEl.classList.toggle('hidden', !aWtBranch);
-      if (aWtBranch) dom.topbarWtBtnEl.innerHTML = `${ICO_BRANCH_SVG}<span>${aWtBranch} → ${aWtBase} ▾</span>`;
-    }
-    if (dom.mobileWtBtnEl) {
-      dom.mobileWtBtnEl.classList.toggle('hidden', !aWtBranch);
-      if (aWtBranch) dom.mobileWtBtnEl.innerHTML = `${ICO_BRANCH_SVG}<span>${aWtBranch.replace(/^sb\//, '')}</span>`;
+    const aCs = tabAgentKind(active) ? cardStatus(active, aState) : null;
+    // the worktree button carries its work's glyph and count; its title says it in words
+    const aWork = aWtBranch && aCs && aCs.work ? aCs.work : null;
+    const aWorkHtml = aWork
+      ? ` <span class="wt-btn-work" data-work="${aWork.key}" aria-hidden="true">${WORK_GLYPH[aWork.key]}${aWork.n > 0 ? aWork.n : ''}</span>`
+      : '';
+    for (const btn of [dom.topbarWtBtnEl, dom.mobileWtBtnEl]) {
+      if (!btn) continue;
+      btn.classList.toggle('hidden', !aWtBranch);
+      if (!aWtBranch) continue;
+      const text = btn === dom.topbarWtBtnEl ? `${aWtBranch} → ${aWtBase} ▾` : aWtBranch.replace(/^sb\//, '');
+      btn.innerHTML = `${ICO_BRANCH_SVG}<span>${escHtml(text)}${aWorkHtml}</span>`;
+      if (aWork) {
+        const words = aCs.stepText ? `${aCs.workTitle}. ${tr('tabs.next_label', { step: aCs.stepText })}` : aCs.workTitle;
+        btn.title = words;
+        btn.setAttribute('aria-label', `${tr('tabs.wt_link_title', { branch: aWtBranch, base: aWtBase })}. ${words}`);
+      } else {
+        btn.title = tr('page.wt_status');
+        btn.removeAttribute('aria-label');
+      }
     }
     if (typeof actions.renderTopbarCtx === 'function') actions.renderTopbarCtx(active);
     if (dom.termCtxStateEl) {
       dom.termCtxStateEl.classList.remove('hidden');
       dom.termCtxStateEl.dataset.state = aState;
-      dom.termCtxStateEl.textContent = stateBadgeText(aState, active.status);
+      dom.termCtxStateEl.dataset.axis = aCs ? aCs.agent : '';
+      dom.termCtxStateEl.textContent = aCs && aCs.agent === 'stuck' ? tr('chrome.state_stalled') : stateBadgeText(aState, active.status);
+      dom.termCtxStateEl.title = aCs ? aCs.agentTitle : '';
     }
   } else {
     const hasParked = parkedPins.length > 0;
