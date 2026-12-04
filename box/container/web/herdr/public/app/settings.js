@@ -110,6 +110,46 @@ function syncHostBarWarning() {
 }
 
 let feedbackTimer = null;
+// A segmented choice of Settings as a radio group, as the New agent's agent and workspace choices: named by its row's title (labelId),
+// the chosen button is the group's one tab stop, and ←/→ (↑/↓) move to the next choice and choose it. choose(id) saves; when it has
+// re-rendered Settings, the focus goes back to the group's chosen button.
+function segRadios(labelId, options, current, choose) {
+  const pick = async (id) => {
+    const hadFocus = Boolean(group.contains(document.activeElement));
+    await choose(id);
+    if (!hadFocus) return;
+    const now = document.querySelector(`[role="radiogroup"][aria-labelledby="${labelId}"]`);
+    const on = now && now.querySelector('[aria-checked="true"]');
+    if (on && on !== document.activeElement) on.focus();
+  };
+  const buttons = options.map((opt) => el('button', {
+    type: 'button',
+    class: `s-seg-btn${current === opt.id ? ' active' : ''}`,
+    role: 'radio',
+    'aria-checked': current === opt.id ? 'true' : 'false',
+    tabindex: current === opt.id ? '0' : '-1',
+    text: opt.label,
+    onClick: () => { if (current !== opt.id) pick(opt.id); },
+  }));
+  if (!buttons.some((b) => b.tabIndex === 0) && buttons[0]) buttons[0].tabIndex = 0;
+  const group = el('div', {
+    class: 's-seg',
+    role: 'radiogroup',
+    'aria-labelledby': labelId,
+    onKeydown: (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      const at = buttons.indexOf(document.activeElement);
+      const next = buttons[((at < 0 ? 0 : at) + step + buttons.length) % buttons.length];
+      buttons.forEach((b) => { b.tabIndex = b === next ? 0 : -1; });
+      next.focus();
+      next.click();
+    },
+  }, buttons);
+  return group;
+}
+
 export function flashSettingsFeedback(text, tone = 'ok') {
   const node = document.getElementById('settings-feedback');
   if (!node) return;
@@ -720,19 +760,14 @@ export function renderBoxSection() {
       flashSettingsFeedback(t('settings.save_failed'), 'warn');
     }
   };
-  const bootModeSeg = el('div', { class: 's-seg' }, [
+  const bootModeSeg = segRadios('s-seg-boot-mode', [
     { id: 'autostart', label: t('settings.boot_autostart') },
     { id: 'parked', label: t('settings.boot_parked') },
-  ].map((opt) => el('button', {
-    type: 'button',
-    class: `s-seg-btn${(sessPrefs.boot_mode || 'autostart') === opt.id ? ' active' : ''}`,
-    text: opt.label,
-    onClick: () => saveSessPrefs({ boot_mode: opt.id }),
-  })));
+  ], sessPrefs.boot_mode || 'autostart', (id) => saveSessPrefs({ boot_mode: id }));
   const sessCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: t('settings.restore_sessions_title') }),
+        el('div', { class: 's-row-title', id: 's-seg-boot-mode', text: t('settings.restore_sessions_title') }),
         el('div', { class: 's-row-desc', text: t('settings.restore_sessions_desc') }),
       ]),
       bootModeSeg,
@@ -742,28 +777,32 @@ export function renderBoxSection() {
 
   const lang = state.language || {};
   const localeNames = (lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }));
-  const langSeg = (current, options, save) => el('div', { class: 's-seg' }, options.map((opt) => el('button', {
-    type: 'button',
-    class: `s-seg-btn${current === opt.id ? ' active' : ''}`,
-    text: opt.label,
-    onClick: async () => {
-      try { await save(opt.id); renderSettingsBody(); flashSettingsFeedback(t('settings.saved')); }
-      catch (_) { flashSettingsFeedback(t('settings.save_failed'), 'warn'); }
-    },
-  })));
-  const langRow = (title, desc, seg) => el('div', { class: 's-row' }, [
+  // a refused save keeps the choice it had (nothing re-renders) and says why
+  const langSeg = (labelId, current, options, save) => segRadios(labelId, options, current, async (id) => {
+    try {
+      await save(id);
+    } catch (err) {
+      const why = errorText(err && err.data, '');
+      flashSettingsFeedback(why ? t('settings.save_failed_why', { why }) : t('settings.save_failed'), 'warn');
+      return;
+    }
+    renderSettingsBody();
+    flashSettingsFeedback(t('settings.saved'));
+  });
+  const langRow = (labelId, title, desc, seg) => el('div', { class: 's-row' }, [
     el('div', { class: 's-row-info' }, [
-      el('div', { class: 's-row-title', text: title }),
+      el('div', { class: 's-row-title', id: labelId, text: title }),
       el('div', { class: 's-row-desc', text: desc }),
     ]),
     seg,
   ]);
   const uiAuto = t('settings.language_auto_named', { name: LANGUAGE_NAMES[browserUiLocale()] || browserUiLocale() });
   const langCard = el('div', { class: 's-card' }, [
-    langRow(t('settings.language_ui_title'), t('settings.language_ui_desc'),
-      langSeg(lang.ui || 'auto', [{ id: 'auto', label: uiAuto }, ...localeNames], saveUiLanguage)),
-    langRow(t('settings.language_agent_title'), t('settings.language_agent_desc'),
-      langSeg(lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames], saveAgentLanguage)),
+    langRow('s-seg-ui-language', t('settings.language_ui_title'), t('settings.language_ui_desc'),
+      langSeg('s-seg-ui-language', lang.ui || 'auto', [{ id: 'auto', label: uiAuto }, ...localeNames], saveUiLanguage)),
+    langRow('s-seg-agent-language', t('settings.language_agent_title'), t('settings.language_agent_desc'),
+      langSeg('s-seg-agent-language', lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames],
+        saveAgentLanguage)),
   ]);
   frag.appendChild(makeGroup(t('settings.language_group'), el('span', { class: 's-badge', text: t('settings.badge_live') }), langCard));
 
@@ -787,17 +826,13 @@ export function renderBoxSection() {
     }
   };
   const wtModeLabels = { ask: t('settings.worktree_mode_ask'), auto: t('settings.worktree_mode_auto'), off: t('settings.worktree_mode_off') };
-  const wtModeSeg = el('div', { class: 's-seg' }, ['ask', 'auto', 'off'].map((m) => el('button', {
-    type: 'button',
-    class: `s-seg-btn${(wtPrefs.mode || 'ask') === m ? ' active' : ''}`,
-    text: wtModeLabels[m],
-    onClick: () => saveWtPrefs({ mode: m }),
-  })));
+  const wtModeSeg = segRadios('s-seg-worktree-mode', ['ask', 'auto', 'off'].map((m) => ({ id: m, label: wtModeLabels[m] })),
+    wtPrefs.mode || 'ask', (id) => saveWtPrefs({ mode: id }));
   const wtEnvSw = makeSwitch(wtPrefs.copy_env !== false, t('settings.worktree_env_title'), (next) => saveWtPrefs({ copy_env: next }));
   const wtCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: t('settings.worktree_collision_title') }),
+        el('div', { class: 's-row-title', id: 's-seg-worktree-mode', text: t('settings.worktree_collision_title') }),
         el('div', { class: 's-row-desc', text: t('settings.worktree_collision_desc') }),
       ]),
       wtModeSeg,

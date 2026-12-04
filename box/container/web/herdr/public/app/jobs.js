@@ -1,7 +1,8 @@
 // The long actions of Settings as jobs of the Web Studio (server: jobs.mjs). The POST that starts one answers at once with the job
 // (202), or with the one of the same kind that runs already (409 job_busy); followJob reads GET /api/jobs/<id> until it ends, and
-// hands each read to onUpdate (its `progress` is the last line the command wrote). A read that fails (the network, a tunnel that
-// blinks) is tried again: the job runs on in the box whatever the page does.
+// hands each read to onUpdate (its `progress` is the last line the command wrote). It pauses while the tab is hidden and reads again
+// as soon as it shows. A read that fails (the network, a tunnel that blinks) is tried again: the job runs on in the box whatever the
+// page does.
 
 import { t } from './i18n.js';
 
@@ -9,6 +10,16 @@ const POLL_MS = 1500;
 const MAX_MISSES = 80;   // about two minutes without an answer
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// resolves at once when the page shows, else on the visibilitychange that shows it again: a hidden tab does not poll
+const whenVisible = () => new Promise((resolve) => {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') { resolve(); return; }
+  const onChange = () => {
+    if (document.visibilityState === 'hidden') return;
+    document.removeEventListener('visibilitychange', onChange);
+    resolve();
+  };
+  document.addEventListener('visibilitychange', onChange);
+});
 
 // startJob(url, body): { job } when it runs (started now, or busy: one ran already), else { error: the answer's JSON, status }
 export async function startJob(url, body = {}) {
@@ -24,6 +35,7 @@ export async function followJob(job, onUpdate = () => {}) {
   let misses = 0;
   while (last.state === 'running') {
     await sleep(POLL_MS);
+    await whenVisible();
     try {
       const r = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { cache: 'no-store' });
       const data = await r.json().catch(() => ({}));
