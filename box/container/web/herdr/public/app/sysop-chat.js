@@ -6,6 +6,8 @@ import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents } from './sysop-events.js';
 import { t, errorText } from './i18n.js';
+import { sysopPanelState } from './sysop-layout.js';
+import { loadBoxConfig } from './settings.js';
 
 const requestFitAndResize = () => {
   requestAnimationFrame(() => {
@@ -759,26 +761,31 @@ export function renderTurn(turn) {
   return el;
 }
 
-export function renderSysopEmpty(sysop) {
+export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
   const box = document.createElement('div');
   box.className = 'sysop-empty';
+  box.dataset.panel = panel.name;
   const icon = document.createElement('div');
   icon.className = 'sysop-empty-icon';
   icon.innerHTML = pixelIconHtml('sysop');
   const title = document.createElement('div');
   title.className = 'sysop-empty-title';
-  title.textContent = sysop.up ? t('sysop.empty_title') : t('sysop.empty_offline');
+  title.textContent = panel.title ? t(panel.title) : t('sysop.empty_title');
   const desc = document.createElement('p');
   desc.className = 'sysop-empty-desc';
   box.append(icon, title, desc);
-  if (!sysop.up) {
-    desc.innerHTML = t('sysop.empty_install', { cmd: '<code>swarmbox addon install sysop</code>' });
-    const cta = document.createElement('button');
-    cta.type = 'button';
-    cta.className = 'sysop-offline-cta';
-    cta.textContent = t('sysop.empty_open_addons');
-    cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); });
-    box.appendChild(cta);
+  if (panel.name !== 'running') {
+    // not installed, not running, reconnecting: what it is and the way out, never suggestions that would go nowhere
+    if (panel.body) desc.innerHTML = t(panel.body, { cmd: panel.name === 'absent' ? '<code>swarmbox addon install sysop</code>' : '<code>swarmbox addon doctor</code>' });
+    else desc.remove();
+    if (panel.action === 'settings') {
+      const cta = document.createElement('button');
+      cta.type = 'button';
+      cta.className = 'sysop-offline-cta';
+      cta.textContent = t('sysop.empty_open_addons');
+      cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); });
+      box.appendChild(cta);
+    }
     return box;
   }
   const policy = (sysop.settings && sysop.settings.autonomy) || '';
@@ -809,13 +816,15 @@ export function renderSysopEmpty(sysop) {
 }
 
 // The Chat tab: you and the sysop (what it does by itself is in the Events tab)
-export function renderSysopFeed(sysop) {
+export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   const turns = Array.isArray(sysop.turns) ? sysop.turns : null;
   const steps = Array.isArray(sysop.steps) ? sysop.steps : [];
   const hasTurns = turns ? turns.length > 0 : steps.length > 0;
   dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns || !sysop.up);
   const keyHint = window.innerWidth <= 860 ? '' : ' (Alt+G)';
-  if (state.sysopRunning) {
+  if (!panel.canSend) {
+    dom.goalInputEl.placeholder = t(panel.reason);
+  } else if (state.sysopRunning) {
     dom.goalInputEl.placeholder = (window.innerWidth <= 860 ? t('sysop.goal_redirect_short') : t('sysop.goal_redirect')) + keyHint;
   } else {
     dom.goalInputEl.placeholder = (!hasTurns ? (window.innerWidth <= 860 ? t('sysop.goal_ask_short') : t('sysop.goal_ask')) : t('sysop.goal_follow_up')) + keyHint;
@@ -839,7 +848,7 @@ export function renderSysopFeed(sysop) {
   const keyTurns = (turns || []).map((t) => (t.running && liveGoals.has(t.id) ? { id: t.id, prompt: t.prompt, ui_label: t.ui_label, running: true, started: t.started, source: t.source } : t));
   // the snapshot comes every 600 ms: rebuild only when something shown changed (per-second tick while running keeps elapsed live)
   const tickBucket = state.sysopRunning ? Math.floor(Date.now() / 1000) : Math.floor(Date.now() / 60000);
-  const key = JSON.stringify([sysop.up, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
+  const key = JSON.stringify([sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
     state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), tickBucket]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;
@@ -847,7 +856,7 @@ export function renderSysopFeed(sysop) {
     const prevTop = dom.sysopFeedEl.scrollTop;
     dom.sysopFeedEl.innerHTML = '';
     if (!sysop.up || !hasTurns) {
-      dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop));
+      dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop, panel));
     } else if (turns) {
       for (const t of turns) dom.sysopFeedEl.appendChild(renderTurn(t));
     } else {
@@ -944,16 +953,60 @@ export function syncLiveStrip(running, turns, liveAction, elapsed) {
   stripWasRunning = running;
 }
 
+// Whether the Sysop addon is installed, as the box config says: null until the page has the config. The config is asked for when
+// the Sysop is seen down (once each time it goes down: it may have been removed or installed since), so the panel can tell
+// "not installed" from "not running".
+let configAskedWhileDown = false;
+function sysopInstalled(up) {
+  if (up) {
+    configAskedWhileDown = false;
+  } else if (!configAskedWhileDown) {
+    configAskedWhileDown = true;
+    loadBoxConfig().then(() => { if (state.lastSysopSnap) renderSysop(state.lastSysopSnap); });
+  }
+  const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : null;
+  return addons ? addons.some((a) => a.name === 'sysop' && a.installed) : null;
+}
+
+// The composer follows the panel: when the Sysop can't take a goal, the textarea, Send and Speak are disabled and say why
+// (the placeholder, and the accessible description of the buttons); typed text stays for when it is back.
+function syncComposer(panel) {
+  const off = !panel.canSend;
+  if (dom.composerEl) dom.composerEl.dataset.offline = off ? '1' : '0';
+  let why = document.getElementById('sysop-composer-why');
+  if (!why && dom.composerEl) {
+    why = document.createElement('span');
+    why.id = 'sysop-composer-why';
+    why.hidden = true;
+    dom.composerEl.appendChild(why);
+  }
+  if (why) why.textContent = off ? t(panel.reason) : '';
+  if (off && dom.goalInputEl && document.activeElement === dom.goalInputEl) dom.goalInputEl.blur();
+  if (dom.goalInputEl) dom.goalInputEl.disabled = off;
+  for (const b of [dom.btnSendGoal, dom.btnSheetSend, dom.btnMic, dom.btnMobileMic, dom.btnSheetMic]) {
+    if (!b) continue;
+    b.disabled = off;
+    if (off) b.setAttribute('aria-describedby', 'sysop-composer-why');
+    else b.removeAttribute('aria-describedby');
+  }
+}
+
 export function renderSysop(sysop) {
   if (!sysop) return;
   if (dom.appEl) dom.appEl.dataset.sysopUp = sysop.up ? '1' : '0';
+  const panel = sysopPanelState(sysop, sysopInstalled(Boolean(sysop.up)));
+  state.sysopPanel = panel;
+  if (dom.appEl) dom.appEl.dataset.sysopPanel = panel.name;
   const st = sysop.state || 'off';
-  const stWord = STATE_WORDS[st] || st;
+  // the header dot and the phone capsule say the situation when the Sysop can't work (not installed, offline, reconnecting)
+  const stWord = panel.word ? t(panel.word) : (STATE_WORDS[st] || st);
   const running = st === 'working' || st === 'allow?' || st === 'sending' || st === 'queued';
   state.sysopRunning = running;
+  // reconnecting, the dot is not the green of a Sysop ready for goals (a goal it was running goes on, and shows)
+  const markSt = panel.canSend || running ? st : 'off';
 
   if (dom.sysopDotEl) {
-    dom.sysopDotEl.dataset.state = st;
+    dom.sysopDotEl.dataset.state = markSt;
     dom.sysopDotEl.title = `Sysop: ${stWord}`;
     dom.sysopDotEl.setAttribute('aria-label', `Sysop: ${stWord}`);
   }
@@ -963,9 +1016,14 @@ export function renderSysop(sysop) {
   const liveAction = activeLive ? liveLine(activeLive, activeTurn) : ((activeTurn && activeTurn.live_action) || sysop.sentence || t('sysop.live_working'));
   const elapsed = activeTurn && activeTurn.started ? Math.max(0, Math.floor((Date.now() - activeTurn.started) / 1000)) : 0;
 
-  if (dom.mobileSysopBtn) dom.mobileSysopBtn.dataset.state = st;
+  if (dom.mobileSysopBtn) {
+    dom.mobileSysopBtn.dataset.state = markSt;
+    dom.mobileSysopBtn.dataset.panel = panel.name;
+  }
   if (dom.mobileSysopTextEl) {
-    if (st === 'idle' || st === 'off') {
+    if (panel.word) {
+      dom.mobileSysopTextEl.textContent = `Sysop · ${stWord}`;
+    } else if (st === 'idle' || st === 'off') {
       dom.mobileSysopTextEl.textContent = 'Sysop';
     } else if (running) {
       const shortAct = liveAction.replace(/^run → /, '').replace(/…$/, '');
@@ -974,7 +1032,7 @@ export function renderSysop(sysop) {
       dom.mobileSysopTextEl.textContent = `Sysop · ${sysop.sentence || st}`;
     }
   }
-  if (dom.btnToggleSysop) dom.btnToggleSysop.dataset.state = st;
+  if (dom.btnToggleSysop) dom.btnToggleSysop.dataset.state = markSt;
   if (dom.composerEl) dom.composerEl.dataset.running = running ? '1' : '0';
   if (dom.sendLabelEl) dom.sendLabelEl.textContent = running ? t('sysop.send_queue') : t('sysop.send');
 
@@ -1005,7 +1063,8 @@ export function renderSysop(sysop) {
   renderApprovalCard(sysop);
   renderQuestionCard(sysop);
   handleNotifications(sysop);
-  renderSysopFeed(sysop);
+  syncComposer(panel);
+  renderSysopFeed(sysop, panel);
   syncContext(sysop);   // sets state.sysopContext (it compares with the last one: a rewrite seen to end)
   renderEvents(sysop);
 }

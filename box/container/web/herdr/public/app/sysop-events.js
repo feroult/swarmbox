@@ -119,11 +119,25 @@ export function renderEvents(sysop) {
   const evs = Array.isArray(sysop.events) ? sysop.events : [];
   const autos = Array.isArray(sysop.automations) ? sysop.automations : [];
   const sysNotes = Array.isArray(sysop.notes) ? sysop.notes : [];
-  const key = JSON.stringify([evs, autos, sysNotes, eventsFilter, state.sysopContext && state.sysopContext.repos, state.terminals.map((t) => [t.address, tabDisplayName(t)]),
+  const panel = state.sysopPanel || null;
+  const key = JSON.stringify([panel && panel.name, evs, autos, sysNotes, eventsFilter, state.sysopContext && state.sysopContext.repos, state.terminals.map((t) => [t.address, tabDisplayName(t)]),
     Math.floor(Date.now() / 30000)]);
   if (key === lastEventsKey) return;
   lastEventsKey = key;
   dom.sysopEventsEl.innerHTML = '';
+
+  // the Sysop not installed or not running records nothing: say which, instead of filters over an empty list
+  if (panel && panel.eventsEmpty) {
+    const off = document.createElement('div');
+    off.className = 'sysop-ev-list';
+    const empty = document.createElement('div');
+    empty.className = 'sysop-ev-empty';
+    empty.dataset.panel = panel.name;
+    empty.textContent = t(panel.eventsEmpty);
+    off.appendChild(empty);
+    dom.sysopEventsEl.appendChild(off);
+    return;
+  }
 
   const bar = document.createElement('div');
   bar.className = 'sysop-ev-filters';

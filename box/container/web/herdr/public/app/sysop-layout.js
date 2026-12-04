@@ -42,3 +42,45 @@ export function saveSysopWidth(storage, width) {
     storage.setItem(SYSOP_WIDTH_KEY, String(Math.round(n)));
   } catch (_) {}
 }
+
+// The Sysop panel's situation, from what the page already has: the sysop snapshot's `up` (its service runs) and `bus` (its goal stream:
+// connected, down while it reconnects, stopped while it ends) and the box config's install state of the addon (true, false, or null
+// while the config is not loaded yet). Each situation says what the panel shows, as catalog keys: the empty conversation's title,
+// body and button, whether the composer takes a goal (and why not: its placeholder and the accessible description of Send and Speak),
+// whether the suggestion chips show, the word of the phone capsule and the header dot, and the Events tab's empty state.
+const PANEL_STATES = {
+  running: { canSend: true, chips: true, title: '', body: '', action: '', reason: '', word: '', eventsEmpty: '' },
+  reconnecting: {
+    canSend: false, chips: false, action: '',
+    title: 'sysop.panel_reconnecting_title', body: 'sysop.panel_reconnecting_body',
+    reason: 'sysop.composer_reconnecting', word: 'sysop.word_reconnecting', eventsEmpty: '',
+  },
+  stopped: {
+    canSend: false, chips: false, action: 'settings',
+    title: 'sysop.panel_stopped_title', body: 'sysop.panel_stopped_body',
+    reason: 'sysop.composer_stopped', word: 'sysop.word_offline', eventsEmpty: 'sysop.ev_empty_offline',
+  },
+  absent: {
+    canSend: false, chips: false, action: 'settings',
+    title: 'sysop.panel_absent_title', body: 'sysop.empty_install',
+    reason: 'sysop.composer_absent', word: 'sysop.word_absent', eventsEmpty: 'sysop.ev_empty_absent',
+  },
+  // down, and the config that says whether it is installed is still on its way
+  offline: {
+    canSend: false, chips: false, action: 'settings',
+    title: 'sysop.empty_offline', body: '',
+    reason: 'sysop.composer_offline', word: 'sysop.word_offline', eventsEmpty: 'sysop.ev_empty_offline',
+  },
+};
+
+export function sysopPanelState(sysop, installed) {
+  const up = Boolean(sysop && sysop.up);
+  const bus = up ? String((sysop && sysop.bus) || '') : '';
+  let name;
+  if (up && bus === 'down') name = 'reconnecting';
+  else if (up && bus !== 'stopped') name = 'running';
+  else if (installed === false) name = 'absent';
+  else if (installed === true || up) name = 'stopped';
+  else name = 'offline';
+  return { name, ...PANEL_STATES[name] };
+}
