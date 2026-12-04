@@ -3,10 +3,14 @@
 // Studio (new agent, new shell, sysop, sidebar, theme, settings, the previews, the usage, the tour),
 // and the repositories of the box (an agent in one, a worktree of
 // one). The search is fuzzy (palette-match.js); arrows or Ctrl+N/P move, Enter runs, Esc closes. It opens in the Studio popover,
-// so the global key handling of app.js (Esc, the popover's own keys) applies to it as to every other popover.
+// so the global key handling of app.js (Esc, the popover's own keys) applies to it as to every other popover. For a screen reader
+// it is a labelled dialog with a combobox over a listbox (aria-activedescendant follows the selection), the count is said once the
+// typing pauses, and the focus goes back where it was on close. The search words of each command are in the catalogs (kw_*):
+// those of the interface language and the English ones both match.
 
 import { state, actions, agentLabel } from './state.js';
 import { t, errorText } from './i18n.js';
+import WORDS from './i18n/palette.js';
 import { tabDisplayName, tabAgentKind, pixelIconHtml, shortDisplayPath, ICO_BRANCH_SVG, ICO_FOLDER_SVG } from './icons.js';
 import { openPopover, closePopover, showTermToast } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
@@ -15,6 +19,15 @@ import { rankItems } from './palette-match.js';
 import { startTour } from './tour.js';
 
 const MAX_ROWS = 60;
+// The result count is announced once the typing pauses, not on every key.
+const ANNOUNCE_MS = 400;
+
+// A command's search words (palette.kw_*): the interface language's and the English ones, so muscle memory in either finds it.
+export function keywords(key) {
+  const en = WORDS['en-US'][key] || '';
+  const here = t(`palette.${key}`);
+  return here && here !== en ? `${en} ${here}` : en;
+}
 
 // The shortcut runner of app.js (runAltShortcut): the palette's Studio actions are the Alt shortcuts, run the same way.
 let runShortcut = () => {};
@@ -96,7 +109,7 @@ export function buildCommands(projects = []) {
       kind: 'tab',
       title: tabDisplayName(term),
       sub: [agentLabel(kind), branch, cwd].filter(Boolean).join(' · '),
-      keywords: term.address === state.activeId ? t('palette.kw_active') : '',
+      keywords: term.address === state.activeId ? keywords('kw_active') : '',
       hint: i < 9 ? `Alt+${i + 1}` : '',
       icon: pixelIconHtml(kind),
       current: term.address === state.activeId,
@@ -115,7 +128,7 @@ export function buildCommands(projects = []) {
       kind: 'parked',
       title: t('palette.wake', { title: pin.title || shortDisplayPath(pin.cwd) }),
       sub: [agentLabel(pin.agent || 'shell'), pin.worktree && pin.worktree.branch, shortDisplayPath(pin.cwd)].filter(Boolean).join(' · '),
-      keywords: 'park resume',
+      keywords: keywords('kw_parked'),
       icon: pixelIconHtml(pin.agent || 'shell'),
       run: () => wakePin(pin.id),
     });
@@ -126,7 +139,7 @@ export function buildCommands(projects = []) {
   if (activeRepo) {
     action('worktree-here', t('palette.new_worktree_in', { repo: activeRepo.name }), {
       sub: t('palette.new_worktree_sub'),
-      keywords: 'worktree branch isolated agent',
+      keywords: keywords('kw_worktree_here'),
       icon: ICO_BRANCH_SVG,
       run: () => spawn('agent', { cwd: activeRepo.root, worktree_choice: 'new' }),
     });
@@ -134,7 +147,7 @@ export function buildCommands(projects = []) {
   if (active && active.labels && active.labels['swarmbox.worktree']) {
     action('merge', t('palette.merge', { branch: active.labels['swarmbox.branch'] || 'worktree' }), {
       sub: t('palette.merge_sub', { base: active.labels['swarmbox.base'] || 'main' }),
-      keywords: 'merge worktree commit squash git status',
+      keywords: keywords('kw_merge'),
       icon: ICO_BRANCH_SVG,
       run: () => openWorktreePopover(active.address),
     });
@@ -142,27 +155,27 @@ export function buildCommands(projects = []) {
   if (active) {
     action('park', t('palette.park', { title: tabDisplayName(active) }), {
       sub: t('palette.park_sub'),
-      keywords: 'park pin close later',
+      keywords: keywords('kw_park'),
       run: () => parkTab(active.address),
     });
-    action('rename', t('palette.rename'), { hint: 'Alt+R', keywords: 'title', run: () => runShortcut({ action: 'rename' }) });
+    action('rename', t('palette.rename'), { hint: 'Alt+R', keywords: keywords('kw_rename'), run: () => runShortcut({ action: 'rename' }) });
   }
-  action('new-agent', t('palette.new_agent'), { hint: 'Alt+A', keywords: 'spawn open start', run: () => runShortcut({ action: 'new-agent' }) });
-  action('new-shell', t('palette.new_shell'), { hint: 'Alt+N', keywords: 'terminal bash', run: () => runShortcut({ action: 'new-shell' }) });
-  action('sysop', t('palette.toggle_sysop'), { hint: 'Alt+S', keywords: 'panel', run: () => runShortcut({ action: 'sysop' }) });
-  action('sysop-focus', t('palette.focus_sysop'), { hint: 'Alt+Shift+S', keywords: 'sysop expand center focus maximize', run: () => runShortcut({ action: 'sysop-focus' }) }); // i18n-ok: a key
-  action('sysop-reset-width', t('palette.reset_sysop_width'), { keywords: 'sysop resize width default', run: () => runShortcut({ action: 'sysop-reset-width' }) });
-  action('sidebar', t('palette.toggle_sidebar'), { hint: 'Alt+B', keywords: 'panel', run: () => runShortcut({ action: 'sidebar' }) });
-  action('theme', t('palette.next_theme'), { hint: 'Alt+T', keywords: 'color', run: () => runShortcut({ action: 'theme' }) });
-  action('settings', t('palette.settings'), { hint: 'Alt+,', keywords: 'preferences config', run: () => runShortcut({ action: 'settings' }) }); // i18n-ok: a key
-  action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), hint: 'Alt+P', keywords: 'preview server port dev site', run: () => openStudioPage('previews') });
+  action('new-agent', t('palette.new_agent'), { hint: 'Alt+A', keywords: keywords('kw_new_agent'), run: () => runShortcut({ action: 'new-agent' }) });
+  action('new-shell', t('palette.new_shell'), { hint: 'Alt+N', keywords: keywords('kw_new_shell'), run: () => runShortcut({ action: 'new-shell' }) });
+  action('sysop', t('palette.toggle_sysop'), { hint: 'Alt+S', keywords: keywords('kw_sysop'), run: () => runShortcut({ action: 'sysop' }) });
+  action('sysop-focus', t('palette.focus_sysop'), { hint: 'Alt+Shift+S', keywords: keywords('kw_sysop_focus'), run: () => runShortcut({ action: 'sysop-focus' }) }); // i18n-ok: a key
+  action('sysop-reset-width', t('palette.reset_sysop_width'), { keywords: keywords('kw_sysop_reset_width'), run: () => runShortcut({ action: 'sysop-reset-width' }) });
+  action('sidebar', t('palette.toggle_sidebar'), { hint: 'Alt+B', keywords: keywords('kw_sidebar'), run: () => runShortcut({ action: 'sidebar' }) });
+  action('theme', t('palette.next_theme'), { hint: 'Alt+T', keywords: keywords('kw_theme'), run: () => runShortcut({ action: 'theme' }) });
+  action('settings', t('palette.settings'), { hint: 'Alt+,', keywords: keywords('kw_settings'), run: () => runShortcut({ action: 'settings' }) }); // i18n-ok: a key
+  action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), hint: 'Alt+P', keywords: keywords('kw_previews'), run: () => openStudioPage('previews') });
   action('usage', t('palette.usage'), {
     sub: t('palette.usage_sub'),
     hint: 'Alt+U',
-    keywords: 'cost tokens spend money price',
+    keywords: keywords('kw_usage'),
     run: () => openStudioPage('usage'),
   });
-  action('tour', t('palette.tour'), { keywords: 'help onboarding guide welcome', run: () => startTour() });
+  action('tour', t('palette.tour'), { keywords: keywords('kw_tour'), run: () => startTour() });
 
   // The repositories: those of the open tabs, then the rest the box found, each once.
   const seen = new Set();
@@ -180,7 +193,7 @@ export function buildCommands(projects = []) {
       kind: 'repo',
       title: t('palette.agent_in', { repo: repo.name }),
       sub: shortDisplayPath(repo.path),
-      keywords: 'open new agent repository project',
+      keywords: keywords('kw_repo'),
       icon: ICO_FOLDER_SVG,
       run: () => openNewAgentPopover(false, repo.path),
     });
@@ -190,7 +203,7 @@ export function buildCommands(projects = []) {
         kind: 'repo',
         title: t('palette.new_worktree_in', { repo: repo.name }),
         sub: shortDisplayPath(repo.path),
-        keywords: 'worktree branch isolated agent repository',
+        keywords: keywords('kw_repo_wt'),
         icon: ICO_BRANCH_SVG,
         run: () => spawn('agent', { cwd: repo.path, worktree_choice: 'new' }),
       });
@@ -240,6 +253,14 @@ export function openCommandPalette() {
   let commands = buildCommands(projectsCache);
   let shown = [];
   let sel = 0;
+  // Where the focus was: it goes back there when the palette closes (Esc, a click outside, Ctrl+K, or before a command runs).
+  const back = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+  // Each command keeps one option id while the palette is open, whatever its row (aria-activedescendant names it).
+  const optionIds = new Map();
+  const optionId = (item) => {
+    if (!optionIds.has(item.id)) optionIds.set(item.id, `cmdk-opt-${optionIds.size}`);
+    return optionIds.get(item.id);
+  };
 
   const root = document.createElement('div');
   root.className = 'cmdk';
@@ -253,6 +274,7 @@ export function openCommandPalette() {
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-controls', 'cmdk-list');
   input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-autocomplete', 'list');
   input.autocomplete = 'off';
   input.spellcheck = false;
   head.appendChild(input);
@@ -261,13 +283,39 @@ export function openCommandPalette() {
   list.className = 'cmdk-list';
   list.id = 'cmdk-list';
   list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', t('palette.title'));
   root.appendChild(list);
+  const empty = document.createElement('div');
+  empty.className = 'cmdk-empty';
+  empty.textContent = t('palette.no_match');
+  empty.hidden = true;
+  root.appendChild(empty);
+  // The count (or "Nothing matches."), said once per search: polite, after the typing pauses.
+  const status = document.createElement('div');
+  status.className = 'cmdk-status';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  root.appendChild(status);
+  let announceTimer = null;
+  const announce = () => {
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(() => {
+      status.textContent = shown.length ? t('palette.results', { n: shown.length }) : t('palette.no_match');
+    }, ANNOUNCE_MS);
+  };
   const foot = document.createElement('div');
   foot.className = 'cmdk-foot';
   foot.textContent = t('palette.footer');
   root.appendChild(foot);
 
   const kindLabel = { tab: t('palette.kind_tab'), parked: t('palette.kind_parked'), action: t('palette.kind_action'), repo: t('palette.kind_repo') };
+
+  function restoreFocus() {
+    clearTimeout(announceTimer);
+    if (back && back.isConnected !== false && typeof back.focus === 'function') {
+      try { back.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
 
   function run(cmd) {
     if (!cmd) return;
@@ -276,7 +324,7 @@ export function openCommandPalette() {
   }
 
   function select(i) {
-    if (!shown.length) return;
+    if (!shown.length) { input.removeAttribute('aria-activedescendant'); return; }
     sel = (i + shown.length) % shown.length;
     list.querySelectorAll('.cmdk-row').forEach((row, n) => {
       row.classList.toggle('is-sel', n === sel);
@@ -291,17 +339,14 @@ export function openCommandPalette() {
   function render() {
     shown = rankItems(commands, input.value).slice(0, MAX_ROWS);
     list.innerHTML = '';
-    if (!shown.length) {
-      const empty = document.createElement('div');
-      empty.className = 'cmdk-empty';
-      empty.textContent = t('palette.no_match');
-      list.appendChild(empty);
-      return;
-    }
+    empty.hidden = shown.length > 0;
+    list.hidden = !shown.length;
+    input.setAttribute('aria-expanded', shown.length ? 'true' : 'false');
+    if (!shown.length) { select(0); return; }
     shown.forEach(({ item, indices }, n) => {
       const row = document.createElement('div');
       row.className = `cmdk-row is-${item.kind}${item.current ? ' is-current' : ''}`;
-      row.id = `cmdk-row-${n}`;
+      row.id = optionId(item);
       row.setAttribute('role', 'option');
       const ico = document.createElement('span');
       ico.className = 'cmdk-ico';
@@ -333,7 +378,7 @@ export function openCommandPalette() {
     select(0);
   }
 
-  input.addEventListener('input', render);
+  input.addEventListener('input', () => { render(); announce(); });
   input.addEventListener('keydown', (e) => {
     const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
     if (e.key === 'ArrowDown' || (ctrl && e.key.toLowerCase() === 'n')) { e.preventDefault(); select(sel + 1); }
@@ -352,7 +397,7 @@ export function openCommandPalette() {
       return true;
     }
     return false;
-  });
+  }, { label: t('palette.title'), onClose: restoreFocus });
   render();
   requestAnimationFrame(() => input.focus());
 

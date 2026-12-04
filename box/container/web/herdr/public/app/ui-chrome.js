@@ -337,14 +337,20 @@ export function openCardMenu(term, anchor, cardEl = null) {
   menu.style.top = `${Math.round(y)}px`;
 }
 
+// What the popover that is open asked for when it closes (openPopover's onClose), taken once.
+let popoverOnClose = null;
+
 export function closePopover() {
   if (!dom.popoverBackdropEl) return;
+  const onClose = popoverOnClose;
+  popoverOnClose = null;
   state.popoverOpen = false;
   state.popoverKeyHandler = null;
   dom.popoverBackdropEl.classList.add('hidden');
   dom.popoverBackdropEl.setAttribute('aria-hidden', 'true');
   if (dom.popoverEl) dom.popoverEl.innerHTML = '';
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+  if (onClose) { try { onClose(); } catch (_) {} }
 }
 
 // Every popover closes from one control at the right of its head: the Esc capsule is a button (Esc × on desktop, × on mobile)
@@ -389,9 +395,13 @@ export function refreshGitPopover() {
   Promise.resolve().then(() => r.run(r)).catch(() => {}).finally(() => { r.busy = false; });
 }
 
-export function openPopover(node, onKeyDown = null) {
+// opts.label: the dialog's accessible name (else none); opts.onClose: called once when it closes, after the terminal took the focus.
+export function openPopover(node, onKeyDown = null, opts = {}) {
   if (!dom.popoverBackdropEl || !dom.popoverEl) return;
   dom.popoverEl.innerHTML = '';
+  if (opts.label) dom.popoverEl.setAttribute?.('aria-label', opts.label);
+  else dom.popoverEl.removeAttribute?.('aria-label');
+  popoverOnClose = typeof opts.onClose === 'function' ? opts.onClose : null;
   const handle = document.createElement('div');
   handle.className = 'sheet-handle mobile-only spop-handle';
   handle.setAttribute('aria-hidden', 'true');
