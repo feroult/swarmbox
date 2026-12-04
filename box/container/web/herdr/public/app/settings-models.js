@@ -33,10 +33,11 @@ export async function loadModels() {
 }
 
 const ADD = '+add';   // modelsBusy while a model is added (its name is known only at the end)
+const ENGINE = '+engine';   // modelsBusy while the llama.cpp engine is updated
 
 export async function followModelJob(job) {
   if (state.modelsBusy) return;
-  state.modelsBusy = job.action === 'add' ? ADD : (job.target || '?');
+  state.modelsBusy = job.action === 'add' ? ADD : (job.action === 'engine_update' ? ENGINE : (job.target || '?'));
   state.modelsAction = job.action;
   state.modelsProgress = job.progress || '';
   if (job.action === 'tune') {
@@ -64,6 +65,9 @@ export async function followModelJob(job) {
   } else if (job.action === 'add') {
     state.modelsAddMsg = ok ? { tone: 'ok', text: end.message || t('settings.models_added') } : { tone: 'warn', text: errorText(end, t('settings.models_add_failed')) };
     if (ok) { state.modelsAddRef = ''; state.modelsAddName = ''; }
+  } else if (job.action === 'engine_update') {
+    state.modelsEngineMsg = ok ? { tone: 'ok', text: (end.message || t('settings.models_engine_updated')).replace(/^swarmbox-models: /, '') }
+      : { tone: 'warn', text: errorText(end, t('settings.models_engine_update_failed')).replace(/^swarmbox-models: /, '') };
   } else if (!ok) {
     const text = errorText(end, job.action === 'fetch' ? t('settings.models_download_failed') : t('settings.models_delete_failed'));
     state.modelsMsg.set(job.target, { tone: 'warn', text, title: end.message || '' });
@@ -111,6 +115,43 @@ async function addModel() {
   state.modelsBusy = '';
   if (job) await followModelJob(job);
   else renderSettingsBody();
+}
+
+async function updateEngine() {
+  if (state.modelsBusy) return;
+  state.modelsBusy = ENGINE;
+  state.modelsAction = 'engine_update';
+  state.modelsEngineMsg = null;
+  renderSettingsBody();
+  let job = null;
+  try {
+    const s = await startJob('/api/models/engine/update', {});
+    if (s.job) job = s.job;
+    else state.modelsEngineMsg = { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) };
+  } catch (err) {
+    state.modelsEngineMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.modelsBusy = '';
+  if (job) await followModelJob(job);
+  else renderSettingsBody();
+}
+
+async function resetEngine() {
+  if (state.modelsBusy) return;
+  state.modelsBusy = ENGINE;
+  state.modelsEngineMsg = null;
+  renderSettingsBody();
+  try {
+    const r = await fetch('/api/models/engine/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await r.json();
+    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+    state.models = data;
+    state.modelsEngineMsg = { tone: 'ok', text: t('settings.models_engine_reset_done') };
+  } catch (err) {
+    state.modelsEngineMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.modelsBusy = '';
+  renderSettingsBody();
 }
 
 // A .gguf of Hugging Face by its address: pinned to today's commit and checked by its SHA-256, then downloaded (a job, with progress)
@@ -515,6 +556,31 @@ export function renderModelsSection() {
         onClick: (e) => copyTextWithFeedback(svc.url, e.currentTarget, t('settings.box_copy')),
       }),
     ]));
+  }
+  const ei = (st.engine_info || {})[st.device || st.plan_device || 'gpu'];
+  if (ei && ei.installed) {
+    const busy = state.modelsBusy === ENGINE;
+    const blocked = Boolean(state.modelsBusy);
+    const label = t(ei.source === 'custom' ? 'settings.models_engine_custom' : 'settings.models_engine_pinned', { version: ei.version || '' });
+    const progress = busy && state.modelsProgress ? state.modelsProgress.replace(/^swarmbox-models: /, '') : '';
+    frag.appendChild(el('div', { class: 's-note' }, [
+      el('span', { text: t('settings.models_engine', { detail: label }) }),
+      el('div', { class: 'addon-actions' }, [
+        ei.source === 'custom' ? el('button', {
+          type: 'button', class: 'sbtn-ghost', text: t('settings.models_engine_reset'),
+          disabled: blocked ? 'disabled' : null, onClick: resetEngine,
+        }) : null,
+        el('button', {
+          type: 'button', class: 'sbtn-ghost',
+          text: busy ? t('settings.models_engine_updating') : t('settings.models_engine_update'),
+          disabled: blocked ? 'disabled' : null, onClick: updateEngine,
+        }),
+      ]),
+    ]));
+    if (progress) frag.appendChild(el('div', { class: 's-row-desc job-progress', text: progress }));
+    else if (state.modelsEngineMsg) {
+      frag.appendChild(el('div', { class: 's-row-desc', 'data-tone': state.modelsEngineMsg.tone, text: state.modelsEngineMsg.text }));
+    }
   }
 
   // 2. The catalogue: each model, what it takes, downloaded or not; the one of the settings, the one auto chooses

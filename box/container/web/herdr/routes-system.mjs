@@ -520,6 +520,33 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     }, name || ''));
     return true;
   }
+  // Update the llama.cpp engine independently of the box image (latest official GitHub release, SHA-256 verified) or reset to pinned Nix
+  if (pathname === '/api/models/engine/update' && req.method === 'POST') {
+    const body = await readBody(req);
+    const version = typeof body.version === 'string' ? body.version.trim() : '';
+    if (version && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(version)) {
+      sendJson(res, 400, { error: 'bad_engine_version', message: `Not a llama.cpp release tag: ${version}` });
+      return true;
+    }
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const args = ['engine', 'update', ...(version ? ['--version', version] : [])];
+    sendJob(res, sendJson, startJob('models', 'engine_update', async (progress) => {
+      const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress);
+      const lines = (r.stderr || r.stdout || '').split('\n').filter(Boolean);
+      if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
+      return { ok: false, error: 'engine_update_failed', message: lines.slice(-1).join('') || 'swarmbox-models engine update failed' };
+    }, version || 'latest'));
+    return true;
+  }
+  if (pathname === '/api/models/engine/reset' && req.method === 'POST') {
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const r = await runCommand(bin, ['engine', 'reset'], null, 30000);
+    if (!r.ok) { sendJson(res, 500, { error: 'engine_reset_failed', message: lastLine(r) }); return true; }
+    sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
+    return true;
+  }
   // The models.* settings chosen in the box (swarmbox-models use): over the host keys, applied now (the model in memory is unloaded,
   // the endpoint file written again), then the addons are prepared again so that OpenCode's config names the new model. No reset.
   if (pathname === '/api/models/settings' && req.method === 'POST') {

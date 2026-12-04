@@ -1,0 +1,1 @@
+- Added: `swarmbox-models engine update` (and **Update llama.cpp** / **Use pinned** in Settings > Local models) lets you update the `llama.cpp` engine independently of the box image from official SHA-256-verified GitHub releases, with one-click reset back to the pinned Nix build.
