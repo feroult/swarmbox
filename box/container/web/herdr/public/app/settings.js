@@ -22,6 +22,8 @@ import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
+import { loadUsage, renderUsageSection } from './settings-usage.js';
+import { startTour } from './tour.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -32,6 +34,7 @@ export const SECTION_META = {
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
   packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
+  usage: { title: t('settings.section_usage_title'), sub: t('settings.section_usage_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
@@ -590,6 +593,21 @@ export function renderAppearanceSection() {
   ]);
 
   frag.appendChild(makeGroup(t('settings.terminal_canvas'), resetBtn, canvasCard));
+
+  // The first-run tour again (app/tour.js): the settings close first, so the tour can point at the page's controls.
+  frag.appendChild(makeGroup(t('settings.tour_group'), null, el('div', { class: 's-card' }, [
+    makeSettingRow({
+      title: t('settings.tour_title'),
+      desc: t('settings.tour_desc'),
+      control: el('button', {
+        type: 'button',
+        class: 'sbtn-ghost',
+        id: 'btn-replay-tour',
+        text: t('settings.tour_replay'),
+        onClick: () => { closeSettings(); startTour(); },
+      }),
+    }),
+  ])));
   return frag;
 }
 
@@ -1260,6 +1278,7 @@ export function renderSystemSection() {
 
   // 4. Keyboard shortcuts cheat sheet
   const shortcuts = [
+    [t('settings.kbd_palette'), 'Ctrl/Cmd+K · Alt+K'],
     [t('settings.kbd_switch_tab'), 'Alt+1..9'],
     [t('settings.kbd_new_agent'), 'Alt+A'],
     [t('settings.kbd_rename_tab'), 'Alt+R'],
@@ -1622,6 +1641,7 @@ export function renderSettingsBody() {
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
+  else if (state.settingsSection === 'usage') dom.settingsBodyEl.appendChild(renderUsageSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
   syncHostBar();
 }
@@ -1640,6 +1660,7 @@ export function openSettings(section = null) {
   loadBoxConfig(true);
   if (state.settingsSection === 'stacks') loadStacks();
   if (state.settingsSection === 'packages') loadPackages();
+  if (state.settingsSection === 'usage') loadUsage();
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   resumeJobs();
@@ -1684,9 +1705,10 @@ export function initSettings() {
       renderSettingsBody();
       if (state.settingsSection === 'stacks') loadStacks();
       if (state.settingsSection === 'packages') loadPackages();
+      if (state.settingsSection === 'usage') loadUsage();
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
-      if (!['appearance', 'stacks', 'packages'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
+      if (!['appearance', 'stacks', 'packages', 'usage'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }
   if (dom.btnHostCopy) {

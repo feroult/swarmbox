@@ -16,7 +16,7 @@ from helpers import ROOT, REPO, DEFAULT_IMAGE_REPO  # noqa: E402
 DEFAULT_REPO_PATH = DEFAULT_IMAGE_REPO.split("/", 1)[1]   # ghcr.io/<owner>/<name> without the registry
 
 HOST = os.path.join(ROOT, "container", "host", "swarmbox-host")
-HOST_WORDS_ROUTED = ["stop", "reset", "up", "url", "update", "config", "env", "remote", "fingerprint", "version", "help"]   # the words the script handles itself
+HOST_WORDS_ROUTED = ["stop", "reset", "up", "url", "doctor", "update", "config", "env", "remote", "fingerprint", "version", "help"]   # the words the script handles itself
 FORWARDED_WORDS = ["attach", "pubkey", "addon", "--plain", "claude", "gemini", "yolo", "bash"]
 POLICY_FILES = ("SECURITY.md", "CODE_OF_CONDUCT.md", "box/CHANGELOG.md")   # paths from the repository root
 

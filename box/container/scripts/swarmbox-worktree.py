@@ -14,14 +14,21 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree sync PATH [--base REF] [--rebase]
   swarmbox-worktree merge PATH [--base REF] [--squash] [--clean]
   swarmbox-worktree remove PATH [--force] [--keep-branch]
+  swarmbox-worktree cleanup [REPO_DIR] [--days N] [--yes] [--table]
   swarmbox-worktree repo-status DIR
   swarmbox-worktree undo-merge DIR
   swarmbox-worktree push DIR [--stream]
   swarmbox-worktree verify DIR [--cmd CMD]
+  swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]
   swarmbox-worktree prefs [get | set [--mode ask|auto|off] [--copy-env 0|1]]
   swarmbox-worktree guard [DIR] [--agent NAME] [--exclude TAB] [--shell]
 
-Output: JSON on stdout. Failures print {"err": CODE, "msg": TEXT} and exit non-zero (1 failure, 2 usage).
+cleanup lists the managed worktrees that are merged or idle for N days (default 14) and held by nothing (no uncommitted change,
+open tab, pin or current directory), with their size, and the sb/* branches merged with no worktree; it removes them only with
+--yes (dry run by default). --table prints a table in place of JSON.
+
+Output: JSON on stdout (recap --text prints a one-screen text instead). Failures print {"err": CODE, "msg": TEXT} and exit non-zero
+(1 failure, 2 usage).
 """
 import codecs
 import hashlib
@@ -1353,25 +1360,248 @@ def verify_repo(repo_dir, cmd=None, timeout=180, env=None):
             env=env,
         )
         dur_ms = int((time.monotonic() - t0) * 1000)
-        return {
+        res = {
             "ok": p.returncode == 0,
             "exit_code": p.returncode,
             "cmd": resolved,
             "duration_ms": dur_ms,
             "output": _tail_bytes(p.stdout or "", 16 * 1024),
         }
+        _record_verify(info, res, env=env)
+        return res
     except subprocess.TimeoutExpired as e:
         dur_ms = int((time.monotonic() - t0) * 1000)
         out = e.stdout or ""
         if isinstance(out, bytes):
             out = out.decode("utf-8", errors="replace")
-        return {
+        res = {
             "ok": False,
             "exit_code": 124,
             "cmd": resolved,
             "duration_ms": dur_ms,
             "output": _tail_bytes(out, 16 * 1024),
         }
+        _record_verify(info, res, env=env)
+        return res
+
+
+# ---- recap: what changed in each worktree since the user last looked -------------------------------------------------------------
+
+RECAP_DEFAULT_WINDOW = 24 * 3600   # the first recap (no marker yet) looks back this far
+RECAP_MAX_COMMITS = 8
+RECAP_MAX_FILES = 12
+
+
+def recap_seen_path(env=None):
+    return os.path.join(data_dir(env), "recap-seen.json")
+
+
+def read_recap_seen(env=None):
+    try:
+        with open(recap_seen_path(env), encoding="utf-8") as f:
+            d = json.load(f)
+        t = d.get("seen_at") if isinstance(d, dict) else None
+        return int(t) if isinstance(t, (int, float)) and t > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_recap_seen(at, env=None):
+    p = recap_seen_path(env)
+    os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+    tmp = "%s.tmp.%d" % (p, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"seen_at": int(at)}, f)
+        f.write("\n")
+    os.replace(tmp, p)
+
+
+def _record_verify(info, result, env=None):
+    """Keep the last verify result in a managed worktree's record, for the recap's test status."""
+    if not info.get("is_worktree"):
+        return
+    root = worktree_root(env)
+    rec = _load_all_meta(root).get(info["worktree_path"])
+    if not rec or not rec.get("id"):
+        return
+    rec["last_verify"] = {
+        "ok": bool(result.get("ok")),
+        "exit_code": result.get("exit_code"),
+        "cmd": result.get("cmd", ""),
+        "at": int(time.time()),
+        "head": _full_head_sha(info["worktree_path"]),
+    }
+    try:
+        _save_meta(root, rec)
+    except OSError:
+        pass
+
+
+def _agents_by_worktree(paths, env=None):
+    """{worktree path: [agent kinds]} from the open tabs (best effort: no tabs program, no agents)."""
+    e = os.environ if env is None else env
+    try:
+        r = subprocess.run(_tabs_cmd(e) + ["list"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5.0, env=e)
+        tabs = json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+    out = {}
+    for row in tabs if isinstance(tabs, list) else []:
+        if not isinstance(row, dict):
+            continue
+        ag = _tab_agent_kind(row, e)
+        tcwd = _expand_tab_dir(row.get("dir") or row.get("cwd") or "", env=e)
+        if not ag or not tcwd:
+            continue
+        treal = _real(tcwd)
+        for p in paths:
+            if (treal == p or treal.startswith(p + os.sep)) and ag not in out.setdefault(p, []):
+                out[p].append(ag)
+    return out
+
+
+def _recap_one(meta, since, env=None):
+    info = inspect_dir(meta["path"], env=env)
+    if not info.get("is_git") or not info.get("is_worktree"):
+        return None
+    wt_path = info["worktree_path"]
+    base_ref = meta.get("base") or info["base"]
+    target = info["branch"] or "HEAD"
+    rng = "%s..%s" % (base_ref, target)
+    # one log with the files of each commit; a commit counts when it is newer than `since` (git's --since keeps the same second)
+    r = _git(wt_path, "log", "-n", "200", "--name-only", "--format=%x1e%h%x1f%s%x1f%ct", "--since=@%d" % since, rng, check=False)
+    commits, files = [], []
+    for block in (r.stdout.split("\x1e") if r.returncode == 0 else []):
+        lines = block.strip("\n").split("\n")
+        parts = lines[0].split("\x1f", 2)
+        if len(parts) != 3 or not parts[2].isdigit() or int(parts[2]) <= since:
+            continue
+        commits.append({"sha": parts[0], "subject": parts[1], "time": int(parts[2])})
+        for fn in lines[1:]:
+            if fn.strip() and fn not in files:
+                files.append(fn)
+    tests = None
+    lv = meta.get("last_verify")
+    if isinstance(lv, dict) and lv.get("at"):
+        tests = {
+            "ok": bool(lv.get("ok")),
+            "cmd": lv.get("cmd", ""),
+            "at": lv["at"],
+            "new": lv["at"] > since,
+            "stale": bool(lv.get("head")) and lv.get("head") != _full_head_sha(wt_path),
+        }
+    ahead, behind = _ahead_behind(wt_path, base_ref, target)
+    return {
+        "id": meta.get("id") or info["id"],
+        "path": wt_path,
+        "repo_name": info["repo_name"],
+        "branch": info["branch"],
+        "base": base_ref,
+        "ahead": ahead,
+        "behind": behind,
+        "uncommitted_count": info["uncommitted_count"],
+        "commits_count": len(commits),
+        "commits": commits[:RECAP_MAX_COMMITS],
+        "files_count": len(files),
+        "files": files[:RECAP_MAX_FILES],
+        "tests": tests,
+        "agents": [],
+        "active": bool(commits) or bool(tests and tests["new"]),
+    }
+
+
+def recap(repo_filter=None, since=None, mark=True, now=None, env=None):
+    """Per managed worktree: the commits and files since `since` (default: the last recap; a day back the first time), the last verify
+    result, uncommitted changes and the agents open in it. Marks now as seen unless mark is False."""
+    now = int(time.time() if now is None else now)
+    seen = read_recap_seen(env)
+    if since is None:
+        since = seen if seen else now - RECAP_DEFAULT_WINDOW
+    scan_worktrees(env)
+    filter_real = None
+    if repo_filter:
+        inf = inspect_dir(repo_filter, env=env)
+        filter_real = inf.get("repo_root") if inf.get("is_git") else _real(repo_filter)
+    items = []
+    for wt_path, meta in sorted(_load_all_meta(worktree_root(env)).items(), key=lambda kv: kv[1].get("created_at", 0)):
+        if filter_real and _real(meta.get("repo_root", "")) != filter_real:
+            continue
+        if not os.path.isdir(wt_path):
+            continue
+        try:
+            item = _recap_one(meta, since, env=env)
+        except WorktreeError:
+            item = None
+        if item:
+            items.append(item)
+    agents = _agents_by_worktree([i["path"] for i in items], env=env) if items else {}
+    for i in items:
+        i["agents"] = agents.get(i["path"], [])
+    if mark:
+        write_recap_seen(now, env)
+    return {
+        "ok": True,
+        "since": since,
+        "now": now,
+        "first": seen is None,
+        "marked": bool(mark),
+        "worktrees": items,
+        "active_count": sum(1 for i in items if i["active"]),
+        "quiet_count": sum(1 for i in items if not i["active"]),
+    }
+
+
+def _ago(t, now):
+    d = max(0, int(now - t))
+    if d < 90:
+        return "just now"
+    if d < 90 * 60:
+        return "%dm ago" % (d // 60)
+    if d < 36 * 3600:
+        return "%dh ago" % round(d / 3600)
+    return "%dd ago" % round(d / 86400)
+
+
+def format_recap(rc):
+    """The recap as a one-screen text."""
+    now = rc["now"]
+    items = rc["worktrees"]
+    head = "Since %s (%s)" % (time.strftime("%Y-%m-%d %H:%M", time.localtime(rc["since"])), _ago(rc["since"], now))
+    if rc.get("first"):
+        head += ", first recap"
+    lines = [head + ": %d worktree%s changed, %d quiet" % (rc["active_count"], "" if rc["active_count"] == 1 else "s", rc["quiet_count"])]
+    if not items:
+        lines.append("No worktrees.")
+    for i in items:
+        if not i["active"]:
+            continue
+        who = " (%s)" % ", ".join(i["agents"]) if i["agents"] else ""
+        lines.append("")
+        lines.append("* %s  %s%s" % (i["repo_name"], i["branch"] or "(detached)", who))
+        facts = ["%d commit%s" % (i["commits_count"], "" if i["commits_count"] == 1 else "s"),
+                 "%d file%s" % (i["files_count"], "" if i["files_count"] == 1 else "s")]
+        t = i["tests"]
+        if t:
+            facts.append("tests %s %s%s" % ("passed" if t["ok"] else "FAILED", _ago(t["at"], now), " (older than HEAD)" if t["stale"] else ""))
+        else:
+            facts.append("tests not run")
+        if i["uncommitted_count"]:
+            facts.append("%d uncommitted" % i["uncommitted_count"])
+        facts.append("%d ahead of %s" % (i["ahead"], i["base"]))
+        lines.append("  " + " | ".join(facts))
+        for c in i["commits"]:
+            lines.append("    %s %s" % (c["sha"], c["subject"]))
+        if i["commits_count"] > len(i["commits"]):
+            lines.append("    ... %d more" % (i["commits_count"] - len(i["commits"])))
+        if i["files"]:
+            more = " (+%d)" % (i["files_count"] - len(i["files"])) if i["files_count"] > len(i["files"]) else ""
+            lines.append("  files: " + ", ".join(i["files"]) + more)
+    quiet = [i for i in items if not i["active"]]
+    if quiet:
+        lines.append("")
+        lines.append("Quiet: " + ", ".join("%s%s" % (i["branch"] or i["id"], " (%d uncommitted)" % i["uncommitted_count"] if i["uncommitted_count"] else "")
+                                           for i in quiet))
+    return "\n".join(lines) + "\n"
 
 
 def remove_worktree(target_path, force=False, keep_branch=False, env=None):
@@ -1440,6 +1670,223 @@ def _expand_tab_dir(raw_dir, env=None):
     if s.startswith("~/"):
         return home + s[1:]
     return s
+
+
+# ---- cleanup: the worktrees and sb/* branches that can go ----------------------------------------------------------------------
+
+CLEANUP_DAYS = 14
+
+
+def _dir_size(path):
+    """Bytes on disk under path (links not followed, a hard-linked file counted once); unreadable entries are skipped."""
+    total, seen = 0, set()
+    for dirpath, dirnames, filenames in os.walk(path, onerror=lambda e: None):
+        for n in dirnames + filenames:
+            try:
+                st = os.lstat(os.path.join(dirpath, n))
+            except OSError:
+                continue
+            if st.st_nlink > 1 and not stat.S_ISDIR(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if key in seen:
+                    continue
+                seen.add(key)
+            total += getattr(st, "st_blocks", 0) * 512 or st.st_size
+    return total
+
+
+def _human_size(n):
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if n < 1024 or unit == "GiB":
+            return ("%d %s" % (n, unit)) if unit == "B" else ("%.1f %s" % (n, unit))
+        n /= 1024.0
+    return "%d B" % n
+
+
+def _last_activity(wt_path, created_at=0):
+    """When the worktree last moved: its HEAD commit, its own reflog (commit, checkout, reset) or its creation, the latest of them.
+    Not the index, which a plain `git status` rewrites."""
+    times = [int(created_at or 0)]
+    r = _git(wt_path, "log", "-1", "--format=%ct", "HEAD", check=False)
+    if r.returncode == 0 and r.stdout.strip().isdigit():
+        times.append(int(r.stdout.strip()))
+    r = _git(wt_path, "rev-parse", "--absolute-git-dir", check=False)
+    if r.returncode == 0 and r.stdout.strip():
+        try:
+            times.append(int(os.stat(os.path.join(r.stdout.strip(), "logs", "HEAD")).st_mtime))
+        except OSError:
+            pass
+    return max(times)
+
+
+def _open_tabs(env=None):
+    """[(tab id, name, agent kind or "", real dir)] of every open tab, or None when swarmbox-tabs cannot tell."""
+    e = os.environ if env is None else env
+    try:
+        r = subprocess.run(_tabs_cmd(e) + ["list"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5.0, env=e)
+        rows = json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    if not isinstance(rows, list):
+        return None
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        d = _expand_tab_dir(row.get("dir") or row.get("cwd") or "", env=e)
+        if d:
+            tid = str(row.get("tab") or row.get("id") or "")
+            out.append((tid, str(row.get("title") or row.get("name") or tid), _tab_agent_kind(row, e), _real(d)))
+    return out
+
+
+def _pinned_paths(env=None):
+    """Real paths of every pin's cwd and worktree (an open session or a PARKED one)."""
+    try:
+        with open(os.path.join(config_dir(env), "pins.json"), encoding="utf-8") as f:
+            pins = json.load(f).get("pins")
+    except (OSError, ValueError, AttributeError):
+        return []
+    out = []
+    for p in pins if isinstance(pins, list) else []:
+        if isinstance(p, dict):
+            wt = p.get("worktree") if isinstance(p.get("worktree"), dict) else {}
+            out += [_real(c) for c in (p.get("cwd"), wt.get("path")) if isinstance(c, str) and c.startswith("/")]
+    return out
+
+
+def _is_ancestor(repo_root, commit, base_ref):
+    return bool(commit) and _git(repo_root, "merge-base", "--is-ancestor", commit, base_ref, check=False).returncode == 0
+
+
+def _merged_branches(repo_root, base_ref):
+    """{branch: last commit time} of the local sb/* branches whose tip is in base_ref and that no worktree has checked out."""
+    used = set()
+    r = _git(repo_root, "worktree", "list", "--porcelain", check=False)
+    for ln in r.stdout.splitlines():
+        if ln.startswith("branch refs/heads/"):
+            used.add(ln[len("branch refs/heads/"):])
+    r = _git(repo_root, "for-each-ref", "--merged=" + base_ref, "--format=%(refname:short)\t%(committerdate:unix)",
+             "refs/heads/sb/", check=False)
+    out = {}
+    for ln in r.stdout.splitlines() if r.returncode == 0 else []:
+        name, _, ts = ln.partition("\t")
+        if name and name != base_ref and name not in used:
+            out[name] = int(ts) if ts.isdigit() else 0
+    return out
+
+
+def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None, now=None, cwd=None):
+    """The managed worktrees (and the sb/* branches left without one) that can go, and why the others stay.
+
+    A worktree is a candidate when it is merged (its HEAD is in its base: nothing would be lost) or stale (no commit, checkout or
+    reset for `days` days), and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) in it, no pin
+    (an open or PARKED session), not the current directory. A merged one goes with its sb/* branch; a stale unmerged one goes
+    with its branch kept, so no commit is lost. A local sb/* branch that no worktree checks out and that is in the base is a
+    candidate too. Nothing is removed unless apply=True (the CLI's --yes)."""
+    if days is None or days < 0:
+        raise WorktreeError("bad_arg", "--days must be 0 or more")
+    now = time.time() if now is None else now
+    here = _real(cwd or os.getcwd())
+    scan_worktrees(env)
+    root = worktree_root(env)
+    filter_real = None
+    if repo_filter:
+        inf = inspect_dir(repo_filter, env=env)
+        filter_real = inf.get("repo_root") if inf.get("is_git") else _real(repo_filter)
+    tabs = _open_tabs(env)
+    pins = _pinned_paths(env)
+    items, repos = [], {}
+    for wt_path, meta in sorted(_load_all_meta(root).items(), key=lambda kv: kv[1].get("created_at", 0)):
+        if not os.path.isdir(wt_path) or (filter_real and _real(meta.get("repo_root", "")) != filter_real):
+            continue
+        info = inspect_dir(wt_path, env=env)
+        if not info.get("is_worktree"):
+            continue
+        repo_root, branch = info["repo_root"], info["branch"]
+        base = info["base"] or _default_base(repo_root)
+        repos.setdefault(repo_root, base)
+        head = _git(wt_path, "rev-parse", "HEAD", check=False).stdout.strip()
+        merged = _is_ancestor(repo_root, head, base)
+        idle = max(0.0, now - _last_activity(wt_path, meta.get("created_at")))
+        stale = idle >= days * 86400
+        held = []
+        if info["dirty"]:
+            held.append("%d uncommitted change(s)" % info["uncommitted_count"])
+        if tabs is None:
+            held.append("open tabs unknown (swarmbox-tabs failed)")
+        else:
+            for tid, name, agent, d in tabs:
+                if _is_under(d, wt_path):
+                    held.append("open %s tab %s" % (agent or "shell", name))
+        if any(_is_under(p, wt_path) for p in pins):
+            held.append("pinned session")
+        if _is_under(here, wt_path):
+            held.append("current directory")
+        reasons = (["merged into " + base] if merged else []) + (["idle %d day(s)" % int(idle // 86400)] if stale else [])
+        items.append({
+            "kind": "worktree", "path": wt_path, "repo_root": repo_root, "repo_name": info["repo_name"], "branch": branch,
+            "base": base, "merged": merged, "stale": stale, "idle_days": int(idle // 86400), "size": _dir_size(wt_path),
+            "reasons": reasons, "held": held, "candidate": bool(reasons) and not held,
+            "keeps_branch": not merged or not branch.startswith("sb/"),
+        })
+    if filter_real and filter_real not in repos and os.path.isdir(filter_real):
+        repos[filter_real] = _default_base(filter_real)
+    for repo_root, base in sorted(repos.items()):
+        for name, ts in sorted(_merged_branches(repo_root, base).items()):
+            idle = max(0.0, now - ts)
+            items.append({
+                "kind": "branch", "path": "", "repo_root": repo_root, "repo_name": os.path.basename(repo_root), "branch": name,
+                "base": base, "merged": True, "stale": idle >= days * 86400, "idle_days": int(idle // 86400), "size": 0,
+                "reasons": ["merged into " + base], "held": [], "candidate": True, "keeps_branch": False,
+            })
+    cands = [it for it in items if it["candidate"]]
+    out = {"ok": True, "dry_run": not apply, "days": days, "items": items, "candidates": len(cands),
+           "reclaimable": sum(it["size"] for it in cands), "removed": [], "failed": []}
+    if not apply:
+        return out
+    for it in cands:
+        try:
+            if it["kind"] == "branch":
+                _git(it["repo_root"], "branch", "-D", it["branch"])     # its tip is in the base: -D only spares -d's HEAD check
+            else:
+                _git(it["repo_root"], "worktree", "remove", it["path"])  # no --force: git refuses a worktree changed since the scan
+                _git(it["repo_root"], "worktree", "prune", check=False)
+                _delete_meta(root, it["path"])
+                _purge_pins_for_worktree(it["path"], env=env)
+                if not it["keeps_branch"]:
+                    _git(it["repo_root"], "branch", "-D", it["branch"], check=False)
+            out["removed"].append({"kind": it["kind"], "path": it["path"], "branch": it["branch"]})
+        except WorktreeError as e:
+            out["failed"].append({"kind": it["kind"], "path": it["path"], "branch": it["branch"], "err": e.code, "msg": e.message})
+    out["ok"] = not out["failed"]
+    return out
+
+
+def format_cleanup(res):
+    """The cleanup result as a table for a terminal."""
+    lines = []
+    for it in res["items"]:
+        mark = "remove" if it["candidate"] else "keep"
+        where = it["path"] or ("%s (branch only)" % it["repo_name"])
+        why = ", ".join(it["reasons"]) or "not merged, active in the last %d day(s)" % res["days"]
+        if it["held"]:
+            why += "; held: " + ", ".join(it["held"])
+        elif it["candidate"] and it["kind"] == "worktree" and it["keeps_branch"]:
+            why += "; branch kept"
+        lines.append("%-6s %-9s %-24s %10s  %s\n       %s" % (mark, it["kind"], it["branch"] or "(detached)",
+                                                           _human_size(it["size"]) if it["kind"] == "worktree" else "-", why, where))
+    if not res["items"]:
+        lines.append("No managed worktree or merged sb/* branch.")
+    lines.append("")
+    if res["dry_run"]:
+        lines.append("%d to remove, %s reclaimable (dry run: nothing removed; pass --yes to remove them)."
+                     % (res["candidates"], _human_size(res["reclaimable"])))
+    else:
+        lines.append("Removed %d, failed %d." % (len(res["removed"]), len(res["failed"])))
+        for f in res["failed"]:
+            lines.append("  failed: %s %s: %s" % (f["kind"], f["path"] or f["branch"], f["msg"]))
+    return "\n".join(lines)
 
 
 def find_working_tree_collisions(target_dir, exclude_tab=None, env=None):
@@ -1650,7 +2097,7 @@ def run_cli(argv, env=None):
     if not argv:
         raise WorktreeError(
             "usage",
-            "command required: inspect, list, scan, remove-orphan, create, status, diff, sync, merge, remove, repo-status, undo-merge, push, verify, prefs, guard",
+            "command required: inspect, list, scan, remove-orphan, create, status, diff, sync, merge, remove, cleanup, repo-status, undo-merge, push, verify, recap, prefs, guard",
         )
     cmd, a = argv[0], argv[1:]
     if cmd == "inspect":
@@ -1709,6 +2156,16 @@ def run_cli(argv, env=None):
         if len(rest) != 1:
             raise WorktreeError("usage", "usage: remove PATH [--force] [--keep-branch]")
         return remove_worktree(rest[0], force="--force" in opts, keep_branch="--keep-branch" in opts, env=env)
+    if cmd == "cleanup":
+        opts, rest = _parse_args(a, ("--days",), ("--yes", "--table"))
+        if len(rest) > 1:
+            raise WorktreeError("usage", "usage: cleanup [REPO_DIR] [--days N] [--yes] [--table]")
+        try:
+            days = int(opts.get("--days", CLEANUP_DAYS))
+        except ValueError:
+            raise WorktreeError("bad_arg", "--days expects a whole number of days")
+        res = cleanup_worktrees(rest[0] if rest else None, days=days, apply="--yes" in opts, env=env)
+        return ("__text__", format_cleanup(res), 0 if res["ok"] else 1) if "--table" in opts else res
     if cmd == "repo-status":
         _, rest = _parse_args(a)
         if len(rest) != 1:
@@ -1729,6 +2186,17 @@ def run_cli(argv, env=None):
         if len(rest) != 1:
             raise WorktreeError("usage", "usage: verify DIR [--cmd CMD]")
         return verify_repo(rest[0], cmd=opts.get("--cmd"), env=env)
+    if cmd == "recap":
+        opts, rest = _parse_args(a, ("--since",), ("--peek", "--text"))
+        if len(rest) > 1:
+            raise WorktreeError("usage", "usage: recap [REPO_DIR] [--since EPOCH] [--peek] [--text]")
+        since = None
+        if "--since" in opts:
+            if not opts["--since"].isdigit():
+                raise WorktreeError("bad_arg", "--since expects epoch seconds")
+            since = int(opts["--since"])
+        res = recap(rest[0] if rest else None, since=since, mark=not ("--peek" in opts or since is not None), env=env)
+        return ("__text__", format_recap(res)) if "--text" in opts else res
     if cmd == "prefs":
         if not a or a[0] == "get":
             return read_prefs(env=env)
@@ -1774,6 +2242,12 @@ def main(argv):
         out = {"err": e.code, "msg": e.message}
         out.update(e.extra)
         rc = EXIT.get(e.code, 1)
+    if isinstance(out, tuple) and len(out) == 2 and out[0] == "__text__":
+        sys.stdout.write(out[1])
+        return 0
+    if isinstance(out, tuple) and len(out) == 3 and out[0] == "__text__":
+        print(out[1])
+        return out[2]
     if isinstance(out, tuple) and len(out) == 2 and out[0] == "__shell__":
         res = out[1]
         if res.get("action") == "cancel":
@@ -1782,7 +2256,7 @@ def main(argv):
             print(res["path"])
         return 0
     print(json.dumps(out, ensure_ascii=False))
-    return rc
+    return 1 if rc == 0 and isinstance(out, dict) and out.get("failed") else rc
 
 
 if __name__ == "__main__":

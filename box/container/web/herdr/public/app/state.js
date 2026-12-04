@@ -174,6 +174,11 @@ export const state = {
   stacksMessage: null,   // { tone, text } of the last action
   stacksProjectBusy: '', // the path of the project an action runs on
   stacksProgress: '',    // the last line the running stack action wrote
+  usage: null,           // GET /api/usage: the agents' tokens and estimated cost (Settings > Usage)
+  usageError: '',
+  usageLoading: '',      // the query being fetched, '' when none
+  usageSince: '7d',      // '24h' | '7d' | '30d' | '' (all time)
+  usageBy: 'worktree',   // 'worktree' | 'agent' | 'model'
   packages: null,        // GET /api/packages: the packages of the whole box (Settings > Packages)
   packagesError: '',
   packagesQuery: '',     // the search as typed, its results ({ query, total, results }), and what a failed one said
@@ -220,6 +225,9 @@ export const state = {
   sentinel: { dialogs: {}, stalled: {}, pulses: {} },
   // the tabs whose shell is loading a project's environment (devenv): { <address>: { project, at } } (stack-loading.mjs)
   stackLoading: {},
+  // the working agents silent for too long: { <address>: { since_ms } } and the threshold in minutes (docs/stuck-detector.md)
+  stuck: {},
+  stuckMinutes: 0,
 };
 
 // Late-bound cross-domain callbacks wired by public/app.js so modules form a strict DAG with zero circular imports.
@@ -254,6 +262,7 @@ export function dismissBoot() {
     document.documentElement.classList.add('swarmbox-ready');
   }
   if (typeof actions.syncStageLoader === 'function') actions.syncStageLoader();
+  if (typeof actions.maybeStartTour === 'function') actions.maybeStartTour();
 }
 
 // The agents of the box (the registry, docs/agents-design.md): window.SWARMBOX_AGENTS, set by /agents.js before this script, and

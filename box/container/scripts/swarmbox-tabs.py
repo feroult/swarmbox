@@ -4,6 +4,9 @@ a command line and, at the same time, the library the addons can import by path.
 
   swarmbox-tabs list                                     the tabs, a JSON list
   swarmbox-tabs active                                   the active tab, a JSON object
+  swarmbox-tabs stuck [--minutes N]                      the tabs of `list` whose agent is possibly stuck: working, and neither its
+                                                         status nor its transcript moved for N minutes (default SWARMBOX_STUCK_MINUTES,
+                                                         else 10). Read only: nothing is done to them (docs/stuck-detector.md)
   swarmbox-tabs screen TAB [--lines N]                   the text on the tab now (JSON object, see below)
   swarmbox-tabs send TAB (--run TEXT | --input TEXT) [--queue] [--slash]
                                                          type into the tab. --run types TEXT and presses Enter; --input types TEXT as it is
@@ -670,6 +673,10 @@ class TabsBackend:
         """Optional labels dict for `tab` (e.g. swarmbox.title, swarmbox.pin_id, swarmbox.worktree)."""
         return {}
 
+    def tab_status_ms(self, tab):
+        """Optional: when the status of `tab` last changed (ms since the epoch), or None (the stuck detector, docs/stuck-detector.md)."""
+        return None
+
     def tab_foreground(self, tab):
         """Optional: the name of the program in the foreground of `tab` right now, when the backend already knows it, or None."""
         return None
@@ -990,6 +997,11 @@ class HerdrBackend(TabsBackend):
             out["background"] = st["background"]
         return out
 
+    def tab_status_ms(self, tab):
+        meta = self._meta.get(tab.id)
+        v = meta.get("status_ms") if isinstance(meta, dict) else None
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+
     def tab_foreground(self, tab):
         # what `hc get` said (tab_labels fetched it): `hc ls` gives no foreground, so the command of a row would else be the program the
         # terminal started with (`bash -lic ...` for an agent launched from the Studio), never the agent running in it
@@ -1140,8 +1152,10 @@ class Tabs:
         shown = self._shown([t.id for t in tabs]) if tabs else None
         return [t._replace(active=t.id == shown) for t in tabs]
 
-    def list_tabs(self):
+    def list_tabs(self, stuck_minutes=None):
         out = []
+        threshold = swarmbox_agents.stuck_threshold_ms(minutes=stuck_minutes)
+        now_ms = int(time.time() * 1000)
         for t in self.tabs():
             row = {"tab": t.id, "label": t.label, "index": t.index, "name": t.name, "dir": t.cwd, "cmd": t.command, "pane": t.pane,
                    "panes": t.panes, "active": t.active}
@@ -1172,6 +1186,12 @@ class Tabs:
                     "base": str(lbls.get("swarmbox.base") or ""),
                     "repo": str(lbls.get("swarmbox.repo") or ""),
                 }
+            # a working agent silent for too long (docs/stuck-detector.md): a field to read, nothing is done to the tab
+            if st and st.get("state") == "working":
+                stuck = swarmbox_agents.stuck_of(st, self.backend.tab_status_ms(t), swarmbox_agents.transcript_mtime_ms(t.id, {"SB_RUN_DIR": self.run_dir}),
+                                                now_ms, threshold)
+                if stuck:
+                    row["stuck"] = stuck
             out.append(row)
         return out
 
@@ -1629,7 +1649,7 @@ def parse_args(a, takes, flags):
 def run(argv, tabs=None):
     """the command: a JSON-able result, or TabsError"""
     if not argv:
-        raise usage_error("a command is needed: list, active, screen, send, open, focus, close")
+        raise usage_error("a command is needed: list, active, stuck, screen, send, open, focus, close")
     cmd, a = argv[0], argv[1:]
     if cmd == "redact":
         opts, rest = parse_args(a, (), ())
@@ -1643,6 +1663,18 @@ def run(argv, tabs=None):
         lines, styles = styled_lines(read_stdin())
         return {"lines": lines, "styles": styles}
     tabs = tabs or Tabs()
+    if cmd == "stuck":
+        opts, rest = parse_args(a, ("--minutes",), ())
+        if rest:
+            raise usage_error("usage: stuck [--minutes N]")
+        minutes = opts.get("--minutes")
+        if minutes is not None:
+            try:
+                if float(minutes) <= 0:
+                    raise ValueError
+            except ValueError:
+                raise usage_error("--minutes takes a number greater than 0")
+        return [r for r in tabs.list_tabs(stuck_minutes=minutes) if "stuck" in r]
     if cmd in ("list", "active"):
         opts, rest = parse_args(a, (), ())
         if rest:

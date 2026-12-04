@@ -87,6 +87,8 @@ import {
   initSysopChat,
 } from './app/sysop-chat.js';
 import { initVoice } from './app/voice.js';
+import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
+import { maybeStartTour } from './app/tour.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import {
   openSettings,
@@ -148,6 +150,7 @@ function matchAltShortcut(e) {
   if (code === 'KeyB' || low === 'b') return { action: 'sidebar' };
   if (code === 'KeyG' || low === 'g') return { action: 'goal' };
   if (code === 'KeyT' || low === 't') return { action: 'theme' };
+  if (code === 'KeyK' || low === 'k') return { action: 'palette' };
   if (code === 'Comma' || key === ',') return { action: 'settings' };
   if (code === 'Equal' || code === 'NumpadAdd' || key === '=' || key === '+') return { action: 'font', delta: 1 };
   if (code === 'Minus' || code === 'NumpadSubtract' || key === '-' || key === '_') return { action: 'font', delta: -1 };
@@ -159,6 +162,7 @@ function runAltShortcut(sc) {
   if (!sc) return;
   if (sc.action === 'settings') { toggleSettings(); return; }
   if (state.settingsOpen) return;
+  if (sc.action === 'palette') { toggleCommandPalette(); return; }
   if (sc.action === 'tab') {
     if (state.terminals[sc.idx]) {
       if (state.activeId !== state.terminals[sc.idx].address) connectPty(state.terminals[sc.idx].address);
@@ -236,6 +240,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  // Ctrl/Cmd+K: the command palette (app/palette.js), from anywhere but a terminal's Ctrl+K (the shell's kill-line)
+  if (isPaletteKey(e)) {
+    e.preventDefault();
+    e.stopPropagation();
+    openCommandPalette();
+    return;
+  }
+
   const inUiField = isRealFormField(e.target);
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
     if (inUiField) return;
@@ -303,6 +315,8 @@ function connectEvents() {
     if (msg.session_prefs && typeof msg.session_prefs === 'object') state.sessionPrefs = msg.session_prefs;
     if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
     if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
+    if (msg.stuck && typeof msg.stuck === 'object') state.stuck = msg.stuck;
+    if (typeof msg.stuck_minutes === 'number') state.stuckMinutes = msg.stuck_minutes;
     if (msg.stack_loading && typeof msg.stack_loading === 'object') {
       const k = JSON.stringify(msg.stack_loading);
       if (k !== JSON.stringify(state.stackLoading)) {
@@ -568,6 +582,7 @@ function showSysopReplyOnMobile() {
 // ---- Register Cross-Module Actions (strict DAG wiring) -------------------------------------
 registerActions({
   closeFileDrawer,
+  maybeStartTour,
   connectEvents,
   connectPty,
   ctxRepoForGroup,
@@ -618,6 +633,7 @@ initTabs();
 initSysopContext();
 initSysopEvents();
 initSysopChat();
+initCommandPalette({ runAltShortcut });
 initVoice();
 initSettings();
 

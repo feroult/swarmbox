@@ -146,6 +146,29 @@ export function tabState(t) {
   return raw;
 }
 
+// tabStuck(t) -> { since_ms } when the server's stuck detector says this working agent has been silent too long, else null
+// (docs/stuck-detector.md). Only shown while the tab is still `working`: a badge, never an action.
+export function tabStuck(t) {
+  const addr = t && t.address;
+  if (!addr || !state.stuck || tabState(t) !== 'working') return null;
+  const s = state.stuck[addr];
+  return s && typeof s.since_ms === 'number' ? s : null;
+}
+
+// stuckBadge(t) -> a "possibly stuck" badge element for tab t, or null
+export function stuckBadge(t) {
+  const s = tabStuck(t);
+  if (!s) return null;
+  const b = document.createElement('span');
+  b.className = 'stuck-badge';
+  b.textContent = tr('tabs.stuck_badge');
+  const since = new Date(s.since_ms);
+  const hhmm = `${String(since.getHours()).padStart(2, '0')}:${String(since.getMinutes()).padStart(2, '0')}`;
+  b.title = tr('tabs.stuck_title', { since: hhmm, n: state.stuckMinutes || 0 });
+  b.setAttribute('aria-label', b.title);
+  return b;
+}
+
 export function tabSummaryText(t) {
   const addr = t && t.address;
   const s = addr && state.summaries && state.summaries[addr];

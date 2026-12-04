@@ -29,7 +29,23 @@ import {
   writePins,
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
+import { stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
 import { readStackLoading } from './stack-loading.mjs';
+
+// stuckTerminals(terms, now, env) -> { address: { since_ms } } for the agents that say `working` and whose status and transcript
+// have not moved for SWARMBOX_STUCK_MINUTES (docs/stuck-detector.md). Only `since_ms` goes to the pages (each one counts the minutes
+// itself), so a quiet tab does not change the snapshot every tick.
+export function stuckTerminals(terms, now = Date.now(), env = process.env) {
+  const threshold = stuckThresholdMs(env);
+  const out = {};
+  if (!threshold) return out;
+  for (const t of terms || []) {
+    if (!t || !t.address || !t.status || t.status.state !== 'working') continue;
+    const s = stuckOf(t.status, t.status_ms, transcriptMtimeMs(t.address, env), now, threshold);
+    if (s) out[t.address] = { since_ms: s.since_ms };
+  }
+  return out;
+}
 
 export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, ptyBridge, options = {} }) {
   let currentTheme = readSavedTheme();
@@ -52,6 +68,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const sentinel = readSentinel();
     // the tabs whose shell is loading a project's environment (bashrc.sh's marks): the Studio's loader covers them
     const stack_loading = readStackLoading(rawTerminals);
+    // the working agents that have been silent too long: a "possibly stuck" badge, never an action (docs/stuck-detector.md)
+    const stuck = stuckTerminals(rawTerminals);
+    const stuck_minutes = stuckThresholdMs() / 60000;
     return {
       ...extra,
       terminals,
@@ -67,6 +86,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       summaries,
       sentinel,
       stack_loading,
+      stuck,
+      stuck_minutes,
       home: HOME,
     };
   }
@@ -220,6 +241,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       session_prefs: snap.session_prefs,
       summaries: snap.summaries,
       stack_loading: snap.stack_loading,
+      stuck: snap.stuck,
       // Only dialogs and stalled affect the snapshot/journal; pulses are ephemeral ControlFrames.
       sentinel: snap.sentinel
         ? { dialogs: snap.sentinel.dialogs || {}, stalled: snap.sentinel.stalled || {} }
