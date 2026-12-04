@@ -186,7 +186,7 @@ export function tabSummaryText(t) {
 
 // how many things an agent's turn left running (a dev server): an idle tab with them says so, the turn is still over (agents.mjs
 // effectiveStatus reads `background` from what the agent reports)
-function tabBackground(t) {
+export function tabBackground(t) {
   const n = t && t.status && t.status.state === 'idle' ? t.status.background : 0;
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
