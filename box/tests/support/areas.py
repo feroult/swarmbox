@@ -98,6 +98,7 @@ AREAS = {
         "test_tabs_redact_dos.py",
         "test_cockpit_tabs.py",
         "test_state.py",
+        "test_stuck_detector.py",
     ),
     "bus": (
         "test_bus.py",
@@ -190,6 +191,7 @@ PATH_RULES = (
     ("container/web/herdr/mobile-journal.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-events.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-commands.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/session-hub.mjs", "areas", ("herdr", "tabs")),
     ("container/web/herdr/", "areas", ("herdr",)),
     ("container/host/", "areas", ("host",)),
     ("install.sh", "areas", ("host",)),
