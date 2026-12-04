@@ -7,6 +7,36 @@ import { applyI18n, t } from './app/i18n.js';
 
 const POLL_MS = 5000;
 const EMBED = typeof document !== 'undefined' && document.body?.classList.contains('embed');
+export const THEME_COLORS = {
+  catppuccin: '#11111b',
+  'purple-glow': '#0c0b10',
+  'tokyo-night': '#16161e',
+  nord: '#242933',
+  'rose-pine': '#191724',
+};
+
+export function applyTheme(name, doc = typeof document !== 'undefined' ? document : null) {
+  const key = Object.prototype.hasOwnProperty.call(THEME_COLORS, name) ? name : 'catppuccin';
+  if (doc?.documentElement?.dataset) doc.documentElement.dataset.theme = key;
+  const meta = doc?.querySelector?.('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEME_COLORS[key]);
+  try { localStorage.setItem('swarmbox-herdr-theme', key); } catch (_) {}
+  return key;
+}
+
+export async function syncTheme(
+  doc = typeof document !== 'undefined' ? document : null,
+  fetchImpl = typeof fetch === 'function' ? fetch : null,
+) {
+  if (!fetchImpl) return null;
+  try {
+    const r = await fetchImpl('/api/theme', { cache: 'no-store' });
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d && d.theme) return applyTheme(d.theme, doc);
+  } catch (_) {}
+  return null;
+}
 // Whether the Studio may show a preview in its panel (GET /api/previews in_panel): else Open keeps its browser tab.
 let inPanel = false;
 let lastOk = 0;
@@ -96,7 +126,7 @@ function removeButton(p) {
   return b;
 }
 
-function card(p) {
+export function card(p) {
   const head = el('div', { class: 'head' },
     el('span', { class: 'port' }, `:${p.port}`),
     p.name ? el('span', { class: 'name' }, p.name) : null,
@@ -137,7 +167,7 @@ function card(p) {
     if (busy) share.disabled = true;
     actions.append(share);
   }
-  const label = statusText(p.status);
+  const label = t('previews.status_label', { status: statusText(p.status) });
   return el('div', { class: `card${p.shared && p.status === 'down' ? ' down' : ''}`, 'data-port': String(p.port) },
     el('span', { class: 'dot', 'data-status': p.status, title: label, role: 'img', 'aria-label': label }),
     el('div', { class: 'body' }, head, sub), actions);
@@ -187,8 +217,12 @@ async function poll() {
   tickMeta();
 }
 
-if (typeof document !== 'undefined') {
+if (typeof document !== 'undefined' && document.getElementById?.('prune')) {
   applyI18n(document);
+  syncTheme();
+  window.addEventListener('storage', (ev) => {
+    if (ev.key === 'swarmbox-herdr-theme' && ev.newValue) applyTheme(ev.newValue);
+  });
   document.getElementById('prune').addEventListener('click', () => change('/api/previews/prune', 'POST', 'previews.remove_failed'));
   if (EMBED) {
     window.addEventListener('keydown', (e) => {
@@ -198,5 +232,10 @@ if (typeof document !== 'undefined') {
   poll();
   setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
   setInterval(() => { if (lastOk && !lastErr) tickMeta(); }, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      syncTheme();
+      poll();
+    }
+  });
 }
