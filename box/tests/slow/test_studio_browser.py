@@ -11,10 +11,12 @@ into $SWARMBOX_TEST_SHOTS or a kept temporary folder named in the failure.
 import contextlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 import unittest.mock
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -219,6 +221,90 @@ class StudioInTheBrowser(unittest.TestCase):
                 with self.step(page, path.strip("/")):
                     page.wait_for("(%s)(document)" % ready, 10, "%s rendered" % path)
                     self.assert_no_errors(page)
+
+
+class RealWorktreeStack(studio_support.StudioStack):
+    """The stack with the worktree's real swarmbox-worktree.py (its own SB_DATA_DIR) in place of the fake."""
+
+    def _make_env(self):
+        env = super()._make_env()
+        wrapper = os.path.join(self.dir, "bin", "sb-swarmbox-worktree")
+        with open(wrapper, "w") as f:
+            f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % os.path.join(studio_support.SCRIPTS, "swarmbox-worktree.py"))
+        os.chmod(wrapper, 0o755)
+        env["SWARMBOX_TEST_WORKTREE_BIN"] = wrapper
+        env["SB_DATA_DIR"] = os.path.join(env["XDG_DATA_HOME"], "swarmbox")
+        return env
+
+
+@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class TheMergeFlow(unittest.TestCase):
+    def setUp(self):
+        self.stack = RealWorktreeStack(tabs=("alpha",))
+        try:
+            self.stack.start()
+        except BaseException:
+            self.stack.stop()
+            raise
+        self.addCleanup(self.stack.stop)
+        # an agent tab runs `bash -lic claude`: /etc/profile would put the box's real swarmbox-addon and claude back on PATH, so the
+        # stack's login profile restores its own (where swarmbox-addon is the fake and claude is not found: the tab stays a shell)
+        with open(os.path.join(self.stack.env["HOME"], ".bash_profile"), "w") as f:
+            f.write("export PATH=%s\n" % self.stack.env["PATH"])
+        self.repo = os.path.join(self.stack.dir, "work", "proj")
+        os.makedirs(self.repo)
+        self.git(self.repo, "init", "-q", "-b", "main")
+        self.commit(self.repo, "README", "hello\n")
+
+    def git(self, cwd, *args):
+        env = dict(self.stack.env, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=env, check=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE).stdout.decode().strip()
+
+    def commit(self, cwd, name, text):
+        with open(os.path.join(cwd, name), "w") as f:
+            f.write(text)
+        self.git(cwd, "add", name)
+        self.git(cwd, "commit", "-q", "-m", "add " + name)
+
+    def api(self, method, path, body=None):
+        req = urllib.request.Request(self.stack.url + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode() or "null")
+
+    def test_merge_from_the_card_says_what_happened_and_keeps_the_focus(self):
+        # a second agent in the repository itself, so the merged card has a neighbour to give the focus to
+        self.api("POST", "/api/tabs", {"preset": "agent", "agent": "claude", "cwd": self.repo, "worktree_choice": "same"})
+        self.api("POST", "/api/tabs", {"preset": "agent", "agent": "claude", "cwd": self.repo, "worktree_choice": "new"})
+        tab = studio_support.wait_until(lambda: next((t for t in self.api("GET", "/api/tabs")["terminals"]
+                                                      if (t.get("labels") or {}).get("swarmbox.worktree")), None), 15)
+        self.assertTrue(tab, "a worktree tab")
+        st = self.api("GET", "/api/tabs/%s/worktree" % tab["address"])
+        self.commit(st["path"], "feature.txt", "work\n")   # one commit to merge, before the page reads the status
+        main_before = self.git(self.repo, "rev-parse", "main")
+
+        page = self.stack.browser.new_page(*DESK)
+        self.addCleanup(page.close)
+        page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1');"
+                             " localStorage.setItem('swarmbox.mergePrefs.v1', JSON.stringify({afterMerge: 'none'})); } catch (_) {}")
+        page.navigate(self.stack.url + "/")
+        card = "document.querySelector('.agent-card[data-row-for=%s]')" % js(tab["address"])
+        page.wait_for("!!%s?.querySelector('.next-step[data-step=merge]')" % card, 20, "the card's next step: Review and merge")
+        # its name in reading order: the tab's name first (not the avatar), the next step before the agent
+        name, label = page.eval("[%s.getAttribute('aria-label'), %s.querySelector('.agent-card-name-text').textContent]" % (card, card))
+        self.assertTrue(name.startswith("%s, idle, 1 commit not merged into main yet, Next: Review and merge, " % label), name)
+        page.eval("%s.querySelector('.agent-wt-link').click(), true" % card)
+        btn = "[...document.querySelectorAll('#studio-popover .spop-btn.green')].find((b) => b.offsetParent)"
+        page.wait_for("!!(%s)" % btn, 10, "the worktree popover with its merge button")
+        self.assertEqual(page.eval("(%s).getAttribute('aria-label')" % btn), "Merge into main")
+        page.eval("(%s).focus(), (%s).click(), true" % (btn, btn))
+        toast = "Merged %s into main · worktree removed" % st["branch"]
+        page.wait_for("document.getElementById('term-toast').textContent === %s && !%s" % (js(toast), card), 20,
+                      "the toast %r and the card gone" % toast)
+        page.wait_for("!!document.activeElement.closest('.agent-card')", 5, "the focus on the card left")
+        self.assertNotEqual(self.git(self.repo, "rev-parse", "main"), main_before, "main moved")
 
 
 # The sequential focus starts at the top of the page: a focusable node at the start of the body takes the focus and goes away
