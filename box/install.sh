@@ -52,8 +52,9 @@ if command -v sha256sum > /dev/null 2>&1; then got=$(sha256sum < "$tmp" | cut -d
 # shellcheck disable=SC2015  # A && B || C is the intent: fail unless both hold
 [ -n "$want" ] && [ "$want" = "$got" ] || fail "the checksum of swarmbox does not match $URL/swarmbox.sha256; nothing was installed."
 chmod 755 "$tmp"
-[ -n "$VERSION" ] || VERSION=$("$tmp" version)
+[ -n "$VERSION" ] || { VERSION=$("$tmp" version 2> /dev/null) || :; case $VERSION in *[!A-Za-z0-9._-]*) VERSION= ;; esac  # it becomes the image tag
+    case $VERSION in [0-9]*.[0-9]*.[0-9]*) ;; *) fail "could not read the version of the downloaded swarmbox" ;; esac; }
 mv -f "$tmp" "$BIN/swarmbox"
 rm -f "$tmp.sha256"
 trap - EXIT
-exec "$BIN/swarmbox" setup --image "${IMAGE:-${REPO}:$VERSION}" ${DEFAULT:+--default "$DEFAULT"} ${WITH:+--with "$WITH"}
+exec "$BIN/swarmbox" setup --image "${IMAGE:-${REPO}:$VERSION}" ${DEFAULT:+--default "$DEFAULT"} ${WITH:+--with "$WITH"} < /dev/null

@@ -9,7 +9,12 @@
 #   addon     forwards to swarmbox-addon
 #   bus       forwards to swarmbox-bus (the bus broker's command line)
 #   tabs      forwards to swarmbox-tabs (the tabs of the box: list, active, screen, send)
+#   pins      forwards to swarmbox-pins (the pinned sessions)
+#   worktree  forwards to swarmbox-worktree (the git worktrees of the box)
+#   state     forwards to swarmbox-state (the read-only world model: tabs, pins, worktrees)
 #   mobile    forwards to swarmbox-mobile (the phones paired with the box: pair, devices, revoke)
+#   doctor    forwards to swarmbox-doctor (the pass / warn / fail report)
+#   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
 #   host-helper
 #             writes the helper archive (box:/usr/local/share/swarmbox/host/) as a tar archive on stdout
 #   (none)    exit 64
@@ -466,11 +471,14 @@ serve() {
         gpu_out=$(swarmbox-gpu setup 2>&1); rc=$?
         [ -z "$gpu_out" ] || printf '%s\n' "$gpu_out" >> "$SERVE_LOG" 2>/dev/null
         if [ "$rc" != 0 ]; then
+            local gwarned=0
             while IFS= read -r gline; do
-                case "$gline" in "gpu: ready"*|"gpu: the host gave"*|'') ;; *) warn "$gline" ;; esac
+                case "$gline" in "gpu: ready"*|"gpu: the host gave"*|'') ;; *) warn "$gline"; gwarned=1 ;; esac
             done <<GPUEOF
 $gpu_out
 GPUEOF
+            # a failure that printed nothing to show (or only lines filtered out above) is still one W line, as the other steps
+            [ "$gwarned" = 1 ] || warn "setting up the GPU failed (swarmbox-gpu exit $rc); see serve.log"
         fi
     fi
 
@@ -578,10 +586,9 @@ GPUEOF
         log "step 10: WEB=0, no web terminal and no supervisor"
     else
         log "step 10: starting the web supervisor"
-        supervise_one web "web terminal keeps crashing; see web-terminal.log" "$SB_STATE_DIR/web-terminal.log" "swarmbox-web restart" "" \
-            swarmbox-web run &
+        SUP_PIDFILE="$SB_RUN_DIR/web-supervisor.pid" supervise_one web "web terminal keeps crashing; see web-terminal.log" "$SB_STATE_DIR/web-terminal.log" \
+            "swarmbox-web restart" "" swarmbox-web run &
         SUP=$!
-        printf '%s\n' "$SUP" > "$SB_RUN_DIR/web-supervisor.pid"
     fi
 
     # the log trimmer (not a numbered step: it only keeps the logs from growing for ever)

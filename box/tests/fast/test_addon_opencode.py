@@ -24,16 +24,16 @@ LIB = os.path.join(ROOT, "container", "scripts")
 FRAGMENT = os.path.join(ROOT, "container", "config", "bashrc.sh")
 REAL_ADDONS = os.path.join(ROOT, "container", "addons")
 
-# A fake npm: `npm install -g --prefix P PKG@V` builds the package tree; `npm cache clean --force` is recorded.
+# A fake npm: `npm install -g --prefix P PKG@V` builds the package tree; every call and the cache it was given are recorded.
 # FAKE_BUILDS: space separated build names; FAKE_LINK: the one bin/opencode.exe is hard-linked to ("none": a plain copy).
 FAKE_NPM = r"""#!/bin/bash
 echo "npm $*" >> "$FAKE_CALLS"
 echo "cwd=$PWD" >> "$FAKE_CALLS"
 echo "scratch=${npm_config_devdir:-unset}|${XDG_DATA_HOME:-unset}" >> "$FAKE_CALLS"
+echo "cache=${npm_config_cache:-unset}|${NPM_CONFIG_CACHE:-unset}" >> "$FAKE_CALLS"
 # like the real postinstall (measured in 4b.7) it writes a log, and like node-gyp it unpacks headers: into the home unless redirected
 data=${XDG_DATA_HOME:-$HOME/.local/share}; mkdir -p "$data/opencode/log"; echo l > "$data/opencode/log/opencode.log"
 gyp=${npm_config_devdir:-$HOME/.cache/node-gyp}; mkdir -p "$gyp/24.0.0"; echo hdr > "$gyp/24.0.0/node.h"
-if [ "$1" = cache ]; then exit "${FAKE_CACHE_EXIT:-0}"; fi
 [ "$1" = install ] || exit 2
 [ -z "${FAKE_NPM_FAIL:-}" ] || { echo "npm ERR! network" >&2; exit 1; }
 shift
@@ -86,11 +86,11 @@ class InstallTest(unittest.TestCase):
         os.makedirs(self.home)
         write(os.path.join(self.fakebin, "npm"), FAKE_NPM, 0o755)
 
-    def install(self, arch="amd64", version="latest", builds=ALL_BUILDS, link="cli-linux-x64", **extra):
+    def install(self, arch="amd64", version="latest", builds=ALL_BUILDS, link="cli-linux-x64", script=None, **extra):
         env = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "ADDON_PREFIX": self.prefix, "ADDON_VERSION": version,
                "ADDON_ARCH": arch, "FAKE_CALLS": self.calls, "FAKE_BUILDS": builds, "FAKE_LINK": link}
         env.update(extra)
-        return subprocess.run(["bash", os.path.join(ADDONDIR, "install.sh")], env=env, capture_output=True, text=True,
+        return subprocess.run(["bash", script or os.path.join(ADDONDIR, "install.sh")], env=env, capture_output=True, text=True,
                               timeout=60, cwd=self.home)
 
     def pkgdir(self):
@@ -100,14 +100,23 @@ class InstallTest(unittest.TestCase):
         d = os.path.join(self.pkgdir(), "node_modules", "@opencode")
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
-    def test_installs_the_package_under_the_prefix_and_cleans_the_cache(self):
-        r = self.install()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        calls = read(self.calls).splitlines()
-        self.assertIn("npm install -g --prefix %s @opencode/cli@latest" % self.prefix, calls)
-        self.assertIn("npm cache clean --force", calls)
-        self.assertLess(calls.index("npm cache clean --force"), len(calls))
-        self.assertEqual(r.stdout, "")   # stdout belongs to the addon
+    def test_installs_the_package_under_the_prefix_and_leaves_the_shared_npm_cache_alone(self):
+        # opencode and codex both install with npm: each gets a cache of its own in its scratch folder and never cleans the box's one
+        for addon, pkg in (("opencode", "@opencode/cli"), ("codex", "@openai/codex")):
+            with self.subTest(addon=addon):
+                if os.path.exists(self.calls):
+                    os.remove(self.calls)
+                if addon == "codex":
+                    write(os.path.join(self.prefix, "bin", "codex"), '#!/bin/sh\necho "codex fake"\n', 0o755)
+                r = self.install(script=os.path.join(REAL_ADDONS, addon, "install.sh"), TMPDIR=self.base, NPM_CONFIG_CACHE="/opt/npm-cache")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                calls = read(self.calls).splitlines()
+                self.assertIn("npm install -g --prefix %s %s@latest" % (self.prefix, pkg), calls)
+                self.assertFalse([c for c in calls if c.startswith("npm cache")], calls)
+                (cache,) = [c for c in calls if c.startswith("cache=")]
+                self.assertRegex(cache, r"^cache=%s/%s-install\.[^/|]+/npm\|unset$" % (re.escape(self.base), addon))
+                self.assertEqual(r.stdout, "")   # stdout belongs to the addon
+                self.assertFalse(os.path.exists(cache[len("cache="):-len("|unset")]), "the scratch cache is removed")
 
     def test_writes_nothing_outside_the_prefix(self):
         r = self.install(TMPDIR=self.base)

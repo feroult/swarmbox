@@ -127,6 +127,27 @@ class McpCopyTest(unittest.TestCase):
         self.assertEqual(self.copied(), {"mcpServers": {}})
 
 
+class InstallDownloadTest(unittest.TestCase):
+    """install.sh with a fake curl that fails: one line names the addon and the step, the vendor installer never runs."""
+
+    def test_a_failed_download_of_the_installer_is_named_and_exits_non_zero(self):
+        base = tempfile.mkdtemp(prefix="claude-install-")
+        self.addCleanup(shutil.rmtree, base, True)
+        fakebin, calls = os.path.join(base, "fakebin"), os.path.join(base, "calls.txt")
+        os.makedirs(fakebin)
+        with open(os.path.join(fakebin, "curl"), "w") as f:
+            f.write('#!/bin/sh\necho "curl $*" >> "$FAKE_CALLS"\necho "curl: (22) The requested URL returned error: 503" >&2\nexit 22\n')
+        os.chmod(os.path.join(fakebin, "curl"), 0o755)
+        env = {"PATH": fakebin + ":/usr/bin:/bin", "HOME": os.path.join(base, "home"), "ADDON_PREFIX": os.path.join(base, "prefix"),
+               "FAKE_CALLS": calls}
+        r = subprocess.run(["bash", os.path.join(ADDON, "install.sh")], env=env, capture_output=True, text=True, timeout=30, cwd=base)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("claude: could not download the installer from claude.ai (curl exit 22)\n", r.stderr)
+        with open(calls) as f:
+            self.assertEqual(f.read(), "curl -fsSL --retry 3 --retry-delay 2 https://claude.ai/install.sh\n")
+        self.assertFalse(os.path.exists(os.path.join(base, "prefix")))
+
+
 class StaticTest(unittest.TestCase):
     def test_the_script_is_executable_and_passes_bash_n_and_shellcheck(self):
         self.assertTrue(os.access(MCP_SH, os.X_OK))

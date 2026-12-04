@@ -21,7 +21,10 @@ fi
 
 echo "claude: installing Claude Code (${ADDON_VERSION}) with the vendor's native installer" >&2
 # The script is read in full before it runs, so a failed download stops here and nothing half-runs.
-script=$(curl -fsSL https://claude.ai/install.sh)
+script=$(curl -fsSL --retry 3 --retry-delay 2 https://claude.ai/install.sh) || {
+    echo "claude: could not download the installer from claude.ai (curl exit $?)" >&2
+    exit 1
+}
 printf '%s\n' "$script" | bash -s ${args[@]+"${args[@]}"} >&2
 
 launcher="$HOME/.local/bin/claude"

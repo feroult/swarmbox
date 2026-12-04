@@ -37,10 +37,14 @@ if [ -f /lib/libc.musl-x86_64.so.1 ] || [ -f /lib/libc.musl-aarch64.so.1 ] || ld
 fi
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/antigravity-install.XXXXXX")
-trap 'rm -rf "$scratch"' EXIT
+tmpbin=""   # the copy beside ~/.local/bin/agy, removed here too if the rename never happens
+trap 'rm -rf "$scratch"; [ -z "$tmpbin" ] || rm -f "$tmpbin"' EXIT
 
 echo "antigravity: reading the release manifest ($platform)" >&2
-manifest=$(curl -fsSL "$BASE/manifests/$platform.json")
+manifest=$(curl -fsSL --retry 3 --retry-delay 2 "$BASE/manifests/$platform.json") || {
+    echo "antigravity: could not download the release manifest from the vendor (curl exit $?)" >&2
+    exit 1
+}
 field() { printf '%s\n' "$manifest" | sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1; }
 version=$(field version)
 url=$(field url)
@@ -52,23 +56,38 @@ fi
 case "$url" in https://*) ;; *) echo "antigravity: the release url is not https: $url" >&2; exit 1 ;; esac
 
 echo "antigravity: downloading ${version:-the newest release}" >&2
-curl -fsSL -o "$scratch/payload" "$url"
+curl -fsSL --retry 3 --retry-delay 2 -o "$scratch/payload" "$url" || {
+    echo "antigravity: could not download the release from $url (curl exit $?)" >&2
+    exit 1
+}
 actual=$(sha512sum "$scratch/payload" | cut -d' ' -f1)
-if [ "$actual" != "$sha512" ]; then
+# a hex digest is the same in either case
+if [ "${actual,,}" != "${sha512,,}" ]; then
     echo "antigravity: the download does not match the SHA-512 of the manifest: nothing installed" >&2
     exit 1
 fi
 
 case "$url" in
-    *.tar.gz*) tar -xzf "$scratch/payload" -C "$scratch" antigravity; bin=$scratch/antigravity ;;
+    *.tar.gz*)
+        # the member may be stored as `antigravity` or `./antigravity`, depending on how the archive was made
+        member=$(tar -tzf "$scratch/payload" 2>/dev/null | grep -xE '(\./)?antigravity' | head -n 1 || true)
+        if [ -z "$member" ]; then
+            echo "antigravity: the download has no antigravity program" >&2
+            exit 1
+        fi
+        tar -xzf "$scratch/payload" -C "$scratch" "$member"
+        bin=$scratch/antigravity
+        ;;
     *) bin=$scratch/payload ;;
 esac
 
 mkdir -p "$HOME/.local/bin"
 chmod 755 "$bin"
 # a copy next to the target, then a rename: a running agy is never overwritten in place
-cp "$bin" "$HOME/.local/bin/.agy.$$"
-mv -f "$HOME/.local/bin/.agy.$$" "$HOME/.local/bin/agy"
+tmpbin="$HOME/.local/bin/.agy.$$"
+cp "$bin" "$tmpbin"
+mv -f "$tmpbin" "$HOME/.local/bin/agy"
+tmpbin=""
 
 launcher="$HOME/.local/bin/agy"
 if [ ! -x "$launcher" ]; then
