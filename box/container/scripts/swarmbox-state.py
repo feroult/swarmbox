@@ -558,6 +558,16 @@ def build_system(env=None):
     return out
 
 
+SECTIONS_MSG = "--section takes workspace, system or all"
+
+
+def _usage_error(msg):
+    """A wrong argument: the JSON error its callers read on stdout, the pointer to --help for a person on stderr."""
+    print(json.dumps({"err": "usage", "msg": msg}))
+    print("try: swarmbox-state --help", file=sys.stderr)
+    return EXIT["usage"]
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     section = "workspace"
@@ -567,7 +577,9 @@ def main(argv=None):
         if a in ("-h", "--help", "help"):
             print(__doc__.strip())
             return 0
-        if a == "--section" and i + 1 < len(args):
+        if a == "--section":
+            if i + 1 >= len(args):
+                return _usage_error(SECTIONS_MSG)
             section = args[i + 1].strip().lower()
             i += 2
             continue
@@ -575,12 +587,10 @@ def main(argv=None):
             section = a.split("=", 1)[1].strip().lower()
             i += 1
             continue
-        print(json.dumps({"err": "usage", "msg": "unknown argument: %s" % a}))
-        return EXIT["usage"]
+        return _usage_error("unknown argument: %s" % a)
 
     if section not in ("workspace", "system", "all"):
-        print(json.dumps({"err": "usage", "msg": "section must be workspace, system, or all"}))
-        return EXIT["usage"]
+        return _usage_error(SECTIONS_MSG)
 
     try:
         if section == "workspace":
@@ -600,4 +610,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(swarmbox_agents.run_main(main))

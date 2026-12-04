@@ -118,21 +118,34 @@ def read_registry():
 @contextlib.contextmanager
 def locked():
     """Read, change and write the registry under a lock: two agents sharing ports at once keep both."""
-    os.makedirs(state_dir(), mode=0o700, exist_ok=True)
-    with open(registry_path() + ".lock", "a") as lock:
+    try:
+        os.makedirs(state_dir(), mode=0o700, exist_ok=True)
+        lock = open(registry_path() + ".lock", "a")
+    except OSError as e:
+        cannot_save(e)
+    with lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = read_registry()
         yield data
-        fd, tmp = tempfile.mkstemp(prefix="previews.json.", dir=state_dir())
+        try:
+            fd, tmp = tempfile.mkstemp(prefix="previews.json.", dir=state_dir())
+        except OSError as e:
+            cannot_save(e)
         try:
             with os.fdopen(fd, "w") as f:
                 json.dump(data, f, indent=2, sort_keys=True)
                 f.write("\n")
             os.replace(tmp, registry_path())
-        except BaseException:
+        except BaseException as e:
             with contextlib.suppress(OSError):
                 os.unlink(tmp)
+            if isinstance(e, OSError):
+                cannot_save(e)
             raise
+
+
+def cannot_save(err):
+    die("cannot save the shared ports in %s: %s" % (state_dir(), err.strerror or err), 1)
 
 
 def parse_port(raw):
@@ -204,7 +217,7 @@ def cmd_add(args):
     if not all_domains(snapshot):
         print("  (no public domain yet: `swarmbox remote setup` on the host offers the previews and tells the box)")
     if not listening(port):
-        print("warning: nothing listens on 127.0.0.1:%d yet; the address answers once the server is up" % port, file=sys.stderr)
+        print("swarmbox-preview: nothing listens on 127.0.0.1:%d yet; the address answers once the server is up" % port, file=sys.stderr)
     if args.open:
         open_url(addresses(port, snapshot)[0][1])
     return 0
@@ -246,10 +259,17 @@ def cmd_rm(args):
         else:
             wanted = ports or [k for k in down if not listening(int(k))]
             gone = [k for k in wanted if data["ports"].pop(k, None) is not None]
-    if args.json:
+    if args.json:       # the Web Studio's answer: what was removed, even when that is nothing
         print(json.dumps({"removed": [int(k) for k in gone]}))
-    else:
+        return 0
+    if gone or not ports:
         print("Stopped sharing: %s" % (", ".join(gone) if gone else "nothing"))
+    # a port named that was not shared: nothing to do there is an error, as `swarmbox-preview url` of one is
+    missing = [k for k in ports if k not in gone]
+    if missing:
+        print("swarmbox-preview: port %s %s not shared; the shared ports: swarmbox-preview ls"
+              % (", ".join(missing), "is" if len(missing) == 1 else "are"), file=sys.stderr)
+        return 1
     return 0
 
 
@@ -322,6 +342,11 @@ def main(argv=None):
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        rc = main()
+        sys.stdout.flush()
+    except BrokenPipeError:     # `| head`: the reader left, which is not an error (as swarmbox-bus does)
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        rc = 0
     except KeyboardInterrupt:
-        sys.exit(130)
+        rc = 130
+    sys.exit(rc)

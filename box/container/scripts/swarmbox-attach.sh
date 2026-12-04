@@ -18,7 +18,7 @@
 
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 # shellcheck source=/dev/null
-. "$SB_LIB/dirs.sh" || { echo "swarmbox-attach: cannot read $SB_LIB/dirs.sh" >&2; exit 1; }
+. "$SB_LIB/dirs.sh" || { echo "swarmbox: cannot read $SB_LIB/dirs.sh (the image is incomplete: \`swarmbox update\` on the host)" >&2; exit 1; }
 SB_RUN_DIR=${SWARMBOX_TEST_RUN_DIR:-$SB_RUN_DIR}
 FRAGMENT=${SWARMBOX_TEST_FRAGMENT:-/etc/swarmbox/bashrc.sh}
 READY_TIMEOUT=${SWARMBOX_TEST_READY_TIMEOUT:-60}
@@ -37,10 +37,14 @@ PLAIN=0
 if [ "${1:-}" = "--plain" ]; then PLAIN=1; shift; fi
 if [ "${1:-}" = "--" ]; then shift; fi
 
-die() { echo "swarmbox: $*" >&2; exit "${2:-1}"; }
+# die MESSAGE [CODE]: one line with the prefix of the command the user typed (`swarmbox`), then exit CODE (default 1)
+die() { echo "swarmbox: $1" >&2; exit "${2:-1}"; }
 
 wait_ready() {
     local n=$(( READY_TIMEOUT * 5 ))
+    [ -f "$SB_RUN_DIR/ready" ] && return 0
+    # someone is watching: say once why nothing happens yet (a box that is still starting)
+    if [ -t 2 ]; then echo "swarmbox: waiting for the box to finish starting…" >&2; fi
     while [ "$n" -gt 0 ]; do
         [ -f "$SB_RUN_DIR/ready" ] && return 0
         sleep 0.2

@@ -38,6 +38,7 @@ import re
 import secrets
 import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -62,6 +63,55 @@ class WorktreeError(Exception):
         self.code = code
         self.message = message
         self.extra = extra or {}
+
+
+class Signalled(BaseException):
+    """SIGTERM (the Web Studio ending a command it waited on too long), raised where Python would raise KeyboardInterrupt for Ctrl-C."""
+
+    def __init__(self, signo):
+        super().__init__(signo)
+        self.signo = signo
+
+
+class Interrupted(BaseException):
+    """A command this one started was stopped by Ctrl-C or SIGTERM: one line for the user, and the exit status (130, 143)."""
+
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def _on_sigterm(signo, _frame):
+    raise Signalled(signo)
+
+
+def _interrupt_status(exc):
+    return 128 + (exc.signo if isinstance(exc, Signalled) else signal.SIGINT)
+
+
+def _stop_group(p, grace=2.0):
+    """End a child started with start_new_session=True and everything in its process group: SIGTERM, a short wait, then SIGKILL."""
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except OSError:
+        pass
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        if p.poll() is not None:
+            try:
+                os.killpg(p.pid, 0)         # the leader is gone; a member of its group (git's hook) may not be
+            except OSError:
+                break
+        time.sleep(0.05)
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    try:
+        p.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def config_dir(env=None):
@@ -1248,24 +1298,31 @@ def _push_streamed(repo_root, args, timeout):
     dec = codecs.getincrementaldecoder("utf-8")(errors="replace")
     chunks = []
     timed_out = False
-    while True:
-        left = deadline - time.monotonic()
-        if left <= 0:
-            timed_out = True
-            break
-        ready, _, _ = select.select([p.stdout], [], [], min(left, 1.0))
-        if not ready:
-            continue
-        chunk = os.read(p.stdout.fileno(), 65536)
-        if not chunk:
-            break
-        text = dec.decode(chunk)
-        chunks.append(text)
-        try:
-            sys.stderr.write(text)
-            sys.stderr.flush()
-        except (OSError, ValueError):
-            pass
+    try:
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                timed_out = True
+                break
+            ready, _, _ = select.select([p.stdout], [], [], min(left, 1.0))
+            if not ready:
+                continue
+            chunk = os.read(p.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            text = dec.decode(chunk)
+            chunks.append(text)
+            try:
+                sys.stderr.write(text)
+                sys.stderr.flush()
+            except (OSError, ValueError):
+                pass
+    except (KeyboardInterrupt, Signalled) as e:
+        # git and its hook run in their own session: Ctrl-C reached only this process, so it ends them
+        _stop_group(p)
+        p.stdout.close()
+        raise Interrupted("push stopped: git and its pre-push hook were ended; nothing was pushed unless git said so above",
+                          _interrupt_status(e))
     if timed_out:
         try:
             os.killpg(p.pid, 15)
@@ -1349,31 +1406,40 @@ def verify_repo(repo_dir, cmd=None, timeout=180, env=None):
     if not resolved:
         raise WorktreeError("no_verify_cmd", "no verification command detected")
     t0 = time.monotonic()
+    # its own session, so that Ctrl-C, SIGTERM or the timeout end the whole test run and not only its shell
+    p = subprocess.Popen(
+        ["sh", "-lc", resolved],
+        cwd=repo_root,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        env=env,
+        start_new_session=True,
+    )
     try:
-        p = subprocess.run(
-            ["sh", "-lc", resolved],
-            cwd=repo_root,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=timeout,
-            env=env,
-        )
+        out, _ = p.communicate(timeout=timeout)
         dur_ms = int((time.monotonic() - t0) * 1000)
         res = {
             "ok": p.returncode == 0,
             "exit_code": p.returncode,
             "cmd": resolved,
             "duration_ms": dur_ms,
-            "output": _tail_bytes(p.stdout or "", 16 * 1024),
+            "output": _tail_bytes(out or "", 16 * 1024),
         }
         _record_verify(info, res, env=env)
         return res
-    except subprocess.TimeoutExpired as e:
+    except (KeyboardInterrupt, Signalled) as e:
+        _stop_group(p)
+        raise Interrupted("verify stopped: the test command (%s) was ended" % resolved, _interrupt_status(e))
+    except subprocess.TimeoutExpired:
         dur_ms = int((time.monotonic() - t0) * 1000)
-        out = e.stdout or ""
-        if isinstance(out, bytes):
-            out = out.decode("utf-8", errors="replace")
+        _stop_group(p)
+        try:
+            out, _ = p.communicate(timeout=2)
+        except (subprocess.TimeoutExpired, ValueError, OSError):
+            out = ""
         res = {
             "ok": False,
             "exit_code": 124,
@@ -2267,16 +2333,31 @@ def run_cli(argv, env=None):
     raise WorktreeError("usage", "unknown command %s" % cmd)
 
 
+# The modes a person reads (a table, a text, the path for the shell): their errors are a line on stderr; every other mode answers JSON
+# on stdout, which the Web Studio and the sysop read.
+HUMAN_MODES = {"cleanup": "--table", "recap": "--text", "guard": "--shell"}
+
+
 def main(argv):
     if argv[:1] in (["-h"], ["--help"], ["help"]):
         print(__doc__)
         return 0
+    human = bool(argv) and HUMAN_MODES.get(argv[0]) in argv[1:]
     try:
         out, rc = run_cli(argv), 0
+    except Interrupted as e:
+        sys.stderr.write("swarmbox-worktree: %s\n" % e.message)
+        return e.status
     except WorktreeError as e:
+        rc = EXIT.get(e.code, 1)
+        if human:
+            sys.stderr.write("swarmbox-worktree: %s\n" % e.message)
+        if e.code == "usage":
+            sys.stderr.write("try: swarmbox-worktree --help\n")
+        if human:
+            return rc
         out = {"err": e.code, "msg": e.message}
         out.update(e.extra)
-        rc = EXIT.get(e.code, 1)
     if isinstance(out, tuple) and len(out) == 2 and out[0] == "__text__":
         sys.stdout.write(out[1])
         return 0
@@ -2295,4 +2376,9 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    signal.signal(signal.SIGTERM, _on_sigterm)
+    try:
+        status = swarmbox_agents.run_main(main, sys.argv[1:])
+    except Signalled as sig:
+        status = 128 + sig.signo
+    sys.exit(status)

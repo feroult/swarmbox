@@ -14,6 +14,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -1140,6 +1141,99 @@ class UndoAndPush(WorktreeCase):
         lines = p.stderr.splitlines()
         self.assertEqual(lines[0], "swarmbox: running the pre-push hook hooks/pre-push")
         self.assertIn("ok  test_a.py", lines[1:])
+
+
+def _gone(pid, timeout=5.0):
+    """Whether process pid has ended (a zombie waiting for its reaper counts as ended)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with open("/proc/%d/stat" % pid) as f:
+                if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                    return True
+        except (OSError, IndexError):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+class Interrupts(WorktreeCase):
+    """Ctrl-C and SIGTERM during a streamed push or a verify: what the command started ends with it, and one line says so."""
+
+    def wait_for(self, path, p):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            try:
+                with open(path) as f:
+                    return int(f.read().split()[0])
+            except (OSError, IndexError, ValueError):
+                pass
+            if p.poll() is not None:
+                self.fail("the command ended first: %r" % (p.communicate(),))
+            time.sleep(0.05)
+        self.fail("%s never appeared" % path)
+
+    def interrupt(self, argv, pids, signo, **extra):
+        """Run the real program; once it started its child (every file of pids written), send signo to the program alone."""
+        p = subprocess.Popen([sys.executable, WT_SCRIPT, *argv], env=dict(self.env, **extra), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True)
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+        started = [self.wait_for(path, p) for path in pids]
+        p.send_signal(signo)
+        out, err = p.communicate(timeout=20)
+        return p.returncode, out, err, started
+
+    def test_a_streamed_push_stops_git_and_its_hook(self):
+        bare = os.path.join(self.tmp, "remote.git")
+        git(self.tmp, "init", "--bare", "-b", "main", bare)
+        git(self.repo, "remote", "add", "origin", bare)
+        real_git = shutil.which("git")
+        fake_bin = os.path.join(self.tmp, "fake-bin")
+        os.makedirs(fake_bin)
+        with open(os.path.join(fake_bin, "git"), "w", encoding="utf-8") as f:
+            # push: a "hook" that sleeps in the background, and git waiting on it; anything else is the real git
+            f.write('#!/bin/sh\nif [ "$1" = push ]; then\n  sleep 60 & echo $! > "$PIDS.hook"\n  echo $$ > "$PIDS.git"\n'
+                    '  wait\n  exit 0\nfi\nexec %s "$@"\n' % real_git)
+        os.chmod(os.path.join(fake_bin, "git"), 0o755)
+        self.env["PATH"] = fake_bin + os.pathsep + self.env["PATH"]
+        for signo, status in ((signal.SIGINT, 130), (signal.SIGTERM, 143)):
+            base = os.path.join(self.tmp, "pids-%d" % signo)
+            rc, out, err, started = self.interrupt(["push", self.repo, "--stream"], [base + ".git", base + ".hook"], signo,
+                                                   PIDS=base)
+            self.assertEqual(rc, status, err)
+            self.assertEqual(out, "")
+            self.assertEqual(err.splitlines(), ["swarmbox-worktree: push stopped: git and its pre-push hook were ended; nothing "
+                                                "was pushed unless git said so above"])
+            for pid in started:
+                self.assertTrue(_gone(pid), "pid %d still runs after %s" % (pid, signo))
+
+    def test_verify_stops_its_test_command(self):
+        pidfile = os.path.join(self.tmp, "test.pid")
+        rc, out, err, started = self.interrupt(["verify", self.repo, "--cmd", "sleep 60 & echo $! > %s; wait" % pidfile],
+                                               [pidfile], signal.SIGINT)
+        self.assertEqual((rc, out), (130, ""))
+        self.assertNotIn("Traceback", err)
+        self.assertTrue(err.startswith("swarmbox-worktree: verify stopped: the test command"), err)
+        self.assertTrue(_gone(started[0]))
+
+
+class CliErrors(WorktreeCase):
+    """The modes a person reads say an error in a line on stderr; the JSON modes keep their JSON; a usage error points to --help."""
+
+    def test_human_modes_say_errors_on_stderr_and_json_modes_keep_json(self):
+        for argv in (["recap", "--since", "x", "--text"], ["cleanup", "--days", "x", "--table"], ["guard", "a", "b", "--shell"]):
+            r = run_wt(argv, self.env)
+            self.assertEqual(r.returncode, 2, argv)
+            self.assertEqual(r.stdout, "", argv)
+            self.assertTrue(r.stderr.startswith("swarmbox-worktree: "), (argv, r.stderr))
+        r = run_wt(["recap", "--since", "x"], self.env)
+        self.assertEqual((r.returncode, json.loads(r.stdout)["err"], r.stderr), (2, "bad_arg", ""))
+
+    def test_a_usage_error_points_to_help(self):
+        for argv in ([], ["frob"], ["list", "--bogus"]):
+            r = run_wt(argv, self.env)
+            self.assertEqual((r.returncode, json.loads(r.stdout)["err"]), (2, "usage"), argv)
+            self.assertEqual(r.stderr, "try: swarmbox-worktree --help\n", argv)
 
 
 class TabAgentKind(unittest.TestCase):
