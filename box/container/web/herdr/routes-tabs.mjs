@@ -278,7 +278,7 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
   }
   let cwd = pin.cwd || HOME;
   if (!fs.existsSync(cwd)) {
-    return { status: 409, body: { error: 'missing_cwd', message: `Directory no longer exists: ${cwd}` } };
+    return { status: 409, body: { error: 'missing_cwd', message: `directory no longer exists: ${cwd}` } };
   }
   const worktreeChoice = String((body && body.worktree_choice) || '').trim().toLowerCase();
   const prefs = readWorktreePrefs();
@@ -353,6 +353,14 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
   return { status: 201, body: resp };
 }
 
+const NO_SUCH_TAB = { error: 'no_such_tab', message: 'tab not found' };
+
+// The refusal herdr-core gives a call on a terminal it does not have, or that has ended (swarmbox-tabs.py reads it the same way).
+function isNoSuchTerminal(err) {
+  const kind = err && err.data && err.data.kind;
+  return kind === 'not_found' || kind === 'finished' || /\bno terminal\b|has finished/i.test(String((err && err.message) || ''));
+}
+
 export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, worktreeHub, runWt }) {
   if (pathname === '/api/tabs' && req.method === 'GET') {
     const resList = await hc.call('terminal.list', { all: false });
@@ -383,86 +391,94 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
 
   const tabMatch = pathname.match(/^\/api\/tabs\/([^/]+)(?:\/(focus|send|keys|interrupt|answer|worktree))?$/);
   if (tabMatch) {
-    const termId = decodeURIComponent(tabMatch[1]);
-    const action = tabMatch[2];
+    try {
+      const termId = decodeURIComponent(tabMatch[1]);
+      const action = tabMatch[2];
 
-    if (!action && req.method === 'PATCH') {
-      const body = await readBody(req);
-      const out = await renameTabSession(termId, body, { hc, hub });
-      sendJson(res, out.status, out.body);
-      return true;
-    }
-
-    if (!action && req.method === 'DELETE') {
-      const dropPin = url.searchParams.get('drop_pin') === '1';
-      const park = url.searchParams.get('park') === '1';
-      const out = await closeTabSession(termId, { dropPin, park }, { hc, hub, worktreeHub, runWt });
-      sendJson(res, out.status, out.body);
-      return true;
-    }
-
-    if (action === 'worktree' && req.method === 'GET') {
-      const { target, terminal: t } = resolveWorktreeTarget('', termId, hc);
-      if (!t) { sendJson(res, 404, { error: 'no_such_tab', message: 'tab not found' }); return true; }
-      try {
-        const st = await runWt(['status', target]);
-        sendJson(res, 200, { ...st, merge_queued: Boolean(worktreeHub.isMergeQueued && worktreeHub.isMergeQueued(termId)) });
-      } catch (err) {
-        sendJson(res, 404, { error: err.code || 'not_a_worktree', message: err.message });
-      }
-      return true;
-    }
-
-    if (action === 'focus' && req.method === 'POST') {
-      writeActiveTab(termId);
-      sendJson(res, 200, { ok: true, active: termId });
-      return true;
-    }
-
-    if (action === 'send' && req.method === 'POST') {
-      const body = await readBody(req);
-      const r = await hc.call('terminal.send', {
-        terminal: termId,
-        text: String(body.text || ''),
-        force: Boolean(body.force),
-      });
-      sendJson(res, 200, r);
-      return true;
-    }
-
-    if (action === 'answer' && req.method === 'POST') {
-      // The Allow / Cancel card of a blocked agent: the keys its agent.conf declares (ANSWER_ALLOW, ANSWER_DENY: hc key names), pressed
-      // as keys. An agent that declares none is answered in its own terminal, never with a guess: a typed `n` and Enter confirm the
-      // highlighted option of a menu, which in a permission dialog is the one that allows (measured with Claude Code 2.1).
-      const body = await readBody(req);
-      if (typeof body.text === 'string') {
-        const r = await hc.call('terminal.send', { terminal: termId, text: body.text, force: true });
-        sendJson(res, 200, { ok: true, result: r });
+      if (!action && req.method === 'PATCH') {
+        const body = await readBody(req);
+        const out = await renameTabSession(termId, body, { hc, hub });
+        sendJson(res, out.status, out.body);
         return true;
       }
-      const aid = detectTerminalAgent(hc.terminals.get(termId));
-      const a = aid ? getAgent(aid) : null;
-      const keys = a ? (body.decision === 'allow' ? a.answer.allow : a.answer.deny) : [];
-      if (!keys.length) {
-        sendJson(res, 409, { error: 'no_answer_keys', message: 'this agent does not say how its dialog is answered: answer it in its terminal' });
+
+      if (!action && req.method === 'DELETE') {
+        const dropPin = url.searchParams.get('drop_pin') === '1';
+        const park = url.searchParams.get('park') === '1';
+        const out = await closeTabSession(termId, { dropPin, park }, { hc, hub, worktreeHub, runWt });
+        sendJson(res, out.status, out.body);
         return true;
       }
-      const r = await hc.call('terminal.keys', { terminal: termId, keys });
-      sendJson(res, 200, { ok: true, result: r, keys });
-      return true;
-    }
 
-    if (action === 'keys' && req.method === 'POST') {
-      const body = await readBody(req);
-      const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
-      const r = await hc.call('terminal.keys', { terminal: termId, keys });
-      sendJson(res, 200, r);
-      return true;
-    }
+      if (action === 'worktree' && req.method === 'GET') {
+        const { target, terminal: t } = resolveWorktreeTarget('', termId, hc);
+        if (!t) { sendJson(res, 404, NO_SUCH_TAB); return true; }
+        try {
+          const st = await runWt(['status', target]);
+          sendJson(res, 200, { ...st, merge_queued: Boolean(worktreeHub.isMergeQueued && worktreeHub.isMergeQueued(termId)) });
+        } catch (err) {
+          sendJson(res, 404, { error: err.code || 'not_a_worktree', message: err.message });
+        }
+        return true;
+      }
 
-    if (action === 'interrupt' && req.method === 'POST') {
-      const out = await interruptTabSession(termId, { hc });
-      sendJson(res, out.status, out.body);
+      if (action === 'focus' && req.method === 'POST') {
+        if (!hc.terminals.has(termId)) { sendJson(res, 404, NO_SUCH_TAB); return true; }
+        writeActiveTab(termId);
+        sendJson(res, 200, { ok: true, active: termId });
+        return true;
+      }
+
+      if (action === 'send' && req.method === 'POST') {
+        const body = await readBody(req);
+        const r = await hc.call('terminal.send', {
+          terminal: termId,
+          text: String(body.text || ''),
+          force: Boolean(body.force),
+        });
+        sendJson(res, 200, r);
+        return true;
+      }
+
+      if (action === 'answer' && req.method === 'POST') {
+        // The Allow / Cancel card of a blocked agent: the keys its agent.conf declares (ANSWER_ALLOW, ANSWER_DENY: hc key names), pressed
+        // as keys. An agent that declares none is answered in its own terminal, never with a guess: a typed `n` and Enter confirm the
+        // highlighted option of a menu, which in a permission dialog is the one that allows (measured with Claude Code 2.1).
+        const body = await readBody(req);
+        if (typeof body.text === 'string') {
+          const r = await hc.call('terminal.send', { terminal: termId, text: body.text, force: true });
+          sendJson(res, 200, { ok: true, result: r });
+          return true;
+        }
+        const aid = detectTerminalAgent(hc.terminals.get(termId));
+        const a = aid ? getAgent(aid) : null;
+        const keys = a ? (body.decision === 'allow' ? a.answer.allow : a.answer.deny) : [];
+        if (!keys.length) {
+          sendJson(res, 409, { error: 'no_answer_keys', message: 'this agent does not say how its dialog is answered: answer it in its terminal' });
+          return true;
+        }
+        const r = await hc.call('terminal.keys', { terminal: termId, keys });
+        sendJson(res, 200, { ok: true, result: r, keys });
+        return true;
+      }
+
+      if (action === 'keys' && req.method === 'POST') {
+        const body = await readBody(req);
+        const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
+        const r = await hc.call('terminal.keys', { terminal: termId, keys });
+        sendJson(res, 200, r);
+        return true;
+      }
+
+      if (action === 'interrupt' && req.method === 'POST') {
+        const out = await interruptTabSession(termId, { hc });
+        sendJson(res, out.status, out.body);
+        return true;
+      }
+    } catch (err) {
+      // herdr-core does not know the id (or the terminal has ended): the same answer as GET /api/tabs/:id/worktree
+      if (!isNoSuchTerminal(err)) throw err;
+      sendJson(res, 404, NO_SUCH_TAB);
       return true;
     }
   }
@@ -483,7 +499,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     if (body.terminal) {
       const tid = String(body.terminal);
       const t = hc.terminals.get(tid);
-      if (!t) { sendJson(res, 404, { error: 'no_such_tab', message: 'tab not found' }); return true; }
+      if (!t) { sendJson(res, 404, NO_SUCH_TAB); return true; }
       const lbls = t.labels || {};
       const existingId = lbls['swarmbox.pin_id'];
       if (existingId) {
