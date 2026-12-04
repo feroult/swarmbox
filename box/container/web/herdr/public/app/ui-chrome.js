@@ -2,7 +2,7 @@
 
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
-import { t } from './i18n.js';
+import { t, errorText } from './i18n.js';
 import { formatShortcut } from './shortcuts.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 
@@ -182,17 +182,26 @@ export async function commitInlineRename(address, nextTitle) {
     if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
     return;
   }
-  await fetch(`/api/tabs/${encodeURIComponent(address)}`, {
+  // the list still shows the old title (it follows the server), so a refused rename only needs to say why
+  const r = await fetch(`/api/tabs/${encodeURIComponent(address)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title: clean, title_source: 'user' }),
-  }).catch(() => {});
+  }).catch(() => null);
+  if (!r || !r.ok) await toastFailure(r, 'chrome.rename_failed');
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
 }
 
+// a request that failed (r: the response, or null when the network did): its error in the locale's words, as a warning toast
+async function toastFailure(r, fallbackKey) {
+  const d = r ? await r.json().catch(() => null) : null;
+  showTermToast(errorText(d, t(fallbackKey)), 'error', 6000);
+}
+
 export async function unpinById(pinId) {
-  await fetch(`/api/pins/${encodeURIComponent(pinId)}`, { method: 'DELETE' }).catch(() => {});
-  showTermToast(t('chrome.removed_pin'));
+  const r = await fetch(`/api/pins/${encodeURIComponent(pinId)}`, { method: 'DELETE' }).catch(() => null);
+  if (r && r.ok) showTermToast(t('chrome.removed_pin'));
+  else await toastFailure(r, 'chrome.unpin_failed');
 }
 
 let openCardMenuEl = null;
@@ -305,7 +314,10 @@ export function openCardMenu(term, anchor, cardEl = null) {
     e.stopPropagation();
     closeCardMenu();
     if (typeof actions.requestCloseTab === 'function') await actions.requestCloseTab(term.address);
-    else await fetch(`/api/tabs/${encodeURIComponent(term.address)}`, { method: 'DELETE' });
+    else {
+      const r = await fetch(`/api/tabs/${encodeURIComponent(term.address)}`, { method: 'DELETE' }).catch(() => null);
+      if (!r || !r.ok) await toastFailure(r, 'chrome.close_failed');
+    }
   });
   menu.appendChild(cItem);
 
