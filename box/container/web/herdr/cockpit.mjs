@@ -72,6 +72,10 @@ export {
   smartTabParts,
 } from './cockpit-ansi.mjs';
 
+// A window being dragged sends a storm of resize events: the frame is redrawn at once, the pane (buffer and daemon) is resized once
+// the storm has been quiet this long.
+export const RESIZE_DEBOUNCE_MS = 50;
+
 // ---------------------------------------------------------------------------
 // SwarmBox Terminal Cockpit
 // ---------------------------------------------------------------------------
@@ -117,6 +121,9 @@ export class Cockpit {
     this.renderQueued = false;
     this.closed = false;
     this.pollTimer = null;
+    this.stdinCarry = Buffer.alloc(0); // a mouse sequence cut by the end of a read
+    this.resizeDebounceMs = options.resizeDebounceMs ?? RESIZE_DEBOUNCE_MS;
+    this.resizeTimer = null;
     this._onDataBound = (chunk) => this._onStdin(chunk);
     this._onResizeBound = () => this._onResize();
   }
@@ -167,8 +174,24 @@ export class Cockpit {
 
   _onResize() {
     this.prevRows = [];
-    this._syncPaneSize();
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => {
+      this.resizeTimer = null;
+      if (this.closed) return;
+      this._syncPaneSize();
+      this.scheduleRender(true);
+    }, this.resizeDebounceMs);
+    if (this.resizeTimer.unref) this.resizeTimer.unref();
     this.scheduleRender(true);
+  }
+
+  // The pane follows the layout: the Sysop panel opening on a pending action, or the goal box closing, changes the pane's width
+  // without a resize event. Before drawing, a pane box that differs from the size last given to the buffer and the daemon is synced
+  // (except during a resize storm, which syncs once it settles).
+  _followLayout() {
+    if (!this.xterm || this.resizeTimer) return;
+    const P = this.layout().pane;
+    if (P.innerW !== this.xtermCols || P.h !== this.xtermRows) this._syncPaneSize();
   }
 
   _syncPaneSize() { return syncPaneSize(this); }
@@ -207,7 +230,10 @@ export class Cockpit {
   }
 
   buildFrame() { return buildFrame(this); }
-  render() { return renderFrame(this); }
+  render() {
+    this._followLayout();
+    return renderFrame(this);
+  }
   _renderTopBar(L, pal) { return renderTopBar(this, L, pal); }
   _renderSidebar(box, pal) { return renderSidebar(this, box, pal); }
   _renderTerminalPane(box, pal) { return renderTerminalPane(this, box, pal); }
