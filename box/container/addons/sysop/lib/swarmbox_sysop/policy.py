@@ -31,7 +31,7 @@ WHAT HAPPENS (route) depends on the autonomy level and on the risk:
   full-auto         at once      at once      at once        (the default: what the user asks, the sysop does)
   `countdown` = the action is shown in the panel and sent after SWARMBOX_SYSOP_COUNTDOWN seconds unless the user vetoes it (0 = sent at once);
   `approve` = it is NOT sent unless the user allows it (a tap on Allow in the panel or on the strip, or Ctrl+A a), and after SWARMBOX_SYSOP_APPROVAL_TIMEOUT seconds it is
-  refused. Only `full-auto` sends a high-risk action (a dialog answer, a close_tab, rm -rf) without that approval. A blocked action is refused
+  refused. Only `full-auto` sends a high-risk action (a dialog answer, a `tab` close, rm -rf) without that approval. A blocked action is refused
   outright at every level: a block is not a question for the user but an action the host cannot type as it reads (control characters, a
   Tab or a history reference in a shell, a slash command or shell escape for an agent), and the error tells the brain how to write it.
 

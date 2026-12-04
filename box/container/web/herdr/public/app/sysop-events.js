@@ -102,11 +102,13 @@ export function renderEventsBadge() {
     : t('sysop.ev_tab_title');
 }
 
-function makeChip(label, on, onClick) {
+// a filter chip; `id` finds it again after the redraw its press causes, so the focus stays on it
+function makeChip(label, on, onClick, id) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = `sysop-ev-chip${on ? ' is-on' : ''}`;
   b.setAttribute('aria-pressed', String(on));
+  b.dataset.chip = id;
   b.textContent = label;
   b.addEventListener('click', onClick);
   return b;
@@ -124,7 +126,19 @@ export function renderEvents(sysop) {
     Math.floor(Date.now() / 30000)]);
   if (key === lastEventsKey) return;
   lastEventsKey = key;
+  // the control you are on (a chip you pressed, a row's button) is found again in what is drawn in its place
+  const was = dom.sysopEventsEl.contains(document.activeElement) ? document.activeElement : null;
+  const wasChip = was && was.dataset.chip;
+  const wasIndex = was ? Array.from(dom.sysopEventsEl.querySelectorAll('button')).indexOf(was) : -1;
   dom.sysopEventsEl.innerHTML = '';
+  if (was) {
+    queueMicrotask(() => {
+      const btns = Array.from(dom.sysopEventsEl.querySelectorAll('button'));
+      // the remove-filter chip goes when pressed: the focus goes to the Context chip it leaves on
+      const next = wasChip ? (btns.find((b) => b.dataset.chip === wasChip) || btns.find((b) => b.dataset.chip === 'context')) : btns[wasIndex];
+      if (next) next.focus({ preventScroll: true });
+    });
+  }
 
   // the Sysop not installed or not running records nothing: say which, instead of filters over an empty list
   if (panel && panel.eventsEmpty) {
@@ -142,13 +156,21 @@ export function renderEvents(sysop) {
   const bar = document.createElement('div');
   bar.className = 'sysop-ev-filters';
   const setKind = (kind) => () => { eventsFilter = { kind, key: kind === 'names' ? '' : eventsFilter.key }; lastEventsKey = ''; renderEvents(sysop); };
-  bar.append(makeChip(t('sysop.ev_filter_all'), eventsFilter.kind === 'all' && !eventsFilter.key, () => { eventsFilter = { kind: 'all', key: '' }; lastEventsKey = ''; renderEvents(sysop); }),
-    makeChip(t('sysop.ev_filter_context'), eventsFilter.kind === 'context', setKind('context')),
-    makeChip(t('sysop.ev_filter_names'), eventsFilter.kind === 'names', setKind('names')),
-    makeChip(t('sysop.ev_automations'), eventsFilter.kind === 'auto', setKind('auto')));
+  bar.append(makeChip(t('sysop.ev_filter_all'), eventsFilter.kind === 'all' && !eventsFilter.key, () => { eventsFilter = { kind: 'all', key: '' }; lastEventsKey = ''; renderEvents(sysop); }, 'all'),
+    makeChip(t('sysop.ev_filter_context'), eventsFilter.kind === 'context', setKind('context'), 'context'),
+    makeChip(t('sysop.ev_filter_names'), eventsFilter.kind === 'names', setKind('names'), 'names'),
+    makeChip(t('sysop.ev_automations'), eventsFilter.kind === 'auto', setKind('auto'), 'auto'));
   if (eventsFilter.key) {
     const r = ctxRepoByKey(eventsFilter.key);
-    bar.appendChild(makeChip(`${(r && r.repo) || t('sysop.ev_repository')} ✕`, true, () => { eventsFilter = { kind: 'context', key: '' }; lastEventsKey = ''; renderEvents(sysop); }));
+    const repo = (r && r.repo) || t('sysop.ev_repository');
+    const rm = makeChip(`${repo} `, true, () => { eventsFilter = { kind: 'context', key: '' }; lastEventsKey = ''; renderEvents(sysop); }, 'repo');
+    rm.removeAttribute('aria-pressed');
+    rm.setAttribute('aria-label', t('sysop.ev_remove_filter', { repo }));
+    const x = document.createElement('span');
+    x.setAttribute('aria-hidden', 'true');
+    x.textContent = '✕';
+    rm.appendChild(x);
+    bar.appendChild(rm);
   }
   dom.sysopEventsEl.appendChild(bar);
 
@@ -211,7 +233,7 @@ export function renderAutomations(list, autos) {
     text.className = 'sysop-sysev-text';
     const desc = String(a.desc || '').replace(/^a\d+ \[[a-z]+\] /, '');
     const head = desc.split(': ')[0];
-    text.append(head || a.kind);
+    text.append(head || (a.kind === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule')));
     const sub = document.createElement('span');
     sub.className = 'sysop-sysev-sub';
     sub.textContent = a.prompt;
@@ -385,7 +407,7 @@ export function renderAutocontextRow(ev) {
     sub.textContent = `${ev.error || t('sysop.pill_failed')}${ev.retry_min ? ` · ${t('sysop.ev_retry_in', { n: ev.retry_min })}` : ''}`;
   } else {
     textWrap.append(...withNodes(t('sysop.ev_ctx_wrote'), { repo }), ...forTab);
-    if (ev.took != null) sub.textContent = `${sub.textContent ? `${sub.textContent} · ` : ''}${ev.took}s`;
+    if (ev.took != null) sub.textContent = `${sub.textContent ? `${sub.textContent} · ` : ''}${t('sysop.dur_secs', { n: ev.took })}`;
   }
   if (sub.textContent) textWrap.append(sub);
   body.append(ico, textWrap);
@@ -502,7 +524,7 @@ export function renderSystemEventRow(ev, opts = {}) {
   } else {
     const textWrap = document.createElement('span');
     textWrap.className = 'sysop-sysev-text';
-    textWrap.textContent = ev.text || ev.kind;
+    textWrap.textContent = ev.text || t('sysop.ev_other');
     body.appendChild(textWrap);
   }
 
