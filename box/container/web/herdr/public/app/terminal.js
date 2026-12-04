@@ -41,6 +41,49 @@ import {
 
 export const tabSessions = state.tabSessions;
 
+// A line the server sends into a terminal (its `error` message): printable text only, so it can never drive xterm (no C0 or C1
+// control, no ESC), and at most TERM_LINE_MAX characters.
+export const TERM_LINE_MAX = 300;
+export function printableLine(text, max = TERM_LINE_MAX) {
+  const s = String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+// What the terminal writes for a control message of the server, in the interface language, or null for none.
+export function serverLine(msg) {
+  if (msg && msg.type === 'error') {
+    return `\r\n\x1b[31m${tr('terminal.line_error', { message: printableLine(msg.message) })}\x1b[0m`;
+  }
+  if (msg && msg.type === 'closed') return `\r\n\x1b[2m${tr('terminal.line_closed')}\x1b[0m`;
+  return null;
+}
+
+// The wait before a session's socket tries again: full jitter between the floor and the session's current cap (which grows by
+// RECONNECT_FACTOR up to RECONNECT_MAX_MS). The sessions of one window are staggered so they never come back in lockstep: the
+// active one (rank 0) within [floor, cap], the n-th other one after it, from cap + n × RECONNECT_STAGGER_MS.
+export const RECONNECT_FLOOR_MS = 400;
+export const RECONNECT_FACTOR = 1.6;
+export const RECONNECT_MAX_MS = 3000;
+export const RECONNECT_STAGGER_MS = 250;
+export function reconnectDelay(cap, rank = 0, rand = Math.random) {
+  const top = Math.min(Math.max(Number(cap) || 0, RECONNECT_FLOOR_MS), RECONNECT_MAX_MS);
+  const jitter = rand() * (top - RECONNECT_FLOOR_MS);
+  return Math.round(rank > 0 ? top + rank * RECONNECT_STAGGER_MS + jitter : RECONNECT_FLOOR_MS + jitter);
+}
+
+// A pane's name for assistive tech: the tab it shows. Set only when it changes (a rename), never rebuilt.
+export function syncPaneLabels() {
+  for (const sess of state.tabSessions.values()) {
+    const tab = state.terminals.find((x) => x.address === sess.address);
+    const label = tr('terminal.pane_label', { title: tab ? tabTitleParts(tab).title : sess.address });
+    if (sess.paneEl.getAttribute('aria-label') !== label) sess.paneEl.setAttribute('aria-label', label);
+  }
+}
+
+// The offline overlay is a polite status: it is announced when it shows, and the typing nudge once per outage, not per key.
+let offlineShown = false;
+let nudgeSpoken = false;
+
 function isRealFormField(el) {
   if (!el || !el.tagName) return false;
   if (el.tagName === 'TEXTAREA') return !el.classList?.contains('xterm-helper-textarea');
@@ -157,7 +200,15 @@ export function syncStageLoader() {
   if (dom.stageLoaderOfflineEl) {
     dom.stageLoaderOfflineEl.hidden = !offline;
     if (offline && dom.stageLoaderOfflineTabEl) dom.stageLoaderOfflineTabEl.textContent = t ? tabTitleParts(t).title : '';
-    if (!offline && dom.stageLoaderOfflineWhyEl) dom.stageLoaderOfflineWhyEl.classList.remove('nudge');
+    // its words written again once it shows, so the live region has a change to announce
+    const sub = dom.stageLoaderOfflineEl.querySelector?.('.stage-loader-offline-sub');
+    if (offline && !offlineShown && sub) sub.textContent = tr('chrome.conn_term_reconnecting');
+    if (!offline && dom.stageLoaderOfflineWhyEl) {
+      dom.stageLoaderOfflineWhyEl.classList.remove('nudge');
+      if (nudgeSpoken) dom.stageLoaderOfflineWhyEl.textContent = tr('chrome.conn_term_blocked');
+      nudgeSpoken = false;
+    }
+    offlineShown = offline;
   }
   if (dom.stageLoaderCtxEl && offline) dom.stageLoaderCtxEl.hidden = true;
   // During initial page load, #sb-boot already covers the viewport; once dismissed,
@@ -559,7 +610,11 @@ export function sendPtyInput(data, targetSession = null) {
   // dropped without a word, nor replayed into the shell minutes later
   if (sess === activeSession() && dom.termWrapEl.classList.contains('term-offline')) {
     const why = dom.stageLoaderOfflineWhyEl;
-    if (why) { why.classList.remove('nudge'); void why.offsetWidth; why.classList.add('nudge'); }
+    if (why) {
+      why.classList.remove('nudge'); void why.offsetWidth; why.classList.add('nudge');
+      // the same words with a no-break space: a change the status announces, once until the terminal is back
+      if (!nudgeSpoken) { nudgeSpoken = true; why.textContent = `${tr('chrome.conn_term_blocked')}\u00a0`; }
+    }
     return;
   }
   // Never silently drop keystrokes when the PTY socket dipped or is reconnecting:
@@ -1056,6 +1111,7 @@ export function createTabSession(address) {
   const paneEl = document.createElement('div');
   paneEl.className = 'term-pane hydrating';
   paneEl.dataset.addr = address;
+  paneEl.setAttribute('role', 'region');
   // a cached terminal stays out of the Tab order and the accessibility tree until it is shown (connectPty)
   paneEl.inert = true;
   dom.terminalHostEl.appendChild(paneEl);
@@ -1127,7 +1183,7 @@ export function createTabSession(address) {
     resizeWasAtBottom: true,
     socketGen: 0,
     reconnectTimer: null,
-    reconnectDelay: 400,
+    reconnectDelay: RECONNECT_FLOOR_MS,
     pendingInput: [],
     lastCols: 0,
     lastRows: 0,
@@ -1386,7 +1442,7 @@ export function openSessionSocket(sess, opts = {}) {
       if (sess.ws !== ws) return;
       if (resetPending) { resetPending = false; sess.term.reset(); }
       sess.connected = true;
-      sess.reconnectDelay = 400;
+      sess.reconnectDelay = RECONNECT_FLOOR_MS;
       if (state.activeId === sess.address) {
         state.ptyConnected = true;
         syncConnPill();
@@ -1467,11 +1523,9 @@ export function openSessionSocket(sess, opts = {}) {
           }
           finishThisHydration();
           finishResizeCycle(sess);
-          if (msg.type === 'error') sess.term.writeln(`\r\n\x1b[31m[error] ${msg.message}\x1b[0m`);
-          if (msg.type === 'closed') {
-            ws._terminalClosed = true;
-            sess.term.writeln(`\r\n\x1b[2m[terminal closed]\x1b[0m`);
-          }
+          const line = serverLine(msg);
+          if (msg.type === 'closed') ws._terminalClosed = true;
+          if (line) sess.term.writeln(line);
         } catch (_) {
           finishThisHydration();
           finishResizeCycle(sess);
@@ -1502,8 +1556,10 @@ export function openSessionSocket(sess, opts = {}) {
       if (document.visibilityState === 'hidden') return;
       // Auto-reconnect silently as passive (reconnect=1) so an idle window never hijacks another active client's PTY size.
       if (state.tabSessions.get(sess.address) === sess && state.terminals.some((t) => t.address === sess.address)) {
-        const delay = sess.reconnectDelay;
-        sess.reconnectDelay = Math.min(Math.round(sess.reconnectDelay * 1.6), 3000);
+        const others = Array.from(state.tabSessions.values()).filter((x) => x.address !== state.activeId);
+        const rank = sess.address === state.activeId ? 0 : others.indexOf(sess) + 1;
+        const delay = reconnectDelay(sess.reconnectDelay, rank);
+        sess.reconnectDelay = Math.min(Math.round(sess.reconnectDelay * RECONNECT_FACTOR), RECONNECT_MAX_MS);
         sess.reconnectTimer = setTimeout(() => {
           sess.reconnectTimer = null;
           if (document.visibilityState === 'hidden') return;
@@ -1605,6 +1661,7 @@ export function connectPty(address, opts = {}) {
     focusTerminalIfDesktop();
   }
 
+  syncPaneLabels();
   if (typeof actions.renderTabs === 'function') actions.renderTabs(true);
 }
 
@@ -1626,6 +1683,17 @@ export function initTerminal() {
       syncJumpLive();
       focusTerminalIfDesktop();
     });
+  }
+
+  // A rename repaints the tab list: the panes' names follow it (one frame later, once per burst)
+  const tabList = document.getElementById('sidebar-tabs');
+  if (tabList && typeof MutationObserver === 'function') {
+    let queued = false;
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; syncPaneLabels(); });
+    }).observe(tabList, { childList: true, subtree: true, characterData: true });
   }
 
   if (typeof ResizeObserver === 'function' && dom.termWrapEl) {
