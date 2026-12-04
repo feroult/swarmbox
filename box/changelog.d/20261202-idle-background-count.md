@@ -1,1 +1,0 @@
-- Changed: a Claude Code tab whose turn is over but left commands running in the background (a dev server) now shows how many, as `IDLE ⟳1` in the Web Studio and `idle ⟳1` in the Terminal Cockpit; the mobile API (m-v1 1.7) carries it as the agent's `background`, ready for the app.

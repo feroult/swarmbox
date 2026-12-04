@@ -1,1 +1,0 @@
-- Added: an agent addon's `agent/agent.conf` can declare `YOLO_ENV`, the `NAME=value` variables its agent starts with in auto-approve mode; a variable already in the environment keeps its value.
