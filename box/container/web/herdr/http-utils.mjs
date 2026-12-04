@@ -84,7 +84,7 @@ export function notFoundPage(pathname, locale = 'en-US') {
   try { shown = decodeURIComponent(pathname); } catch (_) {}
   return `<!doctype html>
 <html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark"><meta name="theme-color" content="#11111b"><title>404 · ${escapeHtml(w.title)}</title>
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#11111b"><title>${escapeHtml(w.title)} · SwarmBox</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:#11111b;color:#cdd6f4;font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -133,6 +133,8 @@ export const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
 };
 
