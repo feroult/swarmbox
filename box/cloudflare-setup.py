@@ -55,6 +55,19 @@ def load_default_name():
 
 
 DEFAULT_NAME = load_default_name()
+
+# `swarmbox remote setup|status|off|token` runs this script with SWARMBOX_REMOTE_WRAPPED set to the word the user typed: the
+# help, the errors and the advice then name that command (setup is `apply` here, off is `remove`). Run directly, the script keeps
+# its own names.
+WRAPPED = os.environ.get("SWARMBOX_REMOTE_WRAPPED", "")
+WRAPPED_WORDS = {"apply": "setup", "status": "status", "remove": "off", "token": "token"}
+
+
+def run_name(command):
+    """How the user runs COMMAND (apply, status, remove, token): `swarmbox remote off` when wrapped, else `cloudflare-setup.py remove`."""
+    if WRAPPED:
+        return "swarmbox remote " + WRAPPED_WORDS[command]
+    return "%s %s" % (os.path.basename(sys.argv[0]), command)
 CONNECTOR_NAME = DEFAULT_NAME + "-cloudflared"  # one connector per host, whatever the box name
 # Pinned. Override with --connector-image or SWARMBOX_CLOUDFLARED_IMAGE.
 DEFAULT_CONNECTOR_IMAGE = "docker.io/cloudflare/cloudflared:2026.10.7"
@@ -536,7 +549,7 @@ def check_wildcard_owner(api, account, tunnel_id, domain, port):
     rule = next((r for r in cur if r.get("hostname") == preview_host(domain)), None)
     if rule and rule.get("service") != "http://localhost:%d" % port:
         die("%s already routes to %s (another box has the previews of this domain). Remove them there with "
-            "`remove --previews`, or use another domain." % (preview_host(domain), rule.get("service")))
+            "`%s --previews`, or use another domain." % (preview_host(domain), rule.get("service"), run_name("remove")))
 
 
 def step_route(api, account, tunnel_id, host, port, team, auds):
@@ -763,7 +776,7 @@ def settle_names(api, args, saved, domain, host):
 
 def resolve_emails(args, saved):
     emails = args.email or os.environ.get("SWARMBOX_WEB_EMAIL") or ",".join(saved.get("emails") or []) \
-        or ask("E-mail(s) allowed to log in (comma separated)")
+        or ask("E-mails allowed to log in (comma separated)")
     return parse_emails(emails)
 
 
@@ -933,7 +946,7 @@ def cmd_apply(args):
     want_domain, want_host = wanted_names(args, saved)
     emails = resolve_emails(args, saved)
     if not emails:
-        die("--email is required: the address(es) allowed to log in")
+        die("--email is required: the addresses allowed to log in")
     if args.session is not None and not re.match(r"^\d+[mh]$", args.session):
         die("--session must look like 30m or 4h")
     global DRY
@@ -995,19 +1008,19 @@ def cmd_apply(args):
         if state == "protected":
             ok("protected: unauthenticated visitors are redirected to %s" % detail)
         elif state == "exposed":
-            warn("EXPOSED: https://%s answered %s. Remove it now: %s remove --name %s --yes"
-                 % (host, detail, os.path.basename(sys.argv[0]), args.name))
+            warn("EXPOSED: https://%s answered %s. Remove it now: %s --yes"
+                 % (host, detail, run_name("remove") + ("" if WRAPPED else " --name " + args.name)))
             exit_code = 2
         else:
             warn("could not confirm yet (%s). DNS/certificates can take a minute: try "
-                 "`%s status` shortly." % (detail, os.path.basename(sys.argv[0])))
+                 "`%s` shortly." % (detail, run_name("status")))
         if previews and exit_code == 0:
             state, detail = check_protected("https://1.%s/" % domain, timeout=args.verify_timeout)
             if state == "protected":
                 ok("previews protected: https://<N>.%s asks for the same login" % domain)
             elif state == "exposed":
-                warn("EXPOSED: https://1.%s answered %s. Remove the previews now: %s remove --previews --yes"
-                     % (domain, detail, os.path.basename(sys.argv[0])))
+                warn("EXPOSED: https://1.%s answered %s. Remove the previews now: %s --previews --yes"
+                     % (domain, detail, run_name("remove")))
                 exit_code = 2
             else:
                 warn("could not confirm the previews yet (%s)." % detail)
@@ -1017,11 +1030,11 @@ def cmd_apply(args):
                 ok("phone app: https://%s/m/v1 asks for the sign-in a phone can do (Managed OAuth)" % host)
             elif state == "exposed":
                 warn("EXPOSED: https://%s/m/v1/meta answered %s. Turn the phone app off now: %s --no-mobile"
-                     % (host, detail, os.path.basename(sys.argv[0])))
+                     % (host, detail, run_name("apply")))
                 exit_code = 2
             elif state == "login-page":
                 warn("phone app: https://%s/m/v1 still answers with the browser's login page, so the app cannot sign in. "
-                     "Managed OAuth can take a minute; run `status` shortly." % host)
+                     "Managed OAuth can take a minute; run `%s` shortly." % (host, run_name("status")))
             else:
                 warn("could not confirm the phone app's sign-in yet (%s)." % detail)
     if exit_code == 3 and not api.dry_run:
@@ -1165,7 +1178,15 @@ def cmd_token(args):
     return 0
 
 
+class WrappedParser(argparse.ArgumentParser):
+    """Under `swarmbox remote`: a usage error is one line and where to look, as in every command of the box."""
+    def error(self, message):
+        self.exit(2, "%s: %s\ntry: %s --help\n" % (self.prog, message, self.prog))
+
+
 def build_parser():
+    if WRAPPED:
+        return build_wrapped_parser()
     p = argparse.ArgumentParser(
         prog=os.path.basename(sys.argv[0]),
         description="Provision Cloudflare access (Tunnel + Access with e-mail one-time code) "
@@ -1181,6 +1202,36 @@ def build_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("command", nargs="?", default="apply",
                    help="apply (default), status (read-only), remove, token (print only the tunnel token)")
+    add_options(p)
+    return p
+
+
+def build_wrapped_parser():
+    """The parser of `swarmbox remote WORD`: the host gives the command word first, so it is hidden from the help."""
+    word = WRAPPED if WRAPPED in WRAPPED_WORDS.values() else "setup"
+    prog = "swarmbox remote " + word
+    p = WrappedParser(
+        prog=prog,
+        usage="%(prog)s [address] [options]" if word == "setup" else "%(prog)s [options]",
+        description={"setup": "Set up remote access to the Web Studio through Cloudflare (Tunnel + Access with an e-mail "
+                              "one-time code). Safe to run again.",
+                     "status": "Report the remote access of this box (read-only), and check that the login is asked for.",
+                     "off": "Take the remote access of this box away (its hostname, its login and, when no box uses the "
+                            "tunnel any longer, the tunnel).",
+                     "token": "Print only the tunnel's own token, for SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN."}[word],
+        epilog=TOKEN_HELP.replace("%", "%%") + "\n\nExamples:\n"
+               "  swarmbox remote setup web.example.com --email you@example.com\n"
+               "  swarmbox remote setup --mobile      # also the SwarmBox phone app (sign-in with the e-mail code)\n"
+               "  swarmbox remote setup --dry-run     # show what would change (read-only)\n"
+               "  swarmbox remote status              # read-only report + login check\n"
+               "  swarmbox remote off --yes",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", help=argparse.SUPPRESS)
+    add_options(p)
+    return p
+
+
+def add_options(p):
     p.add_argument("address", nargs="?",
                    help="the address of the Web Studio, e.g. web.example.com: its domain (the Cloudflare zone) is found from it")
     p.add_argument("--domain", help="the Cloudflare zone, e.g. example.com; given an address instead (web.example.com), serves "
@@ -1200,15 +1251,16 @@ def build_parser():
     p.add_argument("--verify-timeout", type=int, default=60, help=argparse.SUPPRESS)
     p.add_argument("--previews", action="store_true",
                    help="also route *.<domain> to the web port, behind the same login: 3030.<domain> is port 3030 of "
-                        "the box once swarmbox-preview registers it (remembered); with remove: remove only the previews")
-    p.add_argument("--no-previews", action="store_true", help="no previews, and do not ask (apply)")
+                        "the box once swarmbox-preview registers it (remembered); "
+                        + ("with off: take only the previews away" if WRAPPED else "with remove: remove only the previews"))
+    p.add_argument("--no-previews", action="store_true", help="no previews, and do not ask (%s)" % ("setup" if WRAPPED else "apply"))
     p.add_argument("--mobile", action="store_true",
                    help="also let the SwarmBox phone app in: <name>.<domain>/m/* behind the same login, with Managed OAuth so "
                         "the app signs in with the e-mail code and pairs (remembered)")
-    p.add_argument("--no-mobile", action="store_true", help="take the phone app's access away (apply)")
+    p.add_argument("--no-mobile", action="store_true", help="take the phone app's access away (%s)" % ("setup" if WRAPPED else "apply"))
     p.add_argument("--box-state", help=argparse.SUPPRESS)  # the box's state folder in its workspace (set by `swarmbox remote`)
-    p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation (remove)")
-    return p
+    p.add_argument("-y", "--yes", action="store_true",
+                   help="do not ask for confirmation (%s)" % ("off" if WRAPPED else "remove"))
 
 
 IMAGE_REF_RE = re.compile(r"^[A-Za-z0-9._/:@][A-Za-z0-9._/:@-]*$")

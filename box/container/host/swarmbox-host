@@ -43,8 +43,17 @@ CR=$(printf '\r')
 warn() { printf 'swarmbox: %s\n' "$*" >&2; }
 die() { _rc=$1; shift; warn "$*"; exit "$_rc"; }
 
+# usage REASON: a usage error of the command the dispatcher runs (USAGE_CMD, such as `config set`): one line saying what was wrong
+# and where the help is, on standard error, exit 2. Without a reason it names the arguments it was given (USAGE_ARGS).
+USAGE_CMD=
+USAGE_ARGS=
 usage() {
-    help_text >&2
+    if [ $# -ge 1 ]; then
+        warn "${USAGE_CMD:+$USAGE_CMD: }$1."
+    else
+        warn "${USAGE_CMD:+$USAGE_CMD: }cannot read the arguments '$USAGE_ARGS'."
+    fi
+    printf 'try: swarmbox %s--help\n' "${USAGE_CMD:+${USAGE_CMD%% *} }" >&2
     exit 2
 }
 
@@ -52,7 +61,7 @@ usage() {
 opt_arg() {
     case $2 in
         "$1"=*) OPT_V=${2#*=}; OPT_N=1 ;;
-        *) [ $# -ge 3 ] || die 2 "$1 needs a value."; OPT_V=$3; OPT_N=2 ;;
+        *) [ $# -ge 3 ] || usage "$1 needs a value"; OPT_V=$3; OPT_N=2 ;;
     esac
 }
 
@@ -432,7 +441,7 @@ cfg_prepare() {
             esac
         fi
     done < "$CFG_FILE"
-    [ -z "$_unk" ] || warn "ignoring unknown key(s) in $CFG_FILE:$_unk"
+    case $_unk in " "*" "*) warn "ignoring unknown keys in $CFG_FILE:$_unk" ;; ?*) warn "ignoring an unknown key in $CFG_FILE:$_unk" ;; esac
     if [ "$_hastoken" = 1 ]; then
         _mode=$(file_mode "$CFG_FILE") || _mode=
         if [ "$_mode" != 600 ]; then
@@ -898,12 +907,12 @@ read_secret() {
 # ---------------------------------------------------------------- commands
 
 cmd_version() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     printf '%s\n' "$SCRIPT_VERSION"
 }
 
 cmd_config_get() {
-    [ $# -eq 1 ] || usage
+    [ $# -eq 1 ] || usage "give one key, for example: swarmbox config get WEB_PORT"
     is_key "$1" || die 2 "unknown key '$1'."
     init_paths
     cfg_prepare
@@ -918,7 +927,7 @@ cmd_config_get() {
 }
 
 cmd_config_set() {
-    if [ $# -lt 1 ] || [ $# -gt 2 ]; then usage; fi
+    if [ $# -lt 1 ] || [ $# -gt 2 ]; then usage "give a key and its value, for example: swarmbox config set WEB_PORT 7682"; fi
     _key=$1
     [ "$_key" != NAME ] || die 2 "NAME is not a key of the config file: it selects the config folder, so set SWARMBOX_NAME in the environment."
     is_file_key "$_key" || die 2 "unknown key '$_key'."
@@ -931,7 +940,7 @@ cmd_config_set() {
         _stored=$V_OUT
         SECRET=
     else
-        [ $# -eq 2 ] || usage
+        [ $# -eq 2 ] || usage "$_key needs a value"
         validate_value "$_key" "$2" || exit 2
         _stored=$V_OUT
     fi
@@ -943,7 +952,7 @@ cmd_config_set() {
 # key the file holds but the script does not know (a typo, a removed key), which is how a stale key is cleaned up. Exit 0
 # when the key was not in the file (nothing to do), 2 for NAME or a key that is neither known nor in the file.
 cmd_config_unset() {
-    [ $# -eq 1 ] || usage
+    [ $# -eq 1 ] || usage "give one key, for example: swarmbox config unset WEB_PORT"
     _key=$1
     [ "$_key" != NAME ] || die 2 "NAME is not a key of the config file: it selects the config folder (SWARMBOX_NAME in the environment)."
     init_paths
@@ -979,14 +988,14 @@ cmd_config_unset() {
 
 # config path: prints the path of the config file (the file may not exist yet: it is written by the first `config set`).
 cmd_config_path() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     init_paths
     printf '%s\n' "$CFG_FILE"
     [ -f "$CFG_FILE" ] || warn "the file does not exist yet; \`swarmbox config set\` creates it."
 }
 
 cmd_config_list() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     init_paths
     cfg_prepare
     for _key in $ALL_KEYS; do
@@ -1012,7 +1021,7 @@ cmd_config_seed() {
             --with|--with=*) opt_arg --with "$@"; _sw=$OPT_V ;;
             --workspace|--workspace=*) opt_arg --workspace "$@"; _sws=$OPT_V ;;
             --image|--image=*) opt_arg --image "$@"; _sim=$OPT_V ;;
-            *) die 2 "config seed: unknown argument '$1'." ;;
+            *) usage "unknown argument '$1'" ;;
         esac
         shift "$OPT_N"
     done
@@ -1058,12 +1067,13 @@ cmd_config_seed() {
 env_file_list() { cfg_get ENV_KEYS; printf '%s' "$CFG_VAL"; }
 
 cmd_env() {
-    [ $# -ge 1 ] || usage
+    [ $# -ge 1 ] || usage "missing command (add, rm or list)"
     _sub=$1
     shift
     case $_sub in
         add|rm)
-            [ $# -eq 1 ] || usage
+            USAGE_CMD="env $_sub"
+            [ $# -eq 1 ] || usage "give one variable name, for example: swarmbox env $_sub MY_TOKEN"
             _n=$1
             valid_env_name "$_n" || die 2 "invalid variable name '$_n': use letters, digits and '_', not starting with a digit."
             valid_passable_env_name "$_n" || die 2 "'$_n' is refused: names starting with SWARMBOX_CLOUDFLARE_ belong to the host side and never enter the box."
@@ -1099,7 +1109,8 @@ cmd_env() {
             fi
             ;;
         list)
-            [ $# -eq 0 ] || usage
+            USAGE_CMD="env list"
+            [ $# -eq 0 ] || usage "unexpected argument '$1'"
             init_paths
             cfg_prepare
             resolve ENV_KEYS
@@ -1125,7 +1136,7 @@ cmd_env() {
                 fi
             done
             ;;
-        *) usage ;;
+        *) usage "unknown command '$_sub'" ;;
     esac
 }
 
@@ -1479,7 +1490,7 @@ cmd_create_flags() {
                 BROWSER_OVERRIDE=$OPT_V
                 shift "$OPT_N"
                 ;;
-            *) die 2 "create-flags: unknown argument '$1'." ;;
+            *) usage "unknown argument '$1'" ;;
         esac
     done
     need_sha256
@@ -1670,11 +1681,11 @@ cmd_fingerprint() {
                 opt_arg --label "$@"
                 case $OPT_V in
                     ?*=*) LABELS=$LABELS$OPT_V$NL ;;
-                    *) die 2 "a label must be NAME=VALUE: '$OPT_V'." ;;
+                    *) usage "a label must be NAME=VALUE: '$OPT_V'" ;;
                 esac
                 shift "$OPT_N"
                 ;;
-            *) die 2 "fingerprint: unknown argument '$1'." ;;
+            *) usage "unknown argument '$1'" ;;
         esac
     done
     need_sha256
@@ -2239,7 +2250,7 @@ wait_ready() {
         if u_m=$(podman exec "$BOX" cat /tmp/swarmbox/ready 2> /dev/null); then
             case $u_m in
                 warnings=*)
-                    warn "the box is ready, with ${u_m#warnings=} warning(s):"
+                    if [ "${u_m#warnings=}" = 1 ]; then warn "the box is ready, with 1 warning:"; else warn "the box is ready, with ${u_m#warnings=} warnings:"; fi
                     podman exec "$BOX" bash -c '. /usr/local/lib/swarmbox/dirs.sh && cat "$SB_HEALTH_FILE"' 2> /dev/null | sed 's/^/    /' >&2
                     ;;
             esac
@@ -2439,7 +2450,7 @@ host_connection() {
 
 # `swarmbox-host connection`: the same step on its own (no lock, no box); prints the registered URI.
 cmd_connection() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     need_podman
     load_creation 0
     host_connection_wanted || return 0
@@ -2552,14 +2563,14 @@ connector_ensure() {
 
 # Step 6 runs under the lock, after the box is ready (up_main exits on every failure before it); the workspace is the box's own.
 cmd_up() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     up_main 0
     host_connection "${BX_WS:-$C_WORKSPACE}"
     connector_ensure
 }
 
 cmd_reset() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     up_main 1
     host_connection "$C_WORKSPACE"
     connector_ensure
@@ -2567,7 +2578,7 @@ cmd_reset() {
 
 # shellcheck disable=SC2016  # the backticks in the message are literal
 cmd_stop() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     need_podman
     init_paths
     ensure_state_dir
@@ -2591,7 +2602,7 @@ cmd_stop() {
 # of up, then ready, the host connection and the connector as after `up`. No box: exit 5 (there is nothing to restart).
 # shellcheck disable=SC2016  # the backticks in the message are literal
 cmd_restart() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     need_podman
     need_sha256
     load_addon_ports
@@ -3095,7 +3106,7 @@ wd_keep_old() {
 # `swarmbox warden serve BOX`: what the unit runs for one connection (Accept=yes: the connection is standard input and output).
 # One line, at most 16 bytes, within 5 s, read byte by byte by `read` (so that, for load, the archive after it stays unread).
 cmd_warden_serve() {
-    [ $# -eq 1 ] || usage
+    [ $# -eq 1 ] || usage "give the name of the box"
     valid_box_name "$1" || die 2 "invalid box name '$1'."
     SWARMBOX_NAME=$1
     export SWARMBOX_NAME
@@ -3273,10 +3284,10 @@ cmd_warden_on() {
             case $1 in
                 --dev) wd_dev_want=1 ;;
                 --no-dev) wd_dev_want=0 ;;
-                *) usage ;;
+                *) usage "unknown option '$1'" ;;
             esac
             ;;
-        *) usage ;;
+        *) usage "unexpected argument '$2'" ;;
     esac
     load_creation 0
     warden_paths
@@ -3324,7 +3335,7 @@ cmd_warden_on() {
 }
 
 cmd_warden_off() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     load_creation 0
     warden_paths
     if command -v systemctl > /dev/null 2>&1; then
@@ -3343,7 +3354,7 @@ cmd_warden_off() {
 }
 
 cmd_warden_status() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     load_creation 0
     warden_paths
     if ! warden_support; then
@@ -3359,11 +3370,12 @@ cmd_warden_status() {
 
 cmd_warden() {
     case ${1-} in
-        on) shift; cmd_warden_on "$@" ;;
-        off) shift; cmd_warden_off "$@" ;;
-        status) shift; cmd_warden_status "$@" ;;
-        serve) shift; cmd_warden_serve "$@" ;;
-        *) usage ;;
+        on) shift; USAGE_CMD="warden on"; cmd_warden_on "$@" ;;
+        off) shift; USAGE_CMD="warden off"; cmd_warden_off "$@" ;;
+        status) shift; USAGE_CMD="warden status"; cmd_warden_status "$@" ;;
+        serve) shift; USAGE_CMD="warden serve"; cmd_warden_serve "$@" ;;
+        '') usage "missing command (on, off or status)" ;;
+        *) usage "unknown command '$1'" ;;
     esac
 }
 
@@ -3778,8 +3790,8 @@ cmd_doctor() {
     d_args=
     case $# in
         0) ;;
-        1) [ "$1" = --no-color ] || usage; d_args=--no-color ;;
-        *) usage ;;
+        1) [ "$1" = --no-color ] || usage "unknown option '$1'"; d_args=--no-color ;;
+        *) usage "unexpected argument '$2'" ;;
     esac
     if [ -z "$d_args" ] && [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then DR_COLOR=1; fi
     init_paths
@@ -3835,7 +3847,7 @@ cmd_doctor() {
 
 # url: the local URL, and the public one when remote access is configured. It never calls Podman.
 cmd_url() {
-    [ $# -eq 0 ] || usage
+    [ $# -eq 0 ] || usage "unexpected argument '$1'"
     init_paths
     cfg_prepare
     resolve_valid WEB
@@ -3854,7 +3866,7 @@ cmd_url() {
 # SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN is removed from the script's environment.
 CF_TOKENS_PAGE='https://dash.cloudflare.com/?to=/:account/api-tokens'
 cmd_remote() {
-    [ $# -ge 1 ] || usage
+    [ $# -ge 1 ] || usage "missing command (setup, status, off or token)"
     r_sub=$1
     shift
     case $r_sub in
@@ -3862,7 +3874,7 @@ cmd_remote() {
         status) r_cmd=status ;;
         off) r_cmd=remove ;;
         token) r_cmd=token ;;
-        *) usage ;;
+        *) usage "unknown command '$r_sub'" ;;
     esac
     command -v python3 > /dev/null 2>&1 || die 3 "python3 is needed for 'swarmbox remote' and was not found."
     init_paths
@@ -3885,14 +3897,14 @@ cmd_remote() {
         resolve_valid WORKSPACE
         [ ! -d "$R_VAL" ] || r_state=$R_VAL/.local/state/swarmbox
     fi
+    SWARMBOX_REMOTE_WRAPPED=$r_sub   # the script's help and errors name `swarmbox remote <sub>`
+    export SWARMBOX_REMOTE_WRAPPED
     if [ "$r_sub" = status ]; then
         r_rc=0
         python3 "$r_script" status --name "$BOX" --port "$r_port" "$@" || r_rc=$?
         [ "$r_rc" -eq 2 ] || remote_host_lines "$r_state"
         exit "$r_rc"
     fi
-    SWARMBOX_REMOTE_WRAPPED=1
-    export SWARMBOX_REMOTE_WRAPPED
     if [ "$r_sub" != setup ]; then
         if [ -n "$r_state" ]; then
             exec python3 "$r_script" "$r_cmd" --name "$BOX" --port "$r_port" --box-state "$r_state" "$@"
@@ -3995,17 +4007,17 @@ remote_token_epilogue() {
 }
 
 cmd_config() {
-    [ $# -ge 1 ] || usage
+    [ $# -ge 1 ] || usage "missing command (get, set, unset, list or path)"
     _sub=$1
     shift
     case $_sub in
-        get) cmd_config_get "$@" ;;
-        set) cmd_config_set "$@" ;;
-        unset) cmd_config_unset "$@" ;;
-        list) cmd_config_list "$@" ;;
-        path) cmd_config_path "$@" ;;
-        seed) cmd_config_seed "$@" ;;
-        *) usage ;;
+        get) USAGE_CMD="config get"; cmd_config_get "$@" ;;
+        set) USAGE_CMD="config set"; cmd_config_set "$@" ;;
+        unset) USAGE_CMD="config unset"; cmd_config_unset "$@" ;;
+        list) USAGE_CMD="config list"; cmd_config_list "$@" ;;
+        path) USAGE_CMD="config path"; cmd_config_path "$@" ;;
+        seed) USAGE_CMD="config seed"; cmd_config_seed "$@" ;;
+        *) usage "unknown command '$_sub'" ;;
     esac
 }
 
@@ -4357,11 +4369,11 @@ cmd_setup() {
             --with|--with=*) opt_arg --with "$@"; s_with=$OPT_V ;;
             --default|--default=*) opt_arg --default "$@"; s_default=$OPT_V ;;
             --no-start) s_no_start=1; OPT_N=1 ;;
-            *) usage ;;
+            *) usage "unknown option '$1'" ;;
         esac
         shift "$OPT_N"
     done
-    [ -n "$s_image" ] || usage
+    [ -n "$s_image" ] || usage "--image is required"
     valid_image_ref "$s_image" || die 2 "setup: '$s_image' is not an image reference."
     if [ -n "$s_default" ]; then
         valid_addon_name "$s_default" || die 2 "setup: --default takes one agent name (lower-case letters, digits, '_' and '-'), not '$s_default'."
@@ -4450,8 +4462,59 @@ attach_main() {
     exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint attach "$@"
 }
 
+# sub_help WORD: the help of one word handled here: its usage line, then its lines of the command list (or one line for the
+# words the list leaves out, which are not for people).
+# shellcheck disable=SC2016  # the backticks in the lines are literal
+sub_help() {
+    sh_d=
+    case $1 in
+        config) sh_u='config get KEY | set KEY [VALUE] | unset KEY | list | path' ;;
+        env) sh_u='env add NAME | rm NAME | list' ;;
+        create-flags) sh_u='create-flags [--browser-url URL]'; sh_d='the flags of a new box (`up` runs it; not for people)' ;;
+        fingerprint) sh_u='fingerprint [--explain] [--label NAME=VALUE]...'; sh_d='the fingerprint of a new box, compared with the labels when given' ;;
+        connection) sh_u=connection; sh_d='register `podman -c NAME` for the box (`up` runs it)' ;;
+        warden) sh_u='warden on [--dev|--no-dev] | off | status' ;;
+        doctor) sh_u='doctor [--no-color]' ;;
+        update) sh_u='update [--to TAG] | update --local' ;;
+        remote) sh_u='remote setup|status|off|token [options]   (swarmbox remote setup --help lists the options)' ;;
+        setup) sh_u='setup --image REF [--default AGENT] [--with LIST] [--no-start]'; sh_d='what the installers run after they write this command (not for people)' ;;
+        *) sh_u=$1 ;;
+    esac
+    printf 'usage: swarmbox %s\n' "$sh_u"
+    if [ -n "$sh_d" ]; then
+        printf '  %s\n' "$sh_d"
+        return 0
+    fi
+    help_text | while IFS= read -r sh_l; do
+        sh_c=${sh_l#  }
+        sh_c=${sh_c%%  *}
+        case " $sh_c " in
+            *" $1 "*) printf '%s\n' "$sh_l" ;;
+        esac
+    done
+}
+
 # The words handled here. create-flags and connection are internal (the script calls itself with the first); any other first word
-# runs in the box. A command of the box with one of these names runs as `swarmbox attach NAME`.
+# runs in the box. A command of the box with one of these names runs as `swarmbox attach NAME`. `WORD --help` (-h, help) is the
+# help of WORD, and so is `WORD SUB --help` for the words with subcommands (remote's go to its script, which has its own).
+case ${1-} in
+    version|config|env|create-flags|fingerprint|up|reset|stop|restart|warden|url|doctor|connection|update|remote|setup)
+        USAGE_CMD=$1
+        USAGE_ARGS=$*
+        USAGE_ARGS=${USAGE_ARGS#"$1"}
+        USAGE_ARGS=${USAGE_ARGS# }
+        case ${2-} in
+            -h|--help|help) sub_help "$1"; exit 0 ;;
+        esac
+        case $1 in
+            config|env|warden)
+                case ${3-} in
+                    -h|--help) sub_help "$1"; exit 0 ;;
+                esac
+                ;;
+        esac
+        ;;
+esac
 case ${1-} in
     version) shift; cmd_version "$@" ;;
     config) shift; cmd_config "$@" ;;
