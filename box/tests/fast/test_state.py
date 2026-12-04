@@ -153,6 +153,12 @@ class StateTests(unittest.TestCase):
         self.assertEqual(bad.returncode, 2)
         self.assertEqual(json.loads(bad.stdout)["err"], "usage")
 
+    def test_section_without_a_value_names_the_sections_and_points_to_help(self):
+        p = subprocess.run([sys.executable, STATE_PATH, "--section"], env=self.env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(p.returncode, 2)
+        self.assertEqual(json.loads(p.stdout), {"err": "usage", "msg": "--section takes workspace, system or all"})
+        self.assertEqual(p.stderr, "try: swarmbox-state --help\n")
+
 
 class DetectAgent(unittest.TestCase):
     def test_the_names_an_agent_reports_map_to_its_command(self):
