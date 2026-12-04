@@ -149,6 +149,14 @@ out.changes = changes;
 out.version = wtStatusVersion();
 out.known = wtStatusOf('t:1', 'done', { fetchFn, onChange }).ahead;
 out.askedAgain = asked.length;
+// a 404 (the tab or its worktree is gone) clears the chip instead of keeping the stale status
+let goneChanges = 0;
+const gone = () => Promise.resolve({ ok: false, status: 404, json: async () => ({ error: 'no_such_tab' }) });
+wtStatusOf('t:1', 'done', { fetchFn: gone, onChange: () => { goneChanges += 1; }, now: Date.now() + WT_STATUS_TTL_MS });
+await new Promise((r) => setTimeout(r, 0));
+await new Promise((r) => setTimeout(r, 0));
+out.afterGone = wtStatusOf('t:1', 'done');
+out.goneChanges = goneChanges;
 console.log(JSON.stringify(out));
 """
 
@@ -204,6 +212,10 @@ class CardStatus(unittest.TestCase):
         self.assertEqual(g["version"], 4)
         self.assertEqual(g["known"], 2)
         self.assertEqual(g["askedAgain"], 4)   # a fresh status is not read again
+
+    def test_a_404_clears_the_stale_status(self):
+        self.assertIsNone(self.got["afterGone"])
+        self.assertEqual(self.got["goneChanges"], 1)
 
 
 if __name__ == "__main__":

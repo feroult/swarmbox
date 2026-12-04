@@ -16,13 +16,21 @@ const SAME_GATEWAY_MS = 120000;     // the job ended but the same Web Studio sti
 const shown = () => state.settingsOpen && state.settingsSection === 'system';
 const rerender = () => { if (shown()) renderSettingsBody(); };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-let armed = null;   // { verb, timer }: the first click arms an action that ends the sessions, the second runs it
+let armed = null;   // { key, timer }: the first press arms an action that ends the sessions, the second runs it
+const PROGRESS_ID = 'box-progress';
+const boxLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-box: /, '');
+// a new progress line changes only its own text (and the bar): the form around it, and the field being typed in, stay as they are
+function showProgress() {
+  const node = shown() ? document.getElementById(PROGRESS_ID) : null;
+  if (node) node.textContent = state.boxProgress || t('settings.working');
+  else rerender();
+}
 
 export async function loadBox(fresh = false) {
   try {
     const r = await fetch(`/api/box${fresh ? '?fresh=1' : ''}`, { cache: 'no-store' });
     const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+    if (!r.ok) throw new Error(errorText(data, t('errors.box_status_failed')));
     state.box = data;
     state.boxError = '';
     if (data.job && !state.boxBusy) followBoxJob(data.job);
@@ -72,7 +80,7 @@ async function waitForBox(instance) {
 export async function followBoxJob(job) {
   const instance = (state.box && state.box.instance) || '';
   state.boxBusy = { verb: job.action };
-  state.boxProgress = (job.progress || '').replace(/^swarmbox-box: /, '');
+  state.boxProgress = boxLine(job);
   state.boxMessage = null;
   rerender();
   let last = job;
@@ -84,9 +92,10 @@ export async function followBoxJob(job) {
       if (r.status === 404) { waitForBox(instance); return; }   // another Web Studio: the box restarted under us
       const data = await r.json();
       misses = 0;
+      const phaseChanged = data.state !== last.state || data.phase !== last.phase;
+      const line = boxLine(data);
       last = data;
-      state.boxProgress = (data.progress || '').replace(/^swarmbox-box: /, '');
-      rerender();
+      if (phaseChanged) { state.boxProgress = line; rerender(); } else if (line !== state.boxProgress) { state.boxProgress = line; showProgress(); }
     } catch (_) {
       misses += 1;
       if (misses >= 2) { waitForBox(instance); return; }
@@ -112,16 +121,18 @@ async function boxAction(verb, body = {}) {
   rerender();
 }
 
-// the first click arms, the second runs (each of these ends the running sessions; the pinned tabs come back)
-function armOrRun(verb, body) {
-  if (armed && armed.verb === verb) { boxAction(verb, body); return; }
+// the first press arms, the second runs (each of these ends the running sessions; the pinned tabs come back). `key` tells apart two
+// ways to the same verb (the menu's Rebuild and Build from a checkout); the redraw gives the focus back to the button pressed
+function armOrRun(verb, body, key = verb) {
+  if (armed && armed.key === key) { boxAction(verb, body); return; }
   if (armed) clearTimeout(armed.timer);
-  armed = { verb, timer: setTimeout(() => { armed = null; rerender(); }, ARM_MS) };
+  armed = { key, timer: setTimeout(() => { armed = null; rerender(); }, ARM_MS) };
   rerender();
 }
+const isArmed = (key) => Boolean(armed && armed.key === key);
 
 function label(verb, data) {
-  if (armed && armed.verb === verb) return t('settings.box_confirm');
+  if (isArmed(verb)) return t('settings.box_confirm');
   if (verb === 'rebuild') {
     const c = data.checkout || {};
     return c.head ? t('settings.box_rebuild_from', { commit: c.head.slice(0, 7) }) : t('settings.box_rebuild');
@@ -147,20 +158,25 @@ function hostHelp(data) {
   ]);
 }
 
+// Build from a checkout ends the sessions too: Enter or Build arms it, a second press runs it (empty: swarmbox-box's default)
+const runFrom = () => armOrRun('rebuild', { from: (state.boxFromPath || '').trim() }, 'from');
+
 function renderFrom() {
   const input = el('input', {
     id: 'box-from', class: 's-input wide', type: 'text', value: state.boxFromPath || '', placeholder: '~/swarmbox',
     'aria-label': t('settings.box_from_label'),
     onInput: (e) => { state.boxFromPath = e.target.value; },
-    onKeyDown: (e) => { if (e.key === 'Enter') boxAction('rebuild', { from: (state.boxFromPath || '').trim() }); },
+    onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); runFrom(); } },
   });
+  const armedFrom = isArmed('from');
   return el('div', { class: 's-row s-row-col' }, [
     el('div', { class: 's-row-desc', text: t('settings.box_from_desc') }),
     el('div', { class: 's-search-bar' }, [
       input,
       el('button', {
-        type: 'button', class: 'sbtn-primary', text: t('settings.box_build'),
-        onClick: () => boxAction('rebuild', { from: (state.boxFromPath || '').trim() }),   // empty: swarmbox-box's default
+        id: 'box-build', type: 'button', class: armedFrom ? 'sbtn-primary sbtn-danger' : 'sbtn-primary',
+        text: armedFrom ? t('settings.box_confirm') : t('settings.box_build'),
+        onClick: runFrom,
       }),
     ]),
   ]);
@@ -219,7 +235,7 @@ export function renderBoxGroup() {
           el('span', { class: 's-spin', 'aria-hidden': 'true' }),
           el('span', { text: t(`settings.box_busy_${busy.verb}`) }),
         ]),
-        el('div', { class: 's-row-desc job-progress', text: state.boxProgress || t('settings.working') }),
+        el('div', { id: PROGRESS_ID, class: 's-row-desc job-progress', text: state.boxProgress || t('settings.working') }),
       ]),
       makeBusyBtn(t('settings.working')),
     ]));
@@ -227,16 +243,16 @@ export function renderBoxGroup() {
     const primary = pending ? 'reset' : (canRebuild && checkout.differs ? 'rebuild' : 'restart');
     const others = ['restart', 'reset', ...(canRebuild ? ['rebuild'] : []), ...(img.origin === 'box-build' || origin ? ['release'] : [])].filter((v) => v !== primary);
     const run = (verb) => armOrRun(verb);
-    const isPrimaryArmed = Boolean(armed && armed.verb === primary);
+    const isPrimaryArmed = isArmed(primary);
     const actionsRow = [
       el('button', {
-        type: 'button',
+        id: 'box-primary', type: 'button',
         class: isPrimaryArmed ? 'sbtn-primary sbtn-danger' : 'sbtn-primary',
         text: label(primary, data),
         onClick: () => run(primary),
       }),
       el('button', {
-        type: 'button', class: state.boxMenuOpen ? 'sbtn-ghost s-on' : 'sbtn-ghost', text: '⋯', 'aria-label': t('settings.box_more'), 'aria-expanded': state.boxMenuOpen ? 'true' : 'false',
+        id: 'box-more', type: 'button', class: state.boxMenuOpen ? 'sbtn-ghost s-on' : 'sbtn-ghost', text: '⋯', 'aria-label': t('settings.box_more'), 'aria-expanded': state.boxMenuOpen ? 'true' : 'false',
         onClick: () => { state.boxMenuOpen = !state.boxMenuOpen; rerender(); },
       }),
     ];
@@ -247,13 +263,13 @@ export function renderBoxGroup() {
     if (state.boxMenuOpen) {
       rows.push(el('div', { class: 's-row' }, [el('div', { class: 'addon-actions' }, [
         ...others.map((v) => el('button', {
-          type: 'button',
-          class: armed && armed.verb === v ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+          id: `box-${v}`, type: 'button',
+          class: isArmed(v) ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
           text: label(v, data),
           onClick: () => run(v),
         })),
         ...(dev ? [el('button', {
-          type: 'button',
+          id: 'box-from-open', type: 'button',
           class: state.boxFromOpen ? 'sbtn-ghost s-on' : 'sbtn-ghost',
           text: t('settings.box_from_open'),
           onClick: () => { state.boxFromOpen = !state.boxFromOpen; rerender(); },
@@ -262,6 +278,7 @@ export function renderBoxGroup() {
       if (dev && state.boxFromOpen) rows.push(renderFrom());
     }
   }
-  if (state.boxMessage) rows.push(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', 'data-tone': state.boxMessage.tone, text: state.boxMessage.text })]));
+  // how the last action ended is read out (polite) as it shows
+  if (state.boxMessage) rows.push(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', role: 'status', 'aria-live': 'polite', 'data-tone': state.boxMessage.tone, text: state.boxMessage.text })]));
   return makeGroup(t('settings.box_title'), null, el('div', { class: 's-card' }, rows));
 }

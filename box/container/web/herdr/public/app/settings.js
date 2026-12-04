@@ -1705,7 +1705,25 @@ export function renderSettingsBody() {
     });
     revealActiveNavChip();
   }
+  // a redraw keeps the focus where it was: the control with the same id gets it back, a text field its caret and selection too
+  const active = document.activeElement;
+  const keep = active && active.id && dom.settingsBodyEl.contains(active) ? { id: active.id, start: null, end: null, dir: null } : null;
+  if (keep) { try { keep.start = active.selectionStart; keep.end = active.selectionEnd; keep.dir = active.selectionDirection; } catch (_) {} }
   dom.settingsBodyEl.innerHTML = '';
+  renderSectionInto();
+  if (keep) {
+    const again = document.getElementById(keep.id);
+    if (again && dom.settingsBodyEl.contains(again) && !again.disabled) {
+      again.focus({ preventScroll: true });
+      if (typeof keep.start === 'number' && typeof again.setSelectionRange === 'function') {
+        try { again.setSelectionRange(keep.start, keep.end, keep.dir || 'none'); } catch (_) {}
+      }
+    }
+  }
+  syncHostBar();
+}
+
+function renderSectionInto() {
   if (state.settingsSection === 'appearance') dom.settingsBodyEl.appendChild(renderAppearanceSection());
   else if (state.settingsSection === 'box') dom.settingsBodyEl.appendChild(renderBoxSection());
   else if (state.settingsSection === 'agents') dom.settingsBodyEl.appendChild(renderAgentsSection());
@@ -1715,7 +1733,6 @@ export function renderSettingsBody() {
   else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
-  syncHostBar();
 }
 
 export function openSettings(section = null) {
