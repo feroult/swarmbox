@@ -1,0 +1,2 @@
+- Fixed: the mobile API's events socket now refuses with the same error body and headers as the REST routes (a sentence, `server_time`, `seq`, `Retry-After` on 429), and closes a phone that reads too slowly instead of buffering without bound; the app reconnects and resyncs from the journal.
+- Changed: the box keeps at most 20 paired phones; pairing one more answers `422 blocked_action` asking to revoke an old one first (`swarmbox mobile revoke`).

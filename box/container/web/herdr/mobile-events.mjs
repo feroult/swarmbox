@@ -2,6 +2,8 @@
 // Apart from routes-mobile.mjs so the HTTP routes need no WebSocket module; server.mjs hands it every upgrade under /m/.
 import { WebSocketServer } from 'ws';
 
+import { SECURITY_HEADERS } from './http-utils.mjs';
+import { AuthError } from './mobile-auth.mjs';
 import { isoTime } from './mobile-dto.mjs';
 import { fromBrowser } from './routes-mobile.mjs';
 
@@ -10,6 +12,28 @@ import { fromBrowser } from './routes-mobile.mjs';
 export const CLOSE_TOKEN_ENDED = 4401;
 export const CLOSE_REVOKED = 4403;
 export const CLOSE_SILENT = 4408;
+/**
+ * A socket whose unsent frames pass this many bytes (a slow phone on the tunnel) is closed with CLOSE_SILENT, as a phone
+ * that fell silent: the app reconnects from its last seq and the journal sends the rest, so the box never holds more.
+ */
+export const MAX_BUFFERED_BYTES = 1024 * 1024;
+
+/** Sends `wire` on an open socket, or closes one that does not keep up (MAX_BUFFERED_BYTES). Whether it was sent. */
+export function sendOrShed(ws, wire) {
+  if (ws.readyState !== 1) return false;
+  if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+    try {
+      ws.close(CLOSE_SILENT, 'too_slow');
+    } catch (_) {}
+    return false;
+  }
+  try {
+    ws.send(wire);
+  } catch (_) {
+    return false;
+  }
+  return true;
+}
 
 const AGENT_ID_RE = /^t[0-9a-z]+$/;
 const PULSE_KINDS = new Set(['edit', 'shell', 'test', 'search', 'think', 'other']);
@@ -46,25 +70,31 @@ export function createPulseBroadcaster(m) {
       if (seen.get(id) === sig) continue;
       seen.set(id, sig);
       const wire = JSON.stringify(frame);
-      for (const ws of m.sockets) {
-        if (ws.readyState === 1) {
-          try { ws.send(wire); } catch (_) {}
-        }
-      }
+      for (const ws of m.sockets) sendOrShed(ws, wire);
     }
   };
 }
 
 let mobileWss = null;
 
-/** The upgrade's refusal as plain HTTP (the socket is not open yet): the status and the contract's error code. */
-function refuseUpgrade(socket, status, code) {
-  const reason = { 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 429: 'Too Many Requests' }[status] || 'Error';
-  const body = JSON.stringify({ error: { code, message: code, retryable: status === 429 } });
-  socket.write(
-    `HTTP/1.1 ${status} ${reason}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n` +
-      `Connection: close\r\n\r\n${body}`,
-  );
+const REASONS = { 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 429: 'Too Many Requests', 500: 'Internal Server Error' };
+
+/**
+ * The upgrade's refusal as plain HTTP (the socket is not open yet), as the REST routes answer one (routes-mobile.mjs): the
+ * contract's error body with the envelope, the same headers, and Retry-After when the refusal is a budget's.
+ */
+export function refuseUpgrade(socket, m, { status, code, message, retryable = false, retryAfter = null }) {
+  const body = JSON.stringify({ error: { code, message, retryable }, server_time: isoTime(m.now()), seq: m.head() });
+  const headers = {
+    ...SECURITY_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...(retryAfter ? { 'Retry-After': String(retryAfter) } : {}),
+    'Content-Length': String(Buffer.byteLength(body)),
+    Connection: 'close',
+  };
+  const lines = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+  socket.write(`HTTP/1.1 ${status} ${REASONS[status] || 'Error'}\r\n${lines}\r\n${body}`);
   socket.destroy();
 }
 
@@ -82,7 +112,9 @@ export function handleMobileUpgrade(req, socket, head, m) {
   if (!m || !m.enabled || !m.journal) return notThere();
   const url = new URL(req.url, 'http://box');
   if (req.method !== 'GET' || url.pathname !== '/m/v1/events/ws' || /%|\\/.test(url.pathname)) return notThere();
-  if (fromBrowser(req)) return refuseUpgrade(socket, 403, 'bad_origin');
+  if (fromBrowser(req)) {
+    return refuseUpgrade(socket, m, { status: 403, code: 'bad_origin', message: 'the mobile API is for the app, not for pages' });
+  }
   const protocols = String(req.headers['sec-websocket-protocol'] || '').split(',').map((p) => p.trim()).filter(Boolean);
   const bearer = protocols.find((p) => p.startsWith('bearer.'));
   const authorization = req.headers.authorization || (bearer ? `Bearer ${bearer.slice(7)}` : '');
@@ -90,7 +122,10 @@ export function handleMobileUpgrade(req, socket, head, m) {
   try {
     who = m.auth.authenticate({ headers: { authorization } }, 'read');
   } catch (err) {
-    return refuseUpgrade(socket, err.status || 401, err.code || 'bad_token');
+    if (err instanceof AuthError) return refuseUpgrade(socket, m, err);
+    // Never the inside of a failure on the wire, as the REST routes: the gateway's log has it.
+    m.log(`mobile: events/ws failed: ${err && err.stack ? err.stack : err}`);
+    return refuseUpgrade(socket, m, { status: 500, code: 'internal', message: 'the box failed to answer', retryable: true });
   }
   mobileWss ||= new WebSocketServer({
     noServer: true,
@@ -102,9 +137,7 @@ export function handleMobileUpgrade(req, socket, head, m) {
 
 function followJournal(ws, m, who, since) {
   const journal = m.journal;
-  const send = (frame) => {
-    if (ws.readyState === 1) ws.send(JSON.stringify(frame));
-  };
+  const send = (frame) => sendOrShed(ws, JSON.stringify(frame));
   m.watch(ws);
   journal.update();
   send({ type: 'hello', head_seq: journal.head(), epoch: m.epoch, server_time: isoTime(m.now()), heartbeat_s: m.heartbeatS });
