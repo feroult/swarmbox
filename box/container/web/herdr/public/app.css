@@ -6307,6 +6307,17 @@ a.spop-link-btn { text-decoration: none; }
 .model-param { display: flex; flex-direction: column; gap: 4px; }
 .model-param .s-row-desc { font-size: 11px; flex: 1; }
 .model-param .s-input, .model-param .s-select { width: 100%; max-width: none; margin-top: 2px; }
+/* Settings › Local models: an engine's line (its name and version, its actions), a failure's sentence, the head of an engine update */
+.model-engine > span { flex: 1 1 220px; min-width: 0; }
+.model-msg { max-width: none; line-height: 1.45; }
+.addon-desc.model-msg[data-tone="warn"] { color: var(--amber); opacity: 1; }
+.model-engine-head { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+/* on a phone the buttons of the service and of each engine go under their text, starting at its left edge */
+@media (max-width: 600px) {
+  .model-note > .status-dot + span { flex-basis: calc(100% - 24px); }
+  .model-note > .addon-actions { flex-basis: 100%; margin-left: 0; justify-content: flex-start; }
+  .model-note > .status-dot ~ .sbtn-ghost { margin-left: 16px; }
+}
 
 /* Settings > Local models: a tuning as it goes */
 .tune-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
