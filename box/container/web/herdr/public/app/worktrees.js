@@ -15,7 +15,7 @@ export function openCollisionPopover(ctx) {
   const frag = document.createDocumentFragment();
   const head = document.createElement('div');
   head.className = 'spop-head';
-  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.collision_title', { repo: col.repo_name || t('worktrees.repo_fallback') }))}</span></span><span class="spop-badge">${col.branch || 'HEAD'}</span>`;
+  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.collision_title', { repo: col.repo_name || t('worktrees.repo_fallback') }))}</span></span><span class="spop-badge">${esc(col.branch || 'HEAD')}</span>`;
   const sub = document.createElement('div');
   sub.className = 'spop-sub';
   const n = (col.active_tabs && col.active_tabs.length) || 1;
