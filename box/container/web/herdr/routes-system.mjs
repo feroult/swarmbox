@@ -541,13 +541,13 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     }
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const args = ['engine', 'update', ...(version ? ['--version', version] : [])];
-    sendJob(res, sendJson, startJob('models', 'engine_update', async (progress) => {
-      const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress);
-      const lines = (r.stderr || r.stdout || '').split('\n').filter(Boolean);
+    const args = ['engine', 'update', '--progress-json', ...(version ? ['--version', version] : [])];
+    sendJob(res, sendJson, startJob('models', 'engine_update', async (progress, signal) => {
+      const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress, signal);
+      const lines = (r.stderr || r.stdout || '').split('\n').filter((l) => l && !/^[\w.-]+: @[a-z]+ \{/.test(l));
       if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
       return { ok: false, error: 'engine_update_failed', message: lines.slice(-1).join('') || 'swarmbox-models engine update failed' };
-    }, version || 'latest'));
+    }, version || 'latest', { cancellable: true }));
     return true;
   }
   if (pathname === '/api/models/engine/reset' && req.method === 'POST') {
