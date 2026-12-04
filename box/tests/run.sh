@@ -4,8 +4,9 @@
 #   sh tests/run.sh                  the fast tests (tests/fast), in parallel
 #   sh tests/run.sh loop             inner loop: tests for changed files + guards (--fail-fast by default)
 #   sh tests/run.sh commit           alias for fast (full local suite)
-#   sh tests/run.sh smoke            alias for slow (pty, Chromium, Podman; use dev/test-slow.sh)
-#   sh tests/run.sh slow             the integration tests (tests/slow): pty, Chromium, Podman (use dev/test-slow.sh)
+#   sh tests/run.sh smoke            alias for slow (the image smoke test is slow/test_smoke_image.py, skipped without its opt-in)
+#   sh tests/run.sh slow             the integration tests (tests/slow): pty, Chromium (dev/test-slow.sh); Podman and the image run
+#                                    on a host with Podman only, with the variables of docs/nested-podman.md
 #   sh tests/run.sh all              fast, then slow
 #   sh tests/run.sh e2e              the harnesses with the real claude and the soak (manual)
 #   sh tests/run.sh macos            the fast files of tests/support/macos.list (the macOS job)
