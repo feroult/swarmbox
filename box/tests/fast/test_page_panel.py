@@ -1,6 +1,7 @@
 """The Studio's pages in a side panel (public/app/page-panel.js): the toolbar's buttons and the palette open /usage or /previews with
 ?embed=1 in a side panel (a sheet on a phone) instead of a new browser tab, and the page closes it. A preview opened from /previews
-shows in the panel one level down, and the toolbar's badge counts the shared previews that answer (public/app/studio-dock.js).
+shows in the panel one level down, and the toolbar's badge counts the shared previews that answer (public/app/studio-dock.js). A frame
+that fails to load says so, with Retry.
 
 Real programs: the page modules under node, over a fake document of the few elements the panel touches.
 Run with: python3 -W error tests/fast/test_page_panel.py
@@ -24,7 +25,7 @@ const frameWin = {};
 const btn = () => ({ classList: cls([]), addEventListener() {}, setAttribute() {} });
 const usageBtns = [btn(), btn()];
 const els = {
-  'page-panel': { classList: cls([]) },
+  'page-panel': { classList: cls([]), insertBefore(n) { els[n.id] = n; } },
   'page-panel-backdrop': { classList: cls(['hidden']), addEventListener() {} },
   'page-panel-frame': { src: 'about:blank', contentWindow: frameWin, classList: cls([]) },
   'page-panel-title': { textContent: '' },
@@ -40,6 +41,15 @@ const els = {
 const badges = [{ textContent: '', classList: cls(['hidden']) }];
 globalThis.document = { getElementById: (id) => els[id] || null,
   querySelectorAll: (sel) => (sel === '[data-panel="usage"]' ? usageBtns : sel === '[data-previews-up]' ? badges : []) };
+globalThis.document.createElement = () => ({ id: '', hidden: false, textContent: '', classList: cls([]), setAttribute() {},
+  addEventListener(type, fn) { this.onclick = fn; }, append(...kids) { for (const k of kids) if (k.id) els[k.id] = k; } });
+// the panel's 10 s load timeout is collected, never waited for; a preview's reachability probe never answers
+const timers = [];
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+globalThis.setTimeout = (fn, ms) => (ms >= 1000 ? timers.push(fn) : realSetTimeout(fn, ms));
+globalThis.clearTimeout = (id) => (typeof id === 'number' ? (timers[id - 1] = () => {}) : realClearTimeout(id));
+globalThis.fetch = () => new Promise(() => {});
 globalThis.location = { origin: 'http://studio' };
 const opened = [];
 globalThis.window = { open: (url) => opened.push(url), addEventListener() {} };
@@ -142,6 +152,35 @@ dock.paintPreviewsBadge(dock.previewsUp({}));
 console.log(JSON.stringify({ n, two, none: badges[0].classList.contains('hidden') }));
 """)
         self.assertEqual(got, {"n": 2, "two": {"text": "2", "hidden": False}, "none": True})
+
+    def test_a_page_whose_server_is_down_shows_a_sentence_and_retry_loads_it_again(self):
+        got = run_node(self, r"""
+const note = () => ({ load: panel.frameLoad().page, shown: !els['page-panel-load'].hidden,
+  words: els['page-panel-load-words'].textContent, retry: !els['btn-panel-retry'].hidden, src: els['page-panel-frame'].src });
+panel.openPanel('usage');
+const loading = note();
+els['page-panel-frame'].contentDocument = null;  // the browser's error page: no document of the Studio's origin
+panel.frameLoaded('page');
+const failed = note();
+els['btn-panel-retry'].onclick();
+const retried = note();
+els['page-panel-frame'].contentDocument = {};
+panel.frameLoaded('page');
+console.log(JSON.stringify({ loading, failed, retried, ok: note() }));
+""")
+        self.assertEqual(got["loading"], {"load": "loading", "shown": True, "words": "Loading…", "retry": False, "src": "/usage?embed=1"})
+        self.assertEqual(got["failed"], {"load": "failed", "shown": True, "retry": True, "src": "about:blank",
+                                         "words": "This page did not load: its server may be down or slow."})
+        self.assertEqual(got["retried"], got["loading"])
+        self.assertEqual(got["ok"], {"load": "ok", "shown": False, "words": "", "retry": False, "src": "/usage?embed=1"})
+
+    def test_a_frame_with_no_load_within_the_timeout_has_failed(self):
+        got = run_node(self, r"""
+panel.openPanel('usage');
+for (const fire of timers) fire();
+console.log(JSON.stringify({ load: panel.frameLoad().page, retry: !els['btn-panel-retry'].hidden }))
+""")
+        self.assertEqual(got, {"load": "failed", "retry": True})
 
 
 if __name__ == "__main__":
