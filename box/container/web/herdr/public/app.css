@@ -1726,6 +1726,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   cursor: pointer;
   transition: background .12s, color .12s;
 }
+a.settings-launch-btn { text-decoration: none; }
 .settings-launch-btn:active { transform: scale(0.98); }
 @media (hover: hover) {
   .settings-launch-btn:hover { background: rgba(255, 255, 255, 0.045); color: var(--text); }
