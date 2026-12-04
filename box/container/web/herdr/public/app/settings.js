@@ -21,6 +21,7 @@ import { t, locale, errorText } from './i18n.js';
 import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
+import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -950,6 +951,7 @@ async function resumeJobs() {
     else if (job.key === 'stacks' && job.target === PACKAGES_TARGET) followPackagesJob(job);
     else if (job.key === 'stacks' && !state.stacksBusy && !state.stacksProjectBusy) followStackJob(job);
     else if (job.key === 'models') followModelJob(job);
+    else if (job.key === 'box' && !state.boxBusy) followBoxJob(job);
   }
 }
 
@@ -1108,6 +1110,9 @@ export function renderAgentsSection() {
 export function renderSystemSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
+
+  // 0. The box: restart, apply changes, rebuild (settings-box.js)
+  frag.appendChild(renderBoxGroup());
 
   // 1. MCP Servers
   const mcps = Array.isArray(state.boxConfig.mcp) ? state.boxConfig.mcp : [];
@@ -1494,6 +1499,7 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'stacks') loadStacks();
   if (state.settingsSection === 'packages') loadPackages();
   if (state.settingsSection === 'models') loadModels();
+  if (state.settingsSection === 'system') loadBox(true);
   resumeJobs();
 }
 
@@ -1537,6 +1543,7 @@ export function initSettings() {
       if (state.settingsSection === 'stacks') loadStacks();
       if (state.settingsSection === 'packages') loadPackages();
       if (state.settingsSection === 'models') loadModels();
+      if (state.settingsSection === 'system') loadBox(true);
       if (!['appearance', 'stacks', 'packages'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }

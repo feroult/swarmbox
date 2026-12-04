@@ -46,6 +46,14 @@ opened the Studio last. The words are in `public/app/i18n/<namespace>.js`, both 
 keys, `{placeholders}` and plural forms (`tests/fast/test_ui_i18n.py` checks it) and its code in `UI_LOCALES`, `AGENT_LOCALES`, and
 `language.py`.
 
+**Restart and rebuild.** Settings → System → Box shows the image the box runs, where it came from (the published image, or a
+checkout built in the box), and what is pending. Its button restarts the box, applies settings changed on the host (a reset), or
+rebuilds the image from the checkout and switches to it; ⋯ holds the others, *Build from a checkout…* and *Back to the release*. Each
+ends the running sessions (the pinned tabs come back), so the first click arms it and the second runs it. The page shows
+*Switching…* and reloads by itself when the box answers again. In a terminal of the box the same is `swarmbox-box status|restart|reset|
+release|rebuild [--from PATH]`. It needs the host's warden, a systemd user service of the host (`swarmbox warden on` there,
+[warden-design.md](warden-design.md)); without it the card shows the command to run on the host instead.
+
 **That local port has no login.** It is published on `127.0.0.1` only, and the server refuses cross-origin websockets and mutating API
 calls and forbids framing by another origin, but anything running on your machine can open it, and the shell has `sudo`. To reach it from
 elsewhere, put Cloudflare Access in front of it ([cloudflare.md](cloudflare.md)), and do not publish the port on `0.0.0.0`.

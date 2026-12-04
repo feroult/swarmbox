@@ -61,8 +61,11 @@ usage: swarmbox [--plain] [command [args...]]
   (no command)          open a shell in the box; create and start the box first if needed
   command [args...]     run a command in the box, for example: swarmbox claude
   up | stop | reset     start the box without a shell | stop it | recreate it (the workspace is kept)
+  restart               stop and start the same box (sessions end, the tabs come back)
+  warden on|off|status  let the box restart, reset or rebuild itself from inside (systemd user services; docs/warden-design.md)
   url                   print the address of the web terminal
   update [--to TAG]     fetch a newer image and refresh this command from it, then run `swarmbox reset`
+  update --local        install this command from the image the box runs (built in the box), after showing the diff
   version               print the version
   config get|set|list   the settings, for example: swarmbox config set WEB_PORT 7682
   config unset KEY      remove KEY from the config file (its default applies again)
@@ -283,6 +286,7 @@ init_paths() {
     fi
     CFG_FILE=$CFG_DIR/config
     NOTICES=$STATE_DIR/notices
+    WARDEN_DIR=$STATE_DIR/warden/$BOX   # mounted read-only in the box (docs/warden-design.md 4.1)
     check_skew
 }
 
@@ -1493,6 +1497,10 @@ cmd_create_flags() {
     fi
     emit -v
     emit "$C_WORKSPACE:/home/agent"
+    if [ "$_os" != Darwin ]; then   # the warden's folder, read-only: its socket and status.json (docs/warden-design.md 4.1)
+        emit -v
+        emit "$WARDEN_DIR:/run/swarmbox-host:ro"
+    fi
     [ "$C_INIT" != 1 ] || emit --init
     [ "$TZ_R" = off ] || emit "--tz=$TZ_R"
     emit --tmpfs
@@ -1595,6 +1603,12 @@ PEOF
     emit "swarmbox.env-hash=$ENV_HASH"
     emit --label
     emit "swarmbox.fingerprint=$FP"
+    # set on every creation, so an image's own label of that name never shows through (docs/warden-design.md 5.1, invariant 7)
+    emit --label
+    case $C_IMAGE in
+        "$WARDEN_TAG_PREFIX$BOX") emit swarmbox.origin=box-build ;;
+        *) emit swarmbox.origin=release ;;
+    esac
     guard_flags
     printf '%s' "$OUT"
 }
@@ -2169,6 +2183,7 @@ create_box() {
     # create its folders under them.
     (umask 022 && mkdir -p "$C_WORKSPACE/.local/share/containers") 2> /dev/null ||
         die 4 "cannot create $C_WORKSPACE/.local/share/containers (the mount point of the nested Podman storage)."
+    warden_dir_ensure
     UP_CIDF=$STATE_DIR/cid.$$
     rm -f "$UP_CIDF"
     if podman run -d --name "$BOX" --cidfile "$UP_CIDF" "$@" "$C_IMAGE" serve > /dev/null 2> "$UP_ERRF"; then
@@ -2458,6 +2473,7 @@ up_main() {
         [ "$BX_STATE" != running ] || return 0   # the fast path: one inspect, and at most one image inspect
         check_podman_version
         check_tun
+        warden_dir_ensure   # a box made with the warden's mount does not start without its folder
         start_box
         wait_ready
         return 0
@@ -2562,6 +2578,660 @@ cmd_stop() {
         show_err "$UP_ERRF"
         exit 1
     fi
+}
+
+# ---------------------------------------------------------------- restart
+
+# `swarmbox restart`: the same container stopped and started again (the image, the flags and the workspace stay), under the lock
+# of up, then ready, the host connection and the connector as after `up`. No box: exit 5 (there is nothing to restart).
+# shellcheck disable=SC2016  # the backticks in the message are literal
+cmd_restart() {
+    [ $# -eq 0 ] || usage
+    need_podman
+    need_sha256
+    load_addon_ports
+    WARN_PORTS=0
+    load_creation 0
+    ensure_state_dir
+    up_traps
+    acquire_lock
+    find_box
+    [ "$BX_FOUND" = 1 ] || die 5 "no box named '$BOX'; run \`swarmbox up\` to create it."
+    [ -n "$BX_MANAGED" ] || refuse_foreign
+    warden_dir_ensure
+    if [ "$BX_STATE" = running ] && ! podman stop "$BOX" > /dev/null 2> "$UP_ERRF"; then
+        warn "could not stop the box '$BOX':"
+        show_err "$UP_ERRF"
+        exit 1
+    fi
+    check_tun
+    start_box
+    wait_ready
+    host_connection "${BX_WS:-$C_WORKSPACE}"
+    connector_ensure
+}
+
+# ---------------------------------------------------------------- the warden (docs/warden-design.md)
+# A host program the box asks, through a socket systemd holds, to restart, reset, load an image it built, or go back to the
+# release. The box chooses only a verb (and, for load, the image's content); everything else comes from the host. Variables of
+# this block start with wd_ or WD_.
+
+WARDEN_TAG_PREFIX=localhost/swarmbox:box-
+
+# The folder mounted read-only in the box at /run/swarmbox-host (Linux and WSL only, like the host connection). It holds the
+# socket and status.json; the host is the only writer.
+warden_dir_ensure() {
+    host_connection_wanted || return 0
+    if ! { private_dir "$STATE_DIR" && private_dir "${WARDEN_DIR%/*}" && private_dir "$WARDEN_DIR"; }; then die 4 "cannot create $WARDEN_DIR."; fi
+}
+
+warden_paths() {
+    xdg_root "${XDG_CONFIG_HOME:-}" "$HOME/.config"
+    WD_UNITS=$XDG_R/systemd/user
+    WD_SOCKET_UNIT=swarmbox-warden-$BOX.socket
+    WD_SERVICE_UNIT=swarmbox-warden-$BOX@.service
+    WD_SOCK=$WARDEN_DIR/warden.sock
+    WD_STATUS=$WARDEN_DIR/status.json
+    WD_JOB=$STATE_DIR/warden-$BOX.job        # the lock of a running job (host only, never in the box's folder)
+    WD_LAST=$STATE_DIR/warden-$BOX.last      # when the last job started (seconds)
+    WD_INFO=$STATE_DIR/warden-$BOX.info      # the last job, KEY=VALUE lines
+    WD_LOG=$STATE_DIR/warden-$BOX.log        # the output of the last job
+    _wd_sd=$(self_dir) || die 3 "cannot find the folder of this script."
+    WD_SELF=$_wd_sd/${0##*/}
+    data_host_dir
+}
+
+# A path a unit file can hold unquoted: no space, quote, '%', '$' or backslash.
+wd_unit_safe() {
+    case $1 in
+        /*) ;;
+        *) return 1 ;;
+    esac
+    case $1 in
+        *[!A-Za-z0-9/._+-]*) return 1 ;;
+    esac
+    return 0
+}
+
+# wd_inside PATH DIR: PATH is DIR or under it (both absolute, as given).
+wd_inside() {
+    case ${1%/}/ in
+        "${2%/}"/*) return 0 ;;
+    esac
+    return 1
+}
+
+# The real path of a folder that exists, else the path as given.
+wd_real() { (cd "$1" 2> /dev/null && pwd -P) || printf '%s' "$1"; }
+
+# Whether the warden can run here; WD_REASON says why not. Invariants 1 and 6 of the design: the program the units run is the
+# installed one, never a checkout's, and a workspace that holds the host's own files gets no unattended reset.
+warden_support() {
+    WD_REASON=
+    if ! host_connection_wanted; then
+        WD_REASON="macOS is not supported yet: a socket does not cross the Podman machine"
+        return 1
+    fi
+    _wd_sd=$(self_dir) || _wd_sd=
+    if [ -r "$_wd_sd/VERSION" ]; then
+        WD_REASON="this swarmbox runs from a folder with a VERSION file (a checkout?): $_wd_sd. Run the installed swarmbox"
+        return 1
+    fi
+    for _wd_p in "$WD_SELF" "$WD_SOCK" "$HOME" "$CFG_ROOT" "$STATE_DIR" "$DATA_HOST"; do
+        wd_unit_safe "$_wd_p" || { WD_REASON="the path $_wd_p has characters a systemd unit cannot hold (space, quote, %, \$ or backslash)"; return 1; }
+    done
+    if [ "$(byte_len "$WD_SOCK")" -gt "$SOCK_LIMIT" ]; then
+        WD_REASON="the socket path $WD_SOCK is longer than $SOCK_LIMIT bytes; set XDG_STATE_HOME to a shorter folder"
+        return 1
+    fi
+    _wd_ws=$(wd_real "$C_WORKSPACE")
+    for _wd_p in "$HOME" "$CFG_ROOT" "$STATE_DIR" "${DATA_HOST%/*}" "$_wd_sd"; do
+        _wd_r=$(wd_real "$_wd_p")
+        if [ "$_wd_ws" = "$_wd_r" ] || wd_inside "$_wd_r" "$_wd_ws"; then
+            WD_REASON="the workspace $C_WORKSPACE holds the host's own files ($_wd_p); the box can already write them, so it gets no restart from inside. Choose another workspace with \`swarmbox config set WORKSPACE\`"
+            return 1
+        fi
+    done
+    if ! command -v systemctl > /dev/null 2>&1; then
+        WD_REASON="systemd is not here; without systemd user services the box cannot be restarted from inside (run swarmbox restart on the host)"
+        return 1
+    fi
+    if ! systemctl --user show-environment > /dev/null 2>&1; then
+        if is_wsl; then
+            WD_REASON="systemd is not running in this WSL distribution: add '[boot]' and 'systemd=true' to /etc/wsl.conf (with sudo), then run 'wsl --shutdown' in Windows and open WSL again"
+        else
+            WD_REASON="systemd user services are not available to this user (systemctl --user does not answer)"
+        fi
+        return 1
+    fi
+    return 0
+}
+
+# One JSON string: tabs and newlines become spaces, other control characters go, backslash and quote are escaped.
+json_str() {
+    printf '"%s"' "$(printf '%s' "$1" | tr '\t\n' '  ' | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')"
+}
+
+json_or_null() {
+    if [ -n "$1" ]; then json_str "$1"; else printf null; fi
+}
+
+# A progress line to the box. The box may be gone (a reset drops the connection): the write fails and the job goes on.
+wd_say() {
+    printf '{"phase":%s,"message":%s}\n' "$(json_str "$1")" "$(json_str "$2")" 2> /dev/null || true
+}
+
+wd_refuse() {
+    printf '{"error":%s,"message":%s}\n' "$(json_str "$1")" "$(json_str "$2")" 2> /dev/null || true
+    warn "warden: refused ($1): $2"
+}
+
+# The last job, kept in WD_INFO: verb, phase, started, finished, exit, message, previous, host_script.
+wd_info_read() {
+    WI_verb='' WI_phase='' WI_started='' WI_finished='' WI_exit='' WI_message='' WI_previous='' WI_host_script=''
+    [ -f "$WD_INFO" ] || return 0
+    while IFS= read -r _wd_l || [ -n "$_wd_l" ]; do
+        case ${_wd_l%%=*} in
+            verb|phase|started|finished|exit|message|previous|host_script) eval "WI_${_wd_l%%=*}=\${_wd_l#*=}" ;;
+        esac
+    done < "$WD_INFO"
+}
+
+wd_info_write() {
+    _wd_t=$WD_INFO.tmp.$$
+    rm -f "$_wd_t"
+    for _wd_k in verb phase started finished exit message previous host_script; do
+        eval "_wd_v=\$WI_$_wd_k"
+        # shellcheck disable=SC2154  # _wd_v is assigned by the eval above
+        printf '%s=%s\n' "$_wd_k" "$(printf '%s' "$_wd_v" | tr '\n' ' ')"
+    done > "$_wd_t" && mv -f "$_wd_t" "$WD_INFO"
+}
+
+wd_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# status.json, atomically (a temporary file in the same folder, then a rename). WD_STATE is on, off or unsupported. With a box
+# found (BX_FOUND) and the configuration loaded, pending.reset says whether its fingerprint differs from the config's.
+wd_status_write() {
+    [ -d "$WARDEN_DIR" ] || return 0
+    wd_info_read
+    _wd_origin=release
+    case ${C_IMAGE:-} in
+        "$WARDEN_TAG_PREFIX$BOX") _wd_origin=box-build ;;
+    esac
+    _wd_pending=false
+    if [ "${BX_FOUND:-0}" = 1 ] && [ -n "${BX_FP:-}" ] && [ -n "${FP:-}" ] && [ "$BX_FP" != "$FP" ]; then _wd_pending=true; fi
+    _wd_job=null
+    # a job in progress whose lock has no live holder was ended from outside (a reboot, a kill): it is not running any more
+    case $WI_phase in
+        accepted|load|switch)
+            _wd_p=
+            [ ! -r "$WD_JOB/pid" ] || IFS= read -r _wd_p < "$WD_JOB/pid" || true
+            case $_wd_p in
+                ''|*[!0-9]*) WI_phase=interrupted ;;
+                *) kill -0 "$_wd_p" 2> /dev/null || WI_phase=interrupted ;;
+            esac
+            ;;
+    esac
+    if [ -n "$WI_verb" ]; then
+        _wd_tail=
+        if [ -f "$WD_LOG" ]; then
+            while IFS= read -r _wd_l || [ -n "$_wd_l" ]; do
+                _wd_tail="$_wd_tail${_wd_tail:+,}$(json_str "$_wd_l")"
+            done <<TEOF
+$(tail -n 12 "$WD_LOG")
+TEOF
+        fi
+        _wd_exit=null
+        case $WI_exit in
+            ''|*[!0-9]*) ;;
+            *) _wd_exit=$WI_exit ;;
+        esac
+        _wd_job="{\"verb\":$(json_str "$WI_verb"),\"phase\":$(json_str "$WI_phase"),\"started\":$(json_or_null "$WI_started"),\"finished\":$(json_or_null "$WI_finished"),\"exit\":$_wd_exit,\"message\":$(json_str "$WI_message"),\"log_tail\":[$_wd_tail]}"
+    fi
+    _wd_t=$WARDEN_DIR/.status.json.$$
+    rm -f "$_wd_t"
+    printf '{"schema":1,"warden":%s,"reason":%s,"box":%s,"updated":%s,"job":%s,"image":{"current":%s,"previous":%s,"origin":%s,"host_script":%s},"pending":{"reset":%s}}\n' \
+        "$(json_str "$WD_STATE")" "$(json_str "${WD_REASON:-}")" "$(json_str "$BOX")" "$(json_str "$(wd_now)")" "$_wd_job" \
+        "$(json_str "${C_IMAGE:-}")" "$(json_or_null "$WI_previous")" "$(json_str "$_wd_origin")" "$(json_str "${WI_host_script:-unknown}")" \
+        "$_wd_pending" > "$_wd_t" 2> /dev/null || { rm -f "$_wd_t"; return 0; }
+    if ! { chmod 644 "$_wd_t" && mv -f "$_wd_t" "$WD_STATUS"; }; then rm -f "$_wd_t"; fi
+}
+
+# The box, and the fingerprint of the configuration, for pending.reset. The values of ENV_KEYS are not in the environment of a
+# systemd service: each one that is missing here is taken from the box's own configuration, where Podman keeps it (design.md,
+# "the values are in the container's configuration"), so a reset keeps them and the env-hash does not change.
+wd_load_box() {
+    find_box
+    [ "$BX_FOUND" = 1 ] || return 0
+    wd_carry_env
+    if [ "$C_INIT" = auto ]; then
+        case $BX_INIT in
+            true) C_INIT=1 ;;
+            *) C_INIT=0 ;;
+        esac
+    fi
+    compute_fingerprint
+}
+
+wd_carry_env() {
+    [ -n "${C_ENV_KEYS:-}" ] || return 0
+    _wd_env=$(podman container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$BOX" 2> /dev/null) || return 0
+    _wd_ifs=$IFS
+    IFS=,
+    # shellcheck disable=SC2086  # the comma list is split on purpose
+    set -- $C_ENV_KEYS
+    IFS=$_wd_ifs
+    for _wd_k in "$@"; do
+        valid_passable_env_name "$_wd_k" || continue
+        eval "_wd_set=\${$_wd_k+x}"
+        [ -z "$_wd_set" ] || continue
+        while IFS= read -r _wd_l; do
+            case $_wd_l in
+                "$_wd_k="*) eval "$_wd_k=\${_wd_l#*=}"; export "${_wd_k?}"; break ;;
+            esac
+        done <<CEOF
+$_wd_env
+CEOF
+    done
+}
+
+# The job lock: an atomic mkdir with the pid inside; a lock whose pid is gone is stale. 1 when a live job holds it.
+wd_lock() {
+    for _wd_try in 1 2; do
+        if mkdir "$WD_JOB" 2> /dev/null; then
+            printf '%s\n' "$$" > "$WD_JOB/pid"
+            WD_LOCKED=1
+            return 0
+        fi
+        _wd_p=
+        [ ! -r "$WD_JOB/pid" ] || IFS= read -r _wd_p < "$WD_JOB/pid" || true
+        case $_wd_p in
+            ''|*[!0-9]*) return 1 ;;   # being made right now, or broken: busy (the next request retries)
+        esac
+        kill -0 "$_wd_p" 2> /dev/null && return 1
+        rm -rf "$WD_JOB"
+    done
+    return 1
+}
+
+WD_LOCKED=0
+WD_TMP=
+wd_cleanup() {
+    # the throwaway store is only files: its folder goes (as the user namespace, which owns them), no image command is run on it
+    if [ -n "$WD_TMP" ] && [ -d "$WD_TMP" ]; then
+        podman unshare rm -rf "$WD_TMP" > /dev/null 2>&1 || true
+        [ ! -d "$WD_TMP" ] || rm -rf "$WD_TMP" 2> /dev/null || true
+    fi
+    [ "$WD_LOCKED" = 0 ] || rm -rf "$WD_JOB"
+    [ -z "${UP_ERRF:-}" ] || rm -f "$UP_ERRF"
+}
+
+# A step of a job: its output goes to the job's log (and so to the journal at the end).
+wd_run() {
+    "$@" >> "$WD_LOG" 2>&1
+}
+
+# The previous IMAGE of the config file (WD_PREV_SET 0 when the key is not in it), recorded before a switch.
+wd_prev_image() {
+    if cfg_get IMAGE; then WD_PREV_SET=1; WD_PREV=$CFG_VAL; else WD_PREV_SET=0; WD_PREV=; fi
+    WI_previous=$C_IMAGE
+}
+
+wd_restore_image() {
+    if [ "$WD_PREV_SET" = 1 ]; then
+        wd_run "$WD_SELF" config set IMAGE "$WD_PREV"
+    else
+        wd_run "$WD_SELF" config unset IMAGE
+    fi
+}
+
+# wd_switch NEW: IMAGE becomes NEW (empty: the key is removed, so the default, the release of this script, applies) and the box is
+# reset on it. When the box does not come up, the previous IMAGE (and, for a box-built tag, the previous image under it,
+# WD_OLD_ID) comes back and the box is reset again: 0 switched, 1 rolled back, 2 failed and could not roll back.
+wd_switch() {
+    if [ -n "$1" ]; then
+        wd_run "$WD_SELF" config set IMAGE "$1" || return 2
+    else
+        if [ "$WD_PREV_SET" = 1 ]; then wd_run "$WD_SELF" config unset IMAGE || return 2; fi
+    fi
+    wd_say switch "the box is being recreated"
+    if wd_run "$WD_SELF" reset; then return 0; fi
+    printf '%s\n' "the box did not come up on the new image; going back to $WI_previous" >> "$WD_LOG"
+    if [ -n "${WD_OLD_ID:-}" ]; then
+        wd_run podman tag "$WD_OLD_ID" "$WARDEN_TAG_PREFIX$BOX" || true
+    fi
+    wd_restore_image || return 2
+    if wd_run "$WD_SELF" reset; then return 1; fi
+    return 2
+}
+
+# The host script of an image compared with the installed one, without running anything from the image: a container that is
+# created and never started, its helper folder copied out, every file compared byte for byte (a link counts as different).
+wd_host_script() {
+    WI_host_script=unknown
+    _wd_h=$WD_TMP/helper
+    mkdir "$_wd_h" 2> /dev/null || return 0
+    _wd_c=$(podman create --name "$BOX-warden-probe-$$" "$1" true 2> /dev/null) || return 0
+    case $_wd_c in
+        ????????????????????????????????????????????????????????????????) ;;
+        *) return 0 ;;
+    esac
+    case $_wd_c in
+        *[!0-9a-f]*) return 0 ;;   # only a container ID that Podman printed is ever removed, by that ID
+    esac
+    if ! podman cp "$_wd_c:/usr/local/share/swarmbox/host/." "$_wd_h/" > /dev/null 2>&1; then
+        podman rm -f "$_wd_c" > /dev/null 2>&1 || true
+        return 0
+    fi
+    podman rm -f "$_wd_c" > /dev/null 2>&1 || true
+    if [ -L "$_wd_h/swarmbox-host" ] || [ ! -f "$_wd_h/swarmbox-host" ]; then return 0; fi
+    support_dir
+    WI_host_script=same
+    for _wd_f in "$_wd_h"/* "$_wd_h"/.[!.]*; do
+        [ -e "$_wd_f" ] || [ -L "$_wd_f" ] || continue
+        _wd_n=${_wd_f##*/}
+        _wd_i=$SUPPORT/$_wd_n
+        [ "$_wd_n" != swarmbox-host ] || _wd_i=$WD_SELF
+        if [ -L "$_wd_f" ] || [ ! -f "$_wd_f" ] || ! cmp -s "$_wd_f" "$_wd_i"; then
+            WI_host_script=differs
+            return 0
+        fi
+    done
+}
+
+# The image the box sent (the rest of standard input, an OCI archive) goes to the main store laundered: first into a throwaway
+# store, where the names written inside it land; then, saved from there by its ID (the only name such an archive carries), into
+# the main store, and tagged localhost/swarmbox:box-<box>. `podman load` applies the archive's own names, so it never reads the
+# box's archive into the main store (design 5.3). The untag always names both the ID and the tag: `podman untag ID` alone would
+# remove every name of that ID.
+wd_load() {
+    xdg_root "${XDG_DATA_HOME:-}" "$HOME/.local/share"
+    _wd_base=$XDG_R/swarmbox/warden
+    if ! { private_dir "$XDG_R/swarmbox" && private_dir "$_wd_base"; }; then WI_message="cannot create $_wd_base"; return 1; fi
+    WD_TMP=$(mktemp -d "$_wd_base/load.XXXXXX") || { WD_TMP=; WI_message="cannot create a folder in $_wd_base"; return 1; }
+    mkdir "$WD_TMP/root" "$WD_TMP/run" || { WI_message="cannot prepare $WD_TMP"; return 1; }
+    _wd_t="podman --root $WD_TMP/root --runroot $WD_TMP/run"
+    wd_say load "receiving the image"
+    # shellcheck disable=SC2086  # _wd_t is the command and its options, split on purpose (the paths come from mktemp)
+    if ! head -c "${SWARMBOX_TEST_WARDEN_LOAD_CAP:-17179869184}" | timeout "${SWARMBOX_TEST_WARDEN_LOAD_SECONDS:-1800}" $_wd_t load -q >> "$WD_LOG" 2>&1; then
+        WI_message="the box's image could not be read (an OCI archive was expected)"
+        return 1
+    fi
+    # shellcheck disable=SC2086
+    _wd_ids=$($_wd_t images -q --no-trunc 2>> "$WD_LOG" | sort -u)
+    case $_wd_ids in
+        sha256:????????????????????????????????????????????????????????????????) ;;
+        *) WI_message="the archive must hold exactly one image"; return 1 ;;
+    esac
+    case ${_wd_ids#sha256:} in
+        *[!0-9a-f]*) WI_message="the archive's image has an unexpected ID"; return 1 ;;
+    esac
+    WD_NEW_ID=$_wd_ids
+    wd_say load "moving the image into the host's store"
+    # shellcheck disable=SC2086
+    if ! $_wd_t save --format oci-archive "$WD_NEW_ID" 2>> "$WD_LOG" | podman load -q >> "$WD_LOG" 2>&1; then
+        WI_message="the image could not be moved into the host's store"
+        return 1
+    fi
+    podman image exists "$WD_NEW_ID" > /dev/null 2>&1 || { WI_message="the image is not in the host's store after the load"; return 1; }
+    WD_OLD_ID=$(podman image inspect --format '{{.Id}}' "$WARDEN_TAG_PREFIX$BOX" 2> /dev/null) || WD_OLD_ID=
+    wd_run podman tag "$WD_NEW_ID" "$WARDEN_TAG_PREFIX$BOX" || { WI_message="cannot tag the image"; return 1; }
+    podman untag "$WD_NEW_ID" "localhost/sha256:${WD_NEW_ID#sha256:}" > /dev/null 2>&1 || true
+    wd_host_script "$WD_NEW_ID"
+    return 0
+}
+
+# After a good switch, the image the box-built tag pointed to before keeps one name, localhost/swarmbox:box-<box>-previous. The
+# host script removes no image (tests/fast/test_host_up.py, StaticTest): the one that held that name before stays untagged, for
+# the user to remove (it shows in `podman images --filter dangling=true`).
+wd_keep_old() {
+    [ -n "${WD_OLD_ID:-}" ] && [ "$WD_OLD_ID" != "${WD_NEW_ID:-}" ] || return 0
+    podman tag "$WD_OLD_ID" "$WARDEN_TAG_PREFIX$BOX-previous" > /dev/null 2>&1 || true
+}
+
+# `swarmbox warden serve BOX`: what the unit runs for one connection (Accept=yes: the connection is standard input and output).
+# One line, at most 16 bytes, within 5 s, read byte by byte by `read` (so that, for load, the archive after it stays unread).
+cmd_warden_serve() {
+    [ $# -eq 1 ] || usage
+    valid_box_name "$1" || die 2 "invalid box name '$1'."
+    SWARMBOX_NAME=$1
+    export SWARMBOX_NAME
+    trap '' PIPE
+    init_paths
+    warden_paths
+    WD_STATE=on
+    trap 'wd_cleanup' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    # shellcheck disable=SC2016  # the script of the inner shell is literal
+    wd_verb=$(timeout "${SWARMBOX_TEST_WARDEN_READ_SECONDS:-5}" sh -c 'IFS= read -r l || [ -n "$l" ] || exit 1; printf "%s" "$l"' 2> /dev/null) || wd_verb=
+    if [ "${#wd_verb}" -gt 16 ]; then wd_verb=; fi
+    case $wd_verb in
+        status|restart|reset|release|load) ;;
+        *) wd_refuse unknown-verb "the request is not one of: status restart reset release load"; return 0 ;;
+    esac
+    need_podman
+    need_sha256
+    load_addon_ports
+    WARN_PORTS=0
+    load_creation 0
+    ensure_state_dir
+    if ! warden_support; then
+        WD_STATE=unsupported
+        wd_status_write
+        wd_refuse unsupported "$WD_REASON"
+        return 0
+    fi
+    warden_dir_ensure
+    wd_load_box
+    if [ "$wd_verb" = status ]; then
+        wd_status_write
+        wd_say "done" "status.json is up to date"
+        return 0
+    fi
+    if ! wd_lock; then
+        wd_refuse busy "another request of this box is running"
+        return 0
+    fi
+    wd_now_s=$(date +%s)
+    wd_last=0
+    [ ! -r "$WD_LAST" ] || IFS= read -r wd_last < "$WD_LAST" || true
+    case $wd_last in
+        ''|*[!0-9]*) wd_last=0 ;;
+    esac
+    if [ $((wd_now_s - wd_last)) -lt "${SWARMBOX_TEST_WARDEN_RATE:-60}" ]; then
+        wd_refuse rate-limited "one request a minute; try again in $((${SWARMBOX_TEST_WARDEN_RATE:-60} - wd_now_s + wd_last)) s"
+        return 0
+    fi
+    printf '%s\n' "$wd_now_s" > "$WD_LAST"
+    rm -f "$WD_LOG"
+    : > "$WD_LOG"
+    wd_info_read
+    WI_verb=$wd_verb WI_phase=accepted WI_started=$(wd_now) WI_finished='' WI_exit='' WI_message=''
+    [ "$wd_verb" = load ] || WI_host_script=
+    wd_info_write
+    wd_status_write
+    wd_say accepted "$wd_verb"
+    warn "warden: $wd_verb for the box $BOX"
+    wd_out="done"
+    wd_sw=0
+    case $wd_verb in
+        restart) wd_run "$WD_SELF" restart || wd_out=failed ;;
+        reset) wd_run "$WD_SELF" reset || wd_out=failed ;;
+        release)
+            default_val IMAGE
+            wd_target=$DEFAULT_VAL
+            wd_prev_image
+            WD_OLD_ID=
+            if [ "$C_IMAGE" = "$wd_target" ]; then
+                WI_message="the box already runs the release $wd_target"
+            elif ! podman image exists "$wd_target" > /dev/null 2>&1 && ! { wd_say load "pulling $wd_target"; wd_run podman pull -q "$wd_target"; }; then
+                WI_message="cannot pull $wd_target; nothing was changed"
+                wd_out=failed
+            else
+                wd_switch "" || wd_sw=$?
+            fi
+            ;;
+        load)
+            wd_prev_image
+            if wd_load; then
+                wd_switch "$WARDEN_TAG_PREFIX$BOX" || wd_sw=$?
+                [ "$wd_sw" != 0 ] || wd_keep_old
+            else
+                wd_out=failed
+            fi
+            ;;
+    esac
+    case $wd_sw in
+        0) ;;
+        1) wd_out=rolled-back; WI_message="the box did not come up on the new image and runs the previous one again" ;;
+        *) wd_out=failed; WI_message="the box did not come up on the new image, and not on the previous one either; run swarmbox reset on the host" ;;
+    esac
+    WI_phase=$wd_out
+    case $wd_out in
+        done) wd_rc=0; WI_message=${WI_message:-"$wd_verb done"} ;;
+        *) wd_rc=1; WI_message=${WI_message:-"$wd_verb failed; see the log"} ;;
+    esac
+    WI_finished=$(wd_now)
+    WI_exit=$wd_rc
+    wd_info_write
+    # the configuration may have changed (IMAGE): read it again for status.json
+    load_creation 0
+    wd_load_box
+    wd_status_write
+    sed 's/^/warden: /' "$WD_LOG" >&2
+    wd_say "$WI_phase" "$WI_message"
+    return 0
+}
+
+wd_unit_text() {
+    if [ "$1" = socket ]; then
+        printf '%s\n' "# Written by \`swarmbox warden on\` (docs/warden-design.md); \`swarmbox warden off\` removes it." \
+            "[Unit]" "Description=SwarmBox warden of the box $BOX" "" \
+            "[Socket]" "ListenStream=$WD_SOCK" "SocketMode=0600" "Accept=yes" "MaxConnections=4" "" \
+            "[Install]" "WantedBy=sockets.target"
+        return 0
+    fi
+    _wd_path=$PATH
+    wd_path_safe "$_wd_path" || _wd_path=/usr/local/bin:/usr/bin:/bin
+    xdg_root "${XDG_DATA_HOME:-}" "$HOME/.local/share"
+    _wd_data=$XDG_R
+    xdg_root "${XDG_CONFIG_HOME:-}" "$HOME/.config"
+    _wd_cfg=$XDG_R
+    xdg_root "${XDG_STATE_HOME:-}" "$HOME/.local/state"
+    printf '%s\n' "# Written by \`swarmbox warden on\` (docs/warden-design.md); \`swarmbox warden off\` removes it." \
+        "[Unit]" "Description=SwarmBox warden of the box $BOX, one request" "" \
+        "[Service]" "Type=simple" "ExecStart=$WD_SELF warden serve $BOX" \
+        "Environment=SWARMBOX_NAME=$BOX XDG_CONFIG_HOME=$_wd_cfg XDG_STATE_HOME=$XDG_R XDG_DATA_HOME=$_wd_data PATH=$_wd_path" \
+        "StandardInput=socket" "StandardOutput=socket" "StandardError=journal"
+}
+
+# A PATH a unit can hold: absolute folders of safe characters only.
+wd_path_safe() {
+    _wd_ifs=$IFS
+    IFS=:
+    # shellcheck disable=SC2086
+    set -- $1
+    IFS=$_wd_ifs
+    [ $# -gt 0 ] || return 1
+    for _wd_e in "$@"; do
+        wd_unit_safe "$_wd_e" || return 1
+    done
+    return 0
+}
+
+# Writes UNIT with TEXT when it differs (atomically); WD_CHANGED=1 when it did.
+wd_write_unit() {
+    _wd_f=$WD_UNITS/$1
+    if [ -f "$_wd_f" ] && [ "$(cat "$_wd_f")" = "$2" ]; then return 0; fi
+    _wd_t=$_wd_f.tmp.$$
+    rm -f "$_wd_t"
+    ( set -C; printf '%s\n' "$2" > "$_wd_t" ) || { rm -f "$_wd_t"; die 1 "cannot write $_wd_t."; }
+    mv -f "$_wd_t" "$_wd_f" || { rm -f "$_wd_t"; die 1 "cannot write $_wd_f."; }
+    WD_CHANGED=1
+}
+
+cmd_warden_on() {
+    [ $# -eq 0 ] || usage
+    load_creation 0
+    warden_paths
+    ensure_state_dir
+    if ! warden_support; then
+        WD_STATE=unsupported
+        warden_dir_ensure 2> /dev/null || true
+        wd_status_write
+        die 3 "the box cannot be restarted from inside here: $WD_REASON."
+    fi
+    warden_dir_ensure
+    mkdir -p "$WD_UNITS" || die 1 "cannot create $WD_UNITS."
+    WD_CHANGED=0
+    wd_write_unit "$WD_SOCKET_UNIT" "$(wd_unit_text socket)"
+    wd_write_unit "$WD_SERVICE_UNIT" "$(wd_unit_text service)"
+    if [ "$WD_CHANGED" = 1 ]; then
+        systemctl --user daemon-reload || die 1 "systemctl --user daemon-reload failed."
+        systemctl --user stop "$WD_SOCKET_UNIT" > /dev/null 2>&1 || true   # a socket listening on an old path is let go
+    fi
+    systemctl --user enable --now "$WD_SOCKET_UNIT" > /dev/null 2>&1 || die 1 "could not enable $WD_SOCKET_UNIT; see \`systemctl --user status $WD_SOCKET_UNIT\`."
+    WD_STATE=on
+    WD_REASON=
+    wd_status_write
+    printf 'the box %s can be restarted from inside now (Settings > System, or swarmbox-box in the box)\n' "$BOX"
+    _wd_m=$(podman container inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' "$BOX" 2> /dev/null) || _wd_m=
+    if [ -n "$_wd_m" ]; then
+        case "$NL$_wd_m$NL" in
+            *"${NL}/run/swarmbox-host$NL"*) ;;
+            *) warn "the box was created before the warden; run \`swarmbox reset\` once so that it sees it." ;;
+        esac
+    fi
+    _wd_lg=$(loginctl show-user "$(id -un)" --property=Linger 2> /dev/null) || _wd_lg=
+    if [ "$_wd_lg" = Linger=no ]; then
+        warn "linger is off for your user: the warden, like the box, stops when you log out (\`loginctl enable-linger\` keeps both)."
+    fi
+}
+
+cmd_warden_off() {
+    [ $# -eq 0 ] || usage
+    load_creation 0
+    warden_paths
+    if command -v systemctl > /dev/null 2>&1; then
+        systemctl --user disable --now "$WD_SOCKET_UNIT" > /dev/null 2>&1 || true
+    fi
+    _wd_had=0
+    for _wd_u in "$WD_SOCKET_UNIT" "$WD_SERVICE_UNIT"; do
+        if [ -f "$WD_UNITS/$_wd_u" ]; then rm -f "$WD_UNITS/$_wd_u"; _wd_had=1; fi
+    done
+    if [ "$_wd_had" = 1 ] && command -v systemctl > /dev/null 2>&1; then systemctl --user daemon-reload > /dev/null 2>&1 || true; fi
+    rm -f "$WD_SOCK"
+    WD_STATE=off
+    WD_REASON=
+    wd_status_write
+    printf 'the warden of the box %s is off; restart it from the host (swarmbox restart)\n' "$BOX"
+}
+
+cmd_warden_status() {
+    [ $# -eq 0 ] || usage
+    load_creation 0
+    warden_paths
+    if ! warden_support; then
+        printf 'unsupported (%s)\n' "$WD_REASON"
+        return 0
+    fi
+    if [ -f "$WD_UNITS/$WD_SOCKET_UNIT" ] && systemctl --user is-active "$WD_SOCKET_UNIT" > /dev/null 2>&1; then
+        printf 'on\n'
+    else
+        printf 'off\n'
+    fi
+}
+
+cmd_warden() {
+    case ${1-} in
+        on) shift; cmd_warden_on "$@" ;;
+        off) shift; cmd_warden_off "$@" ;;
+        status) shift; cmd_warden_status "$@" ;;
+        serve) shift; cmd_warden_serve "$@" ;;
+        *) usage ;;
+    esac
 }
 
 # ---------------------------------------------------------------- update
@@ -2711,6 +3381,84 @@ swap_support() {
     rm -rf "$DATA_HOST.old"
 }
 
+# update --local: installs the host script and the support files of the image the box runs (IMAGE), typically one the box built
+# (docs/warden-design.md 7). Nothing from the image runs: a container is created and never started, the helper folder is copied
+# out of it, and what differs from the installed files is shown before a question on the terminal. Without a terminal it is
+# refused: the only way a script built in the box reaches the host is a person reading the diff and saying yes.
+# shellcheck disable=SC2016  # the backticks in the messages are literal
+cmd_update_local() {
+    init_paths
+    cfg_prepare
+    resolve_valid IMAGE
+    ul_ref=$R_VAL
+    ul_sd=$(self_dir) || die 3 "cannot find the folder of this script."
+    [ ! -r "$ul_sd/VERSION" ] || die 2 "update --local replaces the installed swarmbox; this one runs from a folder with a VERSION file ($ul_sd)."
+    { [ -t 0 ] && [ -t 2 ]; } || [ -n "${SWARMBOX_TEST_UPDATE_LOCAL_ANSWER:-}" ] || die 2 "update --local shows a diff and asks before it installs anything: run it on a terminal."
+    need_podman
+    ensure_state_dir
+    up_traps
+    trap 'up_update_cleanup' EXIT
+    data_host_dir
+    private_dir "${DATA_HOST%/*}" || die 3 "cannot make ${DATA_HOST%/*}."
+    FH_TMP=$(mktemp -d "$DATA_HOST.new.XXXXXX" 2> /dev/null) || FH_TMP=
+    if [ -z "$FH_TMP" ] || [ ! -d "$FH_TMP" ]; then die 3 "cannot make a temporary folder next to $DATA_HOST."; fi
+    UP_TMPDIR=$FH_TMP
+    ul_c=$(podman create --name "$BOX-update-probe-$$" "$ul_ref" true 2> "$UP_ERRF") || { show_err "$UP_ERRF"; die 3 "cannot read $ul_ref (is it in the host's store?)."; }
+    case $ul_c in
+        *[!0-9a-f]*|'') die 3 "podman create printed an unexpected container ID." ;;
+    esac
+    if ! podman cp "$ul_c:/usr/local/share/swarmbox/host/." "$FH_TMP/" > /dev/null 2> "$UP_ERRF"; then
+        podman rm -f "$ul_c" > /dev/null 2>&1 || true
+        show_err "$UP_ERRF"
+        die 3 "the image $ul_ref has no host helper folder. Nothing was changed."
+    fi
+    podman rm -f "$ul_c" > /dev/null 2>&1 || true
+    if [ -n "$(find "$FH_TMP" ! -type f ! -type d 2> /dev/null)" ] || [ ! -f "$FH_TMP/swarmbox-host" ] || [ ! -f "$FH_TMP/VERSION" ]; then
+        die 3 "the helper folder of $ul_ref holds something other than plain files, or no swarmbox-host and VERSION. Nothing was changed."
+    fi
+    IFS= read -r ul_ver < "$FH_TMP/VERSION" || ul_ver=
+    case $ul_ver in
+        [0-9]*.[0-9]*.[0-9]*) ;;
+        *) die 3 "the helper of $ul_ref does not hold a version (X.Y.Z) in VERSION. Nothing was changed." ;;
+    esac
+    case $ul_ver in
+        *[!0-9A-Za-z.+-]*) die 3 "the helper of $ul_ref holds an unusable version. Nothing was changed." ;;
+    esac
+    support_dir
+    ul_same=1
+    for ul_f in "$FH_TMP"/*; do
+        [ -f "$ul_f" ] || continue
+        ul_n=${ul_f##*/}
+        ul_i=$SUPPORT/$ul_n
+        [ "$ul_n" != swarmbox-host ] || ul_i=$ul_sd/${0##*/}
+        if [ ! -f "$ul_i" ]; then
+            warn "new file: $ul_n"
+            ul_same=0
+        elif ! cmp -s "$ul_f" "$ul_i"; then
+            diff -u "$ul_i" "$ul_f" >&2 || true
+            ul_same=0
+        fi
+    done
+    if [ "$ul_same" = 1 ]; then
+        warn "the host files of $ul_ref are the ones installed; nothing to do."
+        return 0
+    fi
+    printf 'install the host files of %s (version %s) shown above? [y/N] ' "$ul_ref" "$ul_ver" >&2
+    if [ -n "${SWARMBOX_TEST_UPDATE_LOCAL_ANSWER:-}" ]; then ul_a=$SWARMBOX_TEST_UPDATE_LOCAL_ANSWER; else IFS= read -r ul_a || ul_a=; fi
+    case $ul_a in
+        y|Y|yes|YES) ;;
+        *) warn "nothing was changed."; return 0 ;;
+    esac
+    NEW_BIN=$ul_sd/.${0##*/}.new.$$
+    rm -f "$NEW_BIN"
+    if ! { cp "$FH_TMP/swarmbox-host" "$NEW_BIN" && chmod 755 "$NEW_BIN"; }; then
+        die 1 "cannot write next to this script ($ul_sd). Nothing was changed."
+    fi
+    swap_support
+    refresh_script
+    printf 'installed the host files of %s (version %s)\n' "$ul_ref" "$ul_ver"
+}
+
 # update [--to TAG]. The order matters: the helper is extracted and its version read into a temporary folder, the local tag is
 # made, and only then the folder is renamed over the old support files, this script is replaced (atomically, never by an older
 # one) and the config written, so a failing `podman tag` leaves everything as it was.
@@ -2718,6 +3466,11 @@ swap_support() {
 cmd_update() {
     up_to=
     up_to_set=0
+    if [ "${1-}" = --local ]; then
+        [ $# -eq 1 ] || usage
+        cmd_update_local
+        return
+    fi
     while [ $# -gt 0 ]; do
         case $1 in
             --to|--to=*)
@@ -3479,6 +4232,8 @@ case ${1-} in
     up) shift; cmd_up "$@" ;;
     reset) shift; cmd_reset "$@" ;;
     stop) shift; cmd_stop "$@" ;;
+    restart) shift; cmd_restart "$@" ;;
+    warden) shift; cmd_warden "$@" ;;
     url) shift; cmd_url "$@" ;;
     connection) shift; cmd_connection "$@" ;;
     update) shift; cmd_update "$@" ;;

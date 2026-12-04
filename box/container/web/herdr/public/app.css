@@ -4370,6 +4370,43 @@ button.settings-ver:hover { color: var(--text); }
   line-height: 1.4;
 }
 
+/* Settings > System > Box: a message's tone, and the overlay while the box switches (settings-box.js) */
+.s-row-desc[data-tone="warn"] { color: var(--amber); }
+.s-row-desc[data-tone="ok"] { color: var(--green); }
+.box-switching {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+}
+.box-switching-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  max-width: min(420px, 90vw);
+}
+.box-switching-spin {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent-bright, var(--text));
+  animation: box-switching-turn 0.9s linear infinite;
+}
+@keyframes box-switching-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .box-switching-spin { animation: none; } }
+
 /* Addons, SSH Key, Shortcuts & Action Buttons */
 .addon-list { display: flex; flex-direction: column; }
 .addon-row {

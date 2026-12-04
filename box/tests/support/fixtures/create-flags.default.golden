@@ -4,6 +4,8 @@
 @NAME@
 -v
 @WS@:/home/agent
+-v
+@STATE@/warden/@BOX@:/run/swarmbox-host:ro
 --tz=local
 --tmpfs
 /tmp/swarmbox
@@ -35,3 +37,5 @@ swarmbox.ports=
 swarmbox.env-hash=@ENVHASH@
 --label
 swarmbox.fingerprint=@FP@
+--label
+swarmbox.origin=release

@@ -4,6 +4,8 @@
 devbox
 -v
 @WS@:/home/agent
+-v
+@STATE@/warden/@BOX@:/run/swarmbox-host:ro
 --init
 --tz=Europe/Lisbon
 --tmpfs
@@ -58,3 +60,5 @@ swarmbox.ports=127.0.0.1:3000:3000,127.0.0.1:8080:80,0.0.0.0:9000:9000,127.0.0.1
 swarmbox.env-hash=@ENVHASH@
 --label
 swarmbox.fingerprint=@FP@
+--label
+swarmbox.origin=release
