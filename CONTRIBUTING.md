@@ -130,7 +130,7 @@ It checks that you are on `main`, in step with `origin`, and that only `changelo
 
 ## Building the image locally
 
-The 2.0 image is the root `Dockerfile`. In a development box (nested Podman) build it with
+The image is the root `Dockerfile`. In a development box (nested Podman) build it with
 
 ```
 sh dev/dev-build.sh            # tag swarmbox-test-img-<random>; then: podman rmi <that exact tag>

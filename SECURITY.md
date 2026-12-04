@@ -19,12 +19,13 @@ The written review of the script is in `box/docs/security-review.md`, written by
 
 | Version | Supported |
 |---|---|
-| 2.0.x | yes: the newest patch release of the series |
-| 0.1.0 and older (`v0.1.0`, the scripts before the redesign) | no |
+| 0.3.x | yes: the newest patch release of the series |
+| 0.2.x, 0.1.x | no: update to the newest 0.3.x (`swarmbox update`, then `swarmbox reset`) |
+| The scripts before 0.1.0, the first public release | no |
 
 ## What the sandbox protects, and what it does not
 
-A container shares the kernel with your machine, so a kernel or runtime vulnerability can let code in the box escape; for untrusted work use a virtual machine or a dedicated machine (`docs/microvm.md`). The sandbox protects the host's files and processes outside the workspace folder, and the host's Podman socket (it is never
+A container shares the kernel with your machine, so a kernel or runtime vulnerability can let code in the box escape; for untrusted work use a virtual machine or a dedicated machine (`box/docs/microvm.md`). The sandbox protects the host's files and processes outside the workspace folder, and the host's Podman socket (it is never
 mounted). It does not protect the following, and you should assume all of it when you start an agent (the model is in `box/docs/design.md`, section 12):
 
 - The agent can change or delete everything in the workspace: all projects, the logins and the SSH key.

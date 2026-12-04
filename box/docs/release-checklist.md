@@ -1,6 +1,6 @@
 # Release checklist
 
-A release is one command, `sh dev/release.sh` (CONTRIBUTING.md, "Releases"): it merges `changelog.d/`, bumps the version, runs
+A release is one command, `sh dev/release.sh` ([CONTRIBUTING.md, "Releasing"](../../CONTRIBUTING.md#releasing)): it merges `changelog.d/`, bumps the version, runs
 `dev/check.sh` and `dev/release-check.sh`, waits for the CI, tags and verifies the published release. This page lists what that command
 cannot check: the checks by hand on real machines, and the open questions an owner decides.
 
