@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwarmBox · Evolution showcase</title>
+<style>
+  :root { --bg: #0f0f17; --card: #181825; --border: #2c2c44; --text: #cdd6f4; --muted: #a6adc8; --dim: #6c7086;
+    --accent: #cba6f7; --green: #4ade80; --red: #ff6b78; --amber: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 48px 20px 24px; text-align: center; }
+  header h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 920px; margin: 0 auto; padding: 0 20px 64px; display: grid; gap: 20px; }
+  .evo { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; }
+  .evo h2 { margin: 0 0 4px; font-size: 21px; }
+  .evo .meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+  .tag { font-family: var(--mono); font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
+  .tag.branch { color: var(--accent); border-color: rgba(203, 166, 247, .4); }
+  .evo h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); }
+  .evo ul, .evo ol { margin: 0; padding-left: 20px; }
+  .evo li { margin: 3px 0; }
+  code { font-family: var(--mono); font-size: 13px; background: rgba(255, 255, 255, .06); padding: 1px 5px; border-radius: 4px; }
+  pre { font-family: var(--mono); font-size: 13px; background: #11111b; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  .mock { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #11111b; font-size: 13px; }
+  .mock .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mock .c { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; color: var(--muted); }
+  .mock .c b { color: var(--text); margin-right: 4px; }
+  .mock .q { border-left: 3px solid var(--red); padding: 6px 10px; margin: 4px 0; background: var(--card); border-radius: 6px; }
+  .mock .q.stalled { border-left-color: var(--amber); }
+  .mock .q span { color: var(--muted); }
+  footer { text-align: center; color: var(--dim); font-size: 13px; padding-bottom: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SwarmBox · Evolution showcase</h1>
+  <p>Improvements built overnight by agents, each on its own worktree branch, ready for review.</p>
+</header>
+<main>
+
+<!-- evo:doctor -->
+<article class="evo" id="evo-doctor">
+  <style>
+    #evo-doctor pre.out .p { color: var(--green); }
+    #evo-doctor pre.out .w { color: var(--amber); }
+    #evo-doctor pre.out .f { color: var(--red); }
+    #evo-doctor pre.out .h { color: var(--accent); }
+    #evo-doctor pre.out .d { color: var(--dim); }
+  </style>
+  <h2><code>swarmbox doctor</code>: one command that says what is wrong, and how to fix it</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-d47b</span>
+    <span class="tag">Host CLI</span>
+    <span class="tag">In-box command</span>
+  </div>
+  <p>A read-only health check of the whole setup. It checks the host first (Podman and its version, <code>/dev/net/tun</code>,
+    the box's container), then, if the box is running, the box itself: nested Podman, free disk in the workspace, memory,
+    problems recorded at start-up, the Web Studio, addons, agents, stacks, stale worktree folders and previews that nothing
+    listens on any more. Every line is <strong>PASS</strong>, <strong>WARN</strong> or <strong>FAIL</strong>, and every
+    problem comes with the command that fixes it. It never starts, creates or changes anything. It exits 1 only when a check
+    fails, so scripts can use it too.</p>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-doctor.py</code> (installed as <code>swarmbox-doctor</code>): the checks inside the box. It reuses
+      what exists (<code>swarmbox-addon doctor</code>, <code>swarmbox-stack doctor --json</code>, <code>swarmbox-agents</code>,
+      <code>swarmbox-worktree scan</code>, the preview registry) and prints one report, or JSON with <code>--json</code>. If one check crashes, it shows up as a warning and the other checks still run.</li>
+    <li><code>box/container/host/swarmbox-host</code>: a new <code>swarmbox doctor [--no-color]</code> with the host checks. It runs
+      <code>swarmbox-entrypoint doctor</code> in the box and prints both reports in the same columns. On an older image without
+      the command, it warns and suggests <code>swarmbox update</code>.</li>
+    <li>Wiring: the <code>doctor</code> word in <code>entrypoint.sh</code>, the <code>Dockerfile</code> COPY and chmod, the help text, the README's
+      everyday commands, a changelog fragment and the test-area map.</li>
+    <li>Tests: <code>box/tests/fast/test_doctor.py</code> (14 tests): thresholds and parsers, a healthy box, warnings with their fixes,
+      failures and exit codes, missing commands, and the host part with a fake Podman (box running, absent or stopped,
+      old Podman, missing tun, older image). The full fast suite passes.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-d47b
+cd box
+python3 tests/fast/test_doctor.py
+sh tests/run.sh commit</pre></li>
+    <li>Run the box part straight from the checkout, in any box (it works without an image rebuild):
+      <pre>python3 box/container/scripts/swarmbox-doctor.py          # report
+python3 box/container/scripts/swarmbox-doctor.py --json   # for scripts and the Web Studio</pre></li>
+    <li>On the host, with a box built from this branch: <code>swarmbox doctor</code>.</li>
+  </ol>
+  <h3>Sample output</h3>
+<pre class="out"><span class="h">$ swarmbox doctor</span>
+SwarmBox doctor: host
+  <span class="p">PASS</span>  podman         Podman 5.4.2
+  <span class="p">PASS</span>  /dev/net/tun   present (nested Podman can make networks)
+  <span class="p">PASS</span>  box            'swarmbox' is running
+3 pass, 0 warn, 0 fail
+
+SwarmBox doctor: box
+  <span class="p">PASS</span>  nested podman  Podman 5.4, containers work (crun / overlay)
+  <span class="p">PASS</span>  disk           603.6 GB free in the workspace (/home/agent)
+  <span class="p">PASS</span>  memory         51.0 GB available of 54.9 GB
+  <span class="p">PASS</span>  box health     no problems reported at start
+  <span class="p">PASS</span>  web studio     listening on port 7681
+  <span class="p">PASS</span>  addons         7 installed and ok (antigravity, claude, codex, local-models, opencode, sysop, voice)
+  <span class="p">PASS</span>  agents         installed: agy, claude, codex, opencode; default: claude
+  <span class="p">PASS</span>  stacks         ready
+  <span class="p">PASS</span>  worktrees      6 worktree(s), no stale folders
+  <span class="w">WARN</span>  previews       8 of 8 shared port(s) have nothing listening: 3030, 3031, 6080, 9898, 18420, ...
+                       <span class="d">fix: start the server again, or stop sharing it: `swarmbox-preview rm 3030`</span>
+                       <span class="d">     (one per port; `swarmbox-preview rm --all` forgets every one)</span>
+9 pass, 1 warn, 0 fail</pre>
+  <p>A failing check looks like this (and the exit status is 1):</p>
+<pre class="out">  <span class="f">FAIL</span>  nested podman  Podman 5.4 installed, but `podman info` fails: cannot open /dev/net/tun
+                       <span class="d">fix: nested Podman needs /dev/net/tun on the host and the box's create flags: `swarmbox reset` on the host</span></pre>
+</article>
+<!-- /evo -->
+
+</main>
+<footer>SwarmBox · each entry lives in its own <code>&lt;!-- evo:… --&gt;</code> block</footer>
+</body>
+</html>
