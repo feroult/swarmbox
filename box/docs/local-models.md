@@ -89,10 +89,6 @@ repository. Each part is pinned and checked by its own SHA-256, and kept as `use
 looks for beside the first part. A download that stops keeps the parts already checked: `swarmbox-models fetch NAME` downloads only
 the missing ones. The plan reads the tensors of every part.
 
-**A per-layer token embedding table** (`per_layer_token_embd`: Qwen4's n-gram "engram" table, some 11 GB, and Gemma 3n's) stays in
-RAM, with `-ot per_layer_token_embd\.weight=CPU`, as Unsloth runs it. A token reads only a few rows of it, so it costs little speed,
-and the plan does not count it on the GPU.
-
 Not accepted: a repository that needs a login (gated, such as Meta's Llama repositories, or private; look for an ungated GGUF copy),
 a split model with a part missing, and other formats (safetensors: look for a `-GGUF` repository of the model). A model added this
 way is not tested with OpenCode: some make tool calls poorly, and `auto` never chooses one.

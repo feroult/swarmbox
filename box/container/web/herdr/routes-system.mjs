@@ -69,6 +69,13 @@ export function formatSysopGoalPayload(body, boxLocale = null) {
 }
 
 const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
+// The usage page (/usage): `swarmbox-usage --json --timeline` (the agents' tokens and estimated cost per worktree, from its ledger of
+// their transcripts); USAGE_SWEEP_MS: how often the Web Studio copies what is new into that ledger (server.mjs)
+const USAGE_BIN = process.env.SWARMBOX_TEST_USAGE_BIN || 'swarmbox-usage';
+const USAGE_SINCE = new Set(['24h', '7d', '30d']);
+const USAGE_BY = new Set(['worktree', 'agent', 'model']);
+export const USAGE_SWEEP_MS = 3600e3;
+export { USAGE_BIN };
 // An install may download gigabytes (local-models: an engine and a model of several GB): it runs as a job, with this much time
 const ADDON_INSTALL_MS = 90 * 60000;
 const STACK_ACTION_MS = 60 * 60000;
@@ -399,6 +406,25 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
     } catch (_) {
       sendJson(res, 502, { error: 'packages_list_failed', message: lastLines(r) || 'swarmbox-stack global list gave no JSON' });
+    }
+    return true;
+  }
+  // The usage page (/usage, the Studio's Usage panel): the report of swarmbox-usage with its hourly timeline, for a period (24h, 7d,
+  // 30d or all time) and a grouping it knows, nothing else
+  if (pathname === '/api/usage' && req.method === 'GET') {
+    const since = String(url.searchParams.get('since') || '');
+    const by = String(url.searchParams.get('by') || 'worktree');
+    if ((since && !USAGE_SINCE.has(since)) || !USAGE_BY.has(by)) {
+      sendJson(res, 400, { error: 'bad_usage_query', message: 'since is 24h, 7d or 30d; by is worktree, agent or model' });
+      return true;
+    }
+    // the timeline per agent whatever the rows are grouped by: the panel draws its columns per agent and lists the worktrees
+    const r = await runCommand(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : [])], null, 60000);
+    if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
+    try {
+      sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
+    } catch (_) {
+      sendJson(res, 502, { error: 'usage_failed', message: (r.stderr || '').split('\n').filter(Boolean).slice(-3).join('\n') || 'swarmbox-usage gave no JSON' });
     }
     return true;
   }

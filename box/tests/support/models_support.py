@@ -21,16 +21,19 @@ FAKE_SERVER = r'''#!/usr/bin/env python3
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 if os.environ.get("FAKE_LLAMA_EXIT"):
-    sys.exit(3)
+    if os.environ.get("FAKE_LLAMA_STDERR"):
+        sys.stderr.write(os.environ["FAKE_LLAMA_STDERR"] + "\n")
+    sys.exit(int(os.environ["FAKE_LLAMA_EXIT"]) if os.environ["FAKE_LLAMA_EXIT"].isdigit() else 3)
 argv = sys.argv[1:]
+def opt(flag, default):
+    return argv[argv.index(flag) + 1] if flag in argv else default
+n_cpu_moe, ub, mtp = int(opt("--n-cpu-moe", 0)), int(opt("-ub", 512)), "draft-mtp" in argv
+if os.environ.get("FAKE_OOM_BELOW_MOE") and n_cpu_moe < int(os.environ["FAKE_OOM_BELOW_MOE"]):
+    sys.stderr.write("ggml_backend_cuda_buffer_type_alloc_buffer: failed to allocate CUDA0 buffer: CUDA error: out of memory\n")
+    sys.exit(1)
 with open(os.environ["FAKE_LLAMA_LOG"], "a") as f:
     f.write(json.dumps({"argv": argv, "ld": os.environ.get("LD_LIBRARY_PATH", "")}) + "\n")
 port = int(argv[argv.index("--port") + 1])
-def opt(flag, default):
-    return argv[argv.index(flag) + 1] if flag in argv else default
-# tuning: it holds GPU memory (FAKE_GPU_USED_MB less 400 per layer of experts in RAM) and answers timings from its flags; a chat
-# stream comes at that speed (2 tokens/s for --n-cpu-moe FAKE_SLOW_MOE)
-n_cpu_moe, ub, mtp = int(opt("--n-cpu-moe", 0)), int(opt("-ub", 512)), "draft-mtp" in argv
 if os.environ.get("SWARMBOX_TEST_GPU_USED_FILE") and os.environ.get("FAKE_GPU_USED_MB"):
     with open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w") as f:
         f.write(str(int(os.environ["FAKE_GPU_USED_MB"]) - 400 * n_cpu_moe + ub // 4))
@@ -98,9 +101,19 @@ def opt(flag, default):
 if os.environ.get("FAKE_FIT_LOG"):
     with open(os.environ["FAKE_FIT_LOG"], "a") as f:
         f.write(" ".join(a) + "\n")
+if os.environ.get("FAKE_FIT_STDERR"):
+    sys.stderr.write(os.environ["FAKE_FIT_STDERR"] + "\n")
+    sys.exit(1)
 ctx, ub, n = opt("-c", 4096), opt("-ub", 512), opt("--n-cpu-moe", 0)
-model = int(os.environ.get("FAKE_FIT_MODEL_MB", "10000")) - int(os.environ.get("FAKE_FIT_EXPERT_MB", "200")) * n
-context, compute = ctx // 32, ub * ctx // int(os.environ.get("FAKE_FIT_COMPUTE_DIV", "2048"))
+ngl = opt("-ngl", 99)
+kv = a[a.index("-ctk") + 1] if "-ctk" in a else "f16"
+kv_div = 64 if kv == "q4_0" else (32 if kv == "q8_0" else 16)
+base_model = int(os.environ.get("FAKE_FIT_MODEL_MB", "10000"))
+if ngl < 99:
+    model = base_model * ngl // int(os.environ.get("FAKE_FIT_LAYERS", "40"))
+else:
+    model = base_model - int(os.environ.get("FAKE_FIT_EXPERT_MB", "200")) * n
+context, compute = ctx // kv_div, ub * ctx // int(os.environ.get("FAKE_FIT_COMPUTE_DIV", "2048"))
 self_mb = model + context + compute
 sys.stderr.write("llama_params_fit_impl: projected memory use:\n")
 sys.stderr.write("|   - CUDA0 (NVIDIA Fake)  | 12288 = %d + (%d = %d + %d + %d) + 0 |\n" % (12288 - self_mb, self_mb, model, context, compute))

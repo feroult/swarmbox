@@ -737,7 +737,8 @@ class Base(unittest.TestCase):
         self.thread = threading.Thread(target=self.svc.run, daemon=True)
         self.thread.start()
         self.assertTrue(self.svc.wait_ready(10))
-        self.assertTrue(_wait_for(lambda: len(self.bus.subs) >= 1, 10), "the service did not subscribe")
+        # to its goal topic: a sentinel automation also subscribes it to box.events, sometimes first
+        self.assertTrue(_wait_for(lambda: (self.svc.cfg.topic, self.svc.cfg.group) in self.bus.sub_info, 10), "the service did not subscribe")
         self.addCleanup(self.end)
         return self.svc
 
@@ -1485,14 +1486,23 @@ class Stopping(Base):
         self.start()
         real = ipc.take_stop
         sent = []
+        real_accept = self.svc.accept
+        reached = threading.Event()
+
+        def accept(env):
+            reached.set()                   # the reader has the goal and begins its admission
+            return real_accept(env)
+        self.svc.accept = accept
 
         def take_stop(pth):
             req = real(pth)
             if req is not None and not sent:
                 t = threading.Thread(target=lambda: sent.append(self.goal("sent after the stop was taken")))
                 t.start()
-                # the old code: the goal reaches the queue now, and this stop drops it; the fixed one holds the queue until the stop is applied
-                _wait_for(lambda: self.svc.queue, 0.2)
+                # the old code: the goal reaches the queue now, and this stop drops it; the fixed one holds the queue until the stop is applied.
+                # Wait for the reader to have the goal (not a fixed time a loaded machine may not deliver it in), then give its admission a moment.
+                reached.wait(10)
+                _wait_for(lambda: self.svc.queue, 0.05)
             return req
         self.addCleanup(setattr, ipc, "take_stop", real)
         ipc.take_stop = take_stop
@@ -1648,7 +1658,8 @@ class _ServiceProcess(Base):
                 s.close()
 
     def up(self, p):
-        self.assertTrue(_wait_for(lambda: service.running(self.e.paths) and self.bus.subs, 15), "the service did not start")
+        # the goal topic, not any subscription: the service also subscribes to box.events (its sentinel), sometimes first
+        self.assertTrue(_wait_for(lambda: service.running(self.e.paths) and ("goal", "sysop") in self.bus.sub_info, 15), "the service did not start")
 
 
 class OwnProcess(_ServiceProcess):
@@ -2063,7 +2074,7 @@ class StopDuringAdmission(Base):
                 ipc.request_stop(self.e.paths)
                 self.assertTrue(polled.wait(10), "the main loop did not look at the stop")
                 # the old code: the stop is taken now, with this goal not yet in the queue (nor given to the running goal)
-                _wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 0.1)
+                _wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 0.05)
             real_write(goal)
         self.svc.poll_stop, self.svc.write_goal = poll_stop, write_goal
         return armed

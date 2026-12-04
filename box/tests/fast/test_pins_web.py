@@ -188,6 +188,17 @@ try {
   assert.equal(delAuto.data.pinned, false);
   assert.equal(readPins().length, 0);
 
+  // 1d. Closing it with park=1 (the command palette's Park) keeps its auto pin as a manual, parked one that does not autostart
+  const rPark = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: repo });
+  const delPark = await api('DELETE', `/api/tabs/${rPark.data.terminal.address}?park=1`);
+  assert.equal(delPark.status, 200);
+  assert.equal(delPark.data.pinned, true);
+  const parkedPin = readPins().find((p) => p.id === rPark.data.pin.id);
+  assert.ok(parkedPin, 'park keeps the pin');
+  assert.equal(parkedPin.auto, undefined);
+  assert.equal(parkedPin.autostart, false);
+  assert.equal((await api('GET', '/api/pins')).data.pins.find((p) => p.id === parkedPin.id).parked, true);
+
   // 2. Explicit manual pin (persist: false -> POST /api/pins), rename, and live auto-follow
   const r1m = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: repo, persist: false });
   assert.equal(r1m.status, 201);

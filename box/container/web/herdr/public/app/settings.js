@@ -22,6 +22,7 @@ import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
+import { startTour } from './tour.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -590,6 +591,21 @@ export function renderAppearanceSection() {
   ]);
 
   frag.appendChild(makeGroup(t('settings.terminal_canvas'), resetBtn, canvasCard));
+
+  // The first-run tour again (app/tour.js): the settings close first, so the tour can point at the page's controls.
+  frag.appendChild(makeGroup(t('settings.tour_group'), null, el('div', { class: 's-card' }, [
+    makeSettingRow({
+      title: t('settings.tour_title'),
+      desc: t('settings.tour_desc'),
+      control: el('button', {
+        type: 'button',
+        class: 'sbtn-ghost',
+        id: 'btn-replay-tour',
+        text: t('settings.tour_replay'),
+        onClick: () => { closeSettings(); startTour(); },
+      }),
+    }),
+  ])));
   return frag;
 }
 
@@ -1260,6 +1276,7 @@ export function renderSystemSection() {
 
   // 4. Keyboard shortcuts cheat sheet
   const shortcuts = [
+    [t('settings.kbd_palette'), 'Ctrl/Cmd+K · Alt+K'],
     [t('settings.kbd_switch_tab'), 'Alt+1..9'],
     [t('settings.kbd_new_agent'), 'Alt+A'],
     [t('settings.kbd_rename_tab'), 'Alt+R'],

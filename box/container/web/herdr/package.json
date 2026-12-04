@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild public/app.js public/viewer.js --bundle --format=esm --target=es2022 --outdir=public/dist --log-level=warning"
+    "build": "esbuild public/app.js public/viewer.js public/previews.js public/usage.js --bundle --format=esm --target=es2022 --outdir=public/dist --log-level=warning"
   },
   "dependencies": {
     "@azurity/pure-nerd-font": "3.0.5",

@@ -51,13 +51,18 @@ class FakeHc extends EventEmitter {
 }
 const hc = new FakeHc();
 let clock = Date.now();
-const mobile = createMobileSide({ now: () => clock, version: '0.9.0', beatMs: 300, log: () => {} });
+const mobile = createMobileSide({ now: () => clock, version: '0.9.0', beatMs: 200, log: () => {} });
 const gw = createGateway({ hc, mobile, sysopPollMs: 80 });
 await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const port = gw.server.address().port;
 const out = (schema, data) => console.log(`RESP ${schema} ${JSON.stringify(data)}`);
 const cli = (...args) => execFileSync(process.env.PYTHON, [process.env.CLI, ...args], { env: process.env, encoding: 'utf8' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Polls `ok` every 20 ms until it holds or `ms` pass: waits only as long as the gateway takes.
+const until = async (ok, ms = 3000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (ok()) return true;
+  return ok();
+};
 
 function call(method, p, body, token) {
   return new Promise((resolve, reject) => {
@@ -121,9 +126,11 @@ try {
   assert.equal(await open({ token, headers: { Origin: 'http://localhost:7681' } }).refused, 403);
   assert.equal(await open({ token, headers: { 'Sec-Fetch-Site': 'same-origin' } }).refused, 403);
 
-  // The box's first look at its tabs pins the agent (session-hub): let it settle.
+  // The box's first look at its tabs pins the agent (session-hub): let it settle (the pin labels the tab; the snapshot
+  // and the socket's hello journal what changed before they answer).
   hc.emit('snapshot');
-  await sleep(300);
+  assert.ok(await until(() => terminals[0].labels['swarmbox.pin_id']), 'the agent is pinned');
+  await sleep(20);
 
   // Hello at the journal's head, then the box live.
   const snapshot = (await call('GET', '/snapshot', undefined, token)).data;
@@ -180,7 +187,7 @@ try {
 
   // Away, then back: the missed event first.
   change(30);
-  await sleep(400);
+  assert.ok(await until(() => mobile.head() !== live.seq), 'journalled while no socket is open');
   const back = open({ token, since: live.seq });
   const missed = await back.next((f) => f.type === 'agent.status');
   assert.equal(missed.data.progress, 30);

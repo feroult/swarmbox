@@ -126,6 +126,10 @@ export const dom = {
   sheetBackdropEl: byId('sheet-backdrop'),
   sheetHandleEl: byId('sheet-handle'),
   sysopPanelEl: byId('sysop-panel'),
+  sysopResizerEl: byId('sysop-resizer'),
+  sysopResizerReadoutEl: byId('sysop-resizer-readout'),
+  btnSysopFocus: byId('btn-sysop-focus'),
+  btnSysopSidebarOpen: byId('btn-sysop-sidebar-open'),
   btnSendGoal: byId('btn-send-goal'),
   touchKeysEl: byId('touch-keys'),
   btnInterruptEl: byId('btn-interrupt'),
@@ -219,6 +223,7 @@ export const state = {
   mobileKeysDismissedForKb: false,
   mobileKbOpen: false,
   fileDrawerOpen: false,
+  pagePanel: '',        // the page in the side panel (page-panel.js): 'swarm', 'usage' or '' when closed
   sysopContext: null,
   sysopView: 'chat',
   lastSysopSnap: null,
@@ -226,6 +231,9 @@ export const state = {
   sentinel: { dialogs: {}, stalled: {}, pulses: {} },
   // the tabs whose shell is loading a project's environment (devenv): { <address>: { project, at } } (stack-loading.mjs)
   stackLoading: {},
+  // the working agents silent for too long: { <address>: { since_ms } } and the threshold in minutes (docs/stuck-detector.md)
+  stuck: {},
+  stuckMinutes: 0,
 };
 
 // Late-bound cross-domain callbacks wired by public/app.js so modules form a strict DAG with zero circular imports.
@@ -260,6 +268,7 @@ export function dismissBoot() {
     document.documentElement.classList.add('swarmbox-ready');
   }
   if (typeof actions.syncStageLoader === 'function') actions.syncStageLoader();
+  if (typeof actions.maybeStartTour === 'function') actions.maybeStartTour();
 }
 
 // The agents of the box (the registry, docs/agents-design.md): window.SWARMBOX_AGENTS, set by /agents.js before this script, and

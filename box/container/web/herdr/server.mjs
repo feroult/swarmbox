@@ -36,9 +36,12 @@ import {
   tuiTimings,
 } from './pty-bridge.mjs';
 import { createSizeLog } from './size-log.mjs';
+import { USAGE_BIN, USAGE_SWEEP_MS } from './routes-system.mjs';
+import { runCommand } from './sysop-store.mjs';
 import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
+import { createPreviewsGallery } from './previews-gallery.mjs';
 
 export {
   HerdrClient,
@@ -120,12 +123,12 @@ export function createGateway(options = {}) {
   mobile.attach(hub);
 
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
-  const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, mobile });
+  const reservedPorts = [7681, ...(options.reservedPorts || [])];
+  // The previews gallery (/previews, /api/previews: previews-gallery.mjs)
+  const previewsGallery = options.previewsGallery || createPreviewsGallery({ registryFile: options.previewRegistry, reservedPorts });
+  const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, mobile, previewsGallery });
   // Previews (<N>.localhost, <N>.<domain>, <name>.<domain>): a port of the box by its own name, checked before any route of the Studio
-  const previews = options.previews || createPreviewProxy({
-    registryFile: options.previewRegistry,
-    reservedPorts: [7681, ...(options.reservedPorts || [])],
-  });
+  const previews = options.previews || createPreviewProxy({ registryFile: options.previewRegistry, reservedPorts });
   const server = http.createServer((req, res) => {
     const m = previews.match(req);
     if (m) return previews.handleRequest(req, res, m);
@@ -209,6 +212,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   };
   process.on('SIGTERM', onSignal);
   process.on('SIGINT', onSignal);
+
+  // The usage ledger (docs/usage.md): copy the agents' new requests into it every hour, so what an agent deletes after a while
+  // (Claude Code's transcripts older than 30 days) stays counted even when nobody opens the Usage panel; the first a minute after start
+  const sweepUsage = () => { runCommand(USAGE_BIN, ['--ingest'], null, 10 * 60000).catch(() => {}); };
+  const usageFirst = setTimeout(sweepUsage, 60000);
+  const usageTimer = setInterval(sweepUsage, USAGE_SWEEP_MS);
+  usageFirst.unref();
+  usageTimer.unref();
 
   gw.hc
     .start()

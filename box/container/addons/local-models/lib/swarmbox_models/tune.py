@@ -22,12 +22,16 @@ import json
 import os
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 
 from . import catalogue, engine, params, placement, plan, probe, server
 
-MAX_CONFIGS, QUICK_CONFIGS = 12, 4
+MAX_CONFIGS, QUICK_CONFIGS, MAX_BACKOFF = 12, 4, 3
+# Test-only: SWARMBOX_TEST_TUNE_TIME scales every wait and poll of a tuning below (1 in production): the tests run the real loop against
+# a fake llama-server in a tenth of the time.
+TIME = float(os.environ.get("SWARMBOX_TEST_TUNE_TIME") or 1)
 SETTLE_S, SETTLE_MB = 20, 256   # between configurations: how long to wait for the GPU's memory to come back, and what counts as back
 LOAD_TIMEOUT = 300
 ASK_TIMEOUT = 600
@@ -36,7 +40,8 @@ FIRST_TOKEN_S = 180      # a 4000-token prompt read slower than this: the config
 SLOW_TPS = 5.0           # generating slower than this (or SLOW_SHARE of the best so far) after SLOW_AFTER_TOKENS: given up on
 SLOW_SHARE = 0.25
 SLOW_AFTER_TOKENS = 24   # ... or after SLOW_AFTER_S of generating
-SLOW_AFTER_S = 4
+SLOW_AFTER_S = 4 * TIME
+POLL_S = 0.5 * TIME        # how often a step checks the GPU memory, the speed and the process
 SPILL_FREE_MB = 200      # the GPU this full: on WSL2 the driver pages the rest to RAM (5 tokens/s), elsewhere it fails to load
 HEARTBEAT_S = 5          # a line for a person at least this often while a step lasts
 JSON_S = 1.0             # the state for the page at most this often
@@ -48,6 +53,26 @@ PROMPT = "Read this code and say in one sentence what it does.\n\n" + "\n".join(
 
 class TuneError(RuntimeError):
     pass
+
+
+class FatalModelError(TuneError):
+    """llama.cpp cannot load this model at all (unsupported architecture/tokenizer, broken GGUF): retrying other configs is pointless."""
+
+
+class OomError(TuneError):
+    """llama-server exited due to GPU or host RAM out-of-memory."""
+
+    def __init__(self, message, kind="oom_gpu"):
+        super().__init__(message)
+        self.kind = kind
+
+
+class FlagError(TuneError):
+    """llama-server rejected a specific flag (mtp, fa, kv) for this model or engine."""
+
+    def __init__(self, message, flag="unknown"):
+        super().__init__(message)
+        self.flag = flag
 
 
 def describe(pl):
@@ -166,24 +191,91 @@ def probe_candidates(base, layout, options, quick=False):
     """The configurations to measure from what llama.cpp projects to fit (probe.search): for each batch that fits, its fewest layers
     of experts in RAM and one or two more (a little slower, more room), with and without MTP when the file has it; the likely fastest
     first."""
-    mtps = [True, False] if layout["mtp_layers"] else [False]
     out, seen = [], set()
     moe = plan.is_moe(layout)
-    for o in sorted(options, key=lambda o: (o["n_cpu_moe"], -o["ubatch"])):
+    for o in sorted(options, key=lambda o: (o["n_cpu_moe"], -(10**9 if o.get("ngl") is None else o["ngl"]), -o["ubatch"])):
+        ngl = o.get("ngl")
+        kv = o.get("kv", base["kv"])
+        mtps = [True, False] if (layout["mtp_layers"] and ngl is None) else [False]
         steps = (0, 1, 2) if moe else (0,)
         for k, d in enumerate(steps):
             n = min(o["n_cpu_moe"] + d, layout["layers"])
             for mtp in mtps:
-                key = (n, o["ubatch"], mtp)
+                key = (n, o["ubatch"], mtp, ngl, kv)
                 if key in seen:
                     continue
                 seen.add(key)
                 mb = o["projection"]["total"] if d == 0 and not mtp and o["projection"] else None
-                pl = dict(base, n_cpu_moe=n, ubatch=o["ubatch"], batch=max(2048, 2 * o["ubatch"]), mtp=mtp, ngl=None, note="",
-                          gpu_mb=mb, threads=min(placement.threads(), plan.GPU_THREADS) if n else None)
+                pl = dict(base, n_cpu_moe=n, ubatch=o["ubatch"], batch=max(2048, 2 * o["ubatch"]), mtp=mtp, ngl=ngl, kv=kv, note="",
+                          gpu_mb=mb, threads=min(placement.threads(), plan.GPU_THREADS) if (n or ngl is not None) else None)
                 out.append((k, pl))
     out.sort(key=lambda x: x[0])   # every batch's best first, then the ones with more room
     return [pl for _, pl in out][:QUICK_CONFIGS if quick else MAX_CONFIGS]
+
+
+_KV_RANK = {"q4_0": 0, "q8_0": 1, "f16": 2}
+
+
+def _config_key(pl):
+    return (pl["context"], pl["n_cpu_moe"], pl["ubatch"], pl["mtp"], pl["ngl"], pl["kv"])
+
+
+def _dominated_by_oom(pl, oom_bounds):
+    """True when `pl` uses at least as much GPU memory as a config that already hit GPU OOM / VRAM spill."""
+    pl_ngl = 10**9 if pl["ngl"] is None else pl["ngl"]
+    pl_kv = _KV_RANK.get(pl["kv"], 1)
+    for bad in oom_bounds:
+        bad_ngl = 10**9 if bad["ngl"] is None else bad["ngl"]
+        bad_kv = _KV_RANK.get(bad["kv"], 1)
+        if (pl["context"] >= bad["context"] and pl["n_cpu_moe"] <= bad["n_cpu_moe"] and pl["ubatch"] >= bad["ubatch"]
+                and pl_ngl >= bad_ngl and pl_kv >= bad_kv and int(bool(pl["mtp"])) >= int(bool(bad["mtp"]))):
+            return True
+    return False
+
+
+def _backoff_configs(configs, layout, keep, seen, limit=MAX_BACKOFF):
+    """Lighter fallback configurations when every planned one hit GPU OOM / VRAM spill."""
+    if not configs:
+        return []
+    moe = plan.is_moe(layout)
+    layers = layout["layers"]
+    # Start from the lightest config tried so far
+    lightest = min(configs, key=lambda c: (-c["n_cpu_moe"], 10**9 if c["ngl"] is None else c["ngl"],
+                                           _KV_RANK.get(c["kv"], 1), c["ubatch"], int(bool(c["mtp"]))))
+    out = []
+
+    def add(pl):
+        k = _config_key(pl)
+        if k in seen or len(out) >= limit:
+            return
+        seen.add(k)
+        out.append(pl)
+
+    # 1. Disable MTP if it was on
+    if lightest["mtp"]:
+        add(dict(lightest, mtp=False))
+    # 2. Push more MoE experts to RAM (if MoE and room left)
+    if moe and lightest["n_cpu_moe"] < layers:
+        step = max(2, layers // 8)
+        n_mid = min(layers, lightest["n_cpu_moe"] + step)
+        add(dict(lightest, n_cpu_moe=n_mid, mtp=False, threads=min(placement.threads(), plan.GPU_THREADS)))
+        if n_mid < layers:
+            add(dict(lightest, n_cpu_moe=layers, mtp=False, threads=min(placement.threads(), plan.GPU_THREADS)))
+    # 3. Shrink physical batch (-ub)
+    for ub in (512, 256, 128):
+        if ub < lightest["ubatch"]:
+            add(dict(lightest, ubatch=ub, batch=max(2048, 2 * ub), mtp=False))
+    # 4. Drop KV cache to q4_0 if not pinned by the user
+    if not keep.get("kv") and lightest["kv"] != "q4_0":
+        add(dict(lightest, kv="q4_0", ubatch=min(lightest["ubatch"], 512), batch=max(2048, 2 * min(lightest["ubatch"], 512)), mtp=False))
+    # 5. Dense model: offload fewer layers to GPU (-ngl)
+    if not moe and layers > 1:
+        cur_ngl = layers if lightest["ngl"] is None else lightest["ngl"]
+        for frac in (0.75, 0.5):
+            ngl = max(1, int(cur_ngl * frac))
+            if ngl < cur_ngl:
+                add(dict(lightest, ngl=ngl, mtp=False, threads=min(placement.threads(), plan.GPU_THREADS)))
+    return out
 
 
 def _post(port, body, timeout):
@@ -240,7 +332,7 @@ def _stream(port, body, rep, floor_tps, check):
     began = time.monotonic()
     try:
         while not got["end"]:
-            reader.join(0.5)
+            reader.join(POLL_S)
             check()
             now = time.monotonic()
             n, first = got["n"], got["first"]
@@ -269,18 +361,30 @@ def _stream(port, body, rep, floor_tps, check):
         c.close()
 
 
+def _read_tail(f, limit=32768):
+    try:
+        f.flush()
+        f.seek(0, os.SEEK_END)
+        size = f.tell()
+        f.seek(max(0, size - limit))
+        return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
 def measure(pl, exe, path, name, free0, rep, floor_tps):
-    """{gen_tps, prefill_tps, gpu_mb, load_s} of one configuration, or raises TuneError (it did not load or answer) or Slow."""
+    """{gen_tps, prefill_tps, gpu_mb, load_s} of one configuration, or raises TuneError / FatalModelError / OomError / FlagError / Slow."""
     port = server.free_port()
     argv = plan.argv(pl, exe, path, port, name)
-    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    errf = tempfile.TemporaryFile()
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errf,
                             env=dict(os.environ, **engine.env("gpu")), start_new_session=True)
     low = [free0]
     spilled = []
     done = threading.Event()
 
     def watch():
-        while not done.wait(0.25):
+        while not done.wait(POLL_S / 2):
             f = engine.swarmbox_gpu.free_mb()
             if f is None:
                 continue
@@ -294,7 +398,18 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
         if spilled:
             raise Slow("the GPU memory filled up (%d MB free): the driver moves the rest to RAM, which is very slow" % spilled[0], "ram")
         if proc.poll() is not None:
-            raise TuneError("llama-server exited with %d (out of memory?)" % proc.returncode)
+            diag = probe.diagnose_stderr(_read_tail(errf))
+            if diag["fatal"]:
+                raise FatalModelError("llama.cpp cannot load %s: %s (the engine may need a newer llama.cpp)" % (name, diag["detail"]))
+            if diag["kind"] == "oom_gpu":
+                raise OomError("GPU out of memory: %s" % diag["detail"] if diag["detail"] else "GPU out of memory", kind="oom_gpu")
+            if diag["kind"] == "oom_ram":
+                raise OomError("RAM out of memory: %s" % diag["detail"] if diag["detail"] else "RAM out of memory", kind="oom_ram")
+            if diag["kind"] == "flag":
+                raise FlagError(diag["detail"] or "flag rejected by llama-server", flag=diag["flag"])
+            if diag["detail"]:
+                raise TuneError("llama-server exited with %d: %s" % (proc.returncode, diag["detail"]))
+            raise TuneError("llama-server exited with %d" % proc.returncode)
 
     t = threading.Thread(target=watch, daemon=True)
     t.start()
@@ -306,7 +421,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
             if time.monotonic() - began > LOAD_TIMEOUT:
                 raise TuneError("it did not load within %d s" % LOAD_TIMEOUT)
             rep.beat()
-            time.sleep(0.2)
+            time.sleep(0.2 * TIME)
         load_s = time.monotonic() - began
         check()
         rep.say("config %d/%d: loaded in %.0f s, %d MB of GPU memory taken" % (rep.state["current"] + 1, len(rep.state["configs"]),
@@ -331,7 +446,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
         asker = threading.Thread(target=ask, daemon=True)
         asker.start()
         while asker.is_alive():
-            asker.join(0.5)
+            asker.join(POLL_S)
             check()
             rep.beat()
         if "error" in box:
@@ -349,6 +464,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
         done.set()
         t.join(1)
         server.Backend._kill(proc)
+        errf.close()
 
 
 def settle(free0, rep, wait_s=SETTLE_S):
@@ -362,7 +478,7 @@ def settle(free0, rep, wait_s=SETTLE_S):
         if time.monotonic() >= end:
             rep.say("note: the GPU has %d MB free, %d less than at the start: something else took it, or the driver keeps it" % (f, free0 - f))
             return
-        time.sleep(0.25)
+        time.sleep(POLL_S / 2)
 
 
 def run(name, cfg, log, quick=False, unload=None, json_out=False):
@@ -421,7 +537,10 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
                 rep.emit(force=True)
 
             cache = {}
-            found = probe.search(fitter, path, base, layout, budget, fixed_ctx, probe.UBATCHES, cache, said)
+            try:
+                found = probe.search(fitter, path, base, layout, budget, fixed_ctx, probe.UBATCHES, cache, said, fixed_kv=keep.get("kv"))
+            except probe.ProbeError as e:
+                raise TuneError("llama.cpp cannot load %s: %s (the engine may need a newer llama.cpp)" % (name, e)) from None
             if found is not None:
                 if not found["options"]:
                     raise TuneError("%s does not fit in %d MB of GPU memory with %d MB left free, even with every expert in RAM at "
@@ -431,70 +550,148 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
                     context_note = ("at %d tokens it does not fit well (its compute buffer grows with the context): tuning at %d tokens; "
                                     "set Context to choose another" % (base["context"], found["context"]))
                     rep.say("note: " + context_note)
-                base = dict(base, context=found["context"])
+                base = dict(base, context=found["context"], kv=found.get("kv", base["kv"]))
                 configs = probe_candidates(base, layout, found["options"], quick)
                 for pl in configs:
                     if pl["gpu_mb"] is None:
                         p = probe.project(fitter, path, pl, cache)
                         pl["gpu_mb"] = p["total"] if p else round(plan.gpu_mb(layout, pl["context"], pl["kv"], pl["ubatch"],
-                                                                            pl["n_cpu_moe"], None, pl["mtp"]))
+                                                                            pl["n_cpu_moe"], pl["ngl"], pl["mtp"]))
                 # MTP adds its own layer and a draft context: drop what it pushes past the budget
                 configs = [pl for pl in configs if pl["gpu_mb"] <= budget] or configs[:1]
         if configs is None:
             configs = candidates(base, layout, total, headroom, quick)
         with rep.lock:
             rep.state.update(fit=fit_rows, context_note=context_note)
-        time.sleep(1)   # what the service gave back is free now
+        time.sleep(2 * POLL_S)   # what the service gave back is free now
         free0 = engine.swarmbox_gpu.free_mb()
         if free0 is None:
             raise TuneError("the GPU's free memory cannot be read (NVML)")
+
+        def _cfg_entry(pl):
+            return {"desc": describe(pl), "n_cpu_moe": pl["n_cpu_moe"], "ubatch": pl["ubatch"], "mtp": pl["mtp"],
+                    "ngl": pl["ngl"], "kv": pl["kv"], "est_mb": pl["gpu_mb"], "state": "waiting"}
+
         rep.state.update(model=name, context=base["context"], total_mb=total, free_mb=free0, headroom_mb=headroom,
-                         configs=[{"desc": describe(pl), "n_cpu_moe": pl["n_cpu_moe"], "ubatch": pl["ubatch"], "mtp": pl["mtp"],
-                                   "est_mb": pl["gpu_mb"], "state": "waiting"} for pl in configs])
+                         configs=[_cfg_entry(pl) for pl in configs])
         rep.say("tuning %s: %d configurations at %d tokens, %d MB free of %d, %d MB to be left free; each loads the model and reads a "
                 "prompt of about 4000 tokens twice" % (name, len(configs), base["context"], free0, total, headroom))
         if free0 < total - headroom - 1024:
             rep.say("note: %d MB of the GPU is taken by something else (a game, the desktop): the measures leave it out" % (total - free0))
         best = None
-        for i, pl in enumerate(configs):
+        seen = {_config_key(pl) for pl in configs}
+        oom_bounds = []
+        disabled_flags = set()
+        backed_off = False
+        i = 0
+        while True:
+            if i >= len(configs):
+                if best is None and oom_bounds and not quick and not backed_off:
+                    backed_off = True
+                    extra_list = _backoff_configs(configs, layout, keep, seen)
+                    if extra_list:
+                        rep.say("all planned configurations ran out of GPU memory: trying %d lighter fallback%s"
+                                % (len(extra_list), "" if len(extra_list) == 1 else "s"))
+                        for extra in extra_list:
+                            configs.append(extra)
+                            with rep.lock:
+                                rep.state["configs"].append(_cfg_entry(extra))
+                        rep.emit(force=True)
+                        continue
+                break
+            pl = configs[i]
             tag = "config %d/%d" % (i + 1, len(configs))
+            if "mtp" in disabled_flags and pl["mtp"]:
+                rep.config(i, state="skipped", note="skipped: MTP is not supported by this model")
+                rep.say("%s: skipped (MTP is not supported by this model)" % tag)
+                rep.emit(force=True)
+                i += 1
+                continue
+            if oom_bounds and _dominated_by_oom(pl, oom_bounds):
+                rep.config(i, state="skipped", note="skipped: heavier than an out-of-memory configuration")
+                rep.say("%s: skipped (heavier than an out-of-memory configuration)" % tag)
+                rep.emit(force=True)
+                i += 1
+                continue
             with rep.lock:
                 rep.state["current"] = i
             rep.config(i, state="running")
             rep.say("%s: %s" % (tag, describe(pl)))
             began = time.monotonic()
             floor = max(SLOW_TPS, best["gen_tps"] * SLOW_SHARE) if best else SLOW_TPS
-            if i:
+            if i and any(c["state"] in ("ok", "over", "slow", "failed") for c in rep.state["configs"][:i]):
                 settle(free0, rep)
             try:
                 got = measure(pl, exe, path, name, free0, rep, floor)
+            except FatalModelError as e:
+                rep.config(i, state="failed", note=str(e), secs=round(time.monotonic() - began))
+                for j in range(i + 1, len(configs)):
+                    rep.config(j, state="skipped", note="skipped: model cannot be loaded by this engine")
+                with rep.lock:
+                    rep.state["current"] = None
+                rep.say("%s: %s" % (tag, e))
+                rep.emit(force=True)
+                raise TuneError(str(e)) from None
+            except FlagError as e:
+                rep.config(i, state="failed", note=str(e), secs=round(time.monotonic() - began))
+                rep.say("%s: %s" % (tag, e))
+                extra = None
+                if e.flag == "mtp" and pl["mtp"]:
+                    disabled_flags.add("mtp")
+                    cand = dict(pl, mtp=False)
+                    if _config_key(cand) not in seen:
+                        extra = cand
+                elif e.flag == "kv" and pl["kv"] != "f16" and not keep.get("kv"):
+                    cand = dict(pl, kv="f16")
+                    if _config_key(cand) not in seen:
+                        extra = cand
+                if extra is not None:
+                    seen.add(_config_key(extra))
+                    configs.append(extra)
+                    with rep.lock:
+                        rep.state["configs"].append(_cfg_entry(extra))
+                rep.emit(force=True)
+                i += 1
+                continue
+            except OomError as e:
+                rep.config(i, state="failed", note=str(e), secs=round(time.monotonic() - began))
+                rep.say("%s: %s" % (tag, e))
+                if e.kind == "oom_gpu":
+                    oom_bounds.append(pl)
+                rep.emit(force=True)
+                i += 1
             except Slow as e:
                 rep.config(i, state="slow", why=e.why, note=str(e), secs=round(time.monotonic() - began))
                 rep.say("%s: given up: %s" % (tag, e))
+                if e.why == "ram":
+                    oom_bounds.append(pl)
                 rep.emit(force=True)
-                continue
+                i += 1
             except TuneError as e:
                 rep.config(i, state="failed", note=str(e), secs=round(time.monotonic() - began))
                 rep.say("%s: %s" % (tag, e))
                 rep.emit(force=True)
-                continue
-            ok = got["gpu_mb"] <= total - headroom
-            rep.config(i, state="ok" if ok else "over", gen_tps=got["gen_tps"], prefill_tps=got["prefill_tps"], gpu_mb=got["gpu_mb"],
-                       secs=round(time.monotonic() - began), note="" if ok else "leaves less than the headroom")
-            rep.say("%s: %.1f tokens/s, prefill %d tokens/s, %d MB of GPU memory%s"
-                    % (tag, got["gen_tps"], got["prefill_tps"], got["gpu_mb"], "" if ok else ": leaves less than the headroom"))
-            if ok and (best is None or (got["gen_tps"], got["prefill_tps"]) > (best["gen_tps"], best["prefill_tps"])):
-                best = dict(got, plan=dict(pl, gpu_mb=got["gpu_mb"], measured=True))
-                with rep.lock:
-                    rep.state["best"] = i
-                rep.say("%s: the fastest so far" % tag)
-            rep.emit(force=True)
+                i += 1
+            else:
+                ok = got["gpu_mb"] <= total - headroom
+                rep.config(i, state="ok" if ok else "over", gen_tps=got["gen_tps"], prefill_tps=got["prefill_tps"], gpu_mb=got["gpu_mb"],
+                           secs=round(time.monotonic() - began), note="" if ok else "leaves less than the headroom")
+                rep.say("%s: %.1f tokens/s, prefill %d tokens/s, %d MB of GPU memory%s"
+                        % (tag, got["gen_tps"], got["prefill_tps"], got["gpu_mb"], "" if ok else ": leaves less than the headroom"))
+                if ok and (best is None or (got["gen_tps"], got["prefill_tps"]) > (best["gen_tps"], best["prefill_tps"])):
+                    best = dict(got, plan=dict(pl, gpu_mb=got["gpu_mb"], measured=True))
+                    with rep.lock:
+                        rep.state["best"] = i
+                    rep.say("%s: the fastest so far" % tag)
+                rep.emit(force=True)
+                i += 1
         with rep.lock:
             rep.state["current"] = None
         if best is None:
             raise TuneError("no configuration of %s loaded and fit with %d MB left free" % (name, headroom))
         pl = best["plan"]
-        changes = {"context": pl["context"], "ubatch": pl["ubatch"], "kv": keep.get("kv"),
+        changes = {"context": pl["context"], "ubatch": pl["ubatch"],
+                   "kv": keep.get("kv") or (pl["kv"] if pl["kv"] != "q8_0" else None),
                    "n_cpu_moe": pl["n_cpu_moe"] if plan.is_moe(layout) else None,
                    "mtp": ("on" if pl["mtp"] else "off") if layout["mtp_layers"] else None}
         params.update(folder, name, changes, tuned={"at": time.strftime("%Y-%m-%d"), "gpu_total_mb": total, "gen_tps": best["gen_tps"],

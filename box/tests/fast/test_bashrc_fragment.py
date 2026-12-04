@@ -127,20 +127,29 @@ class Stacks(Base):
         # run at once (stderr is silenced by the fragment, so the prompt command proves the hook is installed)
         self.assertIn("_direnv_hook", self.interactive('echo "$PROMPT_COMMAND"', SWARMBOX_STACK_PROFILE=prof).stdout)
 
-    def on_a_terminal(self, cwd, **extra):
-        """An interactive shell on a pseudo-terminal of tab t7 in cwd whose first direnv load takes 0.8 s (a cold devenv), the mark
-        after 0.1 s and the line 0.1 s later (extra overrides the environment); the terminal's whole output. The load copies the marks of the Studio's loader into stack-loading.seen as it ends."""
+    def on_a_terminal(self, cwd, until=None, ticks=400, after=0, release_on=None, **extra):
+        """An interactive shell on a pseudo-terminal of tab t7 in cwd whose first direnv load is slow (a cold devenv), the mark
+        after 0.1 s and the line 0.1 s later (extra overrides the environment); the terminal's whole output. The load runs until
+        the file `until` exists (at most `ticks` x 20 ms), or, with release_on, until the terminal has shown that text, then
+        `after` x 20 ms more; then it copies the marks of the Studio's loader into stack-loading.seen and ends. Waiting for the condition instead of a fixed
+        0.8 s keeps the order the tests prove (the load outlasts what they wait for) without the idle time."""
         prof = os.path.join(self.tmp, "stack-profile")
         self.run_dir = os.path.join(self.tmp, "run")
+        loading = os.path.join(self.run_dir, "stack-loading")
+        release = os.path.join(self.tmp, "load-release")
         write(os.path.join(prof, "bin", "direnv"),
-              '#!/bin/sh\n[ "$1" = hook ] && echo \'_direnv_hook() { sleep 0.8; '
+              '#!/bin/sh\n[ "$1" = hook ] && echo \'_direnv_hook() { _t=0; '
+              'while [ "$_t" -lt "$FAKE_LOAD_TICKS" ] && [ ! -e "$FAKE_LOAD_UNTIL" ]; do sleep 0.02; _t=$((_t + 1)); done; '
+              '_t=0; while [ "$_t" -lt "$FAKE_LOAD_AFTER" ]; do sleep 0.02; _t=$((_t + 1)); done; '
               'cat "$SWARMBOX_STACK_LOADING_DIR"/* > "$SWARMBOX_STACK_LOADING_DIR.seen" 2>/dev/null; }\'\nexit 0\n', 0o755)
         master, slave = pty.openpty()
         p = subprocess.Popen(["bash", "--noprofile", "--norc", "-i", "-c", '. "$0"; echo AGENT-START', FRAGMENT], cwd=cwd,
                              stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True,
                              env=self.env(**{"SWARMBOX_STACK_PROFILE": prof, "SWARMBOX_STACK_SPINNER_DELAY": "0.1",
                                             "SWARMBOX_STACK_LINE_DELAY": "0.1", "HC_TERMINAL_ID": "t7",
-                                            "SWARMBOX_STACK_LOADING_DIR": os.path.join(self.run_dir, "stack-loading"), **extra}))
+                                            "SWARMBOX_STACK_LOADING_DIR": loading,
+                                            "FAKE_LOAD_UNTIL": release if release_on else (until or release),
+                                            "FAKE_LOAD_TICKS": str(ticks), "FAKE_LOAD_AFTER": str(after), **extra}))
         os.close(slave)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         out = b""
@@ -152,21 +161,27 @@ class Stacks(Base):
             if not chunk:
                 break
             out += chunk
+            if release_on and release_on.encode() in out and not os.path.exists(release):
+                write(release, "")
         os.close(master)
         p.wait(timeout=TIMEOUT)
         return out.decode("utf-8", "replace")
 
+    def mark_of_t7(self):
+        return os.path.join(self.tmp, "run", "stack-loading", "t7")
+
     def test_a_slow_first_load_in_a_project_shows_a_line_that_is_erased_before_the_agent(self):
         proj = os.path.join(self.tmp, "mobile")
         write(os.path.join(proj, ".envrc"), "use devenv\n")
-        out = self.on_a_terminal(proj)
+        # the load lasts until the line has shown
+        out = self.on_a_terminal(proj, release_on="(devenv)... 1s")
         self.assertIn("Loading the environment of mobile/ (devenv)...", out)
         self.assertIn("\r\033[KAGENT-START", out)
 
     def test_a_slow_load_in_a_tab_leaves_a_mark_for_the_studio_while_it_runs(self):
         proj = os.path.join(self.tmp, "mobile")
         write(os.path.join(proj, ".envrc"), "use devenv\n")
-        self.on_a_terminal(proj)
+        self.on_a_terminal(proj, until=self.mark_of_t7())
         with open(os.path.join(self.run_dir, "stack-loading.seen")) as f:
             self.assertRegex(f.read(), r"^mobile\t[0-9]+\n$")
         self.assertEqual(os.listdir(os.path.join(self.run_dir, "stack-loading")), [])
@@ -174,13 +189,15 @@ class Stacks(Base):
     def test_in_a_tab_the_line_waits_after_the_mark_so_the_studio_loader_comes_first(self):
         proj = os.path.join(self.tmp, "mobile")
         write(os.path.join(proj, ".envrc"), "use devenv\n")
-        out = self.on_a_terminal(proj, SWARMBOX_STACK_LINE_DELAY="5")
+        # the load goes on 0.3 s after the mark (three times the line's delay of the other tests): the line, 5 s after it, must not show
+        out = self.on_a_terminal(proj, until=self.mark_of_t7(), after=15, SWARMBOX_STACK_LINE_DELAY="5")
         self.assertNotIn("Loading", out)
         with open(os.path.join(self.run_dir, "stack-loading.seen")) as f:
             self.assertRegex(f.read(), r"^mobile\t[0-9]+\n$")
 
     def test_outside_a_project_a_slow_hook_shows_no_line(self):
-        out = self.on_a_terminal(self.home)
+        # a load of 0.4 s: four times the spinner's delay, so a line would show
+        out = self.on_a_terminal(self.home, ticks=20)
         self.assertNotIn("Loading", out)
         self.assertIn("AGENT-START", out)
 
