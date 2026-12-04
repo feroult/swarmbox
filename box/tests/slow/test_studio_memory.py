@@ -1,0 +1,114 @@
+"""The Web Studio does not grow with tab switches: 16 tabs (twice the terminals the page keeps), 100 switches in headless Chromium,
+and the page's JS event listeners and heap (after a forced GC) stay flat between the 50th and the 100th. A cached tab keeps its
+scrollback over a switch, and the active terminal comes back when the server restarts.
+
+The stack is tests/support/studio_support.py, as in test_studio_browser.py, and it skips the same way: it needs SWARMBOX_TEST_REAL=1
+(sh dev/test-slow.sh sets it; on a development box: SWARMBOX_TEST_REAL=1 python3 tests/slow/test_studio_memory.py) and hc, node,
+chromium and the Studio's node_modules.
+"""
+import os
+import subprocess
+import sys
+import time
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import studio_support  # noqa: E402
+
+REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
+MISSING = studio_support.missing()
+TABS = tuple("tab-%02d" % i for i in range(16))
+ROWS = "[...document.querySelectorAll('#sidebar-tabs [role=tab]')]"
+ACTIVE_PANE = "document.querySelector('#terminal .term-pane.active')"
+# settled: the active pane has its replay and the stage no loader
+SETTLED = ("(() => { const p = %s; return !!p && !p.classList.contains('hydrating')"
+           " && !document.getElementById('term-wrap').classList.contains('term-loading'); })()" % ACTIVE_PANE)
+
+
+@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class StudioMemory(unittest.TestCase):
+    def setUp(self):
+        self.stack = studio_support.StudioStack(tabs=TABS)
+        try:
+            self.stack.start()
+        except BaseException:
+            self.stack.stop()
+            raise
+        self.addCleanup(self.stack.stop)
+        page = self.page = self.stack.browser.new_page(1280, 860, False)
+        self.addCleanup(page.close)
+        page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        page.navigate(self.stack.url + "/")
+        page.wait_for("%s.length >= %d && !!document.querySelector('#terminal .xterm')" % (ROWS, len(TABS)), 30,
+                      "the Studio to list its %d tabs" % len(TABS))
+        page.send("Performance.enable")
+
+    def switch(self, name):
+        self.page.eval("(() => { const r = %s.find((x) => x.textContent.includes(%r)); r.click(); return true; })()" % (ROWS, name))
+
+    def metrics(self):
+        self.page.send("HeapProfiler.collectGarbage")
+        self.page.send("HeapProfiler.collectGarbage")
+        m = {x["name"]: x["value"] for x in self.page.send("Performance.getMetrics")["metrics"]}
+        return int(m["JSEventListeners"]), m["JSHeapUsedSize"]
+
+    def run_switches(self, start, count):
+        for i in range(start, start + count):
+            self.switch(TABS[i % len(TABS)])
+            time.sleep(0.1)
+        self.page.wait_for(SETTLED, 10, "the last tab settled")
+        time.sleep(1)   # the warm-up of the glyph atlas runs in idle time
+
+    def test_switches_stay_flat_scrollback_stays_and_reconnect_works(self):
+        page = self.page
+        self.run_switches(1, 50)
+        listeners50, heap50 = self.metrics()
+        self.run_switches(51, 50)
+        listeners100, heap100 = self.metrics()
+        self.switch(TABS[0])
+        page.wait_for(SETTLED, 10, "the first tab again")
+        listeners_back, _ = self.metrics()
+        report = "listeners %d -> %d (back on the first tab %d), heap %.2f -> %.2f MB" % (
+            listeners50, listeners100, listeners_back, heap50 / 1e6, heap100 / 1e6)
+        self.assertLessEqual(listeners100 - listeners50, 10, report)
+        self.assertLessEqual(heap100, heap50 * 1.05, report)
+        self.assertLessEqual(listeners_back, listeners100 + 10, report)
+        self.assertLessEqual(page.eval("document.querySelectorAll('#terminal .xterm').length"), 8, "more terminals kept than the cache's 8")
+
+        # a cached tab: the same pane and the same scrollback after a switch away and back
+        r = self.stack._hc("send", TABS[0], "seq 1 400")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        height = "%s.querySelector('.xterm-viewport').scrollHeight" % ACTIVE_PANE
+        tall = page.wait_for("(() => { const h = %s; return h > 3 * %s.clientHeight && h; })()" % (height, ACTIVE_PANE), 10,
+                             "400 lines of scrollback in the first tab")
+        page.eval("(%s.__kept = true)" % ACTIVE_PANE)
+        self.switch(TABS[1])
+        page.wait_for(SETTLED, 10, "the second tab")
+        self.switch(TABS[0])
+        page.wait_for(SETTLED, 10, "the first tab once more")
+        self.assertTrue(page.eval("%s.__kept === true" % ACTIVE_PANE), "the cached tab's terminal was made again")
+        self.assertEqual(page.eval(height), tall, "the cached tab lost scrollback")
+
+        # the server restarts on its port: the active terminal reconnects and takes typing again
+        server = self.stack.server
+        server.terminate()
+        server.wait(5)
+        page.wait_for("document.getElementById('term-wrap').classList.contains('term-loading')"
+                      " || document.getElementById('conn-pill').classList.contains('warn')", 10, "the page seeing the server gone")
+        self.stack.server = subprocess.Popen(server.args, env=self.stack.env, cwd=os.path.join(self.stack.dir, "web"),
+                                             stdin=subprocess.DEVNULL, stdout=self.stack._server_log, stderr=subprocess.STDOUT)
+        page.wait_for(SETTLED + " && document.getElementById('conn-pill').classList.contains('ok')", 20, "the terminal reconnecting")
+        page.eval("(%s.querySelector('textarea').focus(), true)" % ACTIVE_PANE)
+        page.send("Input.insertText", {"text": "echo back-$((6*7))"})
+        page.key("Enter")
+        deadline = time.time() + 10
+        screen = ""
+        while time.time() < deadline and "back-42" not in screen:
+            screen = self.stack._hc("read", TABS[0]).stdout.decode("utf-8", "replace")
+            time.sleep(0.2)
+        self.assertIn("back-42", screen, "typing after the reconnect did not reach the shell")
+
+
+if __name__ == "__main__":
+    unittest.main()
