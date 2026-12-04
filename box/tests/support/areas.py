@@ -46,6 +46,7 @@ AREAS = {
         "test_usage.py",
         "test_previews_gallery.py",
         "test_theme.py",
+        "test_theme_contrast.py",
         "test_tui_signals.py",
         "test_agent_language.py",
         "test_ui_i18n.py",
