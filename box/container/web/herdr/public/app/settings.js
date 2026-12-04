@@ -18,6 +18,7 @@ import {
 import { openPopover } from './ui-chrome.js';
 import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
 import { t, locale, errorText } from './i18n.js';
+import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
 import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
@@ -1275,26 +1276,14 @@ export function renderSystemSection() {
   ]);
   frag.appendChild(makeGroup(t('settings.ssh_identity'), copyKeyBtn, keyCard));
 
-  // 4. Keyboard shortcuts cheat sheet
-  const shortcuts = [
-    [t('settings.kbd_palette'), 'Ctrl/Cmd+K · Alt+K'],
-    [t('settings.kbd_switch_tab'), 'Alt+1..9'],
-    [t('settings.kbd_new_agent'), 'Alt+A'],
-    [t('settings.kbd_rename_tab'), 'Alt+R'],
-    [t('settings.kbd_new_terminal'), 'Alt+N'],
-    [t('settings.kbd_settings'), 'Alt+,'],
-    [t('settings.kbd_sidebar'), 'Alt+B'],
-    [t('settings.kbd_sysop'), 'Alt+S'],
-    [t('settings.kbd_goal'), 'Alt+G'],
-    [t('settings.kbd_theme'), 'Alt+T'],
-    [t('settings.kbd_font'), 'Alt+- / = / 0'],
-  ];
-  const kbdCard = el('div', { class: 's-card' }, [
-    el('div', { class: 'kbd-grid' }, shortcuts.map(([lbl, keys]) => el('div', { class: 'kbd-row' }, [
-      el('span', { text: lbl }),
-      el('kbd', { text: keys }),
+  // 4. Keyboard shortcuts cheat sheet: the table of app/shortcuts.js, by group, the keys as this platform prints them
+  const kbdCard = el('div', { class: 's-card' }, SHORTCUT_GROUPS.map(([group, titleKey]) => el('div', { class: 'kbd-group' }, [
+    el('div', { class: 'kbd-group-title', text: t(titleKey) }),
+    el('div', { class: 'kbd-grid' }, SHORTCUTS.filter((sc) => sc.group === group).map((sc) => el('div', { class: 'kbd-row', 'data-shortcut-id': sc.id }, [
+      el('span', { text: t(sc.label) }),
+      el('kbd', { text: formatShortcut(sc.id) }),
     ]))),
-  ]);
+  ])));
   frag.appendChild(makeGroup(t('settings.keyboard_shortcuts'), null, kbdCard));
 
   return frag;
@@ -1684,7 +1673,48 @@ export function toggleSettings() {
   else openSettings();
 }
 
+// The status bar's hint: the most used shortcuts of app/shortcuts.js, as many whole ones as fit (the last ones go first), then a
+// link to the full list in Settings › System.
+export function renderShortcutHint(box) {
+  if (!box) return;
+  box.textContent = '';
+  const items = SHORTCUTS.filter((sc) => sc.hint).map((sc, i) => el('span', {
+    class: 'sb-hint',
+    text: `${i ? ' · ' : ''}${formatShortcut(sc.id)} ${t(sc.hint)}`,
+  }));
+  const all = el('button', {
+    type: 'button',
+    class: 'sb-all-shortcuts',
+    text: t('page.shortcuts_all'),
+    title: t('page.shortcuts_all_title'),
+    onClick: () => openSettings('system'),
+  });
+  for (const item of items) box.appendChild(item);
+  box.appendChild(all);
+  const fit = () => {
+    for (const item of items) item.hidden = false;
+    for (let i = items.length - 1; i >= 0 && box.scrollWidth > box.clientWidth; i -= 1) items[i].hidden = true;
+  };
+  fit();
+  // the room changes with the window and with the summary beside it; a fit ends at the same width, so it does not loop
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    if (box.parentElement) ro.observe(box.parentElement);
+  } else {
+    window.addEventListener('resize', fit);
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit, () => {});
+}
+
+// The keys printed in the static markup (data-shortcut="<id>"), as this platform prints them.
+function applyShortcutLabels(root) {
+  for (const node of root.querySelectorAll('[data-shortcut]')) node.textContent = formatShortcut(node.dataset.shortcut);
+}
+
 export function initSettings() {
+  applyShortcutLabels(document);
+  renderShortcutHint(document.getElementById('statusbar-shortcuts'));
   const btnAbout = document.getElementById('btn-about');
   if (btnAbout) btnAbout.addEventListener('click', () => { openAboutPopover(); });
   if (dom.settingsVersionEl) dom.settingsVersionEl.addEventListener('click', () => { openAboutPopover(); });
