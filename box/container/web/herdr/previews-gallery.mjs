@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { PUBLIC_DIR, sendJson, serveFile } from './http-utils.mjs';
+import { runCommand } from './sysop-store.mjs';
 import { resolveGitRepoInfo } from './repo-discovery.mjs';
 import { NAME_LABEL_RE, createRegistryReader, studioMayFramePreviews } from './preview-proxy.mjs';
 
@@ -179,8 +180,35 @@ export function createPreviewsGallery(options = {}) {
 
 let defaultGallery = null;
 
-// GET /api/previews; GET /previews (the page). ctx.previewsGallery: the gateway's (server.mjs), else one on the default registry.
+// Stopping a share goes through swarmbox-preview, the one writer of the registry (it holds the registry's lock):
+//   DELETE /api/previews/<port>   stop sharing that port                     -> {"ok": true, "removed": [port]}
+//   POST /api/previews/prune      stop sharing every port nothing listens on -> {"ok": true, "removed": [ports]}
+// (the same-origin rule of every mutating /api/ route applies: http-routes.mjs)
+export const PREVIEW_BIN = process.env.SWARMBOX_TEST_PREVIEW_BIN || 'swarmbox-preview';
+
+async function stopSharing(res, args) {
+  const r = await runCommand(PREVIEW_BIN, ['rm', '--json', ...args], null, 15000);
+  let removed = null;
+  try { removed = r.ok ? JSON.parse(r.stdout).removed : null; } catch (_) { removed = null; }
+  if (!Array.isArray(removed)) {
+    sendJson(res, r.code === 2 ? 400 : 500, { ok: false, error: 'preview_rm_failed', message: r.stderr || 'swarmbox-preview rm failed' });
+    return;
+  }
+  sendJson(res, 200, { ok: true, removed });
+}
+
+// GET /api/previews; GET /previews (the page); the two above. ctx.previewsGallery: the gateway's (server.mjs), else one on the
+// default registry.
 export async function handlePreviewsRoutes(req, res, pathname, ctx = {}) {
+  const one = /^\/api\/previews\/(\d{1,5})$/.exec(pathname);
+  if (one && req.method === 'DELETE') {
+    await stopSharing(res, [one[1]]);
+    return true;
+  }
+  if (pathname === '/api/previews/prune' && req.method === 'POST') {
+    await stopSharing(res, ['--down']);
+    return true;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   if (pathname === '/previews') {
     serveFile(res, path.join(PUBLIC_DIR, 'previews.html'), false);

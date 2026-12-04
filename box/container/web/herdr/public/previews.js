@@ -49,6 +49,52 @@ async function copy(text, btn) {
   setTimeout(() => { btn.textContent = was; }, 1200);
 }
 
+// Stopping a share (DELETE /api/previews/<port>, POST /api/previews/prune: swarmbox-preview rm). A preview that still answers asks
+// once more (the button turns into "Stop sharing?" for a few seconds, kept across the 5 s refresh); one that is down goes at once.
+const ARM_MS = 4000;
+let armed = { port: 0, until: 0 };
+let busy = false;
+let removeError = '';
+
+async function stopSharing(url, method) {
+  busy = true;
+  removeError = '';
+  try {
+    const r = await fetch(url, { method, cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) removeError = d.message || `HTTP ${r.status}`;
+  } catch (e) {
+    removeError = e.message || String(e);
+  }
+  busy = false;
+  armed = { port: 0, until: 0 };
+  if (removeError) setTimeout(() => { removeError = ''; tickMeta(); }, 6000);
+  await poll();
+}
+
+function removeButton(p) {
+  const isArmed = armed.port === p.port && Date.now() < armed.until;
+  const b = el('button', { type: 'button', class: `btn danger${isArmed ? ' confirm' : ''}`, title: t('previews.remove_title', { port: p.port }) },
+    isArmed ? t('previews.remove_confirm') : t('previews.remove'));
+  if (busy) b.disabled = true;
+  b.addEventListener('click', () => {
+    if (p.status !== 'down' && !(armed.port === p.port && Date.now() < armed.until)) {
+      armed = { port: p.port, until: Date.now() + ARM_MS };
+      b.textContent = t('previews.remove_confirm');
+      b.classList.add('confirm');
+      setTimeout(() => {
+        if (armed.port === p.port && Date.now() >= armed.until && b.isConnected) {
+          b.textContent = t('previews.remove');
+          b.classList.remove('confirm');
+        }
+      }, ARM_MS + 50);
+      return;
+    }
+    stopSharing(`/api/previews/${p.port}`, 'DELETE');
+  });
+  return b;
+}
+
 function card(p) {
   const head = el('div', { class: 'head' },
     el('span', { class: 'port' }, `:${p.port}`),
@@ -75,18 +121,20 @@ function card(p) {
         window.parent.postMessage({ type: 'panel:preview', url, title: p.name || p.title || `:${p.port}` }, location.origin);
       });
     }
-    actions.append(open);
-    if (EMBED) {
+    // Down: nothing to open, Remove is what is left to do.
+    if (p.status !== 'down') actions.append(open);
+    if (EMBED && p.status !== 'down') {
       actions.append(el('a', { class: 'btn tab', href: url, target: '_blank', rel: 'noopener', title: t('previews.open_tab'),
         'aria-label': t('previews.open_tab') }, '↗'));
     }
     actions.append(el('button', { type: 'button', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
+    actions.append(removeButton(p));
   } else {
     const cmd = `swarmbox-preview ${p.port}`;
     actions.append(el('button', { type: 'button', title: cmd, onclick: (ev) => copy(cmd, ev.currentTarget) }, t('previews.copy_share')));
   }
   const label = statusText(p.status);
-  return el('div', { class: 'card', 'data-port': String(p.port) },
+  return el('div', { class: `card${p.shared && p.status === 'down' ? ' down' : ''}`, 'data-port': String(p.port) },
     el('span', { class: 'dot', 'data-status': p.status, title: label, role: 'img', 'aria-label': label }),
     el('div', { class: 'body' }, head, sub), actions);
 }
@@ -97,15 +145,25 @@ function render(data) {
   const detected = data.previews.filter((p) => !p.shared);
   document.getElementById('shared').replaceChildren(...(shared.length ? shared.map(card)
     : [el('div', { class: 'empty' }, t('previews.none_shared'), ' ', el('code', {}, 'swarmbox-preview <port>'))]));
+  const down = shared.filter((p) => p.status === 'down').length;
+  const prune = document.getElementById('prune');
+  prune.classList.toggle('hidden', down === 0);
+  prune.textContent = t('previews.remove_down', { n: down });
+  prune.title = t('previews.remove_down_title');
+  prune.disabled = busy;
   document.getElementById('detected').replaceChildren(...(detected.length ? detected.map(card)
     : [el('div', { class: 'hint' }, t('previews.none_detected'))]));
 }
 
 function tickMeta() {
   const meta = document.getElementById('meta');
-  meta.classList.toggle('error', Boolean(lastErr));
+  meta.classList.toggle('error', Boolean(lastErr || removeError));
   if (lastErr) {
     meta.textContent = t('previews.unreachable', { error: lastErr });
+    return;
+  }
+  if (removeError) {
+    meta.textContent = t('previews.remove_failed', { error: removeError });
     return;
   }
   const s = Math.round((Date.now() - lastOk) / 1000);
@@ -127,6 +185,7 @@ async function poll() {
 
 if (typeof document !== 'undefined') {
   applyI18n(document);
+  document.getElementById('prune').addEventListener('click', () => stopSharing('/api/previews/prune', 'POST'));
   if (EMBED) {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') window.parent.postMessage({ type: 'panel:close' }, location.origin);

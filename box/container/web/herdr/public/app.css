@@ -1757,7 +1757,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   gap: 4px;
 }
 
-/* The Studio's toolbar (studio-dock.js): Usage, Previews, Settings at the bottom left: the sidebar's foot on a desk, the status
+/* The Studio's toolbar (studio-dock.js): Usage, Previews, Settings at the bottom left (a button is .active while its panel or dialog is open): the sidebar's foot on a desk, the status
    bar while the sidebar is hidden, the sessions sheet's foot on a phone */
 .studio-dock { display: flex; gap: 4px; }
 .dock-btn {
@@ -1808,15 +1808,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   line-height: 15px;
   text-align: center;
   box-shadow: 0 0 0 2px var(--surface);
-}
-.theme-swatch {
-  position: absolute;
-  top: 6px;
-  left: calc(50% + 5px);
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 /* the status bar's: one slim row of icon and word, there only while the sidebar is hidden */
 .studio-dock-status { flex-shrink: 0; gap: 2px; margin-left: -8px; padding-right: 8px; border-right: 1px solid var(--border); }
@@ -3560,7 +3551,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   }
   .studio-dock-sheet .dock-btn { min-height: 52px; font-size: 11.5px; border-radius: 12px; background: var(--surface-2); border-color: var(--border); }
   .studio-dock-sheet .dock-btn svg { width: 19px; height: 19px; }
-  .studio-dock-sheet .dock-badge, .studio-dock-sheet .theme-swatch { box-shadow: 0 0 0 2px var(--surface-2); }
+  .studio-dock-sheet .dock-badge { box-shadow: 0 0 0 2px var(--surface-2); }
   .studio-dock-sheet + .sessions-sheet-foot { border-top: none; }
   .sessions-sheet-foot {
     flex-shrink: 0;

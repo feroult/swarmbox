@@ -349,8 +349,23 @@ class TestCli(unittest.TestCase):
         self.cli("rm", "--all")
         self.assertIn("No shared ports", self.cli("ls").stdout)
 
+    def test_rm_down_stops_sharing_only_the_ports_nothing_listens_on(self):
+        live = socket.socket()
+        self.addCleanup(live.close)
+        live.bind(("127.0.0.1", 0))
+        live.listen(1)
+        up, dead1, dead2 = live.getsockname()[1], free_port(), free_port()
+        for port in (up, dead1, dead2):
+            self.cli(str(port))
+        got = json.loads(self.cli("rm", "--down", "--json").stdout)
+        self.assertEqual(sorted(got["removed"]), sorted([dead1, dead2]))
+        self.cli(str(dead1))
+        self.assertEqual(json.loads(self.cli("rm", str(up), str(dead1), "--json").stdout)["removed"], [up, dead1])
+        self.assertIn("No shared ports", self.cli("ls").stdout)
+
     def test_bad_input_is_refused(self):
-        for args in (["70000"], ["domain", "add", "not a domain"], ["3030", "--name", "x" * 41], ["3030", "--name", "my app"],
+        for args in (["70000"], ["rm"], ["rm", "3030", "--all"], ["rm", "--down", "--all"], ["rm", "70000"],
+                     ["domain", "add", "not a domain"], ["3030", "--name", "x" * 41], ["3030", "--name", "my app"],
                      ["3030", "--name", ""], ["3030", "--name", "9lives"]):
             self.assertEqual(self.cli(*args).returncode, 2, args)
 
