@@ -43,6 +43,7 @@ AREAS = {
         "test_mux_isolation.py",
         "test_open_url.py",
         "test_previews.py",
+        "test_usage.py",
         "test_theme.py",
         "test_tui_signals.py",
         "test_agent_language.py",
@@ -176,6 +177,8 @@ SHARED_INFRA_PREFIXES = (
 # otherwise by exact match. kind is "areas" or "tests".
 PATH_RULES = (
     ("container/addons/antigravity/statusline.sh", "tests", ("test_statusline.py",)),
+    ("container/addons/claude/agent/usage.py", "tests", ("test_usage.py",)),
+    ("container/addons/codex/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/sysop/", "areas", ("sysop",)),
     ("container/addons/voice/", "areas", ("voice",)),
     ("container/addons/local-models/", "areas", ("models",)),
@@ -214,6 +217,7 @@ PATH_RULES = (
     ("container/scripts/swarmbox-doctor.py", "tests", ("test_doctor.py",)),
     ("container/scripts/swarmbox-open.py", "areas", ("herdr",)),
     ("container/scripts/swarmbox-preview.py", "areas", ("herdr",)),
+    ("container/scripts/swarmbox-usage.py", "tests", ("test_usage.py",)),
     ("container/config/agent-notes.md", "tests", ("test_sysop_digest.py",)),
     ("container/scripts/mux/", "areas", ("herdr",)),
     ("container/scripts/dirs.sh", "tests", ("test_dirs.py",)),
