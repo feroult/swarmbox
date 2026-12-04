@@ -3,7 +3,7 @@
 // The kinds of token keep the vendors' own words (input, output, cache read, cache write, cache hit): the people reading are developers.
 export default {
   'en-US': {
-    page_title: 'SwarmBox · Usage',
+    page_title: 'Usage · SwarmBox',
     heading: 'Usage',
     back: '← Web Studio',
     back_overview: '← Usage',
@@ -118,7 +118,7 @@ export default {
     kept_since: 'history since {date}',
   },
   'pt-BR': {
-    page_title: 'SwarmBox · Uso',
+    page_title: 'Uso · SwarmBox',
     heading: 'Uso',
     back: '← Web Studio',
     back_overview: '← Uso',

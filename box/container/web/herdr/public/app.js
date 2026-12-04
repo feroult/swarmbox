@@ -60,7 +60,9 @@ import {
   openPendingWorktreesPopover,
   requestCloseTab,
 } from './app/worktrees.js';
-import { initTabs, renderTabs } from './app/tabs.js';
+import { initTabs, renderTabs as renderTabCards } from './app/tabs.js';
+import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
+import { createDocTitle } from './app/doc-title.js';
 import {
   getLastCtxTabsKey,
   ctxSessionFor,
@@ -108,6 +110,17 @@ import {
   toggleSettings,
   initSettings,
 } from './app/settings.js';
+
+// The page title follows the active tab and the agents that need you (app/doc-title.js): every redraw of the tabs asks for it, and
+// it is written at most once a second
+const scheduleDocTitle = createDocTitle(
+  () => ({ terminals: state.terminals, activeId: state.activeId }),
+  { tabState, tabName: (tab) => tabTitleParts(tab).title, isAgent: (tab) => Boolean(tabAgentKind(tab)), tr: t },
+);
+function renderTabs(force = false) {
+  renderTabCards(force);
+  scheduleDocTitle();
+}
 
 const {
   appEl,
