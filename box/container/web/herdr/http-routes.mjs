@@ -59,11 +59,6 @@ export function createHttpHandler(ctx) {
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
       if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;
 
-      // The swarm overview page (/swarm): every agent at a glance, polling GET /api/swarm
-      if (pathname === '/swarm' && (req.method === 'GET' || req.method === 'HEAD')) {
-        return serveFile(res, path.join(PUBLIC_DIR, 'swarm.html'), false);
-      }
-
       // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /api/usage
       if (pathname === '/usage' && (req.method === 'GET' || req.method === 'HEAD')) {
         return serveFile(res, path.join(PUBLIC_DIR, 'usage.html'), false);
