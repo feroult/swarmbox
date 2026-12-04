@@ -20,6 +20,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
+from serve_support import ServeCase, alive, read, wait_for  # noqa: E402
 
 ENTRYPOINT = os.path.join(ROOT, "container", "entrypoint.sh")
 ATTACH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
@@ -167,7 +168,8 @@ class HostHelper(Base):
         os.mkdir(out)
         t = subprocess.run(["tar", "-x", "-C", out, "-f", "-"], input=r.stdout, capture_output=True)
         self.assertEqual(t.returncode, 0, t.stderr)
-        version = open(os.path.join(ROOT, "container", "host", "VERSION")).read().strip()
+        with open(os.path.join(ROOT, "container", "host", "VERSION")) as f:
+            version = f.read().strip()
         v = subprocess.run([os.path.join(out, "swarmbox-host"), "version"], capture_output=True, text=True,
                            env={"PATH": "/usr/bin:/bin", "HOME": self.base})
         self.assertEqual((v.returncode, v.stdout.strip()), (0, version))
@@ -224,6 +226,44 @@ echo "stopped $JANITOR"
         self.assertTrue(out.startswith("stopped "), out)
 
 
+class ServeGpuAndWebSupervisor(ServeCase):
+    """Two parts of serve: a GPU setup that fails without a word is still one W line, and the web supervisor owns its pid file."""
+
+    def test_a_gpu_setup_that_fails_silently_is_one_warning_and_the_marker_counts_it(self):
+        with open(os.path.join(self.fake, "swarmbox-gpu"), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(self.fake, "swarmbox-gpu"), 0o755)
+        p = self.run_ready()
+        self.assertEqual(self.marker(), "warnings=1")
+        self.assertEqual(self.health_lines(), ["setting up the GPU failed (swarmbox-gpu exit 1); see serve.log"])
+        self.stop(p)
+
+    def test_the_web_supervisor_writes_its_own_pid_file_and_removes_it_when_it_ends(self):
+        p = self.run_ready()
+        pidfile = os.path.join(self.run_dir, "web-supervisor.pid")
+        sup = int(wait_for(lambda: read(pidfile).strip(), 10, 0.01))
+        self.assertTrue(alive(sup))
+        self.assertTrue(wait_for(lambda: self.settled(p), 5))
+        os.kill(sup, signal.SIGTERM)
+        # a pid file that outlives its supervisor would make `swarmbox-web restart` signal whatever process gets that pid later
+        self.assertTrue(wait_for(lambda: not os.path.exists(pidfile), 5, 0.01), read(pidfile))
+        self.stop(p)
+
+
+class Header(unittest.TestCase):
+    def test_the_header_lists_every_subcommand_the_dispatch_runs(self):
+        with open(ENTRYPOINT) as f:
+            text = f.read()
+        header = text.split("\n\n", 1)[0]
+        listed = set(re.findall(r"^#   ([a-z][a-z-]*)", header, re.M))
+        dispatch = re.search(r'^case "\$\{1:-\}" in\n(.*)^esac', text, re.M | re.S).group(1)
+        subs = set()
+        for pattern in re.findall(r"^    ([a-z][a-z|-]*)\)", dispatch, re.M):
+            subs.update(pattern.split("|"))
+        self.assertGreaterEqual(len(subs), 14, subs)
+        self.assertEqual(subs - listed, set())
+
+
 # the Web Studio's CLI start (installLogLines of server.mjs, with ws stubbed), then an error nobody catches
 WEB_CRASH = r"""
 import { registerHooks } from 'node:module';
@@ -251,7 +291,8 @@ class LogLines(unittest.TestCase):
         with open(log, "w") as f:
             rc = subprocess.run(["node", "--input-type=module", "-e", WEB_CRASH], cwd=os.path.join(ROOT, "container", "web", "herdr"),
                                 stdout=f, stderr=subprocess.STDOUT, timeout=60).returncode
-        lines = open(log).read().splitlines()
+        with open(log) as f:
+            lines = f.read().splitlines()
         self.assertEqual(rc, 1, lines)
         self.assertRegex(lines[0], "^" + STAMP + r"web\[\d+\]: listening on http://127.0.0.1:1$")
         summary = r"web\[\d+\]: uncaught TypeError: bad state \(at .*boom.*\[eval1\]:\d+:\d+\)+$"
@@ -263,7 +304,9 @@ class LogLines(unittest.TestCase):
         out = subprocess.run(["bash", "-c", fns + 'sup_last_error "$1" 0; sup_exit_desc 1; echo; sup_exit_desc 137', "-", log],
                              capture_output=True, text=True, timeout=30).stdout.splitlines()
         self.assertEqual(out[1:], ["code 1, signal -", "code -, signal KILL"])
-        self.assertRegex(out[0], "^" + STAMP + summary)
+        # the supervisor quotes the summary cut to 200 characters (it goes into a health line), so the end of a long one is lost: the
+        # summary names the stack frame by its full path, the folder the test runs in, so compare against the cut line, not the regex
+        self.assertEqual(out[0], lines[1][:200])
 
     def test_voice_front_lines_are_stamped(self):
         lib = os.path.join(ROOT, "container", "addons", "voice", "lib")

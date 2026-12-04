@@ -33,6 +33,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 [ -z "${FAKE_CURL_FAIL:-}" ] || exit 22
+case "$url" in *"${FAKE_CURL_FAIL_ON:-//never//}"*) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22 ;; esac
 case "$url" in
     */manifests/*) f="$FAKE_SERVER/manifest.json" ;;
     *) f="$FAKE_SERVER/payload.tar.gz" ;;
@@ -60,16 +61,18 @@ class InstallTest(unittest.TestCase):
         os.chmod(os.path.join(self.fakebin, "curl"), 0o755)
         self.publish()
 
-    def publish(self, sha=None, url="https://example.invalid/agy/cli_linux_x64.tar.gz"):
+    def publish(self, sha=None, url="https://example.invalid/agy/cli_linux_x64.tar.gz", member="antigravity", upper=False):
         src = os.path.join(self.server, "antigravity")
         with open(src, "w") as f:
             f.write(AGY)
         os.chmod(src, 0o755)
         tgz = os.path.join(self.server, "payload.tar.gz")
         with tarfile.open(tgz, "w:gz") as t:
-            t.add(src, arcname="antigravity")
+            t.add(src, arcname=member)
         with open(tgz, "rb") as f:
             digest = hashlib.sha512(f.read()).hexdigest()
+        if upper:
+            digest = digest.upper()
         with open(os.path.join(self.server, "manifest.json"), "w") as f:
             f.write('{\n  "version": "1.2.3",\n  "url": "%s",\n  "sha512": "%s"\n}\n' % (url, sha or digest))
 
@@ -128,10 +131,39 @@ class InstallTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("https", r.stderr)
 
-    def test_a_failing_download_fails_the_install(self):
-        r = self.install(FAKE_CURL_FAIL="1")
+    def test_a_failing_download_names_the_step_and_installs_nothing(self):
+        for fail_on, line in (("/manifests/", "antigravity: could not download the release manifest from the vendor (curl exit 22)"),
+                              ("/agy/", "antigravity: could not download the release from https://example.invalid/agy/cli_linux_x64.tar.gz "
+                                        "(curl exit 22)")):
+            with self.subTest(step=fail_on):
+                r = self.install(FAKE_CURL_FAIL_ON=fail_on)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(line + "\n", r.stderr)
+                self.assertFalse(os.path.exists(os.path.join(self.prefix, "installed")))
+        with open(self.calls) as f:
+            self.assertTrue(all("--retry 3 --retry-delay 2" in c for c in f if c.startswith("curl ")))
+
+    def test_the_program_is_found_with_or_without_a_leading_dot_and_a_hash_in_capitals_matches(self):
+        self.publish(member="./antigravity", upper=True)
+        r = self.install()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.access(os.path.join(self.home, ".local", "bin", "agy"), os.X_OK))
+
+    def test_an_archive_without_the_program_says_so_and_installs_nothing(self):
+        self.publish(member="other")
+        r = self.install()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("antigravity: the download has no antigravity program\n", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".local", "bin")) and os.listdir(os.path.join(self.home, ".local", "bin")))
+
+    def test_a_failed_rename_leaves_no_temporary_copy(self):
+        write_mv = os.path.join(self.fakebin, "mv")
+        with open(write_mv, "w") as f:
+            f.write("#!/bin/sh\necho 'mv: cannot move' >&2\nexit 1\n")
+        os.chmod(write_mv, 0o755)
+        r = self.install()
         self.assertNotEqual(r.returncode, 0)
-        self.assertFalse(os.path.exists(os.path.join(self.prefix, "installed")))
+        self.assertEqual(os.listdir(os.path.join(self.home, ".local", "bin")), [])
 
     def test_a_pinned_version_is_refused_because_the_vendor_offers_only_the_newest(self):
         r = self.install(version="1.0.0")

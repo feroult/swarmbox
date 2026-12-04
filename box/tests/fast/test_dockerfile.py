@@ -141,6 +141,17 @@ class Pins(unittest.TestCase):
         self.assertRegex(self.arg("MERMAID_SHA256"), r"^[0-9a-f]{64}$")
         self.assertGreaterEqual(CODE.count("sha256sum -c"), 4)
 
+    def test_every_download_step_checks_a_hash_or_runs_the_program_and_none_pipes_into_a_shell(self):
+        # the npm installs carry their own `--version`; the uv archive is the one whose published hash was added last
+        for a in ("AMD64", "ARM64"):
+            self.assertRegex(self.arg("UV_SHA256_" + a), r"^[0-9a-f]{64}$")
+        runs = [i for i in INS if i.startswith("RUN ") and re.search(r"\b(curl|wget)\b", i) and "apt-get" not in i]
+        self.assertGreaterEqual(len(runs), 6)
+        for run in runs:
+            self.assertNotRegex(run, r"\|\s*([A-Z_]+=\S+\s+)*(ba)?sh\b", run)
+            self.assertRegex(run, r"sha256sum -c|--version", run)
+        self.assertRegex(CODE, r"sha256sum -c - && .*uv --version")
+
     def test_neither_tmux_nor_ttyd_is_installed(self):
         self.assertNotRegex(D, r"(?i)\btmux\b")
         self.assertNotRegex(D, r"(?i)\bttyd\b")

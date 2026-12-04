@@ -422,6 +422,10 @@ class InstallRunTest(Base):
         self.assertNotEqual(os.stat(self.installed()).st_ino, ino)
         self.assertEqual(read_bytes(self.installed()), read_bytes(SCRIPT))
 
+    def test_the_setup_reads_nothing_of_the_pipe_the_installer_came_through(self):
+        # `podman run IMAGE install | sh`: the setup the installer ends with gets /dev/null as its stdin, never the pipe
+        self.assertTrue(self.installer_script().rstrip("\n").endswith(' < /dev/null'))
+
     def test_a_failure_before_the_rename_leaves_the_old_script_and_no_temporary_file(self):
         os.makedirs(self.bin)
         with open(self.installed(), "w") as f:
@@ -579,6 +583,32 @@ class InstallShTest(Base):
             with open(log) as f:
                 want = "https://github.com/%s/releases/%s/swarmbox" % (DEFAULT_IMAGE_REPO.split("/", 1)[1], base)
                 self.assertEqual(f.read().splitlines()[-1], want)
+
+    def fake_release(self, version_out):
+        """A release whose script prints VERSION_OUT for `version` and, for `setup`, records its arguments and whatever its stdin holds."""
+        script = ('#!/bin/sh\ncase $1 in version) printf "%%s" "%s" ;; setup) shift; echo "$*" > "$FAKE_OUT.args"; cat > "$FAKE_OUT" ;; esac\n'
+                  % version_out).encode()
+        return self.release(script=script)
+
+    def test_a_version_the_downloaded_script_cannot_give_installs_nothing(self):
+        out = os.path.join(self.tmp, "setup")
+        for printed in ("", "garbage\n", "2.0.0 extra\n", "2.0.0;id\n"):
+            with self.subTest(printed=printed):
+                r = self.run_sh(url=self.fake_release(printed), FAKE_OUT=out)
+                self.assertEqual((r.returncode, r.stderr), (1, "install.sh: could not read the version of the downloaded swarmbox\n"))
+                self.assertEqual(os.listdir(self.bin), [])
+                self.assertFalse(os.path.exists(out))
+
+    def test_the_setup_reads_nothing_of_the_pipe_the_script_came_through(self):
+        # `curl ... | sh`: what is left on sh's stdin is the rest of install.sh, not answers for setup
+        out = os.path.join(self.tmp, "setup")
+        r = subprocess.run(["sh", INSTALL_SH], env=self.env(SWARMBOX_RELEASE_URL=self.fake_release("2.1.3\n"), FAKE_OUT=out),
+                           capture_output=True, text=True, cwd=self.tmp, input="echo leftover of the pipe\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(out + ".args") as f:
+            self.assertEqual(f.read(), "--image %s:2.1.3\n" % DEFAULT_IMAGE_REPO)
+        with open(out) as f:
+            self.assertEqual(f.read(), "")
 
     def test_default_is_passed_to_the_setup(self):
         r = self.run_sh("--image", IMG, "--default", "claude")

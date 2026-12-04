@@ -108,9 +108,22 @@ RUN install -d -o agent -g agent -m 755 /opt/npm-cache
 ARG CHROME_DEVTOOLS_MCP_VERSION=1.12.0
 RUN npm install -g --cache /tmp/npm-build-cache chrome-devtools-mcp@${CHROME_DEVTOOLS_MCP_VERSION} && chrome-devtools-mcp --version && rm -rf /tmp/npm-build-cache
 
-# uv (fast Python package manager), system-wide, at a pinned version
+# uv (fast Python package manager), system-wide, at a pinned version. Upstream publishes a SHA-256 for each release archive
+# (uv-<target>.tar.gz.sha256 beside it) but none for its install script, so the archive is fetched directly and checked against
+# the values below (copied from those files), the way herdr-core is; uv and uvx are the only two programs in it.
 ARG UV_VERSION=0.9.5
-RUN curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+ARG UV_SHA256_AMD64=2cf10babba653310606f8b49876cfb679928669e7ddaa1fb41fb00ce73e64f66
+ARG UV_SHA256_ARM64=9db0c2f6683099f86bfeea47f4134e915f382512278de95b2a0e625957594ff3
+RUN case "$(dpkg --print-architecture)" in \
+        amd64) D=uv-x86_64-unknown-linux-gnu; SHA256=$UV_SHA256_AMD64 ;; \
+        arm64) D=uv-aarch64-unknown-linux-gnu; SHA256=$UV_SHA256_ARM64 ;; \
+        *) echo "uv: unsupported architecture $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL --retry 3 -o "/tmp/$D.tar.gz" "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/$D.tar.gz" && \
+    echo "$SHA256  /tmp/$D.tar.gz" | sha256sum -c - && \
+    tar -xzf "/tmp/$D.tar.gz" -C /usr/local/bin --strip-components=1 "$D/uv" "$D/uvx" && \
+    chmod 755 /usr/local/bin/uv /usr/local/bin/uvx && \
+    rm -f "/tmp/$D.tar.gz" && uv --version
 
 # Environment
 ENV LANG=C.UTF-8

@@ -1,7 +1,7 @@
 #!/bin/bash
 # OpenCode installer: npm under --prefix, then the unused platform builds are removed.
-# Called by `swarmbox-addon install opencode` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (and npm's cache,
-# cleaned at the end). Progress goes to stderr only: stdout belongs to the addon being run.
+# Called by `swarmbox-addon install opencode` with ADDON_PREFIX, ADDON_VERSION and ADDON_ARCH. Writes only below $ADDON_PREFIX (npm's cache is
+# a scratch folder, removed at the end). Progress goes to stderr only: stdout belongs to the addon being run.
 #
 # THE PACKAGE CHOICE IS THIS ONE VARIABLE. "@opencode/cli" is the 2.x line; "opencode-ai" is a 1.x line. They are
 # different release lines: a home written by one fails under the other ("Database is not empty and has no session table"), so do not
@@ -17,14 +17,16 @@ PACKAGE="@opencode/cli"
 
 # The install runs in a scratch environment, removed on exit, so nothing is written outside the prefix: node-gyp (a native dependency)
 # unpacks Node headers into ~/.cache/node-gyp (measured in 4b.7: 2811 files, gemini) and a package's postinstall may run the program
-# (measured in 4b.7: opencode wrote ~/.local/share/opencode/log). The npm cache is not touched (NPM_CONFIG_CACHE names it explicitly).
+# (measured in 4b.7: opencode wrote ~/.local/share/opencode/log). npm's cache is in the scratch folder too: the box's shared cache
+# (NPM_CONFIG_CACHE, /opt/npm-cache) is neither read nor cleaned, and the download goes with the scratch folder.
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/opencode-install.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export npm_config_devdir=$scratch/gyp XDG_DATA_HOME=$scratch/data XDG_STATE_HOME=$scratch/state XDG_CONFIG_HOME=$scratch/config XDG_CACHE_HOME=$scratch/cache
+unset NPM_CONFIG_CACHE   # npm reads both spellings; only the lower-case one below may name the cache
+export npm_config_cache=$scratch/npm
 
 echo "opencode: installing $PACKAGE@$ADDON_VERSION" >&2
 npm install -g --prefix "$ADDON_PREFIX" "$PACKAGE@$ADDON_VERSION" >&2
-npm cache clean --force >&2 || echo "opencode: warning: npm cache clean failed (the cache is safe to lose)" >&2
 
 # The package ships one build per platform and hard-links the right one to bin/opencode.exe. Keep the build(s) that file is linked to and
 # remove the others. Never a fixed list of names: the count and the names move with the version and the architecture.
