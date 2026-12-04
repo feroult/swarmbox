@@ -6,6 +6,8 @@ import contextlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -1041,6 +1043,157 @@ class TestCommand(Base):
         for word in (b"swarmbox-tabs list", b"swarmbox-tabs open", b"swarmbox-tabs focus", b"swarmbox-tabs close"):
             self.assertIn(word, r.stdout)
         self.assertNotIn(b"tmux", r.stdout)
+
+
+# The Studio's session lists (public/app/tabs.js renderTabs) under Node, on a small DOM of plain objects: enough for the rows, their
+# classes, attributes and text, and a focus.
+STUDIO_APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+STUDIO_DOM = r"""
+class El {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase(); this.children = []; this.parentElement = null; this.attrs = {}; this.dataset = {};
+    this._text = ''; this.className = ''; this.tabIndex = -1; this.style = { setProperty() {}, removeProperty() {} };
+    const el = this;
+    this.classList = {
+      list: () => el.className.split(/\s+/).filter(Boolean),
+      contains: (c) => el.classList.list().includes(c),
+      add: (...cs) => { el.className = [...new Set([...el.classList.list(), ...cs])].join(' '); },
+      remove: (...cs) => { el.className = el.classList.list().filter((x) => !cs.includes(x)).join(' '); },
+      toggle: (c, on) => { const want = on === undefined ? !el.classList.contains(c) : Boolean(on); if (want) el.classList.add(c); else el.classList.remove(c); return want; },
+    };
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener() {}
+  appendChild(c) { if (typeof c === 'string') c = Object.assign(new El('#text'), { _text: c }); if (c.parentElement) c.remove(); c.parentElement = this; this.children.push(c); return c; }
+  append(...cs) { for (const c of cs) this.appendChild(c); }
+  prepend(...cs) { for (const c of cs.reverse()) { this.appendChild(c); this.children.unshift(this.children.pop()); } }
+  remove() { if (this.parentElement) { const p = this.parentElement; p.children = p.children.filter((x) => x !== this); this.parentElement = null; } }
+  set innerHTML(html) { for (const c of [...this.children]) c.remove(); this._text = ''; for (const m of String(html).matchAll(/<([a-z]+)/g)) this.appendChild(new El(m[1])); }
+  get innerHTML() { return ''; }
+  set textContent(v) { for (const c of [...this.children]) c.remove(); this._text = String(v); }
+  get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
+  get isConnected() { let n = this; while (n.parentElement) n = n.parentElement; return n === globalThis.__root; }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  matches(sel) {
+    return sel.split(',').some((one) => {
+      const m = one.trim();
+      if (m.includes(' ')) return false;
+      for (const part of m.match(/(^[a-z]+)|(\.[\w-]+)|(\[[^\]]+\])/gi) || []) {
+        if (part[0] === '.') { if (!this.classList.contains(part.slice(1))) return false; }
+        else if (part[0] === '[') {
+          const [, k, v] = part.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/);
+          const val = k.startsWith('data-') ? this.dataset[k.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] : this.attrs[k];
+          if (val === undefined || (v !== undefined && String(val) !== v)) return false;
+        } else if (this.tagName !== part.toUpperCase()) return false;
+      }
+      return true;
+    });
+  }
+  querySelectorAll(sel) { return this.all().filter((e) => e.matches(sel)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  closest(sel) { for (let n = this; n; n = n.parentElement) if (n.matches(sel)) return n; return null; }
+  contains(n) { for (; n; n = n.parentElement) if (n === this) return true; return false; }
+  getClientRects() { return [1]; }
+  focus() { globalThis.document.activeElement = this; }
+}
+const root = globalThis.__root = new El('body');
+globalThis.document = {
+  activeElement: null, body: root, hidden: false, documentElement: new El('html'),
+  createElement: (tag) => new El(tag),
+  getElementById: () => null,
+  querySelector: (sel) => root.querySelector(sel),
+  querySelectorAll: (sel) => root.querySelectorAll(sel),
+};
+globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
+const { state, dom, setAgentRegistry } = await import('./state.js');
+const tabs = await import('./tabs.js');
+setAgentRegistry({ agents: [{ id: 'claude', label: 'Claude', aliases: ['claude-code'] }] });
+for (const k of ['sidebarAgentsEl', 'sidebarTabsEl', 'topbarTabsEl', 'sessionsSheetBodyEl', 'activeNameEl', 'activeStatusEl']) {
+  dom[k] = root.appendChild(new El('div'));
+}
+const agent = (address, title, msg) => ({ address, name: 'claude', state: 'live', cwd: '/w', labels: { 'swarmbox.title': title },
+  status: { app: 'claude-code', state: 'working', progress: 10, msg } });
+const shell = (address, name) => ({ address, name, state: 'live', cwd: '/w', labels: {}, status: { state: 'working', msg: 'make' } });
+state.terminals = [agent('t1', 'api', 'reading'), shell('t2', 'build'), agent('t3', 'docs', 'idle soon')];
+state.pins = [];
+state.activeId = 't1';
+const rows = () => Object.fromEntries(root.querySelectorAll('[data-row-for]').map((r) => [`${r.dataset.place}:${r.dataset.rowFor}`, r]));
+const same = (a, b) => Object.keys(a).length > 0 && Object.keys(a).every((k) => a[k] === b[k]) && Object.keys(a).length === Object.keys(b).length;
+const tick = (addr, msg, progress) => {
+  state.terminals = state.terminals.map((t) => (t.address === addr ? { ...t, status: { ...t.status, msg, progress } } : t));
+};
+tabs.renderTabs();
+"""
+
+
+def run_studio(test, body):
+    r = subprocess.run(["node", "--input-type=module", "-e", STUDIO_DOM + body + "\nprocess.exit(0);\n"], cwd=STUDIO_APP,
+                       capture_output=True, text=True, timeout=30)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class TestStudioRows(unittest.TestCase):
+    def test_a_switch_and_a_status_tick_patch_the_rows_in_place_and_a_title_change_rebuilds_them(self):
+        got = run_studio(self, r"""
+const before = rows();
+state.activeId = 't2';
+tabs.renderTabs(true);                         // a tab switch forces a render
+const afterSwitch = rows();
+tick('t1', 'writing tests', 40);
+tick('t2', 'make check', undefined);
+tabs.renderTabs();
+const afterTick = rows();
+const card = afterTick['card:t1'];
+const out = {
+  switchSame: same(before, afterSwitch),
+  active: Object.entries(afterSwitch).filter(([, r]) => r.getAttribute('aria-selected') === 'true').map(([k]) => k).sort(),
+  activeClass: Object.entries(afterSwitch).filter(([, r]) => r.classList.contains('active')).map(([k]) => k).sort(),
+  tickSame: same(before, afterTick),
+  cardMsg: card.querySelector('.agent-card-msg').textContent,
+  cardBadge: card.querySelector('.agent-state-box').textContent,
+  cardBar: card.querySelector('.agent-card-bar').children[0].style.width,
+  cardLabel: card.getAttribute('aria-label'),
+  rowSub: afterTick['row:t2'].querySelector('.tab-sub').textContent,
+  topTitle: afterTick['top:t1'].getAttribute('aria-label'),
+  sheetMeta: afterTick['sheet:t1'].querySelector('.ms-meta-text').textContent,
+  activeStatus: dom.activeStatusEl.textContent,
+};
+state.terminals = state.terminals.map((t) => (t.address === 't3' ? { ...t, labels: { 'swarmbox.title': 'guides' } } : t));
+tabs.renderTabs();
+const afterRename = rows();
+out.renameRebuilt = Object.keys(before).every((k) => afterRename[k] !== before[k]);
+out.renamed = afterRename['card:t3'].querySelector('.agent-card-name-text').textContent;
+console.log(JSON.stringify(out));
+""")
+        self.assertTrue(got["switchSame"], "a switch keeps every row's node")
+        self.assertEqual(got["active"], ["row:t2", "sheet:t2", "top:t2"])
+        self.assertEqual(got["activeClass"], ["row:t2", "sheet:t2", "top:t2"])
+        self.assertTrue(got["tickSame"], "a status tick keeps every row's node")
+        self.assertIn("writing tests", got["cardMsg"])
+        self.assertIn("40", got["cardBadge"])
+        self.assertEqual(got["cardBar"], "40%")
+        self.assertIn("40", got["cardLabel"])
+        self.assertIn("40", got["topTitle"])
+        self.assertIn("writing tests", got["sheetMeta"])
+        self.assertIn("make check", got["rowSub"])
+        self.assertIn("make check", got["activeStatus"], "the bar above the terminal follows the active tab's status")
+        self.assertTrue(got["renameRebuilt"], "a title change rebuilds the rows")
+        self.assertEqual(got["renamed"], "guides")
+
+    def test_the_keyboard_focus_on_a_row_survives_a_status_tick(self):
+        got = run_studio(self, r"""
+const row = rows()['row:t2'];
+row.focus();
+tick('t2', 'make install', undefined);
+tabs.renderTabs();
+console.log(JSON.stringify({ kept: document.activeElement === row, connected: row.isConnected, sub: row.querySelector('.tab-sub').textContent }));
+""")
+        self.assertEqual(got, {"kept": True, "connected": True, "sub": got["sub"]})
+        self.assertIn("make install", got["sub"])
 
 
 class TestImage(unittest.TestCase):

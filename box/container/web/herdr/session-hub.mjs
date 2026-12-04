@@ -34,14 +34,14 @@ import { readStackLoading } from './stack-loading.mjs';
 
 // stuckTerminals(terms, now, env) -> { address: { since_ms } } for the agents that say `working` and whose status and transcript
 // have not moved for SWARMBOX_STUCK_MINUTES (docs/stuck-detector.md). Only `since_ms` goes to the pages (each one counts the minutes
-// itself), so a quiet tab does not change the snapshot every tick.
-export function stuckTerminals(terms, now = Date.now(), env = process.env) {
+// itself), so a quiet tab does not change the snapshot every tick. mtimeOf(address, env) reads a transcript's time (the hub caches it).
+export function stuckTerminals(terms, now = Date.now(), env = process.env, mtimeOf = transcriptMtimeMs) {
   const threshold = stuckThresholdMs(env);
   const out = {};
   if (!threshold) return out;
   for (const t of terms || []) {
     if (!t || !t.address || !t.status || t.status.state !== 'working') continue;
-    const s = stuckOf(t.status, t.status_ms, transcriptMtimeMs(t.address, env), now, threshold);
+    const s = stuckOf(t.status, t.status_ms, mtimeOf(t.address, env), now, threshold);
     if (s) out[t.address] = { since_ms: s.since_ms };
   }
   return out;
@@ -50,8 +50,27 @@ export function stuckTerminals(terms, now = Date.now(), env = process.env) {
 export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, ptyBridge, options = {} }) {
   let currentTheme = readSavedTheme();
   let lastBroadcastHash = '';
+  let lastSentHash = '';
   const lastTabCwd = new Map();
   const lastTabState = new Map();
+  const pollMs = options.sysopPollMs || 600;
+
+  // The stuck check reads each working tab's transcript time (a session file and a stat): kept per tab for about a poll interval, so a
+  // burst of events or a poll right after one reads it once
+  const mtimeCache = new Map();
+  function cachedTranscriptMtime(address, env) {
+    const now = Date.now();
+    const hit = mtimeCache.get(address);
+    if (hit && now - hit.at < pollMs) return hit.value;
+    const value = transcriptMtimeMs(address, env);
+    mtimeCache.set(address, { at: now, value });
+    return value;
+  }
+  function pruneMtimeCache(terms) {
+    if (mtimeCache.size === 0) return;
+    const live = new Set((terms || []).map((t) => t && t.address));
+    for (const k of mtimeCache.keys()) if (!live.has(k)) mtimeCache.delete(k);
+  }
 
   function buildSnapshot(extra = {}) {
     const rawTerminals = hc.listSnapshot();
@@ -69,7 +88,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     // the tabs whose shell is loading a project's environment (bashrc.sh's marks): the Studio's loader covers them
     const stack_loading = readStackLoading(rawTerminals);
     // the working agents that have been silent too long: a "possibly stuck" badge, never an action (docs/stuck-detector.md)
-    const stuck = stuckTerminals(rawTerminals);
+    const stuck = stuckTerminals(rawTerminals, Date.now(), process.env, cachedTranscriptMtime);
+    pruneMtimeCache(rawTerminals);
     const stuck_minutes = stuckThresholdMs() / 60000;
     return {
       ...extra,
@@ -175,15 +195,20 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   // its badge. The first time a terminal without a pin is seen running a known agent it gets an `auto` pin,
   // exactly like an agent tab opened with POST /api/tabs. `swarmbox.persist=off` (persist: false) opts out.
   const autoPinPending = new Set();
+  // the agent terminal t would be pinned as, or '' (pinned, opted out, a pin on its way, not an agent)
+  function autoPinAgentOf(t) {
+    if (!t || !t.address || (t.state && t.state !== 'live') || isHiddenTerminal(t)) return '';
+    const lbls = t.labels || {};
+    if (lbls['swarmbox.pin_id'] || lbls['swarmbox.persist'] === 'off' || autoPinPending.has(t.address)) return '';
+    return detectLiveAgent(t) || '';
+  }
   function autoPinAgentTerminals(terms) {
     let pins = null;
     const added = [];
     for (const t of terms || []) {
-      if (!t || !t.address || (t.state && t.state !== 'live') || isHiddenTerminal(t)) continue;
-      const lbls = t.labels || {};
-      if (lbls['swarmbox.pin_id'] || lbls['swarmbox.persist'] === 'off' || autoPinPending.has(t.address)) continue;
-      const agent = detectLiveAgent(t);
+      const agent = autoPinAgentOf(t);
       if (!agent) continue;
+      const lbls = t.labels || {};
       if (!pins) pins = readPins();
       const cwd = terminalCwd(t);
       const nowSec = Math.floor(Date.now() / 1000);
@@ -249,27 +274,70 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     });
   }
 
+  // all of a snapshot the pages and the journal read (its type and the event that brought it aside): equal means nothing to send
+  function sentHash(snap) {
+    const { type: _type, event: _event, ...rest } = snap;
+    return JSON.stringify(rest);
+  }
+
+  function sendSnapshot(snap) {
+    lastBroadcastHash = snapshotHash(snap);
+    lastSentHash = sentHash(snap);
+    broadcast(snap);
+  }
+
   hc.on('snapshot', () => {
     const terms = hc.listSnapshot();
     autoPinAgentTerminals(terms);
     syncPinsFromTerminals(terms);
     emitBusTabEvents(null, terms);
-    const snap = buildSnapshot({ type: 'snapshot' });
-    lastBroadcastHash = snapshotHash(snap);
-    broadcast(snap);
+    sendSnapshot(buildSnapshot({ type: 'snapshot' }));
   });
+
+  // hc events come in bursts (a status tick of every agent, a resize, a tab opening): the bus hears each one at once, the pages get one
+  // snapshot per burst, built BURST_MS after its last event, or BURST_MAX_MS after its first while a steady stream goes on, and
+  // only when something they show changed
+  const BURST_MS = options.burstMs || 75;
+  const BURST_MAX_MS = options.burstMaxMs || 250;
+  let burstTimer = null;
+  let burstStart = 0;
+  let burstEvent = null;
+
+  function flushBurst() {
+    if (burstTimer) { clearTimeout(burstTimer); burstTimer = null; }
+    const event = burstEvent;
+    burstEvent = null;
+    burstStart = 0;
+    const terms = hc.listSnapshot();
+    autoPinAgentTerminals(terms);
+    syncPinsFromTerminals(terms);
+    const snap = buildSnapshot({ type: 'event', event });
+    if (sentHash(snap) === lastSentHash) return;
+    sendSnapshot(snap);
+  }
+
+  function queueBurst(event) {
+    const now = Date.now();
+    burstEvent = event;
+    if (!burstStart) burstStart = now;
+    if (burstTimer) clearTimeout(burstTimer);
+    burstTimer = setTimeout(flushBurst, Math.max(0, Math.min(BURST_MS, burstStart + BURST_MAX_MS - now)));
+  }
 
   hc.on('hc-event', ({ event }) => {
     if (ptyBridge && typeof ptyBridge.onSizeEvent === 'function') {
       ptyBridge.onSizeEvent(event);
     }
     const terms = hc.listSnapshot();
-    autoPinAgentTerminals(terms);
-    syncPinsFromTerminals(terms);
+    // a terminal seen running an agent for the first time is pinned before its bus event, so that event carries the pin's title
+    // as it always did; every other pin check waits for the burst's end
+    if (!event || !event.terminal) autoPinAgentTerminals(terms);
+    else {
+      const t = terms.find((x) => x && x.address === event.terminal);
+      if (t && autoPinAgentOf(t)) autoPinAgentTerminals([t]);
+    }
     emitBusTabEvents(event, terms);
-    const snap = buildSnapshot({ type: 'event', event });
-    lastBroadcastHash = snapshotHash(snap);
-    broadcast(snap);
+    queueBurst(event);
   });
 
   // Poll real swarmbox-sysop state files & shared theme file; broadcast only on actual changes.
@@ -294,11 +362,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       try { options.onPulse(snap.sentinel.pulses); } catch (_) {}
     }
     const h = snapshotHash(snap);
-    if (h !== lastBroadcastHash) {
-      lastBroadcastHash = h;
-      broadcast(snap);
-    }
-  }, options.sysopPollMs || 600);
+    if (h !== lastBroadcastHash) sendSnapshot(snap);
+  }, pollMs);
   if (sysopTimer.unref) sysopTimer.unref();
 
   // The sysop's live events (docs/sysop-brain-design.md 4.4): the goal's events.jsonl is the broker. inotify (fs.watch) wakes the pump the
@@ -348,11 +413,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       liveSnapTimer = setTimeout(() => {
         liveSnapTimer = null;
         const snap = buildSnapshot({ type: 'sysop' });
-        const h = snapshotHash(snap);
-        if (h !== lastBroadcastHash) {
-          lastBroadcastHash = h;
-          broadcast(snap);
-        }
+        if (snapshotHash(snap) !== lastBroadcastHash) sendSnapshot(snap);
       }, 25);
     }
   }
@@ -429,6 +490,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   function stop() {
     clearInterval(sysopTimer);
     clearInterval(liveTimer);
+    if (burstTimer) { clearTimeout(burstTimer); burstTimer = null; }
     if (liveSnapTimer) { clearTimeout(liveSnapTimer); liveSnapTimer = null; }
     if (liveWatcher) { try { liveWatcher.close(); } catch (_) {} liveWatcher = null; }
     for (const ws of eventClients) {
