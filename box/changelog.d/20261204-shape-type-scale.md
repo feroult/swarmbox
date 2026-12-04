@@ -1,0 +1,1 @@
+- Changed: Settings, the worktree popover and the new-agent box share one visual scale: four corner radii, six whole-pixel text sizes (nothing under 10 px) and four control heights, with one hover background, one selected look for segmented controls, one disabled opacity and the Studio's 2 px accent focus ring on every button.
