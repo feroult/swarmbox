@@ -1,0 +1,1 @@
+- Changed: the Sysop no longer ends open-ended work on its own ("work all night", "keep going", "every N minutes"). Only your explicit stop or the schedule's expiry ends such a schedule or loop; when it runs out of ideas it widens the scope, and if it thinks the work should end it asks or notifies you instead of deciding.

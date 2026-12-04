@@ -182,6 +182,8 @@ class Template(unittest.TestCase):
             "the reply is concise and in the user's language": ("in the user's language", "Do not repeat in your final reply what you already said with `say`"),
             "multi-step tasks narrate progress with say": ("On multi-step tasks", "narrate progress with `say`"),
             "a dialog is the user's decision": ("USER's decision", "never answer, press Esc/Enter, or type over them", "unless the goal explicitly asks to answer that dialog"),
+            "only the user ends long work": ("only the user's explicit stop or the schedule's expiry ends it", "on your own judgment",
+                                             "widen the scope rather than stop", "not as a finish line", "`ask` or `notify` the user and keep going"),
         }
         for why, phrases in needs.items():
             for phrase in phrases:
