@@ -95,7 +95,7 @@ console.log(JSON.stringify(cmds.map((c) => ({ id: c.id, kind: c.kind, title: c.t
         # the active tab's repository has its worktree action among the actions already
         self.assertNotIn("repo-wt:/home/agent/shop-api", ids)
         # the Studio's own pages and Settings > Usage are one search away too
-        for page in ("act:swarm", "act:previews", "act:usage", "act:tour"):
+        for page in ("act:previews", "act:usage", "act:tour"):
             self.assertIn(page, ids)
         merge = next(c for c in got if c["id"] == "act:merge")
         self.assertEqual(merge["title"], "Merge sb/wt-x…")

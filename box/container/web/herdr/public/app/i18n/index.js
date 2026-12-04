@@ -9,7 +9,6 @@ import palette from './palette.js';
 import preview from './preview.js';
 import previews from './previews.js';
 import settings from './settings.js';
-import swarm from './swarm.js';
 import sysop from './sysop.js';
 import tabs from './tabs.js';
 import terminal from './terminal.js';
@@ -20,4 +19,4 @@ import viewer from './viewer.js';
 import voice from './voice.js';
 import worktrees from './worktrees.js';
 
-export default { chrome, common, errors, newagent, page, palette, preview, previews, settings, swarm, sysop, tabs, terminal, themes, tour, usage, viewer, voice, worktrees };
+export default { chrome, common, errors, newagent, page, palette, preview, previews, settings, sysop, tabs, terminal, themes, tour, usage, viewer, voice, worktrees };
