@@ -178,7 +178,7 @@ function render(data) {
   const shared = data.previews.filter((p) => p.shared);
   const detected = data.previews.filter((p) => !p.shared);
   document.getElementById('shared').replaceChildren(...(shared.length ? shared.map(card)
-    : [el('div', { class: 'empty' }, t('previews.none_shared'), ' ', el('code', {}, 'swarmbox-preview <port>'))]));
+    : [el('div', { class: 'empty' }, t('previews.none_shared'), ' ', el('code', {}, t('previews.none_shared_cmd')))]));
   const down = shared.filter((p) => p.status === 'down').length;
   const prune = document.getElementById('prune');
   prune.classList.toggle('hidden', down === 0);

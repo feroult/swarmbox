@@ -86,6 +86,21 @@ class Catalogs(unittest.TestCase):
                         self.assertTrue(value.strip(), where + " is empty")
                         self.assertEqual(holes(value), holes(ref), where)
 
+    def test_pt_br_follows_the_glossary(self):
+        # The glossary at the top of i18n/index.js: "a box" (feminine) everywhere, and English jargon that pt-BR has words for stays
+        # out, except inside `code`, {placeholders} and <placeholders>.
+        masculine = re.compile(r"\b(?:o|do|no|pelo|ao|um|este|neste|deste|esse|nesse|desse)\s+box\b", re.I)
+        english = re.compile(r"\b(?:rebuild\w*|buildar|buildando|buildada|scrollback|gateway|runtime|launcher|toast|popover|buffer|"
+                             r"daemon|offline|online|dirty|failed|loading|mergead[oa]s?|commitad[oa]s?|commitar|the|and)\b", re.I)
+        bad = []
+        for ns, tables in self.catalogs.items():
+            for key, value in tables["pt-BR"].items():
+                for text in (value.values() if isinstance(value, dict) else [value]):
+                    prose = re.sub(r"`[^`]*`|\{\w+\}|<[^>]*>", " ", text)
+                    if masculine.search(prose) or english.search(prose):
+                        bad.append("%s.%s: %s" % (ns, key, text))
+        self.assertEqual(bad, [])
+
     def test_every_key_the_page_names_exists_and_every_key_is_named(self):
         known = {"%s.%s" % (ns, k) for ns, tables in self.catalogs.items() for k in tables["en-US"]}
         used, prefixes, missing = set(), set(), []

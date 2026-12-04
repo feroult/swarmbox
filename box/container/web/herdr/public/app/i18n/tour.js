@@ -34,7 +34,7 @@ export default {
     welcome_body: 'Uma olhada rápida nas quatro coisas que fazem o Web Studio trabalhar para você. Leva menos de um minuto, e Esc pula. Depois, Ctrl+K (Cmd+K no Mac) encontra qualquer aba, repositório ou ação.',
     welcome_body_phone: 'Uma olhada rápida nas quatro coisas que fazem o Web Studio trabalhar para você. Leva menos de um minuto, e você pode pular a qualquer momento.',
     welcome_title: 'Boas-vindas ao SwarmBox',
-    worktrees_body: 'Novo agente ({keys_new_agent}) inicia um agente em qualquer repositório. Dê a ele uma worktree e ele trabalha num branch próprio, sem editar os mesmos arquivos que outro agente; faça o merge quando terminar.',
+    worktrees_body: 'Novo agente ({keys_new_agent}) inicia um agente em qualquer repositório. Dê a ele uma worktree e ele trabalha numa branch própria, sem editar os mesmos arquivos que outro agente; faça o merge quando terminar.',
     worktrees_title: 'Uma worktree por agente',
   },
 };
