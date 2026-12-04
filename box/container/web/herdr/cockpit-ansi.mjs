@@ -27,42 +27,84 @@ export function bgHex(hex) {
   return `\x1b[48;2;${r};${g};${b}m`;
 }
 
-export function charDisplayWidth(ch) {
+// Display widths, as a terminal draws them. A cell of text is a grapheme cluster (what Intl.Segmenter calls a grapheme): a base
+// character with its combining marks, a flag (two regional indicators), an emoji with its variation selector, skin tone or ZWJ
+// partners. East-Asian wide and fullwidth characters and emoji in emoji presentation take 2 columns; combining marks take 0.
+const SEGMENTER = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+const PRINTABLE_ASCII_RE = /^[\x20-\x7e]*$/;
+const ZERO_WIDTH_RE = /^[\p{Mn}\p{Me}\u1160-\u11ff\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\u{e0000}-\u{e0fff}]$/u;
+const EMOJI_PRESENTATION_RE = /^\p{Emoji_Presentation}$/u;
+const PICTOGRAPHIC_RE = /^\p{Extended_Pictographic}$/u;
+// East-Asian Wide (W) and Fullwidth (F) blocks, compacted: [first, last] code points. Emoji come from Emoji_Presentation.
+const WIDE_RANGES = [
+  [0x1100, 0x115f], [0x2329, 0x232a], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xa960, 0xa97f],
+  [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe10, 0xfe19], [0xfe30, 0xfe6f], [0xff00, 0xff60], [0xffe0, 0xffe6],
+  [0x16fe0, 0x16fe4], [0x17000, 0x18cff], [0x1b000, 0x1b2ff], [0x1f200, 0x1f2ff], [0x20000, 0x2fffd],
+  [0x30000, 0x3fffd],
+];
+
+function inWide(cp) {
+  let lo = 0;
+  let hi = WIDE_RANGES.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const [a, b] = WIDE_RANGES[mid];
+    if (cp < a) hi = mid - 1;
+    else if (cp > b) lo = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+function isRegionalIndicator(cp) {
+  return cp >= 0x1f1e6 && cp <= 0x1f1ff;
+}
+
+// The width of one code point on its own.
+function codePointWidth(ch) {
   const cp = ch.codePointAt(0);
   if (cp === undefined || cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) return 0;
-  // Combining marks
-  if (
-    (cp >= 0x0300 && cp <= 0x036f) ||
-    (cp >= 0x1ab0 && cp <= 0x1aff) ||
-    (cp >= 0x20d0 && cp <= 0x20ff) ||
-    (cp >= 0xfe00 && cp <= 0xfe0f) ||
-    (cp >= 0xfe20 && cp <= 0xfe2f)
-  ) {
-    return 0;
-  }
-  if (
-    cp >= 0x1100 &&
-    (cp <= 0x115f ||
-      cp === 0x2329 ||
-      cp === 0x232a ||
-      (cp >= 0x2e80 && cp <= 0xa4cf && cp !== 0x303f) ||
-      (cp >= 0xac00 && cp <= 0xd7a3) ||
-      (cp >= 0xf900 && cp <= 0xfaff) ||
-      (cp >= 0xfe10 && cp <= 0xfe19) ||
-      (cp >= 0xfe30 && cp <= 0xfe6f) ||
-      (cp >= 0xff00 && cp <= 0xff60) ||
-      (cp >= 0xffe0 && cp <= 0xffe6) ||
-      (cp >= 0x1f300 && cp <= 0x1fbff))
-  ) {
-    return 2;
-  }
+  if (cp < 0x300) return 1;
+  if (ZERO_WIDTH_RE.test(ch)) return 0;
+  // A skin tone almost always rides on the emoji before it: counted with it, so a per-code-point sum stays right.
+  if (cp >= 0x1f3fb && cp <= 0x1f3ff) return 0;
+  // A lone regional indicator draws narrow; a pair (a flag) is one 2-column cluster.
+  if (isRegionalIndicator(cp)) return 1;
+  if (inWide(cp) || EMOJI_PRESENTATION_RE.test(ch)) return 2;
   return 1;
+}
+
+// Width of a grapheme cluster (or of a single code point, for callers that walk code points).
+export function charDisplayWidth(ch) {
+  const s = String(ch || '');
+  if (!s) return 0;
+  const cps = Array.from(s);
+  if (cps.length === 1) return codePointWidth(cps[0]);
+  const first = cps[0];
+  const cp0 = first.codePointAt(0);
+  if (isRegionalIndicator(cp0) && cps.length > 1 && isRegionalIndicator(cps[1].codePointAt(0))) return 2;
+  if (PICTOGRAPHIC_RE.test(first)) {
+    // emoji presentation selector (U+2600–27BF ☀️ ❤️ …), a skin tone or a ZWJ sequence: drawn as one wide emoji
+    if (s.includes('️') || s.includes('‍') || /[\u{1f3fb}-\u{1f3ff}]/u.test(s)) return 2;
+  }
+  let w = codePointWidth(first);
+  if (w === 0) for (let i = 1; i < cps.length && w === 0; i++) w = codePointWidth(cps[i]);
+  return w;
+}
+
+// Split text into grapheme clusters (plain ASCII takes the fast path).
+export function graphemes(str) {
+  const s = String(str || '');
+  if (PRINTABLE_ASCII_RE.test(s) || !SEGMENTER) return Array.from(s);
+  const out = [];
+  for (const seg of SEGMENTER.segment(s)) out.push(seg.segment);
+  return out;
 }
 
 export function visibleWidth(str) {
   const plain = String(str || '').replace(ANSI_RE, '');
   let w = 0;
-  for (const ch of plain) w += charDisplayWidth(ch);
+  for (const g of graphemes(plain)) w += charDisplayWidth(g);
   return w;
 }
 
@@ -70,7 +112,7 @@ export function clipText(text, maxWidth) {
   const maxW = Math.max(0, maxWidth);
   if (maxW === 0) return '';
   const clean = String(text || '').replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ');
-  const chars = Array.from(clean);
+  const chars = graphemes(clean);
   let total = 0;
   for (const ch of chars) total += charDisplayWidth(ch);
   if (total <= maxW) return clean;
@@ -106,7 +148,7 @@ export function buildRow(width, baseBg, segments) {
     const raw = String(seg.text || '').replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ');
     let piece = '';
     let pw = 0;
-    for (const ch of raw) {
+    for (const ch of graphemes(raw)) {
       const cw = charDisplayWidth(ch);
       if (pw + cw > remain) break;
       piece += ch;
@@ -192,7 +234,7 @@ export function wrapText(text, width, maxLines = 4) {
           let chunk = '';
           let cw = 0;
           let i = 0;
-          const arr = Array.from(rest);
+          const arr = graphemes(rest);
           for (; i < arr.length; i++) {
             const chW = charDisplayWidth(arr[i]);
             if (cw + chW > w) break;
