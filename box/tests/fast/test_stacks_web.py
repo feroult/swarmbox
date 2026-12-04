@@ -3,10 +3,11 @@
 project (one of the status list, no other path) can be reviewed (its environment files as text) and trusted, built, upgraded or
 untrusted. GET /api/packages and /api/packages/search hand over `swarmbox-stack global list` and `search`; installing, removing,
 updating and refreshing take package names only. Each action is the job of the stacks (jobs.mjs): the POST answers 202 and the job
-ends with the command's last lines.
+ends with the command's last lines. A project in an orphan folder of the worktree root (`swarmbox-worktree scan`) is marked, cannot
+be trusted, and POST /api/stacks/orphan removes that folder (an orphan one only).
 
-The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-stack (SWARMBOX_TEST_STACK_BIN) that logs its
-arguments; a second run points SWARMBOX_TEST_STACK_BIN at a program that does not exist (an image without stacks).
+The real createGateway() on 127.0.0.1:0 with a fake HerdrClient, a fake swarmbox-stack (SWARMBOX_TEST_STACK_BIN) and a fake
+swarmbox-worktree (SWARMBOX_TEST_WORKTREE_BIN) that log their arguments; a second run points SWARMBOX_TEST_STACK_BIN at a program that does not exist (an image without stacks).
 
 Run: python3 tests/fast/test_stacks_web.py
 """
@@ -71,6 +72,7 @@ try {
     const proj = process.env.PROJ;
     assert.equal(r.data.projects[0].path, proj);
     assert.equal(r.data.projects[0].agent_active, false);
+    assert.equal(r.data.projects[0].orphan, null);
     let job = await done(await api('POST', '/api/stacks/setup'));
     assert.equal(job.state, 'ok');
     assert.equal(job.message, 'swarmbox-stack: ready');
@@ -80,6 +82,16 @@ try {
       assert.equal((await api('POST', p)).status, 404, `${p} is not an action of the box (a project's are under /api/stacks/project)`);
     }
     assert.deepEqual(calls().map((c) => c.split(' ').slice(0, 2).join(' ')), ['status --json', 'setup', 'gc']);
+    // a project in an orphan folder of the worktree root (swarmbox-worktree scan): named by where it sits, never trusted, and its
+    // folder (only an orphan one) can be removed
+    const orphan = process.env.ORPHAN;
+    const op = (await api('GET', '/api/stacks')).data.projects.find((p) => p.path === `${orphan}/mobile`);
+    assert.deepEqual([op.orphan, op.repo, op.worktree, op.part], [orphan, 'shop', 'sb-wt-dead', 'mobile']);
+    assert.equal((await post('/api/stacks/project', { path: op.path, action: 'trust' })).status, 409);
+    assert.equal((await post('/api/stacks/orphan', { path: proj })).status, 404, 'not an orphan');
+    assert.deepEqual(await post('/api/stacks/orphan', { path: orphan }), { status: 200, data: { ok: true, path: orphan } });
+    assert.deepEqual(fs.readFileSync(process.env.FAKE_WT_LOG, 'utf8').split('\n').filter(Boolean).filter((c) => c !== 'scan'),
+      [`remove-orphan ${orphan}`]);
 
     // a project: its environment files to review before Trust, then the actions on it, on a known path only
     r = await api('GET', `/api/stacks/review?path=${encodeURIComponent(proj)}`);
@@ -134,13 +146,21 @@ FAKE_STACK = """#!/bin/sh
 echo "$*" >> "$FAKE_STACK_LOG"
 if [ "$1" = status ]; then
   printf '{"state": "ready", "nix": "2.35.6", "programs": "devenv direnv nix-direnv", "store": {"used": 1, "free": 2}, "problems": [],
-        "kvm": false, "projects": [{"path": "%s", "repo": "shop", "part": "mobile", "recipe": "Flutter", "trusted": false, "built": false}]}' "$PROJ"
+        "kvm": false, "projects": [{"path": "%s", "repo": "shop", "part": "mobile", "recipe": "Flutter", "trusted": false, "built": false},
+        {"path": "%s/mobile", "repo": null, "part": null, "recipe": "Flutter", "trusted": false, "built": false}]}' "$PROJ" "$ORPHAN"
   exit 0
 fi
 if [ "$1 $2" = "global list" ]; then echo '{"set_up": true, "index": null, "packages": [{"attr": "jq", "version": "1.8.2"}]}'; exit 0; fi
 if [ "$1 $2" = "global search" ]; then echo '{"query": "gcloud", "total": 1, "results": [{"attr": "google-cloud-sdk"}]}'; exit 0; fi
 if [ -f "$FAKE_STACK_FAIL" ]; then echo "swarmbox-stack: the store is busy" >&2; exit 1; fi
 echo "swarmbox-stack: ready" >&2
+"""
+
+FAKE_WT = """#!/bin/sh
+echo "$*" >> "$FAKE_WT_LOG"
+if [ "$1" = scan ]; then printf '{"worktrees": [], "orphans": ["%s"], "adopted": []}' "$ORPHAN"; exit 0; fi
+if [ "$1" = remove-orphan ]; then printf '{"ok": true, "path": "%s"}' "$2"; exit 0; fi
+echo '{"err": "usage", "msg": "unknown"}'; exit 2
 """
 
 
@@ -170,13 +190,19 @@ class StacksSettingsGateway(unittest.TestCase):
         with open(self.fake, "w") as f:
             f.write(FAKE_STACK)
         os.chmod(self.fake, 0o755)
+        self.fake_wt = os.path.join(self.tmp, "swarmbox-worktree")
+        with open(self.fake_wt, "w") as f:
+            f.write(FAKE_WT)
+        os.chmod(self.fake_wt, 0o755)
+        self.orphan = os.path.join(self.tmp, "home", ".local", "share", "swarmbox", "worktrees", "shop", "sb-wt-dead")
 
     def gateway(self, stack_bin, mode):
         home = os.path.join(self.tmp, "home")
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"),
                "XDG_DATA_HOME": os.path.join(home, ".local", "share"), "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
                "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_STACK_BIN": stack_bin, "MODE": mode,
-               "FAKE_STACK_LOG": os.path.join(self.tmp, "stack.log"), "FAKE_STACK_FAIL": os.path.join(self.tmp, "fail"), "PROJ": self.proj}
+               "FAKE_STACK_LOG": os.path.join(self.tmp, "stack.log"), "FAKE_STACK_FAIL": os.path.join(self.tmp, "fail"), "PROJ": self.proj,
+               "SWARMBOX_TEST_WORKTREE_BIN": self.fake_wt, "FAKE_WT_LOG": os.path.join(self.tmp, "wt.log"), "ORPHAN": self.orphan}
         p = subprocess.run(["node", self.run_mjs], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
         self.assertIn("STACKS_WEB_OK", p.stdout)

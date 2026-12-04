@@ -1,0 +1,2 @@
+- Fixed: a worktree that lost its record in the worktree root is listed again in the Web Studio (with merge and remove), instead of showing up only in Settings > Stacks.
+- Added: Settings > Stacks marks a project in a folder of the worktree root that git no longer knows as a worktree (what a removed worktree left) as an orphan folder, with a Remove folder button in place of Review & trust; `swarmbox-worktree scan` and `remove-orphan PATH` do the same from a shell.

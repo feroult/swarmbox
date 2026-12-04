@@ -194,6 +194,12 @@ section 9 removes that wait from the agent's path.
   A project whose files differ in the branch, or that is new in it, stays untrusted; the result says why.
 - **A part of a repository** (`mobile/` with its own stack) is offered under its repository in the Web Studio's New agent
   picker; a worktree made from it starts its agent in the same part (`start_path` of `swarmbox-worktree create`).
+- **Settings > Stacks lists what the worktree list lists.** Its candidate folders under the worktree root come from
+  `swarmbox-worktree scan`, which sorts each `<root>/<repo>/<folder>` (older than a minute, so one being made is left alone):
+  a worktree git knows that lost its record in `.meta` gets it back (so the Studio's worktree list shows it again, with merge
+  and remove), and a folder git does not know as a worktree is an *orphan* (what a removal left). A project in an orphan is
+  marked `orphan` and cannot be trusted; *Remove folder* (`POST /api/stacks/orphan`, `swarmbox-worktree remove-orphan`)
+  deletes that folder, an orphan one only, and its pins.
 - Phase 2: the sysop rates `swarmbox-stack trust` and `direnv allow` as a risky action (it already rates `BASH_ENV` as
   a hook variable).
 

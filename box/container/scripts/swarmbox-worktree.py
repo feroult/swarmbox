@@ -6,6 +6,8 @@ so multiple coding agents can work concurrently on the same repository without c
 
   swarmbox-worktree inspect DIR
   swarmbox-worktree list [REPO_DIR]
+  swarmbox-worktree scan
+  swarmbox-worktree remove-orphan PATH
   swarmbox-worktree create DIR [--base REF] [--branch NAME] [--no-copy-env]
   swarmbox-worktree status PATH [--base REF]
   swarmbox-worktree diff PATH [--base REF] [--file FILE]
@@ -29,6 +31,7 @@ import re
 import secrets
 import select
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -826,9 +829,128 @@ def status_worktree(target_path, base=None, env=None):
         "empty": empty,
     }
 
+# A folder this young under the worktree root may be a worktree being made (`git worktree add` runs before its record is written):
+# scan leaves it alone, neither adopted nor called an orphan.
+SCAN_MIN_AGE = 60.0
+
+
+def _managed_dirs(root):
+    """The folders <root>/<repo>/<name>, where create_worktree puts worktrees (never .meta, never a link)."""
+    out = []
+    try:
+        repos = sorted(os.listdir(root))
+    except OSError:
+        return out
+    for r in repos:
+        rdir = os.path.join(root, r)
+        if r.startswith(".") or os.path.islink(rdir) or not os.path.isdir(rdir):
+            continue
+        try:
+            names = sorted(os.listdir(rdir))
+        except OSError:
+            continue
+        for n in names:
+            d = os.path.join(rdir, n)
+            if not os.path.islink(d) and os.path.isdir(d):
+                out.append(d)
+    return out
+
+
+def _worktree_top(d):
+    """(top, repo_root) when d is the top of a linked worktree git knows, else None: one rev-parse, no status."""
+    r = _git(d, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-dir", check=False)
+    lines = [ln.strip() for ln in r.stdout.splitlines()]
+    if r.returncode != 0 or len(lines) != 3 or not all(lines):
+        return None
+    top, common, gitdir = _real(lines[0]), _real(lines[1]), _real(lines[2])
+    if top != _real(d) or common == gitdir or os.path.basename(common) != ".git":
+        return None
+    return top, _real(os.path.dirname(common))
+
+
+def _adopt_meta(root, top, repo_root, meta_ids):
+    """The record a worktree under the root lost (or never had): what create_worktree would have written. Its id is the one its
+    folder name carries (sb-wt-1a2b: wt-1a2b) when that id is free, else one made from its path."""
+    m = re.fullmatch(r"sb-(wt-[0-9a-f]{4,8})", os.path.basename(top))
+    wt_id = m.group(1) if m and m.group(1) not in meta_ids else "wt-" + hashlib.sha1(top.encode()).hexdigest()[:8]
+    try:
+        created = int(os.stat(top).st_mtime)
+    except OSError:
+        created = int(time.time())
+    rec = {
+        "id": wt_id,
+        "path": top,
+        "repo_root": repo_root,
+        "repo_name": os.path.basename(repo_root) or "repo",
+        "branch": _current_branch(top),
+        "base": _default_base(repo_root),
+        "created_at": created,
+        "adopted": True,
+    }
+    _save_meta(root, rec)
+    meta_ids.add(wt_id)
+    return rec
+
+
+def scan_worktrees(env=None):
+    """Every folder under the worktree root, sorted out: the worktrees git knows (one with no record gets one back, so the Studio
+    lists it again) and the orphans, folders git does not know as a worktree (what a removal left, or a worktree whose git entry
+    was pruned). The Studio's Stacks page lists the stacks of the former and offers to remove the latter."""
+    root = worktree_root(env)
+    meta = _load_all_meta(root)
+    meta_ids = {m.get("id") for m in meta.values()}
+    now = time.time()
+    worktrees, orphans, adopted = [], [], []
+    for d in _managed_dirs(root):
+        rd = _real(d)
+        try:
+            if now - os.stat(rd).st_mtime < SCAN_MIN_AGE and rd not in meta:
+                continue
+        except OSError:
+            continue
+        wt = _worktree_top(rd)
+        if not wt:
+            orphans.append(rd)
+            continue
+        if rd not in meta:
+            _adopt_meta(root, wt[0], wt[1], meta_ids)
+            adopted.append(rd)
+        worktrees.append(rd)
+    return {"root": _real(root), "worktrees": worktrees, "orphans": orphans, "adopted": adopted}
+
+
+def _rmtree_writable(path):
+    """shutil.rmtree, making a read-only folder writable first (a project's .devenv holds copies from the Nix store, read-only)."""
+    def onerror(func, p, exc):
+        parent = os.path.dirname(p)
+        try:
+            os.chmod(parent, os.stat(parent).st_mode | stat.S_IWUSR | stat.S_IXUSR)
+            if not os.path.islink(p) and os.path.isdir(p):
+                os.chmod(p, os.stat(p).st_mode | stat.S_IRWXU)
+        except OSError:
+            pass
+        func(p)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=onerror)
+    else:
+        shutil.rmtree(path, onerror=onerror)
+
+
+def remove_orphan(target_path, env=None):
+    """Delete an orphan folder of the worktree root (one scan_worktrees calls an orphan, nothing else) and the pins on it."""
+    rd = _real(target_path)
+    if rd not in scan_worktrees(env)["orphans"]:
+        raise WorktreeError("not_an_orphan", "not an orphan folder of the worktree root: %s" % target_path)
+    _rmtree_writable(rd)
+    _delete_meta(worktree_root(env), rd)
+    _purge_pins_for_worktree(rd, env=env)
+    return {"ok": True, "path": rd}
+
 
 def list_worktrees(repo_filter=None, env=None):
-    """List managed worktrees (and optionally filter by repo_root)."""
+    """List managed worktrees (and optionally filter by repo_root). A worktree under the root that lost its record gets it back
+    first (scan_worktrees), so none is left out."""
+    scan_worktrees(env)
     root = worktree_root(env)
     meta_map = _load_all_meta(root)
     filter_real = None
@@ -1528,7 +1650,7 @@ def run_cli(argv, env=None):
     if not argv:
         raise WorktreeError(
             "usage",
-            "command required: inspect, list, create, status, diff, sync, merge, remove, repo-status, undo-merge, push, verify, prefs, guard",
+            "command required: inspect, list, scan, remove-orphan, create, status, diff, sync, merge, remove, repo-status, undo-merge, push, verify, prefs, guard",
         )
     cmd, a = argv[0], argv[1:]
     if cmd == "inspect":
@@ -1541,6 +1663,16 @@ def run_cli(argv, env=None):
         if len(rest) > 1:
             raise WorktreeError("usage", "usage: list [REPO_DIR]")
         return list_worktrees(rest[0] if rest else None, env=env)
+    if cmd == "scan":
+        _, rest = _parse_args(a)
+        if rest:
+            raise WorktreeError("usage", "usage: scan")
+        return scan_worktrees(env=env)
+    if cmd == "remove-orphan":
+        _, rest = _parse_args(a)
+        if len(rest) != 1:
+            raise WorktreeError("usage", "usage: remove-orphan PATH")
+        return remove_orphan(rest[0], env=env)
     if cmd == "create":
         opts, rest = _parse_args(a, ("--base", "--branch"), ("--no-copy-env",))
         if len(rest) != 1:
