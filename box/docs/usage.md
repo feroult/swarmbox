@@ -5,7 +5,7 @@ and agent, per agent, per model or per session, for any period. From the host: `
 
 ## The Usage panel
 
-The panel of the Web Studio (the chart button in the top bar, or `/usage` in a tab of its own) shows a period of whole days of your
+The panel of the Web Studio (the Usage button of the Studio's toolbar at the bottom left, `Alt+U`, or `/usage` in a tab of its own) shows a period of whole days of your
 own calendar: 7 days are today and the six before it, compared with the same days of the week before (30 days: the 30 before; 24
 hours: the hours). It reads in dollars or in tokens:
 

@@ -42,7 +42,8 @@ shown by its absolute path (the Studio opens it in its viewer, `swarmbox-open FI
 
 ## The gallery: every preview on one page
 
-The Studio's **Previews** page (`/previews`, linked above Settings in the sidebar; `GET /api/previews` is its data,
+The Studio's **Previews** page (`/previews`, the Previews button of the Studio's toolbar at the bottom left, or `Alt+P`, opens it in a
+side panel, a full-screen sheet on a phone; `GET /api/previews` is its data,
 `previews-gallery.mjs`) lists:
 
 - **Shared**: every port of the registry, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
@@ -53,6 +54,26 @@ The Studio's **Previews** page (`/previews`, linked above Settings in the sideba
 The health dot is checked every 5 seconds while the page is visible: green when the port answers HTTP (`GET /`), amber when it
 accepts but answers no HTTP within 1.5 s, red when nothing listens. The owner of a port is read from `/proc` (`net/tcp`, `net/tcp6`
 and the processes' `fd` links), with no subprocess. The web port itself is never listed.
+
+In the panel, **Open** shows the preview in the panel itself, one level down: `‹` (or `Esc`) goes back to the list, the bar shows its
+address with a reload button and a **Desktop** / **Phone** width (390 px), and `↗` opens it in a browser tab, as a Ctrl/Cmd click on
+Open does. The preview's frame is sandboxed and of its own origin, so it can never reach the Studio.
+
+Who may frame what is decided by the web server, for every answer it gives (nothing in front of it, the voice front included,
+changes it):
+
+- A page of the Studio (every route, the API, the files, the mobile API, a 404): the Studio only (`frame-ancestors 'self'`,
+  `X-Frame-Options: SAMEORIGIN`), set before any route runs.
+- A preview: itself and the Studio. The proxy adds `Content-Security-Policy: frame-ancestors 'self' <the Studio's origins>` beside
+  the app's own policy, which stays (a browser applies each one). The Studio's origins are, at home, `http://localhost:<web port>` and
+  `http://127.0.0.1:<web port>`; through the tunnel, the Studio's hosts that `swarmbox remote setup` wrote into `previews-host.json`.
+  With none told, no other origin.
+- A page of the proxy itself (a port not shared, nothing answering): the Studio's rule.
+
+`GET /api/previews` says in `in_panel` whether the Studio, at the address it was reached at, is one of those origins. When it is not
+(the Studio through a tunnel host not in `previews-host.json`), Open opens a browser tab instead of a blank panel. A preview whose own
+policy refuses every frame, or a login page of Cloudflare Access, still stays blank in the panel: `↗` opens it. The toolbar's Previews
+button shows how many shared previews answer (polled every 30 s while the page is visible).
 
 ## Through the tunnel: once per domain
 
@@ -90,7 +111,7 @@ port the same way; any other name, the Studio's own hosts and the box's name are
 - A preview is a different origin from the Studio: its scripts cannot call the Studio's `/api/*` or open its terminals.
 - Websockets (hot reload, HMR) are piped both ways after the same-origin check of the Studio.
 - With the voice addon, its front sits on the web port and handles `/voice/*` itself, for every name: an app's own `/voice/...`
-  paths do not reach it; its frame headers apply to previews too (a preview cannot be framed by another site).
+  paths do not reach it; it passes every other answer on untouched, frame headers included.
 
 The registry is `$XDG_STATE_HOME/swarmbox/previews.json` (`{"domains": [...], "ports": {"3030": {"name": ..., "added": ...}}}`;
 `previews-host.json` beside it: `{"domains": [...], "studio": ["web.example.com"]}`),

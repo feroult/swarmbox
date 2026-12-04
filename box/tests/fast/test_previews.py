@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, stage_herdr_web  # noqa: E402
@@ -31,6 +32,10 @@ const { createPreviewProxy } = await import(process.argv[2]);
 const mode = process.argv[4];
 const app = http.createServer((req, res) => {
   if (req.url === '/redir') { res.writeHead(302, { Location: `http://127.0.0.1:${app.address().port}/next?x=1` }); return res.end(); }
+  if (req.url === '/csp') {
+    res.writeHead(200, { 'Content-Security-Policy': "script-src 'self'" });
+    return res.end('csp');
+  }
   const body = JSON.stringify({ url: req.url, method: req.method, headers: req.headers });
   res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
   res.end(body);
@@ -106,6 +111,15 @@ class Harness(unittest.TestCase):
         c.request("GET", path, headers=dict({"Host": host}, **(headers or {})))
         r = c.getresponse()
         return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read().decode()
+
+    def frame_policies(self, host, path="/csp"):
+        """The Content-Security-Policy and X-Frame-Options values of an answer, each header on its own."""
+        c = http.client.HTTPConnection("127.0.0.1", self.front, timeout=10)
+        self.addCleanup(c.close)
+        c.request("GET", path, headers={"Host": host})
+        r = c.getresponse()
+        r.read()
+        return [v for k, v in r.getheaders() if k.lower() in ("content-security-policy", "x-frame-options")]
 
     def upgrade(self, host, path="/ws"):
         s = socket.create_connection(("127.0.0.1", self.front), timeout=10)
@@ -194,6 +208,21 @@ class TestProxy(Harness):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("web port", r.stderr)
 
+    def test_only_the_studio_may_frame_a_preview_besides_itself_and_the_app_s_own_policy_stays(self):
+        self.cli(str(self.app), "--name", "hello")
+        self.cli("domain", "add", "example.org")
+        home = self.frame_policies("hello.localhost:7681")
+        untold = self.frame_policies("hello.example.org")
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.org"], "studio": ["web.example.org"]}, f)
+        told = self.frame_policies("hello.example.org")
+        self.assertEqual(home, ["script-src 'self'", "frame-ancestors 'self' http://localhost:7681 http://127.0.0.1:7681"])
+        self.assertEqual(untold, ["script-src 'self'", "frame-ancestors 'self'"], "no Studio told: no other origin")
+        self.assertEqual(told, ["script-src 'self'", "frame-ancestors 'self' https://web.example.org"])
+
+    def test_a_refused_preview_page_may_be_framed_by_nothing_else(self):
+        self.assertEqual(self.frame_policies("%d.localhost" % self.app, "/"), ["frame-ancestors 'self'", "SAMEORIGIN"])
+
     def test_a_redirect_to_the_loopback_stays_on_the_public_name(self):
         self.cli(str(self.app))
         status, headers, _ = self.get("%d.localhost" % self.app, "/redir")
@@ -227,6 +256,18 @@ class TestGatewayWiring(Harness):
         self.assertEqual(status, 200, body)
         s = self.upgrade("%d.localhost" % self.app)
         self.assertIn("101 Switching Protocols", self.read_until(s, b"\r\n\r\n"))
+
+    def test_every_answer_of_the_studio_may_be_framed_by_the_studio_only(self):
+        # Whatever route answers (a page, the API, an asset, the mobile API, nothing at all): the web server owns the policy.
+        with open(os.path.join(self.tmp, "notes.txt"), "w") as f:
+            f.write("notes")
+        download = "/api/files/raw/" + "/".join(urllib.parse.quote(p) for p in self.tmp.strip("/").split("/")) + "/notes.txt?download=1"
+        for path in ("/", "/previews", "/usage", "/api/health", "/api/previews", "/app.css", "/m/v1/meta", "/no/such/path",
+                     "/api/no-such-route", download):
+            got = self.frame_policies("127.0.0.1:%d" % self.front, path)
+            self.assertIn("SAMEORIGIN", got, path)
+            ancestors = [v.split("frame-ancestors", 1)[1].split(";")[0].strip() for v in got if "frame-ancestors" in v]
+            self.assertEqual(ancestors, ["'self'"], (path, got))
 
     def test_a_preview_s_own_m_paths_are_its_app_s_not_the_mobile_side_s(self):
         # The Studio sends every /m/ path to its mobile API (routes-mobile.mjs); a preview is chosen by its name first.

@@ -63,6 +63,12 @@ def serve(c):
                     break
                 c.sendall(d)
             return
+        if path == "/preview":   # an answer with frame headers of its own, as a preview's (an app's policy and the Studio's)
+            body = b"preview"
+            c.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Security-Policy: script-src 'self'\r\n"
+                      b"Content-Security-Policy: frame-ancestors 'self' https://web.example.org\r\nContent-Length: %d\r\n"
+                      b"Connection: close\r\n\r\n" % len(body) + body)
+            return
         if path == "/big":
             body = b"x" * (5 * 1024 * 1024)
         elif path == "/hang":
