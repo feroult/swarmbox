@@ -45,9 +45,10 @@
   .btn.confirm { background: var(--red); border-color: var(--red); color: #1a0508; }
   button:disabled { opacity: .55; cursor: default; }
   .hidden { display: none !important; }
-  .section-head { display: flex; align-items: baseline; gap: 10px; }
-  .section-head h2 { flex: 1; }
-  .section-head .btn { font-size: 12px; padding: 3px 9px; }
+  .section-head { display: flex; align-items: center; gap: 10px; margin: 24px 0 10px; min-height: 30px; }
+  .section-head h2 { flex: 1; margin: 0; }
+  .section-head .btn { flex: none; font-size: 12.5px; padding: 5px 12px; }
+  body.embed .section-head { margin-top: 14px; }
   .card.down { opacity: .78; }
   .empty { color: var(--muted); background: var(--surface); border: 1px dashed var(--border); border-radius: 10px; padding: 16px; }
   .empty code, .hint code { font-family: var(--mono); color: var(--text); }
@@ -56,7 +57,7 @@
   body.embed main { padding: 10px 12px 24px; }
   body.embed header h1 { display: none; }
   body.embed header { margin-bottom: 4px; }
-  body.embed h2:first-child { margin-top: 8px; }
+
   .btn.tab { padding: 5px 8px; }
   @media (max-width: 560px) {
     .card { flex-wrap: wrap; }
@@ -80,7 +81,7 @@
   </section>
   <section>
     <h2 data-i18n="previews.detected">Detected, not shared</h2>
-    <p class="hint" data-i18n="previews.detected_hint">Servers listening in a repository of the box. Share one with swarmbox-preview &lt;port&gt; to reach it here.</p>
+    <p class="hint" data-i18n="previews.detected_hint">Servers listening in a repository of the box. Share one to reach it here and through the tunnel.</p>
     <div id="detected"></div>
   </section>
 </main>

@@ -49,12 +49,15 @@ side panel, a full-screen sheet on a phone; `GET /api/previews` is its data,
 - **Shared**: every port of the registry, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
   program that listens on it, and **Open** / **Copy link** (the public address through the tunnel, the `*.localhost` one at home).
 - **Detected, not shared**: a port some program listens on (127.0.0.1 or every address) while it runs in a Git repository: a dev
-  server not shared yet, with **Copy share command** (`swarmbox-preview <port>`), since the Studio proxies registered ports only.
+  server not shared yet, with **Share**, which shares it from the page (`POST /api/previews/<port>` runs `swarmbox-preview <port>`;
+  the Studio proxies registered ports only). It moves to Shared, reached at `<port>.<domain>`; a name is given from a terminal
+  (`swarmbox-preview <port> --name <name>`).
 
 **Remove** on a shared preview stops sharing it (`DELETE /api/previews/<port>`): at once when it is down, after a second click
 (**Stop sharing?**) while it still answers. **Remove N offline**, beside the Shared heading when some are down, stops sharing every
-port nothing listens on (`POST /api/previews/prune`, which checks the ports again then). Both run `swarmbox-preview rm`, the one
-writer of the registry, and never stop the server itself.
+port nothing listens on (`POST /api/previews/prune`, which checks the ports again then). Both run `swarmbox-preview rm`, and Share
+`swarmbox-preview <port>`: the command is the one writer of the registry (under its lock), the page never writes it. Removing never
+stops the server itself.
 
 The health dot is checked every 5 seconds while the page is visible: green when the port answers HTTP (`GET /`), amber when it
 accepts but answers no HTTP within 1.5 s, red when nothing listens. The owner of a port is read from `/proc` (`net/tcp`, `net/tcp6`

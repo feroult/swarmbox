@@ -54,21 +54,22 @@ async function copy(text, btn) {
 const ARM_MS = 4000;
 let armed = { port: 0, until: 0 };
 let busy = false;
-let removeError = '';
+let actionError = '';
 
-async function stopSharing(url, method) {
+// One change of the registry at a time (POST shares, DELETE and prune stop sharing); `failed` words the error for the meta line.
+async function change(url, method, failed) {
   busy = true;
-  removeError = '';
+  actionError = '';
   try {
     const r = await fetch(url, { method, cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) removeError = d.message || `HTTP ${r.status}`;
+    if (!r.ok || !d.ok) actionError = t(failed, { error: d.message || `HTTP ${r.status}` });
   } catch (e) {
-    removeError = e.message || String(e);
+    actionError = t(failed, { error: e.message || String(e) });
   }
   busy = false;
   armed = { port: 0, until: 0 };
-  if (removeError) setTimeout(() => { removeError = ''; tickMeta(); }, 6000);
+  if (actionError) setTimeout(() => { actionError = ''; tickMeta(); }, 6000);
   await poll();
 }
 
@@ -90,7 +91,7 @@ function removeButton(p) {
       }, ARM_MS + 50);
       return;
     }
-    stopSharing(`/api/previews/${p.port}`, 'DELETE');
+    change(`/api/previews/${p.port}`, 'DELETE', 'previews.remove_failed');
   });
   return b;
 }
@@ -130,8 +131,11 @@ function card(p) {
     actions.append(el('button', { type: 'button', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
     actions.append(removeButton(p));
   } else {
-    const cmd = `swarmbox-preview ${p.port}`;
-    actions.append(el('button', { type: 'button', title: cmd, onclick: (ev) => copy(cmd, ev.currentTarget) }, t('previews.copy_share')));
+    // Share it here (swarmbox-preview <port>, run by the box): it moves to Shared, with its addresses, at the next refresh.
+    const share = el('button', { type: 'button', class: 'btn primary', title: t('previews.share_title', { port: p.port }),
+      onclick: () => change(`/api/previews/${p.port}`, 'POST', 'previews.share_failed') }, t('previews.share'));
+    if (busy) share.disabled = true;
+    actions.append(share);
   }
   const label = statusText(p.status);
   return el('div', { class: `card${p.shared && p.status === 'down' ? ' down' : ''}`, 'data-port': String(p.port) },
@@ -157,13 +161,13 @@ function render(data) {
 
 function tickMeta() {
   const meta = document.getElementById('meta');
-  meta.classList.toggle('error', Boolean(lastErr || removeError));
+  meta.classList.toggle('error', Boolean(lastErr || actionError));
   if (lastErr) {
     meta.textContent = t('previews.unreachable', { error: lastErr });
     return;
   }
-  if (removeError) {
-    meta.textContent = t('previews.remove_failed', { error: removeError });
+  if (actionError) {
+    meta.textContent = actionError;
     return;
   }
   const s = Math.round((Date.now() - lastOk) / 1000);
@@ -185,7 +189,7 @@ async function poll() {
 
 if (typeof document !== 'undefined') {
   applyI18n(document);
-  document.getElementById('prune').addEventListener('click', () => stopSharing('/api/previews/prune', 'POST'));
+  document.getElementById('prune').addEventListener('click', () => change('/api/previews/prune', 'POST', 'previews.remove_failed'));
   if (EMBED) {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') window.parent.postMessage({ type: 'panel:close' }, location.origin);

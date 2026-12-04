@@ -195,6 +195,29 @@ class TestGatewayRoutes(Harness):
         self.assertEqual(shared(), [])
         self.assertEqual(call("DELETE", "/api/previews/70000")[0], 400)
 
+    def test_the_studio_shares_a_detected_server_and_refuses_the_web_port_and_another_site(self):
+        data = self.start("gateway")
+        host = "127.0.0.1:%d" % data["front"]
+
+        def post(path, origin):
+            c = http.client.HTTPConnection("127.0.0.1", data["front"], timeout=20)
+            self.addCleanup(c.close)
+            c.request("POST", path, headers={"Host": host, "Origin": origin})
+            r = c.getresponse()
+            return r.status, json.loads(r.read() or b"{}")
+        other = data["ports"]["other"]
+        self.assertEqual(post("/api/previews/%d" % other, "https://evil.example")[0], 403)
+        status, got = post("/api/previews/%d" % other, "http://" + host)
+        self.assertEqual((status, got["ok"], got["shared"]), (200, True, other))
+        self.assertIn("http://%d.localhost:7681/" % other, got["urls"])
+        status, got = post("/api/previews/7681", "http://" + host)
+        self.assertEqual((status, "web port" in got["message"]), (400, True))
+        c = http.client.HTTPConnection("127.0.0.1", data["front"], timeout=20)
+        self.addCleanup(c.close)
+        c.request("GET", "/api/previews", headers={"Host": host})
+        listed = {p["port"]: p["shared"] for p in json.loads(c.getresponse().read())["previews"]}
+        self.assertTrue(listed[other], "it is in Shared now")
+
 
 if __name__ == "__main__":
     unittest.main()
