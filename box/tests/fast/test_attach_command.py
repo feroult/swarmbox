@@ -6,6 +6,9 @@ tests/fast/test_herdr_backend.py; the entrypoint's `attach` forwarding is in tes
 A terminal is a pty made by the test. Run with: python3 tests/fast/test_attach_command.py   (needs bash)
 """
 import os
+import pty
+import select
+import subprocess
 import sys
 import threading
 import time
@@ -13,7 +16,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from attach_support import AWKWARD, FakeMuxCase, bash_words  # noqa: E402
+from attach_support import ATTACH, AWKWARD, FakeMuxCase, bash_words  # noqa: E402
 
 
 class ReadinessTests(FakeMuxCase):
@@ -24,6 +27,30 @@ class ReadinessTests(FakeMuxCase):
         self.assertIn(b"not ready", r.stderr)
         self.assertIn(b"podman logs", r.stderr)
         self.assertEqual(self.calls(), [])
+
+    def test_a_watching_terminal_is_told_once_that_the_box_is_starting(self):
+        self.not_ready()
+        master, slave = pty.openpty()
+        try:
+            r = subprocess.run(["bash", ATTACH, "true"], env=self.env(self.fake, SWARMBOX_TEST_READY_TIMEOUT="1"),
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=slave, timeout=30, cwd=self.base)
+            os.close(slave)
+            shown = b""
+            while select.select([master], [], [], 0.5)[0]:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                shown += chunk
+        finally:
+            os.close(master)
+        self.assertEqual(r.returncode, 6)
+        lines = shown.decode("utf-8").replace("\r", "").splitlines()
+        self.assertEqual(lines[0], "swarmbox: waiting for the box to finish starting…")
+        self.assertEqual(len(lines), 2, lines)
+        self.assertTrue(lines[1].startswith("swarmbox: the box is not ready; run `podman logs "), lines)
 
     def test_a_box_that_becomes_ready_during_the_wait_is_attached_to(self):
         self.not_ready()

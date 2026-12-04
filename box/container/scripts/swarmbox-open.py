@@ -209,9 +209,22 @@ def main(argv=None):
 
     # Plain terminal fallback: copy to host clipboard if a tty is attached, then exit 1
     # so the calling agent still prints the URL for the user to open manually.
-    emit_osc52(url)
+    copied = emit_osc52(url)
+    if _stderr_is_tty():
+        sys.stderr.write("swarmbox-open: no Web Studio or cockpit is connected%s\n"
+                         % ("; the URL was copied to the clipboard" if copied else ""))
     return 1
 
 
+def _stderr_is_tty():
+    try:
+        return sys.stderr.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

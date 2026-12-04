@@ -269,6 +269,21 @@ class CheckAndCommand(unittest.TestCase):
         self.assertNotIn("dir", data["agents"][0])
 
 
+    def test_list_refuses_an_unknown_flag_and_leaves_a_closed_reader_quietly(self):
+        env = {"PATH": "/usr/bin:/bin", "HOME": self.tmp, "SWARMBOX_TEST_IMAGE_ADDONS": ADDONS,
+               "SWARMBOX_TEST_USER_ADDONS": "/nonexistent", "SWARMBOX_TEST_IMAGE_STATE": self.tmp}
+        cmd = [sys.executable, "-I", os.path.join(SCRIPTS, "swarmbox-agents.py"), "list"]
+        p = subprocess.run(cmd + ["--jsno"], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr.splitlines()[-1], "try: swarmbox-agents --help")
+        r, w = os.pipe()
+        os.close(r)     # `| head -1` that already has its line
+        try:
+            p = subprocess.run(cmd + ["--json"], stdout=w, stderr=subprocess.PIPE, text=True, env=env, timeout=60)
+        finally:
+            os.close(w)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+
 class GatewayRoutes(unittest.TestCase):
     """The page's view of the registry: /agents.js (loaded before app.js), /api/agents and /agents/<id>/icon.svg of the real gateway."""
 

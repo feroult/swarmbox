@@ -611,8 +611,15 @@ def main(argv=None):
     try:
         since = parse_since(args.since, now)
         prices = load_prices(args.prices)
+    except FileNotFoundError:
+        print(f"swarmbox-usage: --prices {args.prices}: no such file", file=sys.stderr)
+        return 2
     except (OSError, ValueError) as e:
         print(f"swarmbox-usage: {e}", file=sys.stderr)
+        return 2
+    # a wrong argument is refused before the ingest reads every transcript
+    if args.compare_days is not None and (args.compare_days < 1 or not since):
+        print("swarmbox-usage: --compare-days needs --since and a number of days from 1", file=sys.stderr)
         return 2
 
     path = ledger_path(home, env)
@@ -639,9 +646,6 @@ def main(argv=None):
 
     info = {a["id"]: {"label": a.get("label") or a["id"], "color": a.get("color") or ""} for a in swarmbox_agents.agents(env)}
     readers = [a["id"] for a in swarmbox_agents.agents(env) if a["hooks"].get("usage")]
-    if args.compare_days is not None and (args.compare_days < 1 or not since):
-        print("swarmbox-usage: --compare-days needs --since and a number of days from 1", file=sys.stderr)
-        return 2
     # the period before: the span just before since, or (--compare-days) the same span N days earlier
     shift = timedelta(days=args.compare_days) if args.compare_days else (now - since if since else None)
     previous_start, previous_end = (since - shift, now - shift) if since else (None, None)
@@ -673,4 +677,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(swarmbox_agents.run_main(main))
