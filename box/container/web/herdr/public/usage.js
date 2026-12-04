@@ -1,11 +1,15 @@
 // The usage page (/usage, usage.html; the Studio's Usage panel shows it with ?embed=1): what the agents of the box spent, from
-// GET /api/usage (`swarmbox-usage --json --timeline --timeline-by agent`, docs/usage.md), for a period. It answers four questions and
-// no more: how much (one number, and its change from the period before), per agent (one chip each, which also filters the rest),
-// over time (columns per day, stacked per agent), and where (the worktrees, most first). What the tokens are made of is behind
-// "Details". The dollars are what the tokens would cost at the vendors' list prices: an estimate, not a bill.
-// Plain SVG and DOM, no library; every name from the report goes in with textContent.
+// GET /api/usage (`swarmbox-usage --json --timeline --timeline-by agent`, docs/usage.md), for a period of whole local days (24 hours:
+// the hours) against the same days of the week (or month) before.
+//
+// Two readings of the same report. Dollars: how much, at what pace, how well the cache did and in how many sessions; each day per
+// agent beside the same day before; per agent and per model; where (the worktrees); the hours of the day; what the cost is made of.
+// Tokens, in the vendors' own words: input (cache read + cache write + input without cache) and output; how much of the input came
+// from the cache (cache hit); each day's input by kind and output per agent; per agent; where. A worktree opens its own page: its
+// sessions, the most first. An agent picked in "Per agent" filters the rest. The dollars are what the tokens would cost at the vendors'
+// list prices: an estimate, not a bill. Plain SVG and DOM, no library; every name from the report goes in with textContent.
 
-import { applyI18n, t, relativeTime } from './app/i18n.js';
+import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
 
 export const PERIODS = ['24h', '7d', '30d', ''];
 export const MEASURES = ['cost', 'tokens'];
@@ -13,26 +17,38 @@ export const KINDS = ['input', 'output', 'cache_read', 'cache_write'];
 // Categorical slots: the dark steps of the dataviz reference palette in its fixed order (it passes the adjacent-pair checks on the
 // Studio's surface). An agent takes the slot of its place in the registry, so its color stays when a filter or a period changes.
 export const SLOTS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+// The kinds of token: the cache in two greens (read, write), input without cache gray, output the accent.
+export const KIND_COLORS = { cache_read: '#00a888', cache_write: '#8fd6c8', input: '#9399b2', output: '#cba6f7', web_search: '#f9e2af' };
 const OTHER_COLOR = '#6c7086';
 const WORKTREES_SHOWN = 8;
+const SESSIONS_SHOWN = 10;
 const PREFS_KEY = 'swarmbox-usage-prefs';
 const REFRESH_MS = 60000;
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
+const PERIOD_DAYS = { '7d': 7, '30d': 30 };
 
 // ---- numbers -------------------------------------------------------------------------------------------------------------
 
+const nf = (digits) => new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+// Three significant digits at most: 2.41B, 51.2M, 517k, 312.
 export function formatTokens(n) {
   const v = Number(n) || 0;
-  for (const [unit, size] of [['B', 1e9], ['M', 1e6], ['k', 1e3]]) if (v >= size) return `${(v / size).toFixed(v / size >= 100 ? 0 : 1)}${unit}`;
+  for (const [unit, size] of [['B', 1e9], ['M', 1e6], ['k', 1e3]]) {
+    if (v >= size * 0.9995) {
+      const x = v / size;
+      return `${nf(x >= 99.95 ? 0 : x >= 9.995 ? 1 : 2).format(x)}${unit}`;
+    }
+  }
   return String(Math.round(v));
 }
 
 export function formatDollars(v) {
   const n = Number(v) || 0;
-  if (n >= 100) return `$${Math.round(n).toLocaleString('en-US')}`;
-  if (n > 0 && n < 0.01) return '<$0.01';
-  return `$${n.toFixed(2)}`;
+  if (n >= 100) return `$${nf(0).format(Math.round(n))}`;
+  if (n > 0 && n < 0.01) return `<$${nf(2).format(0.01)}`;
+  return `$${nf(2).format(n)}`;
 }
 
 // The cost of a row or of a total: '—' when nothing of it has a price, a '+' when some of its tokens have none.
@@ -42,8 +58,15 @@ export function formatCost(row) {
   return formatDollars(r.cost) + (r.unpriced_tokens ? '+' : '');
 }
 
+export const formatPct = (share, digits = 0) => (share === null || share === undefined ? '—' : `${nf(digits).format(share * 100)}%`);
+
 export const measureOf = (measure) => (measure === 'cost' ? (r) => r.cost || 0 : (r) => r.total_tokens || 0);
 export const formatMeasure = (measure, v) => (measure === 'cost' ? formatDollars(v) : formatTokens(v));
+// On a chart's axis and over its columns: whole dollars from $10 (and a whole tick), tokens without trailing zeros (1.5B).
+export function formatShort(measure, v) {
+  if (measure === 'cost') return v >= 10 || (v >= 1 && Number.isInteger(v)) ? `$${nf(0).format(Math.round(v))}` : formatDollars(v);
+  return formatTokens(v).replace(/([.,]\d*?)0+(?=[A-Za-z]*$)/, '$1').replace(/[.,](?=[A-Za-z]*$)/, '');
+}
 export const formatValue = (measure, r) => (measure === 'cost' ? formatCost(r) : formatTokens(r.total_tokens));
 
 // The change from the period before, as a fraction (0.12 = 12% more); null when there is nothing to compare with.
@@ -55,6 +78,13 @@ export function formatChange(c) {
   if (c === null || c === undefined) return '';
   const pct = Math.round(Math.abs(c) * 100);
   return pct === 0 ? '=' : `${c > 0 ? '▲' : '▼'} ${pct}%`;
+}
+
+// A change of a share (the cache hit), in percentage points.
+export function formatPoints(now, before) {
+  if (now === null || before === null || now === undefined || before === undefined) return '';
+  const pp = (now - before) * 100;
+  return Math.abs(pp) < 0.05 ? '=' : `${pp > 0 ? '▲' : '▼'} ${nf(1).format(Math.abs(pp))} pp`;
 }
 
 // Round axis ticks: 0 and 3-5 steps of 1, 2 or 5 x 10^n up to at least max.
@@ -75,11 +105,15 @@ const add = (a, r) => {
   a.total_tokens += r.total_tokens || 0;
   a.unpriced_tokens += r.unpriced_tokens || 0;
   a.sessions += r.sessions || 0;
+  a.messages += r.messages || 0;
+  a.cache_saved += r.cache_saved || 0;
   for (const k of KINDS) a.tokens[k] += (r.tokens || {})[k] || 0;
   for (const [k, v] of Object.entries(r.cost_kinds || {})) a.cost_kinds[k] = (a.cost_kinds[k] || 0) + v;
+  for (const m of r.models || []) if (!a.models.includes(m)) a.models.push(m);
   return a;
 };
-const empty = (extra) => ({ cost: 0, total_tokens: 0, unpriced_tokens: 0, sessions: 0, tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, cost_kinds: {}, ...extra });
+const empty = (extra) => ({ cost: 0, total_tokens: 0, unpriced_tokens: 0, sessions: 0, messages: 0, cache_saved: 0, models: [],
+  tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 }, cost_kinds: {}, ...extra });
 
 // The agents of the report's rows (one per worktree and agent), the most of the measure first: [{ agent, cost, total_tokens, ... }].
 export function agentTotals(rows, measure) {
@@ -116,6 +150,29 @@ export function totalOf(rows, agent = '') {
   return (rows || []).filter((r) => !agent || r.agent === agent).reduce(add, empty());
 }
 
+// The period before, of one agent or all: its cost, tokens per kind and cache hit, from the report's previous timeline (an agent)
+// or its previous total (all). null with nothing to compare with.
+export function previousOf(data, agent = '') {
+  if (!data || !data.previous) return null;
+  if (!agent) return { cost: data.previous.cost || 0, total_tokens: data.previous.total_tokens || 0, tokens: { ...empty().tokens, ...(data.previous.tokens || {}) } };
+  const out = empty();
+  for (const p of data.previous_timeline || []) {
+    out.cost += (p.cost || {})[agent] || 0;
+    out.total_tokens += (p.tokens || {})[agent] || 0;
+    for (const k of KINDS) out.tokens[k] += ((p.group_kinds || {})[agent] || {})[k] || 0;
+  }
+  return out;
+}
+
+// Input in the vendors' sense: everything the model read, from the cache or not.
+export const inputOf = (tokens) => ((tokens || {}).input || 0) + ((tokens || {}).cache_read || 0) + ((tokens || {}).cache_write || 0);
+
+// The share of the input read from the cache: cache reads / input; null with no input.
+export function cacheHit(tokens) {
+  const n = inputOf(tokens);
+  return n > 0 ? ((tokens || {}).cache_read || 0) / n : null;
+}
+
 // Each agent's color: the slot of its place in the registry's order (agent_info), then of its first appearance for one the
 // registry no longer has; past the slots, the neutral gray.
 export function agentColors(info, agents) {
@@ -126,17 +183,27 @@ export function agentColors(info, agents) {
 
 export const agentLabel = (info, id) => ((info || {})[id] && info[id].label) || id || '?';
 
-// The share of the prompt read from the cache: cache reads / (input + cache reads + cache writes); null with no prompt.
-export function cacheHit(tokens) {
-  const tk = tokens || {};
-  const prompt = (tk.input || 0) + (tk.cache_read || 0) + (tk.cache_write || 0);
-  return prompt > 0 ? (tk.cache_read || 0) / prompt : null;
+// The local midnight `back` days before the day of nowMs, with its offset: 2026-11-28T00:00:00-03:00.
+export function localMidnightIso(nowMs, back) {
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - back);
+  const off = -d.getTimezoneOffset();
+  const pad = (n) => String(Math.trunc(Math.abs(n))).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T00:00:00${off >= 0 ? '+' : '-'}${pad(off / 60)}:${pad(off % 60)}`;
+}
+
+// The query of a period: 7 and 30 days are whole local days (today the last), against the same days before; 24 hours the hours.
+export function periodQuery(since, nowMs) {
+  const days = PERIOD_DAYS[since];
+  if (days) return { since: localMidnightIso(nowMs, days - 1), days: String(days) };
+  return since ? { since } : {};
 }
 
 // The bucket size of a period: hours for 24h, days up to 90 days of data, weeks beyond.
 export function bucketFor(since, firstMs, nowMs) {
   if (since === '24h') return 'hour';
-  if (since === '7d' || since === '30d') return 'day';
+  if (PERIOD_DAYS[since]) return 'day';
   return firstMs && nowMs - firstMs > 90 * DAY ? 'week' : 'day';
 }
 
@@ -156,34 +223,62 @@ function nextBucket(ms, bucket) {
   return d.getTime();
 }
 
-// The columns of the chart: every bucket from the period's start (so 7 days span 8 days, the first one in part) (or the first
-// usage) to now, empty ones too, each with the measure of every agent drawn. timeline: the report's hourly points (UTC hours) per
-// agent; agents: the ones drawn (the others are left out: a filter).
-export function buildColumns(timeline, { since, measure, agents, nowMs }) {
-  const points = (timeline || []).map((p) => ({ ...p, ms: Date.parse(p.t) })).filter((p) => Number.isFinite(p.ms));
-  const span = { '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY }[since];
-  const earliest = points.reduce((m, p) => Math.min(m, p.ms), Infinity);
-  const firstMs = span ? nowMs - span : (points.length ? earliest : nowMs);
-  const bucket = bucketFor(since, points.length ? earliest : 0, nowMs);
-  const drawn = new Set(agents);
+// The columns of a chart: every bucket from startMs to nowMs, empty ones too, each with the values of the keys drawn. timeline: the
+// report's hourly points (UTC hours); valuesOf(point): {key: n} of one point (the keys not in `keys` are left out: a filter).
+export function buildColumns(timeline, { startMs, nowMs, bucket, keys, valuesOf }) {
   const cols = [];
   const at = new Map();
-  for (let ms = bucketStart(firstMs, bucket); ms <= nowMs; ms = nextBucket(ms, bucket)) {
-    const c = { start: ms, values: Object.fromEntries(agents.map((g) => [g, 0])), total: 0 };
+  for (let ms = bucketStart(startMs, bucket); ms <= nowMs; ms = nextBucket(ms, bucket)) {
+    const c = { start: ms, values: Object.fromEntries(keys.map((g) => [g, 0])), total: 0, points: [] };
     cols.push(c);
     at.set(ms, c);
   }
-  const field = measure === 'cost' ? 'cost' : 'tokens';
-  for (const p of points) {
-    const c = at.get(bucketStart(p.ms, bucket));
+  const drawn = new Set(keys);
+  for (const p of timeline || []) {
+    const ms = Date.parse(p.t);
+    const c = Number.isFinite(ms) ? at.get(bucketStart(ms, bucket)) : null;
     if (!c) continue;
-    for (const [k, v] of Object.entries(p[field] || {})) {
+    c.points.push(p);
+    for (const [k, v] of Object.entries(valuesOf(p) || {})) {
       if (!drawn.has(k)) continue;
       c.values[k] += v;
       c.total += v;
     }
   }
-  return { bucket, cols };
+  return cols;
+}
+
+// What a point holds per agent, in a measure: dollars, every token, or one kind of token.
+export const agentValues = (measure, kind = '') => (p) => (measure === 'cost' ? p.cost
+  : kind ? Object.fromEntries(Object.entries(p.group_kinds || {}).map(([g, k]) => [g, k[kind] || 0])) : p.tokens);
+
+// The input of a point by kind (of one agent, or all).
+export const inputValues = (agent = '') => (p) => {
+  const k = agent ? (p.group_kinds || {})[agent] || {} : (p.kinds || {}).tokens || {};
+  return { cache_read: k.cache_read || 0, cache_write: k.cache_write || 0, input: k.input || 0 };
+};
+
+// The measure of each local hour of the day over the timeline (of one agent, or all): 24 numbers.
+export function hoursOfDay(timeline, measure, agent = '') {
+  const out = Array(24).fill(0);
+  for (const p of timeline || []) {
+    const ms = Date.parse(p.t);
+    if (!Number.isFinite(ms)) continue;
+    const vals = measure === 'cost' ? p.cost || {} : p.tokens || {};
+    const v = agent ? vals[agent] || 0 : Object.values(vals).reduce((a, b) => a + b, 0);
+    out[new Date(ms).getHours()] += v;
+  }
+  return out;
+}
+
+// The two hours in a row with the most: [first hour, their sum]; null with nothing.
+export function busiestHours(hours) {
+  let best = null;
+  for (let h = 0; h < 24; h++) {
+    const v = hours[h] + hours[(h + 1) % 24];
+    if (v > 0 && (!best || v > best[1])) best = [h, v];
+  }
+  return best;
 }
 
 // The measure the page shows: the one picked, else dollars when anything has a price, else tokens.
@@ -216,15 +311,20 @@ function put(node, ...kids) {
   node.replaceChildren(...kids.flat().filter((c) => c !== null && c !== undefined && c !== ''));
 }
 
-function svg(tag, attrs) {
+function svg(tag, attrs, text) {
   const n = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
   return n;
 }
 
-// prefs.measure '' = automatic (measureFor); agent '' = every agent
-const view = { data: null, error: '', loading: false, prefs: { since: '7d', measure: '' }, agent: '', all: false, nowMs: 0 };
+const swatch = (color, cls = 'sw') => el('i', { class: cls, style: { background: color } });
+
+// prefs.measure '' = automatic (measureFor); agent '' = every agent; detail: the worktree open ('' = the overview)
+const view = { data: null, error: '', loading: false, prefs: { since: '7d', measure: '' }, agent: '', all: false, filter: '', nowMs: 0,
+  detail: { path: '', data: null, error: '', loading: false, all: false } };
 let asked = '';
+let askedDetail = '';
 let timer = null;
 
 function loadPrefs() {
@@ -239,29 +339,62 @@ function savePrefs() {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(view.prefs)); } catch (_) {}
 }
 
+async function fetchReport(extra) {
+  const q = new URLSearchParams({ ...periodQuery(view.prefs.since, Date.now()), ...extra });
+  const r = await fetch(`/api/usage?${q}`, { cache: 'no-store' });
+  const data = await r.json();
+  if (!r.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${r.status}`);
+  return data;
+}
+
 async function load() {
-  const q = new URLSearchParams({ by: 'worktree' });
-  if (view.prefs.since) q.set('since', view.prefs.since);
-  const query = q.toString();
-  asked = query;
+  const key = `${view.prefs.since}`;
+  asked = key;
   view.loading = true;
   render();
   try {
-    const r = await fetch(`/api/usage?${query}`, { cache: 'no-store' });
-    const data = await r.json();
-    if (!r.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${r.status}`);
-    if (asked !== query) return;          // a newer choice is on its way
+    const data = await fetchReport({ by: 'worktree' });
+    if (asked !== key) return;          // a newer choice is on its way
     view.data = data;
     view.error = '';
   } catch (err) {
-    if (asked !== query) return;
+    if (asked !== key) return;
     view.error = err.message || String(err);
   }
   view.loading = false;
   view.nowMs = Date.now();
-  render();
+  if (view.detail.path) await loadDetail(); else render();
   clearTimeout(timer);
   timer = setTimeout(() => { if (!document.hidden) load(); else timer = setTimeout(load, REFRESH_MS); }, REFRESH_MS);
+}
+
+async function loadDetail() {
+  const d = view.detail;
+  const key = `${view.prefs.since}\n${d.path}`;
+  askedDetail = key;
+  d.loading = true;
+  render();
+  try {
+    const data = await fetchReport({ by: 'session', worktree: d.path });
+    if (askedDetail !== key) return;
+    d.data = data;
+    d.error = '';
+  } catch (err) {
+    if (askedDetail !== key) return;
+    d.error = err.message || String(err);
+  }
+  d.loading = false;
+  render();
+}
+
+function openFromHash() {
+  const m = /^#wt=(.+)$/.exec(location.hash);
+  let path = '';
+  try { path = m ? decodeURIComponent(m[1]) : ''; } catch (_) {}
+  if (path === view.detail.path) return;
+  view.detail = { path, data: null, error: '', loading: false, all: false };
+  if (path) loadDetail(); else render();
+  window.scrollTo(0, 0);
 }
 
 function choice(values, current, label, key, onPick) {
@@ -277,196 +410,544 @@ function choice(values, current, label, key, onPick) {
 
 function renderFilters(measure) {
   const p = view.prefs;
-  put($('u-filters'), 
+  put($('u-filters'),
     choice(PERIODS, p.since, t('usage.period'), 'since', (v) => { p.since = v; view.all = false; savePrefs(); load(); }),
-    view.data ? choice(MEASURES, measure, t('usage.measure'), 'measure', (v) => { p.measure = v; savePrefs(); render(); }) : null,
-  );
+    view.data ? choice(MEASURES, measure, t('usage.measure'), 'measure', (v) => { p.measure = v; savePrefs(); render(); }) : null);
 }
 
-// How much: one number for the period (of the agent picked), its change from the period before, and a line of context.
-function renderHero(data, measure) {
-  const total = totalOf(data.rows, view.agent);
-  // no '+' here: the line under it says what has no price
-  const value = measure === 'cost' ? (total.cost || !total.unpriced_tokens ? formatDollars(total.cost) : '—') : formatTokens(total.total_tokens);
-  const prev = !view.agent && data.previous ? measureOf(measure)(data.previous) : null;
-  const c = prev === null ? null : change(measureOf(measure)(total), prev);
-  const sub = [
-    c === null ? null : el('span', { class: `u-change ${c > 0 ? 'up' : c < 0 ? 'down' : ''}`, text: formatChange(c),
-      title: t('usage.vs_before', { value: formatMeasure(measure, prev) }) }),
-    c === null ? null : el('span', { text: t(`usage.vs_${view.prefs.since}`) }),
-    el('span', { text: measure === 'cost' ? t('usage.tokens_n', { n: formatTokens(total.total_tokens) }) : formatCost(total) === '—' ? '' : `≈ ${formatCost(total)}` }),
-    el('span', { text: t('usage.sessions', { n: total.sessions }) }),
-  ].filter(Boolean);
-  put($('u-hero'), 
-    el('div', { class: 'u-hero-value', text: value === '—' ? formatTokens(total.total_tokens) : value }),
-    el('div', { class: 'u-hero-sub' }, sub),
-    measure === 'cost' && total.unpriced_tokens ? el('div', { class: 'u-hint', text: t('usage.unpriced', { n: formatTokens(total.unpriced_tokens) }) }) : null);
+// ---- pieces ---------------------------------------------------------------------------------------------------------------
+
+function card(label, value, sub, extra) {
+  return el('div', { class: 'u-stat' }, el('div', { class: 'u-stat-label', text: label }),
+    el('div', { class: 'u-stat-row' }, el('div', { class: 'u-stat-value', text: value }), extra || null),
+    sub ? el('div', { class: 'u-stat-sub' }, sub) : null);
 }
 
-// Per agent: a chip each, its color, name and amount; a press shows that agent alone (again: all of them).
-function renderAgents(data, measure, colors) {
-  const agents = agentTotals(data.rows, measure);
-  const box = $('u-agents');
-  if (agents.length < 2 && !view.agent) { box.replaceChildren(); box.hidden = agents.length === 0; if (agents.length) box.append(chip(agents[0], data, measure, colors, false)); return; }
-  box.hidden = false;
-  put(box, ...agents.map((a) => chip(a, data, measure, colors, true)));
+// A change, colored by what it means: `good` when the change is the good direction (up for the cache hit, down for spend).
+function changeNode(text, c, goodWhenUp) {
+  if (!text) return null;
+  const tone = c === null || c === undefined || text === '=' ? '' : (c > 0) === goodWhenUp ? 'good' : goodWhenUp === null ? '' : 'bad';
+  return el('b', { class: `u-change ${tone}`, text });
 }
 
-function chip(a, data, measure, colors, pressable) {
-  const on = view.agent === a.agent;
-  const label = agentLabel(data.agent_info, a.agent);
-  return el(pressable ? 'button' : 'div', {
-    type: pressable ? 'button' : null, class: `u-agent${on ? ' on' : ''}${view.agent && !on ? ' off' : ''}`,
-    'aria-pressed': pressable ? String(on) : null,
-    title: pressable ? t(on ? 'usage.agent_all' : 'usage.agent_only', { agent: label }) : null,
-    onclick: pressable ? () => { view.agent = on ? '' : a.agent; view.all = false; render(); } : null,
-  }, el('i', { class: 'sw', style: { background: colors[a.agent] } }), el('span', { class: 'u-name', text: label }),
-  el('b', { text: formatValue(measure, a) }));
+function section(title, aside, ...body) {
+  return el('section', { class: 'u-card' },
+    el('div', { class: 'u-card-head' }, el('h2', { text: title }), aside ? el('span', { class: 'u-aside' }, aside) : null), ...body);
+}
+
+function sparkline(values) {
+  const max = Math.max(...values, 0);
+  if (!(max > 0) || values.length < 2) return null;
+  const pts = values.map((v, i) => `${(2 + (i * 80) / (values.length - 1)).toFixed(1)},${(26 - (v / max) * 24).toFixed(1)}`).join(' ');
+  const root = svg('svg', { width: 84, height: 28, viewBox: '0 0 84 28', 'aria-hidden': 'true', class: 'u-spark' });
+  root.append(svg('polyline', { points: pts }));
+  return root;
 }
 
 function tickLabel(ms, bucket) {
   const d = new Date(ms);
-  if (bucket === 'hour') return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  if (bucket === 'hour') return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  if (bucket === 'day') return d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' }).replace(/\.,?/g, '');
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }).replace(/\./g, '');
 }
 
-function tipTitle(ms, bucket) {
+function dateLabel(ms, bucket) {
   const d = new Date(ms);
-  if (bucket === 'hour') return d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  if (bucket === 'week') return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${new Date(nextBucket(ms, bucket) - DAY).toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
-  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  if (bucket === 'hour') return d.toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (bucket === 'week') return `${d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })} – ${new Date(nextBucket(ms, bucket) - DAY).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}`;
+  return d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-// Over time: a column per bucket, stacked per agent (in the registry's order, so the stack never reorders), hover or focus one
-// for its numbers.
-function renderTimeline(data, measure, colors) {
-  const box = $('u-time');
-  const present = agentTotals(data.rows, measure).map((a) => a.agent);
-  const order = Object.keys(colors).filter((a) => present.includes(a) && (!view.agent || a === view.agent));
-  const { bucket, cols } = buildColumns(data.timeline, { since: view.prefs.since, measure, agents: order, nowMs: view.nowMs || Date.now() });
-  const head = el('h2', { text: t(`usage.over_time_${bucket}`) });
-  if (!cols.some((c) => c.total > 0)) { put(box, head, el('div', { class: 'u-empty', text: t('usage.no_time') })); return; }
+// A column chart: one column per bucket, stacked per key in `keys` order from the baseline (2px gaps, the top one rounded), on one
+// axis. ghost: the totals of the same buckets before, drawn as an outline behind; avg: a dotted line; top(c, i): a label over a
+// column; tip(c, i): the rows of its tooltip. Hover or focus a column for the tooltip.
+function columnChart({ cols, keys, color, fmt, bucket, label, ghost = null, avg = null, top = null, topClass = null, tip, height = 200, minSeg = 0 }) {
   const chart = el('div', { class: 'u-chart' });
-  const tip = el('div', { class: 'u-tip', role: 'status', hidden: '' });
-  put(box, head, chart, tip);
-
-  const W = Math.max(260, chart.clientWidth || 600);
-  const H = W < 480 ? 150 : 180;
-  const left = 44, right = 4, top = 8, bottom = 20;
-  const plotW = W - left - right, plotH = H - top - bottom;
-  const ticks = niceTicks(Math.max(...cols.map((c) => c.total)), 3);
-  const yMax = ticks[ticks.length - 1] || 1;
-  const band = plotW / cols.length;
-  const barW = Math.max(2, Math.min(22, band * 0.7));
-  const y = (v) => top + plotH - (v / yMax) * plotH;
-  const root = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': t(`usage.over_time_${bucket}`) });
-  for (const v of ticks) {
-    root.append(svg('line', { x1: left, x2: W - right, y1: y(v), y2: y(v), class: v === 0 ? 'u-axis' : 'u-grid' }));
-    const lab = svg('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'u-tick' });
-    lab.textContent = v === 0 ? '0' : formatMeasure(measure, v);
-    root.append(lab);
-  }
-  const every = Math.max(1, Math.ceil(cols.length / Math.max(1, Math.floor(plotW / 64))));
-  cols.forEach((c, i) => {
-    const cx = left + band * i + band / 2;
-    if (i % every === 0) {
-      const lab = svg('text', { x: cx, y: H - 4, 'text-anchor': 'middle', class: 'u-tick' });
-      lab.textContent = tickLabel(c.start, bucket);
-      root.append(lab);
+  const box = el('div', { class: 'u-chart-wrap' }, chart);
+  const tipBox = el('div', { class: 'u-tip', role: 'status', hidden: '' });
+  box.append(tipBox);
+  requestAnimationFrame(() => draw());
+  const draw = () => {
+    const W = Math.max(240, chart.clientWidth || 600);
+    const H = W < 420 ? Math.min(height, 160) : height;
+    const left = 40, right = 2, topPad = top || cols.length <= 12 ? 16 : 6, bottom = 20;
+    const plotW = W - left - right, plotH = H - topPad - bottom;
+    const max = Math.max(...cols.map((c) => c.total), ...(ghost || []), 0);
+    const ticks = niceTicks(max, 3);
+    const yMax = ticks[ticks.length - 1] || 1;
+    const band = plotW / cols.length;
+    const barW = Math.max(2, Math.min(44, band * 0.62));
+    const y = (v) => topPad + plotH - (v / yMax) * plotH;
+    const root = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label });
+    for (const v of ticks) {
+      root.append(svg('line', { x1: left, x2: W - right, y1: y(v), y2: y(v), class: v === 0 ? 'u-axis' : 'u-grid' }));
+      root.append(svg('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'u-tick' }, v === 0 ? '0' : fmt(v)));
     }
-    // stacked from the baseline, a 2px surface gap between segments, the top one rounded
-    let acc = 0;
-    const segs = order.filter((g) => c.values[g] > 0);
-    segs.forEach((g, j) => {
-      const v = c.values[g];
-      const y0 = y(acc), y1 = y(acc + v);
-      acc += v;
-      const h = Math.max(0, y0 - y1 - (j > 0 ? 2 : 0));
-      if (h <= 0.3) return;
-      const x = cx - barW / 2;
-      const r = j === segs.length - 1 ? Math.min(4, barW / 2, h) : 0;
-      const d = r
-        ? `M${x},${y1 + h} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + barW - r} Q${x + barW},${y1} ${x + barW},${y1 + r} V${y1 + h} Z`
-        : `M${x},${y1} H${x + barW} V${y1 + h} H${x} Z`;
-      root.append(svg('path', { d, fill: colors[g], class: 'u-bar' }));
+    // the average: a dotted line, named in the card's head
+    if (avg) root.append(svg('line', { x1: left, x2: W - right, y1: y(avg), y2: y(avg), class: 'u-avg' }));
+    const every = Math.max(1, Math.ceil(cols.length / Math.max(1, Math.floor(plotW / 56))));
+    cols.forEach((c, i) => {
+      const cx = left + band * i + band / 2;
+      if (i % every === 0) root.append(svg('text', { x: cx, y: H - 4, 'text-anchor': 'middle', class: 'u-tick' }, tickLabel(c.start, bucket)));
+      if (ghost && ghost[i] > 0) {
+        const gw = Math.min(barW + 14, band * 0.9);
+        root.append(svg('rect', { x: cx - gw / 2, y: y(ghost[i]), width: gw, height: Math.max(0, y(0) - y(ghost[i])), rx: 4, class: 'u-ghost' }));
+      }
+      let acc = y(0);
+      const gap = minSeg ? 1 : 2;
+      const segs = keys.filter((g) => c.values[g] > 0);
+      segs.forEach((g, j) => {
+        const raw = y(0) - y(c.values[g]);
+        const h = Math.max(minSeg, raw - (j > 0 ? gap : 0));
+        if (h <= 0.3) return;
+        const y1 = acc - (j > 0 ? gap : 0) - h;
+        const x = cx - barW / 2;
+        const r = j === segs.length - 1 ? Math.min(4, barW / 2, h) : 0;
+        const d = r
+          ? `M${x},${y1 + h} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + barW - r} Q${x + barW},${y1} ${x + barW},${y1 + r} V${y1 + h} Z`
+          : `M${x},${y1} H${x + barW} V${y1 + h} H${x} Z`;
+        root.append(svg('path', { d, fill: color(g) }));
+        acc = y1;
+      });
+      const lab = top ? top(c, i) : cols.length <= 12 && c.total > 0 ? fmt(c.total) : '';
+      if (lab) {
+        const yTop = Math.min(acc, ghost && ghost[i] > 0 ? y(ghost[i]) : Infinity);
+        root.append(svg('text', { x: cx, y: yTop - 5, 'text-anchor': 'middle', class: `u-col-label ${topClass ? topClass(c, i) : ''}` }, lab));
+      }
+      const hit = svg('rect', { x: left + band * i, y: topPad, width: band, height: plotH, class: 'u-hit', tabindex: '0',
+        'aria-label': `${dateLabel(c.start, bucket)}: ${fmt(c.total)}` });
+      const show = () => {
+        root.querySelectorAll('.u-hit.on').forEach((n) => n.classList.remove('on'));
+        hit.classList.add('on');
+        put(tipBox, el('div', { class: 'u-tip-title', text: dateLabel(c.start, bucket) }), tip(c, i));
+        tipBox.hidden = false;
+        tipBox.style.left = `${Math.min(Math.max(0, cx - tipBox.offsetWidth / 2), Math.max(0, chart.clientWidth - tipBox.offsetWidth))}px`;
+      };
+      const hide = () => { hit.classList.remove('on'); tipBox.hidden = true; };
+      hit.addEventListener('pointerenter', show);
+      hit.addEventListener('focus', show);
+      hit.addEventListener('pointerleave', hide);
+      hit.addEventListener('blur', hide);
+      root.append(hit);
     });
-    const hit = svg('rect', { x: left + band * i, y: top, width: band, height: plotH, class: 'u-hit', tabindex: '0',
-      'aria-label': `${tipTitle(c.start, bucket)}: ${formatMeasure(measure, c.total)}` });
-    const show = () => {
-      root.querySelectorAll('.u-hit.on').forEach((n) => n.classList.remove('on'));
-      hit.classList.add('on');
-      put(tip, el('div', { class: 'u-tip-title', text: tipTitle(c.start, bucket) }),
-        el('div', { class: 'u-tip-row total' }, el('b', { text: formatMeasure(measure, c.total) })),
-        ...(order.length > 1 ? order.filter((g) => c.values[g] > 0).map((g) => el('div', { class: 'u-tip-row' },
-          el('i', { class: 'sw', style: { background: colors[g] } }), el('b', { text: formatMeasure(measure, c.values[g]) }),
-          el('span', { text: agentLabel(data.agent_info, g) }))) : []));
-      tip.hidden = false;
-      tip.style.left = `${Math.min(Math.max(0, cx - tip.offsetWidth / 2), Math.max(0, chart.clientWidth - tip.offsetWidth))}px`;
-    };
-    const hide = () => { hit.classList.remove('on'); tip.hidden = true; };
-    hit.addEventListener('pointerenter', show);
-    hit.addEventListener('focus', show);
-    hit.addEventListener('pointerleave', hide);
-    hit.addEventListener('blur', hide);
-    root.append(hit);
-  });
-  chart.append(root);
+    put(chart, root);
+  };
+  return box;
 }
 
-// Where: the worktrees, most first, each with its agents, branch, last use, amount and a bar of its part of the most.
-function renderWorktrees(data, measure, colors) {
-  const box = $('u-where');
-  const all = worktreeTotals(data.rows, measure, view.agent);
-  const head = el('h2', { text: t('usage.where') });
-  if (!all.length) { put(box, head, el('div', { class: 'u-empty', text: t('usage.none') })); return; }
+const tipRow = (color, value, name, cls = '') => el('div', { class: `u-tip-row ${cls}` }, color ? swatch(color) : null,
+  el('b', { text: value }), name ? el('span', { text: name }) : null);
+
+function legend(items) {
+  return el('div', { class: 'u-legend' }, items.map(([color, name, dashed]) => el('span', {},
+    el('i', { class: dashed ? 'sw dashed' : 'sw', style: dashed ? {} : { background: color } }), name)));
+}
+
+// A bar of parts: [{ color, value, label }], each at least a sliver.
+function partsBar(parts, label) {
+  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
+  return el('div', { class: 'u-parts', role: 'img', 'aria-label': label },
+    parts.filter((p) => p.value > 0).map((p) => el('span', { style: { flexGrow: String(p.value / total), background: p.color } })));
+}
+
+// ---- the overview ---------------------------------------------------------------------------------------------------------
+
+function periodContext(data) {
+  const nowMs = view.nowMs || Date.now();
+  const since = view.prefs.since;
+  const startMs = data.since ? Date.parse(data.since)
+    : data.ledger && data.ledger.first ? Date.parse(data.ledger.first) : nowMs;
+  const firstMs = data.ledger && data.ledger.first ? Date.parse(data.ledger.first) : 0;
+  const bucket = bucketFor(since, firstMs, nowMs);
+  const shiftMs = PERIOD_DAYS[since] ? PERIOD_DAYS[since] * DAY : since === '24h' ? DAY : 0;
+  return { nowMs, since, startMs, bucket, shiftMs, days: Math.max(1 / 24, (nowMs - startMs) / DAY) };
+}
+
+// The agents drawn: those of the period, in the registry's order (so a stack never reorders), or the one picked.
+function drawnAgents(data, colors) {
+  const present = new Set((data.rows || []).map((r) => r.agent));
+  return Object.keys(colors).filter((a) => present.has(a) && (!view.agent || a === view.agent));
+}
+
+function previousColumns(data, ctx, keys, valuesOf) {
+  if (!ctx.shiftMs || !data.previous_timeline) return null;
+  return buildColumns(data.previous_timeline, { startMs: ctx.startMs - ctx.shiftMs, nowMs: ctx.nowMs - ctx.shiftMs, bucket: ctx.bucket, keys, valuesOf });
+}
+
+function vsText(ctx) {
+  return t(`usage.vs_${ctx.since}`);
+}
+
+// The cards of dollars: spend, pace, cache, sessions.
+function costCards(data, ctx, total, prev, cols) {
+  const c = prev ? change(total.cost, prev.cost) : null;
+  const perDay = total.cost / ctx.days;
+  const hit = cacheHit(total.tokens);
+  const wts = worktreeTotals(data.rows, 'cost', view.agent).length;
+  const unpriced = !total.cost && total.unpriced_tokens;
+  return el('div', { class: 'u-stats' },
+    card(t(`usage.spend_${ctx.since || 'all'}`), unpriced ? '—' : formatDollars(total.cost),
+      c === null ? (data.ledger && data.ledger.first && !ctx.since ? t('usage.since_date', { date: shortDate(data.ledger.first) }) : null)
+        : [changeNode(formatChange(c), c, false), ' ', t('usage.vs_value', { value: formatDollars(prev.cost), when: vsText(ctx) })],
+      sparkline(cols.map((x) => x.total))),
+    card(t('usage.pace'), unpriced ? '—' : ctx.since === '24h' ? t('usage.per_hour_value', { value: formatDollars(total.cost / 24) })
+      : t('usage.per_day_value', { value: formatDollars(perDay) }), unpriced ? null : t('usage.pace_month', { value: formatDollars(perDay * 30) })),
+    card(t('usage.cache_hit'), formatPct(hit), total.cache_saved > 0 ? t('usage.saved', { value: formatDollars(total.cache_saved) }) : t('usage.of_input')),
+    card(t('usage.sessions_title'), String(total.sessions),
+      [total.sessions && total.cost ? t('usage.per_session', { value: formatDollars(total.cost / total.sessions) }) : null,
+        t('usage.worktrees_n', { n: wts })].filter(Boolean).join(' · ')));
+}
+
+// The cards of tokens: input, cache hit, output.
+function tokenCards(ctx, total, prev) {
+  const inp = inputOf(total.tokens);
+  const pin = prev ? inputOf(prev.tokens) : 0;
+  const hit = cacheHit(total.tokens);
+  const phit = prev ? cacheHit(prev.tokens) : null;
+  const ci = prev ? change(inp, pin) : null;
+  const co = prev ? change(total.tokens.output, prev.tokens.output) : null;
+  const vs = (cNode, value) => (cNode ? [cNode, ' ', t('usage.vs_value', { value, when: vsText(ctx) })] : null);
+  return el('div', { class: 'u-stats three' },
+    card(t('usage.kind_input_all'), formatTokens(inp), vs(changeNode(formatChange(ci), ci, null), formatTokens(pin)) || t('usage.input_hint')),
+    card(t('usage.cache_hit'), formatPct(hit, 1), phit !== null && hit !== null
+      ? [changeNode(formatPoints(hit, phit), hit - phit, true), ' ', t('usage.vs_value', { value: formatPct(phit, 1), when: vsText(ctx) })]
+      : t('usage.of_input')),
+    card(t('usage.kind_output'), formatTokens(total.tokens.output),
+      vs(changeNode(formatChange(co), co, null), formatTokens(prev ? prev.tokens.output : 0)) || t('usage.output_hint')));
+}
+
+const shortDate = (iso) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+
+// Per day (hour, week), stacked per agent, the same buckets before as an outline.
+function spendChart(data, ctx, colors, measure, agents) {
+  const valuesOf = agentValues(measure);
+  const cols = buildColumns(data.timeline, { startMs: ctx.startMs, nowMs: ctx.nowMs, bucket: ctx.bucket, keys: agents, valuesOf });
+  const prev = previousColumns(data, ctx, agents, valuesOf);
+  const fmt = (v) => formatShort(measure, v);
+  const sum = cols.reduce((a, c) => a + c.total, 0);
+  const peak = cols.reduce((a, c) => (c.total > a.total ? c : a), cols[0] || { total: 0 });
+  const avg = cols.length ? sum / cols.length : 0;
+  const items = agents.map((a) => [colors[a], agentLabel(data.agent_info, a)]);
+  if (prev) items.push(['', t(`usage.ghost_${ctx.since}`), true]);
+  const tip = (c, i) => {
+    const rows = [tipRow('', fmt(c.total), '', 'total')];
+    if (prev && prev[i].total > 0) {
+      const ch = change(c.total, prev[i].total);
+      rows[0].append(el('span', { class: 'u-tip-vs', text: `${formatChange(ch)} ${t('usage.vs_day', { day: dateLabel(prev[i].start, ctx.bucket) })}` }));
+    }
+    if (agents.length > 1) for (const g of agents) if (c.values[g] > 0) rows.push(tipRow(colors[g], fmt(c.values[g]), agentLabel(data.agent_info, g)));
+    if (!view.agent) {
+      const w = {};
+      for (const p of c.points) for (const [k, v] of Object.entries(p.worktrees || {})) w[k] = (w[k] || 0) + v[measure === 'cost' ? 1 : 0];
+      const most = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k);
+      if (most.length) rows.push(el('div', { class: 'u-tip-more' }, t('usage.most_in'), ' ', most.join(', ')));
+    }
+    return rows;
+  };
+  if (!cols.some((c) => c.total > 0)) return { node: section(t(`usage.over_time_${ctx.bucket}`), null, el('div', { class: 'u-empty', text: t('usage.no_time') })), cols };
+  const head = el('section', { class: 'u-card' },
+    el('div', { class: 'u-card-head' }, el('h2', { text: t(`usage.over_time_${ctx.bucket}`) }), agents.length > 1 || prev ? legend(items) : null,
+      el('span', { class: 'u-aside', text: t('usage.avg_peak', { avg: fmt(avg), peak: fmt(peak.total) }) })),
+    columnChart({ cols, keys: agents, color: (g) => colors[g], fmt, bucket: ctx.bucket, label: t(`usage.over_time_${ctx.bucket}`),
+      ghost: prev ? prev.map((c) => c.total) : null, avg: cols.length > 2 ? avg : null, tip, height: 232 }));
+  return { node: head, cols };
+}
+
+// Per agent: each one's amount, share, models and sessions; a press shows that agent alone (again: all of them).
+function agentList(data, measure, colors) {
+  const agents = agentTotals(data.rows, measure);
   const v = measureOf(measure);
-  const top = v(all[0]) || all[0].total_tokens || 1;
-  const shown = view.all ? all : all.slice(0, WORKTREES_SHOWN);
-  const list = el('ol', { class: 'u-list' }, shown.map((w) => {
-    const sub = [w.branch, w.last ? relativeTime(Date.parse(w.last) / 1000) : null].filter(Boolean).join(' · ');
-    const part = (v(w) || (measure === 'cost' ? 0 : w.total_tokens)) / top;
-    return el('li', { class: 'u-row', title: w.path || w.worktree },
-      el('div', { class: 'u-row-main' },
-        el('div', { class: 'u-row-name' }, el('span', { class: 'u-dots', 'aria-hidden': 'true' },
-          w.agents.map((a) => el('i', { class: 'sw', style: { background: colors[a] }, title: agentLabel(data.agent_info, a) }))),
-        el('span', { class: 'u-name', text: w.worktree })),
-        sub ? el('div', { class: 'u-sub', text: sub }) : null,
-        el('div', { class: 'u-track', 'aria-hidden': 'true' }, el('span', { style: { width: `${Math.max(1, part * 100)}%` } }))),
-      el('b', { class: 'u-num', text: formatValue(measure, w) }));
-  }));
-  const more = all.length > WORKTREES_SHOWN
+  const all = agents.reduce((a, x) => a + v(x), 0) || 1;
+  const most = v(agents[0] || {}) || 1;
+  const pressable = agents.length > 1 || view.agent;
+  return section(t('usage.per_agent'), view.agent ? el('button', { type: 'button', class: 'u-link', text: t('usage.agent_all'), onclick: () => pickAgent('') }) : null,
+    el('div', { class: 'u-agent-list' }, agents.map((a) => {
+      const on = view.agent === a.agent;
+      const label = agentLabel(data.agent_info, a.agent);
+      const models = a.models.join(', ');
+      return el(pressable ? 'button' : 'div', { type: pressable ? 'button' : null, class: `u-agent-row${on ? ' on' : ''}${view.agent && !on ? ' off' : ''}`,
+        'aria-pressed': pressable ? String(on) : null, title: pressable ? t(on ? 'usage.agent_all' : 'usage.agent_only', { agent: label }) : null,
+        onclick: pressable ? () => pickAgent(on ? '' : a.agent) : null },
+      swatch(colors[a.agent]),
+      el('span', { class: 'u-agent-name' }, el('b', { text: label }), el('span', { class: 'u-sub', text: [models, t('usage.sessions', { n: a.sessions })].filter(Boolean).join(' · ') })),
+      el('b', { class: 'u-num', text: formatValue(measure, a) }),
+      el('span', { class: 'u-pct', text: v(a) > 0 ? formatPct(v(a) / all) : '' }),
+      el('span', { class: 'u-track', 'aria-hidden': 'true' }, el('span', { style: { width: `${Math.max(0.5, (v(a) / most) * 100)}%`, background: colors[a.agent] } })));
+    })));
+}
+
+function pickAgent(a) {
+  view.agent = a;
+  view.all = false;
+  render();
+}
+
+function priceText(p) {
+  if (!p) return t('usage.no_price');
+  const n = (x) => (x >= 1 ? nf(x % 1 ? 2 : 0).format(x) : nf(2).format(x));
+  return `$${n(p.input)} / $${n(p.output)}`;
+}
+
+// Per model: its list price (input / output per million tokens) and amount.
+function modelList(data, measure, colors) {
+  const v = measureOf(measure);
+  const models = (data.models || []).filter((m) => !view.agent || m.agent === view.agent).sort((a, b) => v(b) - v(a) || b.total_tokens - a.total_tokens);
+  return section(t('usage.per_model'), null,
+    el('div', { class: 'u-model-list' }, models.slice(0, 8).map((m) => el('div', { class: 'u-model-row' },
+      el('span', { class: 'u-model-name' }, swatch(colors[m.agent] || OTHER_COLOR, 'sw dot'), el('span', { class: 'mono', text: m.model || '?' })),
+      el('span', { class: 'u-sub', text: priceText(m.price) }),
+      el('b', { class: 'u-num', text: formatValue(measure, m) })))),
+    el('p', { class: 'u-hint', text: t('usage.price_hint') }));
+}
+
+// Where: the worktrees, most first; a filter; a row opens the worktree's own page.
+function worktreeTable(data, measure, colors) {
+  const all = worktreeTotals(data.rows, measure, view.agent);
+  const v = measureOf(measure);
+  const sum = all.reduce((a, w) => a + v(w), 0) || 1;
+  const q = view.filter.trim().toLowerCase();
+  const found = q ? all.filter((w) => `${w.worktree} ${w.branch} ${w.path}`.toLowerCase().includes(q)) : all;
+  const shown = view.all || q ? found : found.slice(0, WORKTREES_SHOWN);
+  const top = v(all[0] || {}) || 1;
+  const tokens = measure === 'tokens';
+  const share = shown.length < all.length && !q ? t('usage.top_share', { n: shown.length, pct: formatPct(shown.reduce((a, w) => a + v(w), 0) / sum) }) : '';
+  const input = el('input', { type: 'search', class: 'u-filter', placeholder: t('usage.filter'), 'aria-label': t('usage.filter_label'), value: view.filter,
+    oninput: (e) => {
+      view.filter = e.target.value;
+      const pos = e.target.selectionStart;
+      $('u-where').replaceWith(worktreeTable(data, measure, colors));
+      const n = $('u-filter');
+      if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+    } });
+  input.id = 'u-filter';
+  const head = el('div', { class: `u-wt-row u-wt-head${tokens ? ' tokens' : ''}` }, el('span', { text: t('usage.col_worktree') }),
+    el('span', { class: 'opt', text: t('usage.col_sessions') }), el('span', { class: 'opt', text: t('usage.col_last') }),
+    tokens ? el('span', { class: 'opt', text: t('usage.cache_hit') }) : null,
+    el('span', { text: tokens ? t('usage.col_tokens') : t('usage.col_spend') }), el('span', { class: 'opt', text: '%' }));
+  const rows = shown.map((w) => el('a', { class: `u-wt-row${tokens ? ' tokens' : ''}`, href: `#wt=${encodeURIComponent(w.path || w.worktree)}`, title: w.path || w.worktree },
+    el('span', { class: 'u-wt-main' },
+      el('span', { class: 'u-wt-name' }, el('span', { class: 'u-dots', 'aria-hidden': 'true' }, w.agents.map((a) => swatch(colors[a], 'sw dot'))),
+        el('span', { class: 'u-name', text: w.worktree }), w.branch && w.branch.replace(/\//g, '-') !== w.worktree.split('/').pop() ? el('span', { class: 'u-branch mono', text: w.branch }) : null),
+      el('span', { class: 'u-track', 'aria-hidden': 'true' }, el('span', { style: { width: `${Math.max(0.5, ((v(w) || 0) / top) * 100)}%` } }))),
+    el('span', { class: 'opt u-num dim', text: String(w.sessions) }),
+    el('span', { class: 'opt u-num dim small', text: w.last ? relativeTime(Date.parse(w.last) / 1000) : '' }),
+    tokens ? el('span', { class: 'opt u-num dim', text: formatPct(cacheHit(w.tokens)) }) : null,
+    el('b', { class: 'u-num', text: formatValue(measure, w) }),
+    el('span', { class: 'opt u-num dim small', text: v(w) > 0 ? formatPct(v(w) / sum) : '' })));
+  const more = !q && all.length > WORKTREES_SHOWN
     ? el('button', { type: 'button', class: 'u-link', text: view.all ? t('usage.fewer') : t('usage.all_worktrees', { n: all.length }),
       onclick: () => { view.all = !view.all; render(); } })
     : null;
-  put(box, head, list, more);
+  const node = section(t('usage.where'), [share, all.length > WORKTREES_SHOWN ? input : null],
+    all.length ? el('div', { class: 'u-wt-table' }, head, rows.length ? rows : el('div', { class: 'u-empty', text: t('usage.no_match') })) : el('div', { class: 'u-empty', text: t('usage.none') }),
+    more);
+  node.id = 'u-where';
+  return node;
 }
 
-// Details, closed by default: what the tokens are (most are cache reads, a fraction of the cost) and how well the cache did.
-function renderDetails(data) {
-  const total = totalOf(data.rows, view.agent);
-  const det = $('u-details');
-  const open = det.open;
-  const ck = total.cost_kinds || {};
-  const rows = [...KINDS, 'web_search'].filter((k) => (total.tokens[k] || 0) > 0 || (ck[k] || 0) > 0).map((k) => el('tr', {},
-    el('td', { text: t(`usage.kind_${k}`) }),
-    el('td', { class: 'num', text: k === 'web_search' ? '' : formatTokens(total.tokens[k]) }),
-    el('td', { class: 'num', text: ck[k] ? formatDollars(ck[k]) : '—' })));
-  const hit = cacheHit(total.tokens);
-  put(det, el('summary', { text: t('usage.details') }),
-    el('table', { class: 'u-ktable' },
-      el('thead', {}, el('tr', {}, el('th', { text: t('usage.col_kind') }), el('th', { class: 'num', text: t('usage.col_tokens') }),
-        el('th', { class: 'num', text: t('usage.col_cost') }))),
-      el('tbody', {}, rows)),
-    hit === null ? null : el('p', { class: 'u-hint', text: t('usage.cache_line', { pct: Math.round(hit * 100) }) }),
-    el('p', { class: 'u-hint', text: t('usage.cli') }));
-  det.open = open;
+function hourLabel(h) {
+  return t('usage.hour_label', { h: String(h) });
 }
+
+// The hours of the day: when the agents work, local time.
+function hourChart(data, measure) {
+  const hours = hoursOfDay(data.timeline, measure, view.agent);
+  const max = Math.max(...hours);
+  const best = busiestHours(hours);
+  const root = svg('svg', { width: '100%', height: 96, viewBox: '0 0 420 96', role: 'img',
+    'aria-label': best ? t('usage.hours_peak', { from: hourLabel(best[0]), to: hourLabel((best[0] + 2) % 24), value: formatMeasure(measure, best[1]) }) : t('usage.hours') });
+  hours.forEach((v, i) => {
+    const h = max > 0 ? Math.max(1.5, (v / max) * 76) : 1.5;
+    const cls = !v ? 'u-hour none' : best && (i === best[0] || i === (best[0] + 1) % 24) ? 'u-hour peak' : 'u-hour';
+    const r = svg('rect', { x: i * 17.5, y: 80 - h, width: 13, height: h, rx: 2, class: cls });
+    r.append(svg('title', {}, `${hourLabel(i)}: ${formatMeasure(measure, v)}`));
+    root.append(r);
+  });
+  for (const h of [0, 6, 12, 18]) root.append(svg('text', { x: h * 17.5, y: 93, class: 'u-tick' }, hourLabel(h)));
+  return section(t('usage.hours'), null, el('div', { class: 'u-hours' }, root),
+    best ? el('p', { class: 'u-hint', text: t('usage.hours_peak', { from: hourLabel(best[0]), to: hourLabel((best[0] + 2) % 24), value: formatMeasure(measure, best[1]) }) }) : null);
+}
+
+const COST_ORDER = ['cache_read', 'output', 'cache_write', 'input', 'web_search'];
+
+// What the cost is made of: per kind of token, its tokens and dollars.
+function costKinds(total) {
+  const ck = total.cost_kinds || {};
+  const kinds = COST_ORDER.filter((k) => (ck[k] || 0) > 0).sort((a, b) => ck[b] - ck[a]);
+  if (!kinds.length) return null;
+  return section(t('usage.cost_made_of'), null,
+    partsBar(kinds.map((k) => ({ color: KIND_COLORS[k], value: ck[k] })), kinds.map((k) => `${t(`usage.kind_${k}`)} ${formatPct(ck[k] / total.cost)}`).join(', ')),
+    el('div', { class: 'u-kinds' }, kinds.map((k) => el('div', { class: 'u-kind-row' }, swatch(KIND_COLORS[k]),
+      el('span', { text: t(`usage.kind_${k}`) }), el('span', { class: 'u-num dim', text: k === 'web_search' ? '' : formatTokens(total.tokens[k]) }),
+      el('b', { class: 'u-num', text: formatDollars(ck[k]) })))));
+}
+
+// Input: the bar of its three kinds, each with its share and what it costs.
+function inputParts(total) {
+  const tk = total.tokens;
+  const inp = inputOf(tk) || 1;
+  const parts = [['cache_read', 'price_cache_read'], ['cache_write', 'price_cache_write'], ['input', 'price_input']];
+  return section(t('usage.kind_input_all'), t('usage.input_hint'),
+    partsBar(parts.map(([k]) => ({ color: KIND_COLORS[k], value: tk[k] })), parts.map(([k]) => `${t(`usage.kind_${k}`)} ${formatPct(tk[k] / inp, 1)}`).join(', ')),
+    el('div', { class: 'u-parts-legend' }, parts.map(([k, hint]) => el('div', {}, swatch(KIND_COLORS[k]),
+      el('span', {}, el('b', { text: t(`usage.kind_${k}`) }), ' ', el('b', { class: 'u-num', text: `${formatTokens(tk[k])} · ${formatPct(tk[k] / inp, 1)}` }),
+        el('span', { class: 'u-sub', text: t(`usage.${hint}`) }))))));
+}
+
+// Input per day by kind, its cache hit over each column; output per day per agent: two charts, each on its own axis.
+function tokenCharts(data, ctx, colors, agents) {
+  const ikeys = ['cache_read', 'cache_write', 'input'];
+  const icols = buildColumns(data.timeline, { startMs: ctx.startMs, nowMs: ctx.nowMs, bucket: ctx.bucket, keys: ikeys, valuesOf: inputValues(view.agent) });
+  const ocols = buildColumns(data.timeline, { startMs: ctx.startMs, nowMs: ctx.nowMs, bucket: ctx.bucket, keys: agents, valuesOf: agentValues('tokens', 'output') });
+  const hits = icols.map((c) => (c.total > 0 ? c.values.cache_read / c.total : null));
+  const known = hits.filter((h) => h !== null);
+  const low = known.length > 2 ? Math.min(...known) : null;
+  const few = icols.length <= 12;
+  const itip = (c) => [tipRow('', formatTokens(c.total), c.total ? t('usage.hit_of', { pct: formatPct(c.values.cache_read / c.total, 1) }) : '', 'total'),
+    ...ikeys.filter((k) => c.values[k] > 0).map((k) => tipRow(KIND_COLORS[k], formatTokens(c.values[k]), t(`usage.kind_${k}`)))];
+  const otip = (c) => [tipRow('', formatTokens(c.total), '', 'total'),
+    ...(agents.length > 1 ? agents.filter((g) => c.values[g] > 0).map((g) => tipRow(colors[g], formatTokens(c.values[g]), agentLabel(data.agent_info, g))) : [])];
+  const empty = (title) => section(title, null, el('div', { class: 'u-empty', text: t('usage.no_time') }));
+  return el('div', { class: 'u-two' },
+    icols.some((c) => c.total > 0) ? section(t(`usage.input_per_${ctx.bucket}`), few ? t('usage.hit_on_top') : null,
+      columnChart({ cols: icols, keys: ikeys, color: (k) => KIND_COLORS[k], fmt: (v) => formatShort('tokens', v), bucket: ctx.bucket, minSeg: 2, height: 200,
+        label: t(`usage.input_per_${ctx.bucket}`), top: few ? (c, i) => (hits[i] === null ? '' : formatPct(hits[i])) : () => '',
+        topClass: (c, i) => (low !== null && hits[i] === low && known.some((h) => h - low > 0.005) ? 'warn' : ''), tip: itip }),
+      legend(ikeys.map((k) => [KIND_COLORS[k], t(`usage.kind_${k}`)]))) : empty(t(`usage.input_per_${ctx.bucket}`)),
+    ocols.some((c) => c.total > 0) ? section(t(`usage.output_per_${ctx.bucket}`), agents.length > 1 ? t('usage.per_agent_lc') : null,
+      columnChart({ cols: ocols, keys: agents, color: (g) => colors[g], fmt: (v) => formatShort('tokens', v), bucket: ctx.bucket, height: 200,
+        label: t(`usage.output_per_${ctx.bucket}`), tip: otip }),
+      agents.length > 1 ? legend(agents.map((a) => [colors[a], agentLabel(data.agent_info, a)])) : null) : empty(t(`usage.output_per_${ctx.bucket}`)));
+}
+
+// Per agent in tokens: its cache hit, input by kind and output; a press filters.
+function agentTokenTable(data, colors) {
+  const agents = agentTotals(data.rows, 'tokens');
+  const pressable = agents.length > 1 || view.agent;
+  const head = el('div', { class: 'u-at-row u-at-head' }, el('span', { text: t('usage.col_agent') }), el('span', { text: t('usage.cache_hit') }),
+    el('span', { text: t('usage.kind_input_all') }), el('span', { class: 'opt', text: t('usage.kind_cache_read') }),
+    el('span', { class: 'opt', text: t('usage.kind_cache_write') }), el('span', { class: 'opt', text: t('usage.col_uncached') }),
+    el('span', { text: t('usage.kind_output') }));
+  const rows = agents.map((a) => {
+    const on = view.agent === a.agent;
+    const hit = cacheHit(a.tokens);
+    const label = agentLabel(data.agent_info, a.agent);
+    return el(pressable ? 'button' : 'div', { type: pressable ? 'button' : null, class: `u-at-row${on ? ' on' : ''}${view.agent && !on ? ' off' : ''}`,
+      'aria-pressed': pressable ? String(on) : null, title: pressable ? t(on ? 'usage.agent_all' : 'usage.agent_only', { agent: label }) : null,
+      onclick: pressable ? () => pickAgent(on ? '' : a.agent) : null },
+    el('span', { class: 'u-agent-name inline' }, swatch(colors[a.agent]), el('b', { text: label })),
+    el('span', { class: 'u-hitbar' }, el('span', { class: 'u-track' }, el('span', { style: { width: `${(hit || 0) * 100}%` } })), el('b', { class: 'u-num', text: formatPct(hit, 1) })),
+    el('span', { class: 'u-num', text: formatTokens(inputOf(a.tokens)) }),
+    el('span', { class: 'opt u-num dim', text: formatTokens(a.tokens.cache_read) }),
+    el('span', { class: 'opt u-num dim', text: a.tokens.cache_write ? formatTokens(a.tokens.cache_write) : '—' }),
+    el('span', { class: 'opt u-num dim', text: formatTokens(a.tokens.input) }),
+    el('span', { class: 'u-num', text: formatTokens(a.tokens.output) }));
+  });
+  return section(t('usage.per_agent'), view.agent ? el('button', { type: 'button', class: 'u-link', text: t('usage.agent_all'), onclick: () => pickAgent('') }) : null,
+    el('div', { class: 'u-at-table' }, head, rows), el('p', { class: 'u-hint', text: t('usage.hit_falls') }));
+}
+
+function renderOverview(data, measure) {
+  const ctx = periodContext(data);
+  const colors = agentColors(data.agent_info, (data.rows || []).map((r) => r.agent));
+  if (view.agent && !(data.rows || []).some((r) => r.agent === view.agent)) view.agent = '';
+  const total = totalOf(data.rows, view.agent);
+  const prev = previousOf(data, view.agent);
+  const agents = drawnAgents(data, colors);
+  const box = $('u-overview');
+  if (!(data.rows || []).length) {
+    put(box, el('div', { class: 'u-card' }, el('div', { class: 'u-empty', text: t('usage.none') })));
+    return;
+  }
+  if (measure === 'cost') {
+    const spend = spendChart(data, ctx, colors, measure, agents);
+    put(box, costCards(data, ctx, total, prev, spend.cols), spend.node,
+      el('div', { class: 'u-two' }, agentList(data, measure, colors), modelList(data, measure, colors)),
+      worktreeTable(data, measure, colors),
+      el('div', { class: 'u-two' }, hourChart(data, measure), costKinds(total)));
+  } else {
+    put(box, tokenCards(ctx, total, prev), inputParts(total), tokenCharts(data, ctx, colors, agents), agentTokenTable(data, colors),
+      worktreeTable(data, measure, colors), el('p', { class: 'u-note', text: t('usage.definitions') }));
+  }
+}
+
+// ---- one worktree ---------------------------------------------------------------------------------------------------------
+
+function renderDetail(measure) {
+  const d = view.detail;
+  const box = $('u-detail');
+  const main = view.data;
+  const row = main ? worktreeTotals(main.rows, measure).find((w) => (w.path || w.worktree) === d.path) : null;
+  const back = el('a', { href: '#', class: 'u-back', text: t('usage.back_overview'), onclick: (e) => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); openFromHash(); } });
+  const rows = (d.data && d.data.rows) || [];
+  const name = (row && row.worktree) || (rows[0] && rows[0].worktree) || d.path;
+  const branch = (row && row.branch) || (rows.find((r) => r.branch) || {}).branch || '';
+  const head = el('div', { class: 'u-detail-head' }, back, el('h2', { class: 'u-detail-name', text: name }), branch ? el('span', { class: 'u-chip mono', text: branch }) : null,
+    el('span', { class: 'u-sub', text: d.path !== name ? d.path : '' }));
+  if (!d.data) {
+    put(box, head, el('div', { class: 'u-card' }, el('div', { class: d.error ? 'u-empty u-error' : 'u-empty', text: d.error ? t('usage.error', { error: d.error }) : t('usage.loading') })));
+    return;
+  }
+  const data = d.data;
+  const colors = agentColors(data.agent_info, rows.map((r) => r.agent));
+  const total = totalOf(rows);
+  if (!rows.length) { put(box, head, el('div', { class: 'u-card' }, el('div', { class: 'u-empty', text: t('usage.none') }))); return; }
+  const ctx = periodContext(data);
+  const last = rows.reduce((a, r) => (r.last && (!a || r.last > a) ? r.last : a), null);
+  const boxTotal = main ? main.total : null;
+  const v = measureOf(measure);
+  const hit = cacheHit(total.tokens);
+  const per = agentTotals(rows, measure);
+  const sum = per.reduce((a, x) => a + v(x), 0) || 1;
+  const agents = Object.keys(colors).filter((a) => per.some((p) => p.agent === a));
+  const cards = el('div', { class: 'u-stats' },
+    card(measure === 'cost' ? t(`usage.spend_${ctx.since || 'all'}`) : t('usage.col_tokens'), formatValue(measure, total),
+      boxTotal && v(boxTotal) > 0 ? t('usage.share_of_box', { pct: formatPct(v(total) / v(boxTotal)) }) : null),
+    card(t('usage.sessions_title'), String(total.sessions), total.cost && total.sessions ? t('usage.per_session', { value: formatDollars(total.cost / total.sessions) }) : null),
+    card(t('usage.cache_hit'), formatPct(hit), t('usage.of_input')),
+    card(t('usage.col_last'), last ? relativeTime(Date.parse(last) / 1000) : '—', last ? new Date(last).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null));
+  const agentsBox = section(t('usage.agents_here'), null,
+    partsBar(per.map((a) => ({ color: colors[a.agent], value: v(a) })), per.map((a) => `${agentLabel(data.agent_info, a.agent)} ${formatPct(v(a) / sum)}`).join(', ')),
+    el('div', { class: 'u-parts-legend row' }, per.map((a) => el('div', {}, swatch(colors[a.agent]),
+      el('span', {}, el('b', { class: 'u-num', text: formatValue(measure, a) }), ' ', agentLabel(data.agent_info, a.agent),
+        el('span', { class: 'u-sub inline', text: ` · ${[a.models.join(', '), t('usage.sessions', { n: a.sessions })].filter(Boolean).join(' · ')}` }))))));
+  const valuesOf = agentValues(measure);
+  const cols = buildColumns(data.timeline, { startMs: ctx.startMs, nowMs: ctx.nowMs, bucket: ctx.bucket, keys: agents, valuesOf });
+  const fmt = (x) => formatShort(measure, x);
+  const chart = cols.some((c) => c.total > 0) ? section(t(`usage.over_time_${ctx.bucket}`), agents.length > 1 ? legend(agents.map((a) => [colors[a], agentLabel(data.agent_info, a)])) : null,
+    columnChart({ cols, keys: agents, color: (g) => colors[g], fmt, bucket: ctx.bucket, label: t(`usage.over_time_${ctx.bucket}`), height: 180,
+      tip: (c) => [tipRow('', fmt(c.total), '', 'total'), ...(agents.length > 1 ? agents.filter((g) => c.values[g] > 0).map((g) => tipRow(colors[g], fmt(c.values[g]), agentLabel(data.agent_info, g))) : [])] })) : null;
+  const sessions = [...rows].sort((a, b) => v(b) - v(a) || b.total_tokens - a.total_tokens);
+  const shown = d.all ? sessions : sessions.slice(0, SESSIONS_SHOWN);
+  const shead = el('div', { class: 'u-s-row u-s-head' }, el('span', { text: t('usage.col_agent') }), el('span', { text: t('usage.col_session') }),
+    el('span', { class: 'opt', text: t('usage.col_model') }), el('span', { class: 'opt', text: t('usage.col_requests') }),
+    // the other measure beside the one picked, which is last
+    el('span', { class: 'opt', text: measure === 'cost' ? t('usage.col_tokens') : t('usage.col_spend') }), el('span', { class: 'opt', text: t('usage.cache_hit') }),
+    el('span', { text: measure === 'cost' ? t('usage.col_spend') : t('usage.col_tokens') }));
+  const srows = shown.map((s) => el('div', { class: 'u-s-row' },
+    el('span', { class: 'u-agent-name inline' }, swatch(colors[s.agent], 'sw dot'), el('span', { class: 'u-name', text: agentLabel(data.agent_info, s.agent) })),
+    el('span', { class: 'u-s-id' }, el('button', { type: 'button', class: 'u-copy mono', text: String(s.session || '?').slice(0, 8), title: t('usage.copy_id', { id: s.session || '' }),
+      onclick: (e) => { navigator.clipboard && navigator.clipboard.writeText(s.session || '').then(() => { e.target.textContent = t('usage.copied'); setTimeout(() => { e.target.textContent = String(s.session || '?').slice(0, 8); }, 1200); }, () => {}); } }),
+    el('span', { class: 'u-sub', text: s.first ? new Date(s.first).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' })),
+    el('span', { class: 'opt mono dim small u-name', text: (s.models || []).join(', ') || s.model || '' }),
+    el('span', { class: 'opt u-num dim', text: String(s.messages || 0) }),
+    el('span', { class: 'opt u-num dim', text: measure === 'cost' ? formatTokens(s.total_tokens) : formatCost(s) }),
+    el('span', { class: 'opt u-num dim', text: formatPct(cacheHit(s.tokens)) }),
+    el('b', { class: 'u-num', text: formatValue(measure, s) })));
+  const more = sessions.length > SESSIONS_SHOWN ? el('button', { type: 'button', class: 'u-link', text: d.all ? t('usage.fewer') : t('usage.all_sessions', { n: sessions.length }),
+    onclick: () => { d.all = !d.all; render(); } }) : null;
+  put(box, head, cards, agentsBox, chart,
+    section(t('usage.sessions_title'), t('usage.most_first', { n: shown.length, of: sessions.length }), el('div', { class: 'u-s-table' }, shead, srows), more),
+    el('p', { class: 'u-note', text: t('usage.session_note') }));
+}
+
+// ---- the page -------------------------------------------------------------------------------------------------------------
 
 function render() {
   const data = view.data;
   const measure = measureFor(view.prefs.measure, data && data.total);
   renderFilters(measure);
-  document.body.classList.toggle('u-busy', view.loading && Boolean(data));
+  document.body.classList.toggle('u-busy', (view.loading && Boolean(data)) || (view.detail.loading && Boolean(view.detail.data)));
   const main = $('u-main');
   const status = $('u-status');
   if (!data) {
@@ -478,39 +959,36 @@ function render() {
     return;
   }
   if (data.available === false) { main.hidden = true; status.textContent = t('usage.unavailable'); return; }
-  status.textContent = view.error ? t('usage.error', { error: view.error }) : t('usage.updated', { time: new Date(view.nowMs).toLocaleTimeString() });
+  const first = data.ledger && data.ledger.first ? shortDate(data.ledger.first) : '';
+  status.textContent = view.error ? t('usage.error', { error: view.error })
+    : [t('usage.updated', { time: new Date(view.nowMs).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), first ? t('usage.kept_since', { date: first }) : ''].filter(Boolean).join(' · ');
   main.hidden = false;
-  const first = data.ledger && data.ledger.first ? new Date(data.ledger.first).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  $('u-note').textContent = t('usage.note', { date: data.prices_as_of || '—' }) + (first ? ` ${t('usage.kept_since', { date: first })}` : '');
-  if (view.agent && !(data.rows || []).some((r) => r.agent === view.agent)) view.agent = '';
-  const colors = agentColors(data.agent_info, (data.rows || []).map((r) => r.agent));
-  renderHero(data, measure);
-  if (!(data.rows || []).length) {
-    for (const id of ['u-agents', 'u-time', 'u-where']) $(id).replaceChildren();
-    $('u-details').hidden = true;
-    $('u-time').append(el('div', { class: 'u-empty', text: t('usage.none') }));
-    return;
-  }
-  $('u-details').hidden = false;
-  renderAgents(data, measure, colors);
-  renderTimeline(data, measure, colors);
-  renderWorktrees(data, measure, colors);
-  renderDetails(data);
+  const unpriced = (data.models || []).filter((m) => !m.price).map((m) => m.model);
+  $('u-note').textContent = [t('usage.note', { date: data.prices_as_of || '—' }),
+    data.total && data.total.unpriced_tokens ? t('usage.unpriced', { n: formatTokens(data.total.unpriced_tokens), models: unpriced.join(', ') }) : '']
+    .filter(Boolean).join(' ');
+  const detail = Boolean(view.detail.path);
+  $('u-overview').hidden = detail;
+  $('u-detail').hidden = !detail;
+  if (detail) renderDetail(measure); else renderOverview(data, measure);
 }
 
 if (typeof document !== 'undefined' && document.getElementById('u-main')) {
   applyI18n(document);
   loadPrefs();
   const EMBED = document.body.classList.contains('embed');
-  if (EMBED) window.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.parent.postMessage({ type: 'panel:close' }, location.origin); });
+  if (EMBED) window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.target.closest('input')) window.parent.postMessage({ type: 'panel:close' }, location.origin); });
   let w = 0;
   new ResizeObserver(() => {
     const nw = document.body.clientWidth;
     if (view.data && Math.abs(nw - w) > 8) { w = nw; render(); }
   }).observe(document.body);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - view.nowMs > REFRESH_MS) load(); });
+  window.addEventListener('hashchange', openFromHash);
   fetch('/api/theme').then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (d && d.theme) document.documentElement.dataset.theme = d.theme;
   }).catch(() => {});
+  const m = /^#wt=(.+)$/.exec(location.hash);
+  if (m) { try { view.detail.path = decodeURIComponent(m[1]); } catch (_) {} }
   load();
 }
