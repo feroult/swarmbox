@@ -376,7 +376,7 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
         raise TuneError("tuning measures on the GPU, and %s runs on the CPU here" % name)
     folder = engine.models_dir()
     path = catalogue.path(name, folder)
-    if not os.path.isfile(path):
+    if not catalogue.downloaded(name, folder):
         raise TuneError("%s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
     os.makedirs(os.path.dirname(placement.tune_lock_path()), mode=0o700, exist_ok=True)
     lock = open(placement.tune_lock_path(), "w")

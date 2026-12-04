@@ -14,6 +14,11 @@ GPU; without a GPU it is CPU_MODEL. RESERVE_MB is what a load leaves free at lea
 The user's models (swarmbox-models add, hf.py) are entries of the same shape with "custom": true and the address they came from, kept in
 USER_FILE next to the downloads and joined to MODELS by load_custom at every start of the program. They are pinned the same way (the
 commit, the size and the SHA-256 the Hub gave when they were added), their file is user-NAME.gguf, and `auto` never chooses one.
+
+A model split in parts (NAME-00001-of-00003.gguf on the Hub, as llama.cpp's gguf-split writes them) has "parts": [{file, size,
+sha256}, ...] in its entry, in order; its "file" and "sha256" are those of the first part and its "size" the sum. Each part is kept
+as user-NAME-0000i-of-0000N.gguf, the names llama.cpp looks for beside the first one it is given (-m), and is checked on its own.
+A part already in place was checked when it was moved there, so a download that stopped resumes at the next part.
 """
 import hashlib
 import json
@@ -68,63 +73,103 @@ def auto(total_mb):
     return CPU_MODEL
 
 
-def path(name, folder):
+def _parts(m):
+    """[(file on the Hub, size, sha256)] of an entry: one for a model in one file."""
+    return [(p["file"], p["size"], p["sha256"]) for p in m["parts"]] if m.get("parts") else [(m["file"], m["size"], m["sha256"])]
+
+
+def paths(name, folder):
+    """The files of `name` in `folder`, in order: the first is the one llama.cpp is given."""
     m = MODELS[name]
-    return os.path.join(folder, "user-%s.gguf" % name if m.get("custom") else m["file"])
+    if not m.get("custom"):
+        return [os.path.join(folder, m["file"])]
+    n = len(_parts(m))
+    if n == 1:
+        return [os.path.join(folder, "user-%s.gguf" % name)]
+    return [os.path.join(folder, "user-%s-%05d-of-%05d.gguf" % (name, i, n)) for i in range(1, n + 1)]
+
+
+def path(name, folder):
+    return paths(name, folder)[0]
+
+
+def downloaded(name, folder):
+    return name in MODELS and all(os.path.isfile(p) for p in paths(name, folder))
+
+
+def file_key(name, folder):
+    """[total size, newest mtime] of the files of `name`, or None when one is missing (what a cache of its layout depends on)."""
+    try:
+        st = [os.stat(p) for p in paths(name, folder)]
+    except OSError:
+        return None
+    return [sum(x.st_size for x in st), max(int(x.st_mtime) for x in st)]
 
 
 def installed(folder):
-    return sorted(n for n in MODELS if os.path.isfile(path(n, folder)))
+    return sorted(n for n in MODELS if downloaded(n, folder))
 
 
 def hf_url():
     return os.environ.get("SWARMBOX_TEST_HF_URL") or HF_URL
 
 
-def url(name):
+def url(name, file=None):
     m = MODELS[name]
-    return "%s/%s/resolve/%s/%s" % (hf_url(), m["repo"], m["revision"], urllib.parse.quote(m["file"]))
+    return "%s/%s/resolve/%s/%s" % (hf_url(), m["repo"], m["revision"], urllib.parse.quote(file or m["file"]))
 
 
 def fetch(name, folder, log=lambda m: None):
-    """Download `name` into `folder`, check its size and SHA-256, then move it in place. Raises ModelError."""
+    """Download `name` into `folder`: each file (each part of a split model) checked by its size and SHA-256, then moved in place; a
+    part already in place is kept. Raises ModelError."""
     if name not in MODELS:
         raise ModelError("unknown model '%s'; known: %s" % (name, ", ".join(sorted(MODELS))))
     m = MODELS[name]
     os.makedirs(folder, exist_ok=True)
-    part = path(name, folder) + ".part"
-    digest, got, shown = hashlib.sha256(), 0, -1
-    try:
-        with urllib.request.urlopen(url(name), timeout=60) as r, open(part, "wb") as f:
-            while True:
-                chunk = r.read(1 << 20)
-                if not chunk:
-                    break
-                f.write(chunk)
-                digest.update(chunk)
-                got += len(chunk)
-                step = got * 20 // m["size"]   # a line every 5 % (Settings > Models shows the last one while it installs)
-                if step != shown and step < 20:
-                    shown = step
-                    log("%s: %d%% of %.1f GB" % (name, step * 5, m["size"] / 1e9))
-        if got != m["size"] or digest.hexdigest() != m["sha256"]:
-            raise ModelError("the download of %s is not the pinned file (size %d, want %d; or the checksum differs)" % (name, got, m["size"]))
-        os.replace(part, path(name, folder))
-    except (OSError, ValueError) as e:
-        raise ModelError("the download of %s failed: %s" % (name, e)) from None
-    finally:
-        if os.path.exists(part):
-            os.unlink(part)
+    parts = _parts(m)
+    total = sum(p[1] for p in parts) or 1
+    done, shown = 0, -1
+    for i, ((file, size, sha), dest) in enumerate(zip(parts, paths(name, folder)), 1):
+        if os.path.isfile(dest) and os.path.getsize(dest) == size:
+            done += size
+            continue
+        label = name if len(parts) == 1 else "%s (part %d of %d)" % (name, i, len(parts))
+        tmp = dest + ".part"
+        digest, got = hashlib.sha256(), 0
+        try:
+            with urllib.request.urlopen(url(name, file), timeout=60) as r, open(tmp, "wb") as f:
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    digest.update(chunk)
+                    got += len(chunk)
+                    step = (done + got) * 20 // total   # a line every 5 % (Settings > Models shows the last one while it installs)
+                    if step != shown and step < 20:
+                        shown = step
+                        log("%s: %d%% of %.1f GB" % (label, step * 5, total / 1e9))
+            if got != size or digest.hexdigest() != sha:
+                raise ModelError("the download of %s is not the pinned file (size %d, want %d; or the checksum differs)" % (label, got, size))
+            os.replace(tmp, dest)
+        except (OSError, ValueError) as e:
+            raise ModelError("the download of %s failed: %s" % (label, e)) from None
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        done += size
 
 
 def remove(name, folder):
     """Delete the file of `name`; a user's model leaves the list too. True when there was something to delete."""
     custom = MODELS.get(name, {}).get("custom")
-    try:
-        os.unlink(path(name, folder))
-        gone = True
-    except FileNotFoundError:
-        gone = False
+    gone = False
+    for p in paths(name, folder) if name in MODELS else []:
+        try:
+            os.unlink(p)
+            gone = True
+        except FileNotFoundError:
+            pass
     if custom:
         users = _read_user(folder)
         if users.pop(name, None) is not None:
@@ -136,7 +181,23 @@ def remove(name, folder):
 
 USER_KEYS = {"repo": str, "revision": str, "file": str, "size": int, "sha256": str, "layers": int, "kv_heads": int, "head_dim": int,
              "context": int, "source": str}
-USER_OPTIONAL = {"trained_context": int}
+USER_OPTIONAL = {"trained_context": int, "parts": list}
+MAX_PARTS = 64
+
+
+def _valid_parts(m):
+    """The parts of an entry, when it has them: 2 to MAX_PARTS files of the Hub, each pinned, the first the entry's file, sizes adding up."""
+    parts = m.get("parts")
+    if parts is None:
+        return True
+    if not (isinstance(parts, list) and 2 <= len(parts) <= MAX_PARTS):
+        return False
+    for p in parts:
+        if not (isinstance(p, dict) and isinstance(p.get("file"), str) and ".." not in p["file"].split("/")
+                and isinstance(p.get("size"), int) and not isinstance(p["size"], bool) and p["size"] > 0
+                and isinstance(p.get("sha256"), str) and re.match(r"^[0-9a-f]{64}$", p["sha256"])):
+            return False
+    return parts[0]["file"] == m["file"] and parts[0]["sha256"] == m["sha256"] and sum(p["size"] for p in parts) == m["size"]
 
 
 def _valid_user(name, m):
@@ -146,7 +207,7 @@ def _valid_user(name, m):
         return False
     return (re.match(r"^[0-9a-f]{40}$", m["revision"]) and re.match(r"^[0-9a-f]{64}$", m["sha256"]) and m["size"] > 0
             and m["source"].startswith("https://huggingface.co/") and ".." not in m["file"].split("/")
-            and all(m[k] > 0 for k in ("layers", "kv_heads", "head_dim", "context")))
+            and all(m[k] > 0 for k in ("layers", "kv_heads", "head_dim", "context")) and _valid_parts(m))
 
 
 def _read_user(folder):

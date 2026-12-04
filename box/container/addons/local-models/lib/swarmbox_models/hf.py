@@ -4,9 +4,11 @@ Hub gives for the file, and the header of the file read before the download (is 
 A reference is the address of one .gguf file of a public repository:
   https://huggingface.co/OWNER/REPO/blob/REV/PATH.gguf   (or /resolve/, with or without https://, hf.co for huggingface.co)
   OWNER/REPO/PATH.gguf                                   (the main branch)
-A file split in parts (NAME-00001-of-00003.gguf) is refused, and so is a repository that needs a login (gated or private): the box
-keeps no Hugging Face token. The Hub's API: GET /api/models/REPO/revision/REV (its commit, whether it is gated), then
-GET /api/models/REPO/tree/COMMIT/DIR (each file's size and, for a file in LFS, its SHA-256). SWARMBOX_TEST_HF_URL replaces the Hub.
+A model split in parts (NAME-00001-of-00003.gguf, llama.cpp's gguf-split) is added whole from the address of any of its parts: every
+part must be in the same folder, each pinned with its own size and SHA-256 (catalogue.py keeps them as "parts"). A repository that
+needs a login (gated or private) is refused: the box keeps no Hugging Face token. The Hub's API: GET /api/models/REPO/revision/REV
+(its commit, whether it is gated), then GET /api/models/REPO/tree/COMMIT/DIR (each file's size and, for a file in LFS, its SHA-256).
+SWARMBOX_TEST_HF_URL replaces the Hub.
 """
 import io
 import json
@@ -17,7 +19,7 @@ import urllib.request
 
 from . import catalogue, gguf
 
-PART = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.I)
+PART = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$", re.I)
 SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 HEAD_BYTES = 16 << 20   # the header of a GGUF (its tokenizer included) is a few MB: read before the download
 TIMEOUT = 30
@@ -54,8 +56,12 @@ def parse_ref(text):
     name = path[-1]
     if not name.lower().endswith(".gguf"):
         raise HfError("%s is not a .gguf file: the engine (llama.cpp) reads GGUF only; look for a -GGUF repository of the model" % name)
-    if PART.search(name):
-        raise HfError("%s is one part of a model split in several files; only a model in one file can be added" % name)
+    split = PART.search(name)
+    if split:
+        i, n = int(split.group(1)), int(split.group(2))
+        if not (1 <= i <= n <= catalogue.MAX_PARTS) or n < 2:
+            raise HfError("%s is not a part of a split model the box takes (2 to %d parts)" % (name, catalogue.MAX_PARTS))
+        path[-1] = name[:split.start()] + "-00001-of-%05d.gguf" % n   # any part names the model: its first part is the file
     return "/".join(repo), rev, "/".join(path)
 
 
@@ -83,14 +89,24 @@ def resolve(repo, rev, path):
         raise HfError("Hugging Face gave no commit for %s@%s" % (repo, rev))
     folder = path.rsplit("/", 1)[0] if "/" in path else ""
     tree = _get_json("%s/api/models/%s/tree/%s%s" % (base(), repo, commit, "/" + q(folder) if folder else ""))
-    entry = next((e for e in tree if isinstance(e, dict) and e.get("path") == path), None) if isinstance(tree, list) else None
-    if entry is None:
-        raise HfError("%s has no file %s at %s" % (repo, path, rev))
-    lfs = entry.get("lfs") or {}
-    sha, size = lfs.get("oid"), lfs.get("size")
-    if not (isinstance(sha, str) and re.match(r"^[0-9a-f]{64}$", sha) and isinstance(size, int) and size > 0):
-        raise HfError("Hugging Face gives no SHA-256 for %s (not a file in LFS)" % path)
-    return {"repo": repo, "revision": commit, "file": path, "size": size, "sha256": sha}
+    split = PART.search(path)
+    wanted = [path] if not split else [path[:split.start()] + "-%05d-of-%s.gguf" % (i, split.group(2))
+                                       for i in range(1, int(split.group(2)) + 1)]
+    parts = []
+    for want in wanted:
+        entry = next((e for e in tree if isinstance(e, dict) and e.get("path") == want), None) if isinstance(tree, list) else None
+        if entry is None:
+            raise HfError("%s has no file %s at %s" % (repo, want, rev) if not split else
+                          "%s has no part %s at %s: every part of a split model must be in the same folder" % (repo, want, rev))
+        lfs = entry.get("lfs") or {}
+        sha, size = lfs.get("oid"), lfs.get("size")
+        if not (isinstance(sha, str) and re.match(r"^[0-9a-f]{64}$", sha) and isinstance(size, int) and size > 0):
+            raise HfError("Hugging Face gives no SHA-256 for %s (not a file in LFS)" % want)
+        parts.append({"file": want, "size": size, "sha256": sha})
+    out = {"repo": repo, "revision": commit, "file": path, "size": sum(p["size"] for p in parts), "sha256": parts[0]["sha256"]}
+    if len(parts) > 1:
+        out["parts"] = parts
+    return out
 
 
 def head_meta(entry):
@@ -114,6 +130,6 @@ def head_meta(entry):
 
 def default_name(path):
     """A name for models.model from the file name: lower case, letters, digits and . _ -, at most 41 characters."""
-    stem = path.rsplit("/", 1)[-1][:-len(".gguf")].lower()
+    stem = PART.sub(".gguf", path.rsplit("/", 1)[-1])[:-len(".gguf")].lower()
     stem = re.sub(r"[^a-z0-9._-]+", "-", stem).strip("-._")
     return (stem[:41].rstrip("-._") or "model")

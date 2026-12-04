@@ -114,6 +114,9 @@ AREAS = {
     "models": (
         "test_addon_models.py",
         "test_models_service.py",
+        "test_models_add.py",
+        "test_models_plan.py",
+        "test_models_search.py",
     ),
     "addons": (
         "test_addon_agent_shell.py",

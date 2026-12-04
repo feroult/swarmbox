@@ -192,6 +192,12 @@ export const state = {
   modelsAddRef: '',      // Add from Hugging Face: the address typed, the name, what the last add said
   modelsAddName: '',
   modelsAddMsg: null,
+  modelsSearchQ: '',     // Add from Hugging Face: the search typed, its answer ({results} or {error}), whether it runs
+  modelsSearch: null,
+  modelsSearching: false,
+  modelsFilesRepo: '',   // the repository whose models are open, their answer ({models, recommended} or {error}), loading
+  modelsFiles: null,
+  modelsFilesLoading: false,
   modelsOpen: '',        // the model whose Parameters panel is open
   modelsDraft: {},       // its parameters as typed (key -> text; '' is auto)
   modelsParamsMsg: null, // what the last save, reset or tune of it said

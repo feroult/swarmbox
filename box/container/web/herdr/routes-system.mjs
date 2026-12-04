@@ -498,6 +498,22 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     }, name || ''));
     return true;
   }
+  // A search of Hugging Face's GGUF repositories, ranked (swarmbox-models search --json), and the models of one of them with how each
+  // fits this box (swarmbox-models files --json): read only, no job; a query or a repository is never taken for an option (`--`)
+  if ((pathname === '/api/models/search' || pathname === '/api/models/files') && req.method === 'GET') {
+    const search = pathname.endsWith('/search');
+    const arg = String(url.searchParams.get(search ? 'q' : 'repo') || '').trim();
+    if (search ? !arg || arg.length > 100 : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(arg)) {
+      sendJson(res, 400, { error: 'bad_model_search', message: search ? 'Give what to search for' : 'Give a repository as OWNER/NAME' });
+      return true;
+    }
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const r = await runCommand(bin, [search ? 'search' : 'files', '--json', '--', arg], null, 45000);
+    if (!r.ok) { sendJson(res, 502, { error: 'model_search_failed', message: lastLine(r) || 'Hugging Face cannot be reached' }); return true; }
+    try { sendJson(res, 200, JSON.parse(r.stdout)); } catch { sendJson(res, 502, { error: 'model_search_failed', message: 'swarmbox-models gave no answer' }); }
+    return true;
+  }
   // The models.* settings chosen in the box (swarmbox-models use): over the host keys, applied now (the model in memory is unloaded,
   // the endpoint file written again), then the addons are prepared again so that OpenCode's config names the new model. No reset.
   if (pathname === '/api/models/settings' && req.method === 'POST') {

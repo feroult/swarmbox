@@ -11,7 +11,10 @@ read_layout also reads the tensor table that follows the key/values (name, shape
 placement needs (plan.py): the bytes of each layer apart from its MoE experts, the bytes of its experts, the layers that hold a KV cache
 (a recurrent layer of a hybrid such as Qwen3.5/3.6 has none: it has ssm_* tensors), the sliding-window layers (the file's
 attention.sliding_window_pattern, else SWA_PATTERN), the MTP layers (nextn_predict_layers, the last blocks), the token embedding (it
-stays in RAM) and the rest (output). A tensor's size is the distance to the next offset, so a type this file does not know costs nothing.
+stays in RAM), the per-layer token embedding table (per_layer_token_embd: Gemma 3n's, Qwen4's n-gram "engram" table of some 11 GB;
+the plan keeps it in RAM too, with -ot) and the rest (output). A tensor's size is the distance to the next offset, so a type this file
+does not know costs nothing. A model split in parts (gguf-split) has the key/values in its first part and a tensor table in each:
+read_layout is given the other parts too, and their tensors count where their names put them.
 """
 import struct
 
@@ -149,32 +152,45 @@ def shape(meta):
     return {"arch": arch, "layers": layers, "kv_heads": kv, "head_dim": head_dim, "trained_context": ctx}
 
 
+PLE_TENSOR = "per_layer_token_embd"
 SWA_PATTERN = {"gemma2": 2, "gemma3": 6, "cohere2": 4, "gpt-oss": 2}   # 1 layer in N is global, the others a sliding window
 MB = 1 << 20
 
 
-def read_layout(f, file_size):
-    """The layout of a GGUF (see the module's docstring), or None when its header does not say enough. `f` is an open binary file or
-    the first bytes of one, `file_size` the size of the whole file."""
-    tensors = []
-    meta = read_meta(f, tensors)
-    base = shape(meta)
-    if not base or not tensors or tensors[-1][0] != "":
-        return None
-    arch = base["arch"]
+def _sizes(meta, tensors, file_size, size):
+    """Add the bytes of each tensor of one file (read_meta's table, its end last) to `size`; False when the table does not hold."""
+    if not tensors or tensors[-1][0] != "":
+        return False
     table_end = tensors.pop()[2]
     align = meta.get("general.alignment") if isinstance(meta.get("general.alignment"), int) and meta.get("general.alignment") > 0 else 32
     data_start = (table_end + align - 1) // align * align
     order = sorted(tensors, key=lambda t: t[2])
-    size = {}
     for i, (name, _, off) in enumerate(order):
         end = order[i + 1][2] if i + 1 < len(order) else file_size - data_start
         if end < off:
+            return False
+        size[name] = size.get(name, 0) + end - off
+    return True
+
+
+def read_layout(f, file_size, others=()):
+    """The layout of a GGUF (see the module's docstring), or None when its header does not say enough. `f` is an open binary file or
+    the first bytes of one, `file_size` the size of the whole file; `others` the other parts of a split model, [(open file, size)]."""
+    tensors = []
+    meta = read_meta(f, tensors)
+    base = shape(meta)
+    size = {}
+    if not base or not _sizes(meta, tensors, file_size, size):
+        return None
+    for g, g_size in others:
+        more = []
+        if not _sizes(read_meta(g, more), more, g_size, size):
             return None
-        size[name] = end - off
+        file_size += g_size
+    arch = base["arch"]
     n = base["layers"]
     layer_mb, expert_mb = [0.0] * n, [0.0] * n
-    kv, ssm, embd_mb, rest_mb = set(), set(), 0.0, 0.0
+    kv, ssm, embd_mb, ple_mb, rest_mb = set(), set(), 0.0, 0.0, 0.0
     names_by_layer = [set() for _ in range(n)]
     for name, b in size.items():
         if name.startswith("blk."):
@@ -190,6 +206,8 @@ def read_layout(f, file_size):
                 layer_mb[i] += b / MB
         elif name.startswith("token_embd"):
             embd_mb += b / MB
+        elif name.startswith(PLE_TENSOR):
+            ple_mb += b / MB
         else:
             rest_mb += b / MB
     for i, subs in enumerate(names_by_layer):
@@ -227,4 +245,4 @@ def read_layout(f, file_size):
             "kv_layers": sorted(kv), "swa_layers": swa, "swa_window": window if swa else 0,
             "mtp_layers": list(range(n - nextn, n)) if nextn else [],
             "layer_mb": [round(x, 2) for x in layer_mb], "expert_mb": [round(x, 2) for x in expert_mb],
-            "embd_mb": round(embd_mb, 2), "rest_mb": round(rest_mb, 2), "state_mb": round(state_mb, 2), "size": file_size}
+            "embd_mb": round(embd_mb, 2), "ple_mb": round(ple_mb, 2), "rest_mb": round(rest_mb, 2), "state_mb": round(state_mb, 2), "size": file_size}
