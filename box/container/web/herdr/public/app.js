@@ -8,6 +8,7 @@ import {
   registerActions,
   activeSession,
   syncConnPill,
+  restartConnClock,
   dismissBoot,
   refreshAgentRegistry,
 } from './app/state.js';
@@ -49,6 +50,7 @@ import {
   sendPtyInput,
   disposeSession,
   connectPty,
+  openSessionSocket,
   initTerminal,
 } from './app/terminal.js';
 import { openNewAgentPopover } from './app/new-agent.js';
@@ -282,7 +284,9 @@ window.addEventListener('keydown', (e) => {
 }, true);
 
 // ---- Gateway Events WebSocket & Core Actions ------------------------------------------------
+let eventsRetryTimer = null;
 function connectEvents() {
+  if (eventsRetryTimer) { clearTimeout(eventsRetryTimer); eventsRetryTimer = null; }
   if (state.eventsWs && (state.eventsWs.readyState === 0 || state.eventsWs.readyState === 1)) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(`${proto}//${location.host}/ws/events?clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`);
@@ -303,7 +307,7 @@ function connectEvents() {
     state.eventsWs = null;
     state.eventsConnected = false;
     syncConnPill();
-    setTimeout(connectEvents, 1200);
+    eventsRetryTimer = setTimeout(connectEvents, 1200);
   };
   ws.onmessage = (ev) => {
     if (state.eventsWs !== ws) return;
@@ -1224,6 +1228,24 @@ if (touchKeysEl) {
     });
   });
 }
+
+// Retry now (the connection banner): drop an attempt that hangs (a tunnel can hold one open), connect the events and the active
+// terminal at once, and start the terminal's back-off over
+function retryConnection() {
+  if (state.eventsWs && state.eventsWs.readyState === 0) {
+    const stale = state.eventsWs;
+    state.eventsWs = null;
+    try { stale.close(); } catch (_) {}
+  }
+  connectEvents();
+  const sess = activeSession();
+  if (sess && !sess.connected) {
+    sess.reconnectDelay = 400;
+    openSessionSocket(sess, { silent: true, reset: true, reconnect: true });
+  }
+  restartConnClock();
+}
+if (dom.connRetryEl) dom.connRetryEl.addEventListener('click', retryConnection);
 
 connectEvents();
 reportBrowserLanguage();

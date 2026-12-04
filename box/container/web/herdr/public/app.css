@@ -1885,8 +1885,67 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 .conn-pill.warn { border-color: rgba(251, 191, 36, 0.3); color: var(--amber); }
 .conn-pill.warn .dot { background: var(--amber); animation: sb-pulse 1.1s ease-in-out infinite; }
-.conn-pill.err { border-color: rgba(255, 107, 120, 0.32); color: var(--red); }
-.conn-pill.err .dot { background: var(--red); }
+@media (prefers-reduced-motion: reduce) { .conn-pill.warn .dot { animation: none; } }
+
+/* The connection banner under the top bar (desk and phone): a zero-height live region whose card floats over the top of the
+   terminal, so the terminal keeps its size and its last lines stay in view */
+.conn-banner {
+  position: relative;
+  height: 0;
+  flex-shrink: 0;
+  z-index: 30;
+}
+.conn-banner-card {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px 7px 12px;
+  border-radius: 9px;
+  background: var(--sheet);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.conn-banner[data-state="none"] .conn-banner-card { display: none; }
+.conn-banner[data-state="back"] .conn-banner-card { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.conn-banner-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.conn-banner[data-state="back"] .conn-banner-dot { background: var(--green); }
+.conn-banner-words { min-width: 0; }
+.conn-banner-hint { color: var(--text-muted); }
+.conn-banner-hint[hidden], .conn-retry[hidden] { display: none; }
+.conn-retry {
+  flex: none;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.conn-retry:hover { border-color: var(--accent); }
+.conn-retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .conn-banner-card { top: 6px; font-size: 12px; align-items: flex-start; }
+  .conn-banner-dot { margin-top: 5px; }
+}
 
 /* Status Dots (OSC 7501 & Sysop) */
 .status-dot {
@@ -2133,6 +2192,31 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .stage-loader-track {
   width: 112px;
 }
+/* The terminal while its connection is down: the last screen stays, dimmed, under the tab's name, what happens and why typing waits */
+.term-wrap.term-offline .term-pane.active,
+.term-wrap.term-offline .term-pane.active.hydrating {
+  visibility: visible;
+  opacity: 0.32;
+}
+.term-stage-loader.is-offline { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.term-stage-loader.is-offline .stage-loader-emblem { display: none; }
+.stage-loader-offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: min(360px, 86vw);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sheet) 92%, transparent);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+.stage-loader-offline[hidden] { display: none; }
+.stage-loader-offline-tab { font-size: 13px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.stage-loader-offline-sub { font-size: 12px; color: var(--text); }
+.stage-loader-offline-why { font-size: 11.5px; color: var(--text-muted); }
+.stage-loader-offline-why.nudge { color: var(--amber); }
 /* The loader while an agent's launcher waits for the first repository context: what it waits for, and a way out */
 .stage-loader-ctx {
   display: flex;
