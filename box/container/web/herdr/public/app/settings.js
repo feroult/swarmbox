@@ -18,6 +18,7 @@ import {
 import { openPopover } from './ui-chrome.js';
 import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
 import { t, has, locale, errorText } from './i18n.js';
+import { copyText, el } from './dom.js';
 import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
 import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
@@ -38,24 +39,7 @@ export const SECTION_META = {
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
-export function el(tag, attrs = null, children = []) {
-  const node = document.createElement(tag);
-  if (attrs) {
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v === undefined || v === null) continue;
-      if (k === 'class') node.className = v;
-      else if (k === 'text') node.textContent = String(v);
-      else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
-      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
-      else node.setAttribute(k, String(v));
-    }
-  }
-  for (const c of Array.isArray(children) ? children : [children]) {
-    if (c === null || c === undefined || c === false) continue;
-    node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-  }
-  return node;
-}
+export { el };
 
 export function shellQuote(val) {
   const s = String(val ?? '');
@@ -222,18 +206,7 @@ export function syncNavIndicators() {
 
 export async function copyTextWithFeedback(text, btn, idleLabel) {
   if (!text) return;
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (_) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); } catch (_e) {}
-    document.body.removeChild(ta);
-  }
+  await copyText(text);
   if (btn) {
     if (btn._copyTimer) clearTimeout(btn._copyTimer);
     btn.textContent = t('settings.copied');
