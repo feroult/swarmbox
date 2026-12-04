@@ -1,9 +1,11 @@
-"""Registry of inference engine backends (llama.cpp by default; extensible for engines such as Basalt)."""
+"""Registry of inference engine backends (llama.cpp by default; Basalt for NVIDIA Blackwell .basalt packs)."""
+from .basalt import BasaltBackend
 from .base import EngineBackend
 from .llamacpp import LlamaCppBackend
 
 LLAMACPP = LlamaCppBackend()
-BACKENDS = {LLAMACPP.name: LLAMACPP}
+BASALT = BasaltBackend()
+BACKENDS = {LLAMACPP.name: LLAMACPP, BASALT.name: BASALT}
 DEFAULT = LLAMACPP.name
 
 

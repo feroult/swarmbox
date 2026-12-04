@@ -54,7 +54,7 @@ def parse_ref(text):
         if not SEGMENT.match(seg) or seg in (".", ".."):
             raise HfError("'%s' is not a name Hugging Face gives (letters, digits, . _ -)" % seg)
     name = path[-1]
-    if not name.lower().endswith(".gguf"):
+    if not name.lower().endswith((".gguf", ".basalt")):
         raise HfError("%s is not a .gguf file: the engine (llama.cpp) reads GGUF only; look for a -GGUF repository of the model" % name)
     split = PART.search(name)
     if split:
@@ -130,6 +130,10 @@ def head_meta(entry):
 
 def default_name(path):
     """A name for models.model from the file name: lower case, letters, digits and . _ -, at most 41 characters."""
-    stem = PART.sub(".gguf", path.rsplit("/", 1)[-1])[:-len(".gguf")].lower()
+    base = path.rsplit("/", 1)[-1]
+    if base.lower().endswith(".basalt"):
+        stem = base[:-len(".basalt")].lower()
+    else:
+        stem = PART.sub(".gguf", base)[:-len(".gguf")].lower()
     stem = re.sub(r"[^a-z0-9._-]+", "-", stem).strip("-._")
     return (stem[:41].rstrip("-._") or "model")

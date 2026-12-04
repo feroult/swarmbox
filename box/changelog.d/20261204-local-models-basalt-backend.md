@@ -1,0 +1,1 @@
+- Added: optional **Basalt** inference engine backend (`jesdga95/basalt`) for NVIDIA Blackwell GPUs (RTX 50xx / `sm_120+`), supporting `.basalt` packs from Hugging Face, one-click install/update/remove in Settings > Local models (and `swarmbox-models engine update --backend basalt`), with isolated `.venv` + CUDA 13 runtime and SHA-256 verification.

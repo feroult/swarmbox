@@ -531,29 +531,40 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     }, name || ''));
     return true;
   }
-  // Update the llama.cpp engine independently of the box image (latest official GitHub release, SHA-256 verified) or reset to pinned Nix
+  // Update an inference engine (llamacpp or basalt) independently of the box image (SHA-256 verified GitHub release) or reset/remove it
   if (pathname === '/api/models/engine/update' && req.method === 'POST') {
     const body = await readBody(req);
+    const backend = typeof body.backend === 'string' && body.backend.trim() ? body.backend.trim() : 'llamacpp';
     const version = typeof body.version === 'string' ? body.version.trim() : '';
+    if (!['llamacpp', 'basalt'].includes(backend)) {
+      sendJson(res, 400, { error: 'bad_engine_backend', message: `Not a backend: ${backend}` });
+      return true;
+    }
     if (version && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(version)) {
-      sendJson(res, 400, { error: 'bad_engine_version', message: `Not a llama.cpp release tag: ${version}` });
+      sendJson(res, 400, { error: 'bad_engine_version', message: `Not a release tag: ${version}` });
       return true;
     }
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const args = ['engine', 'update', '--progress-json', ...(version ? ['--version', version] : [])];
+    const args = ['engine', 'update', '--backend', backend, '--progress-json', ...(version ? ['--version', version] : [])];
     sendJob(res, sendJson, startJob('models', 'engine_update', async (progress, signal) => {
       const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress, signal);
       const lines = (r.stderr || r.stdout || '').split('\n').filter((l) => l && !/^[\w.-]+: @[a-z]+ \{/.test(l));
       if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
       return { ok: false, error: 'engine_update_failed', message: lines.slice(-1).join('') || 'swarmbox-models engine update failed' };
-    }, version || 'latest', { cancellable: true }));
+    }, backend, { cancellable: true }));
     return true;
   }
   if (pathname === '/api/models/engine/reset' && req.method === 'POST') {
+    const body = await readBody(req);
+    const backend = typeof body.backend === 'string' && body.backend.trim() ? body.backend.trim() : 'llamacpp';
+    if (!['llamacpp', 'basalt'].includes(backend)) {
+      sendJson(res, 400, { error: 'bad_engine_backend', message: `Not a backend: ${backend}` });
+      return true;
+    }
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const r = await runCommand(bin, ['engine', 'reset'], null, 30000);
+    const r = await runCommand(bin, ['engine', 'reset', '--backend', backend], null, 30000);
     if (!r.ok) { sendJson(res, 500, { error: 'engine_reset_failed', message: lastLine(r) }); return true; }
     sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;

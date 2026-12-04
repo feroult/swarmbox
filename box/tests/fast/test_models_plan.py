@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import models_support  # noqa: E402
 from models_support import LIB, SCRIPTS  # noqa: E402
 
-from swarmbox_models import backends, catalogue, config, engine, gguf, params, placement, plan, probe, server, tune  # noqa: E402
+from swarmbox_models import backends, catalogue, config, engine, gguf, hf, params, placement, plan, probe, server, tune  # noqa: E402
 
 MB = 1 << 20
 
@@ -527,6 +527,67 @@ class EngineUpdate(unittest.TestCase):
         self.assertEqual(spec["argv"][0], "/bin/llama-server")
         self.assertEqual(spec["env"], {})
         self.assertIsNone(spec["cleanup"])
+
+    def test_basalt_backend_blackwell_detection_update_spawn_and_remove(self):
+        basalt_tgz = _make_tgz([
+            ("basalt-v0.6.2-linux-x64/bin/basalt", b"#!/bin/sh\necho 'basalt v0.6.2'\n", 0o755),
+            ("basalt-v0.6.2-linux-x64/requirements.txt", b"\n", 0o644),
+        ])
+        self.files["/dl/basalt-v0.6.2-linux-x64.tar.gz"] = basalt_tgz
+        # Serve basalt releases from the same fake GitHub server
+        old_do_get = self.srv.RequestHandlerClass.do_GET
+
+        def basalt_do_get(handler):
+            if handler.path.startswith("/repos/jesdga95/basalt/releases"):
+                base = "http://127.0.0.1:%d" % handler.server.server_address[1]
+                sha = hashlib.sha256(basalt_tgz).hexdigest()
+                body = json.dumps([{"tag_name": "v0.6.2", "draft": False, "assets": [
+                    {"name": "basalt-v0.6.2-linux-x64.tar.gz", "size": len(basalt_tgz),
+                     "digest": "sha256:" + sha, "browser_download_url": base + "/dl/basalt-v0.6.2-linux-x64.tar.gz"},
+                ]}]).encode()
+                handler.send_response(200)
+                handler.send_header("Content-Type", "application/json")
+                handler.send_header("Content-Length", str(len(body)))
+                handler.end_headers()
+                handler.wfile.write(body)
+                return
+            old_do_get(handler)
+
+        self.srv.RequestHandlerClass.do_GET = basalt_do_get
+        self.addCleanup(setattr, self.srv.RequestHandlerClass, "do_GET", old_do_get)
+        # Format routing & HF ref parsing
+        self.assertEqual(backends.for_model("Qwen3.6-35B-A3B.basalt").name, "basalt")
+        self.assertEqual(hf.parse_ref("https://huggingface.co/jesdga/Qwen3.6-Basalt/blob/main/Qwen3.6.basalt")[2], "Qwen3.6.basalt")
+        self.assertEqual(hf.default_name("Qwen3.6-NVFP4.basalt"), "qwen3.6-nvfp4")
+        # Non-Blackwell GPU is refused
+        non_bw = dict(self.env, SWARMBOX_TEST_GPU_COMPUTE_CAP="8.9", SWARMBOX_TEST_BASALT_SKIP_VENV="1")
+        p_no = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "engine", "update", "--backend", "basalt"],
+                              env=non_bw, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p_no.returncode, 1)
+        self.assertIn("Blackwell", p_no.stderr)
+        # Blackwell GPU (12.0) installs basalt, emits progress JSON, spawns v2 config with cleanup, and removes cleanly
+        bw = dict(self.env, SWARMBOX_TEST_GPU_COMPUTE_CAP="12.0", SWARMBOX_TEST_BASALT_SKIP_VENV="1")
+        p_ok = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "engine", "update", "--backend", "basalt", "--progress-json"],
+                              env=bw, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
+        out = json.loads(p_ok.stdout)
+        self.assertEqual((out["backend"], out["installed"], out["version"]), ("basalt", True, "v0.6.2"))
+        st = json.loads(subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "status", "--json"],
+                                       env=bw, capture_output=True, text=True, timeout=60).stdout)
+        self.assertEqual((st["basalt"]["installed"], st["basalt"]["version"], st["basalt"]["supported"]), (True, "v0.6.2", True))
+        with mock.patch.dict(os.environ, bw, clear=False):
+            be = backends.get("basalt")
+            spec = be.spawn_spec({"context": 65536, "kv": "q8_0"}, be.server_bin("gpu"), "/tmp/m.basalt", 18090, "m")
+            cfg_path = spec["argv"][spec["argv"].index("--config") + 1]
+            with open(cfg_path) as f:
+                cfg_data = json.load(f)
+            self.assertEqual((cfg_data["version"], cfg_data["server"]["port"], cfg_data["models"][0]["kv"]), (2, 18090, "int8"))
+            spec["cleanup"]()
+            self.assertFalse(os.path.exists(cfg_path))
+        p_rm = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "engine", "reset", "--backend", "basalt"],
+                              env=bw, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p_rm.returncode, 0, p_rm.stderr)
+        self.assertTrue(json.loads(p_rm.stdout)["removed"])
 
 
 if __name__ == "__main__":

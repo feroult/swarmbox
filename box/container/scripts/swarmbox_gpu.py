@@ -92,6 +92,44 @@ def total_mb():
     return None if mem is None else mem[0]
 
 
+def compute_cap():
+    """(major, minor) CUDA compute capability of the first NVIDIA GPU (e.g. (12, 0) for Blackwell), or None without a GPU."""
+    test = os.environ.get("SWARMBOX_TEST_GPU_COMPUTE_CAP")
+    if test is not None:
+        if test in ("", "none"):
+            return None
+        try:
+            a, _, b = test.partition(".")
+            return int(a), int(b or 0)
+        except ValueError:
+            return None
+    if os.environ.get("SWARMBOX_TEST_GPU_FREE_MB") is not None:
+        return None
+    for name in (os.path.join(DRIVER_LIB, "libnvidia-ml.so.1"), "libnvidia-ml.so.1"):
+        try:
+            nv = ctypes.CDLL(name)
+            break
+        except OSError:
+            continue
+    else:
+        return None
+    try:
+        if nv.nvmlInit_v2() != 0:
+            return None
+        try:
+            handle = ctypes.c_void_p()
+            if nv.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(handle)) != 0:
+                return None
+            major, minor = ctypes.c_int(), ctypes.c_int()
+            if nv.nvmlDeviceGetCudaComputeCapability(handle, ctypes.byref(major), ctypes.byref(minor)) != 0:
+                return None
+            return int(major.value), int(minor.value)
+        finally:
+            nv.nvmlShutdown()
+    except (AttributeError, OSError):
+        return None
+
+
 def present():
     return free_mb() is not None
 
