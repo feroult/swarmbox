@@ -76,6 +76,18 @@ class Layout(unittest.TestCase):
         self.assertTrue(plan.is_moe(lay))
         self.assertIsNone(gguf.read_layout(io.BytesIO(header[:200]), size), "a header cut short says nothing")
 
+    def test_a_split_model_counts_the_tensors_of_every_part(self):
+        # Qwen4 as Unsloth splits it: the layers in the first part, the n-gram table (per_layer_token_embd) alone in the second
+        kv = [("general.architecture", "qwen4moe"), ("qwen4moe.block_count", 2), ("qwen4moe.context_length", 262144),
+              ("qwen4moe.attention.head_count", 16), ("qwen4moe.attention.head_count_kv", 2), ("qwen4moe.attention.key_length", 256)]
+        t = [("token_embd.weight", MB)] + [x for i in range(2) for x in (("blk.%d.attn_k.weight" % i, MB), ("blk.%d.ffn_up_exps.weight" % i, 4 * MB))]
+        first, first_size = gguf_with_tensors(kv + [("split.no", 0), ("split.count", 2)], t)
+        second, second_size = gguf_with_tensors([("split.no", 1), ("split.count", 2)], [("per_layer_token_embd.weight", 8 * MB)])
+        lay = gguf.read_layout(io.BytesIO(first), first_size, [(io.BytesIO(second), second_size)])
+        self.assertEqual((lay["embd_mb"], lay["expert_mb"], lay["rest_mb"], lay["size"]), (9.0, [4.0, 4.0], 0.0, first_size + second_size))
+        self.assertIsNone(gguf.read_layout(io.BytesIO(first), first_size, [(io.BytesIO(second[:-8]), second_size)]),
+                          "a part whose tensor table does not hold")
+
     def test_the_sliding_window_layers_come_from_the_files_array_of_booleans(self):
         # inkling2_loop (Inkling 2 Mini) gives attention.sliding_window_pattern as an array of type 7 (bool): it was refused as
         # "an array of type 7 in the header", so the model could not be added

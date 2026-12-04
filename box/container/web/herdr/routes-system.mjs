@@ -69,10 +69,13 @@ export function formatSysopGoalPayload(body, boxLocale = null) {
 }
 
 const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
-// The usage page (/usage): `swarmbox-usage --json --timeline` (the agents' tokens and estimated cost per worktree, read from their transcripts)
+// The usage page (/usage): `swarmbox-usage --json --timeline` (the agents' tokens and estimated cost per worktree, from its ledger of
+// their transcripts); USAGE_SWEEP_MS: how often the Web Studio copies what is new into that ledger (server.mjs)
 const USAGE_BIN = process.env.SWARMBOX_TEST_USAGE_BIN || 'swarmbox-usage';
 const USAGE_SINCE = new Set(['24h', '7d', '30d']);
 const USAGE_BY = new Set(['worktree', 'agent', 'model']);
+export const USAGE_SWEEP_MS = 3600e3;
+export { USAGE_BIN };
 // An install may download gigabytes (local-models: an engine and a model of several GB): it runs as a job, with this much time
 const ADDON_INSTALL_MS = 90 * 60000;
 const STACK_ACTION_MS = 60 * 60000;
@@ -415,7 +418,8 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 400, { error: 'bad_usage_query', message: 'since is 24h, 7d or 30d; by is worktree, agent or model' });
       return true;
     }
-    const r = await runCommand(USAGE_BIN, ['--json', '--timeline', '--by', by, ...(since ? ['--since', since] : [])], null, 60000);
+    // the timeline per agent whatever the rows are grouped by: the panel draws its columns per agent and lists the worktrees
+    const r = await runCommand(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : [])], null, 60000);
     if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
     try {
       sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
@@ -545,6 +549,22 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const r = await runCommand(bin, ['engine', 'reset'], null, 30000);
     if (!r.ok) { sendJson(res, 500, { error: 'engine_reset_failed', message: lastLine(r) }); return true; }
     sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
+    return true;
+  }
+  // A search of Hugging Face's GGUF repositories, ranked (swarmbox-models search --json), and the models of one of them with how each
+  // fits this box (swarmbox-models files --json): read only, no job; a query or a repository is never taken for an option (`--`)
+  if ((pathname === '/api/models/search' || pathname === '/api/models/files') && req.method === 'GET') {
+    const search = pathname.endsWith('/search');
+    const arg = String(url.searchParams.get(search ? 'q' : 'repo') || '').trim();
+    if (search ? !arg || arg.length > 100 : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(arg)) {
+      sendJson(res, 400, { error: 'bad_model_search', message: search ? 'Give what to search for' : 'Give a repository as OWNER/NAME' });
+      return true;
+    }
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const r = await runCommand(bin, [search ? 'search' : 'files', '--json', '--', arg], null, 45000);
+    if (!r.ok) { sendJson(res, 502, { error: 'model_search_failed', message: lastLine(r) || 'Hugging Face cannot be reached' }); return true; }
+    try { sendJson(res, 200, JSON.parse(r.stdout)); } catch { sendJson(res, 502, { error: 'model_search_failed', message: 'swarmbox-models gave no answer' }); }
     return true;
   }
   // The models.* settings chosen in the box (swarmbox-models use): over the host keys, applied now (the model in memory is unloaded,

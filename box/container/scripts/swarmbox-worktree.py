@@ -1604,6 +1604,20 @@ def format_recap(rc):
     return "\n".join(lines) + "\n"
 
 
+def _sweep_usage(env=None):
+    """Copy the agents' newest requests into the usage ledger (swarmbox-usage --ingest, docs/usage.md) while the worktree is still
+    there: a record without a branch takes the one of its folder, which is gone after the remove. Best effort and bounded: a box
+    without swarmbox-usage, or a sweep that fails, does not stop a remove. SWARMBOX_WORKTREE_USAGE_BIN names the program (tests)."""
+    e = os.environ if env is None else env
+    prog = e.get("SWARMBOX_WORKTREE_USAGE_BIN") or shutil.which("swarmbox-usage", path=e.get("PATH"))
+    if not prog:
+        return
+    try:
+        subprocess.run([prog, "--ingest"], env=e, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def remove_worktree(target_path, force=False, keep_branch=False, env=None):
     """Remove a worktree safely; refuses dirty or unmerged worktrees unless force=True."""
     st = status_worktree(target_path, env=env)
@@ -1618,6 +1632,7 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
     branch = st["branch"]
     root = worktree_root(env)
 
+    _sweep_usage(env)
     args = ["worktree", "remove"]
     if force:
         args.append("--force")
@@ -1845,11 +1860,15 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
            "reclaimable": sum(it["size"] for it in cands), "removed": [], "failed": []}
     if not apply:
         return out
+    swept = False
     for it in cands:
         try:
             if it["kind"] == "branch":
                 _git(it["repo_root"], "branch", "-D", it["branch"])     # its tip is in the base: -D only spares -d's HEAD check
             else:
+                if not swept:
+                    _sweep_usage(env)
+                    swept = True
                 _git(it["repo_root"], "worktree", "remove", it["path"])  # no --force: git refuses a worktree changed since the scan
                 _git(it["repo_root"], "worktree", "prune", check=False)
                 _delete_meta(root, it["path"])

@@ -121,6 +121,9 @@ AREAS = {
     "models": (
         "test_addon_models.py",
         "test_models_service.py",
+        "test_models_add.py",
+        "test_models_plan.py",
+        "test_models_search.py",
     ),
     "addons": (
         "test_addon_agent_shell.py",
@@ -184,6 +187,8 @@ PATH_RULES = (
     ("container/addons/antigravity/statusline.sh", "tests", ("test_statusline.py",)),
     ("container/addons/claude/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/codex/agent/usage.py", "tests", ("test_usage.py",)),
+    ("container/addons/antigravity/agent/usage.py", "tests", ("test_usage.py",)),
+    ("container/addons/opencode/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/sysop/", "areas", ("sysop",)),
     ("container/addons/voice/", "areas", ("voice",)),
     ("container/addons/local-models/", "areas", ("models",)),
