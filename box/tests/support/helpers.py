@@ -480,6 +480,44 @@ def reserve_port():
     return s.getsockname()[1], s
 
 
+def isolated_child_env(tmp, base=None, **extra):
+    """The environment for a child the test starts: `base` (default: this process's environment) without any SWARMBOX_VOICE_* the user
+    set, with HOME, the XDG_* folders, SB_RUN_DIR and SB_BUS_SOCKET all inside `tmp` (created), then `extra`. A child started with it
+    reads no setting of the user's and can reach neither the live run folder nor the live bus."""
+    env = {k: v for k, v in (os.environ if base is None else base).items() if not k.startswith("SWARMBOX_VOICE_")}
+    run = os.path.join(tmp, "run")
+    dirs = {"HOME": tmp, "XDG_CONFIG_HOME": os.path.join(tmp, ".config"), "XDG_DATA_HOME": os.path.join(tmp, ".local", "share"),
+            "XDG_STATE_HOME": os.path.join(tmp, ".local", "state"), "XDG_CACHE_HOME": os.path.join(tmp, ".cache"),
+            "XDG_RUNTIME_DIR": os.path.join(tmp, "xdg-run"), "SB_RUN_DIR": run}
+    for path in dirs.values():
+        os.makedirs(path, mode=0o700, exist_ok=True)
+    env.update(dirs, SB_BUS_SOCKET=os.path.join(run, "bus.sock"))
+    env.update(extra)
+    return env
+
+
+def child_argvs(pid):
+    """The argv of each live child of `pid` (from /proc), for a test that waits on what a process is doing: a supervisor idle in its
+    `sleep infinity`, a caller napping in a wait loop. [] when `pid` is gone."""
+    kids = []
+    try:
+        for task in os.listdir("/proc/%d/task" % pid):
+            with open("/proc/%d/task/%s/children" % (pid, task)) as f:
+                kids += [int(x) for x in f.read().split()]
+    except OSError:
+        return []
+    out = []
+    for kid in kids:
+        try:
+            with open("/proc/%d/cmdline" % kid, "rb") as f:
+                argv = [a.decode(errors="replace") for a in f.read().split(b"\0")[:-1]]
+        except OSError:
+            continue
+        if argv:
+            out.append(argv)
+    return out
+
+
 def stage_herdr_web(dest):
     """Copy every container/web/herdr/*.mjs module into `dest` (creating it if needed)."""
     src_dir = os.path.join(ROOT, "container", "web", "herdr")

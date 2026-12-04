@@ -44,9 +44,13 @@ def real_connections():
     return (r.returncode, r.stdout)
 
 
+# a module-level SkipTest reaches the runner as "0 tests, 1 skipped" with a bare reason: the class says why, the way the other slow files do
+HAVE_PODMAN = bool(shutil.which("podman"))
+
+
 def setUpModule():
-    if not shutil.which("podman"):
-        raise unittest.SkipTest("needs podman")
+    if not HAVE_PODMAN:
+        return
     for p in REAL_WATCH:
         BEFORE[p] = snapshot(p)
     BEFORE["conns"] = real_connections()
@@ -62,6 +66,8 @@ def tearDownModule():
         raise AssertionError("the real `podman system connection ls` changed during the test run")
 
 
+@unittest.skipUnless(HAVE_PODMAN, "needs a real podman on the PATH (the CI linux job has one; the container of dev/test-slow.sh has none): "
+                                  "run python3 tests/slow/test_host_socket_real.py on a host with Podman")
 class RealPodmanIsolationTest(Base):
     """The real `podman system connection` (list, add, remove: none contacts a service) in an isolated config: a mktemp HOME,
     XDG_CONFIG_HOME and CONTAINERS_CONF. The foreign connection added by the test must survive a re-registration."""

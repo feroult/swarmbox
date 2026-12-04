@@ -82,35 +82,37 @@ class NestedWithoutFuse(unittest.TestCase):
         return wait_for(lambda: self.sh("cat /tmp/swarmbox/ready 2>/dev/null").stdout.strip(), seconds)
 
     def run_nested(self):
-        r = self.sh("podman run --rm %s echo nested-ok" % NESTED_IMAGE, timeout=600)
-        return r.returncode, r.stdout + r.stderr
+        """(exit code, output): the output of a run that worked is the type of the nested container's root mount (statfs)."""
+        r = self.sh("podman run --rm %s stat -f -c %%T /" % NESTED_IMAGE, timeout=600)
+        return r.returncode, r.stdout.strip() if r.returncode == 0 else r.stdout + r.stderr
+
+    def native_overlay(self):
+        return self.sh("podman info --format '{{index .Store.GraphStatus \"Native Overlay Diff\"}}'").stdout.strip()
 
     def test_poisoned_storage_is_repaired_by_the_next_start(self):
         # 1. a fresh box: no /dev/fuse, ready with ok, a nested container on native overlay
         self.assertEqual(self.sh("test -e /dev/fuse").returncode, 1, "this test needs a box without /dev/fuse")
         self.assertEqual(self.ready(), "ok", self.sh("tail -30 ~/.local/state/swarmbox/serve.log; cat ~/.local/state/swarmbox/podman-service.log").stdout)
-        rc, out = self.run_nested()
-        self.assertEqual(rc, 0, out)
-        self.assertIn("nested-ok", out)
-        self.assertEqual(self.sh("podman info --format '{{index .Store.GraphStatus \"Native Overlay Diff\"}}'").stdout.strip(), "true")
+        self.assertEqual(self.run_nested(), (0, "overlayfs"), "the nested root is not on the kernel's overlay")
+        self.assertEqual(self.native_overlay(), "true")
         self.assertEqual(self.sh("cat " + MARKER).stdout.strip(), "false")
 
         # 2. the poison of the real box: the runtime folder is gone, then one probe on a graph root that cannot do native overlay (the container's own
         #    overlay file system) caches "no"; the next command on the real graph root falls back to fuse-overlayfs and writes the marker
         self.sh("rm -rf /tmp/storage-run-$(id -u); podman --root /tmp/poison-root info > /dev/null 2>&1; podman info > /dev/null 2>&1; true")
         self.assertEqual(self.sh("cat " + MARKER).stdout.strip(), "true")
+        self.assertEqual(self.native_overlay(), "false", "the poison did not take: Podman still sees native overlay")
         rc, out = self.run_nested()
         self.assertNotEqual(rc, 0, "the poison did not take: " + out)
-        self.assertIn("fuse", out, out)
+        self.assertIn("fuse: device not found", out, "the run did not fail on the fuse-overlayfs mount: " + out)
 
         # 3. the next start of the box repairs it
         self.assertEqual(podman("restart", "-t", "10", self.name, timeout=120).returncode, 0)
         self.assertEqual(self.ready(), "ok", self.sh("tail -30 ~/.local/state/swarmbox/serve.log").stdout)
         self.assertIn("removed the stale marker", self.sh("cat ~/.local/state/swarmbox/serve.log").stdout)
         self.assertEqual(self.sh("cat " + MARKER).stdout.strip(), "false")
-        rc, out = self.run_nested()
-        self.assertEqual(rc, 0, out)
-        self.assertIn("nested-ok", out)
+        self.assertEqual(self.native_overlay(), "true")
+        self.assertEqual(self.run_nested(), (0, "overlayfs"), "the repaired box does not run on the kernel's overlay")
 
 
 if __name__ == "__main__":

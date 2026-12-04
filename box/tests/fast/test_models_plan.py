@@ -29,10 +29,19 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import models_support  # noqa: E402
 from models_support import LIB, SCRIPTS  # noqa: E402
+from helpers import reserve_port  # noqa: E402
 
 from swarmbox_models import backends, catalogue, config, engine, gguf, hf, params, placement, plan, probe, server, tune  # noqa: E402
 
 MB = 1 << 20
+
+
+def held_port(case):
+    """The number of a loopback port that stays this test's until it ends (reserve_port): the service the test starts binds it
+    (SO_REUSEADDR), and until then no other test can take it."""
+    port, hold = reserve_port()
+    case.addCleanup(hold.close)
+    return str(port)
 
 
 def gguf_with_tensors(kv, tensors, align=32):
@@ -180,7 +189,7 @@ class BoxSettings(unittest.TestCase):
         open(catalogue.path("qwen3-4b", folder), "w").close()
         env = {"PATH": os.environ["PATH"], "HOME": tmp, "PYTHONPATH": "%s:%s" % (LIB, SCRIPTS), "SWARMBOX_TEST_LIB": SCRIPTS,
                "SWARMBOX_TEST_MODELS_PREFIX": tmp, "SWARMBOX_TEST_GPU_FREE_MB": "none", "SB_RUN_DIR": os.path.join(tmp, "run"),
-               "SWARMBOX_TEST_MODELS_PORT": str(server.free_port()), "SWARMBOX_MODELS_MODEL": "qwen3-8b", "SWARMBOX_MODELS_IDLE": "60"}
+               "SWARMBOX_TEST_MODELS_PORT": held_port(self), "SWARMBOX_MODELS_MODEL": "qwen3-8b", "SWARMBOX_MODELS_IDLE": "60"}
 
         def cli(*args):
             return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=env, capture_output=True, text=True, timeout=60)
@@ -216,7 +225,7 @@ class Tune(unittest.TestCase):
         self.env = {"SWARMBOX_TEST_GPU_FREE_MB": "12000", "SWARMBOX_TEST_GPU_TOTAL_MB": "12288", "SWARMBOX_TEST_ARCH": "x86_64",
                     "SWARMBOX_TEST_MODELS_PREFIX": self.tmp, "SWARMBOX_TEST_LLAMA_SERVER": models_support.write_fake(self.tmp),
                     "FAKE_LLAMA_LOG": os.path.join(self.tmp, "llama.log"), "SWARMBOX_TEST_GPU_USED_FILE": self.used,
-                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": str(server.free_port()),
+                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": held_port(self),
                     "SWARMBOX_TEST_TUNE_TIME": "0.05"}
         old = {k: os.environ.get(k) for k in self.env}
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in old.items()])
@@ -474,7 +483,7 @@ class EngineUpdate(unittest.TestCase):
                     "SWARMBOX_TEST_LIB": SCRIPTS, "SWARMBOX_TEST_MODELS_PREFIX": self.tmp,
                     "SWARMBOX_TEST_GPU_FREE_MB": "12000", "SWARMBOX_TEST_GPU_TOTAL_MB": "12288",
                     "SWARMBOX_TEST_ARCH": "x86_64", "SWARMBOX_TEST_GH_URL": self.gh_url,
-                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": str(server.free_port())}
+                    "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_MODELS_PORT": held_port(self)}
 
     def cli(self, *args):
         return subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", *args], env=self.env,
