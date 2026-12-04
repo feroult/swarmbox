@@ -64,7 +64,8 @@ class Base(unittest.TestCase):
     def env(self, path=None, **extra):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("SWARMBOX_", "XDG_"))}
         e.update({"HOME": self.home, "SWARMBOX_BIN_DIR": self.bin, "LC_ALL": "C", "PATH": path or self.fp.env()["PATH"],
-                  "SWARMBOX_NO_SX": "1", "SWARMBOX_NO_START": "1"})   # short name & auto-start have their own tests
+                  "SWARMBOX_NO_SX": "1", "SWARMBOX_NO_START": "1",   # short name & auto-start have their own tests
+                  "SWARMBOX_NO_WARDEN": "1"})                        # and so does the warden (test_host_warden.py)
         e.pop("SHELL", None)
         e.update(extra)
         return e
@@ -266,6 +267,19 @@ class InstallRunTest(Base):
         self.assertIn("Next steps", r.stdout)
         self.assertIn("swarmbox remote setup", r.stdout)
         self.assertNotIn("\033[", r.stdout, "non-TTY stdout must stay plain")
+
+    def test_setup_turns_the_warden_on_without_the_dev_option(self):
+        sc_dir = os.path.join(self.tmp, "systemctl-bin")
+        os.makedirs(sc_dir)
+        log = os.path.join(self.tmp, "systemctl.log")
+        with open(os.path.join(sc_dir, "systemctl"), "w") as f:
+            f.write('#!/bin/sh\nprintf "%%s\\n" "$*" >> %s\n' % log)
+        os.chmod(os.path.join(sc_dir, "systemctl"), 0o755)
+        r = self.run_installer(SWARMBOX_NO_WARDEN="", SWARMBOX_TEST_OS="Linux", PATH=sc_dir + os.pathsep + self.fp.env()["PATH"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("can restart, reset and go back to the release from inside", r.stderr)
+        self.assertIn("--user enable --now swarmbox-warden-swarmbox.socket", read_bytes(log).decode())
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".local", "state", "swarmbox", "warden-swarmbox.dev")))
 
     def test_welcome_omits_web_url_when_web_is_off(self):
         r = self.run_installer(SWARMBOX_WEB="0")
