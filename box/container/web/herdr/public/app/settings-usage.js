@@ -1,5 +1,6 @@
-// Settings > Usage (docs/usage.md): the tokens the agents of the box spent and what they would cost at the Claude API's list prices,
-// per worktree and agent (or per agent, or per model), for a period. GET /api/usage hands over `swarmbox-usage --json`, which reads the
+// Settings > Usage (docs/usage.md): the tokens the agents of the box spent, per worktree and agent (or per agent, or per model), for a
+// period. The tokens lead; what they would cost at the Claude API's list prices follows, smaller, as an equivalent: on a subscription
+// it is not what anyone pays. GET /api/usage hands over `swarmbox-usage --json`, which reads the
 // agents' own transcripts; nothing here changes anything.
 
 import { state } from './state.js';
@@ -41,6 +42,21 @@ export function formatCost(row) {
   if (!row.cost && row.unpriced_tokens) return '—';
   const dollars = row.cost >= 100 ? row.cost.toFixed(0) : row.cost.toFixed(2);
   return `$${Number(dollars).toLocaleString('en-US', { minimumFractionDigits: row.cost >= 100 ? 0 : 2 })}${row.unpriced_tokens ? '+' : ''}`;
+}
+
+// The amount of a row or of the total: its tokens, and the dollars they would cost at API prices ('' when nothing of it has a price).
+export function usageAmount(row) {
+  const r = row || {};
+  const priced = Boolean(r.cost) || !r.unpriced_tokens;
+  return { tokens: formatTokens(r.total_tokens || 0), cost: priced ? formatCost({ cost: r.cost || 0, unpriced_tokens: r.unpriced_tokens || 0 }) : '' };
+}
+
+function amountEl(row) {
+  const a = usageAmount(row);
+  return el('span', { class: 'usage-amount' }, [
+    el('span', { class: 'usage-cost', text: t('settings.usage_total_tokens', { tokens: a.tokens }) }),
+    a.cost ? el('span', { class: 'usage-equiv', text: `≈ ${a.cost}`, title: t('settings.usage_api_equiv', { cost: a.cost }) }) : null,
+  ]);
 }
 
 function choice(values, current, label, prefix, onPick) {
@@ -88,15 +104,15 @@ function renderRows(data) {
     card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t('settings.usage_none') })]));
     return card;
   }
-  const top = Math.max(...rows.map((r) => r.cost), 0) || 1;
+  const top = Math.max(...rows.map((r) => r.total_tokens || 0), 0) || 1;
   for (const r of rows) {
     card.appendChild(el('div', { class: 's-row usage-row', title: r.path || '' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [el('span', { class: 'addon-name', text: rowTitle(r, data.by) })]),
         el('div', { class: 's-row-desc', text: rowDesc(r, data.by) }),
-        el('div', { class: 'usage-bar', 'aria-hidden': 'true' }, [el('span', { style: { width: `${Math.max(2, (r.cost / top) * 100)}%` } })]),
+        el('div', { class: 'usage-bar', 'aria-hidden': 'true' }, [el('span', { style: { width: `${Math.max(2, ((r.total_tokens || 0) / top) * 100)}%` } })]),
       ]),
-      el('span', { class: 'usage-cost', text: formatCost(r) }),
+      amountEl(r),
     ]));
   }
   return card;
@@ -121,9 +137,10 @@ export function renderUsageSection() {
     return frag;
   }
   const total = data.total || { cost: 0, unpriced_tokens: 0, total_tokens: 0, sessions: 0 };
+  const sum = usageAmount(total);
   frag.appendChild(makeGroup(t('settings.usage_total'), el('span', { class: 'usage-total' }, [
-    el('strong', { text: formatCost(total) }),
-    el('span', { text: ` · ${t('settings.usage_total_tokens', { tokens: formatTokens(total.total_tokens) })}` }),
+    el('strong', { text: t('settings.usage_total_tokens', { tokens: sum.tokens }) }),
+    sum.cost ? el('span', { class: 'usage-equiv', text: ` · ${t('settings.usage_api_equiv', { cost: sum.cost })}` }) : null,
     el('span', { text: ` · ${t('settings.usage_sessions', { n: total.sessions })}` }),
     state.usageLoading ? el('span', { class: 's-spin', 'aria-hidden': 'true' }) : null,
   ]), renderRows(data)));
