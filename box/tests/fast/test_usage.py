@@ -199,6 +199,15 @@ class SettingsAmount(unittest.TestCase):
         self.assertEqual(json.loads(p.stdout), [{"tokens": "2.4B", "cost": "$845"}, {"tokens": "516.0k", "cost": ""},
                                                 {"tokens": "3.0M", "cost": "$31.75+"}])
 
+    def test_the_rows_go_by_tokens_most_first_keeping_the_reports_order_among_equals(self):
+        app = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+        js = ("const m = await import('./settings-usage.js'); console.log(JSON.stringify(m.byTokens(["
+              "{ id: 'a', total_tokens: 10, cost: 9 }, { id: 'b', total_tokens: 30, cost: 1 }, { id: 'c', total_tokens: 10, cost: 5 }, { id: 'd' }"
+              "]).map((r) => r.id)))")
+        p = subprocess.run(["node", "--input-type=module", "-e", js], cwd=app, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout), ["b", "a", "c", "d"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
