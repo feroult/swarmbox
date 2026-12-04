@@ -15,9 +15,16 @@
   swarmbox-models use [--model M] [--device D] [--context C] [--idle S]
                                                        choose them in the box: applied now, over the host keys (`host` undoes one)
   swarmbox-models tune NAME [--quick]                  measure configurations of NAME on the GPU and keep the fastest that fits
+  swarmbox-models engine [status | update | reset] [--backend llamacpp|basalt] [--version TAG] [--device gpu|cpu]
+                                                       the inference engine: what is installed, update it from its GitHub releases,
+                                                       or go back to the pinned one (basalt: remove it)
   swarmbox-models endpoint                             what the endpoint file says (url, model, context, output)
   swarmbox-models stop                                 unload the model now (the service keeps running)
   swarmbox-models --self-test                          check the install
+  swarmbox-models --help | -h | help                   this help
+
+fetch and add resume an interrupted download (its .part) and check the free space first; SIGTERM stops them with the .part kept.
+An unknown model is exit 2 in every command, as a usage error is.
 
 Files: <SB_RUN_DIR>/local-llm.json (the endpoint file: OpenCode's prepare.sh reads it when LOCAL_LLM_URL is unset),
 <SB_RUN_DIR>/local-models/ (serve.lock, serve.pid, llama-server.pid), <state>/local-models/ (serve.log, llama-server.log).
@@ -169,8 +176,7 @@ def reload(cfg, names=None):
 def cmd_params(args, cfg):
     folder = engine.models_dir()
     if args.name and args.name not in catalogue.MODELS:
-        err("unknown model '%s'" % args.name)
-        return 2
+        return unknown_model(args.name)
     try:
         if args.headroom is not None:
             params.set_headroom(folder, args.headroom)
@@ -220,14 +226,20 @@ def cmd_use(args, cfg):
     return 0
 
 
+def _interrupt(*_):
+    raise KeyboardInterrupt()
+
+
+def unknown_model(name):
+    """The usage error of a name that is not in the catalogue (exit 2, the same in fetch, remove, tune and params)."""
+    err("unknown model '%s'; known: %s" % (name, ", ".join(sorted(catalogue.MODELS))))
+    return 2
+
+
 def cmd_tune(args, cfg):
     if args.name not in catalogue.MODELS:
-        err("unknown model '%s'" % args.name)
-        return 2
-    def stop(*_):
-        raise KeyboardInterrupt()
-
-    signal.signal(signal.SIGTERM, stop)   # Cancel: the finally blocks stop llama-server and free the lock
+        return unknown_model(args.name)
+    signal.signal(signal.SIGTERM, _interrupt)   # Cancel: the finally blocks stop llama-server and free the lock
     try:
         best = tune.run(args.name, cfg, err, quick=args.quick, unload=lambda: ask("/admin/unload", method="POST"),
                         json_out=args.progress_json)
@@ -310,12 +322,21 @@ def cmd_list(args, cfg):
     return 0
 
 
+STOPPED = "stopped; run it again to resume the download"
+
+
 def cmd_fetch(args, cfg):
+    if args.name not in catalogue.MODELS:
+        return unknown_model(args.name)
+    signal.signal(signal.SIGTERM, _interrupt)   # the Studio's cancel and its time limit: the .part stays for the next run
     try:
         catalogue.fetch(args.name, engine.models_dir(), err)
     except catalogue.ModelError as e:
         err(str(e))
         return 1
+    except KeyboardInterrupt:
+        err("%s: %s" % (args.name, STOPPED))
+        return 130
     err("%s is downloaded" % args.name)
     return 0
 
@@ -325,6 +346,7 @@ def cmd_add(args, cfg):
     reads, the memory it needs), download it with the checks of `fetch`, then record it (catalogue.add_custom)."""
     folder = engine.models_dir()
     name = None
+    signal.signal(signal.SIGTERM, _interrupt)   # as in fetch: the .part stays, the same `add` resumes it
     try:
         repo, rev, path = hf.parse_ref(args.ref)
         name = args.name or hf.default_name(path)
@@ -374,9 +396,12 @@ def cmd_add(args, cfg):
         err("%s is added: %s on this box; choose it with models.model %s, tune it with swarmbox-models tune %s"
             % (name, tune.describe(placement.plan_for(name, cfg, folder=folder)), name, name))
         return 0
-    except (hf.HfError, gguf.GgufError, catalogue.ModelError, OSError) as e:
+    except (hf.HfError, gguf.GgufError, catalogue.ModelError, OSError, KeyboardInterrupt) as e:
         if name and name not in catalogue.BUILTIN and name not in catalogue._read_user(folder):
             catalogue.MODELS.pop(name, None)
+        if isinstance(e, KeyboardInterrupt):
+            err(STOPPED)
+            return 130
         err(str(e))
         return 1
 
@@ -429,8 +454,7 @@ def cmd_files(args, cfg):
 
 def cmd_remove(args, cfg):
     if args.name not in catalogue.MODELS:
-        err("unknown model '%s'" % args.name)
-        return 2
+        return unknown_model(args.name)
     custom = catalogue.MODELS[args.name].get("custom")
     gone = catalogue.remove(args.name, engine.models_dir())
     try:
@@ -514,10 +538,21 @@ def self_test():
     return 0
 
 
+class Parser(argparse.ArgumentParser):
+    """A usage error is one line and a pointer to --help on stderr, exit 2 (the convention of the box's commands)."""
+
+    def error(self, message):
+        self.exit(2, "%s: %s\ntry: %s --help\n" % (self.prog, message, self.prog.split()[0]))
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="swarmbox-models", description="Language models in the box (docs/local-models.md).")
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] in (["help"], ["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    p = Parser(prog="swarmbox-models", description="Language models in the box (docs/local-models.md).")
     p.add_argument("--self-test", action="store_true")
-    sub = p.add_subparsers(dest="cmd")
+    sub = p.add_subparsers(dest="cmd", prog="swarmbox-models")
     s = sub.add_parser("serve")
     s.add_argument("--listen", default="127.0.0.1:%d" % config.PORT)
     s.add_argument("--log", action="store_true", help="write serve.log and llama-server.log in the state folder")
@@ -564,7 +599,7 @@ def main(argv=None):
     if args.self_test:
         return self_test()
     if not args.cmd:
-        p.print_help()
+        print(__doc__.strip(), file=sys.stderr)   # as the box's other commands do with no command: the help, as a usage error
         return 2
     try:
         host = config.load()
