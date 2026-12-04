@@ -28,10 +28,11 @@ export function failDetail(text) {
 }
 
 // A failure in one sentence, what happened and what to do next (the `key`, with {detail}); an error code the catalogue knows keeps its
-// own sentence, and an answer that never came (the network, or the Web Studio itself) says so instead of a browser's raw message
+// own sentence (one that only frames the service's {detail} says less than `key`), and an answer that never came (the network, or the
+// Web Studio itself) says so instead of a browser's raw message
 export function failText(key, d, vars = {}) {
   const code = d && typeof d.error === 'string' ? d.error : '';
-  if (code && has(`errors.${code}`)) return errorText(d);
+  if (code && has(`errors.${code}`) && !t(`errors.${code}`).includes('{detail}')) return errorText(d);
   const detail = failDetail((d && (d.message || d.error)) || '') || t('settings.models_no_reason');
   return t(key, { ...vars, detail });
 }
