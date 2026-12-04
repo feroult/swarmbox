@@ -16,7 +16,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT  # noqa: E402
+from helpers import ROOT, isolated_child_env  # noqa: E402
 
 OPEN_SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-open.py")
 WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
@@ -67,7 +67,7 @@ class SwarmboxOpenTest(unittest.TestCase):
         self.tty = os.path.join(self.tmp, "tty")
 
     def run_open(self, args, port=1, extra_env=None):
-        env = dict(os.environ)
+        env = isolated_child_env(os.path.join(self.tmp, "home"))
         env["SWARMBOX_TEST_WEB_HOST"] = "127.0.0.1"
         env["SWARMBOX_TEST_WEB_PORT"] = str(port)
         env["SWARMBOX_TEST_RUN_DIR"] = self.run_dir
