@@ -64,6 +64,11 @@ export function createHttpHandler(ctx) {
         return serveFile(res, path.join(PUBLIC_DIR, 'swarm.html'), false);
       }
 
+      // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /api/usage
+      if (pathname === '/usage' && (req.method === 'GET' || req.method === 'HEAD')) {
+        return serveFile(res, path.join(PUBLIC_DIR, 'usage.html'), false);
+      }
+
       // Standalone fullscreen viewer route (/view?path=...)
       if (pathname === '/view' && (req.method === 'GET' || req.method === 'HEAD')) {
         return serveFile(res, path.join(PUBLIC_DIR, 'view.html'), false);

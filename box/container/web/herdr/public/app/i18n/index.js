@@ -15,8 +15,9 @@ import tabs from './tabs.js';
 import terminal from './terminal.js';
 import themes from './themes.js';
 import tour from './tour.js';
+import usage from './usage.js';
 import viewer from './viewer.js';
 import voice from './voice.js';
 import worktrees from './worktrees.js';
 
-export default { chrome, common, errors, newagent, page, palette, preview, previews, settings, swarm, sysop, tabs, terminal, themes, tour, viewer, voice, worktrees };
+export default { chrome, common, errors, newagent, page, palette, preview, previews, settings, swarm, sysop, tabs, terminal, themes, tour, usage, viewer, voice, worktrees };

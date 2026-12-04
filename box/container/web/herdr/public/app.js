@@ -89,6 +89,7 @@ import {
 import { initVoice } from './app/voice.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
 import { maybeStartTour } from './app/tour.js';
+import { initPagePanel, openPanel, closePanel } from './app/page-panel.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import {
   openSettings,
@@ -199,6 +200,14 @@ function isRealFormField(el) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (state.pagePanel) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closePanel();
+    }
+    return;
+  }
   if (state.fileDrawerOpen) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -582,6 +591,8 @@ function showSysopReplyOnMobile() {
 // ---- Register Cross-Module Actions (strict DAG wiring) -------------------------------------
 registerActions({
   closeFileDrawer,
+  closePanel,
+  openPanel,
   maybeStartTour,
   connectEvents,
   connectPty,
@@ -634,6 +645,7 @@ initSysopContext();
 initSysopEvents();
 initSysopChat();
 initCommandPalette({ runAltShortcut });
+initPagePanel();
 initVoice();
 initSettings();
 

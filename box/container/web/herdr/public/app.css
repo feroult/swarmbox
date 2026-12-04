@@ -6163,19 +6163,6 @@ a.spop-link-btn { text-decoration: none; }
 .tune-fit-row.tune-fit-none { opacity: .55; }
 .tune-fit-row.tune-best .tune-res { color: var(--ok, #a6e3a1); }
 
-/* Settings > Usage (settings-usage.js): the period and grouping choices, and one row per worktree/agent/model with a bar of its cost */
-.usage-controls { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 0 0 14px; }
-.usage-choice { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.usage-choice .sbtn-ghost { padding: 4px 10px; font-size: 12px; }
-.usage-row { align-items: center; }
-.usage-row .s-row-desc { font-variant-numeric: tabular-nums; }
-.usage-bar { height: 3px; margin-top: 6px; border-radius: 2px; background: var(--border); overflow: hidden; max-width: 420px; }
-.usage-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
-.usage-cost { font-family: var(--mono); font-size: 13px; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.usage-amount { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
-.usage-equiv { font-family: var(--mono); font-size: 11px; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.usage-total { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
-.usage-total strong { font-family: var(--mono); color: var(--accent-bright); font-size: 13px; }
 
 /* Command palette (app/palette.js): the Studio popover, wider and near the top, with one search box and its rows */
 .studio-popover-backdrop:has(.cmdk) { align-items: flex-start; padding-top: min(14vh, 120px); }
@@ -6288,3 +6275,51 @@ a.spop-link-btn { text-decoration: none; }
   .tour-layer { animation: none; }
   .tour-spot, .tour-card { transition: none; }
 }
+
+/* The Studio's pages in a panel (page-panel.js): /swarm or /usage ?embed=1 beside the terminal on a desk, a full-screen sheet on a phone */
+.page-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 630;
+  background: rgba(6, 5, 10, 0.38);
+  display: flex;
+  justify-content: flex-end;
+}
+.page-panel-backdrop.hidden { display: none; }
+.page-panel {
+  width: min(600px, 92vw);
+  height: 100%;
+  background: var(--bg);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  animation: page-panel-in 0.16s ease-out;
+}
+@keyframes page-panel-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.page-panel.wide { width: min(980px, 94vw); }
+.page-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.page-panel-title { flex: 1; font-size: 14px; font-weight: 600; color: var(--text); }
+.page-panel-frame { flex: 1; width: 100%; border: 0; background: var(--bg); }
+@media (max-width: 820px) {
+  .page-panel-backdrop { background: none; }
+  .page-panel, .page-panel.wide {
+    width: 100vw;
+    height: var(--vv-h, 100dvh);
+    border-left: none;
+    box-shadow: none;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation-name: page-sheet-in;
+  }
+  .page-panel-head { padding-top: calc(6px + env(safe-area-inset-top)); }
+  .page-panel-head .icon-btn { width: 38px; height: 38px; border-radius: 9px; }
+}
+@keyframes page-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .page-panel { animation: none; } }
