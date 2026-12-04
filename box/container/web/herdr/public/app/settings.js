@@ -92,12 +92,77 @@ export function buildHostApplyCommand() {
 }
 
 export function syncHostBar() {
+  syncNavIndicators();
   if (!dom.settingsHostBarEl) return;
   const n = state.stagedHostConfig.size;
   dom.settingsHostBarEl.classList.toggle('hidden', n === 0);
   if (n === 0) return;
   dom.hostBarCountEl.textContent = t('settings.host_pending', { n });
   dom.hostBarCmdEl.textContent = buildHostApplyCommand();
+}
+
+let feedbackTimer = null;
+export function flashSettingsFeedback(text, tone = 'ok') {
+  const node = document.getElementById('settings-feedback');
+  if (!node) return;
+  if (feedbackTimer) clearTimeout(feedbackTimer);
+  node.textContent = text;
+  node.dataset.tone = tone;
+  node.classList.add('show');
+  feedbackTimer = setTimeout(() => {
+    node.classList.remove('show');
+    feedbackTimer = null;
+  }, tone === 'warn' ? 3200 : 1900);
+}
+
+export function makeBusyBtn(label, className = 'sbtn-ghost') {
+  return el('button', { type: 'button', class: `${className} is-busy`, disabled: 'disabled', 'aria-busy': 'true' }, [
+    el('span', { class: 's-spin', 'aria-hidden': 'true' }),
+    el('span', { text: label }),
+  ]);
+}
+
+function sectionBusy(sec) {
+  if (sec === 'models') return Boolean(state.modelsBusy || state.installingAddons.has('local-models'));
+  if (sec === 'sysop') return state.installingAddons.has('sysop');
+  if (sec === 'voice') return state.installingAddons.has('voice');
+  if (sec === 'stacks') return Boolean(state.stacksBusy || state.stacksProjectBusy);
+  if (sec === 'packages') return Boolean(state.packagesBusy || state.packagesSearching);
+  if (sec === 'system') return Boolean(state.boxBusy);
+  if (sec === 'agents') {
+    const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
+    return addons.some((a) => a.isAgent && state.installingAddons.has(a.name));
+  }
+  return false;
+}
+
+function sectionEdited(sec) {
+  if (!state.stagedHostConfig || state.stagedHostConfig.size === 0) return false;
+  for (const k of state.stagedHostConfig.keys()) {
+    if (sec === 'sysop' && k.startsWith('sysop.')) return true;
+    if (sec === 'voice' && k.startsWith('voice.')) return true;
+    if (sec === 'box' && !k.includes('.')) return true;
+  }
+  return false;
+}
+
+export function syncNavIndicators() {
+  if (!dom.settingsNavEl) return;
+  dom.settingsNavEl.querySelectorAll('.snav-item[data-section]').forEach((btn) => {
+    const sec = btn.dataset.section;
+    const busy = sectionBusy(sec);
+    const edited = !busy && sectionEdited(sec);
+    let dot = btn.querySelector('.snav-dot');
+    if (busy || edited) {
+      if (!dot) {
+        dot = el('span', { class: 'snav-dot', 'aria-hidden': 'true' });
+        btn.appendChild(dot);
+      }
+      dot.className = `snav-dot ${busy ? 'is-busy' : 'is-edited'}`;
+    } else if (dot) {
+      dot.remove();
+    }
+  });
 }
 
 export async function copyTextWithFeedback(text, btn, idleLabel) {
@@ -115,8 +180,14 @@ export async function copyTextWithFeedback(text, btn, idleLabel) {
     document.body.removeChild(ta);
   }
   if (btn) {
+    if (btn._copyTimer) clearTimeout(btn._copyTimer);
     btn.textContent = t('settings.copied');
-    setTimeout(() => { btn.textContent = idleLabel; }, 1600);
+    btn.classList.add('is-copied');
+    btn._copyTimer = setTimeout(() => {
+      btn.textContent = idleLabel;
+      btn.classList.remove('is-copied');
+      btn._copyTimer = null;
+    }, 1600);
   }
 }
 
@@ -469,6 +540,7 @@ export function renderAppearanceSection() {
       applyTheme(DEFAULT_THEME, true);
       applyTerminalPrefs();
       renderSettingsBody();
+      flashSettingsFeedback(t('settings.saved'));
     },
   });
 
@@ -523,13 +595,13 @@ export function renderAppearanceSection() {
 
 function renderLoadingOrError() {
   if (state.boxConfigError) {
-    return el('div', { class: 's-note' }, [
+    return el('div', { class: 's-note', 'data-tone': 'error' }, [
       el('span', { class: 'status-dot', 'data-state': 'error' }),
       el('span', { text: t('settings.config_error', { error: state.boxConfigError }) }),
       el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadBoxConfig(true) }),
     ]);
   }
-  return el('div', { class: 's-note', text: t('settings.config_loading') });
+  return makeSkeleton(t('settings.config_loading'), [2, 3]);
 }
 
 export function renderBoxSection() {
@@ -599,7 +671,10 @@ export function renderBoxSection() {
         state.sessionPrefs = d.prefs;
         if (state.boxConfig) state.boxConfig.session_prefs = d.prefs;
         renderSettingsBody();
+        flashSettingsFeedback(t('settings.saved'));
       }
+    } else {
+      flashSettingsFeedback(t('settings.save_failed'), 'warn');
     }
   };
   const bootModeSeg = el('div', { class: 's-seg' }, [
@@ -628,7 +703,10 @@ export function renderBoxSection() {
     type: 'button',
     class: `s-seg-btn${current === opt.id ? ' active' : ''}`,
     text: opt.label,
-    onClick: async () => { await save(opt.id); renderSettingsBody(); },
+    onClick: async () => {
+      try { await save(opt.id); renderSettingsBody(); flashSettingsFeedback(t('settings.saved')); }
+      catch (_) { flashSettingsFeedback(t('settings.save_failed'), 'warn'); }
+    },
   })));
   const langRow = (title, desc, seg) => el('div', { class: 's-row' }, [
     el('div', { class: 's-row-info' }, [
@@ -659,7 +737,10 @@ export function renderBoxSection() {
         state.worktreePrefs = d.prefs;
         if (state.boxConfig) state.boxConfig.worktree_prefs = d.prefs;
         renderSettingsBody();
+        flashSettingsFeedback(t('settings.saved'));
       }
+    } else {
+      flashSettingsFeedback(t('settings.save_failed'), 'warn');
     }
   };
   const wtModeLabels = { ask: t('settings.worktree_mode_ask'), auto: t('settings.worktree_mode_auto'), off: t('settings.worktree_mode_off') };
@@ -669,14 +750,7 @@ export function renderBoxSection() {
     text: wtModeLabels[m],
     onClick: () => saveWtPrefs({ mode: m }),
   })));
-  const wtEnvSw = el('button', {
-    type: 'button',
-    class: `s-switch${wtPrefs.copy_env !== false ? ' on' : ''}`,
-    role: 'switch',
-    'aria-checked': wtPrefs.copy_env !== false ? 'true' : 'false',
-    'aria-label': t('settings.worktree_env_title'),
-    onClick: () => saveWtPrefs({ copy_env: wtPrefs.copy_env === false }),
-  }, [el('i')]);
+  const wtEnvSw = makeSwitch(wtPrefs.copy_env !== false, t('settings.worktree_env_title'), (next) => saveWtPrefs({ copy_env: next }));
   const wtCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
@@ -755,7 +829,10 @@ export function renderSysopSection() {
       renderSettingsBody();
     },
   }, [
-    el('span', { class: 'policy-card-title', text: p.title }),
+    el('span', { class: 'policy-card-head' }, [
+      el('span', { class: 'policy-card-title', text: p.title }),
+      el('span', { class: 'policy-card-check', text: '✓', 'aria-hidden': 'true' }),
+    ]),
     el('span', { class: 'policy-card-desc', text: p.desc }),
   ])));
   frag.appendChild(makeGroup(
@@ -1009,7 +1086,7 @@ function addonControls(a, { onPage = false, after = null } = {}) {
     out.push(el('span', { class: `s-badge ${msg.tone || 'muted'}`.trim(), text, title: msg.title || null }));
   }
   if (busy) {
-    out.push(el('button', { type: 'button', class: 'sbtn-ghost', text: (msg && msg.text) || t('settings.working'), disabled: 'disabled' }));
+    out.push(makeBusyBtn((msg && msg.text) || t('settings.working')));
     return out;
   }
   if (!a.installed) {
@@ -1076,7 +1153,8 @@ function renderAddonListCard(addons, emptyKey) {
     return addonList;
   }
   for (const a of addons) {
-    addonList.appendChild(el('div', { class: 'addon-row' }, [
+    const working = state.installingAddons.has(a.name);
+    addonList.appendChild(el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { class: 'addon-name', text: a.name }),
@@ -1097,11 +1175,12 @@ function renderAddonListCard(addons, emptyKey) {
 export function renderAddonCard(name, { after = null } = {}) {
   const a = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons.find((x) => x.name === name) : null;
   if (!a) return null;
-  const dot = state.installingAddons.has(name) ? 'working' : !a.installed ? 'off' : a.updateAvailable ? 'blocked' : 'done';
+  const working = state.installingAddons.has(name);
+  const dot = working ? 'working' : !a.installed ? 'off' : a.updateAvailable ? 'blocked' : 'done';
   const msg = state.addonMessages.get(name);
-  const failed = msg && msg.tone === 'warn' && msg.title && !state.installingAddons.has(name);
+  const failed = msg && msg.tone === 'warn' && msg.title && !working;
   return el('div', { class: 's-card addon-card' }, [
-    el('div', { class: 'addon-row' }, [
+    el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { class: 'status-dot', 'data-state': dot }),
@@ -1370,11 +1449,11 @@ export function renderStacksSection() {
 
   // 1. The environment: the programs, or how to start; the problems doctor found, each with its fix
   const env = el('div', { class: 's-card' });
-  env.appendChild(el('div', { class: 's-row' }, [
+  env.appendChild(el('div', { class: `s-row${busy === 'setup' ? ' is-working' : ''}` }, [
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title', text: st.state === 'not-set-up' ? t('settings.stack_not_set_up_title') : `Nix ${st.nix || '?'}` }),
       el('div', {
-        class: 's-row-desc',
+        class: busy === 'setup' && state.stacksProgress ? 's-row-desc job-progress' : 's-row-desc',
         text: busy === 'setup' && state.stacksProgress ? state.stacksProgress
           : st.state === 'not-set-up'
           ? t('settings.stack_not_set_up_desc')
@@ -1382,7 +1461,9 @@ export function renderStacksSection() {
       }),
     ]),
     st.state === 'not-set-up'
-      ? el('button', { type: 'button', class: 'sbtn-primary', text: busy === 'setup' ? t('settings.stack_setting_up') : t('settings.stack_set_up'), disabled: busy ? 'disabled' : null, onClick: () => stacksAction('setup') })
+      ? (busy === 'setup'
+        ? makeBusyBtn(t('settings.stack_setting_up'))
+        : el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_set_up'), disabled: busy ? 'disabled' : null, onClick: () => stacksAction('setup') }))
       : null,
   ]));
   for (const p of Array.isArray(st.problems) ? st.problems : []) {
@@ -1407,24 +1488,32 @@ export function renderStacksSection() {
   if (st.state !== 'not-set-up') {
     const armed = Boolean(stacksGcArmed);
     const store = el('div', { class: 's-card' }, [
-      el('div', { class: 's-row' }, [
+      el('div', { class: `s-row${busy === 'gc' ? ' is-working' : ''}` }, [
         el('div', { class: 's-row-info' }, [
           el('div', { class: 's-row-title', text: t('settings.stack_store_used', { size: fmtGB(st.store && st.store.used) }) }),
           el('div', { class: 's-row-desc', text: t('settings.stack_store_free', { size: fmtGB(st.store && st.store.free) }) }),
         ]),
-        el('button', {
-          type: 'button',
-          class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
-          text: busy === 'gc' ? t('settings.stack_freeing') : (armed ? t('settings.confirm') : t('settings.stack_free_space')),
-          title: t('settings.stack_free_space_title'),
-          disabled: busy || !ready ? 'disabled' : null,
-          onClick: () => armStacksGc(),
-        }),
+        busy === 'gc'
+          ? makeBusyBtn(t('settings.stack_freeing'))
+          : el('button', {
+            type: 'button',
+            class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
+            text: armed ? t('settings.confirm') : t('settings.stack_free_space'),
+            title: t('settings.stack_free_space_title'),
+            disabled: busy || !ready ? 'disabled' : null,
+            onClick: () => armStacksGc(),
+          }),
       ]),
     ]);
     const storeNote = busy === 'gc' ? state.stacksProgress : (state.stacksMessage && state.stacksMessage.text);
     if (storeNote) {
-      store.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: storeNote })]));
+      store.appendChild(el('div', { class: 's-row' }, [
+        el('div', {
+          class: busy === 'gc' ? 's-row-desc job-progress' : 's-row-desc',
+          'data-tone': busy === 'gc' ? null : (state.stacksMessage && state.stacksMessage.tone) || null,
+          text: storeNote,
+        }),
+      ]));
     }
     frag.appendChild(makeGroup(t('settings.stack_store'), null, store));
   }
@@ -1449,7 +1538,7 @@ export function renderStacksSection() {
     const msg = state.stacksProjectMsg.get(p.path);
     const actionsEl = [];
     if (running) {
-      actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.working'), disabled: 'disabled' }));
+      actionsEl.push(makeBusyBtn(t('settings.working')));
     } else if (!p.trusted) {
       actionsEl.push(el('span', { class: 's-badge warn', text: t('settings.stack_not_trusted') }));
       actionsEl.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_review_trust'), onClick: () => openStackReview(p.path) }));
@@ -1467,13 +1556,17 @@ export function renderStacksSection() {
           .filter(Boolean).join(' ')));
       actionsEl.push(armedButton(p, 'untrust', t('settings.stack_untrust'), t('settings.confirm'), t('settings.stack_untrust_title'), true));
     }
-    const row = el('div', { class: 's-row', title: homeShort(p.path) }, [
+    const row = el('div', { class: `s-row${running ? ' is-working' : ''}`, title: homeShort(p.path) }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { text: label }),
-          where ? el('span', { class: 'proj-branch-pill', text: where, title: whereTip, style: { marginLeft: '8px', maxWidth: 'none' } }) : null,
+          where ? el('span', { class: 'proj-branch-pill', text: where, title: whereTip, style: { maxWidth: 'none' } }) : null,
         ]),
-        el('div', { class: running && state.stacksProgress ? 's-row-desc job-progress' : 's-row-desc', text: running && state.stacksProgress ? state.stacksProgress : msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : t('settings.stack_custom_env'))) }),
+        el('div', {
+          class: running && state.stacksProgress ? 's-row-desc job-progress' : 's-row-desc',
+          'data-tone': !running && msg ? msg.tone : null,
+          text: running && state.stacksProgress ? state.stacksProgress : msg ? msg.text : (p.recipe || (p.packages && p.packages.length ? p.packages.join(', ') : t('settings.stack_custom_env'))),
+        }),
       ]),
       el('div', { class: 'addon-actions' }, actionsEl),
     ]);
@@ -1491,7 +1584,11 @@ export function renderSettingsBody() {
   if (dom.settingsSubEl) dom.settingsSubEl.textContent = meta.sub;
   if (dom.settingsNavEl) {
     dom.settingsNavEl.querySelectorAll('.snav-item').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.section === state.settingsSection);
+      const isActive = btn.dataset.section === state.settingsSection;
+      btn.classList.toggle('active', isActive);
+      if (isActive && typeof btn.scrollIntoView === 'function') {
+        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
     });
   }
   dom.settingsBodyEl.innerHTML = '';

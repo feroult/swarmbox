@@ -10,7 +10,7 @@ import { state } from './state.js';
 import { t, locale, errorText } from './i18n.js';
 import { cancelJob, followJob, startJob } from './jobs.js';
 import {
-  el, makeGroup, renderAddonCard, renderSettingsBody,
+  copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderAddonCard, renderSettingsBody,
 } from './settings.js';
 
 const fmtGB = (bytes) => `${(bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
@@ -118,41 +118,53 @@ function renderAdd() {
   const busy = state.modelsBusy === ADD;
   const blocked = Boolean(state.modelsBusy);
   const card = el('div', { class: 's-card' });
+  const addBtn = busy
+    ? makeBusyBtn(t('settings.models_adding'))
+    : el('button', {
+      type: 'button', class: 'sbtn-primary', text: t('settings.models_add'),
+      disabled: blocked || !state.modelsAddRef.trim() ? 'disabled' : null, onClick: () => addModel(),
+    });
   const ref = el('input', {
     class: 's-input wide', type: 'url', value: state.modelsAddRef, placeholder: 'https://huggingface.co/OWNER/REPO/blob/main/FILE.gguf',
     'aria-label': t('settings.models_add_ref'), disabled: blocked ? 'disabled' : null,
-    onInput: (e) => { state.modelsAddRef = e.target.value; },
-    onKeydown: (e) => { if (e.key === 'Enter') addModel(); },
+    onInput: (e) => {
+      state.modelsAddRef = e.target.value;
+      if (!busy) addBtn.disabled = blocked || !e.target.value.trim();
+    },
+    onKeydown: (e) => { if (e.key === 'Enter' && state.modelsAddRef.trim()) addModel(); },
   });
   const name = el('input', {
     class: 's-input', type: 'text', value: state.modelsAddName, placeholder: t('settings.models_add_name_placeholder'),
     'aria-label': t('settings.models_add_name'), disabled: blocked ? 'disabled' : null,
     onInput: (e) => { state.modelsAddName = e.target.value; },
   });
-  card.appendChild(el('div', { class: 's-row s-row-col' }, [
+  card.appendChild(el('div', { class: `s-row s-row-col${busy ? ' is-working' : ''}` }, [
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title', text: t('settings.models_add_ref') }),
       el('div', { class: 's-row-desc', text: t('settings.models_add_desc') }),
     ]),
     ref,
   ]));
-  card.appendChild(el('div', { class: 's-row' }, [
+  card.appendChild(el('div', { class: `s-row${busy ? ' is-working' : ''}` }, [
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title', text: t('settings.models_add_name') }),
       el('div', { class: 's-row-desc', text: t('settings.models_add_name_desc') }),
     ]),
     el('div', { class: 'addon-actions' }, [
       name,
-      el('button', {
-        type: 'button', class: busy ? 'sbtn-ghost' : 'sbtn-primary', text: busy ? t('settings.models_adding') : t('settings.models_add'),
-        disabled: blocked ? 'disabled' : null, onClick: () => addModel(),
-      }),
+      addBtn,
     ]),
   ]));
   const line = (busy ? state.modelsProgress : (state.modelsAddMsg && state.modelsAddMsg.text) || '').replace(/^swarmbox-models: /, '');
   if (line) {
     card.appendChild(el('div', { class: 's-row' }, [
-      el('div', { class: busy ? 's-row-desc job-progress' : 's-row-desc', text: line, title: line, style: { maxWidth: 'none' } }),
+      el('div', {
+        class: busy ? 's-row-desc job-progress' : 's-row-desc',
+        'data-tone': busy ? null : (state.modelsAddMsg && state.modelsAddMsg.tone) || null,
+        text: line,
+        title: line,
+        style: { maxWidth: 'none' },
+      }),
     ]));
   }
   return makeGroup(t('settings.models_add_title'), null, card);
@@ -192,8 +204,10 @@ async function saveHeadroom() {
     await postJson('/api/models/headroom', { headroom_mb: v === '' ? 'auto' : v });
     state.modelsHeadroom = null;
     state.modelsParamsMsg = null;
+    flashSettingsFeedback(t('settings.saved'));
   } catch (err) {
     state.modelsParamsMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+    flashSettingsFeedback(t('settings.save_failed'), 'warn');
   }
   await loadModels();
 }
@@ -338,11 +352,13 @@ function renderParams(m, st) {
   const busy = state.modelsBusy === m.name;
   const blocked = Boolean(state.modelsBusy);
   const rows = [];
-  rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: t('settings.models_plan', { plan: planLine(m.plan) }) }));
   const tu = m.tuned;
-  rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: tu && tu.gen_tps
-    ? t('settings.models_tuned_line', { at: tu.at || '', gen: tu.gen_tps, prefill: tu.prefill_tps, mem: fmtMB(tu.gpu_mb || 0), configs: tu.configs || '?' })
-    : t('settings.models_not_tuned') }));
+  rows.push(el('div', { class: 'model-params-meta' }, [
+    el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: t('settings.models_plan', { plan: planLine(m.plan) }) }),
+    el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: tu && tu.gen_tps
+      ? t('settings.models_tuned_line', { at: tu.at || '', gen: tu.gen_tps, prefill: tu.prefill_tps, mem: fmtMB(tu.gpu_mb || 0), configs: tu.configs || '?' })
+      : t('settings.models_not_tuned') }),
+  ]));
   const fields = [['context', null]];
   if (m.moe) fields.push(['n_cpu_moe', null]);
   fields.push(['ubatch', ['128', '256', '512', '1024', '2048', '4096']], ['kv', ['f16', 'q8_0', 'q4_0']]);
@@ -355,18 +371,23 @@ function renderParams(m, st) {
   rows.push(grid);
   const canTune = m.downloaded && st.plan_device === 'gpu';
   const tuning = busy && state.modelsAction === 'tune';
+  const saving = busy && state.modelsAction === 'params';
   rows.push(el('div', { class: 'addon-actions' }, [
-    el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.models_params_save'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name) }),
+    saving
+      ? makeBusyBtn(t('settings.working'), 'sbtn-primary')
+      : el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.models_params_save'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name) }),
     el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_reset'), title: t('settings.models_params_reset_title'), disabled: blocked ? 'disabled' : null, onClick: () => saveParams(m.name, true) }),
-    canTune ? el('button', {
-      type: 'button', class: 'sbtn-ghost', text: tuning ? t('settings.models_tuning') : t('settings.models_tune'), title: t('settings.models_tune_title'),
-      disabled: blocked ? 'disabled' : null, onClick: () => { state.modelsParamsMsg = null; state.modelsTune = null; modelAction(m.name, 'tune'); },
-    }) : null,
+    canTune ? (tuning
+      ? makeBusyBtn(t('settings.models_tuning'))
+      : el('button', {
+        type: 'button', class: 'sbtn-ghost', text: t('settings.models_tune'), title: t('settings.models_tune_title'),
+        disabled: blocked ? 'disabled' : null, onClick: () => { state.modelsParamsMsg = null; state.modelsTune = null; modelAction(m.name, 'tune'); },
+      })) : null,
   ]));
   const tune = canTune || tuning ? renderTune(m) : null;
   if (tune) rows.push(tune);
   const line = !tuning && state.modelsParamsMsg && state.modelsParamsMsg.text;
-  if (line) rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: line, title: line }));
+  if (line) rows.push(el('div', { class: 's-row-desc', 'data-tone': state.modelsParamsMsg.tone || null, style: { maxWidth: 'none' }, text: line, title: line }));
   if (!canTune) rows.push(el('div', { class: 's-row-desc', style: { maxWidth: 'none' }, text: m.downloaded ? t('settings.models_tune_gpu_only') : t('settings.models_tune_download_first') }));
   return el('div', { class: 'model-params-panel' }, rows);
 }
@@ -382,8 +403,10 @@ async function applySettings(changes) {
     state.models = await postJson('/api/models/settings', changes);
     state.modelsSettingsMsg = { tone: 'ok', text: t('settings.models_settings_applied') };
     state.modelsSettingsDraft = {};
+    flashSettingsFeedback(t('settings.saved'));
   } catch (err) {
     state.modelsSettingsMsg = { tone: 'warn', text: err.message || t('settings.network_error') };
+    flashSettingsFeedback(t('settings.save_failed'), 'warn');
   }
   state.modelsBusy = '';
   renderSettingsBody();
@@ -445,8 +468,8 @@ function armDelete(name) {
   renderSettingsBody();
 }
 
-function note(dot, text, button = null) {
-  return el('div', { class: 's-note' }, [el('span', { class: 'status-dot', 'data-state': dot }), el('span', { text }), button]);
+function note(dot, text, button = null, tone = null) {
+  return el('div', { class: 's-note', 'data-tone': tone }, [el('span', { class: 'status-dot', 'data-state': dot }), el('span', { text }), button]);
 }
 
 // The install of the addon (renderAddonCard): at the top of the page, installed or not; an install or a remove reads the page again
@@ -457,9 +480,9 @@ export function renderModelsSection() {
   if (!st) {
     if (state.modelsError) {
       return note('error', t('settings.models_error', { error: state.modelsError }),
-        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadModels() }));
+        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadModels() }), 'error');
     }
-    return el('div', { class: 's-note', text: t('settings.models_loading') });
+    return makeSkeleton(t('settings.models_loading'), [1, 3]);
   }
   const frag = document.createDocumentFragment();
   const card = addonCard();
@@ -479,7 +502,16 @@ export function renderModelsSection() {
       : t('settings.models_service_idle', { model: st.model });
   frag.appendChild(note(!st.device ? 'error' : svc.running ? 'done' : 'off', [where, service].filter(Boolean).join(' · ')));
   if (svc.running) {
-    frag.appendChild(el('div', { class: 's-note' }, [el('span', { text: t('settings.models_endpoint') }), el('code', { text: svc.url })]));
+    frag.appendChild(el('div', { class: 's-note' }, [
+      el('span', { text: t('settings.models_endpoint') }),
+      el('code', { text: svc.url }),
+      el('button', {
+        type: 'button',
+        class: 'sbtn-ghost',
+        text: t('settings.box_copy'),
+        onClick: (e) => copyTextWithFeedback(svc.url, e.currentTarget, t('settings.box_copy')),
+      }),
+    ]));
   }
 
   // 2. The catalogue: each model, what it takes, downloaded or not; the one of the settings, the one auto chooses
@@ -502,9 +534,8 @@ export function renderModelsSection() {
       // the panel shows it
     } else if (busy) {
       const label = state.modelsAction === 'remove' ? t('settings.models_deleting') : state.modelsAction === 'fetch' ? t('settings.models_downloading') : t('settings.working');
-      actions.push(el('button', { type: 'button', class: 'sbtn-ghost', text: label, disabled: 'disabled' }));
+      actions.push(makeBusyBtn(label));
     } else if (m.downloaded) {
-      actions.push(el('span', { class: 's-badge ok', text: t('settings.models_downloaded_badge') }));
       if (!inUse) {
         actions.push(el('button', {
           type: 'button', class: 'sbtn-ghost', text: t('settings.models_use'), title: t('settings.models_use_title'),
@@ -528,11 +559,12 @@ export function renderModelsSection() {
     const moe = m.plan && m.plan.fits && m.plan.n_cpu_moe ? t('settings.models_need_moe', { n: m.plan.n_cpu_moe }) : '';
     const desc = t('settings.models_need', { size: fmtGB(m.size), need: fmtMB(m.need_mb), context: Math.round(m.context / 1024) }) + moe
       + (m.tuned && m.tuned.gen_tps ? ` · ${t('settings.models_tuned_badge', { gen: m.tuned.gen_tps })}` : '');
-    list.appendChild(el('div', { class: 'addon-row' }, [
+    list.appendChild(el('div', { class: `addon-row${busy ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { class: 'addon-name', text: m.name }),
           inUse ? el('span', { class: 's-badge ok', text: t('settings.models_in_use') }) : null,
+          m.downloaded && !inUse ? el('span', { class: 's-badge ok', text: t('settings.models_downloaded_badge') }) : null,
           st.auto === m.name ? el('span', { class: 's-badge muted', text: t('settings.models_auto'), title: t('settings.models_auto_title') }) : null,
           m.custom ? el('span', { class: 's-badge muted', text: t('settings.models_custom'), title: t('settings.models_custom_title') }) : null,
           !fits ? el('span', { class: 's-badge warn', text: t('settings.models_too_big') }) : null,
@@ -575,7 +607,7 @@ export function renderModelsSection() {
       ]),
     ]),
   ])));
-  if (state.modelsSettingsMsg) frag.appendChild(el('div', { class: 's-note', text: state.modelsSettingsMsg.text }));
+  if (state.modelsSettingsMsg) frag.appendChild(el('div', { class: 's-note', 'data-tone': state.modelsSettingsMsg.tone || null, text: state.modelsSettingsMsg.text }));
   frag.appendChild(el('div', { class: 's-note', text: t('settings.models_apply_note') }));
   return frag;
 }
