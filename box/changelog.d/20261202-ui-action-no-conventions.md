@@ -1,1 +1,0 @@
-- Changed: the prompts the Web Studio's buttons type to agents no longer end with a line about the repository's commit conventions; they start with `[UI action]` and end with the language to reply in.

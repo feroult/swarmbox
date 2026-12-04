@@ -1,1 +1,0 @@
-- Changed: the notes the box gives every agent session are shorter, and now also tell agents to put a project's programs in its stack (`swarmbox-stack`) instead of `sudo apt install`, to trust a project's environment when its programs are missing, and to write shell commands Claude Code can read (quoted heredocs, `rm` on its own), so auto-approve stops to ask less often.

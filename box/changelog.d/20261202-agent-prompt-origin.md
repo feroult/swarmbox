@@ -1,1 +1,0 @@
-- Changed: the prompts the Web Studio's worktree buttons type now open with `[UI action]`, so the agent knows a button typed them, not the user, and ask the agent to keep the language the user already writes in that session; the box's language for agents applies only when the user has not written yet.
