@@ -27,6 +27,7 @@ import {
   startInlineRename,
   commitInlineRename,
   unpinById,
+  showTermToast,
 } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import {
@@ -44,6 +45,124 @@ let tabBarPointerHeld = false;
 let tabBarRenderDeferred = false;
 let tabBarPointerTimer = null;
 let tabsListenersBound = false;
+
+// Closing a tab mid-turn asks twice: its ✕ arms into "End?" for CLOSE_ARM_MS and a second press ends it; Esc, the pointer leaving
+// it, a press elsewhere or the timeout disarm it. An idle tab closes at once; the worktree popover (work to keep) comes first.
+export const CLOSE_ARM_MS = 4000;
+let closeArm = null; // { id, until, timer }
+
+// closeNeedsArm(t) -> whether closing t would cut a turn short: working, stalled, or blocked on a dialog
+export function closeNeedsArm(t) {
+  const s = tabState(t);
+  return s === 'working' || s === 'blocked' || s === 'stalled';
+}
+
+// closeStep(arm, id, busy, now) -> 'close' or 'arm': what a press on the ✕ of tab id does, given the armed state
+export function closeStep(arm, id, busy, now) {
+  if (!busy) return 'close';
+  return arm && arm.id === id && now < arm.until ? 'close' : 'arm';
+}
+
+export function closeArmedId() {
+  return closeArm ? closeArm.id : '';
+}
+
+export function disarmClose(rerender = true) {
+  if (!closeArm) return;
+  clearTimeout(closeArm.timer);
+  closeArm = null;
+  if (rerender) rerenderKeepingFocus();
+}
+
+function armClose(id) {
+  if (closeArm) clearTimeout(closeArm.timer);
+  closeArm = { id, until: Date.now() + CLOSE_ARM_MS, timer: setTimeout(() => { closeArm = null; rerenderKeepingFocus(); }, CLOSE_ARM_MS) };
+  rerenderKeepingFocus();
+}
+
+// closeTab(t): a press on a ✕ (sidebar card or row, top tab, Sessions sheet)
+export function closeTab(t) {
+  const id = t.address;
+  return requestCloseTab(id, {
+    arm: () => {
+      const cur = state.terminals.find((x) => x.address === id) || t;
+      if (closeStep(closeArm, id, closeNeedsArm(cur), Date.now()) === 'arm') { armClose(id); return true; }
+      disarmClose(false);
+      return false;
+    },
+  });
+}
+
+// The ✕ of tab t in one place (card, row, top, sheet): its armed look and name, and what disarms it
+function wireCloseBtn(btn, t, label, place, rowEl) {
+  btn.dataset.closeFor = t.address;
+  btn.dataset.place = place;
+  if (closeArm && closeArm.id === t.address) {
+    btn.classList.add('is-armed');
+    btn.textContent = tr('tabs.end_confirm');
+    btn.title = tr('tabs.end_named', { name: label });
+    btn.setAttribute('aria-label', btn.title);
+    if (rowEl) rowEl.classList.add('is-close-armed');
+  }
+  btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    closeCardMenu();
+    await closeTab(t);
+  });
+  btn.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && closeArm && closeArm.id === t.address) disarmClose();
+  });
+}
+
+// The "stuck?" badge of tab t: its explanation describes the badge and the row for assistive tech; a press shows it (a note under the
+// row, or a toast for a top tab) without activating the tab
+let stuckNoteFor = '';
+let stuckDescSeq = 0;
+function wireStuckBadge(badge, t, rowEl, noteHost, place) {
+  const text = badge.title;
+  const desc = document.createElement('span');
+  desc.className = 'stuck-desc';
+  stuckDescSeq += 1;
+  desc.id = `stuck-desc-${stuckDescSeq}`;
+  desc.textContent = text;
+  rowEl.appendChild(desc);
+  badge.dataset.place = place;
+  badge.setAttribute('aria-describedby', desc.id);
+  rowEl.setAttribute('aria-describedby', desc.id);
+  const key = `${place}|${t.address}`;
+  const open = Boolean(noteHost) && stuckNoteFor === key;
+  if (noteHost) badge.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    const note = document.createElement('div');
+    note.className = 'stuck-note';
+    note.textContent = text;
+    noteHost.appendChild(note);
+  }
+  badge.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!noteHost) { showTermToast(text, 'warn', 6000); return; }
+    stuckNoteFor = open ? '' : key;
+    rerenderKeepingFocus();
+  });
+}
+
+function focusKey(el) {
+  const ds = el && el.dataset;
+  if (!ds || !ds.place) return '';
+  if (ds.closeFor) return `close|${ds.closeFor}|${ds.place}`;
+  if (ds.stuckFor) return `stuck|${ds.stuckFor}|${ds.place}`;
+  return '';
+}
+
+// a redraw rebuilds the rows: the ✕ or badge that had the focus has it again, so Enter, Space and Esc keep working
+function rerenderKeepingFocus() {
+  const key = typeof document !== 'undefined' ? focusKey(document.activeElement) : '';
+  renderTabs(true);
+  if (!key) return;
+  for (const el of document.querySelectorAll('[data-place]')) {
+    if (focusKey(el) === key) { el.focus(); break; }
+  }
+}
 
 export function releaseTabBarPointer() {
   if (tabBarPointerTimer) { clearTimeout(tabBarPointerTimer); tabBarPointerTimer = null; }
@@ -68,6 +187,19 @@ export function initTabs() {
   }
   window.addEventListener('pointerup', releaseTabBarPointer, { passive: true, capture: true });
   window.addEventListener('pointercancel', releaseTabBarPointer, { passive: true, capture: true });
+  // a press anywhere but the armed ✕, or Esc, disarms it; the redraw waits for the press like any other (no swallowed click)
+  const disarmSoon = () => {
+    if (!closeArm) return;
+    disarmClose(false);
+    setTimeout(() => renderTabs(), 0);
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-close-for]') : null;
+    if (closeArm && (!btn || btn.dataset.closeFor !== closeArm.id)) disarmSoon();
+  }, { passive: true, capture: true });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && closeArm) disarmClose();
+  }, { capture: true });
   if (dom.sidebarAgentsEl && typeof ResizeObserver === 'function') {
     new ResizeObserver(() => fitRepoCtxPills()).observe(dom.sidebarAgentsEl);
   }
@@ -128,8 +260,10 @@ export function buildMobileSessionRow(t, isAgent) {
     const detail = shortBranch || repoBranch || subText || '';
     meta.textContent = detail ? `· ${detail}` : '';
     const msStuck = stuckBadge(t);
-    if (msStuck) sub.append(dot, st, msStuck, meta);
-    else sub.append(dot, st, meta);
+    if (msStuck) {
+      sub.append(dot, st, msStuck, meta);
+      wireStuckBadge(msStuck, t, row, info, 'sheet');
+    } else sub.append(dot, st, meta);
   } else {
     const meta = document.createElement('span');
     meta.className = 'ms-meta-text';
@@ -137,7 +271,7 @@ export function buildMobileSessionRow(t, isAgent) {
     sub.appendChild(meta);
   }
 
-  info.append(top, sub);
+  info.prepend(top, sub);
 
   const acts = document.createElement('div');
   acts.className = 'ms-acts';
@@ -160,11 +294,7 @@ export function buildMobileSessionRow(t, isAgent) {
   closeBtn.title = tr('tabs.close_tab');
   closeBtn.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
   closeBtn.textContent = '✕';
-  closeBtn.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    closeCardMenu();
-    await requestCloseTab(t.address);
-  });
+  wireCloseBtn(closeBtn, t, label, 'sheet', row);
 
   acts.append(moreBtn, closeBtn);
   row.append(ico, info, acts);
@@ -361,6 +491,9 @@ export function tabsRenderKey() {
     summaries: state.summaries,
     stackLoading: state.stackLoading,
     stuck: state.stuck,
+    stuckMinutes: state.stuckMinutes,
+    closeArmed: closeArmedId(),
+    stuckNoteFor,
     sentinel: state.sentinel
       ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
       : null,
@@ -484,11 +617,7 @@ export function renderTabs(force = false) {
       cClose.title = (pinObj && !pinObj.auto) ? tr('tabs.close_tab_pin') : tr('tabs.close_tab');
       cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
       cClose.textContent = '✕';
-      cClose.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        closeCardMenu();
-        await requestCloseTab(t.address);
-      });
+      wireCloseBtn(cClose, t, label, 'card', card);
       cTopActs.append(cMore, cClose);
       cRight.append(cIdx, cTopActs);
       const cStuck = stuckBadge(t);
@@ -570,6 +699,7 @@ export function renderTabs(force = false) {
       }
 
       cInfo.append(cTop, cName, cMsg);
+      if (cStuck) wireStuckBadge(cStuck, t, card, cInfo, 'card');
       main.append(stage, cInfo);
       card.appendChild(main);
       if (ctxWaiting) {
@@ -660,6 +790,7 @@ export function renderTabs(force = false) {
         activateCard();
       });
       card.addEventListener('keydown', (e) => {
+        if (e.target !== card) return; // Enter on its ✕, ⋯ or badge presses that button
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           activateCard();
@@ -723,10 +854,7 @@ export function renderTabs(force = false) {
       closeBtn.title = tr('tabs.close_tab');
       closeBtn.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
       closeBtn.textContent = '✕';
-      closeBtn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        await requestCloseTab(t.address);
-      });
+      wireCloseBtn(closeBtn, t, label, 'row', btn);
       right.append(idxEl, closeBtn);
 
       btn.append(makeMiniPixelIcon(iconKind), info, right);
@@ -770,10 +898,7 @@ export function renderTabs(force = false) {
       ttClose.title = tr('tabs.close_tab');
       ttClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
       ttClose.textContent = '×';
-      ttClose.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        await requestCloseTab(t.address);
-      });
+      wireCloseBtn(ttClose, t, label, 'top', tt);
 
       tt.append(makeMiniPixelIcon(iconKind), ttName, ttNum);
       if (tState === 'working' || tState === 'blocked' || tState === 'done') {
@@ -785,7 +910,11 @@ export function renderTabs(force = false) {
         tt.appendChild(td);
       }
       const ttStuck = stuckBadge(t);
-      if (ttStuck) { ttStuck.textContent = '⚠'; tt.appendChild(ttStuck); }
+      if (ttStuck) {
+        ttStuck.textContent = '⚠';
+        tt.appendChild(ttStuck);
+        wireStuckBadge(ttStuck, t, tt, null, 'top');
+      }
       tt.appendChild(ttClose);
       tt.addEventListener('click', () => {
         if (state.activeId !== t.address) {

@@ -371,19 +371,21 @@ function deleteTab(termId) {
 }
 
 // Every close button goes through here: an agent in a worktree that still holds work (uncommitted changes or
-// commits ahead) opens the worktree popover to decide what to do with it; anything else closes at once.
-export async function requestCloseTab(termId) {
+// commits ahead) opens the worktree popover to decide what to do with it; anything else closes at once, unless opts.arm, asked
+// just before, says this press only arms the button (a tab mid-turn: tabs.js closeTab).
+export async function requestCloseTab(termId, opts = {}) {
+  const close = () => (typeof opts.arm === 'function' && opts.arm() ? null : deleteTab(termId));
   const term = state.terminals.find((x) => x.address === termId);
-  if (!term || !term.labels || !term.labels['swarmbox.worktree']) return deleteTab(termId);
+  if (!term || !term.labels || !term.labels['swarmbox.worktree']) return close();
   const pinId = term.labels['swarmbox.pin_id'];
   const pin = pinId ? (state.pins || []).find((p) => p.id === pinId) : null;
-  if (pin && !pin.auto) return deleteTab(termId); // a manual pin parks and keeps its worktree
+  if (pin && !pin.auto) return close(); // a manual pin parks and keeps its worktree
   let st = null;
   try {
     const r = await fetch(`/api/tabs/${encodeURIComponent(termId)}/worktree`);
     if (r.ok) st = await r.json();
   } catch (_) {}
-  if (!st || (!st.dirty && !(st.ahead > 0))) return deleteTab(termId);
+  if (!st || (!st.dirty && !(st.ahead > 0))) return close();
   return openWorktreePopover(termId, { closing: true, status: st });
 }
 

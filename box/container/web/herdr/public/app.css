@@ -1165,8 +1165,54 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   cursor: help;
   white-space: nowrap;
 }
+.stuck-badge { background: transparent; line-height: 1.3; }
+.stuck-badge[aria-expanded="true"] { border-style: solid; background: rgba(251, 191, 36, 0.12); }
+.stuck-badge:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 .agent-card-top .stuck-badge { margin-right: auto; }
 .top-tab .stuck-badge { margin-left: 2px; padding: 0 3px; border: none; font-size: 10px; }
+/* what the badge means, shown under the row when it is pressed (touch has no tooltip), and read as the row's description */
+.stuck-note {
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+}
+.stuck-desc {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* a ✕ armed to end a tab mid-turn: "End?" in red until pressed again, Esc, leaving it or the timeout */
+.agent-card-close.is-armed,
+.tab-close.is-armed,
+.top-tab-close.is-armed {
+  width: auto;
+  padding: 0 6px;
+  opacity: 1;
+  color: var(--red);
+  background: rgba(255, 107, 120, 0.16);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.agent-card.is-close-armed .agent-card-idx,
+.tab-item.is-close-armed .tab-idx { opacity: 0; }
+.agent-card.is-close-armed .agent-card-top-acts,
+.agent-card:focus-within .agent-card-top-acts { opacity: 1; pointer-events: auto; }
+.agent-card:focus-within .agent-card-idx { opacity: 0; }
+.tab-item:focus-within .tab-close { opacity: 1; }
+.top-tab:focus-within .top-tab-close { opacity: 0.9; }
+.top-tab.is-close-armed .top-tab-close.is-armed { height: 18px; opacity: 1; }
 .agent-card-right {
   position: relative;
   display: inline-flex;
@@ -3501,13 +3547,13 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .ms-acts {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 10px;
     flex-shrink: 0;
   }
   .ms-act-btn {
     appearance: none;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border-radius: 999px;
     border: 1px solid transparent;
     background: transparent;
@@ -3530,10 +3576,24 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     border-color: rgba(255, 255, 255, 0.06);
     font-size: 13px;
   }
-  .ms-close-btn:active {
+  .ms-close-btn:active,
+  .ms-close-btn.is-armed {
     background: rgba(255, 107, 120, 0.22);
     border-color: rgba(255, 107, 120, 0.48);
     color: var(--red);
+  }
+  .ms-close-btn.is-armed {
+    width: auto;
+    min-width: 40px;
+    padding: 0 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .ms-sub .stuck-badge {
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 10px;
   }
   .ms-empty {
     padding: 24px 16px;
@@ -4920,6 +4980,27 @@ button.settings-ver:hover { color: var(--text); }
   border-radius: 6px;
   padding: 2px 6px;
 }
+.kbd-group + .kbd-group { border-top: 1px solid var(--border); }
+.kbd-group-title {
+  padding: 10px 14px 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+/* The status bar's link to the cheat sheet, after the hints that fit */
+.sb-all-shortcuts {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent-bright);
+  cursor: pointer;
+}
+.sb-all-shortcuts:hover, .sb-all-shortcuts:focus-visible { text-decoration: underline; }
+.sb-all-shortcuts:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 /* Sticky Apply-on-Host Command Bar */
 .settings-host-bar {
