@@ -23,9 +23,12 @@ export default {
     after_merge_aria: 'After merge action',
     after_verify: 'Verify',
     after_verify_push: 'Verify & Push',
+    aria_then_verify: 'then verify',
+    aria_then_verify_push: 'then verify and push',
     after_none: 'None',
     opt_squash: 'Squash',
     opt_clean: 'Close & remove',
+    opt_clean_hint: 'After the merge: closes this tab, deletes the worktree folder and its branch',
 
     // Hand-off toasts
     main_agent: 'main agent',
@@ -93,7 +96,7 @@ export default {
     hint_local_only: 'local only',
     hint_keep_tab: 'keep tab',
     merge_failed: 'Merge failed',
-    merged_cleaned: 'Merged {branch} into {base} & cleaned worktree',
+    merged_cleaned: 'Merged {branch} into {base} · worktree removed',
     merged: 'Merged {branch} into {base}',
     close_remove_worktree: 'Close & remove worktree',
     removed_empty: 'Removed empty worktree',
@@ -227,9 +230,12 @@ export default {
     after_merge_aria: 'Ação depois do merge',
     after_verify: 'Verificar',
     after_verify_push: 'Verificar e fazer push',
+    aria_then_verify: 'depois verificar',
+    aria_then_verify_push: 'depois verificar e fazer push',
     after_none: 'Nada',
     opt_squash: 'Squash',
     opt_clean: 'Fechar e remover',
+    opt_clean_hint: 'Depois do merge: fecha esta aba e apaga a pasta da worktree e a branch dela',
 
     // Hand-off toasts
     main_agent: 'agente da main',
@@ -297,7 +303,7 @@ export default {
     hint_local_only: 'só local',
     hint_keep_tab: 'manter aba',
     merge_failed: 'O merge falhou',
-    merged_cleaned: 'Merge de {branch} em {base} feito e worktree limpa',
+    merged_cleaned: 'Merge de {branch} em {base} feito · worktree removida',
     merged: 'Merge de {branch} em {base} feito',
     close_remove_worktree: 'Fechar e remover worktree',
     removed_empty: 'Worktree vazia removida',

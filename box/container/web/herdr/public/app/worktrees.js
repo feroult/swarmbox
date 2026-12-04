@@ -10,6 +10,38 @@ import { noteWtStatus } from './card-status.js';
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
 const afterSuffix = (m) => (m === 'verify' ? ` → ${t('worktrees.after_verify')}` : m === 'verify_push' ? ` → ${t('worktrees.after_verify_push')}` : '');
+// The same choice in a spoken name (', then verify'): the arrow and the hint beside it would read as one word ("Merge → Verifymain").
+const afterSpoken = (m) => (m === 'verify' ? `, ${t('worktrees.aria_then_verify')}` : m === 'verify_push' ? `, ${t('worktrees.aria_then_verify_push')}` : '');
+
+// A merge button's accessible name is a sentence; its hint (the small mono text) is its description, said after a pause.
+let hintSeq = 0;
+function nameMergeButton(btn, name) {
+  btn.setAttribute('aria-label', name);
+  const hint = btn.querySelector('.spop-hint');
+  if (!hint) return;
+  if (!hint.id) hint.id = `spop-hint-${++hintSeq}`;
+  btn.setAttribute('aria-describedby', hint.id);
+}
+
+// After a merge closed its tab: the focus goes to the card that took its place (the next one, else the one before), else to
+// New agent, once the redraw has dropped the closed card and the tab shown instead has settled (its terminal takes the focus
+// when it is revealed, which would leave the person in a shell they did not pick). order: the cards' tab ids before the merge.
+function focusAfterTabClosed(termId, order) {
+  const visible = (el) => el && el.getClientRects().length > 0;
+  const cardFor = (id) => [...document.querySelectorAll('[data-row-for][data-place="card"]')].find((c) => c.dataset.rowFor === id);
+  const i = order.indexOf(termId);
+  const candidates = [...order.slice(i + 1), ...order.slice(0, Math.max(0, i)).reverse()];
+  const settled = () => !cardFor(termId) && state.activeId !== termId
+    && (!state.terminals.length || Boolean(document.querySelector('.term-pane.active:not(.hydrating)')));
+  const started = Date.now();
+  const step = () => {
+    if (!settled() && Date.now() - started < 4000) { requestAnimationFrame(step); return; }
+    const target = candidates.map(cardFor).find(visible)
+      || [dom.btnNewAgent, dom.btnMobileNewAgent].find(visible);
+    if (target) target.focus({ preventScroll: false });
+  };
+  requestAnimationFrame(step);
+}
 
 export function openCollisionPopover(ctx) {
   const col = ctx.collision || {};
@@ -418,8 +450,16 @@ function buildMergeOptionRows(mPrefs, closing, onChange) {
   };
   checksRow.append(mkCheck('squash', t('worktrees.opt_squash')).label);
   // Closing already means the tab goes away, so the merge always cleans up
-  if (!closing) checksRow.append(mkCheck('clean', t('worktrees.opt_clean')).label);
-  return [segCtrl.row, checksRow];
+  if (closing) return [segCtrl.row, checksRow];
+  const clean = mkCheck('clean', t('worktrees.opt_clean')).label;
+  checksRow.append(clean);
+  // what Close & remove does, where it sits
+  const hint = document.createElement('div');
+  hint.className = 'spop-meta';
+  hint.id = `spop-hint-${++hintSeq}`;
+  hint.textContent = t('worktrees.opt_clean_hint');
+  clean.querySelector('input').setAttribute('aria-describedby', hint.id);
+  return [segCtrl.row, checksRow, hint];
 }
 
 // The merge request body for the merge preferences (POST /api/worktrees/merge, then_merge of /api/worktrees/commit).
@@ -624,6 +664,7 @@ export async function openWorktreePopover(termId, opts = {}) {
         const what = t(mPrefs.squash ? 'worktrees.commit_squash_into' : 'worktrees.commit_merge_into', { base: st.base });
         btnCm.querySelector('.spop-btn-lbl').textContent = `${what}${afterSuffix(mPrefs.afterMerge)}`;
         btnCm.querySelector('.spop-hint').textContent = t((mPrefs.clean || closing) ? 'worktrees.hint_then_close' : 'worktrees.hint_by_agent');
+        nameMergeButton(btnCm, `${what}${afterSpoken(mPrefs.afterMerge)}`);
       };
       optsBox.append(...buildMergeOptionRows(mPrefs, closing, syncCm));
       syncCm();
@@ -719,12 +760,14 @@ export async function openWorktreePopover(termId, opts = {}) {
         lblEl.textContent = t('worktrees.verb_into', { verb, base: st.base });
         hintEl.textContent = t((mPrefs.clean || closing) ? 'worktrees.hint_local_only' : 'worktrees.hint_keep_tab');
       }
+      nameMergeButton(btnExec, `${t('worktrees.verb_into', { verb, base: st.base })}${afterSpoken(mPrefs.afterMerge)}`);
     };
 
     optsBox.append(...buildMergeOptionRows(mPrefs, closing, updatePrimaryBtn));
     updatePrimaryBtn();
 
     btnExec.addEventListener('click', async () => {
+      const cardOrder = [...document.querySelectorAll('[data-row-for][data-place="card"]')].map((c) => c.dataset.rowFor);
       closePopover();
       const r = await fetch('/api/worktrees/merge', {
         method: 'POST',
@@ -736,8 +779,12 @@ export async function openWorktreePopover(termId, opts = {}) {
         showTermToast(errorText(d, t('worktrees.merge_failed')), 'error');
         return;
       }
-      const fallback = t((mPrefs.clean || closing) ? 'worktrees.merged_cleaned' : 'worktrees.merged', { branch: st.branch, base: st.base });
-      showTermToast(formatHandoffToast(d, fallback), 'ok', 3600);
+      // one toast says what happened: merged, whether the worktree went with its tab, and what the verification step does next
+      const removed = d.cleaned === undefined ? Boolean(mPrefs.clean || closing) : Boolean(d.cleaned);
+      const merged = t(removed ? 'worktrees.merged_cleaned' : 'worktrees.merged', { branch: st.branch, base: st.base });
+      const next = formatHandoffToast(d, '');
+      showTermToast(next ? `${merged} · ${next}` : merged, 'ok', 3600);
+      if (removed) focusAfterTabClosed(termId, cardOrder);
     });
 
     frag.append(optsBox, btnExec);
