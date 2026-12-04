@@ -9,7 +9,8 @@ user turned it on there (`swarmbox warden on`).
   swarmbox-box release                      go back to the published image of this version's series, then reset
   swarmbox-box rebuild [--from PATH] [--no-cache]
                                             build the image from a SwarmBox checkout in the box (PATH, default: the checkout this
-                                            image was built from), hand it to the host, and switch the box to it; a dev
+                                            image was built from, else the one around the current folder, else ~/swarmbox),
+                                            hand it to the host, and switch the box to it; a dev
                                             option, on only after `swarmbox warden on --dev` on the host
 
 The running sessions end on restart, reset, release and rebuild, and the pinned tabs come back. A rebuild builds while the box keeps
@@ -339,6 +340,25 @@ def cmd_status(a):
 
 # ------------------------------------------------------------------------------------------------ rebuild
 
+def default_checkout():
+    """Where a rebuild without --from builds: the checkout this image was built from, else the checkout holding the current
+    folder, else ~/swarmbox; None when none of them is a SwarmBox checkout."""
+    o = read_origin()
+    if o:
+        return o["path"]
+    here = os.getcwd()
+    while True:
+        if os.path.isdir(os.path.join(here, ".git")) or os.path.isfile(os.path.join(here, ".git")):
+            if find_context(here):
+                return here
+        up = os.path.dirname(here)
+        if up == here:
+            break
+        here = up
+    home = os.path.expanduser("~/swarmbox")
+    return home if find_context(home) else None
+
+
 def find_context(path):
     """The build context of a SwarmBox checkout at PATH: PATH/box (the repository) or PATH itself (its box/ folder); None if neither."""
     for ctx in (os.path.join(path, "box"), path):
@@ -395,10 +415,9 @@ def cmd_rebuild(a):
         else:
             return usage_error("usage: rebuild [--from PATH] [--no-cache]")
     if path is None:
-        o = read_origin()
-        if not o:
-            return usage_error("this image was not built in a box: give the checkout, rebuild --from PATH")
-        path = o["path"]
+        path = default_checkout()
+        if path is None:
+            return usage_error("no SwarmBox checkout here, in ~/swarmbox, or recorded in the image: rebuild --from PATH")
     path = os.path.abspath(os.path.expanduser(path))
     if "\n" in path or "\r" in path:
         return usage_error("a path with a line break cannot be recorded")
