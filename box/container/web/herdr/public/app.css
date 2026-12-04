@@ -4980,6 +4980,27 @@ button.settings-ver:hover { color: var(--text); }
   border-radius: 6px;
   padding: 2px 6px;
 }
+.kbd-group + .kbd-group { border-top: 1px solid var(--border); }
+.kbd-group-title {
+  padding: 10px 14px 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
+}
+/* The status bar's link to the cheat sheet, after the hints that fit */
+.sb-all-shortcuts {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent-bright);
+  cursor: pointer;
+}
+.sb-all-shortcuts:hover, .sb-all-shortcuts:focus-visible { text-decoration: underline; }
+.sb-all-shortcuts:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
 /* Sticky Apply-on-Host Command Bar */
 .settings-host-bar {
