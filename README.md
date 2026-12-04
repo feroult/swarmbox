@@ -127,6 +127,7 @@ Available addons: **`claude`**, **`codex`**, **`opencode`**, **`antigravity`** (
 swarmbox                              # attach to the box in the Terminal Cockpit (shortcut: sx)
 swarmbox --plain                      # plain bash shell without multiplexer
 swarmbox url                          # show local and remote Web Studio URLs
+swarmbox doctor                       # pass / warn / fail check of the host and the box, with fixes
 swarmbox config list                  # show settings and their sources
 swarmbox env add NAME                 # forward a host env var into the box
 swarmbox addon list                   # list available and installed addons

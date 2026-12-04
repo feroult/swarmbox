@@ -210,6 +210,7 @@ PATH_RULES = (
     ("container/scripts/swarmbox-attach.sh", "areas", ("herdr",)),
     ("container/scripts/swarmbox-pins.py", "areas", ("herdr",)),
     ("container/scripts/swarmbox-box.py", "tests", ("test_box_cli.py", "test_box_web.py")),
+    ("container/scripts/swarmbox-doctor.py", "tests", ("test_doctor.py",)),
     ("container/scripts/swarmbox-open.py", "areas", ("herdr",)),
     ("container/scripts/swarmbox-preview.py", "areas", ("herdr",)),
     ("container/config/agent-notes.md", "tests", ("test_sysop_digest.py",)),
