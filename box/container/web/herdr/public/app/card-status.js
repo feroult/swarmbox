@@ -1,0 +1,138 @@
+// What an agent card says, on two axes (docs: ~/cards-taxonomy.md, summed up here):
+// - the agent: what it is doing now (needs you, error, stuck?, working, starting, done, idle);
+// - its work: where the work of its worktree stands (uncommitted, conflict, to merge, in base), or nothing for a tab without one.
+// Each value has one glyph and one word (never colour alone), and the pair gives one next step. Pure functions and a small cache;
+// no DOM and no catalog, so tests/fast/test_card_status.py runs them under Node. tabs.js turns the keys into words (tabs.*).
+
+// agentAxis(tState, { stuck, starting }) -> the agent axis of a tab: tState is tabState() (raw state with the sentinel folded in),
+// stuck the stuck detector's flag (only while working), starting a launcher still loading its stack or context
+export function agentAxis(tState, { stuck = false, starting = false } = {}) {
+  if (tState === 'blocked') return 'blocked';
+  if (tState === 'error') return 'error';
+  if (tState === 'stalled' || (tState === 'working' && stuck)) return 'stuck';
+  if (starting) return 'starting';
+  if (tState === 'working') return 'working';
+  if (tState === 'done') return 'done';
+  return 'idle';
+}
+
+export const AGENT_GLYPH = { blocked: '!', error: '✕', stuck: '?', working: '⚡', starting: '…', done: '✓', idle: 'Z' };
+export const WORK_GLYPH = { dirty: '●', conflict: '⚠', unmerged: '↑', merged: '✓' };
+
+const count = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
+
+// workAxis(st) -> where a worktree's work stands, from `swarmbox-worktree status` (GET /api/tabs/:id/worktree), or null when
+// there is no status (not a worktree, not read yet, an error). Merged and "nothing was done" are one git fact (clean, 0 ahead):
+// one value, "in {base}". behind and a dirty base are details of the value, not values of their own.
+export function workAxis(st) {
+  if (!st || typeof st !== 'object' || st.error || st.ok === false) return null;
+  const base = String(st.base || 'main');
+  const ahead = count(st.ahead);
+  const detail = { base, ahead, behind: count(st.behind), mainDirty: Boolean(st.main_dirty) };
+  if (st.dirty) return { key: 'dirty', n: count(st.uncommitted_count) || 1, ...detail };
+  if (ahead > 0 && st.can_merge === false) {
+    const files = Array.isArray(st.conflict_files) ? st.conflict_files.filter(Boolean) : [];
+    return { key: 'conflict', n: ahead, files, ...detail };
+  }
+  if (ahead > 0) return { key: 'unmerged', n: ahead, ...detail };
+  return { key: 'merged', n: 0, ...detail };
+}
+
+// nextStep(agent, work) -> { key, vars } of the one hint a card gives (tabs.next_<key>), or null when there is nothing to do but
+// wait. The agent wins while it needs you or is busy; a finished or idle agent is approached by its work.
+export function nextStep(agent, work) {
+  if (agent === 'blocked') return { key: 'blocked', vars: {} };
+  if (agent === 'error') return { key: 'error', vars: {} };
+  if (agent === 'stuck') return { key: 'stuck', vars: {} };
+  if (agent === 'working' || agent === 'starting') return null;
+  if (work) {
+    const vars = { base: work.base, n: work.n };
+    if (work.key === 'dirty') return { key: 'commit', vars };
+    if (work.key === 'conflict') return { key: 'resolve', vars };
+    if (work.key === 'unmerged') return { key: work.mainDirty ? 'base_dirty' : 'merge', vars };
+    return { key: 'close', vars };
+  }
+  return agent === 'done' ? { key: 'read', vars: {} } : null;
+}
+
+// --- the worktree status of live worktree tabs -------------------------------------------------------------------------------
+// The snapshot does not carry it: it is read with the route the close flow already uses, per tab, when its card first shows,
+// when its agent ends a turn (leaves working), after WT_STATUS_TTL_MS otherwise, and when the worktree popover reads it anyway;
+// at most WT_STATUS_PARALLEL at a time. A card shows nothing on the work axis until its status is known.
+
+export const WT_STATUS_TTL_MS = 60000;
+export const WT_STATUS_PARALLEL = 2;
+const wtCache = new Map(); // address -> { st, at, agent, pending }
+const wtQueue = [];
+let wtRunning = 0;
+let wtVersion = 0;
+
+// wtStatusVersion() -> a number that changes whenever what a card shows of its work changes (part of tabs.js's render key)
+export function wtStatusVersion() {
+  return wtVersion;
+}
+
+// wtStatusDue(entry, agent, now) -> whether a tab's cached status (entry, or undefined) should be read again
+export function wtStatusDue(entry, agent, now) {
+  if (!entry) return true;
+  if (entry.pending) return false;
+  if (agent !== 'working' && entry.agent === 'working') return true; // a turn just ended: the work moved
+  if (agent === 'working') return false; // mid-turn the work moves every second: read it when the turn ends
+  return now - entry.at >= WT_STATUS_TTL_MS;
+}
+
+function pump(fetchFn, onChange) {
+  while (wtRunning < WT_STATUS_PARALLEL && wtQueue.length > 0) {
+    const addr = wtQueue.shift();
+    const entry = wtCache.get(addr);
+    if (!entry) continue;
+    wtRunning += 1;
+    Promise.resolve()
+      .then(() => fetchFn(`/api/tabs/${encodeURIComponent(addr)}/worktree`, { cache: 'no-store' }))
+      .then(async (r) => (r && r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((st) => {
+        wtRunning -= 1;
+        const cur = wtCache.get(addr);
+        if (cur) {
+          const before = JSON.stringify(workAxis(cur.st));
+          cur.st = st || cur.st;
+          cur.at = Date.now();
+          cur.pending = false;
+          if (JSON.stringify(workAxis(cur.st)) !== before) {
+            wtVersion += 1;
+            if (typeof onChange === 'function') onChange();
+          }
+        }
+        pump(fetchFn, onChange);
+      });
+  }
+}
+
+// wtStatusOf(addr, agent, { fetchFn, onChange, now }) -> the last known status of worktree tab addr (or null), reading it again in
+// the background when due; onChange runs when what the card would show changes
+export function wtStatusOf(addr, agent, { fetchFn, onChange, now = Date.now() } = {}) {
+  if (!addr) return null;
+  let entry = wtCache.get(addr);
+  if (typeof fetchFn === 'function' && wtStatusDue(entry, agent, now)) {
+    if (!entry) { entry = { st: null, at: 0, agent, pending: false }; wtCache.set(addr, entry); }
+    entry.pending = true;
+    wtQueue.push(addr);
+    pump(fetchFn, onChange);
+  }
+  if (entry) entry.agent = agent;
+  return entry ? entry.st : null;
+}
+
+// noteWtStatus(addr, st): a status read elsewhere (the worktree popover) refreshes the card too
+export function noteWtStatus(addr, st) {
+  if (!addr || !st || typeof st !== 'object') return;
+  const entry = wtCache.get(addr) || { agent: 'idle', pending: false };
+  if (JSON.stringify(workAxis(entry.st)) !== JSON.stringify(workAxis(st))) wtVersion += 1;
+  wtCache.set(addr, { ...entry, st, at: Date.now() });
+}
+
+// forgetWtStatuses(live): drop the tabs that are gone
+export function forgetWtStatuses(live) {
+  for (const addr of [...wtCache.keys()]) if (!live.has(addr)) wtCache.delete(addr);
+}

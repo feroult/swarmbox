@@ -272,11 +272,3 @@ export function stateWord(st) {
   return has(key) ? tr(key) : String(st || '');
 }
 
-export function stateCornerGlyph(st) {
-  if (st === 'working') return '⚡';
-  if (st === 'blocked') return '!';
-  if (st === 'stalled') return '?';
-  if (st === 'done') return '✓';
-  if (st === 'error') return '✕';
-  return 'Z';
-}
