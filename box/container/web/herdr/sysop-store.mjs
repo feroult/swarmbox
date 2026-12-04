@@ -73,88 +73,92 @@ function sanitizeGoalId(id) {
   return /^[A-Za-z0-9._-]{1,80}$/.test(id) ? id : '';
 }
 
-function formatCallStep(call) {
+// The calls a goal stored before `tab` and `box_state` took them over still name the old ones (goal.json calls, calls.jsonl): read as the new
+const OLD_CALLS = { list_tabs: ['box_state', ''], focus_tab: ['tab', 'focus'], open_tab: ['tab', 'open'], rename_tab: ['tab', 'rename'], close_tab: ['tab', 'close'] };
+// one line, no control characters, at most n characters: what a page may show of an argument
+const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim().slice(0, n);
+const ACT_ARGS = { action: 16, tab: 24, section: 16, name: 24, agent: 24, repo: 24, title: 48, pin_id: 24, target: 24, command: 180, text: 120,
+  until: 40, path: 120, when: 16, id: 24, level: 12 };
+
+// What a call does, for a page to word in its own language (the panel's sysop.act_* keys): the call's name, and its arguments bounded to one
+// line each (the English labels below show no more of them). Sent beside `label`, which the mobile DTO and older pages read.
+export function callAct(call) {
   const a = call && typeof call.args === 'object' && call.args ? call.args : {};
-  const fn = String((call && call[FN_KEY]) || '').slice(0, 30);
+  let fn = oneLine(call && call[FN_KEY], 30);
+  let action = oneLine(a.action, ACT_ARGS.action);
+  if (OLD_CALLS[fn]) [fn, action] = [OLD_CALLS[fn][0], OLD_CALLS[fn][1] || action];
+  const args = {};
+  for (const [k, n] of Object.entries(ACT_ARGS)) {
+    const v = k === 'action' ? action : oneLine(typeof a[k] === 'string' || typeof a[k] === 'number' ? a[k] : '', n);
+    if (v) args[k] = v;
+  }
+  // notify and ask carry their words in `text` and `question`; the note's own text is not shown
+  if (fn === 'ask') args.text = oneLine(a.question, ACT_ARGS.text);
+  if (fn === 'note') delete args.text;
+  if (a.worktree === true) args.worktree = true;
+  if (!args.text) delete args.text;
+  return { fn, args };
+}
+
+function formatCallStep(call) {
+  const { fn, args: a } = callAct(call);
   const tab = String(a.tab || '').slice(0, 20);
   if (fn === 'box_state') return a.section === 'system' ? 'checked system state' : 'checked workspace state';
-  if (fn === 'list_tabs') return 'checked tabs';
   if (fn === 'read_tab') return tab ? `read tab ${tab}` : 'read active tab';
+  if (fn === 'read_agent_activity') return tab ? `read the activity of ${tab}` : 'read the active agent\'s activity';
+  if (fn === 'read_file') return a.path ? `read ${a.path}` : 'read a file';
   if (fn === 'box_info') return 'checked box health';
   if (fn === 'tab') {
-    const act = String(a.action || '').slice(0, 16);
-    if (act === 'open') {
-      const label = a.name || a.agent || 'shell';
-      return `opened tab ${String(label).slice(0, 24)}${a.worktree ? ' (worktree)' : ''}`;
-    }
+    const act = a.action || '';
+    if (act === 'open') return `opened tab ${a.name || a.agent || 'shell'}${a.worktree ? ' (worktree)' : ''}`;
     if (act === 'focus') return tab ? `switched to ${tab}` : 'switched tab';
-    if (act === 'rename') {
-      const to = String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 48);
-      return tab ? `renamed ${tab} → ${to}` : `renamed tab → ${to}`;
-    }
+    if (act === 'rename') return tab ? `renamed ${tab} → ${a.title || ''}` : `renamed tab → ${a.title || ''}`;
     if (act === 'close') return tab ? `closed tab ${tab}` : 'closed tab';
-    if (act === 'wake') return `woke ${String(a.pin_id || 'session').slice(0, 24)}`;
+    if (act === 'wake') return `woke ${a.pin_id || 'session'}`;
     return act ? `tab ${act}` : 'tab';
   }
-  if (fn === 'focus_tab') return tab ? `switched to ${tab}` : 'switched tab';
-  if (fn === 'open_tab') {
-    const label = a.name || a.agent || 'shell';
-    return `opened tab ${String(label).slice(0, 24)}${a.worktree ? ' (worktree)' : ''}`;
-  }
-  if (fn === 'rename_tab') {
-    const to = String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 48);
-    return tab ? `renamed ${tab} → ${to}` : `renamed tab → ${to}`;
-  }
   if (fn === 'worktree') {
-    const act = String(a.action || 'status').slice(0, 16);
-    const target = String(a.target || a.tab || '').slice(0, 24);
-    return target ? `worktree ${act} on ${target}` : `worktree ${act}`;
+    const target = a.target || tab;
+    return target ? `worktree ${a.action || 'status'} on ${target}` : `worktree ${a.action || 'status'}`;
   }
-  if (fn === 'close_tab') return tab ? `closed tab ${tab}` : 'closed tab';
-  if (fn === 'run') return `run: ${String(a.command || '').replace(/\s+/g, ' ').trim().slice(0, 180)}`;
-  if (fn === 'input') return `keys: ${String(a.text || '').replace(/\s+/g, ' ').trim().slice(0, 120)}`;
+  if (fn === 'run') return `run: ${a.command || ''}`;
+  if (fn === 'input') return `keys: ${a.text || ''}`;
   if (fn === 'wait') {
-    const until = String(a.until || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (until) return tab ? `waited for "${until}" in ${tab}` : `waited for "${until}"`;
+    if (a.until) return tab ? `waited for "${a.until}" in ${tab}` : `waited for "${a.until}"`;
     return tab ? `waited on ${tab}` : 'waited for output';
   }
+  if (fn === 'schedule' || fn === 'trigger' || fn === 'note') return `${fn} ${a.action || ''}${a.name || a.id ? ` ${a.name || a.id}` : ''}`.trim();
+  if (fn === 'notify') return a.text ? `notified you: ${a.text}` : 'notified you';
+  if (fn === 'ask') return a.text ? `asked you: ${a.text}` : 'asked you';
   return fn || 'step';
 }
 
 function liveActionLabel(call) {
-  const a = call && typeof call.args === 'object' && call.args ? call.args : {};
-  const fn = String((call && call[FN_KEY]) || '').slice(0, 30);
-  const tab = String(a.tab || '').slice(0, 24);
-  if (fn === 'box_state' || fn === 'list_tabs') {
-    const sec = String(a.section || '').slice(0, 16);
-    return sec && sec !== 'workspace' ? `box_state · ${sec}` : 'Inspecting box state…';
-  }
+  const { fn, args: a } = callAct(call);
+  const tab = a.tab || '';
+  if (fn === 'box_state') return a.section && a.section !== 'workspace' ? `box_state · ${a.section}` : 'Inspecting box state…';
   if (fn === 'read_tab') return tab ? `read → ${tab}` : 'Reading active tab…';
+  if (fn === 'read_agent_activity') return tab ? `activity → ${tab}` : 'Reading agent activity…';
+  if (fn === 'read_file') return a.path ? `read → ${a.path.slice(0, 48)}` : 'Reading a file…';
   if (fn === 'box_info') return 'Inspecting box health…';
   if (fn === 'tab') {
-    const act = String(a.action || 'tab').slice(0, 16);
-    const what = String(a.name || a.title || a.repo || a.agent || a.pin_id || tab || '').slice(0, 24);
-    return what ? `tab ${act} → ${what}` : `tab ${act}…`;
+    const what = a.name || a.title || a.repo || a.agent || a.pin_id || tab;
+    return what ? `tab ${a.action || 'tab'} → ${what.slice(0, 24)}` : `tab ${a.action || 'tab'}…`;
   }
-  if (fn === 'focus_tab') return tab ? `focus → ${tab}` : 'Switching tab…';
-  if (fn === 'open_tab') return `tab open → ${String(a.name || a.agent || 'tab').slice(0, 24)}`;
-  if (fn === 'rename_tab') return tab ? `rename → ${tab}` : 'Renaming tab…';
   if (fn === 'worktree') {
-    const act = String(a.action || 'status');
-    const tgt = String(a.target || tab || '').slice(0, 24);
-    return tgt ? `worktree ${act} → ${tgt}` : `worktree ${act}…`;
+    const tgt = a.target || tab;
+    return tgt ? `worktree ${a.action || 'status'} → ${tgt}` : `worktree ${a.action || 'status'}…`;
   }
-  if (fn === 'close_tab') return tab ? `close → ${tab}` : 'Closing tab…';
-  if (fn === 'run') {
-    const cmd = String(a.command || '').replace(/\s+/g, ' ').trim().slice(0, 48);
-    return tab ? `run → ${tab}` : `run · ${cmd}`;
-  }
+  if (fn === 'run') return tab ? `run → ${tab}` : `run · ${String(a.command || '').slice(0, 48)}`;
   if (fn === 'input') return tab ? `input → ${tab}` : 'Sending keys…';
   if (fn === 'wait') {
-    const until = String(a.until || '').replace(/\s+/g, ' ').trim().slice(0, 36);
+    const until = String(a.until || '').slice(0, 36);
     if (until) return tab ? `wait "${until}" → ${tab}` : `wait "${until}"…`;
     return tab ? `wait → ${tab}` : 'Waiting for output…';
   }
+  if (fn === 'schedule' || fn === 'trigger' || fn === 'note') return `${fn} ${a.action || ''}…`.replace(' …', '…');
+  if (fn === 'notify') return 'Notifying you…';
+  if (fn === 'ask') return 'Asking you…';
   return 'Working…';
 }
 
@@ -174,8 +178,10 @@ function enrichEvent(ev) {
     const call = { [FN_KEY]: ev.fn, args: ev.args && typeof ev.args === 'object' ? ev.args : {} };
     ev.label = formatCallStep(call);
     ev.live = liveActionLabel(call);
+    ev.act = callAct(call);
   } else if (ev && ev.type === 'action.start' && ev.fn) {
     ev.live = liveActionLabel({ [FN_KEY]: ev.fn, args: {} });
+    ev.act = callAct({ [FN_KEY]: ev.fn, args: {} });
   }
   return ev;
 }
@@ -299,6 +305,7 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
         fn: String(c[FN_KEY] || ''),
         tab: typeof args.tab === 'string' ? args.tab.slice(0, 40) : '',
         label: formatCallStep(c),
+        act: callAct(c),
       });
     }
   }
@@ -372,6 +379,7 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     actions,
     approvals: resolvedApprovals,
     live_action: running ? (lastCall ? liveActionLabel(lastCall) : 'Thinking…') : '',
+    live_act: running && lastCall ? callAct(lastCall) : null,
     live_target: liveTarget,
     notes,
     reply,

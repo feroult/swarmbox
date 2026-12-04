@@ -11,7 +11,8 @@ through the bus. Everything the brain does is rated by the host (policy.py) befo
     risk, policy host-computed risk, autonomy levels, countdown and approval, budgets
     audit        events.jsonl, append-only
     ipc          the files the panels (web, cockpit) and the sysop share (pending action, decision, stop request, goal state)
-    mcpserver    the MCP server the brain talks to (stdio JSON-RPC): list_tabs read_tab run input wait say done
+    mcpserver    the MCP server the brain talks to (stdio JSON-RPC): box_state read_tab read_agent_activity read_file run input
+                 wait tab worktree say done schedule trigger notify ask note
     brain        the command template and the run of the brain (own process group, timeout, stream-json kept)
     service      the resident subscriber: goal queue, one goal at a time, state files, reconnect
     state        mux-agnostic presentation state: snapshot, clean, one_line, step_text, line_of, value_of, state_dict
