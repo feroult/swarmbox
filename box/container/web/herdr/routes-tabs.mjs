@@ -16,7 +16,9 @@ import {
   noteRecentDir,
   readActiveTab,
   readPins,
+  readSentinel,
   readSessionPrefs,
+  readSummaries,
   readSysopSnapshot,
   readWorktreePrefs,
   resolveDefaultAgent,
@@ -28,6 +30,8 @@ import {
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo, normRealPath } from './repo-discovery.mjs';
 import { readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
+import { buildSwarmOverview } from './swarm-overview.mjs';
+import { stuckTerminals } from './session-hub.mjs';
 
 // The older titles of a tab (swarmbox.past_titles, a JSON list, newest first), as swarmbox-tabs keeps them (past_titles there): a rename
 // from the page records the title it replaces, so a name the Sysop's conversation still uses resolves to the renamed tab.
@@ -212,8 +216,9 @@ export async function renameTabSession(termId, body, { hc, hub }) {
   return { status: 200, body: { ok: true, terminal: termId, title, title_source: source } };
 }
 
-/** Shared deterministic tab close handler used by both DELETE /api/tabs/:id and POST /m/v1/agents/:id/close. */
-export async function closeTabSession(termId, { dropPin = false } = {}, { hc, hub, worktreeHub, runWt }) {
+/** Shared deterministic tab close handler used by both DELETE /api/tabs/:id and POST /m/v1/agents/:id/close.
+ *  park: an auto pin is kept as a manual one, so the session is parked (with its worktree) instead of forgotten. */
+export async function closeTabSession(termId, { dropPin = false, park = false } = {}, { hc, hub, worktreeHub, runWt }) {
   const t = hc.terminals.get(termId);
   const lbls = (t && t.labels) || {};
   const pinId = lbls['swarmbox.pin_id'] || '';
@@ -222,7 +227,13 @@ export async function closeTabSession(termId, { dropPin = false } = {}, { hc, hu
   if (pinId) {
     const pins = readPins();
     const existingPin = pins.find((p) => p.id === pinId);
-    if (existingPin && (existingPin.auto || dropPin)) {
+    if (existingPin && existingPin.auto && park && !dropPin) {
+      delete existingPin.auto;
+      existingPin.autostart = false;
+      existingPin.updated_at = Math.floor(Date.now() / 1000);
+      writePins(pins);
+      pinKept = true;
+    } else if (existingPin && (existingPin.auto || dropPin)) {
       writePins(pins.filter((p) => p.id !== pinId));
     } else if (existingPin) {
       pinKept = true;
@@ -367,6 +378,18 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     return true;
   }
 
+  // The swarm overview (swarm-overview.mjs): every agent's state, repository, branch and time in state, and the queue of the
+  // ones that wait on a person. Built from the client's cached terminals and the sentinel file: cheap enough to poll.
+  if (pathname === '/api/swarm' && req.method === 'GET') {
+    const raw = hc.listSnapshot();
+    const terminals = enrichTerminalsWithRepo(raw);
+    sendJson(res, 200, buildSwarmOverview(
+      { terminals, sentinel: readSentinel(), stuck: stuckTerminals(raw), summaries: readSummaries(), active: readActiveTab() },
+      { agentOf: (t) => detectTerminalAgent(t) || 'shell' },
+    ));
+    return true;
+  }
+
   if (pathname === '/api/tabs' && req.method === 'POST') {
     const body = await readBody(req);
     const out = await createTabSession(body, { hc, hub, worktreeHub, runWt });
@@ -388,7 +411,8 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
 
     if (!action && req.method === 'DELETE') {
       const dropPin = url.searchParams.get('drop_pin') === '1';
-      const out = await closeTabSession(termId, { dropPin }, { hc, hub, worktreeHub, runWt });
+      const park = url.searchParams.get('park') === '1';
+      const out = await closeTabSession(termId, { dropPin, park }, { hc, hub, worktreeHub, runWt });
       sendJson(res, out.status, out.body);
       return true;
     }

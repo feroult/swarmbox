@@ -618,7 +618,7 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile)
+    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage)
         sub=$1
         shift
         case "$sub" in
@@ -632,6 +632,8 @@ case "${1:-}" in
             worktree) forward swarmbox-worktree "$@" ;;
             state) forward swarmbox-state "$@" ;;
             mobile) forward swarmbox-mobile "$@" ;;
+            doctor) forward swarmbox-doctor "$@" ;;
+            usage) forward swarmbox-usage "$@" ;;
         esac
         ;;
     host-helper)

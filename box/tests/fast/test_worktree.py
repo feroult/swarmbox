@@ -4,7 +4,8 @@ Covers: inspect (main repo, managed worktree, external worktree, non-git dir), c
 root .env copy with 0600 mode, skipping .env.example and oversized files, .swarmbox-worktree manifest,
 uncommitted source detection), status (ahead/behind, in-memory git merge-tree clean & conflict detection),
 merge (fast-forward, squash, --clean, refusing dirty worktree / dirty base / wrong branch / conflict),
-remove (refusing dirty/unmerged without --force, --force cleanup), and prefs persistence.
+remove (refusing dirty/unmerged without --force, --force cleanup), cleanup (merged/idle worktrees and merged sb/* branches,
+what holds one, dry run by default), and prefs persistence.
 
 Run: python3 tests/fast/test_worktree.py
 """
@@ -17,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -378,6 +380,119 @@ class ScanAndOrphans(WorktreeCase):
         self.assertEqual(wt.scan_worktrees(env=self.env)["orphans"], [])
 
 
+class Cleanup(WorktreeCase):
+    """cleanup: a dry run by default; only a merged or idle worktree that nothing holds goes, and an unmerged one keeps its branch."""
+
+    LATER = 30 * 86400
+
+    def setUp(self):
+        super().setUp()
+        self.tabs_json = os.path.join(self.tmp, "tabs.json")
+        self._tabs([])
+        fake = os.path.join(self.tmp, "fake-tabs")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n[ \"$1\" = list ] && exec cat %r\n" % self.tabs_json)
+        os.chmod(fake, 0o755)
+        self.env["SWARMBOX_TEST_TABS_BIN"] = fake      # never the box's own swarmbox-tabs
+
+    def _tabs(self, rows):
+        with open(self.tabs_json, "w", encoding="utf-8") as f:
+            json.dump(rows, f)
+
+    def _commit(self, path, name):
+        with open(os.path.join(path, name), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        git(path, "add", name)
+        git(path, "commit", "-q", "-m", name)
+
+    def _branches(self):
+        return git(self.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/").split()
+
+    def _by_branch(self, res):
+        return {it["branch"]: it for it in res["items"]}
+
+    def test_a_merged_worktree_goes_with_its_branch_only_with_yes(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self._commit(made["path"], "feature.py")
+        wt.merge_worktree(made["path"], env=self.env)
+
+        dry = wt.cleanup_worktrees(env=self.env, cwd=self.repo)
+        it = self._by_branch(dry)[made["branch"]]
+        self.assertEqual((dry["dry_run"], it["candidate"], it["merged"], it["held"]), (True, True, True, []))
+        self.assertGreater(it["size"], 0)
+        self.assertEqual(dry["reclaimable"], it["size"])
+        self.assertTrue(os.path.isdir(made["path"]), "a dry run removes nothing")
+
+        done = wt.cleanup_worktrees(apply=True, env=self.env, cwd=self.repo)
+        self.assertEqual(done["removed"], [{"kind": "worktree", "path": made["path"], "branch": made["branch"]}])
+        self.assertFalse(os.path.exists(made["path"]))
+        self.assertNotIn(made["branch"], self._branches())
+        self.assertEqual(wt.list_worktrees(env=self.env), [])
+
+    def test_an_unmerged_worktree_stays_until_idle_and_then_keeps_its_branch(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self._commit(made["path"], "wip.py")
+
+        self.assertFalse(self._by_branch(wt.cleanup_worktrees(env=self.env, cwd=self.repo))[made["branch"]]["candidate"])
+        later = time.time() + self.LATER
+        it = self._by_branch(wt.cleanup_worktrees(env=self.env, cwd=self.repo, now=later))[made["branch"]]
+        self.assertEqual((it["candidate"], it["merged"], it["stale"], it["keeps_branch"]), (True, False, True, True))
+
+        wt.cleanup_worktrees(apply=True, days=14, env=self.env, cwd=self.repo, now=later)
+        self.assertFalse(os.path.exists(made["path"]))
+        self.assertIn(made["branch"], self._branches(), "the unmerged commit is kept in its branch")
+
+    def test_a_change_an_open_tab_a_pin_or_the_current_directory_holds_a_worktree(self):
+        later = time.time() + self.LATER
+        made = wt.create_worktree(self.repo, env=self.env)
+        def held(**kw):
+            res = wt.cleanup_worktrees(apply=True, env=self.env, now=later, **{"cwd": self.repo, **kw})
+            return res["items"][0]["held"], res["removed"]
+
+        with open(os.path.join(made["path"], "scratch.txt"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        self.assertEqual(held(), (["1 uncommitted change(s)"], []))
+        os.unlink(os.path.join(made["path"], "scratch.txt"))
+
+        self._tabs([{"tab": "t1", "title": "Fix", "dir": made["path"], "cmd": "claude"}])
+        self.assertEqual(held(), (["open claude tab Fix"], []))
+        with open(self.tabs_json, "w") as f:
+            f.write("not json")
+        self.assertEqual(held(), (["open tabs unknown (swarmbox-tabs failed)"], []))
+        self._tabs([])
+
+        os.makedirs(wt.config_dir(self.env), exist_ok=True)
+        pins = os.path.join(wt.config_dir(self.env), "pins.json")
+        with open(pins, "w", encoding="utf-8") as f:
+            json.dump({"pins": [{"id": "p_1", "cwd": made["path"]}]}, f)
+        self.assertEqual(held(), (["pinned session"], []))
+        os.unlink(pins)
+
+        self.assertEqual(held(cwd=made["path"]), (["current directory"], []))
+        self.assertTrue(os.path.isdir(made["path"]))
+
+    def test_a_merged_sb_branch_without_a_worktree_goes_and_an_unmerged_one_is_not_listed(self):
+        git(self.repo, "branch", "sb/done")
+        git(self.repo, "checkout", "-q", "-b", "sb/wip")
+        self._commit(self.repo, "wip.py")
+        git(self.repo, "checkout", "-q", "main")
+
+        res = wt.cleanup_worktrees(self.repo, env=self.env, cwd=self.repo)
+        self.assertEqual([(it["kind"], it["branch"], it["candidate"]) for it in res["items"]], [("branch", "sb/done", True)])
+        wt.cleanup_worktrees(self.repo, apply=True, env=self.env, cwd=self.repo)
+        self.assertEqual(sorted(self._branches()), ["main", "sb/wip"])
+
+    def test_cli_table_and_bad_days(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        r = run_wt(["cleanup", "--table"], self.env)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn(made["branch"], r.stdout)
+        self.assertIn("dry run: nothing removed; pass --yes", r.stdout)
+        self.assertTrue(os.path.isdir(made["path"]))
+        r = run_wt(["cleanup", "--days", "soon"], self.env)
+        self.assertEqual((r.returncode, json.loads(r.stdout)["err"]), (2, "bad_arg"))
+
+
 class ShellGuard(WorktreeCase):
     """The shell guard and the .bashrc fragment."""
 
@@ -638,6 +753,73 @@ class Verify(WorktreeCase):
         self.assertTrue(r_big["ok"])
         self.assertLessEqual(len(r_big["output"].encode("utf-8")), 16 * 1024)
         self.assertIn("TAIL_END", r_big["output"])
+
+
+class Recap(WorktreeCase):
+    """recap: per worktree, the commits and files since the last look, the last verify result and the agents in it."""
+
+    def setUp(self):
+        super().setUp()
+        self.tabs = os.path.join(self.tmp, "fake-tabs")    # never the box's own swarmbox-tabs
+        with open(self.tabs, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho '[]'\n")
+        os.chmod(self.tabs, 0o755)
+        self.env["SWARMBOX_TEST_TABS_BIN"] = self.tabs
+
+    def _commit(self, path, name, msg):
+        with open(os.path.join(path, name), "w", encoding="utf-8") as f:
+            f.write(msg + "\n")
+        git(path, "add", name)
+        git(path, "commit", "-q", "-m", msg)
+
+    def test_commits_and_files_since_the_last_look_then_quiet(self):
+        busy = wt.create_worktree(self.repo, env=self.env)
+        idle = wt.create_worktree(self.repo, env=self.env)
+        self._commit(busy["path"], "cart.py", "add cart")
+        self._commit(busy["path"], "pay.py", "add payment")
+
+        rc = wt.recap(env=self.env)
+        self.assertTrue(rc["first"])
+        by = {i["id"]: i for i in rc["worktrees"]}
+        self.assertEqual([c["subject"] for c in by[busy["id"]]["commits"]], ["add payment", "add cart"])
+        self.assertEqual(sorted(by[busy["id"]]["files"]), ["cart.py", "pay.py"])
+        self.assertTrue(by[busy["id"]]["active"])
+        self.assertFalse(by[idle["id"]]["active"])
+        self.assertEqual((rc["active_count"], rc["quiet_count"]), (1, 1))
+
+        again = wt.recap(now=rc["now"] + 5, env=self.env)
+        self.assertEqual((again["first"], again["since"], again["active_count"]), (False, rc["now"], 0), "seen once, quiet after")
+
+    def test_peek_and_since_leave_the_marker(self):
+        wt.create_worktree(self.repo, env=self.env)
+        run_wt(["recap", "--peek"], self.env, check=True)
+        self.assertIsNone(wt.read_recap_seen(self.env))
+        out = json.loads(run_wt(["recap", "--since", "1"], self.env, check=True).stdout)
+        self.assertEqual((out["since"], out["marked"]), (1, False))
+        self.assertIsNone(wt.read_recap_seen(self.env))
+        self.assertEqual(json.loads(run_wt(["recap", "--since", "x"], self.env).stdout)["err"], "bad_arg")
+
+    def test_verify_result_shows_as_test_status_and_goes_stale_on_a_new_commit(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        wt.verify_repo(made["path"], cmd="exit 1", env=self.env)
+        t = wt.recap(env=self.env)["worktrees"][0]["tests"]
+        self.assertEqual((t["ok"], t["new"], t["stale"]), (False, True, False))
+        self.assertFalse(wt.recap(mark=False, env=self.env)["worktrees"][0]["tests"]["new"], "seen by the last recap")
+        self._commit(made["path"], "fix.py", "fix it")
+        t = wt.recap(since=0, mark=False, env=self.env)["worktrees"][0]["tests"]
+        self.assertTrue(t["stale"])
+
+    def test_text_names_the_agent_commits_and_quiet_worktrees(self):
+        busy = wt.create_worktree(self.repo, env=self.env)
+        idle = wt.create_worktree(self.repo, env=self.env)
+        self._commit(busy["path"], "cart.py", "add cart")
+        with open(self.tabs, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho '[{\"tab\":\"t1\",\"dir\":\"%s\",\"cmd\":\"claude\"}]'\n" % busy["path"])
+        r = run_wt(["recap", "--text"], self.env, check=True)
+        self.assertIn("* shop-api  %s (claude)" % busy["branch"], r.stdout)
+        self.assertIn("add cart", r.stdout)
+        self.assertIn("tests not run", r.stdout)
+        self.assertIn("Quiet: %s" % idle["branch"], r.stdout)
 
 
 class StatusAndSync(WorktreeCase):

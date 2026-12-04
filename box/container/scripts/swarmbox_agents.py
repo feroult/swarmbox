@@ -114,9 +114,9 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
 # {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on ($SB_STATE_DIR/sysop/digests/<commit>.md, written by the
 # sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
-HOOKS = {"screen": "screen.py", "history": "history.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
+HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json"}
-HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",)}
+HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("records",)}
 
 
 # ---- reading ----------------------------------------------------------------------------------------------------------------------
@@ -461,6 +461,62 @@ def effective_status(status, env=None):
     return out
 
 
+# ---- the stuck detector (docs/stuck-detector.md) ---------------------------------------------------------------------------------------
+# An agent is "possibly stuck" when it says `working` and nothing it does has moved for SWARMBOX_STUCK_MINUTES (default 10, 0 turns it
+# off): neither its OSC 7501 status (herdr-core's status_ms) nor its transcript (the file of <run>/tabs/<tab>.session.json, written by
+# the statusline). Only a badge and a field: nothing is ever done to the tab. The JS twin is in agents.mjs; both meet
+# tests/support/fixtures/stuck/cases.json.
+
+DEFAULT_STUCK_MINUTES = 10
+TAB_ID_RE = re.compile(r"^[A-Za-z0-9_.:@-]{1,64}$")
+
+
+def stuck_threshold_ms(env=None, minutes=None):
+    """The silence after which a working agent is possibly stuck, in ms: `minutes` when given, else SWARMBOX_STUCK_MINUTES, else the default;
+    0 (off) for 0 or a negative number; the default for a value that is not a number."""
+    e = os.environ if env is None else env
+    raw = minutes if minutes is not None else e.get("SWARMBOX_STUCK_MINUTES")
+    try:
+        v = float(str(raw).strip()) if raw is not None and str(raw).strip() != "" else float(DEFAULT_STUCK_MINUTES)
+    except ValueError:
+        v = float(DEFAULT_STUCK_MINUTES)
+    if v != v or v in (float("inf"), float("-inf")):
+        v = float(DEFAULT_STUCK_MINUTES)
+    return int(v * 60000) if v > 0 else 0
+
+
+def transcript_mtime_ms(tab, env=None):
+    """When the transcript of the agent in `tab` last changed (ms), from the session binding the statusline writes; None when unknown."""
+    if not tab or not TAB_ID_RE.match(str(tab)):
+        return None
+    e = os.environ if env is None else env
+    p = os.path.join(e.get("SB_RUN_DIR") or "/tmp/swarmbox", "tabs", "%s.session.json" % tab)
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        tp = d.get("transcript_path") if isinstance(d, dict) else None
+        if not isinstance(tp, str) or not tp.startswith("/"):
+            return None
+        return int(os.stat(tp).st_mtime * 1000)
+    except (OSError, ValueError):
+        return None
+
+
+def stuck_of(status, status_ms, activity_ms, now_ms, threshold_ms):
+    """{"since_ms", "idle_s"} when the agent is possibly stuck, else None: `status` (as effective_status gives it) says working, and the
+    newest of `status_ms` and `activity_ms` (ms, None when unknown) is at least `threshold_ms` old. Never stuck without a time to go by."""
+    if not threshold_ms or threshold_ms <= 0 or not isinstance(status, dict) or status.get("state") != "working":
+        return None
+    times = [int(x) for x in (status_ms, activity_ms) if isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0]
+    if not times:
+        return None
+    last = max(times)
+    idle = int(now_ms) - last
+    if idle < threshold_ms:
+        return None
+    return {"since_ms": last, "idle_s": idle // 1000}
+
+
 def launch_script(aid, resume=True, env=None, context=True):
     """The bash -lic script that starts agent `aid` in a tab (through its shell function, so auto-approve and MCP apply): with `resume`
     and RESUME_ARGS, it first tries to continue; when that fails within RESUME_FAST_FAIL_S seconds (no conversation here, or a failure
@@ -499,7 +555,7 @@ def build_argv(agent, resume="continue", env=None, context=True):
 
 
 def hook(aid, name, env=None):
-    """The Python module of a hook of agent `aid` (`screen` or `history`), or None. Loaded from the agent's folder by path; a hook that
+    """The Python module of a hook of agent `aid` (`screen`, `history` or `usage`), or None. Loaded from the agent's folder by path; a hook that
     fails to import is treated as absent (logged to stderr)."""
     a = get(aid, env)
     if not a or not a["hooks"].get(name) or not HOOKS[name].endswith(".py"):
