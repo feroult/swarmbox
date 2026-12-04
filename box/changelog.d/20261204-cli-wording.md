@@ -1,0 +1,2 @@
+- Changed: `swarmbox-worktree recap --text`, `cleanup --table` and `swarmbox-doctor` write real plurals ("1 uncommitted change", "idle 14 days") instead of "(s)"; an empty recap is one line that says how to start a worktree, and the cleanup table keeps its columns aligned for long branch names and ends with what `--yes` would remove and the space it frees.
+- Changed: `sh install.sh --help` (or `-h`) explains what the installer does, where it installs and each option, and exits 0; a wrong option still exits 1 and points to `--help`.
