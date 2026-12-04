@@ -200,7 +200,7 @@ export default {
     panel_newtab: 'Abrir numa nova aba do navegador',
     usage_panel: 'Uso',
     usage_dock_title: 'Uso: o que os agentes gastaram ({keys_usage})',
-    previews_dock_title: 'Previews: os servidores de dev do box, abertos aqui ({keys_previews})',
+    previews_dock_title: 'Previews: os servidores de dev da box, abertos aqui ({keys_previews})',
     previews_dock_up: 'Previews, {n} no ar',
     dock: 'Barra de ferramentas do Studio',
     panel_back: 'Voltar para as previews (Esc)',

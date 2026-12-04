@@ -235,9 +235,9 @@ export default {
     model_add_failed: 'Não deu para adicionar o modelo: {detail}',
     model_unload_failed: 'Não deu para descarregar o modelo: {detail}',
     bad_model_params: 'Essa configuração não foi aceita: {detail}',
-    bad_engine_backend: 'Isso não é um backend de engine da box.',
+    bad_engine_backend: 'Isso não é um backend do motor da box.',
     bad_engine_version: 'Isso não é uma tag de release: use letras, números e . _ -',
-    engine_update_failed: 'Não deu para atualizar a engine: {detail}',
-    engine_reset_failed: 'Não deu para reiniciar a engine: {detail}',
+    engine_update_failed: 'Não deu para atualizar o motor: {detail}',
+    engine_reset_failed: 'Não deu para voltar ao motor fixado: {detail}',
   },
 };
