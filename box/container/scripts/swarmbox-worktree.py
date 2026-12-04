@@ -988,7 +988,7 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
     if st["dirty"]:
         raise WorktreeError(
             "dirty_worktree",
-            "worktree has %d uncommitted change(s); commit them first" % st["uncommitted_count"],
+            "worktree has %s; commit them first" % plural(st["uncommitted_count"], "uncommitted change"),
             {"uncommitted_count": st["uncommitted_count"]},
         )
     if not st["branch"]:
@@ -998,8 +998,8 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
     if st["main_dirty"]:
         raise WorktreeError(
             "dirty_base",
-            "main repository (%s) has %d uncommitted change(s); commit or stash there first, or open a PR"
-            % (st["repo_name"], st["main_uncommitted_count"]),
+            "main repository (%s) has %s; commit or stash there first, or open a PR"
+            % (st["repo_name"], plural(st["main_uncommitted_count"], "uncommitted change")),
         )
     if st["main_branch"] != st["base"]:
         raise WorktreeError(
@@ -1133,7 +1133,7 @@ def sync_worktree(target_path, base=None, rebase=False, env=None):
     if st["dirty"]:
         raise WorktreeError(
             "dirty_worktree",
-            "worktree has %d uncommitted change(s); commit or stash them first" % st["uncommitted_count"],
+            "worktree has %s; commit or stash them first" % plural(st["uncommitted_count"], "uncommitted change"),
             {"uncommitted_count": st["uncommitted_count"]},
         )
     wt_path = st["path"]
@@ -1188,7 +1188,7 @@ def undo_merge(repo_dir, env=None):
     if dirty_n > 0:
         raise WorktreeError(
             "dirty_base",
-            "main repository (%s) has %d uncommitted change(s); commit or stash first" % (info["repo_name"], dirty_n),
+            "main repository (%s) has %s; commit or stash first" % (info["repo_name"], plural(dirty_n, "uncommitted change")),
         )
     full_head = _full_head_sha(repo_root)
     if full_head != last_merge.get("post_sha"):
@@ -1292,7 +1292,7 @@ def push_repo(repo_dir, env=None, stream=False):
     if dirty_n > 0:
         raise WorktreeError(
             "dirty_base",
-            "main repository (%s) has %d uncommitted change(s); commit or stash first" % (info["repo_name"], dirty_n),
+            "main repository (%s) has %s; commit or stash first" % (info["repo_name"], plural(dirty_n, "uncommitted change")),
         )
     branch = _current_branch(repo_root)
     if not branch:
@@ -1551,6 +1551,11 @@ def recap(repo_filter=None, since=None, mark=True, now=None, env=None):
     }
 
 
+def plural(n, one, other=None):
+    """"1 day", "14 days": the count and its noun (other defaults to one + "s")."""
+    return "%d %s" % (n, one if n == 1 else (other or one + "s"))
+
+
 def _ago(t, now):
     d = max(0, int(now - t))
     if d < 90:
@@ -1566,28 +1571,28 @@ def format_recap(rc):
     """The recap as a one-screen text."""
     now = rc["now"]
     items = rc["worktrees"]
+    if not items:
+        return "No worktrees yet. `swarmbox-worktree create DIR` or New agent › worktree starts one.\n"
     head = "Since %s (%s)" % (time.strftime("%Y-%m-%d %H:%M", time.localtime(rc["since"])), _ago(rc["since"], now))
     if rc.get("first"):
         head += ", first recap"
-    lines = [head + ": %d worktree%s changed, %d quiet" % (rc["active_count"], "" if rc["active_count"] == 1 else "s", rc["quiet_count"])]
-    if not items:
-        lines.append("No worktrees.")
+    changed = plural(rc["active_count"], "worktree") + " changed" if rc["active_count"] else "no worktree changed"
+    lines = [head + ": %s, %d quiet" % (changed, rc["quiet_count"])]
     for i in items:
         if not i["active"]:
             continue
         who = " (%s)" % ", ".join(i["agents"]) if i["agents"] else ""
         lines.append("")
         lines.append("* %s  %s%s" % (i["repo_name"], i["branch"] or "(detached)", who))
-        facts = ["%d commit%s" % (i["commits_count"], "" if i["commits_count"] == 1 else "s"),
-                 "%d file%s" % (i["files_count"], "" if i["files_count"] == 1 else "s")]
+        facts = [plural(i["commits_count"], "commit"), plural(i["files_count"], "file") + " touched"]
         t = i["tests"]
         if t:
             facts.append("tests %s %s%s" % ("passed" if t["ok"] else "FAILED", _ago(t["at"], now), " (older than HEAD)" if t["stale"] else ""))
         else:
             facts.append("tests not run")
         if i["uncommitted_count"]:
-            facts.append("%d uncommitted" % i["uncommitted_count"])
-        facts.append("%d ahead of %s" % (i["ahead"], i["base"]))
+            facts.append(plural(i["uncommitted_count"], "uncommitted file"))
+        facts.append("%s ahead of %s" % (plural(i["ahead"], "commit"), i["base"]))
         lines.append("  " + " | ".join(facts))
         for c in i["commits"]:
             lines.append("    %s %s" % (c["sha"], c["subject"]))
@@ -1599,8 +1604,8 @@ def format_recap(rc):
     quiet = [i for i in items if not i["active"]]
     if quiet:
         lines.append("")
-        lines.append("Quiet: " + ", ".join("%s%s" % (i["branch"] or i["id"], " (%d uncommitted)" % i["uncommitted_count"] if i["uncommitted_count"] else "")
-                                           for i in quiet))
+        lines.append("Quiet: " + ", ".join("%s%s" % (i["branch"] or i["id"], " (%s)" % plural(i["uncommitted_count"], "uncommitted file")
+                                                     if i["uncommitted_count"] else "") for i in quiet))
     return "\n".join(lines) + "\n"
 
 
@@ -1625,7 +1630,7 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
         if st["dirty"]:
             raise WorktreeError("dirty_worktree", "worktree has uncommitted changes (pass --force to discard)")
         if st["ahead"] > 0:
-            raise WorktreeError("unmerged_commits", "worktree has %d unmerged commit(s) ahead of %s (merge first or pass --force)" % (st["ahead"], st["base"]))
+            raise WorktreeError("unmerged_commits", "worktree has %s ahead of %s (merge first or pass --force)" % (plural(st["ahead"], "unmerged commit"), st["base"]))
 
     repo_root = st["repo_root"]
     wt_path = st["path"]
@@ -1827,18 +1832,18 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
         stale = idle >= days * 86400
         held = []
         if info["dirty"]:
-            held.append("%d uncommitted change(s)" % info["uncommitted_count"])
+            held.append(plural(info["uncommitted_count"], "uncommitted change"))
         if tabs is None:
-            held.append("open tabs unknown (swarmbox-tabs failed)")
+            held.append("cannot tell which tabs are open (swarmbox-tabs failed)")
         else:
             for tid, name, agent, d in tabs:
                 if _is_under(d, wt_path):
-                    held.append("open %s tab %s" % (agent or "shell", name))
+                    held.append("an open %s tab (%s)" % (agent or "shell", name))
         if any(_is_under(p, wt_path) for p in pins):
-            held.append("pinned session")
+            held.append("a pinned session")
         if _is_under(here, wt_path):
-            held.append("current directory")
-        reasons = (["merged into " + base] if merged else []) + (["idle %d day(s)" % int(idle // 86400)] if stale else [])
+            held.append("the current directory")
+        reasons = (["merged into " + base] if merged else []) + (["idle %s" % plural(int(idle // 86400), "day")] if stale else [])
         items.append({
             "kind": "worktree", "path": wt_path, "repo_root": repo_root, "repo_name": info["repo_name"], "branch": branch,
             "base": base, "merged": merged, "stale": stale, "idle_days": int(idle // 86400), "size": _dir_size(wt_path),
@@ -1883,26 +1888,37 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
 
 
 def format_cleanup(res):
-    """The cleanup result as a table for a terminal."""
-    lines = []
+    """The cleanup result as a table for a terminal: one row per item (its columns as wide as their longest value), the why and
+    the folder under it, then what --yes would remove or what it did."""
+    rows = []
     for it in res["items"]:
-        mark = "remove" if it["candidate"] else "keep"
-        where = it["path"] or ("%s (branch only)" % it["repo_name"])
-        why = ", ".join(it["reasons"]) or "not merged, active in the last %d day(s)" % res["days"]
+        why = ", ".join(it["reasons"]) or "not merged, active in the last %s" % plural(res["days"], "day")
         if it["held"]:
-            why += "; held: " + ", ".join(it["held"])
+            why += "; held by " + ", ".join(it["held"])
         elif it["candidate"] and it["kind"] == "worktree" and it["keeps_branch"]:
-            why += "; branch kept"
-        lines.append("%-6s %-9s %-24s %10s  %s\n       %s" % (mark, it["kind"], it["branch"] or "(detached)",
-                                                           _human_size(it["size"]) if it["kind"] == "worktree" else "-", why, where))
-    if not res["items"]:
+            why += "; its branch is kept"
+        rows.append(("remove" if it["candidate"] else "keep", it["kind"], it["branch"] or "(detached)",
+                     _human_size(it["size"]) if it["kind"] == "worktree" else "-", why, it["path"] or "%s (branch only)" % it["repo_name"]))
+    lines = []
+    if rows:
+        w = [max(len(r[c]) for r in rows) for c in range(4)]
+        for mark, kind, branch, size, why, where in rows:
+            lines.append("%s  %s  %s  %s  %s" % (mark.ljust(w[0]), kind.ljust(w[1]), branch.ljust(w[2]), size.rjust(w[3]), why))
+            lines.append("%s%s" % (" " * (w[0] + 2), where))
+    else:
         lines.append("No managed worktree or merged sb/* branch.")
     lines.append("")
+    cands = [it for it in res["items"] if it["candidate"]]
+    n_wt = sum(1 for it in cands if it["kind"] == "worktree")
+    what = " and ".join(x for x in (plural(n_wt, "worktree") if n_wt else "",
+                                    plural(len(cands) - n_wt, "branch", "branches") if len(cands) > n_wt else "") if x)
     if res["dry_run"]:
-        lines.append("%d to remove, %s reclaimable (dry run: nothing removed; pass --yes to remove them)."
-                     % (res["candidates"], _human_size(res["reclaimable"])))
+        if not cands:
+            lines.append("Nothing to remove (dry run).")
+        else:
+            lines.append("--yes would remove %s and free %s. Dry run: nothing was removed." % (what, _human_size(res["reclaimable"])))
     else:
-        lines.append("Removed %d, failed %d." % (len(res["removed"]), len(res["failed"])))
+        lines.append("Removed %d of %d%s." % (len(res["removed"]), len(cands), ", %d failed" % len(res["failed"]) if res["failed"] else ""))
         for f in res["failed"]:
             lines.append("  failed: %s %s: %s" % (f["kind"], f["path"] or f["branch"], f["msg"]))
     return "\n".join(lines)

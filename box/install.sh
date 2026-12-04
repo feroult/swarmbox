@@ -1,32 +1,36 @@
 #!/bin/sh
 # install.sh: install the `swarmbox` command from a GitHub release (the other way is `podman run --rm IMAGE install | sh`).
-#
-#   sh install.sh [--version X.Y.Z] [--image REF] [--default AGENT] [--with ADDONS]
-#
-# Downloads the `swarmbox` script of the release, checks it against the published `swarmbox.sha256`, writes it to
-# ${SWARMBOX_BIN_DIR:-$HOME/.local/bin}/swarmbox (mode 755, through a temporary file and a rename), then runs `swarmbox setup`: it checks
-# Podman (4.3 or newer), fetches the support files from the image, records the image, the default agent and the addons in the SwarmBox config file, and
-# says what to run next. It edits no shell startup file, and running it again changes nothing that is already right.
-# Without --version the latest release is installed; without --image the image is REPO:VERSION.
-# SWARMBOX_RELEASE_URL replaces the download folder (tests use file://).
+# `sh install.sh --help` says what it does. SWARMBOX_RELEASE_URL replaces the download folder (tests use file://).
 set -eu
-
 # The image repository: the same value as SWARMBOX_DEFAULT_IMAGE_REPO in container/host/DEFAULTS (a test compares them).
 REPO='ghcr.io/feroult/swarmbox'
-VERSION=
-IMAGE=
-WITH=
-DEFAULT=
-
+VERSION= IMAGE= WITH= DEFAULT=
+USAGE='usage: sh install.sh [--version X.Y.Z] [--image REF] [--default AGENT] [--with ADDONS]'
 fail() { echo "install.sh: $*" >&2; exit 1; }
+help() { cat <<EOF
+$USAGE
+
+Installs the \`swarmbox\` command from a GitHub release: downloads it, checks it against the release's swarmbox.sha256 and
+writes it to ${SWARMBOX_BIN_DIR:-\$HOME/.local/bin}/swarmbox (SWARMBOX_BIN_DIR changes the folder), then runs \`swarmbox setup\`:
+it checks Podman (4.3 or newer), fetches the support files and records your choices. It edits no shell startup file, and
+running it again changes nothing that is already right.
+
+  --version X.Y.Z   a given release, not the latest       e.g. --version 2.0.0
+  --image REF       the box image, not $REPO:VERSION
+  --default AGENT   the agent the box starts first, by its addon name
+  --with ADDONS     more addons to install, with commas   e.g. --with voice,local-models
+  -h, --help        print this help
+EOF
+}
 while [ $# -gt 0 ]; do
-    [ $# -ge 2 ] || fail "usage: sh install.sh [--version X.Y.Z] [--image REF] [--default AGENT] [--with ADDONS]"
+    case $1 in -h|--help) help; exit 0 ;; esac
+    [ $# -ge 2 ] || fail "$USAGE (--help explains each option)"
     case $1 in
         --version) VERSION=$2 ;;
         --image) IMAGE=$2 ;;
         --default) DEFAULT=$2 ;;
         --with) WITH=$2 ;;
-        *) fail "usage: sh install.sh [--version X.Y.Z] [--image REF] [--default AGENT] [--with ADDONS]" ;;
+        *) fail "$USAGE (--help explains each option)" ;;
     esac
     shift 2
 done
