@@ -174,6 +174,13 @@ export function tuiTimings(term) {
 
 const PROMPT_ENTER_GAP_MS = 150;
 
+// Backpressure: when a browser socket holds more than this unsent (a slow phone), its hc stream gets no more credit until the socket
+// drains below half, checked every WS_DRAIN_POLL_MS. Each socket has its own stream, so one slow reader never slows another.
+export const WS_HIGH_WATER_BYTES = 2 * 1024 * 1024;
+const WS_DRAIN_POLL_MS = 50;
+// Input a socket sends while its attach is in flight is replayed after it, up to the page's own cap (terminal.js pendingInput).
+const ATTACH_INPUT_MAX = 64;
+
 export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = () => {} }) {
   // Per-terminal viewport ownership + global last-active client tracking so only the last
   // channel with real user activity (keyboard/pointer/wheel/explicit tab action) sizes the PTY.
@@ -271,6 +278,10 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     let tr = termModes.get(termId);
     if (!tr) { tr = createTermModeTracker(); termModes.set(termId, tr); }
     return tr;
+  }
+  // a terminal's modes go with the terminal: when nobody here is attached to it and hc no longer has it
+  function pruneModes(termId) {
+    if (!ptyRooms.has(termId) && !hc.terminals.has(termId)) termModes.delete(termId);
   }
   function isTuiTerm(termId) {
     const tr = termModes.get(termId);
@@ -478,6 +489,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         noteRoom(room, null, 'hc');
       }
     }
+    if (event && event.type === 'removed' && event.terminal) pruneModes(event.terminal);
   }
 
   async function handlePtyConnection(ws, url, req = null) {
@@ -568,8 +580,50 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     let resizeQuietTimer = null;
     let resizeCapTimer = null;
     const syncCoalescer = createSyncOutputCoalescer((frame) => {
-      if (ws.readyState === 1) ws.send(frame);
+      if (ws.readyState !== 1) return;
+      ws.send(frame);
+      checkPressure();
     });
+
+    // Registered before the attach: a socket that closes while hc.attach is in flight leaves no client (and no owner) behind, and
+    // its stream is closed as soon as it arrives.
+    let closed = false;
+    let queued = [];
+    let queueRefused = false;
+    let paused = false;
+    let drainTimer = null;
+    const checkPressure = () => {
+      if (paused || closed || !stream || typeof stream.pause !== 'function') return;
+      if (!(ws.bufferedAmount > WS_HIGH_WATER_BYTES)) return;
+      paused = true;
+      stream.pause();
+      sizeLog('backpressure', { term: termId, client: clientRec.tag, buffered: ws.bufferedAmount });
+      drainTimer = setInterval(() => {
+        if (closed || ws.readyState !== 1) return;
+        if (ws.bufferedAmount < WS_HIGH_WATER_BYTES / 2) {
+          clearInterval(drainTimer);
+          drainTimer = null;
+          paused = false;
+          if (stream) stream.resume();
+        }
+      }, WS_DRAIN_POLL_MS);
+      if (drainTimer.unref) drainTimer.unref();
+    };
+    ws.on('message', (data, isBinary) => {
+      if (closed) return;
+      if (stream) {
+        onMessage(data, isBinary);
+        return;
+      }
+      if (queued.length < ATTACH_INPUT_MAX) {
+        queued.push([data, isBinary]);
+      } else if (!queueRefused) {
+        queueRefused = true;
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: 'input refused: the terminal is still attaching' }));
+      }
+    });
+    ws.on('close', () => onClose());
+    ws.on('error', () => onClose());
 
     const clearHydrationTimers = () => {
       if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
@@ -617,6 +671,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         const merged = initChunks.length === 1 ? initChunks[0] : Buffer.concat(initChunks);
         initChunks = [];
         ws.send(merged);
+        checkPressure();
       }
       const isOwner = room.owner === clientRec;
       ws.send(JSON.stringify({
@@ -645,13 +700,15 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         const merged = resizeChunks.length === 1 ? resizeChunks[0] : Buffer.concat(resizeChunks);
         resizeChunks = [];
         ws.send(merged);
+        checkPressure();
       }
       ws.send(JSON.stringify({ type: 'resized', seq: doneSeq, cols: room.ptyCols || clientRec.streamCols || clientRec.wantCols, rows: room.ptyRows || clientRec.streamRows || clientRec.wantRows, owner: room.owner === clientRec }));
     };
 
     try {
-      stream = await hc.attach(termId, attachCols, attachRows, {
+      const attached = await hc.attach(termId, attachCols, attachRows, {
         onData: (buf) => {
+          if (closed) return;
           modes.push(buf);
           if (hydrating) {
             const now = Date.now();
@@ -711,6 +768,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
           syncCoalescer.push(Buffer.from(buf));
         },
         onClose: (info) => {
+          if (closed) return;
           flushInitial();
           flushResize();
           syncCoalescer.flush();
@@ -720,6 +778,11 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
           }
         },
       });
+      if (closed) { // the socket went while attaching: its stream goes too
+        attached.close();
+        return;
+      }
+      stream = attached;
       clientRec.stream = stream;
       clientRec.streamCols = clampCols(attachCols);
       clientRec.streamRows = clampRows(attachRows);
@@ -730,12 +793,14 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         ws.send(JSON.stringify({ type: 'resizing', seq: resizeSeq, owner: false, ...tuiInfo() }));
       };
     } catch (err) {
+      if (closed) return;
       sizeLog('attach-failed', { term: termId, client: clientRec.tag, error: err && err.message });
       clearHydrationTimers();
       clearResizeTimers();
       room.clients.delete(clientRec);
       if (room.owner === clientRec) room.owner = null;
-      if (room.clients.size === 0) ptyRooms.delete(termId);
+      if (room.clients.size === 0 && ptyRooms.get(termId) === room) ptyRooms.delete(termId);
+      pruneModes(termId);
       if (ws.readyState === 1) {
         ws.send(JSON.stringify({ type: 'error', message: err.message }));
         ws.close();
@@ -752,8 +817,12 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       if (!capTimer) capTimer = setTimeout(flushInitial, tm0.hydrate_cap_ms);
     }
 
-    ws.on('message', (data, isBinary) => {
-      if (!stream) return;
+    // what was sent during the attach, in order
+    const early = queued;
+    queued = [];
+    for (const [data, isBinary] of early) onMessage(data, isBinary);
+
+    function onMessage(data, isBinary) {
       if (isBinary) {
         const buf = Buffer.from(data);
         if (!NON_TYPING_INPUT_RE.test(buf.toString('utf8'))) {
@@ -890,9 +959,13 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         }
       }
       stream.write(Buffer.from(text, 'utf8'));
-    });
+    }
 
-    ws.on('close', () => {
+    function onClose() {
+      if (closed) return;
+      closed = true;
+      queued = [];
+      if (drainTimer) { clearInterval(drainTimer); drainTimer = null; }
       clearHydrationTimers();
       clearResizeTimers();
       syncCoalescer.reset();
@@ -903,7 +976,10 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       room.clients.delete(clientRec);
       if (room.owner === clientRec) room.owner = null;
       sizeLog('detach', { term: termId, client: clientRec.tag, clients: room.clients.size, owner: room.owner ? room.owner.tag : '-' });
-      if (room.clients.size === 0) ptyRooms.delete(termId);
+      if (room.clients.size === 0) {
+        if (ptyRooms.get(termId) === room) ptyRooms.delete(termId);
+        pruneModes(termId);
+      }
       // Closing this stream makes herdr-core apply a remaining stream's size: when that differs, the
       // program redraws for the clients still attached, so mask it for them.
       else if ([...room.clients].some((c) => c.streamCols && (c.streamCols !== clientRec.streamCols || c.streamRows !== clientRec.streamRows))) {
@@ -915,7 +991,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         stream.close();
         stream = null;
       }
-    });
+    }
   }
 
   return {
@@ -925,5 +1001,6 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     heldScreen,
     onSizeEvent,
     handlePtyConnection,
+    termModeCount: () => termModes.size,
   };
 }

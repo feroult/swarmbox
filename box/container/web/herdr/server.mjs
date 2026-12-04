@@ -256,15 +256,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   usageFirst.unref();
   usageTimer.unref();
 
+  // Wait for herdr-core before listening, but not past its hello timeout (or a failed spawn): the Studio then answers, shows its
+  // terminals offline, and the client's reconnect backoff brings them in when hc comes up.
+  const listen = () => gw.server.listen(port, iface, () => {
+    console.log(`listening on http://${iface}:${port}`);
+  });
   gw.hc
     .start()
-    .then(() => {
-      gw.server.listen(port, iface, () => {
-        console.log(`listening on http://${iface}:${port}`);
-      });
-    })
-    .catch((err) => {
-      console.error('failed to connect to herdr-core:', err.message);
-      process.exit(1);
+    .then(listen, (err) => {
+      console.error(`herdr-core is not ready (${err.message}); listening anyway and reconnecting`);
+      listen();
     });
 }

@@ -95,21 +95,40 @@ export function readActiveTab() {
 // ---------------------------------------------------------------------------
 // Framed JSON-RPC 2.0 client over `hc connect`
 // ---------------------------------------------------------------------------
+// How long `hc connect` may take to answer hello (and the subscribe after it) before that process is given up and the
+// reconnect backoff tries again; the tests shorten it (SWARMBOX_TEST_HC_HELLO_MS or the helloTimeoutMs option).
+export const HELLO_TIMEOUT_MS = Number(process.env.SWARMBOX_TEST_HC_HELLO_MS) || 10_000;
+// Before framing starts hc speaks lines: one longer than this without a newline is not hc, and the connection is dropped.
+export const MAX_LINE_BYTES = 1024 * 1024;
+
+// The terminals by address; `dirty` says the set or an order key (created_ms, by _put) changed since listSnapshot last sorted.
+class TerminalMap extends Map {
+  set(k, v) { this.dirty = true; return super.set(k, v); }
+  delete(k) { this.dirty = true; return super.delete(k); }
+  clear() { this.dirty = true; super.clear(); }
+}
+
 export class HerdrClient extends EventEmitter {
   constructor(hcBin = HC_BIN, options = {}) {
     super();
     this.hcBin = hcBin;
     this.quiet = Boolean(options.quiet);
+    this.helloTimeoutMs = Number(options.helloTimeoutMs) || HELLO_TIMEOUT_MS;
+    this.maxLineBytes = Number(options.maxLineBytes) || MAX_LINE_BYTES;
     this.proc = null;
     this.framed = false;
     this.closing = false;
     this.nextId = 1;
     this.pending = new Map();
     this.channels = new Map();
-    this.buf = Buffer.alloc(0);
+    this.inChunks = [];
+    this.inLen = 0;
     this.readyPromise = null;
-    this.terminals = new Map();
-    this.reconnectDelay = 500;
+    this.terminals = new TerminalMap();
+    this.sorted = [];
+    this.getting = new Set();
+    this.reconnectBaseMs = Number(options.reconnectMs) || 500;
+    this.reconnectDelay = this.reconnectBaseMs;
     this.reconnectTimer = null;
   }
 
@@ -131,6 +150,42 @@ export class HerdrClient extends EventEmitter {
     }
   }
 
+  // The one reconnect scheduler: an exit, a spawn error, a dead stdin, a failed hello or subscribe all come here, once.
+  _scheduleReconnect() {
+    if (this.closing || this.reconnectTimer) return;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.start().catch(() => {}); // _lost said why, and scheduled the next try
+    }, this.reconnectDelay);
+    this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, 3000);
+  }
+
+  // `proc` is gone (or given up): its calls are rejected, its streams closed, the process killed, and a reconnect scheduled.
+  // Whatever says so first wins (exit, spawn error, stdin error, a timeout); the others find it done.
+  _lost(proc, err) {
+    if (proc.lost) return;
+    proc.lost = true;
+    try { proc.kill('SIGTERM'); } catch (_) {}
+    const current = this.proc === proc || this.proc === null;
+    if (this.proc === proc) {
+      this.proc = null;
+      this.readyPromise = null;
+      this.inChunks = [];
+      this.inLen = 0;
+    }
+    if (current) {
+      for (const [, p] of this.pending) p.reject(new Error('hc disconnected'));
+      this.pending.clear();
+      for (const [, ch] of this.channels) ch.onClose?.({ reason: 'core_disconnected' });
+      this.channels.clear();
+    }
+    proc.fail?.(err);
+    if (current && !this.closing) {
+      if (!this.quiet) console.error(`[herdr-client] ${err.message}; reconnecting in ${this.reconnectDelay}ms`);
+      this._scheduleReconnect();
+    }
+  }
+
   _connect() {
     return new Promise((resolve, reject) => {
       const proc = spawn(this.hcBin, ['connect'], {
@@ -139,13 +194,23 @@ export class HerdrClient extends EventEmitter {
       });
       this.proc = proc;
       this.framed = false;
-      this.buf = Buffer.alloc(0);
-
-      proc.on('error', (err) => {
-        this.proc = null;
-        this.readyPromise = null;
+      this.inChunks = [];
+      this.inLen = 0;
+      let settled = false;
+      const helloTimer = setTimeout(() => {
+        this._lost(proc, new Error(`hc connect was not ready (hello, events.subscribe) in ${this.helloTimeoutMs}ms`));
+      }, this.helloTimeoutMs);
+      proc.fail = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(helloTimer);
         reject(err);
-      });
+      };
+
+      proc.on('error', (err) => this._lost(proc, new Error(`hc connect failed: ${err.message}`)));
+      // An EPIPE while hc goes away: the exit path, said once, never an uncaught error.
+      proc.stdin.on('error', (err) => this._lost(proc, new Error(`hc connect stdin: ${err.code || err.message}`)));
+      proc.on('exit', (code, sig) => this._lost(proc, new Error(`hc connect exited (code=${code} sig=${sig})`)));
 
       proc.stderr.on('data', (chunk) => {
         if (this.quiet) return;
@@ -153,36 +218,17 @@ export class HerdrClient extends EventEmitter {
         if (msg) console.error('[hc]', msg);
       });
 
-      proc.on('exit', (code, sig) => {
-        for (const [, p] of this.pending) p.reject(new Error('hc disconnected'));
-        this.pending.clear();
-        for (const [, ch] of this.channels) ch.onClose?.({ reason: 'core_disconnected' });
-        this.channels.clear();
-        this.proc = null;
-        this.readyPromise = null;
-        if (!this.closing) {
-          if (!this.quiet) {
-            console.error(`[herdr-client] hc connect exited (code=${code} sig=${sig}); reconnecting in ${this.reconnectDelay}ms`);
-          }
-          this.reconnectTimer = setTimeout(() => {
-            this.reconnectTimer = null;
-            this.start().catch((err) => {
-              if (!this.quiet) console.error('[herdr-client] reconnect failed:', err.message);
-            });
-          }, this.reconnectDelay);
-          this.reconnectDelay = Math.min(this.reconnectDelay * 1.5, 3000);
-        }
+      proc.stdout.on('data', (chunk) => {
+        if (this.proc === proc) this._onStdout(chunk);
       });
-
-      proc.stdout.on('data', (chunk) => this._onStdout(chunk));
 
       const id = this.nextId++;
       this.pending.set(id, {
         resolve: async (res) => {
           this.framed = true;
-          this.reconnectDelay = 500;
           try {
             const sub = await this.call('events.subscribe', {});
+            if (this.proc !== proc) throw new Error('hc disconnected');
             this.terminals.clear();
             for (const t of sub.terminals || []) {
               this._put(t.address, t);
@@ -199,13 +245,17 @@ export class HerdrClient extends EventEmitter {
                 onClose: () => {},
               });
             }
+            settled = true;
+            clearTimeout(helloTimer);
+            this.reconnectDelay = this.reconnectBaseMs;
             this.emit('snapshot', this.listSnapshot());
             resolve(res);
           } catch (err) {
-            reject(err);
+            // a cached rejected readyPromise would stop every later start(): give this process up and try again
+            this._lost(proc, new Error(`events.subscribe failed: ${err.message}`));
           }
         },
-        reject,
+        reject: (err) => this._lost(proc, new Error(`hello failed: ${err.message}`)),
       });
 
       const hello = JSON.stringify({
@@ -218,24 +268,50 @@ export class HerdrClient extends EventEmitter {
     });
   }
 
+  // The bytes read and not parsed yet are kept as a list of chunks, joined only when a line or a frame needs them whole.
+  _merge() {
+    if (this.inChunks.length > 1) this.inChunks = [Buffer.concat(this.inChunks, this.inLen)];
+  }
+
+  _consume(n) {
+    const head = this.inChunks[0];
+    if (head.length === n) this.inChunks.shift();
+    else this.inChunks[0] = head.subarray(n);
+    this.inLen -= n;
+  }
+
   _onStdout(chunk) {
-    this.buf = Buffer.concat([this.buf, chunk]);
+    if (!chunk.length) return;
+    this.inChunks.push(chunk);
+    this.inLen += chunk.length;
     if (!this.framed) {
-      const nl = this.buf.indexOf(0x0a);
-      if (nl === -1) return;
-      const line = this.buf.subarray(0, nl).toString('utf8');
-      this.buf = this.buf.subarray(nl + 1);
-      this._handleRpc(line);
-      if (!this.framed) return;
+      if (chunk.indexOf(0x0a) !== -1) {
+        this._merge();
+        let nl;
+        while (!this.framed && this.inLen > 0 && (nl = this.inChunks[0].indexOf(0x0a)) !== -1) {
+          const line = this.inChunks[0].subarray(0, nl).toString('utf8');
+          this._consume(nl + 1);
+          this._handleRpc(line);
+        }
+      }
+      if (!this.framed) {
+        if (this.inLen > this.maxLineBytes && this.proc) {
+          this._lost(this.proc, new Error(`hc connect sent ${this.inLen} bytes without a newline before framing`));
+        }
+        return;
+      }
     }
 
-    while (this.buf.length >= 9) {
-      const channel = this.buf.readUInt32LE(0);
-      const kind = this.buf.readUInt8(4);
-      const len = this.buf.readUInt32LE(5);
-      if (this.buf.length < 9 + len) break;
-      const payload = this.buf.subarray(9, 9 + len);
-      this.buf = this.buf.subarray(9 + len);
+    while (this.inLen >= 9) {
+      if (this.inChunks[0].length < 9) this._merge();
+      const len = this.inChunks[0].readUInt32LE(5);
+      if (this.inLen < 9 + len) break;
+      if (this.inChunks[0].length < 9 + len) this._merge();
+      const head = this.inChunks[0];
+      const channel = head.readUInt32LE(0);
+      const kind = head.readUInt8(4);
+      const payload = head.subarray(9, 9 + len);
+      this._consume(9 + len);
       this._handleFrame(channel, kind, payload);
     }
   }
@@ -251,9 +327,9 @@ export class HerdrClient extends EventEmitter {
     if (kind === FRAME_DATA) {
       ch.onData?.(payload);
       if (payload.length > 0) {
-        const credit = Buffer.alloc(4);
-        credit.writeUInt32LE(payload.length, 0);
-        this.sendFrame(channel, FRAME_CREDIT, credit);
+        // a paused stream (its reader is slow: pty-bridge's backpressure) keeps the credit until it resumes
+        if (ch.paused) ch.owed = (ch.owed || 0) + payload.length;
+        else this._sendCredit(channel, payload.length);
       }
     } else if (kind === FRAME_CLOSE) {
       let info = {};
@@ -263,6 +339,12 @@ export class HerdrClient extends EventEmitter {
       this.channels.delete(channel);
       ch.onClose?.(info);
     }
+  }
+
+  _sendCredit(channel, n) {
+    const credit = Buffer.alloc(4);
+    credit.writeUInt32LE(n, 0);
+    this.sendFrame(channel, FRAME_CREDIT, credit);
   }
 
   _handleRpc(text) {
@@ -340,7 +422,9 @@ export class HerdrClient extends EventEmitter {
         } else if (type === 'restarted' && data) {
           this._put(addr, { ...t, ...data, state: 'live' });
         }
-      } else {
+      } else if (!this.getting.has(addr)) {
+        // one terminal.get per unknown address while it is in flight, however many events it sends meanwhile
+        this.getting.add(addr);
         this.call('terminal.get', { terminal: addr })
           .then((res) => {
             if (res) {
@@ -348,7 +432,8 @@ export class HerdrClient extends EventEmitter {
               this.emit('snapshot', this.listSnapshot());
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => this.getting.delete(addr));
       }
     }
 
@@ -362,10 +447,14 @@ export class HerdrClient extends EventEmitter {
     this.terminals.set(addr, t);
   }
 
+  // The live, visible terminals by creation: sorted again only when the map changed (filtered each time: a status or label
+  // event changes a terminal in place).
   listSnapshot() {
-    return Array.from(this.terminals.values())
-      .filter((t) => t.state === 'live' && !isHiddenTerminal(t))
-      .sort((a, b) => (a.created_ms || 0) - (b.created_ms || 0));
+    if (this.terminals.dirty) {
+      this.sorted = Array.from(this.terminals.values()).sort((a, b) => (a.created_ms || 0) - (b.created_ms || 0));
+      this.terminals.dirty = false;
+    }
+    return this.sorted.filter((t) => t.state === 'live' && !isHiddenTerminal(t));
   }
 
   _snapshotFingerprint(list) {
@@ -423,18 +512,15 @@ export class HerdrClient extends EventEmitter {
 
   call(method, params = {}) {
     return new Promise((resolve, reject) => {
-      if (!this.proc || !this.proc.stdin.writable) {
+      // before hello is answered hc reads lines: a call written then (a reconnect in progress) would wedge its framing
+      if (!this.proc || !this.proc.stdin.writable || !this.framed) {
         reject(new Error('herdr-core is not connected'));
         return;
       }
       const id = this.nextId++;
       this.pending.set(id, { resolve, reject });
       const payload = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id, method, params }), 'utf8');
-      if (this.framed) {
-        this.sendFrame(0, FRAME_DATA, payload);
-      } else {
-        this.proc.stdin.write(Buffer.concat([payload, Buffer.from('\n')]));
-      }
+      this.sendFrame(0, FRAME_DATA, payload);
     });
   }
 
@@ -448,8 +534,14 @@ export class HerdrClient extends EventEmitter {
       this.pending.set(id, {
         resolve: (res) => {
           const channel = res.channel;
+          const entry = {
+            onData: (payload) => handlers.onData?.(payload),
+            onClose: (info) => handlers.onClose?.(info),
+            paused: false,
+            owed: 0,
+          };
           // Register synchronously inside _onStdout before the next frame is parsed.
-          this.channels.set(channel, handlers);
+          this.channels.set(channel, entry);
           resolve({
             channel,
             terminal: res.terminal,
@@ -462,6 +554,17 @@ export class HerdrClient extends EventEmitter {
             },
             focus: (focused) => {
               this.sendFrame(channel, FRAME_FOCUS, Buffer.from([focused ? 1 : 0]));
+            },
+            // backpressure: while paused hc gets no credit for what this stream read, so it stops sending past its window
+            pause: () => {
+              entry.paused = true;
+            },
+            resume: () => {
+              if (!entry.paused) return;
+              entry.paused = false;
+              const owed = entry.owed;
+              entry.owed = 0;
+              if (owed > 0 && this.channels.get(channel) === entry) this._sendCredit(channel, owed);
             },
             close: () => {
               if (this.channels.has(channel)) {
