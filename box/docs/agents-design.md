@@ -143,7 +143,7 @@ container/addons/antigravity/
     ├── statusline.sh   extracts fields from the agent's statusline input; the shared renderer draws them
     ├── screen.py       screen adapter: state / input box / submit check when OSC 7501 is missing
     ├── history.py      the user's last prompts in a folder (for the sysop's tab naming)
-    ├── usage.py        the tokens of its sessions, from its own transcripts (swarmbox-usage)
+    ├── usage.py        the usage adapter: the requests of its sessions, from its own transcripts (swarmbox-usage)
     ├── shell.sh        only when the generated wrapper is not enough (OpenCode's `run --auto`)
     └── terminal.mjs    only when the terminal profile's numbers are not enough (no agent needs it today)
 ```
@@ -165,7 +165,7 @@ Every capability has a **default in the core**, so an agent declares only what d
 | **Terminal profile**: hydration and resize timings, late-redraw window, copy glyphs, image paste mode | `agent.conf` (`TERM_*`), or `terminal.mjs` | data / Node | gateway (hydration, resize mask), Web Studio via `/api/agents` | the core's TUI profile |
 | Input semantics: reserved prefixes, permission answer keys | `agent.conf` | data | tabs, sysop policy, gateway `answer` | `/ !`; answering disabled |
 | Prompt history | `history.py`, or `HISTORY=jsonl:...` | Python / data | sysop autoname | redacted screen text |
-| Token usage: one record per request (or per growth of a running total) from the agent's own transcripts | `usage.py` | Python | `swarmbox-usage`, the Web Studio's Usage ([usage.md](usage.md)) | the agent is not in the report |
+| **Token usage** (the usage adapter, 3.2.1): where the agent's transcripts are, and one record per request (or per growth of a running total) of each | `usage.py` | Python | `swarmbox-usage` and its ledger, the Web Studio's Usage ([usage.md](usage.md)), `swarmbox-doctor` | the agent is not in the report |
 | Namer and brain command templates, login hint, default model | `agent.conf` | data | sysop | agent not usable as namer/brain |
 | Repository context: the words that hand the digest to the agent in the form it takes best (`CONTEXT_ARGS`: `{context_file}` the file, `{context_dir}` a folder holding it as `AGENTS.md`, `{context_toml}` its text as a TOML string; an addon with its own `shell.sh` calls `_sb_context`), and the one-shot call that writes the digest (`DIGEST`, `DIGEST_MODEL`) | `agent.conf` | data | generated shell wrapper, sysop autocontext | the agent starts without context; agent not usable to write digests |
 | Secrets: env vars, credential files | `agent.conf` | data | sysop risk | none |
@@ -208,13 +208,50 @@ def submitted(before, after):   # -> True | False | None (None: cannot tell)
 # agent/history.py
 def messages(cwd, home, now):   # -> [{"text": str, "ts": float, "session": str}], newest last
 
-# agent/usage.py
-def records(home, env):     # -> iterable of {"session", "cwd", "branch", "model", "ts" (ISO 8601), "speed",
-                            #    "input", "output", "cache_read", "cache_write_5m", "cache_write_1h"}
+# agent/usage.py: the usage adapter (3.2.1)
+def sources(home, env):             # -> [path]: every transcript of the agent (a file, or a SQLite database)
+def records(source, home, env):     # -> iterable of the requests of one source (the record below)
 ```
 
 Claude Code's heuristics of `swarmbox-tabs.py:446-512` and `:1360-1380` move as they are into `addons/claude/agent/screen.py`; the
 readers of `usermsgs.py` into each addon's `history.py` (Claude and agy share the generic `HISTORY=jsonl:` form).
+
+#### 3.2.1 The usage adapter
+
+Every agent keeps the tokens it spent in its own transcripts, in its own format, and forgets them on its own schedule (Claude Code
+deletes transcripts older than 30 days; agy has `conversations clean`). The core owns the ledger (`swarmbox-usage`, [usage.md](usage.md)):
+a SQLite file of its own where every request is copied once, with the folder and branch it ran in, so the history outlives the
+agent's cleanup, the worktree and the addon. What the core does not know is how to read an agent: that is the adapter's job, and only
+its job. **Every agent addon ships one**; an agent without it is not counted.
+
+`sources(home, env)` names the transcripts: each one is read whole, and only when it changed (its size and time, and those of a
+SQLite `-wal` beside it), so a source must be something that changes when a request is added to it. `records(source, home, env)`
+gives the requests of that one source, each a dict:
+
+| Key | Required | What |
+|---|---|---|
+| `id` | yes | unique among the agent's records and the same every time the source is read (a message id; the session and the line or step) |
+| `session`, `cwd` | yes | the session it belongs to, and the folder that session started in (a worktree's subfolder counts for the worktree) |
+| `ts` | yes | when the request was made: ISO 8601, or seconds since the epoch |
+| `model` | yes | the model's id as the vendor's prices name it (`claude-opus-5-5`, `gpt-6-luna`, `gemini-4-neon`; drop an effort level) |
+| `input`, `output`, `cache_read` | yes | the tokens: input **not** counting the cache reads; output counting thinking/reasoning (billed as output) |
+| `cache_write_5m`, `cache_write_1h` | no | tokens written to the prompt cache, by how long they live |
+| `branch` | no | the git branch; when absent, the core reads the one checked out in the folder (before a worktree is removed) |
+| `speed`, `geo`, `web_search` | no | `fast` mode, the inference region (`us`), the server-side web searches: they change the price |
+
+A record read again from the same source replaces itself (a message the agent finished writing later); with the id of a record that
+came from another source (a message copied into a resumed session) it changes nothing. The adapter only reads: it never writes to
+the agent's files, opens a database read-only, and skips what it cannot parse instead of failing. A newer version of the agent that
+changes the format makes the adapter give no records: `swarmbox-usage --check` (and `swarmbox-doctor`) flags an agent whose
+transcripts changed this week but gave none. The tests of an adapter are fixtures in the agent's own format (`tests/fast/test_usage.py`),
+measured once against what the agent itself reports.
+
+| Agent | Sources | Measured |
+|---|---|---|
+| Claude Code | `$CLAUDE_CONFIG_DIR/projects/**/*.jsonl` | the `usage` of each assistant message |
+| Codex | `$CODEX_HOME/sessions/**/rollout-*.jsonl` | the growth of `total_token_usage` between `token_count` events |
+| Antigravity (agy) | `~/.gemini/antigravity-cli/conversations/*.db` | the protobuf `metadata` of each model response step, against `agy -p --output-format json` |
+| OpenCode | `~/.local/share/opencode/opencode.db` | the `tokens` of each assistant `session_message` |
 
 **Validation.** `swarmbox-addon check` validates `agent/`: `agent.conf` keys known and well-formed (same subset that both parsers read:
 one line, optional double quotes, no `$`, no escapes; lists are space-separated words), `CMD` one of the addon's `COMMANDS`, templates

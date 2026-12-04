@@ -1,31 +1,41 @@
 #!/usr/bin/env python3
 """swarmbox-usage: the tokens the agents of the box spent, and what they would cost at API prices, per worktree and agent.
 
-It reads the agents' own session transcripts, nothing else, and changes nothing. How to read them is each agent's own knowledge: the
-`usage.py` hook of its addon (docs/agents-design.md 3.2), found through the agent registry; today Claude Code's projects and Codex's
-rollouts. An agent without that hook is not in the report.
+THE LEDGER. Each agent keeps its own transcripts, and some delete them (Claude Code after 30 days, Antigravity on `conversations clean`). So
+swarmbox-usage copies every request it finds into a ledger of its own, a SQLite file at $SB_DATA_DIR/usage.db (default
+~/.local/share/swarmbox/usage.db, or $SWARMBOX_USAGE_LEDGER), one row per request with the folder and branch it ran in, and reports from
+the ledger: what an agent forgot, a removed worktree or an agent uninstalled stay counted. A report first copies what is new (`ingest`:
+a transcript unchanged since the last time is not read again); `swarmbox-worktree remove` does it before a worktree goes, and the Web
+Studio every hour. A ledger that cannot be written is kept in memory for the run.
+
+THE ADAPTERS. How to read an agent's transcripts is that agent's own knowledge: the usage adapter `usage.py` of its addon
+(docs/agents-design.md 3.2), found through the agent registry: `sources(home, env)` names its transcripts, `records(source, home, env)`
+gives the requests of one, each with an id of its own. An agent without the adapter is not in the report.
 
 A session belongs to the folder it started in; a folder inside a SwarmBox worktree (…/worktrees/<repo>/<name>/…) counts for that
-worktree. The cost is an estimate at the Claude API's list prices (PRICES_AS_OF, docs/usage.md), priced per request and per kind of
-token: input; output; cache reads at the model's own rate (0.025x to 0.1x the input price); cache writes at 1.25x input for 5 minutes
-and 2x for 1 hour; then fast mode at 2x, US-only inference (`inference_geo: us`) at 1.1x, Claude Haiku 5.5's higher prices for a
-prompt over 100,000 tokens, and $10 per 1,000 web searches. A subscription bills differently, and a model without a price (Codex's)
-shows its tokens and no cost. More prices, or other ones: a JSON file `{"<model prefix>": {"input": 3, "output": 15, "cache_read":
-0.3}}` (dollars per million tokens; a prefix of the file matches any model id that starts with it) given with --prices or
-$SWARMBOX_USAGE_PRICES.
+worktree. The cost is an estimate at each vendor's list prices (PRICES_AS_OF, docs/usage.md), priced per request and per kind of token:
+input; output; cache reads at the model's own rate; cache writes at 1.25x input for 5 minutes and 2x for 1 hour; then fast mode at 2x,
+US-only inference (`inference_geo: us`) at 1.1x, Claude Haiku 5.5's higher prices for a prompt over 100,000 tokens, and $10 per 1,000
+web searches. A subscription bills differently, and a model without a price shows its tokens and no cost. More prices, or other ones: a
+JSON file `{"<model prefix>": {"input": 3, "output": 15, "cache_read": 0.3}}` (dollars per million tokens; a prefix of the file matches
+any model id that starts with it) given with --prices or $SWARMBOX_USAGE_PRICES.
 
 Usage:
   swarmbox-usage                     per worktree and agent, all time
   swarmbox-usage --since 7d          the last 7 days (also 24h, or a date: 2026-12-01)
   swarmbox-usage --by model          per model (also: agent, worktree, session)
-  swarmbox-usage --json              the same as JSON (what the Web Studio's Usage panel reads)
+  swarmbox-usage --json              the same as JSON
   swarmbox-usage --json --timeline   with the tokens and cost of each hour (UTC) per group, for a chart over time
+  swarmbox-usage --ingest            only copy what is new into the ledger
+  swarmbox-usage --check             whether each agent's adapter still reads its transcripts (swarmbox-doctor)
 """
 import argparse
 import json
 import os
 import re
+import sqlite3
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox"):
@@ -35,8 +45,9 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
 
 import swarmbox_agents  # noqa: E402  - the agent registry: which agents there are, and their usage hooks
 
-# Dollars per million tokens: input, output, cache read (cache hits and refreshes), from the Claude API's pricing page
-# (platform.claude.com/docs/en/about-claude/pricing) on PRICES_AS_OF. A built-in id matches the model itself, or the model with a date
+# Dollars per million tokens: input, output, cache read (cache hits and refreshes), from each vendor's pricing page on PRICES_AS_OF:
+# Claude (platform.claude.com/docs/en/about-claude/pricing), OpenAI (developers.openai.com/api/docs/pricing, the Standard tier, short
+# context), Google (aistudio.google.com/docs/pricing, the Standard paid tier; thinking is billed as output). A built-in id matches the model itself, or the model with a date
 # (-20250929, @20250929) or a context tag ([1m]) after it: never a newer model that only starts the same way (claude-opus-5 is not
 # claude-opus-5-6), which shows no price rather than a wrong one.
 PRICES_AS_OF = "2026-12-04"
@@ -62,6 +73,8 @@ PRICES = {
     "claude-sonnet-4": (3.0, 15.0, 0.30),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
     "claude-haiku-4-5": (1.0, 5.0, 0.10),
+    "gpt-6-luna": (0.10, 0.50, 0.01),
+    "gemini-4-neon": (3.0, 15.0, 0.15),
 }
 # A model priced by prompt length: above the threshold (input + cache reads + cache writes of the request) the whole request pays these.
 LONG_PROMPT = {"claude-haiku-5-5": (100_000, (0.50, 2.50, 0.05))}
@@ -166,23 +179,186 @@ def worktree_label(path):
 RECORD_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 
 
-def agent_records(home, env):
-    """The usage records of every agent of the registry that has a usage hook, each with its agent's id and a parsed timestamp."""
+# ---- the ledger ---------------------------------------------------------------------------------------------------------------
+
+LEDGER_SCHEMA = 1
+COLUMNS = ("agent", "id", "source", "session", "cwd", "branch", "model", "ts", "speed", "geo", "web_search") + RECORD_FIELDS
+LEDGER_SQL = """
+CREATE TABLE IF NOT EXISTS records (agent TEXT NOT NULL, id TEXT NOT NULL, source TEXT NOT NULL, session TEXT, cwd TEXT, branch TEXT,
+  model TEXT, ts REAL, speed TEXT, geo TEXT, web_search INTEGER, input INTEGER, output INTEGER, cache_read INTEGER,
+  cache_write_5m INTEGER, cache_write_1h INTEGER, PRIMARY KEY (agent, id));
+CREATE INDEX IF NOT EXISTS records_ts ON records (ts);
+CREATE TABLE IF NOT EXISTS sources (agent TEXT NOT NULL, path TEXT NOT NULL, signature TEXT, records INTEGER, read_at REAL,
+  PRIMARY KEY (agent, path));
+"""
+# A record seen again from the source it came from replaces itself (a message the agent finished writing); from another source (a
+# message copied into a resumed session) it changes nothing: the first source keeps it.
+UPSERT_SQL = ("INSERT INTO records (%s) VALUES (%s) ON CONFLICT (agent, id) DO UPDATE SET %s WHERE records.source = excluded.source"
+              % (", ".join(COLUMNS), ", ".join("?" * len(COLUMNS)),
+                 ", ".join("%s = excluded.%s" % (c, c) for c in COLUMNS if c not in ("agent", "id", "source"))))
+
+
+def ledger_path(home, env):
+    if env.get("SWARMBOX_USAGE_LEDGER"):
+        return env["SWARMBOX_USAGE_LEDGER"]
+    data = env.get("SB_DATA_DIR") or os.path.join(env.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"), "swarmbox")
+    return os.path.join(data, "usage.db")
+
+
+def open_ledger(path):
+    """The ledger at path, created when missing; one in memory (and a word on stderr) when that file cannot be used."""
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        con = sqlite3.connect(path, timeout=30)
+        con.execute("PRAGMA journal_mode=WAL")
+        con.executescript(LEDGER_SQL)
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        if version > LEDGER_SCHEMA:
+            raise sqlite3.DatabaseError("the ledger is of a newer swarmbox-usage (schema %d)" % version)
+        con.execute("PRAGMA user_version = %d" % LEDGER_SCHEMA)
+        return con
+    except (OSError, sqlite3.Error) as e:
+        sys.stderr.write("swarmbox-usage: the ledger %s cannot be used (%s): counting in memory\n" % (path, e))
+        con = sqlite3.connect(":memory:")
+        con.executescript(LEDGER_SQL)
+        return con
+
+
+def signature(path):
+    """What says a source changed: the size and time of the file, and of its SQLite write-ahead log when it has one."""
+    parts = []
+    for p in (path, path + "-wal"):
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        parts.append("%d:%d" % (st.st_size, st.st_mtime_ns))
+    return "/".join(parts)
+
+
+def ts_seconds(value):
+    """A record's time as UTC seconds: from ISO 8601 or a number of seconds; None when it has none."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value) if value > 0 else None
+    if not value:
+        return None
+    dt = parse_ts(value)
+    if dt is None:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def git_branch(folder):
+    """The branch checked out in the git repository or worktree that holds folder, from its HEAD file; "" when there is none."""
+    d = os.path.abspath(folder)
+    while True:
+        dot = os.path.join(d, ".git")
+        head = None
+        if os.path.isdir(dot):
+            head = os.path.join(dot, "HEAD")
+        elif os.path.isfile(dot):
+            try:
+                with open(dot, encoding="utf-8") as f:
+                    line = f.readline().strip()
+            except OSError:
+                return ""
+            if line.startswith("gitdir:"):
+                gd = line[7:].strip()
+                head = os.path.join(gd if os.path.isabs(gd) else os.path.join(d, gd), "HEAD")
+        if head:
+            try:
+                with open(head, encoding="utf-8") as f:
+                    ref = f.readline().strip()
+            except OSError:
+                return ""
+            return ref[len("ref: refs/heads/"):] if ref.startswith("ref: refs/heads/") else ""
+        parent = os.path.dirname(d)
+        if parent == d:
+            return ""
+        d = parent
+
+
+def ingest(con, home, env):
+    """Copy into the ledger the records of every source that changed since it was last read, agent by agent, each through its usage
+    adapter. A record without a branch takes the one checked out in its folder now (so a worktree read before it is removed keeps its
+    branch). One agent's broken adapter does not stop the others. -> {agent: {"sources", "read", "records"}}"""
+    stats = {}
+    branches = {}
     for a in swarmbox_agents.agents(env):
         mod = swarmbox_agents.hook(a["id"], "usage", env)
         if mod is None:
             continue
+        st = stats[a["id"]] = {"sources": 0, "read": 0, "records": 0}
+        known = dict(con.execute("SELECT path, signature FROM sources WHERE agent = ?", (a["id"],)).fetchall())
         try:
-            for r in mod.records(home, env):
-                rec = {"agent": a["id"], "session": str(r.get("session") or "?"), "cwd": r.get("cwd") or "",
-                       "branch": r.get("branch") or "", "model": r.get("model") or "?", "speed": r.get("speed") or "",
-                       "geo": r.get("geo") or "", "web_search": int(r.get("web_search") or 0),
-                       "ts": parse_ts(r.get("ts")) if r.get("ts") else None}
-                for k in RECORD_FIELDS:
-                    rec[k] = int(r.get(k) or 0)
-                yield rec
-        except Exception as e:  # noqa: BLE001  - one agent's broken reader does not hide the others
-            sys.stderr.write("swarmbox-usage: the usage hook of %s failed: %s\n" % (a["id"], e))
+            for src in mod.sources(home, env):
+                st["sources"] += 1
+                sig = signature(src)
+                if sig and known.get(src) == sig:
+                    continue
+                rows = []
+                for r in mod.records(src, home, env):
+                    if not r.get("id"):
+                        continue
+                    cwd = r.get("cwd") or ""
+                    branch = r.get("branch") or ""
+                    if not branch and cwd:
+                        # from the worktree's own folder when the session ran in one (a subfolder may be gone), else its folder
+                        m = WORKTREE_RE.match(cwd)
+                        top = m.group(1) if m else cwd
+                        if top not in branches:
+                            branches[top] = git_branch(top) if os.path.isdir(top) else ""
+                        branch = branches[top]
+                    rows.append((a["id"], str(r["id"]), src, str(r.get("session") or "?"), cwd, branch, r.get("model") or "?",
+                                 ts_seconds(r.get("ts")), r.get("speed") or "", r.get("geo") or "", int(r.get("web_search") or 0))
+                                + tuple(int(r.get(k) or 0) for k in RECORD_FIELDS))
+                with con:
+                    con.executemany(UPSERT_SQL, rows)
+                    con.execute("INSERT INTO sources (agent, path, signature, records, read_at) VALUES (?, ?, ?, ?, ?) "
+                                "ON CONFLICT (agent, path) DO UPDATE SET signature = excluded.signature, records = excluded.records, "
+                                "read_at = excluded.read_at", (a["id"], src, sig, len(rows), time.time()))
+                st["read"] += 1
+                st["records"] += len(rows)
+        except Exception as e:  # noqa: BLE001  - one agent's broken adapter does not hide the others
+            sys.stderr.write("swarmbox-usage: the usage adapter of %s failed: %s\n" % (a["id"], e))
+    return stats
+
+
+def ledger_records(con, since=None):
+    """The records of the ledger (those since `since`, a datetime, when given), as the report reads them: ts a UTC datetime or None."""
+    q = "SELECT %s FROM records" % ", ".join(COLUMNS)
+    args = ()
+    if since is not None:
+        q += " WHERE ts >= ?"
+        args = (since.timestamp(),)
+    for row in con.execute(q, args):
+        rec = dict(zip(COLUMNS, row))
+        rec["ts"] = datetime.fromtimestamp(rec["ts"], timezone.utc) if rec["ts"] is not None else None
+        for k in RECORD_FIELDS + ("web_search",):
+            rec[k] = rec[k] or 0
+        yield rec
+
+
+def check(con, home, env):
+    """Whether each agent's adapter still reads its transcripts: [{agent, label, sources, records, recent_sources, recent_records,
+    ok}]. An agent whose transcripts changed in the last week but gave no record then is not ok: its format probably changed."""
+    out = []
+    week = time.time() - 7 * 86400
+    for a in swarmbox_agents.agents(env):
+        if not a["hooks"].get("usage"):
+            continue
+        rows = con.execute("SELECT path, records, read_at FROM sources WHERE agent = ?", (a["id"],)).fetchall()
+        recent = []
+        for path, n, _read in rows:
+            try:
+                if os.stat(path).st_mtime >= week:
+                    recent.append(n or 0)
+            except OSError:
+                continue
+        total = con.execute("SELECT COUNT(*) FROM records WHERE agent = ?", (a["id"],)).fetchone()[0]
+        out.append({"agent": a["id"], "label": a.get("label") or a["id"], "sources": len(rows), "records": total,
+                    "recent_sources": len(recent), "recent_records": sum(recent), "ok": not recent or sum(recent) > 0})
+    return out
 
 
 def parse_since(text, now):
@@ -352,8 +528,25 @@ def render_table(rows, total, by):
         parts = [(k.replace("_", " "), ck[k]) for k in COST_KINDS if ck[k]]
         out.append("Cost by kind: " + ", ".join(f"{name} ${v:,.2f} ({v / total['cost']:.0%})" for name, v in parts)
                    + f"; the cache saved ${total['cache_saved']:,.2f}.")
-    out.append(f"Cost: an estimate at Claude API list prices of {PRICES_AS_OF}, not a bill. HIT: cache reads / prompt tokens.")
+    out.append(f"Cost: an estimate at the vendors' list prices of {PRICES_AS_OF}, not a bill. HIT: cache reads / prompt tokens.")
     return "\n".join(out)
+
+
+def period_total(records, prices, start, end):
+    """The cost and tokens of the records in [start, end): {"cost", "total_tokens", "unpriced_tokens"}."""
+    out = {"cost": 0.0, "total_tokens": 0, "unpriced_tokens": 0}
+    for rec in records:
+        if rec["ts"] is None or not start <= rec["ts"] < end:
+            continue
+        n = sum(rec[k] for k in RECORD_FIELDS)
+        out["total_tokens"] += n
+        kinds = cost_of(rec, prices)
+        if kinds is None:
+            out["unpriced_tokens"] += n
+        else:
+            out["cost"] += sum(kinds.values())
+    out["cost"] = round(out["cost"], 6)
+    return out
 
 
 def main(argv=None):
@@ -362,10 +555,15 @@ def main(argv=None):
     ap.add_argument("--since", help="only usage since: 24h, 7d, 2w or a date (2026-12-01)")
     ap.add_argument("--json", action="store_true", help="print JSON")
     ap.add_argument("--timeline", action="store_true", help="with --json: add the tokens and cost of each hour per group")
+    ap.add_argument("--timeline-by", choices=GROUPS, help="with --timeline: the groups of the timeline (default: those of --by)")
     ap.add_argument("--prices", default=os.environ.get("SWARMBOX_USAGE_PRICES", ""), help="JSON file with more model prices")
+    ap.add_argument("--ingest", action="store_true", help="only copy what is new from the agents' transcripts into the ledger")
+    ap.add_argument("--no-ingest", action="store_true", help="report from the ledger as it is, without reading the transcripts")
+    ap.add_argument("--check", action="store_true", help="whether each agent's usage adapter still reads its transcripts")
     args = ap.parse_args(argv)
 
     home = os.path.expanduser("~")
+    env = os.environ
     now = datetime.now(timezone.utc)
     try:
         since = parse_since(args.since, now)
@@ -374,15 +572,41 @@ def main(argv=None):
         print(f"swarmbox-usage: {e}", file=sys.stderr)
         return 2
 
-    env = os.environ
+    path = ledger_path(home, env)
+    con = open_ledger(path)
+    stats = {} if args.no_ingest else ingest(con, home, env)
+    if args.ingest:
+        if args.json:
+            json.dump({"ledger": path, "agents": stats}, sys.stdout)
+            sys.stdout.write("\n")
+        else:
+            for aid, st in stats.items():
+                print("%-12s %d sources, %d read, %d records" % (aid, st["sources"], st["read"], st["records"]))
+        return 0
+    if args.check:
+        res = check(con, home, env)
+        if args.json:
+            json.dump({"ledger": path, "agents": res}, sys.stdout)
+            sys.stdout.write("\n")
+        else:
+            for r in res:
+                print("%-12s %s  %d transcripts, %d records%s" % (r["agent"], "ok  " if r["ok"] else "FAIL", r["sources"], r["records"],
+                      "" if r["ok"] else "; %d changed this week gave none: the adapter no longer reads them" % r["recent_sources"]))
+        return 0 if all(r["ok"] for r in res) else 1
+
+    info = {a["id"]: {"label": a.get("label") or a["id"], "color": a.get("color") or ""} for a in swarmbox_agents.agents(env)}
     readers = [a["id"] for a in swarmbox_agents.agents(env) if a["hooks"].get("usage")]
-    records = list(agent_records(home, env))
+    previous_start = since - (now - since) if since else None
+    records = list(ledger_records(con, previous_start))
     rows, total = summarize(records, args.by, prices, home, since)
     if args.json:
+        first = con.execute("SELECT MIN(ts) FROM records").fetchone()[0]
         report = {"by": args.by, "since": since.isoformat() if since else None, "generated": now.isoformat(),
-                  "agents": readers, "prices_as_of": PRICES_AS_OF, "rows": rows, "total": total}
+                  "agents": readers, "agent_info": info, "prices_as_of": PRICES_AS_OF, "rows": rows, "total": total,
+                  "previous": period_total(records, prices, previous_start, since) if since else None,
+                  "ledger": {"path": path, "first": datetime.fromtimestamp(first, timezone.utc).isoformat() if first else None}}
         if args.timeline:
-            report["timeline"] = timeline(records, args.by, prices, home, since)
+            report["timeline"] = timeline(records, args.timeline_by or args.by, prices, home, since)
         json.dump(report, sys.stdout, indent=None)
         sys.stdout.write("\n")
         return 0

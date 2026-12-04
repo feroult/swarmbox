@@ -98,6 +98,12 @@ class TheRepository(unittest.TestCase):
         self.assertEqual(found, [], "an agent is named outside its addon: read it from the registry, or add a legitimate use to ALLOW:\n"
                          + "\n".join("%s:%d: %s  [%s]" % f for f in found))
 
+    def test_every_agent_addon_ships_its_usage_adapter(self):
+        # docs/agents-design.md 3.2.1: how to read an agent's tokens is the agent's own knowledge, so each driver brings its adapter
+        agents = [d for d in sorted(os.listdir(ADDONS)) if os.path.isfile(os.path.join(ADDONS, d, "agent", "agent.conf"))]
+        self.assertTrue(agents)
+        self.assertEqual([d for d in agents if not os.path.isfile(os.path.join(ADDONS, d, "agent", "usage.py"))], [])
+
     def test_the_allowlist_has_no_dead_entry_and_every_entry_has_a_reason(self):
         rx = name_re(self.names)
         for g, r, why in ALLOW:
