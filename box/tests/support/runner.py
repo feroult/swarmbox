@@ -31,7 +31,8 @@ Options:
 Output: one line per finished file "<file> OK|FAIL <n> tests, <k> skipped, <s> s[, reaped <r>]", under it "    skipped <k>: <reason>"
 for each distinct reason a test was skipped for (Linux; a file run as a subprocess reports its count only), the tail of every failed
 file, then "TOTAL <f> files, <n> tests, <x> failed files, <s> s (wall <w> s)", "SKIPPED <k> of <n> tests" when any was, a line
-"ran nothing: <file> (...)" for every passing file none of whose tests ran (all skipped), and the slowest files. Every file runs under a child
+"ran nothing: <file> (...)" for every passing file none of whose tests ran (all skipped), "ran nothing: the whole run (...)" with
+the skip reasons seen when no test of the run ran (still exit 0), and the slowest files. Every file runs under a child
 subreaper (in-process forked child on Linux, tests/support/reap_run.py otherwise): when it ends, the processes it left behind are
 killed by PID and counted as `reaped`.
 Exit status: 0 when every run passed, 1 when one failed, 2 on a usage error. Env: SWARMBOX_TESTS_DIR points at another tests folder
@@ -1057,7 +1058,19 @@ def main(argv):
     for r in results:
         if r["rc"] == 0 and r["file"].endswith(".py") and r["ran"] - r["skipped"] <= 0:
             sys.stdout.write("ran nothing: %s (%s)\n" % (os.path.basename(r["file"]), "%d skipped" % r["skipped"] if r["skipped"] else "no tests"))
-    skipped = sum(r["skipped"] for r in results if r["file"].startswith("slow/"))
+    # a whole run that collected or ran nothing is green too (the exit status stays 0 here; CI greps this line): say why, from the
+    # skip reasons of every file together
+    if not bad and all(r["ran"] - r["skipped"] <= 0 for r in results):
+        seen = {}
+        for r in results:
+            for why, count in (r.get("skips") or {}).items():
+                seen[why] = seen.get(why, 0) + count
+        sys.stdout.write("ran nothing: the whole run (%s); %s\n" % (
+            "%d file(s), no test ran" % len(files) if files else "no file was collected",
+            "the skip reasons seen:" if seen else "no skip reason was seen"))
+        for why, count in sorted(seen.items(), key=lambda x: (-x[1], x[0])):
+            sys.stdout.write("    skipped %d: %s\n" % (count, why))
+    skipped =sum(r["skipped"] for r in results if r["file"].startswith("slow/"))
     if skipped and not os.environ.get("SWARMBOX_TEST_REAL"):
         sys.stdout.write("note: %d slow tests were skipped here (a program they need is missing, or SWARMBOX_TEST_REAL=1 is not set): "
                          "sh dev/test-slow.sh runs them in Podman, where the programs are\n" % skipped)

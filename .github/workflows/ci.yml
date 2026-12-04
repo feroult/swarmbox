@@ -114,12 +114,16 @@ jobs:
         run: podman build --build-arg SWARMBOX_COMMIT="$GITHUB_SHA" -t "$SWARMBOX_IMAGE_TAG" .
       - name: Smoke test, full (nested Podman)
         run: |
-          SWARMBOX_SMOKE_FULL=1 python3 tests/slow/smoke_image.py | tee smoke.out
+          set -o pipefail   # a failed step fails the job, not only a skipped one (tee would hide the exit status)
+          SWARMBOX_SMOKE_FULL=1 python3 tests/slow/smoke_image.py 2>&1 | tee smoke.out
           if grep -q ' SKIP ' smoke.out; then echo "a step was skipped in the full run"; exit 1; fi
       - name: Container tests on the same image (reduced switch inside)
         run: |
+          set -o pipefail
           export SWARMBOX_IMAGE_BUILD=1
-          sh tests/run.sh slow --github --only test_bashrc_container.py,test_image_build.py,test_image_with_addons.py
+          sh tests/run.sh slow --github --only test_bashrc_container.py,test_image_build.py,test_image_with_addons.py | tee slow.out
+          # a case that needs the network skips here by design; a file (or the whole step) that ran no test at all fails it
+          if grep -q '^ran nothing: ' slow.out; then echo "a file of this step ran no test"; exit 1; fi
       - name: Remove the image
         if: always()
         run: podman rmi "$SWARMBOX_IMAGE_TAG" || true
@@ -144,7 +148,8 @@ jobs:
         run: dev/dev-build.sh --tag "$SWARMBOX_IMAGE_TAG"
       - name: Smoke test, full (nested Podman, keep-id, Chromium)
         run: |
-          SWARMBOX_SMOKE_FULL=1 python3 tests/slow/smoke_image.py | tee smoke.out
+          set -o pipefail
+          SWARMBOX_SMOKE_FULL=1 python3 tests/slow/smoke_image.py 2>&1 | tee smoke.out
           if grep -q ' SKIP ' smoke.out; then echo "a step was skipped in the full run"; exit 1; fi
       - name: Remove the image
         if: always()

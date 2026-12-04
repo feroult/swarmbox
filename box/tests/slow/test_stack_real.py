@@ -8,6 +8,7 @@ SWARMBOX_STACK_REAL=1. The /nix volume is created for the test and removed by it
 SWARMBOX_IMAGE_TAG=<swarmbox-test-...> reuses an image.
 Run: SWARMBOX_IMAGE_BUILD=1 SWARMBOX_STACK_REAL=1 python3 tests/slow/test_stack_real.py
 """
+import json
 import os
 import shutil
 import sys
@@ -92,7 +93,11 @@ class RealStack(unittest.TestCase):
 
     def test_doctor_passes_in_a_set_up_box(self):
         r = self.sh("swarmbox-stack doctor --json")
-        self.assertIn('"state": "ready"', r.stdout, r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        doc = json.loads(r.stdout)
+        self.assertEqual(doc["state"], "ready", r.stdout)
+        self.assertIs(doc["ok"], True, r.stdout)
+        self.assertEqual([c["check"] for c in doc["checks"] if c["status"] == "fail"], [], r.stdout)
 
 
 if __name__ == "__main__":
