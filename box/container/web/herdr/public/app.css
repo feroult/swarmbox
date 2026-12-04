@@ -238,15 +238,65 @@ html.swarmbox-ready #sb-boot {
 /* Main 3-Pane Studio Grid */
 .app {
   display: grid;
-  grid-template-columns: 262px minmax(0, 1fr) 316px;
+  grid-template-columns: 262px minmax(0, 1fr) var(--sysop-w, 316px);
   width: 100%;
   height: 100dvh;
   background: var(--bg);
   position: relative;
 }
-.app[data-sidebar-open="0"] { grid-template-columns: 0px minmax(0, 1fr) 316px; }
+.app[data-sidebar-open="0"] { grid-template-columns: 0px minmax(0, 1fr) var(--sysop-w, 316px); }
 .app[data-sysop-open="0"] { grid-template-columns: 262px minmax(0, 1fr) 0px; }
 .app[data-sidebar-open="0"][data-sysop-open="0"] { grid-template-columns: 0px minmax(0, 1fr) 0px; }
+
+@media (min-width: 861px) {
+  .app[data-sysop-open="1"][data-sysop-focus="1"] {
+    grid-template-columns: 262px 0px minmax(0, 1fr);
+  }
+  .app[data-sidebar-open="0"][data-sysop-open="1"][data-sysop-focus="1"] {
+    grid-template-columns: 0px 0px minmax(0, 1fr);
+  }
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .stage {
+    overflow: hidden;
+  }
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-panel {
+    border-left: none;
+    background: var(--bg);
+  }
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-head {
+    background: var(--sheet);
+  }
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-feed,
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-events {
+    padding-left: max(24px, calc((100% - 780px) / 2));
+    padding-right: max(24px, calc((100% - 780px) / 2));
+  }
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-composer {
+    padding: 8px max(24px, calc((100% - 780px) / 2)) 20px;
+    background: var(--bg);
+    border-top-color: transparent;
+  }
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-composer .goal-box {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    padding: 10px 12px 9px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  }
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .approval-card,
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .question-card,
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-queue-bar {
+    width: min(780px, calc(100% - 48px));
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+.app[data-sysop-resizing="1"] {
+  cursor: col-resize;
+  user-select: none;
+}
+.app[data-sysop-resizing="1"] .stage {
+  pointer-events: none;
+}
 
 /* ---- Left Sidebar ------------------------------------------------------------------------- */
 .sidebar {
@@ -2215,6 +2265,7 @@ a.settings-launch-btn { text-decoration: none; }
 /* ---- Right Sysop Panel (Minimalist quiet drawer) ------------------------------------------ */
 .sysop-panel {
   container-type: inline-size;
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--sheet);
@@ -2223,6 +2274,82 @@ a.settings-launch-btn { text-decoration: none; }
   overflow: hidden;
 }
 .app[data-sysop-open="0"] .sysop-panel { border-left: none; }
+
+/* Desktop resize handle on the left edge of the Sysop panel */
+.sysop-resizer {
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.sysop-resizer::after {
+  content: "";
+  width: 2px;
+  height: 100%;
+  background: transparent;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+.sysop-resizer:hover::after,
+.app[data-sysop-resizing="1"] .sysop-resizer::after {
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+.sysop-resizer-grip {
+  position: absolute;
+  width: 4px;
+  height: 36px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  opacity: 0;
+  transition: opacity 0.14s ease, background 0.14s ease;
+  pointer-events: none;
+}
+.sysop-resizer:hover .sysop-resizer-grip,
+.app[data-sysop-resizing="1"] .sysop-resizer-grip {
+  opacity: 1;
+  background: var(--accent);
+}
+.sysop-resizer-readout {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--accent);
+  padding: 3px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.app[data-sysop-resizing="1"] .sysop-resizer-readout { opacity: 1; }
+.app[data-sysop-open="0"] .sysop-resizer,
+.app[data-sysop-focus="1"] .sysop-resizer { display: none; }
+
+.sysop-sidebar-open-btn { display: none; flex-shrink: 0; }
+.app[data-sidebar-open="0"][data-sysop-open="1"][data-sysop-focus="1"] .sysop-sidebar-open-btn {
+  display: inline-flex;
+}
+
+.sysop-focus-btn .ico-restore { display: none; }
+.app[data-sysop-focus="1"] .sysop-focus-btn {
+  color: var(--accent-bright);
+  background: var(--accent-bg);
+}
+.app[data-sysop-focus="1"] .sysop-focus-btn .ico-expand { display: none; }
+.app[data-sysop-focus="1"] .sysop-focus-btn .ico-restore { display: block; }
 
 .sysop-head {
   height: 42px;

@@ -86,6 +86,12 @@ import {
   clearOpenTurnActions,
   initSysopChat,
 } from './app/sysop-chat.js';
+import {
+  SYSOP_DEFAULT_WIDTH,
+  clampSysopWidth,
+  readSavedSysopWidth,
+  saveSysopWidth,
+} from './app/sysop-layout.js';
 import { initVoice } from './app/voice.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
 import { maybeStartTour } from './app/tour.js';
@@ -129,6 +135,10 @@ const {
   sheetBackdropEl,
   sheetHandleEl,
   sysopPanelEl,
+  sysopResizerEl,
+  sysopResizerReadoutEl,
+  btnSysopFocus,
+  btnSysopSidebarOpen,
   btnSendGoal,
   touchKeysEl,
 } = dom;
@@ -147,7 +157,7 @@ function matchAltShortcut(e) {
   if (code === 'KeyN' || low === 'n') return { action: 'new-shell' };
   if (code === 'KeyA' || low === 'a') return { action: 'new-agent' };
   if (code === 'KeyR' || low === 'r') return { action: 'rename' };
-  if (code === 'KeyS' || low === 's') return { action: 'sysop' };
+  if (code === 'KeyS' || low === 's') return { action: e.shiftKey ? 'sysop-focus' : 'sysop' };
   if (code === 'KeyB' || low === 'b') return { action: 'sidebar' };
   if (code === 'KeyG' || low === 'g') return { action: 'goal' };
   if (code === 'KeyT' || low === 't') return { action: 'theme' };
@@ -166,6 +176,7 @@ function runAltShortcut(sc) {
   if (sc.action === 'palette') { toggleCommandPalette(); return; }
   if (sc.action === 'tab') {
     if (state.terminals[sc.idx]) {
+      exitSysopFocus();
       if (state.activeId !== state.terminals[sc.idx].address) connectPty(state.terminals[sc.idx].address);
       else focusTerminalIfDesktop();
     }
@@ -175,6 +186,8 @@ function runAltShortcut(sc) {
   if (sc.action === 'new-agent') { openNewAgentPopover(false, '', { showProjectPicker: true }); return; }
   if (sc.action === 'rename') { if (state.activeId) startInlineRename(state.activeId); return; }
   if (sc.action === 'sysop') { toggleDesktopSysop(); return; }
+  if (sc.action === 'sysop-focus') { toggleDesktopSysopFocus(); return; }
+  if (sc.action === 'sysop-reset-width') { resetDesktopSysopWidth(); return; }
   if (sc.action === 'sidebar') { toggleSidebar(); return; }
   if (sc.action === 'goal') {
     if (window.innerWidth > 860 && appEl.dataset.sysopOpen !== '1') toggleDesktopSysop();
@@ -458,6 +471,26 @@ const SYSOP_WIDE_PX = 1360;
 const SIDEBAR_OPEN_KEY = 'swarmbox-herdr-sidebar-open';
 const SYSOP_OPEN_KEY = 'swarmbox-herdr-sysop-open';
 let sysopUserToggled = false;
+let sysopPreferredWidth = SYSOP_DEFAULT_WIDTH;
+
+function applySysopWidthCss(width) {
+  const clamped = clampSysopWidth(width, window.innerWidth, appEl.dataset.sidebarOpen === '1');
+  appEl.style.setProperty('--sysop-w', `${clamped}px`);
+  if (sysopResizerReadoutEl) sysopResizerReadoutEl.textContent = `${clamped}px`;
+  return clamped;
+}
+
+function syncSysopFocusButton() {
+  if (!btnSysopFocus) return;
+  const focused = appEl.dataset.sysopFocus === '1';
+  btnSysopFocus.setAttribute('aria-pressed', focused ? 'true' : 'false');
+  const titleKey = focused ? 'page.restore_sysop_title' : 'page.focus_sysop_title';
+  const labelKey = focused ? 'page.restore_sysop' : 'page.focus_sysop';
+  btnSysopFocus.dataset.i18nTitle = titleKey;
+  btnSysopFocus.dataset.i18nAriaLabel = labelKey;
+  btnSysopFocus.title = t(titleKey);
+  btnSysopFocus.setAttribute('aria-label', t(labelKey));
+}
 
 (() => {
   try {
@@ -471,7 +504,11 @@ let sysopUserToggled = false;
       appEl.dataset.sysopOpen = savedSys;
       if (btnToggleSysop) btnToggleSysop.dataset.on = savedSys;
     }
+    const savedW = readSavedSysopWidth(localStorage);
+    if (savedW != null) sysopPreferredWidth = savedW;
   } catch (_) {}
+  applySysopWidthCss(sysopPreferredWidth);
+  syncSysopFocusButton();
 })();
 
 function applyResponsiveSysopDefault() {
@@ -486,10 +523,15 @@ applyResponsiveSysopDefault();
 window.addEventListener('resize', () => {
   const before = appEl.dataset.sysopOpen;
   applyResponsiveSysopDefault();
+  if (window.innerWidth <= 860 && appEl.dataset.sysopFocus === '1') {
+    appEl.dataset.sysopFocus = '0';
+    syncSysopFocusButton();
+  }
+  applySysopWidthCss(sysopPreferredWidth);
   if (appEl.dataset.sysopOpen !== before) scheduleFit();
 });
 
-function applyDesktopPanelToggle(applyDomChange) {
+function applyDesktopPanelToggle(applyDomChange, { focusTerminal = true } = {}) {
   const active = activeSession();
   const canMask = Boolean(
     active &&
@@ -510,18 +552,24 @@ function applyDesktopPanelToggle(applyDomChange) {
   } else {
     scheduleFit();
   }
-  requestAnimationFrame(focusTerminalIfDesktop);
+  if (focusTerminal) requestAnimationFrame(focusTerminalIfDesktop);
 }
 
 function setDesktopSidebar(open) {
   const next = open ? '1' : '0';
   if (appEl.dataset.sidebarOpen === next) {
-    requestAnimationFrame(focusTerminalIfDesktop);
+    if (appEl.dataset.sysopFocus !== '1') requestAnimationFrame(focusTerminalIfDesktop);
     return;
   }
   try { localStorage.setItem(SIDEBAR_OPEN_KEY, next); } catch (_) {}
+  if (appEl.dataset.sysopFocus === '1') {
+    appEl.dataset.sidebarOpen = next;
+    applySysopWidthCss(sysopPreferredWidth);
+    return;
+  }
   applyDesktopPanelToggle(() => {
     appEl.dataset.sidebarOpen = next;
+    applySysopWidthCss(sysopPreferredWidth);
   });
 }
 
@@ -533,18 +581,65 @@ function setDesktopSysop(open) {
   sysopUserToggled = true;
   const next = open ? '1' : '0';
   if (appEl.dataset.sysopOpen === next) {
-    requestAnimationFrame(focusTerminalIfDesktop);
+    if (appEl.dataset.sysopFocus !== '1') requestAnimationFrame(focusTerminalIfDesktop);
     return;
   }
   try { localStorage.setItem(SYSOP_OPEN_KEY, next); } catch (_) {}
   applyDesktopPanelToggle(() => {
     appEl.dataset.sysopOpen = next;
+    if (!open) appEl.dataset.sysopFocus = '0';
     btnToggleSysop.dataset.on = next;
+    syncSysopFocusButton();
   });
 }
 
 function toggleDesktopSysop() {
   setDesktopSysop(appEl.dataset.sysopOpen !== '1');
+}
+
+function setDesktopSysopFocus(focused) {
+  if (window.innerWidth <= 860) return;
+  const next = focused ? '1' : '0';
+  if (appEl.dataset.sysopFocus === next && (!focused || appEl.dataset.sysopOpen === '1')) {
+    if (focused && goalInputEl) goalInputEl.focus();
+    return;
+  }
+  if (focused) {
+    sysopUserToggled = true;
+    try { localStorage.setItem(SYSOP_OPEN_KEY, '1'); } catch (_) {}
+    appEl.dataset.sysopOpen = '1';
+    if (btnToggleSysop) btnToggleSysop.dataset.on = '1';
+    appEl.dataset.sysopFocus = '1';
+    syncSysopFocusButton();
+    if (goalInputEl) requestAnimationFrame(() => goalInputEl.focus());
+    return;
+  }
+  applyDesktopPanelToggle(() => {
+    appEl.dataset.sysopFocus = '0';
+    applySysopWidthCss(sysopPreferredWidth);
+    syncSysopFocusButton();
+  });
+}
+
+function toggleDesktopSysopFocus() {
+  setDesktopSysopFocus(appEl.dataset.sysopFocus !== '1');
+}
+
+function exitSysopFocus() {
+  if (appEl.dataset.sysopFocus === '1') setDesktopSysopFocus(false);
+}
+
+function resetDesktopSysopWidth() {
+  if (window.innerWidth <= 860) return;
+  sysopPreferredWidth = SYSOP_DEFAULT_WIDTH;
+  saveSysopWidth(localStorage, sysopPreferredWidth);
+  if (appEl.dataset.sysopFocus === '1') {
+    applySysopWidthCss(sysopPreferredWidth);
+    return;
+  }
+  applyDesktopPanelToggle(() => {
+    applySysopWidthCss(sysopPreferredWidth);
+  }, { focusTerminal: false });
 }
 
 function setMobileSessions(open) {
@@ -622,6 +717,9 @@ registerActions({
   sendPtyInput,
   setDesktopSidebar,
   setDesktopSysop,
+  setDesktopSysopFocus,
+  exitSysopFocus,
+  resetDesktopSysopWidth,
   setMobileSessions,
   setMobileSysop,
   showSysopEvents,
@@ -763,6 +861,59 @@ document.getElementById('btn-sidebar-close').addEventListener('click', () => {
 document.getElementById('btn-sidebar-open').addEventListener('click', () => {
   setDesktopSidebar(true);
 });
+if (btnSysopSidebarOpen) {
+  btnSysopSidebarOpen.addEventListener('click', () => setDesktopSidebar(true));
+}
+if (btnSysopFocus) {
+  btnSysopFocus.addEventListener('click', toggleDesktopSysopFocus);
+}
+if (sysopResizerEl) {
+  let rDrag = null;
+  const endResize = (commit) => {
+    if (!rDrag) return;
+    const d = rDrag;
+    rDrag = null;
+    appEl.dataset.sysopResizing = '0';
+    if (commit && d.moved) {
+      sysopPreferredWidth = d.width;
+      saveSysopWidth(localStorage, sysopPreferredWidth);
+      const active = activeSession();
+      if (active && !active.hydrating && active.ws && active.ws.readyState === 1) {
+        fitAndResize();
+      } else {
+        scheduleFit();
+      }
+    }
+  };
+  sysopResizerEl.addEventListener('pointerdown', (e) => {
+    if (window.innerWidth <= 860 || appEl.dataset.sysopFocus === '1' || appEl.dataset.sysopOpen !== '1') return;
+    if (e.button !== undefined && e.button !== 0) return;
+    rDrag = { id: e.pointerId, startX: e.clientX, width: sysopPreferredWidth, moved: false };
+    appEl.dataset.sysopResizing = '1';
+    try { sysopResizerEl.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  sysopResizerEl.addEventListener('pointermove', (e) => {
+    if (!rDrag || e.pointerId !== rDrag.id) return;
+    if (!rDrag.moved && Math.abs(e.clientX - rDrag.startX) < 2) return;
+    rDrag.moved = true;
+    rDrag.width = applySysopWidthCss(window.innerWidth - e.clientX);
+  });
+  const onRUp = (e) => {
+    if (!rDrag || e.pointerId !== rDrag.id) return;
+    endResize(e.type !== 'pointercancel');
+    try { sysopResizerEl.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  sysopResizerEl.addEventListener('pointerup', onRUp);
+  sysopResizerEl.addEventListener('pointercancel', onRUp);
+  sysopResizerEl.addEventListener('lostpointercapture', (e) => {
+    if (rDrag && e.pointerId === rDrag.id) endResize(true);
+  });
+  sysopResizerEl.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    resetDesktopSysopWidth();
+  });
+}
 btnToggleSysop.addEventListener('click', toggleDesktopSysop);
 document.getElementById('btn-sysop-close').addEventListener('click', () => {
   if (window.innerWidth <= 860) setMobileSysop(false);
