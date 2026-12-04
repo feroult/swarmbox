@@ -49,10 +49,11 @@
 <main>
 
 <nav class="evo-index" aria-label="Evolutions">
-  <h2>Evolutions (2)</h2>
+  <h2>Evolutions (3)</h2>
   <ul>
     <li><a href="#evo-swarm-dashboard">Swarm overview: every agent at a glance</a> <span class="tag branch">sb/wt-d8f1</span> <span class="tag">evo:swarm-dashboard</span></li>
     <li><a href="#evo-doctor">swarmbox doctor: one command that says what is wrong, and how to fix it</a> <span class="tag branch">sb/wt-d47b</span> <span class="tag">evo:doctor</span></li>
+    <li><a href="#evo-session-recap">Session recap: what happened while you were away</a> <span class="tag branch">sb/wt-ef02</span> <span class="tag">evo:session-recap</span></li>
   </ul>
 </nav>
 
@@ -166,6 +167,62 @@ SwarmBox doctor: box
   <p>A failing check looks like this (and the exit status is 1):</p>
 <pre class="out">  <span class="f">FAIL</span>  nested podman  Podman 5.4 installed, but `podman info` fails: cannot open /dev/net/tun
                        <span class="d">fix: nested Podman needs /dev/net/tun on the host and the box's create flags: `swarmbox reset` on the host</span></pre>
+</article>
+<!-- /evo -->
+
+<!-- evo:session-recap -->
+<article class="evo" id="evo-session-recap">
+  <style>
+    #evo-session-recap .meta { display: block; color: var(--dim); font-size: 13px; }
+    #evo-session-recap .meta code { color: var(--accent); }
+    #evo-session-recap pre { margin: 0; }
+    #evo-session-recap pre code { background: none; padding: 0; }
+    #evo-session-recap .ok { color: var(--green); } #evo-session-recap .bad { color: var(--red); } #evo-session-recap .dim { color: var(--dim); }
+  </style>
+  <h2>Session recap: what happened while you were away</h2>
+  <div class="meta">Branch <code>sb/wt-ef02</code> &middot; 2026-12-04 &middot; area: worktrees</div>
+  <p>Coming back after hours with several agents at work used to mean opening each worktree's popover one by one.
+     <code>swarmbox-worktree recap</code> gives one screen: for each worktree, the agent open in it, the commits and files since
+     your last look, the last test (verify) result, uncommitted changes, and the quiet worktrees in one line.</p>
+
+  <h3>What changed</h3>
+  <ul>
+    <li>New subcommand <code>swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]</code> (JSON by default, like the other subcommands).</li>
+    <li>A "last looked" mark in <code>$XDG_DATA_HOME/swarmbox/recap-seen.json</code>; each recap moves it to now, <code>--peek</code> and <code>--since</code> leave it. The first recap covers the last 24 hours.</li>
+    <li><code>swarmbox-worktree verify</code> now records its last result in the worktree's record, so the recap can say passed / failed and flag a result older than HEAD.</li>
+    <li>Agents per worktree come from the open tabs (<code>swarmbox-tabs list</code>), best effort.</li>
+    <li>4 new fast tests in <code>box/tests/fast/test_worktree.py</code> (class <code>Recap</code>); docs in <code>box/docs/worktrees-design.md</code> &sect;7; changelog fragment.</li>
+  </ul>
+
+  <h3>How to try it</h3>
+<pre><code>git checkout sb/wt-ef02
+python3 box/tests/fast/test_worktree.py Recap        # the new tests
+python3 box/container/scripts/swarmbox-worktree.py recap --text --peek   # in the box, without moving the mark
+swarmbox worktree recap --text                       # from the host, once the image is rebuilt</code></pre>
+
+  <h3>Sample output</h3>
+  <p class="dim">From a run in a temporary HOME; the agent names in parentheses are added for illustration (that run had no tabs open).</p>
+<pre><code>Since 2026-12-03 01:02 (24h ago), first recap: 2 worktrees changed, 1 quiet
+
+* shop  sb/wt-129c (claude)
+  1 commit | 1 file | tests <span class="bad">FAILED</span> just now | 2 uncommitted | 1 ahead of main
+    5168e86 refactor: split api
+  files: api.py
+
+* shop  sb/wt-fa8e (codex)
+  2 commits | 2 files | tests <span class="ok">passed</span> just now | 2 ahead of main
+    59a7005 fix: tax rounding
+    bb80444 feat: cart totals
+  files: tax.py, cart.py
+
+<span class="dim">Quiet: sb/wt-0a29</span></code></pre>
+
+  <h3>Limits</h3>
+  <ul>
+    <li>Only managed worktrees (those under the worktree root), not the main checkout.</li>
+    <li>Test status is only what <code>swarmbox-worktree verify</code> ran; tests an agent runs by hand are not seen.</li>
+    <li>CLI only for now: no Web Studio panel yet.</li>
+  </ul>
 </article>
 <!-- /evo -->
 
