@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwarmBox · Evolution showcase</title>
+<style>
+  :root { --bg: #0f0f17; --card: #181825; --border: #2c2c44; --text: #cdd6f4; --muted: #a6adc8; --dim: #6c7086;
+    --accent: #cba6f7; --green: #4ade80; --red: #ff6b78; --amber: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 48px 20px 24px; text-align: center; }
+  header h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 920px; margin: 0 auto; padding: 0 20px 64px; display: grid; gap: 20px; }
+  .evo { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; }
+  .evo h2 { margin: 0 0 4px; font-size: 21px; }
+  .evo .meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+  .tag { font-family: var(--mono); font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
+  .tag.branch { color: var(--accent); border-color: rgba(203, 166, 247, .4); }
+  .evo h3 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); }
+  .evo ul, .evo ol { margin: 0; padding-left: 20px; }
+  .evo li { margin: 3px 0; }
+  code { font-family: var(--mono); font-size: 13px; background: rgba(255, 255, 255, .06); padding: 1px 5px; border-radius: 4px; }
+  pre { font-family: var(--mono); font-size: 13px; background: #11111b; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  .mock { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #11111b; font-size: 13px; }
+  .mock .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mock .c { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; color: var(--muted); }
+  .mock .c b { color: var(--text); margin-right: 4px; }
+  .mock .q { border-left: 3px solid var(--red); padding: 6px 10px; margin: 4px 0; background: var(--card); border-radius: 6px; }
+  .mock .q.stalled { border-left-color: var(--amber); }
+  .mock .q span { color: var(--muted); }
+  footer { text-align: center; color: var(--dim); font-size: 13px; padding-bottom: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SwarmBox · Evolution showcase</h1>
+  <p>Improvements built overnight by agents, each on its own worktree branch, ready for review.</p>
+</header>
+<main>
+
+<!-- evo:swarm-dashboard -->
+<article class="evo" id="evo-swarm-dashboard">
+  <h2>Swarm overview: every agent at a glance</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-d8f1</span>
+    <span class="tag">Web Studio</span>
+    <span class="tag">Sysop sentinel</span>
+  </div>
+  <p>A live dashboard of every agent in the box: its state, repository, branch, last activity and how long it has been in
+    that state. A <strong>Needs attention</strong> queue at the top lists the agents waiting on you (blocked first, then
+    stalled, then failed), the longest waiting first. Click any row to jump to that tab.</p>
+  <div class="mock" aria-hidden="true">
+    <div class="counts"><span class="c"><b>3</b>working</span><span class="c"><b>1</b>blocked</span><span class="c"><b>1</b>stalled</span><span class="c"><b>2</b>idle</span></div>
+    <div class="q">● Deploy staging &nbsp;<span>Run terraform apply on staging? · 58s</span></div>
+    <div class="q stalled">● Refactor parser &nbsp;<span>Reading grammar.y · 5m 26s</span></div>
+  </div>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/web/herdr/swarm-overview.mjs</code>: a pure <code>buildSwarmOverview()</code> over the tabs and the
+      sysop sentinel (dialogs → <em>blocked</em>, no progress → <em>stalled</em>), with counts, per-agent time in state, and the attention queue.</li>
+    <li><code>GET /api/swarm</code> (in <code>routes-tabs.mjs</code>): built from the client's cached terminals and <code>sentinel.json</code>, cheap enough to poll.</li>
+    <li><code>/swarm</code> page (<code>public/swarm.html</code>): theme-aware, refreshes every 3 s, shows the blocked count in the tab title, and is translated (en-US and pt-BR) through a new <code>swarm</code> i18n namespace.</li>
+    <li>A grid button in the Web Studio's top bar opens it in a new tab.</li>
+    <li>Tests: <code>box/tests/fast/test_swarm_overview_web.py</code> (state rules, ordering, timings, and the real gateway route and page). Changelog fragment included.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-d8f1
+cd box
+python3 tests/fast/test_swarm_overview_web.py
+sh tests/run.sh --area herdr</pre></li>
+    <li>In a box running this build, open the Web Studio and click the grid icon next to Settings, or go to <code>/swarm</code>.</li>
+    <li>Start a couple of agents. When one asks for permission, it moves to the top of <em>Needs attention</em> with its question, and the tab title shows <code>(1)</code>.</li>
+  </ol>
+</article>
+<!-- /evo -->
+
+</main>
+<footer>SwarmBox · each entry lives in its own <code>&lt;!-- evo:… --&gt;</code> block</footer>
+</body>
+</html>
