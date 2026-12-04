@@ -2207,5 +2207,131 @@ assert.equal(shown.find((e) => e.textContent === 'Close & remove'), null);
         self.assertEqual(p.returncode, 0, p.stderr)
 
 
+
+# A fake `hc connect` for HerdrClient itself (hc-client.mjs): hello as a line, then framed JSON-RPC. FAKE_HC_RUNS counts its runs, so
+# a mode can fail only the first one: `subfail` answers events.subscribe with an error, `epipe` closes its stdin and exits a few ms
+# later; `hang` never answers hello.
+FAKE_HC_CONNECT_PY = r"""#!/usr/bin/env python3
+import json, os, struct, sys, time
+
+mode = os.environ.get("FAKE_HC_MODE", "ok")
+runs_file = os.environ["FAKE_HC_RUNS"]
+try:
+    with open(runs_file) as f:
+        run = int(f.read() or 0) + 1
+except FileNotFoundError:
+    run = 1
+with open(runs_file, "w") as f:
+    f.write(str(run))
+first = run == 1
+inp, out = sys.stdin.buffer, sys.stdout.buffer
+hello = json.loads(inp.readline())
+if mode == "hang":
+    inp.read()
+    sys.exit(0)
+out.write((json.dumps({"jsonrpc": "2.0", "id": hello["id"], "result": {"framed": True}}) + "\n").encode())
+out.flush()
+
+def reply(msg):
+    body = json.dumps(msg).encode()
+    out.write(struct.pack("<IBI", 0, 0, len(body)) + body)
+    out.flush()
+
+while True:
+    hdr = inp.read(9)
+    if len(hdr) < 9:
+        break
+    _ch, _kind, n = struct.unpack("<IBI", hdr)
+    req = json.loads(inp.read(n))
+    if req["method"] == "events.subscribe":
+        if first and mode == "subfail":
+            reply({"jsonrpc": "2.0", "id": req["id"], "error": {"message": "subscribe refused"}})
+            continue
+        reply({"jsonrpc": "2.0", "id": req["id"], "result": {"terminals": [
+            {"address": "t1", "name": "shell", "state": "live", "created_ms": 1}], "channel": 0}})
+        if first and mode == "epipe":
+            os.close(0)
+            time.sleep(0.03)
+            sys.exit(0)
+        continue
+    reply({"jsonrpc": "2.0", "id": req["id"], "result": {"run": run, "method": req["method"]}})
+"""
+
+HC_CLIENT_HARNESS = r"""
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const { HerdrClient } = await import(process.env.HC_CLIENT_MODULE);
+const [mode, bin, real] = process.argv.slice(-3);
+const tick = (ms) => new Promise((r) => setTimeout(r, ms));
+const eventually = async (fn) => {
+  for (let i = 0; i < 400; i++) {
+    try { return await fn(); } catch (_) { await tick(5); }
+  }
+  return fn();
+};
+const client = new HerdrClient(bin, { quiet: !process.env.HC_VERBOSE, helloTimeoutMs: mode === 'hang' ? 150 : 0, reconnectMs: 10 });
+if (mode === 'enoent') {
+  await assert.rejects(client.start(), /ENOENT/);
+  fs.renameSync(real, bin);
+} else if (mode === 'hang') {
+  await assert.rejects(client.start(), /was not ready \(hello, events.subscribe\) in 150ms/);
+  assert.equal(client.readyPromise, null);
+} else if (mode === 'subfail') {
+  await assert.rejects(client.start(), /subscribe refused/);
+  assert.equal(client.readyPromise, null, 'a failed subscribe left a rejected readyPromise cached');
+} else if (mode === 'epipe') {
+  await client.start();
+  // hc closes its stdin and exits a few ms later while we keep writing to it
+  const big = 'x'.repeat(256 * 1024);
+  for (let i = 0; i < 40 && client.proc; i++) {
+    client.call('terminal.label', { pad: big }).catch(() => {});
+    await tick(2);
+  }
+}
+if (mode !== 'hang') {
+  const res = await eventually(() => client.call('terminal.list', {}));
+  assert.equal(res.run, 2, 'the next request is answered by the reconnected hc');
+  assert.equal(client.terminals.get('t1').name, 'shell');
+}
+client.close();
+console.log('ok');
+"""
+
+
+class HerdrClientReconnectTest(unittest.TestCase):
+    # HerdrClient against a fake `hc connect`: whatever way hc goes away, the Web Studio stays up and reconnects.
+    def setUp(self):
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-hc-client.")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.hc_bin = os.path.join(self.tmp, "hc")
+
+    def run_client(self, mode, fake_mode="ok", missing_first=False):
+        real = self.hc_bin + ".real"
+        make_exec(real if missing_first else self.hc_bin, FAKE_HC_CONNECT_PY)
+        env = dict(os.environ, HC_CLIENT_MODULE=HERDR_CLIENT, FAKE_HC_MODE=fake_mode,
+                   FAKE_HC_RUNS=os.path.join(self.tmp, "runs"), HOME=self.tmp)
+        if missing_first:
+            # the reconnect is the binary's first run
+            with open(os.path.join(self.tmp, "runs"), "w") as f:
+                f.write("1")
+        p = subprocess.run(["node", "--input-type=module", "-e", HC_CLIENT_HARNESS, "--", mode, self.hc_bin, real],
+                           capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "ok"), p.stdout + p.stderr)
+
+    def test_hc_closing_its_stdin_mid_write_is_the_exit_path_not_a_crash(self):
+        self.run_client("epipe", "epipe")
+
+    def test_a_missing_hc_binary_keeps_reconnecting_until_it_works(self):
+        self.run_client("enoent", missing_first=True)
+
+    def test_a_failed_subscribe_is_tried_again(self):
+        self.run_client("subfail", "subfail")
+
+    def test_a_hung_hello_times_out(self):
+        self.run_client("hang", "hang")
+
+
 if __name__ == "__main__":
     unittest.main()
