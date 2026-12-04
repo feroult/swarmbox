@@ -7,11 +7,13 @@ export const SYSOP_MIN_STAGE_WIDTH = 360;
 export const SIDEBAR_WIDTH = 262;
 export const SYSOP_WIDTH_KEY = 'swarmbox-herdr-sysop-width';
 
+// the widest the panel may be: the stage keeps its SYSOP_MIN_STAGE_WIDTH even when that leaves less than SYSOP_MIN_WIDTH for the
+// panel (a window that narrow is a phone's layout by then: the mobile breakpoint of app.css takes over)
 export function maxSysopWidth(viewportWidth, sidebarOpen) {
   const vw = Number(viewportWidth);
   if (!Number.isFinite(vw) || vw <= 0) return SYSOP_DEFAULT_WIDTH;
   const sb = sidebarOpen ? SIDEBAR_WIDTH : 0;
-  return Math.max(SYSOP_MIN_WIDTH, Math.floor(vw - sb - SYSOP_MIN_STAGE_WIDTH));
+  return Math.max(0, Math.floor(vw - sb - SYSOP_MIN_STAGE_WIDTH));
 }
 
 export function clampSysopWidth(width, viewportWidth, sidebarOpen) {

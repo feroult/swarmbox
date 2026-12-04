@@ -378,7 +378,7 @@
     <div class="question-card hidden" id="question-card" role="group" aria-labelledby="question-text">
       <div class="question-card-head">
         <span class="question-badge"><i class="question-dot" aria-hidden="true"></i><span data-i18n="page.sysop_asks">Sysop asks</span></span>
-        <span class="question-left" id="question-left"></span>
+        <span class="question-left" id="question-left" aria-live="off"></span>
       </div>
       <p class="question-text" id="question-text"></p>
       <div class="question-options" id="question-options"></div>
@@ -389,14 +389,16 @@
     </div>
 
     <!-- Activity Feed -->
-    <div class="sysop-feed" id="sysop-feed" role="tabpanel" aria-labelledby="sysop-tab-chat"></div>
+    <div class="sysop-feed" id="sysop-feed" role="log" aria-live="off" aria-labelledby="sysop-tab-chat"></div>
+    <!-- What a screen reader hears of the panel (sysop-chat.js announce): the end of a turn, a new question or confirmation, the countdown -->
+    <div class="sr-only" id="sysop-live" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="sysop-events hidden" id="sysop-events" role="tabpanel" aria-labelledby="sysop-tab-events"></div>
 
     <!-- Queued Goals Strip (Desktop & Mobile) -->
-    <div class="sysop-queue-bar hidden" id="sysop-queue-bar" role="status" aria-live="polite"></div>
+    <div class="sysop-queue-bar hidden" id="sysop-queue-bar" role="status" aria-live="polite" aria-relevant="additions"></div>
 
     <!-- Mobile Live Execution Strip (docks above WhatsApp pill while Sysop runs, preserving 48x48 Mic/Send FAB) -->
-    <div class="sysop-live-strip mobile-only hidden" id="sysop-live-strip" role="status" aria-live="polite">
+    <div class="sysop-live-strip mobile-only hidden" id="sysop-live-strip" aria-live="off">
       <span class="live-strip-spin" aria-hidden="true"></span>
       <span class="live-strip-text" id="sysop-live-strip-text" data-i18n="page.working">Working…</span>
       <button type="button" class="live-strip-stop" id="btn-mobile-live-stop" title="Stop Sysop" data-i18n-title="page.stop_sysop" aria-label="Stop Sysop" data-i18n-aria-label="page.stop_sysop">

@@ -1,0 +1,304 @@
+"""The Sysop panel's words and focus (public/app/sysop-chat.js, sysop-events.js; sysop-store.mjs callAct): every step of a goal is worded
+in both languages from its structured {fn, args} (the old tool names of stored goals as the new ones), a control you are on keeps the focus
+while a goal runs and across the queue's and the Events filters' redraws, and the end of a turn is read once.
+
+Real programs: the panel's modules and the gateway's store under Node, over a small fake document (elements, text, a selector subset).
+Run with: python3 -W error tests/fast/test_sysop_labels.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT  # noqa: E402
+
+APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+STORE = os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")
+
+# A document of just what the panel uses: elements with attributes, dataset, classList and text; fragments; a selector subset
+# (lists, descendants, tag, #id, .class, [attr], [attr="v"]); focus that falls to the body when its element leaves the document.
+DOM = r"""
+const kebab = (k) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+class Node0 {
+  constructor() { this.childNodes = []; this.parentNode = null; }
+  get firstChild() { return this.childNodes[0] || null; }
+  get lastChild() { return this.childNodes[this.childNodes.length - 1] || null; }
+  get children() { return this.childNodes.filter((n) => n.nodeType === 1); }
+  get lastElementChild() { const c = this.children; return c[c.length - 1] || null; }
+  get textContent() { return this.childNodes.map((n) => n.textContent).join(''); }
+  set textContent(v) { this.childNodes.forEach((n) => { n.parentNode = null; }); this.childNodes = []; if (v !== '') this.appendChild(new Text0(String(v))); }
+  _adopt(n) { if (typeof n === 'string') n = new Text0(n); if (n.nodeType === 11) return n.childNodes.splice(0); if (n.parentNode) n.parentNode.removeChild(n); return [n]; }
+  insertBefore(n, ref) {
+    const list = this._adopt(n);
+    let at = ref ? this.childNodes.indexOf(ref) : -1;
+    if (at < 0) at = this.childNodes.length;
+    for (const k of list) k.parentNode = this;
+    this.childNodes.splice(at, 0, ...list);
+    return n;
+  }
+  appendChild(n) { return this.insertBefore(n, null); }
+  append(...ns) { for (const n of ns) this.appendChild(n); }
+  removeChild(n) { const i = this.childNodes.indexOf(n); if (i >= 0) this.childNodes.splice(i, 1); n.parentNode = null; return n; }
+  remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+  replaceWith(n) { const p = this.parentNode; p.insertBefore(n, this); p.removeChild(this); }
+  replaceChild(n, old) { this.insertBefore(n, old); this.removeChild(old); }
+  contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
+  get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === document.body; }
+  _all(out = []) { for (const c of this.children) { out.push(c); c._all(out); } return out; }
+  querySelectorAll(sel) { return this._all().filter((el) => el.matches(sel, this)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+class Text0 extends Node0 {
+  constructor(v) { super(); this.nodeType = 3; this.data = v; }
+  get textContent() { return this.data; }
+  set textContent(v) { this.data = String(v); }
+  get nodeValue() { return this.data; }
+}
+class Frag0 extends Node0 { constructor() { super(); this.nodeType = 11; } }
+const one = (el, part) => {
+  const re = /([a-z]+)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/g;
+  let m;
+  while ((m = re.exec(part))) {
+    if (m[1] && el.tagName !== m[1].toUpperCase()) return false;
+    if (m[2] && el.id !== m[2]) return false;
+    if (m[3] && !el.classList.contains(m[3])) return false;
+    if (m[4] && (!el.attrs.has(m[4]) || (m[5] !== undefined && el.attrs.get(m[4]) !== m[5]))) return false;
+  }
+  return true;
+};
+class El0 extends Node0 {
+  constructor(tag) {
+    super();
+    this.nodeType = 1; this.tagName = tag.toUpperCase(); this.attrs = new Map(); this.style = { setProperty() {} };
+    this.listeners = {}; this.hidden = false; this.scrollTop = 0; this.scrollHeight = 0; this.clientHeight = 0; this.offsetParent = null;
+    const self = this;
+    this.dataset = new Proxy({}, {
+      get: (_, k) => self.attrs.get('data-' + kebab(String(k))),
+      set: (_, k, v) => { self.attrs.set('data-' + kebab(String(k)), String(v)); return true; },
+    });
+    this.classList = {
+      contains: (c) => self.className.split(/\s+/).includes(c),
+      add: (...cs) => { for (const c of cs) if (!self.classList.contains(c)) self.className = (self.className + ' ' + c).trim(); },
+      remove: (...cs) => { self.className = self.className.split(/\s+/).filter((x) => x && !cs.includes(x)).join(' '); },
+      toggle: (c, on) => { const want = on === undefined ? !self.classList.contains(c) : Boolean(on); if (want) self.classList.add(c); else self.classList.remove(c); return want; },
+    };
+  }
+  get className() { return this.attrs.get('class') || ''; }
+  set className(v) { this.attrs.set('class', String(v)); }
+  get id() { return this.attrs.get('id') || ''; }
+  set id(v) { this.attrs.set('id', String(v)); }
+  set tabIndex(v) { this.attrs.set('tabindex', String(v)); }
+  set innerHTML(v) { this.textContent = ''; }
+  insertAdjacentHTML() {}
+  setAttribute(k, v) { this.attrs.set(k, String(v)); }
+  getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+  removeAttribute(k) { this.attrs.delete(k); }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  click() { for (const fn of this.listeners.click || []) fn({ preventDefault() {} }); }
+  focus() { focused = this; }
+  blur() { if (focused === this) focused = null; }
+  matches(sel, scope) {
+    return sel.split(',').some((alt) => {
+      const parts = alt.trim().split(/\s+/);
+      if (!one(this, parts[parts.length - 1])) return false;
+      let n = this.parentNode;
+      for (let i = parts.length - 2; i >= 0; i--) {
+        while (n && n !== scope && !(n.nodeType === 1 && one(n, parts[i]))) n = n.parentNode;
+        if (!n || n === scope) return false;
+        n = n.parentNode;
+      }
+      return true;
+    });
+  }
+  closest(sel) { for (let n = this; n && n.nodeType === 1; n = n.parentNode) if (n.matches(sel)) return n; return null; }
+}
+let focused = null;
+const body = new El0('body');
+const said = [];
+globalThis.document = {
+  body,
+  get activeElement() { return focused && focused.isConnected ? focused : body; },
+  createElement: (tag) => new El0(tag),
+  createDocumentFragment: () => new Frag0(),
+  createTextNode: (v) => new Text0(String(v)),
+  getElementById: (id) => body.querySelector('#' + id),
+  querySelectorAll: (sel) => body.querySelectorAll(sel),
+  querySelector: (sel) => body.querySelector(sel),
+  addEventListener() {},
+  documentElement: { dataset: {}, setAttribute() {}, lang: '' },
+  visibilityState: 'visible',
+};
+globalThis.window = { addEventListener() {}, innerWidth: 1280 };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
+globalThis.CSS = { escape: (s) => s };
+globalThis.queueMicrotask = globalThis.queueMicrotask || ((fn) => Promise.resolve().then(fn));
+// the panel's elements, by the ids state.js looks up
+const panel = body.appendChild(new El0('aside'));
+panel.id = 'sysop-panel';
+for (const [tag, id] of [['div', 'sysop-feed'], ['div', 'sysop-events'], ['div', 'sysop-queue-bar'], ['textarea', 'goal-input'],
+  ['button', 'btn-sysop-new'], ['div', 'approval-card'], ['button', 'btn-allow'], ['div', 'sysop-live']]) {
+  const el = new El0(tag);
+  el.id = id;
+  panel.appendChild(el);
+}
+document.getElementById('approval-card').classList.add('hidden');
+// what #sysop-live is given to read, in order
+const live = document.getElementById('sysop-live');
+Object.defineProperty(live, 'textContent', { get: () => '', set: (v) => { if (v) said.push(String(v)); } });
+let now = 1_800_000_000_000;
+Date.now = () => now;
+const { state } = await import('./state.js');
+const chat = await import('./sysop-chat.js');
+const events = await import('./sysop-events.js');
+const I = await import('./i18n.js');
+const settle = () => new Promise((r) => setTimeout(r, 120));
+"""
+
+
+def run_node(test, body, cwd=APP):
+    r = subprocess.run(["node", "--input-type=module", "-e", DOM + body], cwd=cwd, capture_output=True, text=True, timeout=60)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+TURN = """{ id: 'g1', source: 'web', prompt: 'check the agents', state: 'running', running: true, started: now - 5000, ended: 0,
+  actions: [{ ts: now - 4000, ok: true, fn: 'read_tab', tab: 't1', label: 'read tab t1', act: { fn: 'read_tab', args: { tab: 't1' } } }],
+  notes: [], reply: '', live_action: 'read → t1', live_act: { fn: 'read_tab', args: { tab: 't1' } } }"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class SysopLabels(unittest.TestCase):
+    def test_every_tool_has_words_in_both_languages_and_old_names_read_as_the_new(self):
+        calls = [("box_state", {}), ("box_state", {"section": "system"}), ("read_tab", {"tab": "t1"}), ("read_file", {"path": "/var/log/x"}),
+                 ("read_agent_activity", {"tab": "t1"}), ("box_info", {})]
+        calls += [("tab", {"action": a, "tab": "t1", "name": "api", "title": "API", "pin_id": "p1"}) for a in ("open", "focus", "rename", "close", "wake")]
+        calls += [("worktree", {"action": "merge", "target": "t1"}), ("run", {"command": "pytest\x1b[2J\n-q"}), ("input", {"text": "{Esc}"}),
+                  ("wait", {"until": "ok"}), ("say", {"text": "hi"}), ("done", {"summary": "ok"}), ("schedule", {"action": "create"}),
+                  ("trigger", {"action": "create", "tab": "t1"}), ("note", {"action": "write", "name": "n", "text": "secret"}),
+                  ("notify", {"text": "built"}), ("ask", {"question": "Which?", "options": ["a", "b"]})]
+        old = [("list_tabs", {}), ("focus_tab", {"tab": "t1"}), ("open_tab", {"name": "api"}), ("rename_tab", {"tab": "t1", "title": "API"}),
+               ("close_tab", {"tab": "t1"})]
+        new = [("box_state", {}), ("tab", {"action": "focus", "tab": "t1"}), ("tab", {"action": "open", "name": "api"}),
+               ("tab", {"action": "rename", "tab": "t1", "title": "API"}), ("tab", {"action": "close", "tab": "t1"})]
+        got = run_node(self, r"""
+const { callAct } = await import(%s);
+const calls = %s, old = %s, neu = %s;
+const words = (list) => list.map(([fn, args]) => { const a = callAct({ tool: fn, args }); return [a, chat.actWords(a), chat.actWords(a, true)]; });
+const en = words(calls), oldEn = words(old), newEn = words(neu);
+I.setLocale('pt-BR');
+const pt = words(calls);
+console.log(JSON.stringify({ en, pt, oldEn, newEn }));
+""" % (json.dumps(STORE), json.dumps(calls), json.dumps(old), json.dumps(new)))
+        for (act, past, _now), (_a, pt_past, _p) in zip(got["en"], got["pt"]):
+            self.assertTrue(past and pt_past and past != pt_past, (act, past, pt_past))
+            self.assertNotIn("sysop.", past + pt_past)
+        # a step under way has words too, except the replies (their text is the live line)
+        self.assertEqual([a["fn"] for a, _p, n in got["en"] if not n], ["say", "done"])
+        run = next(a for a, _p, _n in got["en"] if a["fn"] == "run")
+        self.assertEqual(run["args"]["command"], "pytest [2J -q")            # one line, no control characters
+        note = next(a for a, _p, _n in got["en"] if a["fn"] == "note")
+        self.assertNotIn("text", note["args"])                                # the note's own text is not shown
+        self.assertEqual(got["oldEn"], got["newEn"])
+
+    def test_a_running_goal_keeps_the_control_you_are_on_and_a_rebuild_finds_it_again(self):
+        got = run_node(self, r"""
+const snap = (turn) => ({ up: true, bus: 'connected', settings: {}, turns: [turn] });
+state.sysopRunning = true;
+let turn = %s;
+chat.renderSysopFeed(snap(turn));
+const feed = document.getElementById('sysop-feed');
+const tog = feed.querySelector('.turn-acts-toggle');
+tog.focus();
+const times = [];
+for (let i = 0; i < 5; i++) {        // 3 s of snapshots, 600 ms apart, one turn into a new minute
+  now += 600;
+  chat.renderSysopFeed(snap(turn));
+  times.push(feed.querySelector('.turn-foot-time').textContent);
+}
+const same = document.activeElement === tog;
+// a new step: the turn is drawn again, and the focus is on its actions toggle again
+turn = { ...turn, actions: [...turn.actions, { ts: now, ok: true, fn: 'box_info', act: { fn: 'box_info', args: {} } }] };
+chat.renderSysopFeed(snap(turn));
+const fresh = feed.querySelector('.turn-acts-toggle');
+console.log(JSON.stringify({ same, times, rebuilt: fresh !== tog, refocused: document.activeElement === fresh }));
+""" % TURN)
+        self.assertTrue(got["same"])
+        self.assertEqual(got["times"], ["5s", "6s", "6s", "7s", "8s"])     # the clock moves in place
+        self.assertTrue(got["rebuilt"])
+        self.assertTrue(got["refocused"])
+
+    def test_the_queue_and_the_events_filters_keep_the_focus_and_the_remove_chip_is_named(self):
+        got = run_node(self, r"""
+const q1 = { id: 'q1', text: 'first' }, q2 = { id: 'q2', text: 'second' };
+const bar = document.getElementById('sysop-queue-bar');
+chat.renderSysopQueue([q1, q2]);
+const x2 = bar.querySelectorAll('.sysop-queue-cancel')[1];
+x2.focus();
+chat.renderSysopQueue([q1, q2]);
+const kept = document.activeElement === x2;
+chat.renderSysopQueue([q2]);
+const moved = document.activeElement.dataset.qid;
+// the Events tab: a chip pressed keeps the focus through the redraw it causes
+state.sysopView = 'events';
+const snap = { up: true, bus: 'connected', events: [], automations: [], notes: [] };
+events.renderEvents(snap);
+const box = document.getElementById('sysop-events');
+const names = box.querySelector('[data-chip="names"]');
+names.focus();
+names.click();
+await settle();
+const chip = document.activeElement.dataset.chip;
+const pressed = document.activeElement.getAttribute('aria-pressed');
+events.showSysopEvents('repo-key');
+const rm = box.querySelector('[data-chip="repo"]');
+const x = rm.querySelector('span');
+console.log(JSON.stringify({ kept, moved, chip, pressed, rmName: rm.getAttribute('aria-label'), xHidden: x && x.getAttribute('aria-hidden') }));
+""")
+        self.assertTrue(got["kept"])
+        self.assertEqual(got["moved"], "q2")
+        self.assertEqual((got["chip"], got["pressed"]), ("names", "true"))
+        self.assertEqual(got["rmName"], "Remove filter repository")
+        self.assertEqual(got["xHidden"], "true")
+
+    def test_the_end_of_a_turn_is_read_once_and_a_question_takes_the_focus_from_the_panel(self):
+        got = run_node(self, r"""
+const snap = (turn, extra = {}) => ({ up: true, bus: 'connected', settings: {}, turns: [turn], ...extra });
+let turn = %s;
+chat.renderSysopFeed(snap(turn));
+turn = { ...turn, running: false, state: 'done', ended: now, reply: '## All good\nthree agents idle' };
+chat.renderSysopFeed(snap(turn));
+now += 600;
+chat.renderSysopFeed(snap(turn));
+await settle();
+const ends = said.splice(0);
+// a question while you are in the panel: its first answer has the focus; while you are elsewhere, it is read
+const card = document.createElement('div');
+card.id = 'question-card';
+for (const [tag, id] of [['p', 'question-text'], ['div', 'question-options'], ['input', 'question-input'], ['span', 'question-left']]) {
+  const el = document.createElement(tag); el.id = id; card.appendChild(el);
+}
+document.getElementById('sysop-panel').appendChild(card);
+const { dom } = await import('./state.js');
+Object.assign(dom, { questionCardEl: card, questionTextEl: card.querySelector('#question-text'), questionOptionsEl: card.querySelector('#question-options'),
+  questionInputEl: card.querySelector('#question-input'), questionLeftEl: card.querySelector('#question-left') });
+document.getElementById('goal-input').focus();
+chat.renderQuestionCard({ question: { id: 'a1', question: 'Merge it?', options: ['yes', 'no'], deadline: now / 1000 + 300 } });
+await settle();
+const first = document.activeElement.textContent;
+document.getElementById('goal-input').blur();
+chat.renderQuestionCard({ question: { id: 'a2', question: 'Close t3?', options: ['yes'], deadline: now / 1000 + 300 } });
+await settle();
+console.log(JSON.stringify({ ends, first, asked: said.splice(0) }));
+process.exit(0);    // the question's countdown interval
+""" % TURN)
+        self.assertEqual(got["ends"], ["Sysop: All good"])
+        self.assertEqual(got["first"], "yes")
+        self.assertEqual(got["asked"], ["Sysop asks: Close t3?"])
+
+
+if __name__ == "__main__":
+    unittest.main()
