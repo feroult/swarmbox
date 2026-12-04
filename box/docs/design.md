@@ -119,7 +119,7 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `swarmbox --plain [command]` | the same without the multiplexer: plain bash, or the command directly |
 | `up`, `stop`, `reset` | start without a shell; stop (nothing deleted); remove and recreate the box and wait until ready (workspace and volume kept, sessions end) |
 | `restart` | stop and start the same box and wait until ready (same image and flags; sessions end, the pinned tabs come back) |
-| `warden on\|off\|status` | let the box restart, reset, rebuild or go back to the release from inside: socket-activated systemd user units, Linux and WSL ([warden-design.md](warden-design.md)); `serve` is what the unit runs |
+| `warden on\|off\|status` | let the box restart, reset or go back to the release from inside: socket-activated systemd user units, Linux and WSL, turned on by `setup` ([warden-design.md](warden-design.md)); `on --dev` lets it rebuild itself from a checkout too; `serve` is what the unit runs |
 | `url` | the web terminal address, and the public one when this box was set up for remote access |
 | `update [--to TAG]` | pull a newer image, record it as `IMAGE`, refresh the support files and the script itself (never by an older one), tell you to `reset` |
 | `update --local` | install the script and support files of the image the box runs (built in the box), after showing the diff and asking on a terminal; nothing from the image runs |
