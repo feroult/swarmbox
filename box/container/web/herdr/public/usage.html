@@ -219,6 +219,20 @@
     .u-choice button { padding: 8px 11px; }
     .u-btn { padding: 8px 12px; }
   }
+  /* print: the cards on white with their charts and legends; no controls, tooltips or links back */
+  @media print {
+    :root {
+      --bg: #ffffff !important; --surface: #ffffff !important; --surface-2: #f4f4f7 !important; --surface-hover: #eeeef2 !important;
+      --band: #eeeef2 !important; --border: #c4c4cf !important; --border-strong: #8a8a99 !important; --text: #111118 !important;
+      --text-muted: #44444f !important; --text-dim: #66666f !important; --accent: #5b21b6 !important; --accent-bright: #5b21b6 !important;
+      --accent-bg: #ede7f8 !important; --green: #166534 !important; --amber: #92400e !important; --red: #b91c1c !important;
+    }
+    html, body.usage { height: auto; min-height: 0; overflow: visible; background: #fff; color: #111118; }
+    .u-wrap { max-width: none; padding: 0; }
+    .u-filters, .u-btn, .u-link, .u-head > a, .u-back, .u-filter, .u-tip { display: none !important; }
+    .u-stat, .u-card { break-inside: avoid; }
+    .u-chart svg, .u-hours svg { max-width: 100%; height: auto; }
+  }
 </style>
 </head>
 <body class="usage">

@@ -843,3 +843,51 @@
   .sbv-file-row { min-height: 44px; }
   .sbv-head .esc-close { min-width: 40px; min-height: 40px; }
 }
+
+/* ── Forced colours and print (one block, kept last) ─────────────────────────────────────────────────────────────────────────
+   Forced colours: the chosen view (Rendered / Raw …) and a hit line are told by a system colour, not a tint. Print (the standalone
+   /view page): the file on white, its name once at the top, no toolbar or buttons; code wraps, tables have borders and a web link
+   shows its address after its words. The light palette is set on the tokens, so syntax colours and every rule above follow. */
+@media (forced-colors: active) {
+  .sbv-pill-btn.active { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .sbv-line-hit { forced-color-adjust: none; background: Mark; color: MarkText; }
+  .sbv-line-hit .sbv-ln { color: MarkText; }
+  .sbv-md th, .sbv-md td, .sbv-md-codeblock { border-color: CanvasText; }
+}
+
+@media print {
+  :root:has(.sbv-standalone-root) {
+    --bg: #ffffff !important;
+    --surface: #ffffff !important;
+    --sheet: #ffffff !important;
+    --band: #eeeef2 !important;
+    --surface-2: #f4f4f7 !important;
+    --surface-hover: #eeeef2 !important;
+    --border: #b8b8c4 !important;
+    --border-strong: #8a8a99 !important;
+    --text: #111118 !important;
+    --text-muted: #3a3a46 !important;
+    --text-dim: #5a5a66 !important;
+    --accent: #5b21b6 !important;
+    --accent-bright: #5b21b6 !important;
+    --accent-bg: #ede7f8 !important;
+    --green: #166534 !important;
+    --amber: #92400e !important;
+    --red: #b91c1c !important;
+    --peach: #9a3412 !important;
+  }
+  :root:has(.sbv-standalone-root), :root:has(.sbv-standalone-root) > body { height: auto; overflow: visible; background: #fff; color: #111118; }
+  .sbv-standalone-root, .sbv-standalone-root .sbv-shell { height: auto; display: block; background: #fff; }
+  .sbv-standalone-root .sbv-body { overflow: visible; }
+  /* the head keeps only the file's name */
+  .sbv-standalone-root .sbv-head { background: none; border-bottom: 1px solid var(--border); padding: 0 0 8px; margin-bottom: 12px; }
+  .sbv-standalone-root :is(.sbv-kind-badge, .sbv-head-actions, .sbv-subbar, .sbv-crumbs > :not(.sbv-crumb-cur)),
+  .sbv-standalone-root .sbv-body :is(button, .sbv-mini-btn) { display: none !important; }
+  .sbv-standalone-root .sbv-crumb-cur { font-size: 15px; white-space: normal; overflow: visible; color: var(--text); }
+  /* code and tables: whole on paper */
+  .sbv-standalone-root :is(.sbv-md-codeblock pre, .sbv-md-table-wrap, .sbv-code-view) { overflow: visible; }
+  .sbv-standalone-root :is(.sbv-md-codeblock pre, .sbv-lc) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sbv-standalone-root .sbv-md-codeblock, .sbv-standalone-root .sbv-md tr { break-inside: avoid; }
+  .sbv-standalone-root :is(.sbv-md th, .sbv-md td) { border: 1px solid #8a8a99; }
+  .sbv-standalone-root .sbv-md a[href^="http"]::after { content: " (" attr(href) ")"; color: var(--text-muted); overflow-wrap: anywhere; }
+}
