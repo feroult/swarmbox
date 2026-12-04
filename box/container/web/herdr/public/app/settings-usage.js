@@ -51,6 +51,12 @@ export function usageAmount(row) {
   return { tokens: formatTokens(r.total_tokens || 0), cost: priced ? formatCost({ cost: r.cost || 0, unpriced_tokens: r.unpriced_tokens || 0 }) : '' };
 }
 
+// The rows by tokens, most first (swarmbox-usage sorts by cost; here the tokens lead), the report's order among equals.
+export function byTokens(rows) {
+  return (Array.isArray(rows) ? rows : []).map((r, i) => [r, i])
+    .sort(([a, i], [b, j]) => (b.total_tokens || 0) - (a.total_tokens || 0) || i - j).map(([r]) => r);
+}
+
 function amountEl(row) {
   const a = usageAmount(row);
   return el('span', { class: 'usage-amount' }, [
@@ -98,7 +104,7 @@ function rowDesc(r, by) {
 }
 
 function renderRows(data) {
-  const rows = Array.isArray(data.rows) ? data.rows : [];
+  const rows = byTokens(data.rows);
   const card = el('div', { class: 's-card usage-card' });
   if (!rows.length) {
     card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t('settings.usage_none') })]));
