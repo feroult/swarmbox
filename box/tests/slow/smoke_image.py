@@ -2,25 +2,41 @@
 """Image smoke test.
 
 Builds (or reuses) the image and checks it in throwaway containers: `serve` reaches readiness, `box:/tmp/swarmbox` is empty
-after a stop and a start, the herdr Web Studio is served, `swarmbox-addon validate` passes on the shipped manifests, the claude shim, index and addon-ports are there, `attach` runs a command with its exit code and herdr-core has a terminal, the
-image holds no agent, the `swarmbox` script installs from the image (twice) and its up, reset and stop work against a real throwaway box, and (full mode only) a nested Podman runs a container.
+after a stop and a start, the herdr Web Studio is served, `swarmbox-addon validate` passes on the shipped manifests, the claude shim,
+index and addon-ports are there, `attach` runs a command with its exit code and herdr-core has a terminal, the image holds no agent,
+the `swarmbox` script installs from the image (twice) and its up, reset and stop work against a real throwaway box, and (full mode
+only) the nested Podman of docs/nested-podman.md: a nested container that publishes a port reached from the box, the engine settings,
+`podman -c <box> ps` through the host socket, a `PORTS` publish reached in two hops, container-to-container networking, and the
+`<box>-containers` volume keeping a nested image across `swarmbox reset`.
 
 Two modes:
   reduced (default once opted in)  for the development box, which is itself a container: the throwaway box starts with the
       test-only switch SWARMBOX_TEST_NO_NESTED=1, so there is no nested Podman and `serve` is ready with warnings. Every
       result is tagged [reduced: development box, no nested Podman in the box] and is never the full result.
   full (SWARMBOX_SMOKE_FULL=1)     for CI or the owner's host: the box gets the nested-Podman flags, readiness must be
-      `ok`, and the nested steps run. Results are tagged [full]. The full result stays [unverified] until CI runs it.
+      `ok`, and the nested steps run. Results are tagged [full].
+  SWARMBOX_TEST_SUBID_FIX=1 with the full mode is for the development box (the throwaway box is then the third level, as in
+      tests/slow/test_nested_fuse_real.py): the boxes this file starts itself lower /etc/subuid and /etc/subgid inside first (the
+      level above has fewer than 64535 sub-IDs left), and the boxes of the `swarmbox` script keep SWARMBOX_TEST_NO_NESTED=1, because
+      a container in the host UTS namespace refuses the box's --hostname. So there `podman -c` and the two-hop publish run on a box
+      this file starts with the flags the script gives (`-p 127.0.0.1:P:P` is what `PORTS P` becomes), and the reset step runs
+      the script's own up and reset. Results are tagged [full, development box].
 
-Opt-in: nothing runs unless SWARMBOX_IMAGE_BUILD=1 or SWARMBOX_SMOKE_FULL=1 is set; every step is then reported SKIP.
+Opt-in: nothing runs unless SWARMBOX_IMAGE_BUILD=1 or SWARMBOX_SMOKE_FULL=1 is set; every step is then skipped with that reason.
 SWARMBOX_SMOKE_ONLY=id,id runs only those steps (a development convenience).
 SWARMBOX_IMAGE_TAG=<swarmbox-test-...> reuses an image (and does not remove it); otherwise dev/dev-build.sh builds one,
-removed at the end. Containers and volumes are swarmbox-test-smoke-<random>, removed by exact name; workspaces are mktemp
-directories. No port is published. Output: one line per step, "STEP <id> PASS|FAIL|SKIP <title> <tag or reason>", then a
-SMOKE summary line. Exit 1 only when a step failed.
+removed at the end. Containers, volumes, nested containers, nested networks and nested images are swarmbox-test-<...>, removed by
+exact name (a nested one goes with its box and volume); workspaces are mktemp directories. Only the two-hop step publishes a port, on
+127.0.0.1. The full mode pulls NESTED_IMAGE in the box (network).
+
+It is a unittest file: every step is a test, so tests/slow/test_smoke_image.py is how the runner collects it (`sh tests/run.sh slow`;
+the full run takes longer than the runner's 900 s default, so give `--timeout`). Besides unittest's own lines it prints one line per
+step, "STEP <id> PASS|FAIL|SKIP <title> <tag or reason>", which the CI jobs grep for SKIP. Exit 1 when a step failed.
 
 Run: SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/smoke_image.py            (reduced)
      SWARMBOX_SMOKE_FULL=1 python3 tests/slow/smoke_image.py             (full: CI or the owner's host)
+     SWARMBOX_SMOKE_FULL=1 SWARMBOX_TEST_SUBID_FIX=1 SWARMBOX_IMAGE_TAG=swarmbox-test-img-x python3 tests/slow/smoke_image.py
+                                                                         (full, in the development box)
      python3 tests/slow/smoke_image.py --list
 """
 import os
@@ -32,6 +48,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -42,7 +60,14 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 PREFIX = "swarmbox-test-"
 REDUCED_TAG = "[reduced: development box, no nested Podman in the box]"
 FULL_TAG = "[full]"
-NESTED_IMAGE = "docker.io/library/debian:bookworm-slim"  # pulled by the nested Podman in full mode
+DEV_BOX_TAG = "[full, development box]"
+NESTED_IMAGE = "docker.io/library/busybox:1.36"  # pulled by the nested Podman in full mode: sh, httpd and wget in a few MB
+FULL = os.environ.get("SWARMBOX_SMOKE_FULL") == "1"
+ENABLED = FULL or os.environ.get("SWARMBOX_IMAGE_BUILD") == "1"
+DEV_BOX = FULL and os.environ.get("SWARMBOX_TEST_SUBID_FIX") == "1"
+# the development box's second level has fewer than 64535 sub-IDs: newuidmap fails in the box unless they are lowered inside it
+SUBIDS = "echo agent:1001:60000 > /etc/subuid; echo agent:1001:60000 > /etc/subgid"
+SUBID_FIX = "sudo sh -c '%s'" % SUBIDS
 
 
 def rnd():
@@ -86,28 +111,41 @@ class Ctx:
     def __init__(self, tag, full):
         self.tag, self.full = tag, full
         self.containers, self.volumes, self.dirs = [], [], []
+        self.workspaces = {}   # box name -> its workspace folder (the host socket lives there)
         # the web server listens on a random high port of the throwaway box's OWN network namespace (loopback only, nothing published)
         self.port = random.randrange(20000, 40000)
 
-    def box(self, *extra_env, init=False):
+    def box(self, *extra_env, init=False, ws=None, publish=None):
+        """A throwaway box. ws: the workspace (default a new mktemp folder); publish: a port P published as `PORTS P` does
+        (`-p 127.0.0.1:P:P`)."""
         name = exact_name("swarmbox-test-smoke-" + rnd())
-        ws = tempfile.mkdtemp(prefix="smoke-ws-")
-        self.dirs.append(ws)
+        if ws is None:
+            ws = tempfile.mkdtemp(prefix="smoke-ws-")
+            self.dirs.append(ws)
+        self.workspaces[name] = ws
         args = ["run", "-d", "--name", name, "--userns=keep-id:uid=1000,gid=1000", "-v", ws + ":/home/agent",
                 "--tmpfs", "/tmp/swarmbox", "-e", "SWARMBOX_TEST_WEB_PORT=%d" % self.port, "-e", "SWARMBOX_TEST_WEB_IFACE=lo"]
         if self.full:
             vol = exact_name(name + "-containers")
             self.volumes.append(vol)
-            args += ["--device", "/dev/net/tun", "--security-opt", "unmask=/proc/*",
+            # the mount point is made as the user, as `swarmbox up` does: one Podman makes is not the box's to write in, and serve
+            # stops with "cannot create the SwarmBox folders"
+            os.makedirs(os.path.join(ws, ".local", "share", "containers"), exist_ok=True)
+            args += ["--pids-limit=16384", "--device", "/dev/net/tun", "--security-opt", "unmask=/proc/*",
                      "-v", vol + ":/home/agent/.local/share/containers"]
         else:
             args += ["-e", "SWARMBOX_TEST_NO_NESTED=1"]
+        if publish:
+            args += ["-p", "127.0.0.1:%d:%d" % (publish, publish)]
         for e in extra_env:
             args += ["-e", e]
         if init:
             args.append("--init")
         self.containers.append(name)
-        r = podman(*args, self.tag)
+        if DEV_BOX:
+            r = podman(*args, "--entrypoint", "bash", self.tag, "-c", SUBID_FIX + "; exec swarmbox-entrypoint serve")
+        else:
+            r = podman(*args, self.tag)
         assert r.returncode == 0, "podman run failed: " + r.stderr
         return name
 
@@ -138,6 +176,7 @@ class Ctx:
             if os.path.exists(d):   # a failed creation can leave folders that Podman made with other owners
                 subprocess.run(["podman", "unshare", "rm", "-rf", d], capture_output=True)
         self.containers, self.volumes, self.dirs = [], [], []
+        self.workspaces = {}
 
     def expected_marker_ok(self, marker):
         if self.full:
@@ -203,9 +242,9 @@ def step_addon_validate(ctx):
     r = podman("run", "--rm", "--entrypoint", "swarmbox-entrypoint", ctx.tag, "addon", "validate")
     out = r.stdout + r.stderr
     assert r.returncode == 0, "addon validate exited %d: %s" % (r.returncode, out)
-    assert "manifest(s) checked" in out, "validate did not report what it checked (the real validate): " + out
-    assert " 0 manifest" not in out, "validate checked no manifest: the image does not ship container/addons: " + out
-    assert "%d manifest(s) checked" % len(ADDON_COMMANDS) in out, "validate did not check all %d manifests: %s" % (len(ADDON_COMMANDS), out)
+    # its summary: "swarmbox-addon validate: <n> manifests checked, <k> with errors" (a stale "manifest(s)" here failed every run)
+    assert "validate: %d manifests checked, 0 with errors" % len(ADDON_COMMANDS) in out, \
+        "validate did not check all %d manifests without errors (the real validate): %s" % (len(ADDON_COMMANDS), out)
 
 
 def step_box_commands(ctx):
@@ -282,22 +321,118 @@ def step_no_agent(ctx):
     assert r.stdout.splitlines()[-1].strip() == "0", "/opt/swarmbox/addons is not empty: " + r.stdout
 
 
+def nested_server(ctx, box, name, body, *run_args):
+    """Start a nested busybox httpd (port 8080) named `name` that answers `body`; it goes with the box and its volume."""
+    r = podman("exec", box, "podman", "run", "-d", "--name", exact_name(name), *run_args, NESTED_IMAGE, "sh", "-c",
+               "echo %s > /tmp/index.html; exec httpd -f -p 8080 -h /tmp" % body, timeout=600)
+    assert r.returncode == 0, "the nested server %s did not start: %s" % (name, r.stdout + r.stderr)
+
+
 def step_nested_podman(ctx):
+    """A nested container publishes a port (`-p`, as docs/nested-podman.md shows) and the box reaches it on 127.0.0.1."""
     name = ctx.box()
     assert ctx.ready(name) == "ok", ctx.logs(name)
-    r = podman("exec", name, "podman", "run", "--rm", NESTED_IMAGE, "echo", "nested-ok", timeout=600)
-    assert r.returncode == 0 and "nested-ok" in r.stdout, "nested podman run failed: " + r.stdout + r.stderr
+    port = random.randrange(20000, 40000)   # in the box's own network namespace, which holds nothing else
+    nested_server(ctx, name, "swarmbox-test-nested-web", "nested-ok", "-p", "%d:8080" % port)
+    got = wait_for(lambda: ctx.sh(name, "curl -s http://127.0.0.1:%d/" % port) == "nested-ok", 30)
+    assert got, "the box does not reach the nested container's published port %d: %r" % (port, ctx.sh(name, "curl -sS http://127.0.0.1:%d/ 2>&1" % port))
 
 
 def step_nested_cgroup(ctx):
-    """Informational. The image's settings (cgroupfs, file logger) run a nested container; the systemd manager does not.
-    Fails only when the image's own settings fail; the systemd result is printed for the record."""
+    """The image's settings (cgroupfs, file logger) are the engine's; asked for the systemd manager, the nested Podman falls back to
+    cgroupfs (the box has no systemd user session) and still runs the container."""
     name = ctx.box()
     assert ctx.ready(name) == "ok", ctx.logs(name)
     own = podman("exec", name, "podman", "info", "--format", "{{.Host.CgroupManager}} {{.Host.EventLogger}}")
     assert own.stdout.split() == ["cgroupfs", "file"], "the image's engine settings are %r" % own.stdout
-    alt = podman("exec", name, "podman", "--cgroup-manager=systemd", "run", "--rm", NESTED_IMAGE, "true", timeout=600)
-    print("    systemd manager: exit %d %s" % (alt.returncode, (alt.stderr.strip().splitlines() or [""])[-1][:200]))
+    alt = podman("exec", name, "podman", "--cgroup-manager=systemd", "run", "--rm", NESTED_IMAGE, "echo", "systemd-ok", timeout=600)
+    assert alt.returncode == 0 and alt.stdout.strip() == "systemd-ok", \
+        "the systemd manager exited %d: %s" % (alt.returncode, (alt.stdout + alt.stderr)[-600:])
+    assert "Falling back to --cgroup-manager=cgroupfs" in alt.stderr, "no fallback to cgroupfs was reported: " + alt.stderr[-600:]
+
+
+def step_nested_network(ctx):
+    """Container-to-container: a network made in the box, and one nested container reaches another by its name."""
+    name = ctx.box()
+    assert ctx.ready(name) == "ok", ctx.logs(name)
+    net = exact_name("swarmbox-test-net")
+    r = podman("exec", name, "podman", "network", "create", net)
+    assert r.returncode == 0, "podman network create failed: " + r.stderr
+    nested_server(ctx, name, "swarmbox-test-c2c-web", "c2c-ok", "--network", net)
+    r = podman("exec", name, "podman", "run", "--rm", "--network", net, NESTED_IMAGE, "wget", "-qO-", "-T", "5",
+               "http://swarmbox-test-c2c-web:8080/", timeout=600)
+    assert r.returncode == 0 and r.stdout.strip() == "c2c-ok", \
+        "a nested container does not reach another by name (exit %d): %s" % (r.returncode, (r.stdout + r.stderr)[-600:])
+
+
+def full_box(ctx, hs, publish=None):
+    """The box of a host side, with the nested Podman, and the host's Podman connection registered for it: `swarmbox up` (with PORTS
+    when publish is given). In the development box (see DEV_BOX) the script cannot make that box, so this file starts it on the same
+    workspace with the script's flags and runs the script's `connection` step, which registers the same connection."""
+    if not DEV_BOX:
+        r = hs.run("up", **({"SWARMBOX_PORTS": str(publish)} if publish else {}))
+        assert r.returncode == 0, "up exited %d: %s" % (r.returncode, r.stderr[-800:])
+        assert ctx.sh(hs.name, "cat /tmp/swarmbox/ready") == "ok", ctx.logs(hs.name)
+        return hs.name
+    name = ctx.box(ws=hs.ws, publish=publish)
+    assert ctx.ready(name) == "ok", ctx.logs(name)
+    r = hs.run("connection")
+    assert r.returncode == 0, "the connection step exited %d: %s" % (r.returncode, r.stderr[-800:])
+    return name
+
+
+def step_host_connection(ctx):
+    """`podman -c <box> ps` on the host lists a container that runs in the box, through the socket the box serves."""
+    hs = HostSide(ctx)
+    box = full_box(ctx, hs)
+    nested_server(ctx, box, "swarmbox-test-ps", "ps-ok")
+    names = lambda: hs_podman(hs, "-c", hs.name, "ps", "--format", "{{.Names}}")
+    assert wait_for(lambda: "swarmbox-test-ps" in names().stdout.split(), 30), \
+        "podman -c %s ps does not list the nested container: %s" % (hs.name, (names().stdout + names().stderr)[-600:])
+
+
+def hs_podman(hs, *args):
+    return subprocess.run(["podman", *args], env=hs.env(), capture_output=True, text=True, timeout=120)
+
+
+def step_two_hop_publish(ctx):
+    """A `PORTS` publish reached in two hops: the host's 127.0.0.1:P is the box's P, which a nested container publishes."""
+    hs = HostSide(ctx)
+    port = free_port()
+    box = full_box(ctx, hs, publish=port)
+    nested_server(ctx, box, "swarmbox-test-hop-web", "two-hop-ok", "-p", "%d:8080" % port)
+
+    def get():
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=5) as resp:
+                return resp.read().decode().strip()
+        except OSError as e:
+            return "error: %s" % e
+    assert wait_for(lambda: get() == "two-hop-ok", 30), "the host does not reach the nested container on 127.0.0.1:%d: %s" % (port, get())
+
+
+def step_reset_keeps_nested(ctx):
+    """`swarmbox reset` replaces the box and keeps the <box>-containers volume: a nested image made before is still there after."""
+    hs = HostSide(ctx)
+    keep = "localhost/" + exact_name("swarmbox-test-keep")
+
+    def in_box(cmd, timeout=600):
+        if DEV_BOX:   # the sub-IDs of the development box (SUBID_FIX), as root: sudo's setgroups() fails in the script's box here; the new
+            #           box after reset has the image's /etc again
+            fix = podman("exec", "-u", "root", hs.name, "sh", "-c", SUBIDS)
+            assert fix.returncode == 0, "the sub-ID fix failed: " + fix.stderr
+            cmd = "podman system migrate && " + cmd
+        return podman("exec", hs.name, "sh", "-c", cmd, timeout=timeout)
+    r = hs.run("up")
+    assert r.returncode == 0, "up exited %d: %s" % (r.returncode, r.stderr[-800:])
+    r = in_box("podman pull -q %s && podman tag %s %s" % (NESTED_IMAGE, NESTED_IMAGE, keep))
+    assert r.returncode == 0, "the nested image could not be made: " + (r.stdout + r.stderr)[-600:]
+    cid = hs.cid()
+    r = hs.run("reset")
+    assert r.returncode == 0, "reset exited %d: %s" % (r.returncode, r.stderr[-800:])
+    assert hs.cid() and hs.cid() != cid, "reset did not replace the box"
+    r = in_box("podman image exists %s" % keep, timeout=120)
+    assert r.returncode == 0, "the nested image %s is gone after reset: %s" % (keep, (r.stdout + r.stderr)[-600:])
 
 
 def free_port():
@@ -379,8 +514,10 @@ class HostSide:
         e["SWARMBOX_TEST_SUPPORT_DIR"] = os.path.join(self.root, "support")
         e.update({"HOME": self.home, "SWARMBOX_NAME": self.name, "SWARMBOX_WORKSPACE": self.ws,
                   "SWARMBOX_WEB_PORT": str(self.port), "SWARMBOX_IMAGE": self.ctx.tag, "SWARMBOX_INIT": "auto"})
-        if not self.ctx.full:
-            e["SWARMBOX_TEST_NO_NESTED"] = "1"   # no /dev/net/tun and no unmask flags: a third nesting level cannot honour them
+        if not self.ctx.full or DEV_BOX:
+            # no /dev/net/tun and no unmask flags: a third nesting level cannot honour them; in the development box (DEV_BOX) the
+            # --hostname of a full box is refused too (the level above runs in the host UTS namespace)
+            e["SWARMBOX_TEST_NO_NESTED"] = "1"
         e.update(extra)
         return e
 
@@ -523,74 +660,92 @@ STEPS = [
     Step("install-script", "the image's installer writes one script and the config, twice, warns about an old function, edits no rc file", False, step_install_script),
     Step("up-lifecycle", "the script: up creates, a second up takes the fast path, reset replaces, stop and up again (3.7.2)", False, step_up_lifecycle),
     Step("up-busy-port", "up on a busy port exits 7 and leaves nothing; a foreign container with the name is refused with exit 5", False, step_up_busy_port_and_foreign),
-    Step("nested-podman", "a nested Podman runs a container inside the box", True, step_nested_podman),
-    Step("nested-cgroup", "the nested engine settings cgroupfs and file logger work", True, step_nested_cgroup),
+    Step("nested-podman", "a nested container publishes a port and the box reaches it", True, step_nested_podman),
+    Step("nested-cgroup", "the nested engine settings are cgroupfs and file; the systemd manager falls back to cgroupfs", True, step_nested_cgroup),
+    Step("nested-network", "container-to-container: a nested network, one container reaches another by its name", True, step_nested_network),
+    Step("host-connection", "podman -c <box> ps on the host lists a nested container through the host socket", True, step_host_connection),
+    Step("two-hop-publish", "a PORTS publish is reached from the host in two hops", True, step_two_hop_publish),
+    Step("reset-keeps-nested", "swarmbox reset keeps the <box>-containers volume: a nested image survives", True, step_reset_keeps_nested),
 ]
 
 
-def run_steps(steps, full, ctx, out=sys.stdout):
-    tag = FULL_TAG if full else REDUCED_TAG
-    passed = failed = skipped = 0
-    for s in steps:
-        if s.needs_full and not full:
-            skipped += 1
-            print("STEP %s SKIP %s (needs the third nesting level: set SWARMBOX_SMOKE_FULL=1 in CI or on the owner's host)" % (s.id, s.title), file=out)
-            continue
-        try:
-            s.fn(ctx)
-        except Exception as e:  # a failed assertion or a timeout: report and go on with the next step
-            failed += 1
-            msg = (str(e) or type(e).__name__).strip().replace("\n", " | ")[:600]
-            print("STEP %s FAIL %s: %s %s" % (s.id, s.title, msg, tag), file=out)
-        else:
-            passed += 1
-            print("STEP %s PASS %s %s" % (s.id, s.title, tag), file=out)
-        finally:
-            if ctx is not None:
-                ctx.cleanup()
-    print("SMOKE %s: passed=%d failed=%d skipped=%d" % ("full" if full else "reduced", passed, failed, skipped), file=out)
-    if not full:
-        print("SMOKE the full result (every step, nested Podman) is [unverified] until CI runs this with SWARMBOX_SMOKE_FULL=1; "
-              "the nested-container check stays open until then", file=out)
-    return 1 if failed else 0
-
-
-def main(argv):
-    if "--list" in argv:
-        for s in STEPS:
-            print("%s %s  %s" % (s.id, "full-only" if s.needs_full else "reduced-capable", s.title))
-        return 0
-    full = os.environ.get("SWARMBOX_SMOKE_FULL") == "1"
-    if not (full or os.environ.get("SWARMBOX_IMAGE_BUILD") == "1"):
-        for s in STEPS:
-            print("STEP %s SKIP %s (opt-in: set SWARMBOX_IMAGE_BUILD=1 for the reduced run or SWARMBOX_SMOKE_FULL=1 for the full run)" % (s.id, s.title))
-        print("SMOKE skipped: nothing was run")
-        return 0
+def skip_reason(step):
+    """Why this step does not run here, or None."""
+    if not ENABLED:
+        return "opt-in: set SWARMBOX_IMAGE_BUILD=1 for the reduced run or SWARMBOX_SMOKE_FULL=1 for the full run"
     if not shutil.which("podman"):
-        print("SMOKE cannot run: podman not found")
-        return 1
-    tag = os.environ.get("SWARMBOX_IMAGE_TAG")
-    own = False
-    if tag:
-        exact_name(tag)
-    else:
-        tag = exact_name("swarmbox-test-img-" + rnd())
-        own = True
-        r = subprocess.run(["sh", os.path.join(ROOT, "dev", "dev-build.sh"), "--tag", tag], capture_output=True, text=True)
-        if r.returncode != 0:
-            sys.stderr.write(r.stdout[-3000:] + r.stderr[-3000:])
-            print("SMOKE image build failed")
-            return 1
-    ctx = Ctx(tag, full)
+        return "needs a real podman on the PATH"
     only = [x for x in os.environ.get("SWARMBOX_SMOKE_ONLY", "").split(",") if x]
-    steps = [st for st in STEPS if not only or st.id in only]
-    try:
-        return run_steps(steps, full, ctx)
-    finally:
-        ctx.cleanup()
-        if own:
-            rmi_exact(tag)
+    if only and step.id not in only:
+        return "not in SWARMBOX_SMOKE_ONLY"
+    if step.needs_full and not FULL:
+        return "needs the third nesting level: set SWARMBOX_SMOKE_FULL=1 in CI or on the owner's host"
+    return None
+
+
+def say(line):
+    print("\n" + line, flush=True)   # on a line of its own after unittest's "<test> ... "
+
+
+class SmokeImage(unittest.TestCase):
+    """One test per step of STEPS, in their order; the image is built (or reused) once for all of them."""
+    ctx = None
+    own_tag = None
+
+    @classmethod
+    def setUpClass(cls):
+        if not ENABLED or not shutil.which("podman") or all(skip_reason(st) for st in STEPS):
+            return
+        tag = os.environ.get("SWARMBOX_IMAGE_TAG")
+        if tag:
+            exact_name(tag)
+        else:
+            tag = exact_name("swarmbox-test-img-" + rnd())
+            r = subprocess.run(["sh", os.path.join(ROOT, "dev", "dev-build.sh"), "--tag", tag], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise AssertionError("image build failed:\n" + r.stdout[-3000:] + r.stderr[-3000:])
+            cls.own_tag = tag
+        cls.ctx = Ctx(tag, FULL)
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.ctx is not None:
+            cls.ctx.cleanup()
+        if cls.own_tag:
+            rmi_exact(cls.own_tag)
+        if ENABLED and not FULL:
+            say("SMOKE reduced: the nested steps need SWARMBOX_SMOKE_FULL=1 (CI, the owner's host, or the development box with "
+                "SWARMBOX_TEST_SUBID_FIX=1)")
+
+
+def _step_test(step):
+    def test(self):
+        why = skip_reason(step)
+        if why:
+            say("STEP %s SKIP %s (%s)" % (step.id, step.title, why))
+            self.skipTest(why)
+        tag = DEV_BOX_TAG if DEV_BOX else FULL_TAG if FULL else REDUCED_TAG
+        try:
+            step.fn(self.ctx)
+        except Exception as e:  # a failed assertion or a timeout: one line, then unittest reports it
+            msg = (str(e) or type(e).__name__).strip().replace("\n", " | ")[:600]
+            say("STEP %s FAIL %s: %s %s" % (step.id, step.title, msg, tag))
+            raise
+        else:
+            say("STEP %s PASS %s %s" % (step.id, step.title, tag))
+        finally:
+            self.ctx.cleanup()
+    test.__doc__ = step.title
+    return test
+
+
+for _i, _st in enumerate(STEPS, 1):
+    setattr(SmokeImage, "test_%02d_%s" % (_i, _st.id.replace("-", "_")), _step_test(_st))
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    if "--list" in sys.argv[1:]:
+        for _st in STEPS:
+            print("%s %s  %s" % (_st.id, "full-only" if _st.needs_full else "reduced-capable", _st.title))
+        sys.exit(0)
+    unittest.main(verbosity=2)
