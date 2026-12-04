@@ -5,6 +5,7 @@ import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover } from './ui-chrome.js';
 import { agentLocale } from './language.js';
 import { t, errorText, relativeTime } from './i18n.js';
+import { noteWtStatus } from './card-status.js';
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
@@ -467,6 +468,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     return;
   }
 
+  noteWtStatus(termId, st); // the card's work chip follows what the popover read
   let repoSt = (st.repo_root && state.repoStatuses[st.repo_root]) || null;
   if (st.repo_root) {
     try {
