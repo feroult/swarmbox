@@ -251,7 +251,9 @@ const clock = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)
 const PHASE_SHARE = { loading: 0.15, prompt: 0.45, generating: 0.7, measuring: 0.85 };
 
 function tuneConfigLabel(c) {
-  const bits = [c.n_cpu_moe ? t('settings.tune_cfg_moe', { n: c.n_cpu_moe }) : t('settings.tune_cfg_gpu'), `-ub ${c.ubatch}`];
+  const bits = [c.n_cpu_moe ? t('settings.tune_cfg_moe', { n: c.n_cpu_moe })
+    : (c.ngl !== null && c.ngl !== undefined ? `-ngl ${c.ngl}` : t('settings.tune_cfg_gpu')), `-ub ${c.ubatch}`];
+  if (c.kv && c.kv !== 'q8_0') bits.push(`KV ${c.kv}`);
   if (c.mtp) bits.push('MTP');
   return bits.join(' · ');
 }
@@ -263,12 +265,13 @@ function tuneConfigResult(c, i, d) {
   }
   if (c.state === 'slow') return t(`settings.tune_why_${c.why || 'slow'}`);
   if (c.state === 'failed') return c.note || t('settings.tune_failed_one');
+  if (c.state === 'skipped') return c.note || t('settings.tune_cancelled_one');
   if (c.state === 'cancelled') return t('settings.tune_cancelled_one');
   if (c.state === 'running') return t(`settings.tune_phase_${d.phase}`, { s: d.phase_s, rate: d.rate ?? '…', tokens: d.tokens || 0 });
   return t('settings.tune_waiting');
 }
 
-const TUNE_ICON = { ok: '✓', over: '▲', slow: '⚠', failed: '✗', cancelled: '–', running: '●', waiting: '○' };
+const TUNE_ICON = { ok: '✓', over: '▲', slow: '⚠', failed: '✗', skipped: '–', cancelled: '–', running: '●', waiting: '○' };
 
 // The tuning as it goes (or as it ended): where it is, how long it has taken and is likely to take, the step of the configuration
 // that runs (with its speed live and the GPU memory free), each configuration's result or why it was given up on, and Cancel

@@ -123,7 +123,7 @@ def read_meta(f, _tensors=None):
     return meta
 
 
-EXTRA = {"general.alignment"}
+EXTRA = {"general.alignment", "tokenizer.ggml.pre"}
 WANTED = {"block_count", "nextn_predict_layers", "attention.value_length", "attention.sliding_window", "attention.sliding_window_pattern",
           "attention.kv_lora_rank",
           "expert_count", "ssm.state_size", "ssm.inner_size", "ssm.conv_kernel", "attention.head_count", "attention.head_count_kv", "attention.key_length", "embedding_length", "context_length"}
@@ -188,7 +188,7 @@ def read_layout(f, file_size):
                 expert_mb[i] += b / MB
             else:
                 layer_mb[i] += b / MB
-        elif name.startswith("token_embd"):
+        elif name.startswith(("token_embd", "per_layer_token_embd")):
             embd_mb += b / MB
         else:
             rest_mb += b / MB
