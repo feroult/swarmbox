@@ -465,24 +465,24 @@ class Cleanup(WorktreeCase):
 
         with open(os.path.join(made["path"], "scratch.txt"), "w", encoding="utf-8") as f:
             f.write("x\n")
-        self.assertEqual(held(), (["1 uncommitted change(s)"], []))
+        self.assertEqual(held(), (["1 uncommitted change"], []))
         os.unlink(os.path.join(made["path"], "scratch.txt"))
 
         self._tabs([{"tab": "t1", "title": "Fix", "dir": made["path"], "cmd": "claude"}])
-        self.assertEqual(held(), (["open claude tab Fix"], []))
+        self.assertEqual(held(), (["an open claude tab (Fix)"], []))
         with open(self.tabs_json, "w") as f:
             f.write("not json")
-        self.assertEqual(held(), (["open tabs unknown (swarmbox-tabs failed)"], []))
+        self.assertEqual(held(), (["cannot tell which tabs are open (swarmbox-tabs failed)"], []))
         self._tabs([])
 
         os.makedirs(wt.config_dir(self.env), exist_ok=True)
         pins = os.path.join(wt.config_dir(self.env), "pins.json")
         with open(pins, "w", encoding="utf-8") as f:
             json.dump({"pins": [{"id": "p_1", "cwd": made["path"]}]}, f)
-        self.assertEqual(held(), (["pinned session"], []))
+        self.assertEqual(held(), (["a pinned session"], []))
         os.unlink(pins)
 
-        self.assertEqual(held(cwd=made["path"]), (["current directory"], []))
+        self.assertEqual(held(cwd=made["path"]), (["the current directory"], []))
         self.assertTrue(os.path.isdir(made["path"]))
 
     def test_a_merged_sb_branch_without_a_worktree_goes_and_an_unmerged_one_is_not_listed(self):
@@ -498,10 +498,15 @@ class Cleanup(WorktreeCase):
 
     def test_cli_table_and_bad_days(self):
         made = wt.create_worktree(self.repo, env=self.env)
-        r = run_wt(["cleanup", "--table"], self.env)
+        long = wt.create_worktree(self.repo, branch="sb/a-branch-name-longer-than-any-column-was", env=self.env)
+        with open(os.path.join(long["path"], "scratch.txt"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        r = run_wt(["cleanup", "--table", "--days", "0"], self.env)
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn(made["branch"], r.stdout)
-        self.assertIn("dry run: nothing removed; pass --yes", r.stdout)
+        rows = [ln for ln in r.stdout.splitlines() if ln.startswith(("remove ", "keep "))]
+        self.assertEqual(len({ln.index(" idle 0 days") for ln in rows}), 1, "the columns line up:\n" + r.stdout)
+        self.assertIn("held by 1 uncommitted change", r.stdout)
+        self.assertIn("--yes would remove 1 worktree and free ", r.stdout)
         self.assertTrue(os.path.isdir(made["path"]))
         r = run_wt(["cleanup", "--days", "soon"], self.env)
         self.assertEqual((r.returncode, json.loads(r.stdout)["err"]), (2, "bad_arg"))
@@ -824,8 +829,13 @@ class Recap(WorktreeCase):
         self.assertTrue(t["stale"])
 
     def test_text_names_the_agent_commits_and_quiet_worktrees(self):
+        r = run_wt(["recap", "--text", "--peek"], self.env, check=True)
+        self.assertEqual(r.stdout.count("\n"), 1, "nothing to show is one line")
+        self.assertTrue(r.stdout.startswith("No worktrees yet."), r.stdout)
         busy = wt.create_worktree(self.repo, env=self.env)
         idle = wt.create_worktree(self.repo, env=self.env)
+        with open(os.path.join(idle["path"], "scratch.txt"), "w", encoding="utf-8") as f:
+            f.write("x\n")
         self._commit(busy["path"], "cart.py", "add cart")
         with open(self.tabs, "w", encoding="utf-8") as f:
             f.write("#!/bin/sh\necho '[{\"tab\":\"t1\",\"dir\":\"%s\",\"cmd\":\"claude\"}]'\n" % busy["path"])
@@ -833,7 +843,7 @@ class Recap(WorktreeCase):
         self.assertIn("* shop-api  %s (claude)" % busy["branch"], r.stdout)
         self.assertIn("add cart", r.stdout)
         self.assertIn("tests not run", r.stdout)
-        self.assertIn("Quiet: %s" % idle["branch"], r.stdout)
+        self.assertIn("Quiet: %s (1 uncommitted file)" % idle["branch"], r.stdout)
 
 
 class StatusAndSync(WorktreeCase):

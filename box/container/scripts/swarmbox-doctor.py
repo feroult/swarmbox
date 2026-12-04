@@ -72,6 +72,11 @@ def listening(port):
     return False
 
 
+def plural(n, one, other=None):
+    """"1 port", "3 ports": the count and its noun (other defaults to one + "s")."""
+    return "%d %s" % (n, one if n == 1 else (other or one + "s"))
+
+
 def human(n):
     return "%.1f GB" % (n / GB) if n >= GB else "%d MB" % (n // MB)
 
@@ -151,9 +156,9 @@ def check_memory():
         with open(path) as f:
             info = parse_meminfo(f.read())
     except OSError:
-        return check("memory", WARN, "cannot read %s" % path, "")
+        return check("memory", WARN, "cannot read %s" % path, "run `free -h` to see the memory the box has")
     if "MemAvailable" not in info:
-        return check("memory", WARN, "no MemAvailable in %s" % path, "")
+        return check("memory", WARN, "no MemAvailable in %s" % path, "run `free -h` to see the memory the box has")
     avail, total = info["MemAvailable"], info.get("MemTotal", 0)
     return check("memory", grade_memory(avail), "%s available of %s" % (human(avail), human(total)),
                  "close idle agents and previews; on WSL2 raise `memory=` in %UserProfile%\\.wslconfig")
@@ -240,9 +245,9 @@ def check_worktrees():
         return check("worktrees", WARN, "`swarmbox-worktree scan` failed (exit %d)" % rc, "run `swarmbox-worktree scan`")
     trees, orphans = data.get("worktrees") or [], data.get("orphans") or []
     if orphans:
-        return check("worktrees", WARN, "%d stale folder(s) git no longer knows: %s" % (len(orphans), ", ".join(orphans)),
+        return check("worktrees", WARN, "%s git no longer knows: %s" % (plural(len(orphans), "stale folder"), ", ".join(orphans)),
                      "`swarmbox-worktree remove-orphan %s`%s" % (orphans[0], " (one per folder)" if len(orphans) > 1 else ""))
-    return check("worktrees", PASS, "%d worktree(s), no stale folders" % len(trees))
+    return check("worktrees", PASS, "%s, no stale folders" % plural(len(trees), "worktree"))
 
 
 def check_previews():
@@ -256,7 +261,8 @@ def check_previews():
         return check("previews", PASS, "none shared")
     down = [p for p in ports if not listening(p)]
     if down:
-        return check("previews", WARN, "%d of %d shared port(s) have nothing listening: %s" % (len(down), len(ports), ", ".join(map(str, down))),
+        return check("previews", WARN, "%d of %s %s nothing listening: %s" % (len(down), plural(len(ports), "shared port"), "has" if len(down) == 1 else "have",
+                                                  ", ".join(map(str, down))),
                      "start the server again, or stop sharing it: `swarmbox-preview rm %d`%s" % (
                          down[0], " (one per port; `swarmbox-preview rm --all` forgets every one)" if len(down) > 1 else ""))
     return check("previews", PASS, "%d shared, all listening" % len(ports))
@@ -276,7 +282,7 @@ def check_usage():
     if bad:
         return check("usage", WARN, "the usage of %s is not read: %s" % (
             ", ".join(a.get("label") or a.get("agent") for a in bad),
-            "; ".join("%d transcript(s) changed this week gave no request" % a.get("recent_sources", 0) for a in bad[:1])),
+            "; ".join("%s changed this week gave no request" % plural(a.get("recent_sources", 0), "transcript") for a in bad[:1])),
             "a newer version of the agent may have changed its format: update the box, or report it")
     counted = ["%s %d" % (a.get("label") or a.get("agent"), a.get("records", 0)) for a in agents if a.get("records")]
     return check("usage", PASS, "requests in the ledger: %s" % (", ".join(counted) or "none yet"))
