@@ -175,9 +175,9 @@
     <div class="term-wrap" id="term-wrap">
       <div id="terminal"></div>
       <div class="stage-empty hidden" id="stage-empty"></div>
-      <div class="term-stage-loader" id="term-stage-loader" aria-hidden="true">
+      <div class="term-stage-loader" id="term-stage-loader">
         <div class="stage-loader-wrap">
-          <div class="boot-emblem stage-loader-emblem">
+          <div class="boot-emblem stage-loader-emblem" aria-hidden="true">
             <svg viewBox="0 0 32 32" aria-hidden="true">
               <rect x="2.5" y="7.5" width="27" height="21" rx="6" fill="#3b1775"/>
               <rect x="2.5" y="3.5" width="27" height="22" rx="6" fill="#7c3aed"/>
@@ -189,10 +189,10 @@
               <rect class="sb-sp-3" x="21.1" y="11.2" width="3" height="6.6" rx="1.5" fill="#fbbf24"/>
             </svg>
           </div>
-          <div class="boot-track stage-loader-track"><i></i></div>
-          <div class="stage-loader-offline" id="stage-loader-offline" hidden>
+          <div class="boot-track stage-loader-track" aria-hidden="true"><i></i></div>
+          <div class="stage-loader-offline" id="stage-loader-offline" role="status" aria-live="polite" aria-labelledby="stage-loader-offline-sub" hidden>
             <div class="stage-loader-offline-tab" id="stage-loader-offline-tab"></div>
-            <div class="stage-loader-offline-sub" data-i18n="chrome.conn_term_reconnecting">Reconnecting to the terminal…</div>
+            <div class="stage-loader-offline-sub" id="stage-loader-offline-sub" data-i18n="chrome.conn_term_reconnecting">Reconnecting to the terminal…</div>
             <div class="stage-loader-offline-why" id="stage-loader-offline-why" data-i18n="chrome.conn_term_blocked">Typing is paused until it is back.</div>
           </div>
           <div class="stage-loader-ctx" id="stage-loader-ctx" hidden>
