@@ -86,6 +86,23 @@ class Layout(unittest.TestCase):
         lay = gguf.read_layout(io.BytesIO(header), size)
         self.assertEqual((lay["kv_layers"], lay["swa_layers"], lay["swa_window"]), (list(range(6)), [0, 1, 3, 4], 1024))
 
+    def test_per_layer_token_embedding_stays_in_ram_not_gpu_rest(self):
+        # Qwen4 / PLE models have a multi-GB per_layer_token_embd.weight kept in RAM alongside token_embd.weight
+        arch = "qwen4exp"
+        kv = [("general.architecture", arch), ("%s.block_count" % arch, 4), ("%s.context_length" % arch, 131072),
+              ("%s.embedding_length" % arch, 2048), ("%s.attention.head_count" % arch, 16), ("%s.attention.head_count_kv" % arch, 2),
+              ("%s.attention.key_length" % arch, 256)]
+        t = [("token_embd.weight", 256 * MB), ("per_layer_token_embd.weight", 13000 * MB), ("output.weight", 400 * MB)]
+        for i in range(4):
+            t += [("blk.%d.attn_k.weight" % i, 40 * MB), ("blk.%d.ffn_up_exps.weight" % i, 500 * MB)]
+        header, size = gguf_with_tensors(kv, t)
+        lay = gguf.read_layout(io.BytesIO(header), size)
+        self.assertAlmostEqual(lay["embd_mb"], 13256.0, places=0)
+        self.assertAlmostEqual(lay["rest_mb"], 400.0, places=0)
+        pl = plan.plan(lay, "gpu", total_mb=16384)
+        self.assertIsNone(pl["ngl"], "PLE in RAM does not force partial -ngl offload")
+        self.assertTrue(pl["fits"])
+
 
 def layout(layers=40, moe=0.8, size_mb=13000, trained=262144, kv_layers=None):
     return plan.simple_layout({"layers": layers, "kv_heads": 2, "head_dim": 256, "size": size_mb * MB, "context": 32768,
@@ -301,6 +318,66 @@ class Tune(unittest.TestCase):
                 backend.acquire()
             self.assertEqual(cm.exception.code, "tuning")
         self.assertFalse(placement.tuning())
+
+    def test_diagnose_stderr_and_fatal_probe_or_server_error_stops_immediately(self):
+        self.assertEqual(probe.diagnose_stderr("0.00.440.110 E llama_model_load: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'")["kind"], "unsupported")
+        self.assertTrue(probe.diagnose_stderr("error loading model: unknown model architecture: 'foo'")["fatal"])
+        self.assertEqual(probe.diagnose_stderr("CUDA error: out of memory")["kind"], "oom_gpu")
+        self.assertEqual(probe.diagnose_stderr("std::bad_alloc")["kind"], "oom_ram")
+        self.assertEqual(probe.diagnose_stderr("error while handling argument: --spec-type draft-mtp")["flag"], "mtp")
+        # fatal error in llama-fit-params stops before launching llama-server
+        models_support.write_fit(self.tmp)
+        p = self.tune("--progress-json", FAKE_FIT_STDERR="0.00.440.110 E llama_model_load: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'")
+        _, err = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("unknown pre-tokenizer type: 'qwen4'", err)
+        self.assertNotIn("out of memory?", err)
+        self.assertFalse(os.path.exists(self.env["FAKE_LLAMA_LOG"]), "never launched llama-server")
+        # without llama-fit-params, a fatal error in llama-server stops on config 1 and skips the rest
+        os.unlink(os.path.join(self.tmp, "llama-fit-params"))
+        p = self.tune("--progress-json", FAKE_LLAMA_EXIT="1",
+                      FAKE_LLAMA_STDERR="llama_model_load: error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'")
+        _, err = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("unknown pre-tokenizer type: 'qwen4'", err)
+        states = [json.loads(line.split("@tune ", 1)[1]) for line in err.splitlines() if "@tune " in line]
+        self.assertEqual(states[-1]["configs"][0]["state"], "failed")
+        self.assertTrue(all(c["state"] == "skipped" for c in states[-1]["configs"][1:]))
+
+    def test_oom_prunes_heavier_configs_and_backs_off_to_a_fitting_one(self):
+        cfg = config.load({})
+        base = placement.plan_for(self.NAME, cfg, device="gpu")
+        n0 = base["n_cpu_moe"]
+        # Every initially planned config (up to n0+4) OOMs on GPU; n0+6 succeeds and fits within budget
+        need_moe = min(n0 + 6, 40)
+        p = self.tune("--progress-json", FAKE_OOM_BELOW_MOE=str(need_moe),
+                      FAKE_GPU_USED_MB=str(9000 + 400 * need_moe), FAKE_STREAM_TOKENS="3")
+        _, err = p.communicate(timeout=120)
+        self.assertEqual(p.returncode, 0, err)
+        states = [json.loads(line.split("@tune ", 1)[1]) for line in err.splitlines() if "@tune " in line]
+        self.assertIn("skipped", {c["state"] for c in states[-1]["configs"]}, "heavier configs pruned after OOM")
+        self.assertIn("lighter fallback", err)
+        got = params.of(engine.models_dir(), self.NAME)
+        self.assertGreaterEqual(got["n_cpu_moe"], need_moe)
+
+    def test_probe_search_falls_back_to_q4_kv_and_dense_partial_ngl(self):
+        fitter = models_support.write_fit(self.tmp)
+        path = catalogue.path(self.NAME, engine.models_dir())
+        # 1. q8_0 KV pushes total over budget (6000 + 8192/32 + 128*8192/2048 + 400 = 7168 > 7050), q4_0 fits (7040 <= 7050)
+        base = {"device": "gpu", "context": 8192, "n_cpu_moe": 0, "ngl": None, "ubatch": 128, "batch": 2048, "kv": "q8_0", "mtp": False, "threads": None}
+        dense_lay = layout(layers=40, moe=0, size_mb=6000, trained=8192)
+        with mock.patch.dict(os.environ, {"FAKE_FIT_MODEL_MB": "6000", "FAKE_FIT_COMPUTE_DIV": "2048"}):
+            found = probe.search(fitter, path, base, dense_lay, budget=7050, fixed_context=8192, ubatches=(128,))
+        self.assertEqual(found["kv"], "q4_0")
+        self.assertEqual(len(found["options"]), 1)
+        self.assertEqual(found["options"][0]["kv"], "q4_0")
+        # 2. Dense model larger than VRAM (20000 MB > 10000 MB budget): binary-searches partial -ngl
+        with mock.patch.dict(os.environ, {"FAKE_FIT_MODEL_MB": "20000", "FAKE_FIT_LAYERS": "40", "FAKE_FIT_COMPUTE_DIV": "2048"}):
+            found2 = probe.search(fitter, path, base, dense_lay, budget=10000, fixed_context=8192, ubatches=(128,))
+        self.assertEqual(len(found2["options"]), 1)
+        self.assertIsNotNone(found2["options"][0]["ngl"])
+        self.assertLess(found2["options"][0]["ngl"], 40)
+        self.assertGreater(found2["options"][0]["ngl"], 10)
 
 
 if __name__ == "__main__":

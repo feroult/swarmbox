@@ -6279,7 +6279,7 @@ a.spop-link-btn { text-decoration: none; }
 .tune-warn { max-width: none; color: var(--warn, #f9e2af); }
 .tune-list { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
 .tune-item { display: grid; grid-template-columns: 16px minmax(150px, 220px) 1fr; gap: 8px; align-items: baseline; opacity: .9; }
-.tune-item.tune-waiting { opacity: .45; }
+.tune-item.tune-waiting, .tune-item.tune-skipped { opacity: .45; }
 .tune-item.tune-running .tune-icon { color: var(--accent, #cba6f7); }
 .tune-item.tune-ok .tune-icon, .tune-item.tune-best .tune-res { color: var(--ok, #a6e3a1); }
 .tune-item.tune-slow .tune-icon, .tune-item.tune-over .tune-icon { color: var(--warn, #f9e2af); }

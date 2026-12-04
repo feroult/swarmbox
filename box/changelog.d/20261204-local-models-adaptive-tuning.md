@@ -1,0 +1,2 @@
+- Fixed: `local-models` now keeps per-layer token embeddings (`per_layer_token_embd.*`, such as Qwen4) in RAM instead of counting them as GPU weights, preventing bogus partial-offload estimates.
+- Changed: `swarmbox-models tune` and `llama-fit-params` now read and classify `llama.cpp` stderr—stopping immediately with the real error on unsupported architectures/tokenizers, pruning heavier configs after GPU OOM, backing off adaptively (`n_cpu_moe`, `-ub`, KV `q4_0`, partial `-ngl` for dense models), and surfacing skipped states in Settings > Local models.

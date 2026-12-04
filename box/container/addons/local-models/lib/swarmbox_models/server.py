@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import catalogue, config, engine, placement, plan
+from . import catalogue, config, engine, placement, plan, probe
 
 MAX_BODY = 32 << 20
 LOAD_TIMEOUT = 300   # seconds a model may take to load (a cold disk, a 9 GB file on the CPU)
@@ -153,8 +153,22 @@ class Backend:
         wait = 0.02   # a quick look first (a small model is up at once), then every 0.2 s
         while time.monotonic() - began < LOAD_TIMEOUT:
             if proc.poll() is not None:
-                raise LoadError(502, "load_failed", "llama-server exited with %d while loading %s (see %s)"
-                                % (proc.returncode, name, self.logfile or "its log"))
+                detail = ""
+                if self.logfile:
+                    try:
+                        with open(self.logfile, "rb") as lf:
+                            lf.seek(0, os.SEEK_END)
+                            lf.seek(max(0, lf.tell() - 16384))
+                            diag = probe.diagnose_stderr(lf.read().decode("utf-8", "replace"))
+                            detail = diag.get("detail") or ""
+                    except OSError:
+                        pass
+                msg = "llama-server exited with %d while loading %s" % (proc.returncode, name)
+                if detail:
+                    msg += ": %s" % detail
+                elif self.logfile:
+                    msg += " (see %s)" % self.logfile
+                raise LoadError(502, "load_failed", msg)
             if self._healthy(port):
                 self.proc, self.port, self.device, self.name, self.plan = proc, port, device, name, pl
                 if self.pidfile:
