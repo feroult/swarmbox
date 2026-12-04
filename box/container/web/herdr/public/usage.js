@@ -10,6 +10,7 @@
 // list prices: an estimate, not a bill. Plain SVG and DOM, no library; every name from the report goes in with textContent.
 
 import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
+import { THEMES, DEFAULT_THEME } from './app/themes.js';
 
 export const PERIODS = ['24h', '7d', '30d', ''];
 export const MEASURES = ['cost', 'tokens'];
@@ -17,8 +18,9 @@ export const KINDS = ['input', 'output', 'cache_read', 'cache_write'];
 // Categorical slots: the dark steps of the dataviz reference palette in its fixed order (it passes the adjacent-pair checks on the
 // Studio's surface). An agent takes the slot of its place in the registry, so its color stays when a filter or a period changes.
 export const SLOTS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-// The kinds of token: the cache in two greens (read, write), input without cache gray, output the accent.
-export const KIND_COLORS = { cache_read: '#00a888', cache_write: '#8fd6c8', input: '#9399b2', output: '#cba6f7', web_search: '#f9e2af' };
+// The kinds of token: the cache in two greens (read, write), input without cache gray, output the accent of the Studio's theme (a CSS
+// variable: every place that paints a kind sets it as a style, never as an SVG attribute).
+export const KIND_COLORS = { cache_read: '#00a888', cache_write: '#8fd6c8', input: '#9399b2', output: 'var(--accent)', web_search: '#f9e2af' };
 const OTHER_COLOR = '#6c7086';
 const WORKTREES_SHOWN = 8;
 const SESSIONS_SHOWN = 10;
@@ -27,6 +29,7 @@ const REFRESH_MS = 60000;
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 const PERIOD_DAYS = { '7d': 7, '30d': 30 };
+const THEME_KEY = 'swarmbox-herdr-theme';   // where the Studio keeps its theme in this browser (app/themes.js)
 
 // ---- numbers -------------------------------------------------------------------------------------------------------------
 
@@ -287,6 +290,36 @@ export function measureFor(pref, total) {
   return total && total.cost > 0 ? 'cost' : 'tokens';
 }
 
+// The choice an arrow key (or Home, End) moves to in a group of radios, round at the ends; null for any other key.
+export function stepChoice(values, current, key) {
+  const n = values.length;
+  const i = Math.max(0, values.indexOf(current));
+  const j = key === 'ArrowRight' || key === 'ArrowDown' ? (i + 1) % n
+    : key === 'ArrowLeft' || key === 'ArrowUp' ? (i + n - 1) % n
+      : key === 'Home' ? 0 : key === 'End' ? n - 1 : -1;
+  return j < 0 ? null : values[j];
+}
+
+// What the page says when a period has no usage: the agents it read (the report's `agents`, by their labels), the next wider period
+// when there is one (24 hours and 7 days: 30 days; 30 days: all), and the same report in a terminal of the box.
+export function emptyHint(data, since) {
+  const info = (data && data.agent_info) || {};
+  const agents = ((data && data.agents) || []).map((a) => agentLabel(info, a));
+  const wider = since === '24h' || since === '7d' ? '30d' : since === '30d' ? '' : null;
+  return { agents, wider, cli: `swarmbox-usage${since ? ` --since ${since}` : ''}` };
+}
+
+// "5:12 PM" or "17:12": the hour as the language of the page writes it, without a leading zero
+export function clockTime(ms) {
+  return new Date(ms).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+}
+
+// The CSS variables of a theme of the Studio (app/themes.js; an unknown name: the default), and its key
+export function themeOf(name) {
+  const key = THEMES[name] ? name : DEFAULT_THEME;
+  return { key, css: THEMES[key].css };
+}
+
 // ---- the page ------------------------------------------------------------------------------------------------------------
 
 const $ = (id) => document.getElementById(id);
@@ -320,8 +353,27 @@ function svg(tag, attrs, text) {
 
 const swatch = (color, cls = 'sw') => el('i', { class: cls, style: { background: color } });
 
+// The Studio's theme on this page: its variables on the root (the colors of the page, its charts and its skeleton follow), the bar color
+function applyTheme(name) {
+  const { key, css } = themeOf(name);
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(css)) root.style.setProperty(k, v);
+  root.dataset.theme = key;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', css['--bg']);
+}
+
+// One polite announcement per real change (the visible status line is not a live region: it is rewritten on every poll and resize)
+let announced = '';
+function announce(text) {
+  if (!text || text === announced) return;
+  announced = text;
+  const live = $('u-live');
+  if (live) live.textContent = text;
+}
+
 // prefs.measure '' = automatic (measureFor); agent '' = every agent; detail: the worktree open ('' = the overview)
-const view = { data: null, error: '', loading: false, prefs: { since: '7d', measure: '' }, agent: '', all: false, filter: '', nowMs: 0,
+const view = { data: null, error: '', loading: false, prefs: { since: '7d', measure: '' }, agent: '', all: false, filter: '', nowMs: 0, seen: '',
   detail: { path: '', data: null, error: '', loading: false, all: false } };
 let asked = '';
 let askedDetail = '';
@@ -355,11 +407,16 @@ async function load() {
   try {
     const data = await fetchReport({ by: 'worktree' });
     if (asked !== key) return;          // a newer choice is on its way
+    // a poll that brings new numbers for the same period says so once; the first answer and an unchanged one say nothing
+    const seen = `${key}\n${JSON.stringify(data.total || null)}`;
+    if (view.seen && view.seen !== seen && view.seen.startsWith(`${key}\n`)) announce(t('usage.updated', { time: clockTime(Date.now()) }));
+    view.seen = seen;
     view.data = data;
     view.error = '';
   } catch (err) {
     if (asked !== key) return;
     view.error = err.message || String(err);
+    announce(t('usage.error', { error: view.error }));
   }
   view.loading = false;
   view.nowMs = Date.now();
@@ -397,22 +454,47 @@ function openFromHash() {
   window.scrollTo(0, 0);
 }
 
+// A group of radios (the period, dollars or tokens): one tab stop, on the one checked; the arrows, Home and End move and pick at once.
 function choice(values, current, label, key, onPick) {
-  return el('div', { class: 'u-choice', role: 'group', 'aria-label': label },
-    values.map((v) => el('button', {
-      type: 'button',
-      class: v === current ? 'on' : null,
-      'aria-pressed': v === current ? 'true' : 'false',
-      text: t(`usage.${key}_${v || 'all'}`),
-      onclick: () => { if (v !== current) onPick(v); },
-    })));
+  const pick = (v) => { if (v !== current) onPick(v); };
+  return el('div', { class: 'u-choice', role: 'radiogroup', 'aria-label': label, 'data-group': key,
+    onkeydown: (e) => {
+      const v = stepChoice(values, current, e.key);
+      if (v === null) return;
+      e.preventDefault();
+      pick(v);
+    } },
+  values.map((v) => el('button', {
+    type: 'button',
+    role: 'radio',
+    class: v === current ? 'on' : null,
+    'aria-checked': v === current ? 'true' : 'false',
+    tabindex: v === current ? '0' : '-1',
+    text: t(`usage.${key}_${v || 'all'}`),
+    onclick: () => pick(v),
+  })));
 }
 
+function pickPeriod(v) {
+  view.prefs.since = v;
+  view.all = false;
+  savePrefs();
+  load();
+}
+
+// Drawn again on every render (a pick, a poll, a resize): a group that had the focus gives it to its checked radio again.
 function renderFilters(measure) {
   const p = view.prefs;
-  put($('u-filters'),
-    choice(PERIODS, p.since, t('usage.period'), 'since', (v) => { p.since = v; view.all = false; savePrefs(); load(); }),
+  const box = $('u-filters');
+  const had = box.contains(document.activeElement) ? document.activeElement.closest('[data-group]') : null;
+  const group = had ? had.dataset.group : '';
+  put(box,
+    choice(PERIODS, p.since, t('usage.period'), 'since', pickPeriod),
     view.data ? choice(MEASURES, measure, t('usage.measure'), 'measure', (v) => { p.measure = v; savePrefs(); render(); }) : null);
+  if (group) {
+    const n = box.querySelector(`[data-group="${group}"] [aria-checked="true"]`);
+    if (n) n.focus({ preventScroll: true });
+  }
 }
 
 // ---- pieces ---------------------------------------------------------------------------------------------------------------
@@ -466,6 +548,9 @@ function columnChart({ cols, keys, color, fmt, bucket, label, ghost = null, avg 
   const box = el('div', { class: 'u-chart-wrap' }, chart);
   const tipBox = el('div', { class: 'u-tip', role: 'status', hidden: '' });
   box.append(tipBox);
+  const busiest = cols.reduce((a, c) => (c.total > a.total ? c : a), cols[0] || { total: 0 });
+  const summary = busiest.total > 0 ? t('usage.chart_alt', { title: label, total: fmt(cols.reduce((a, c) => a + c.total, 0)),
+    peak: fmt(busiest.total), when: dateLabel(busiest.start, bucket) }) : label;
   requestAnimationFrame(() => draw());
   const draw = () => {
     const W = Math.max(240, chart.clientWidth || 600);
@@ -478,20 +563,24 @@ function columnChart({ cols, keys, color, fmt, bucket, label, ghost = null, avg 
     const band = plotW / cols.length;
     const barW = Math.max(2, Math.min(44, band * 0.62));
     const y = (v) => topPad + plotH - (v / yMax) * plotH;
-    const root = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label });
+    // the chart is named with its totals and its busiest column; its marks are hidden from assistive tech, each column (a focusable
+    // hit area with its own name) is not
+    const root = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': summary });
+    const marks = svg('g', { 'aria-hidden': 'true' });
+    root.append(marks);
     for (const v of ticks) {
-      root.append(svg('line', { x1: left, x2: W - right, y1: y(v), y2: y(v), class: v === 0 ? 'u-axis' : 'u-grid' }));
-      root.append(svg('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'u-tick' }, v === 0 ? '0' : fmt(v)));
+      marks.append(svg('line', { x1: left, x2: W - right, y1: y(v), y2: y(v), class: v === 0 ? 'u-axis' : 'u-grid' }));
+      marks.append(svg('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'u-tick' }, v === 0 ? '0' : fmt(v)));
     }
     // the average: a dotted line, named in the card's head
-    if (avg) root.append(svg('line', { x1: left, x2: W - right, y1: y(avg), y2: y(avg), class: 'u-avg' }));
+    if (avg) marks.append(svg('line', { x1: left, x2: W - right, y1: y(avg), y2: y(avg), class: 'u-avg' }));
     const every = Math.max(1, Math.ceil(cols.length / Math.max(1, Math.floor(plotW / 56))));
     cols.forEach((c, i) => {
       const cx = left + band * i + band / 2;
-      if (i % every === 0) root.append(svg('text', { x: cx, y: H - 4, 'text-anchor': 'middle', class: 'u-tick' }, tickLabel(c.start, bucket)));
+      if (i % every === 0) marks.append(svg('text', { x: cx, y: H - 4, 'text-anchor': 'middle', class: 'u-tick' }, tickLabel(c.start, bucket)));
       if (ghost && ghost[i] > 0) {
         const gw = Math.min(barW + 14, band * 0.9);
-        root.append(svg('rect', { x: cx - gw / 2, y: y(ghost[i]), width: gw, height: Math.max(0, y(0) - y(ghost[i])), rx: 4, class: 'u-ghost' }));
+        marks.append(svg('rect', { x: cx - gw / 2, y: y(ghost[i]), width: gw, height: Math.max(0, y(0) - y(ghost[i])), rx: 4, class: 'u-ghost' }));
       }
       let acc = y(0);
       const gap = minSeg ? 1 : 2;
@@ -506,13 +595,13 @@ function columnChart({ cols, keys, color, fmt, bucket, label, ghost = null, avg 
         const d = r
           ? `M${x},${y1 + h} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + barW - r} Q${x + barW},${y1} ${x + barW},${y1 + r} V${y1 + h} Z`
           : `M${x},${y1} H${x + barW} V${y1 + h} H${x} Z`;
-        root.append(svg('path', { d, fill: color(g) }));
+        marks.append(svg('path', { d, style: `fill: ${color(g)}` }));
         acc = y1;
       });
       const lab = top ? top(c, i) : cols.length <= 12 && c.total > 0 ? fmt(c.total) : '';
       if (lab) {
         const yTop = Math.min(acc, ghost && ghost[i] > 0 ? y(ghost[i]) : Infinity);
-        root.append(svg('text', { x: cx, y: yTop - 5, 'text-anchor': 'middle', class: `u-col-label ${topClass ? topClass(c, i) : ''}` }, lab));
+        marks.append(svg('text', { x: cx, y: yTop - 5, 'text-anchor': 'middle', class: `u-col-label ${topClass ? topClass(c, i) : ''}` }, lab));
       }
       const hit = svg('rect', { x: left + band * i, y: topPad, width: band, height: plotH, class: 'u-hit', tabindex: '0',
         'aria-label': `${dateLabel(c.start, bucket)}: ${fmt(c.total)}` });
@@ -847,6 +936,20 @@ function agentTokenTable(data, colors) {
     el('div', { class: 'u-at-table' }, head, rows), el('p', { class: 'u-hint', text: t('usage.hit_falls') }));
 }
 
+// No usage in the period: which agents were read, a wider period in one click, the same report in a terminal of the box.
+function emptyState(data) {
+  const hint = emptyHint(data, view.prefs.since);
+  const list = hint.agents.length && typeof Intl.ListFormat === 'function'
+    ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(hint.agents) : hint.agents.join(', ');
+  return el('div', { class: 'u-card u-none' },
+    el('p', { class: 'u-none-title', text: t('usage.none') }),
+    hint.agents.length ? el('p', { class: 'u-hint', text: t('usage.none_read', { agents: list }) }) : null,
+    hint.wider !== null ? el('button', { type: 'button', class: 'u-btn', text: t(`usage.widen_${hint.wider || 'all'}`),
+      onclick: () => pickPeriod(hint.wider) }) : null,
+    el('p', { class: 'u-hint' }, t('usage.none_cli'), ' ', el('code', { class: 'mono', text: hint.cli })),
+    el('p', { class: 'u-hint' }, t('usage.none_check'), ' ', el('code', { class: 'mono', text: 'swarmbox-usage --check' })));
+}
+
 function renderOverview(data, measure) {
   const ctx = periodContext(data);
   const colors = agentColors(data.agent_info, (data.rows || []).map((r) => r.agent));
@@ -856,7 +959,7 @@ function renderOverview(data, measure) {
   const agents = drawnAgents(data, colors);
   const box = $('u-overview');
   if (!(data.rows || []).length) {
-    put(box, el('div', { class: 'u-card' }, el('div', { class: 'u-empty', text: t('usage.none') })));
+    put(box, emptyState(data));
     return;
   }
   if (measure === 'cost') {
@@ -891,7 +994,7 @@ function renderDetail(measure) {
   const data = d.data;
   const colors = agentColors(data.agent_info, rows.map((r) => r.agent));
   const total = totalOf(rows);
-  if (!rows.length) { put(box, head, el('div', { class: 'u-card' }, el('div', { class: 'u-empty', text: t('usage.none') }))); return; }
+  if (!rows.length) { put(box, head, emptyState(data)); return; }
   const ctx = periodContext(data);
   const last = rows.reduce((a, r) => (r.last && (!a || r.last > a) ? r.last : a), null);
   const boxTotal = main ? main.total : null;
@@ -995,10 +1098,10 @@ function render() {
     }
     return;
   }
-  if (data.available === false) { main.hidden = true; status.textContent = t('usage.unavailable'); return; }
+  if (data.available === false) { main.hidden = true; status.textContent = t('usage.unavailable'); announce(t('usage.unavailable')); return; }
   const first = data.ledger && data.ledger.first ? shortDate(data.ledger.first) : '';
   status.textContent = view.error ? t('usage.error', { error: view.error })
-    : [t('usage.updated', { time: new Date(view.nowMs).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), first ? t('usage.kept_since', { date: first }) : ''].filter(Boolean).join(' · ');
+    : [t('usage.updated', { time: clockTime(view.nowMs) }), first ? t('usage.kept_since', { date: first }) : ''].filter(Boolean).join(' · ');
   main.hidden = false;
   const unpriced = (data.models || []).filter((m) => !m.price).map((m) => m.model);
   $('u-note').textContent = [t('usage.note', { date: data.prices_as_of || '—' }),
@@ -1011,6 +1114,10 @@ function render() {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('u-main')) {
+  // the theme this browser's Studio last used (no flash of another one), then the box's; a change in the Studio follows at once
+  try { applyTheme(localStorage.getItem(THEME_KEY) || DEFAULT_THEME); } catch (_) { applyTheme(DEFAULT_THEME); }
+  fetch('/api/theme').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.theme) applyTheme(d.theme); }).catch(() => {});
+  window.addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) applyTheme(e.newValue); });
   applyI18n(document);
   loadPrefs();
   const EMBED = document.body.classList.contains('embed');
@@ -1022,9 +1129,6 @@ if (typeof document !== 'undefined' && document.getElementById('u-main')) {
   }).observe(document.body);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - view.nowMs > REFRESH_MS) load(); });
   window.addEventListener('hashchange', openFromHash);
-  fetch('/api/theme').then((r) => (r.ok ? r.json() : null)).then((d) => {
-    if (d && d.theme) document.documentElement.dataset.theme = d.theme;
-  }).catch(() => {});
   const m = /^#wt=(.+)$/.exec(location.hash);
   if (m) { try { view.detail.path = decodeURIComponent(m[1]); } catch (_) {} }
   load();

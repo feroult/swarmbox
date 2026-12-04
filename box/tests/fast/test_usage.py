@@ -481,6 +481,25 @@ console.log(JSON.stringify({ all: m.previousOf(data).cost, a: m.previousOf(data,
         self.assertEqual(got["hours"], [5, 6, 8])
         self.assertEqual(got["best"], [23, 11])                          # 23:00 and 00:00
 
+    def test_the_arrows_home_and_end_move_the_period_round_its_ends_and_other_keys_do_not(self):
+        got = page_js(self, "const p = m.PERIODS; console.log(JSON.stringify(['ArrowRight', 'ArrowDown', 'ArrowLeft', 'Home', 'End', 'Tab', 'Enter']"
+                            ".map((k) => m.stepChoice(p, '7d', k)).concat([m.stepChoice(p, '', 'ArrowRight'), m.stepChoice(p, '24h', 'ArrowUp')])))")
+        self.assertEqual(got, ["30d", "30d", "24h", "24h", "", None, None, "24h", ""])
+
+    def test_an_empty_period_names_the_agents_read_a_wider_period_and_the_command(self):
+        got = page_js(self, r"""
+const data = { agents: ['claude', 'codex'], agent_info: { claude: { label: 'Claude Code' } } };
+console.log(JSON.stringify(['24h', '7d', '30d', ''].map((s) => m.emptyHint(data, s))));
+""")
+        self.assertEqual(got[0], {"agents": ["Claude Code", "codex"], "wider": "30d", "cli": "swarmbox-usage --since 24h"})
+        self.assertEqual([(h["wider"], h["cli"]) for h in got[1:]],
+                         [("30d", "swarmbox-usage --since 7d"), ("", "swarmbox-usage --since 30d"), (None, "swarmbox-usage")])
+
+    def test_the_page_takes_the_studio_s_theme_and_an_unknown_one_is_the_default(self):
+        got = page_js(self, "const th = await import('./app/themes.js'); console.log(JSON.stringify([m.themeOf('nord').css['--bg'] === th.THEMES.nord.css['--bg'],"
+                            " m.themeOf('nord').key, m.themeOf('nope').key]))")
+        self.assertEqual(got, [True, "nord", "catppuccin"])
+
     def test_the_page_never_hands_the_dom_an_empty_part(self):
         # replaceChildren(..., null) shows the text "null" (the old panel's chart did, with one group): only put() fills a node
         with open(os.path.join(PUBLIC, "usage.js"), encoding="utf-8") as f:
