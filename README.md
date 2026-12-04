@@ -55,12 +55,13 @@ Linux, macOS, or Windows with WSL2 — requires **Podman 4.3+**.
 
 ```bash
 curl -fsSL https://github.com/feroult/swarmbox/releases/latest/download/install.sh | sh -s -- --default claude
-swarmbox          # pulls the image, creates the box, and opens the Terminal Cockpit (shortcut: sx)
-claude            # inside the box: launches Claude Code in auto-approve mode
 ```
 
-- **Web Studio:** run `swarmbox url` and open `http://127.0.0.1:7681`. Both the self-hosted Web Studio and the 24-bit SSH Terminal Cockpit attach to the same live `herdr-core` sessions, with zero CDN dependencies.
-- **Other agents & keys:** `--default` picks the agent the box starts first — pass `--default codex`, `--default opencode`, or `--default antigravity` instead, add more any time with `swarmbox addon install NAME` or from the Web Studio, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
+The installer verifies the checksum, pulls the image, and **starts the box automatically** (short URL: `swarmbox.dev/install.sh`).
+
+- **Web Studio:** open `http://127.0.0.1:7681` right away (or run `swarmbox url` anytime).
+- **Terminal Cockpit:** run `swarmbox` (shortcut `sx`) to attach in your terminal — both the Web Studio and the 24-bit Terminal Cockpit share the same live `herdr-core` sessions, with zero CDN dependencies.
+- **Other agents & keys:** `--default` picks the agent the box starts first — pass `--default codex`, `--default opencode`, or `--default antigravity` instead, add more any time from **Settings › Agents** or `swarmbox addon install NAME`, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
 
 ---
 
@@ -70,7 +71,7 @@ claude            # inside the box: launches Claude Code in auto-approve mode
 
 - **Side by side** — agents group by repository and run in parallel without stepping on each other.
 - **Nothing overwritten** — every agent keeps its own worktree until you are ready, and idle sessions park at zero RAM.
-- **One-click merge** — merge back from the Studio, and when work clashes, let an agent sort it out.
+- **One-click merge** — **Commit & merge into main** from the Studio, and when work clashes, let an agent sort it out.
 
 ---
 
@@ -107,12 +108,13 @@ swarmbox url
 
 ## Agents & addons
 
-Addons install on demand inside `~/swarmbox` and persist across image updates and resets:
+Addons install on demand inside `~/swarmbox` (from **Settings** in the Web Studio or via CLI), persist across resets, and follow image updates automatically:
 
 ```bash
 swarmbox addon list
-swarmbox addon install sysop      # autonomous operator, auto tab naming, approval cards
-swarmbox addon install voice      # local whisper.cpp speech-to-text microphone
+swarmbox addon install sysop          # autonomous operator, auto tab naming, approval cards
+swarmbox addon install voice          # local whisper.cpp speech-to-text (NVIDIA GPU or CPU)
+swarmbox addon install local-models   # local GGUF models via llama.cpp (OpenAI-compatible API)
 ```
 
 Available addons: **`claude`**, **`codex`**, **`opencode`**, **`antigravity`** (`agy`), **`sysop`**, **`voice`**, **`local-models`**. A project's own toolchain comes from its [stack](box/docs/stacks.md); a program for the whole box (`gcloud`, `gh`, `kubectl`, any nixpkgs package) is a [package](box/docs/stacks.md#programs-for-the-whole-box), in **Settings › Packages** or with `swarmbox-stack global add`.
@@ -122,7 +124,7 @@ Available addons: **`claude`**, **`codex`**, **`opencode`**, **`antigravity`** (
 ## Everyday commands
 
 ```bash
-swarmbox                              # start (if needed) and attach to the box
+swarmbox                              # attach to the box in the Terminal Cockpit (shortcut: sx)
 swarmbox --plain                      # plain bash shell without multiplexer
 swarmbox url                          # show local and remote Web Studio URLs
 swarmbox config list                  # show settings and their sources
@@ -148,7 +150,7 @@ SwarmBox runs in a rootless Podman container, which **shares the kernel** with y
 Full guides live in `box/docs/`:
 
 - **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Theme](box/docs/theme.md)
-- **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Addons & Bus](box/docs/addons-design.md)
+- **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Local models](box/docs/local-models.md) · [Addons & Bus](box/docs/addons-design.md)
 - **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
 
 <div align="center">
