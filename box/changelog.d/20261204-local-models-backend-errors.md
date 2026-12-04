@@ -1,0 +1,2 @@
+- Fixed: local-models no longer runs a model on llama.cpp when its catalogue entry names an engine it does not know (or its file is not `.gguf` or `.basalt`): the request gets a 503 that names the problem.
+- Fixed: when Unload in Settings › Local models fails (for example, the service is not running), the message is in the page's language and says why.

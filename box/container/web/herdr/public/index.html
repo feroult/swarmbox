@@ -11,6 +11,10 @@
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/viewer.css">
+<!-- The two page modules, fetched (and parsed) while the classic scripts at the end of the body still load. Only the entries:
+     the image serves each as one esbuild bundle (public/dist), so preloading their imports would download files it never runs. -->
+<link rel="modulepreload" href="/app.js">
+<link rel="modulepreload" href="/viewer.js">
 </head>
 <body>
 <!-- SwarmBox pixel-perfect loading splash (dissolves smoothly once herdr-core paints) -->

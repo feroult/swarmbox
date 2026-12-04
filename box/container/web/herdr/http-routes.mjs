@@ -11,6 +11,7 @@ import {
   detectImageFormat,
   isLoopbackAddress,
   sendJson,
+  sendNotFound,
   serveFile,
   validateOpenUrl,
 } from './http-utils.mjs';
@@ -50,8 +51,7 @@ export function createHttpHandler(ctx) {
       // is the mobile side's or nothing, so a path that would decode elsewhere (/m/v1/%2e%2e/api/...) never reaches a route.
       if (isMobilePath(req.url)) {
         if (await handleMobileRoutes(req, res, url, pathname, ctx)) return;
-        res.writeHead(404, SECURITY_HEADERS); // as a missing file: a box with the mobile side shut looks like one without it
-        return res.end('Not found');
+        return sendNotFound(req, res); // as a missing file: a box with the mobile side shut looks like one without it
       }
       if (await handleBoxRoutes(req, res, url, pathname)) return;
       if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
@@ -80,9 +80,13 @@ export function createHttpHandler(ctx) {
       const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
       const safePath = path.normalize(path.join(PUBLIC_DIR, rel));
       if (safePath !== PUBLIC_DIR && !safePath.startsWith(PUBLIC_DIR + path.sep)) {
-        res.writeHead(403, SECURITY_HEADERS);
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end('Forbidden');
       }
+      // Only a file of public/ is served; anything else (an unknown page, a folder, a missing asset) is a not-found answer.
+      let isFile = false;
+      try { isFile = fs.statSync(safePath).isFile(); } catch (_) {}
+      if (!isFile) return sendNotFound(req, res);
       return serveFile(res, safePath, false);
     } catch (err) {
       return sendJson(res, 500, { error: 'internal', message: err.message });
