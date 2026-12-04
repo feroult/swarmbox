@@ -44,6 +44,8 @@ ALLOW = [
     ("container/scripts/swarmbox-install.sh", r"later, for example claude\)", "an example in the usage of the installer"),
     ("container/web/herdr/mobile-dto.mjs", r"^const CONTRACT_KINDS = new Set\(\['claude', 'codex', 'opencode', 'agy'\]\);$",
      "the /m/v1 contract's closed set of agent kinds (contracts/m-v1, agent.schema.json): detection itself is the registry's"),
+    ("container/web/herdr/public/app/i18n/settings.js", r"^\s*addon_desc_\w+: ",
+     "the addon's DESCRIPTION translated for Settings; an addon without one shows its addon.conf DESCRIPTION"),
     ("container/addons/sysop/lib/swarmbox_sysop/digest.py", r'"claude\.md", "agents\.md"',
      "the file names a repository uses for its own agent instructions (CLAUDE.md, AGENTS.md), read as docs of the repository, not agent logic"),
 ]

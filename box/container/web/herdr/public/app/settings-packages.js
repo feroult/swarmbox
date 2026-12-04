@@ -291,7 +291,7 @@ export function renderPackagesSection() {
     }
     return makeSkeleton(t('settings.packages_loading'), [1, 3]);
   }
-  if (data.available === false) return el('div', { class: 's-note', text: t('settings.stacks_unavailable') });
+  if (data.available === false) return el('div', { class: 's-note', text: t('settings.packages_unavailable') });
   const frag = document.createDocumentFragment();
   frag.appendChild(renderSearch());
   frag.appendChild(renderInstalled(data));

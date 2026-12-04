@@ -17,7 +17,7 @@ import {
 } from './themes.js';
 import { openPopover } from './ui-chrome.js';
 import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } from './language.js';
-import { t, locale, errorText } from './i18n.js';
+import { t, has, locale, errorText } from './i18n.js';
 import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
 import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
@@ -102,6 +102,27 @@ export function syncHostBar() {
   if (n === 0) return;
   dom.hostBarCountEl.textContent = t('settings.host_pending', { n });
   dom.hostBarCmdEl.textContent = buildHostApplyCommand();
+  syncHostBarWarning();
+}
+
+// The staged change takes this page away at the next `swarmbox reset`: WEB off ends the Web Studio, a new WEB_PORT moves it.
+function hostBarWarningText() {
+  const staged = state.stagedHostConfig;
+  if (staged.has('WEB') && staged.get('WEB') !== '1') return t('settings.host_bar_web_off');
+  if (staged.has('WEB_PORT')) return t('settings.host_bar_web_port', { port: effectiveHostValue('box', 'WEB_PORT') || '7681' });
+  return '';
+}
+
+function syncHostBarWarning() {
+  const bar = dom.settingsHostBarEl;
+  let note = bar.querySelector('.host-bar-warn');
+  const text = hostBarWarningText();
+  if (!text) { if (note) note.remove(); return; }
+  if (!note) {
+    note = el('div', { class: 's-note host-bar-warn', 'data-tone': 'warn', role: 'status' });
+    bar.insertBefore(note, dom.hostBarCmdEl);
+  }
+  note.textContent = text;
 }
 
 let feedbackTimer = null;
@@ -824,6 +845,10 @@ export function renderSysopSection() {
   // the install at the top; the service's state once it is installed
   const card = renderAddonCard('sysop');
   if (card) frag.appendChild(card);
+  if (addonAbsent('sysop')) {
+    frag.appendChild(renderAddonPreview('settings.sysop_preview'));
+    return frag;
+  }
   if (addonInstalled('sysop')) {
     frag.appendChild(el('div', { class: 's-note' }, [
       el('span', { class: 'status-dot', 'data-state': up ? (st === 'idle' ? 'done' : st) : 'off' }),
@@ -948,6 +973,10 @@ export function renderVoiceSection() {
   // the install at the top; whether the page can record (the voice front runs) once it is installed
   const addonCard = renderAddonCard('voice');
   if (addonCard) frag.appendChild(addonCard);
+  if (addonAbsent('voice')) {
+    frag.appendChild(renderAddonPreview('settings.voice_preview'));
+    return frag;
+  }
   if (addonInstalled('voice')) {
     frag.appendChild(el('div', { class: 's-note' }, [
       el('span', { class: 'status-dot', 'data-state': state.voiceAddonAvailable ? 'done' : 'off' }),
@@ -1091,6 +1120,23 @@ export function addonInstalled(name) {
   return addons.some((a) => a.name === name && a.installed);
 }
 
+// addonAbsent(name): the image has the addon but it is not installed: its page shows what installing it brings, no controls that do nothing
+function addonAbsent(name) {
+  const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
+  return addons.some((a) => a.name === name && !a.installed);
+}
+
+// renderAddonPreview(key): under the install card of an addon that is not installed, the settings it would bring, read-only
+function renderAddonPreview(key) {
+  return makeGroup(t('settings.addon_preview_title'), null, el('div', { class: 's-note addon-preview', text: t(key) }));
+}
+
+// addonDescription(a): what the addon is, in the page's language for the addons of the image, else its addon.conf DESCRIPTION
+function addonDescription(a) {
+  const key = `settings.addon_desc_${a.name.replace(/-/g, '_')}`;
+  return has(key) ? t(key) : a.description;
+}
+
 // addonControls(a, { onPage, after }): the badges and buttons of the install of addon `a`: its message or progress, its version and how
 // it gets a new one, Install / Update / Remove. onPage: drawn on the addon's own page (no way there); after: runs when an action ends.
 function addonControls(a, { onPage = false, after = null } = {}) {
@@ -1178,7 +1224,7 @@ function renderAddonListCard(addons, emptyKey) {
           el('span', { class: 'addon-name', text: a.name }),
           a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
         ]),
-        a.description ? el('div', { class: 'addon-desc', text: a.description }) : null,
+        addonDescription(a) ? el('div', { class: 'addon-desc', text: addonDescription(a) }) : null,
         addonProgress(a),
       ]),
       el('div', { class: 'addon-actions' }, addonControls(a)),
@@ -1205,7 +1251,7 @@ export function renderAddonCard(name, { after = null } = {}) {
           el('span', { class: 'addon-name', text: a.name }),
           a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
         ]),
-        el('div', { class: 'addon-desc', text: a.installed ? a.description : t(`settings.addon_card_${name.replace('-', '_')}_absent`) }),
+        el('div', { class: 'addon-desc', text: a.installed ? addonDescription(a) : t(`settings.addon_card_${name.replace('-', '_')}_absent`) }),
         addonProgress(a),
       ]),
       el('div', { class: 'addon-actions' }, addonControls(a, { onPage: true, after })),
