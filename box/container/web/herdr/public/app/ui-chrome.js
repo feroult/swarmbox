@@ -4,6 +4,7 @@ import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
 import { t } from './i18n.js';
 import { formatShortcut } from './shortcuts.js';
+import { openDialog, closeDialog } from './dialog-focus.js';
 
 // a label inside markup built here: the text of the last span of the item
 const setLabel = (root, sel, text) => { const n = root.querySelector(sel); if (n) n.textContent = text; };
@@ -347,10 +348,10 @@ export function closePopover() {
   popoverOnClose = null;
   state.popoverOpen = false;
   state.popoverKeyHandler = null;
+  // focus back to the opener (or the terminal) before the content goes
+  closeDialog(dom.popoverBackdropEl);
   dom.popoverBackdropEl.classList.add('hidden');
-  dom.popoverBackdropEl.setAttribute('aria-hidden', 'true');
   if (dom.popoverEl) dom.popoverEl.innerHTML = '';
-  if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
   if (onClose) { try { onClose(); } catch (_) {} }
 }
 
@@ -396,7 +397,7 @@ export function refreshGitPopover() {
   Promise.resolve().then(() => r.run(r)).catch(() => {}).finally(() => { r.busy = false; });
 }
 
-// opts.label: the dialog's accessible name (else none); opts.onClose: called once when it closes, after the terminal took the focus.
+// opts.label: the dialog's accessible name (else none); opts.onClose: called once when it closes, after the focus went back.
 export function openPopover(node, onKeyDown = null, opts = {}) {
   if (!dom.popoverBackdropEl || !dom.popoverEl) return;
   dom.popoverEl.innerHTML = '';
@@ -414,9 +415,9 @@ export function openPopover(node, onKeyDown = null, opts = {}) {
   state.popoverOpen = true;
   state.popoverKeyHandler = typeof onKeyDown === 'function' ? onKeyDown : null;
   dom.popoverBackdropEl.classList.remove('hidden');
-  dom.popoverBackdropEl.setAttribute('aria-hidden', 'false');
-  requestAnimationFrame(() => {
-    const primary = dom.popoverEl.querySelector('.nag-cta, .spop-btn.primary, .spop-btn.green, .spop-btn.amber');
-    if (primary) primary.focus();
+  // the focus goes in: its main action, else its first control but the Esc close (a field the popover focuses itself takes it after)
+  openDialog(dom.popoverBackdropEl, {
+    initial: () => dom.popoverEl.querySelector('.nag-cta, .spop-btn.primary, .spop-btn.green, .spop-btn.amber')
+      || Array.from(dom.popoverEl.querySelectorAll?.('input, textarea, select, button, a[href]') || []).find((n) => !n.closest('.esc-close') && !n.disabled),
   });
 }

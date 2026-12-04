@@ -1,8 +1,9 @@
 // Local file preview drawer (SwarmBoxViewer integration) and terminal path/URL link providers.
 
-import { state, dom, actions } from './state.js';
+import { state, dom } from './state.js';
 import { showTermToast } from './ui-chrome.js';
 import { t, errorText } from './i18n.js';
+import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 
 const fileStatCache = new Map(); // key -> { ts, stat }
 const FILE_STAT_TTL_MS = 10000;
@@ -25,8 +26,14 @@ export function getFileViewer() {
 export function closeFileDrawer() {
   if (!state.fileDrawerOpen) return;
   state.fileDrawerOpen = false;
+  closeDialog(dom.fileDrawerBackdropEl);
   dom.fileDrawerBackdropEl?.classList.add('hidden');
-  if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+}
+
+// The drawer's focus starts on its close button (its content is still loading); new content in an open drawer leaves it alone.
+function openDrawer() {
+  if (isDialogOpen(dom.fileDrawerBackdropEl)) return;
+  openDialog(dom.fileDrawerBackdropEl, { initial: () => dom.fileDrawerEl?.querySelector('[data-act="close"]') });
 }
 
 export function initFilePreview() {
@@ -81,6 +88,7 @@ export async function openFilePreview(targetPath, opts = {}) {
   if (!viewer || !dom.fileDrawerBackdropEl) return;
   state.fileDrawerOpen = true;
   dom.fileDrawerBackdropEl.classList.remove('hidden');
+  openDrawer();
   viewer.open(targetPath, opts);
 }
 
@@ -90,6 +98,7 @@ export function openFileDrawerInline(opts) {
   state.fileDrawerOpen = true;
   dom.fileDrawerBackdropEl.classList.remove('hidden');
   viewer.openInline(opts);
+  openDrawer();
 }
 
 export function openLogInDrawer(title, subtitle, text) {
