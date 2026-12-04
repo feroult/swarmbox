@@ -15,6 +15,83 @@ const requestFitAndResize = () => {
   });
 };
 
+// ---- What a screen reader hears of the panel: one polite region (#sysop-live), each message once
+export function announce(text) {
+  const el = typeof document !== 'undefined' ? document.getElementById('sysop-live') : null;
+  if (!el || !text) return;
+  el.textContent = '';
+  setTimeout(() => { el.textContent = String(text); }, 60);    // emptied first: the same words twice are heard twice
+}
+const focusInPanel = () => {
+  const panel = document.getElementById('sysop-panel');
+  return Boolean(panel && document.activeElement && document.activeElement !== document.body && panel.contains(document.activeElement));
+};
+
+// ---- Keeping your place across a rebuild: the control that has the focus, said as its turn (goal id) and its role (data-focus) or
+// its place among the controls of that turn, found again in what was drawn in its place
+const FOCUSABLE = 'button, [tabindex="0"], a[href], input, textarea';
+export function focusSpot(root) {
+  const el = document.activeElement;
+  if (!root || !el || el === document.body || !root.contains(el)) return null;
+  const turn = el.closest('.turn');
+  const scope = turn || root;
+  return { el, gid: turn ? turn.dataset.gid || '' : '', role: el.dataset.focus || '', index: Array.from(scope.querySelectorAll(FOCUSABLE)).indexOf(el) };
+}
+export function restoreFocus(root, spot) {
+  if (!spot) return;
+  if (spot.el.isConnected) {
+    // a control kept across the rebuild (the approval card is moved, not drawn again)
+    if (document.activeElement !== spot.el) spot.el.focus({ preventScroll: true });
+    return;
+  }
+  const scope = spot.gid ? Array.from(root.querySelectorAll('.turn')).find((el) => el.dataset.gid === spot.gid) : root;
+  if (!scope) return;
+  const all = Array.from(scope.querySelectorAll(FOCUSABLE));
+  const found = spot.role ? all.find((el) => el.dataset.focus === spot.role) : all[spot.index];
+  if (found) found.focus({ preventScroll: true });
+}
+
+// ---- The words of a step: `act` ({fn, args}, callAct of sysop-store.mjs) in the interface's language, what it did (the list of a turn)
+// or, with `live`, what it is doing. Empty for a step the page has no words for (the server's English label is shown then).
+export function actWords(act, live = false) {
+  if (!act || typeof act.fn !== 'string' || !act.fn) return '';
+  const a = act.args && typeof act.args === 'object' ? act.args : {};
+  const vars = { tab: '', name: '', title: '', id: '', action: '', target: '', command: '', text: '', until: '', path: '', fn: act.fn, ...a };
+  const say = (k, more = {}) => {
+    const key = live ? `sysop.act_live_${k}` : `sysop.act_${k}`;
+    return has(key) ? t(key, { ...vars, ...more }).trim() : '';
+  };
+  const tab = a.tab || '';
+  switch (act.fn) {
+    case 'box_state': return say(a.section === 'system' ? 'box_state_system' : 'box_state');
+    case 'read_tab':
+    case 'read_agent_activity': return say(tab ? act.fn : `${act.fn}_active`);
+    case 'read_file': return say(a.path ? 'read_file' : 'read_file_any', { path: live ? String(a.path || '').slice(0, 48) : a.path });
+    case 'box_info': return say('box_info');
+    case 'tab': {
+      const verb = a.action || '';
+      if (verb === 'open') return say(a.worktree && !live ? 'tab_open_worktree' : 'tab_open', { name: a.name || a.agent || a.repo || 'shell' });
+      if (verb === 'focus' || verb === 'rename' || verb === 'close') return say(tab ? `tab_${verb}` : `tab_${verb}_any`);
+      if (verb === 'wake') return say('tab_wake', { name: a.pin_id || a.name || '' });
+      return say('tab_other');
+    }
+    case 'worktree': return say(a.target || tab ? 'worktree' : 'worktree_any', { action: a.action || 'status', target: a.target || tab });
+    case 'run': return live ? say(tab ? 'run' : 'run_any', { command: String(a.command || '').slice(0, 48) }) : say('run');
+    case 'input': return live ? say(tab ? 'input' : 'input_any') : say('input');
+    case 'wait': return say(a.until ? (tab ? 'wait_until' : 'wait_until_any') : (tab ? 'wait' : 'wait_any'));
+    case 'say':
+    case 'done': return live ? '' : say(act.fn);
+    case 'schedule':
+    case 'trigger':
+    case 'note': return live ? say(act.fn) : say(`${act.fn}_${a.action || ''}`);
+    case 'notify':
+    case 'ask': return live ? say(act.fn) : say(a.text ? act.fn : `${act.fn}_any`);
+    default: return live ? '' : say('other');
+  }
+}
+// the live words of a turn from the snapshot (its last call), the server's English when the page has none
+const liveActionOf = (turn) => (turn ? actWords(turn.live_act, true) || turn.live_action || '' : '');
+
 export function stopCountdownTimer() {
   if (state.countdownTimer) {
     clearInterval(state.countdownTimer);
@@ -22,12 +99,15 @@ export function stopCountdownTimer() {
   }
 }
 
+let shownApprovalId = null;
 export function renderApprovalCard(sysop) {
   stopCountdownTimer();
   const pending = sysop && sysop.pending;
 
   if (pending) {
     const isVeto = pending.mode === 'veto';
+    const fresh = shownApprovalId !== (pending.id || '');
+    shownApprovalId = pending.id || '';
     state.currentApproval = { id: pending.id || '', kind: 'sysop', deadline: pending.deadline };
     dom.approvalCardEl.classList.remove('hidden');
     dom.mobileApprovalEl.classList.remove('hidden');
@@ -54,9 +134,16 @@ export function renderApprovalCard(sysop) {
       dom.approvalBarEl.classList.add('hidden');
     }
 
+    if (fresh) {
+      // a new card: where you are in the panel, its first choice takes the focus; elsewhere, it is read to you
+      const allow = document.getElementById('btn-allow');
+      if (allow && focusInPanel()) requestAnimationFrame(() => allow.focus({ preventScroll: true }));
+      else announce(t('sysop.say_approval', { text: pending.text || t('sysop.approval_pending') }));
+    }
     requestFitAndResize();
     return;
   }
+  shownApprovalId = null;
 
   const wasVisible = !dom.mobileApprovalEl.classList.contains('hidden');
   state.currentApproval = null;
@@ -96,18 +183,32 @@ export function renderQuestionCard(sysop) {
   }
   dom.questionOptionsEl.classList.toggle('hidden', !(q.options || []).length);
   dom.questionInputEl.value = '';
+  const wasInPanel = focusInPanel();
   dom.questionCardEl.classList.remove('hidden');
   clearInterval(questionTimer);
+  // the countdown is not a live region (it changes every second): what is left is read at 60 s and at 10 s
+  const said = new Set();
   const tick = () => {
     const left = Math.max(0, Math.round(q.deadline - Date.now() / 1000));
     dom.questionLeftEl.textContent = left > 90 ? t('sysop.question_left_min', { n: Math.ceil(left / 60) }) : t('sysop.question_left_secs', { n: left });
+    for (const mark of [60, 10]) {
+      if (left <= mark && left > 0 && !said.has(mark)) {
+        said.add(mark);
+        if (left > mark - 5) announce(t('sysop.question_left_secs', { n: mark }));
+      }
+    }
     if (left <= 0) clearInterval(questionTimer);
   };
+  for (const mark of [60, 10]) if (q.deadline - Date.now() / 1000 < mark) said.add(mark);   // a card that comes late says neither again
   tick();
   questionTimer = setInterval(tick, 1000);
   if (typeof actions.isMobileLayout === 'function' && actions.isMobileLayout()) {
     if (typeof actions.setMobileSysop === 'function') actions.setMobileSysop(true);
   }
+  // where you are in the panel, the first answer takes the focus; elsewhere, the question is read to you
+  const first = dom.questionOptionsEl.querySelector('button') || dom.questionInputEl;
+  if (wasInPanel && first) requestAnimationFrame(() => first.focus({ preventScroll: true }));
+  else announce(t('sysop.say_question', { text: q.question }));
   requestFitAndResize();
 }
 
@@ -148,10 +249,10 @@ export function handleNotifications(sysop) {
 
 export function showSysopNotice(ev) {
   const urgent = ev.level === 'urgent';
-  showTermToast(`Sysop: ${ev.text}`, urgent ? 'error' : (ev.level === 'warn' ? 'warn' : 'ok'), urgent ? 0 : 9000);
+  showTermToast(t('sysop.say_reply', { text: ev.text }), urgent ? 'error' : (ev.level === 'warn' ? 'warn' : 'ok'), urgent ? 0 : 9000);
   try {
     if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
-      const n = new Notification('Sysop', { body: ev.text, tag: ev.id, requireInteraction: urgent });
+      const n = new Notification(t('sysop.sysop_name'), { body: ev.text, tag: ev.id, requireInteraction: urgent });
       n.onclick = () => { window.focus(); showSysopEvents(); n.close(); };
     }
   } catch (_) {}
@@ -430,8 +531,9 @@ const liveGoals = new Map();     // gid -> the reducer's state of that goal
 const liveGlow = new Map();      // `${gid}:note:${i}` | `${gid}:reply` -> { len, spans: [{ from, to, at }] }
 const liveGlowReplay = new Set(); // gids whose next render skips glow (replay on connect)
 const lastTurns = new Map();     // gid -> the snapshot's turn (prompt, started) for a redraw between snapshots
-const liveTurnParts = (g, turn) => Live.parts(g, turn && turn.live_action);
-const liveLine = (g, turn) => Live.line(g, turn && turn.live_action);
+const liveActs = new Map();      // gid -> the last step of its live events ({fn, args}): the phone capsule names its target
+const liveTurnParts = (g, turn) => Live.parts(g, liveActionOf(turn));
+const liveLine = (g, turn) => Live.line(g, liveActionOf(turn));
 
 function clearLiveGlow(gid) {
   const prefix = `${gid}:`;
@@ -520,7 +622,16 @@ export function onSysopEvents(msg) {
   }
   const g = liveGoals.get(gid);
   const before = g.seq;
-  for (const ev of msg.events) Live.apply(g, ev);
+  for (const raw of msg.events) {
+    let ev = raw;
+    if (ev && ev.act && typeof ev.act === 'object') {
+      const label = actWords(ev.act, false);
+      const live = actWords(ev.act, true);
+      ev = { ...ev, label: label || ev.label, live: live || ev.live };
+      if (ev.act.fn !== 'say' && ev.act.fn !== 'done') liveActs.set(gid, ev.act);
+    }
+    Live.apply(g, ev);
+  }
   if (msg.replay) {
     Live.showAll(g);     // what already happened is shown at once
     liveGlowReplay.add(gid);
@@ -535,6 +646,7 @@ export function redrawLiveTurn(gid) {
   const turn = lastTurns.get(gid);
   if (!old || !turn) return;
   const atEnd = feedAtEnd();
+  const spot = focusSpot(old);
   const fresh = renderTurn(turn);
   const hadCard = dom.approvalCardEl && old.contains(dom.approvalCardEl);
   old.replaceWith(fresh);
@@ -542,11 +654,12 @@ export function redrawLiveTurn(gid) {
     const host = fresh.querySelector('.turn-sysop');
     if (host) host.appendChild(dom.approvalCardEl);
   }
+  restoreFocus(dom.sysopFeedEl, spot);
   if (atEnd) pinFeed();
   const g = liveGoals.get(gid);
   if (g && dom.sysopLiveStripTextEl && state.sysopRunning) {
     const elapsed = turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0;
-    dom.sysopLiveStripTextEl.textContent = stripText(liveLine(g, turn), elapsed);
+    setStripText(stripWord(liveLine(g, turn)), elapsed);
   }
 }
 
@@ -557,13 +670,23 @@ function streamCursor() {
   return cur;
 }
 
-// the phone's strip by the Stop button: only the state and the time (what it does is the last line of the turn, right above it)
-const stripText = (line, secs) => {
+// the phone's strip by the Stop button: only the state and the time (what it does is the last line of the turn, right above it).
+// It is not a live region (its time changes every second): its word is read when it changes.
+const stripWord = (line) => {
   const waiting = t('sysop.live_waiting_for_you');
-  const word = String(line || '').startsWith(waiting) ? waiting : t('sysop.strip_working');
-  return secs >= 1 ? `${word} · ${fmtDur(secs)}` : word;
+  return String(line || '').startsWith(waiting) ? waiting : t('sysop.strip_working');
 };
-const fmtDur = (secs) => (secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`);
+let stripSaid = '';
+function setStripText(word, secs, sayIt = true) {
+  if (!dom.sysopLiveStripTextEl) return;
+  dom.sysopLiveStripTextEl.textContent = secs >= 1 ? `${word} · ${fmtDur(secs)}` : word;
+  if (word !== stripSaid) {
+    stripSaid = word;
+    if (sayIt && dom.sysopLiveStripEl && dom.sysopLiveStripEl.offsetParent !== null) announce(word);
+  }
+}
+const fmtDur = (secs) => (secs < 60 ? t('sysop.dur_secs', { n: secs }) : t('sysop.dur_min_secs', { m: Math.floor(secs / 60), s: String(secs % 60).padStart(2, '0') }));
+const elapsedOf = (turn) => (turn && turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0);
 
 // the last line of a turn, always one line high: what the Sysop is doing while it runs, then how the goal ended and how long it took.
 // It is the same slot before and after, so nothing above or below it moves when the goal ends.
@@ -580,7 +703,7 @@ export function renderTurnFoot(turn, live) {
   if (turn.running) {
     foot.dataset.state = 'running';
     secs = turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0;
-    txt.textContent = live ? live.line : (turn.live_action || t('sysop.live_thinking'));
+    txt.textContent = live ? live.line : (liveActionOf(turn) || t('sysop.live_thinking'));
     phase(mark, 1100);
     phase(txt, 2200);
   } else {
@@ -591,8 +714,31 @@ export function renderTurnFoot(turn, live) {
   }
   txt.title = txt.textContent;
   time.textContent = secs >= 1 ? fmtDur(secs) : '';
+  if (turn.running) time.dataset.since = String(turn.started || '');
   foot.append(mark, txt, time);
   return foot;
+}
+
+// "2 min ago" of a turn, kept up to date in place (syncFeedClock): the minute passing never rebuilds the feed
+function agoSpan(ms) {
+  const el = document.createElement('span');
+  el.className = 'turn-ago';
+  el.dataset.ago = String(ms || '');
+  el.textContent = fmtAgo(ms);
+  return el;
+}
+
+// the clock of the feed, updated where it is shown: the running turns' time and every turn's age
+function syncFeedClock() {
+  for (const el of dom.sysopFeedEl.querySelectorAll('.turn-foot-time[data-since]')) {
+    const secs = Math.max(0, Math.floor((Date.now() - Number(el.dataset.since || 0)) / 1000));
+    const txt = Number(el.dataset.since) && secs >= 1 ? fmtDur(secs) : '';
+    if (el.textContent !== txt) el.textContent = txt;
+  }
+  for (const el of dom.sysopFeedEl.querySelectorAll('.turn-ago[data-ago]')) {
+    const txt = fmtAgo(Number(el.dataset.ago || 0));
+    if (el.textContent !== txt) el.textContent = txt;
+  }
 }
 
 export function renderTurn(turn) {
@@ -620,7 +766,7 @@ export function renderTurn(turn) {
     txt.append(head, body);
     const meta = document.createElement('div');
     meta.className = 'turn-meta';
-    meta.append(fmtAgo(turn.started));
+    meta.append(agoSpan(turn.started));
     row.append(ico, txt);
     el.append(row, meta);
   } else if (turn.source === 'ui') {
@@ -647,6 +793,7 @@ export function renderTurn(turn) {
       const tog = document.createElement('button');
       tog.type = 'button';
       tog.className = 'turn-ui-cmd-toggle';
+      tog.dataset.focus = 'prompt';
       tog.setAttribute('aria-expanded', String(open));
       tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.ui_action_prompt')}`;
       const body = document.createElement('pre');
@@ -666,7 +813,7 @@ export function renderTurn(turn) {
     }
     const meta = document.createElement('div');
     meta.className = 'turn-meta';
-    meta.append(fmtAgo(turn.started));
+    meta.append(agoSpan(turn.started));
     card.append(ico, txt);
     el.append(card, meta);
   } else if (turn.prompt) {
@@ -678,7 +825,7 @@ export function renderTurn(turn) {
     const meta = document.createElement('div');
     meta.className = 'turn-meta';
     if (turn.source === 'voice') meta.insertAdjacentHTML('beforeend', MIC_SVG);
-    meta.append(fmtAgo(turn.started));
+    meta.append(agoSpan(turn.started));
     ask.append(bubble, meta);
     el.appendChild(ask);
   }
@@ -690,7 +837,7 @@ export function renderTurn(turn) {
   head.appendChild(makeMiniPixelIcon('sysop'));
   const who = document.createElement('span');
   who.className = 'turn-who';
-  who.textContent = 'Sysop';
+  who.textContent = t('sysop.sysop_name');
   head.appendChild(who);
   const lg = turn.running ? liveGoals.get(turn.id) : null;
   const live = lg ? liveTurnParts(lg, turn) : null;
@@ -702,6 +849,7 @@ export function renderTurn(turn) {
     const tog = document.createElement('button');
     tog.type = 'button';
     tog.className = 'turn-acts-toggle';
+    tog.dataset.focus = 'acts';
     tog.setAttribute('aria-expanded', String(open));
     tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.acts_count', { n: acts.length })}${failed ? ` · ${t('sysop.n_failed', { n: failed })}` : ''}`;
     list = document.createElement('ol');
@@ -715,7 +863,7 @@ export function renderTurn(turn) {
       const mark = document.createElement('span');
       mark.className = 'turn-act-mark';
       mark.textContent = pending ? (a.state === 'waiting' ? '⏸' : '…') : (a.ok ? '✓' : '✕');
-      li.append(mark, linkTabs(a.label || a.fn || t('sysop.act_step')));
+      li.append(mark, linkTabs(actWords(a.act, false) || a.label || t('sysop.act_step')));
       list.appendChild(li);
     }
     tog.addEventListener('click', () => {
@@ -787,6 +935,7 @@ export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
       const cta = document.createElement('button');
       cta.type = 'button';
       cta.className = 'sysop-offline-cta';
+      cta.dataset.focus = 'cta';
       cta.textContent = t('sysop.empty_open_addons');
       cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); });
       box.appendChild(cta);
@@ -803,17 +952,22 @@ export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
   }
   const sugg = document.createElement('div');
   sugg.className = 'sysop-suggest';
-  for (const text of SYSOP_SUGGESTIONS) {
+  for (const [i, text] of SYSOP_SUGGESTIONS.entries()) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'sysop-suggest-btn';
+    b.dataset.focus = `suggest-${i}`;
     const label = document.createElement('span');
     label.textContent = text;
     const ret = document.createElement('span');
     ret.className = 'sysop-suggest-ret';
     ret.textContent = '↵';
     b.append(label, ret);
-    b.addEventListener('click', () => { if (typeof actions.sendGoal === 'function') actions.sendGoal(text); });
+    b.addEventListener('click', () => {
+      if (typeof actions.sendGoal === 'function') actions.sendGoal(text);
+      // the button goes with the empty conversation: the focus goes where the next words are typed
+      if (dom.goalInputEl && !dom.goalInputEl.disabled) dom.goalInputEl.focus({ preventScroll: true });
+    });
     sugg.appendChild(b);
   }
   box.appendChild(sugg);
@@ -826,7 +980,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   const steps = Array.isArray(sysop.steps) ? sysop.steps : [];
   const hasTurns = turns ? turns.length > 0 : steps.length > 0;
   dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns || !sysop.up);
-  const keyHint = window.innerWidth <= 860 ? '' : ' (Alt+G)';
+  const keyHint = window.innerWidth <= 860 ? '' : ` ${t('sysop.key_hint')}`;
   if (!panel.canSend) {
     dom.goalInputEl.placeholder = t(panel.reason);
   } else if (state.sysopRunning) {
@@ -851,14 +1005,16 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     if (!(turns || []).some((t) => t.id === gid)) lastTurns.delete(gid);
   }
   const keyTurns = (turns || []).map((t) => (t.running && liveGoals.has(t.id) ? { id: t.id, prompt: t.prompt, ui_label: t.ui_label, running: true, started: t.started, source: t.source } : t));
-  // the snapshot comes every 600 ms: rebuild only when something shown changed (per-second tick while running keeps elapsed live)
-  const tickBucket = state.sysopRunning ? Math.floor(Date.now() / 1000) : Math.floor(Date.now() / 60000);
+  announceTurnEnds(turns || []);
+  // the snapshot comes every 600 ms: rebuild only when something shown changed; the clock (the running time, "2 min ago") is updated in
+  // place, so a control you are on stays the same element while a goal runs
   const key = JSON.stringify([sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
-    state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), tickBucket]);
+    state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)])]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;
     const atEnd = feedAtEnd() || !dom.sysopFeedEl.dataset.seen;
     const prevTop = dom.sysopFeedEl.scrollTop;
+    const spot = focusSpot(dom.sysopFeedEl);
     dom.sysopFeedEl.innerHTML = '';
     if (!sysop.up || !hasTurns) {
       dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop, panel));
@@ -878,13 +1034,35 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     if (atEnd) pinFeed();
     else dom.sysopFeedEl.scrollTop = prevTop;
     dom.sysopFeedEl.dataset.seen = '1';
+    // the confirmation lives in the conversation, right under the turn that waits for it (moved before the focus comes back to it)
+    const host = dom.sysopFeedEl.querySelector('.turn.running .turn-sysop') || dom.sysopFeedEl;
+    if (dom.approvalCardEl.parentNode !== host) host.appendChild(dom.approvalCardEl);
+    restoreFocus(dom.sysopFeedEl, spot);
   } else {
     syncVoiceItem();
+    syncFeedClock();
   }
-  // the confirmation lives in the conversation, right under the turn that waits for it
   const host = dom.sysopFeedEl.querySelector('.turn.running .turn-sysop') || dom.sysopFeedEl;
   if (dom.approvalCardEl.parentNode !== host) host.appendChild(dom.approvalCardEl);
   if (!dom.approvalCardEl.classList.contains('hidden')) dom.sysopFeedEl.scrollTop = dom.sysopFeedEl.scrollHeight;
+}
+
+// the end of a turn this page saw running is read once: the reply's first line, or that it failed or was stopped
+const turnsSeenRunning = new Set();
+let turnEndsPrimed = false;
+function announceTurnEnds(turns) {
+  for (const turn of turns) {
+    if (!turn || !turn.id) continue;
+    if (turn.running) { turnsSeenRunning.add(turn.id); continue; }
+    if (!turnsSeenRunning.delete(turn.id) || !turnEndsPrimed) continue;
+    if (turn.state === 'failed') announce(t('sysop.end_failed'));
+    else if (turn.state === 'stopped') announce(t('sysop.end_stopped'));
+    else {
+      const first = String(turn.reply || '').split('\n').map((l) => l.replace(/^[#>*\-•\s`]+/, '').trim()).find(Boolean);
+      announce(first ? t('sysop.say_reply', { text: first.slice(0, 240) }) : t('sysop.end_done'));
+    }
+  }
+  turnEndsPrimed = true;
 }
 
 export function stopSysop(goalId = null) {
@@ -896,15 +1074,22 @@ export function stopSysop(goalId = null) {
   }).catch(() => {});
 }
 
+// the queue strip, rebuilt only when what it shows changed (a live region: each rebuild is read); the × you are on keeps the focus
+let lastQueueKey = '';
 export function renderSysopQueue(queue) {
   if (!dom.sysopQueueBarEl) return;
   const list = Array.isArray(queue) ? queue : [];
+  const key = JSON.stringify(list.slice(0, 3).map((q) => [q.id, String(q.text || '').trim()]));
+  if (key === lastQueueKey) return;
+  lastQueueKey = key;
   dom.sysopQueueBarEl.classList.toggle('hidden', !list.length);
+  const was = dom.sysopQueueBarEl.contains(document.activeElement) ? document.activeElement : null;
+  const wasId = was && was.dataset.qid;
+  dom.sysopQueueBarEl.innerHTML = '';
   if (!list.length) {
-    dom.sysopQueueBarEl.innerHTML = '';
+    if (was && dom.goalInputEl) dom.goalInputEl.focus({ preventScroll: true });
     return;
   }
-  dom.sysopQueueBarEl.innerHTML = '';
   for (const q of list.slice(0, 3)) {
     const row = document.createElement('div');
     row.className = 'sysop-queue-item';
@@ -920,9 +1105,16 @@ export function renderSysopQueue(queue) {
     cancel.title = t('sysop.queue_remove');
     cancel.setAttribute('aria-label', cancel.title);
     cancel.textContent = '×';
+    cancel.dataset.qid = String(q.id || '');
     cancel.addEventListener('click', () => stopSysop(q.id));
     row.append(tag, txt, cancel);
     dom.sysopQueueBarEl.appendChild(row);
+  }
+  if (was) {
+    // the same goal's ×, or (it went) the first one left
+    const btns = Array.from(dom.sysopQueueBarEl.querySelectorAll('.sysop-queue-cancel'));
+    const next = btns.find((b) => b.dataset.qid === wasId) || btns[0];
+    if (next) next.focus({ preventScroll: true });
   }
 }
 
@@ -937,16 +1129,15 @@ export function syncLiveStrip(running, turns, liveAction, elapsed) {
     stripTimer = null;
     el.classList.remove('hidden', 'folding');
     el.dataset.state = 'running';
-    if (dom.sysopLiveStripTextEl) dom.sysopLiveStripTextEl.textContent = stripText(liveAction, elapsed);
+    setStripText(stripWord(liveAction), elapsed);
   } else if (stripWasRunning) {
     const last = turns.length ? turns[turns.length - 1] : null;
     const st = last && (last.state === 'failed' || last.state === 'stopped') ? last.state : 'done';
     const secs = last && last.started && last.ended > last.started ? Math.round((last.ended - last.started) / 1000) : 0;
     el.dataset.state = st;
-    if (dom.sysopLiveStripTextEl) {
-      const word = st === 'stopped' ? t('sysop.end_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
-      dom.sysopLiveStripTextEl.textContent = secs >= 1 ? `${word} · ${fmtDur(secs)}` : word;
-    }
+    // how it ended is read once by the end of the turn (announceTurnEnds), not again here
+    const word = st === 'stopped' ? t('sysop.end_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
+    setStripText(word, secs, false);
     clearTimeout(stripTimer);
     stripTimer = setTimeout(() => {
       el.classList.add('folding');
@@ -1004,7 +1195,7 @@ export function renderSysop(sysop) {
   if (dom.appEl) dom.appEl.dataset.sysopPanel = panel.name;
   const st = sysop.state || 'off';
   // the header dot and the phone capsule say the situation when the Sysop can't work (not installed, offline, reconnecting)
-  const stWord = panel.word ? t(panel.word) : (STATE_WORDS[st] || st);
+  const stWord = panel.word ? t(panel.word) : (STATE_WORDS[st] || STATE_WORDS.off);
   const running = st === 'working' || st === 'allow?' || st === 'sending' || st === 'queued';
   state.sysopRunning = running;
   // reconnecting, the dot is not the green of a Sysop ready for goals (a goal it was running goes on, and shows)
@@ -1012,29 +1203,34 @@ export function renderSysop(sysop) {
 
   if (dom.sysopDotEl) {
     dom.sysopDotEl.dataset.state = markSt;
-    dom.sysopDotEl.title = `Sysop: ${stWord}`;
-    dom.sysopDotEl.setAttribute('aria-label', `Sysop: ${stWord}`);
+    dom.sysopDotEl.title = t('sysop.say_reply', { text: stWord });
+    dom.sysopDotEl.setAttribute('aria-label', dom.sysopDotEl.title);
   }
   const turns = Array.isArray(sysop.turns) ? sysop.turns : [];
   const activeTurn = turns.find((t) => t && t.running) || null;
   const activeLive = activeTurn ? liveGoals.get(activeTurn.id) : null;
-  const liveAction = activeLive ? liveLine(activeLive, activeTurn) : ((activeTurn && activeTurn.live_action) || sysop.sentence || t('sysop.live_working'));
-  const elapsed = activeTurn && activeTurn.started ? Math.max(0, Math.floor((Date.now() - activeTurn.started) / 1000)) : 0;
+  const liveAction = activeLive ? liveLine(activeLive, activeTurn) : (liveActionOf(activeTurn) || sysop.sentence || t('sysop.live_working'));
+  const elapsed = elapsedOf(activeTurn);
 
   if (dom.mobileSysopBtn) {
     dom.mobileSysopBtn.dataset.state = markSt;
     dom.mobileSysopBtn.dataset.panel = panel.name;
   }
   if (dom.mobileSysopTextEl) {
+    const name = t('sysop.sysop_name');
     if (panel.word) {
-      dom.mobileSysopTextEl.textContent = `Sysop · ${stWord}`;
+      dom.mobileSysopTextEl.textContent = `${name} · ${stWord}`;
     } else if (st === 'idle' || st === 'off') {
-      dom.mobileSysopTextEl.textContent = 'Sysop';
+      dom.mobileSysopTextEl.textContent = name;
     } else if (running) {
-      const shortAct = liveAction.replace(/^run → /, '').replace(/…$/, '');
-      dom.mobileSysopTextEl.textContent = elapsed >= 1 ? `Sysop · ${shortAct} · ${elapsed}s` : `Sysop · ${shortAct}`;
+      // the step under way says its target (the tab it runs in, the worktree it merges), read from the step, not from its words
+      const act = activeTurn ? (liveActs.get(activeTurn.id) || activeTurn.live_act) : null;
+      const target = act && act.args ? String(act.args.tab || act.args.target || act.args.name || act.args.pin_id || '') : '';
+      const onStep = act && (liveAction === actWords(act, true) || liveAction === liveActionOf(activeTurn));
+      const shortAct = (onStep && target) || liveAction.replace(/…$/, '');
+      dom.mobileSysopTextEl.textContent = elapsed >= 1 ? `${name} · ${shortAct} · ${fmtDur(elapsed)}` : `${name} · ${shortAct}`;
     } else {
-      dom.mobileSysopTextEl.textContent = `Sysop · ${goalErrorText(sysop.error_code, sysop.sentence) || st}`;
+      dom.mobileSysopTextEl.textContent = `${name} · ${goalErrorText(sysop.error_code, sysop.sentence) || stWord}`;
     }
   }
   if (dom.btnToggleSysop) dom.btnToggleSysop.dataset.state = markSt;

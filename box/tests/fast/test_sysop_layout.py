@@ -44,9 +44,19 @@ console.log(JSON.stringify({
         self.assertEqual(got["normal"], 520)
         self.assertEqual(got["too_wide_with_sidebar"], 1440 - 262 - 360)
         self.assertEqual(got["too_wide_no_sidebar"], 1440 - 360)
-        self.assertEqual(got["tiny_viewport"], got["min_w"])
+        self.assertEqual(got["tiny_viewport"], 0)       # a phone's width: the mobile layout, never wider than the window
         self.assertEqual(got["non_number"], got["def_w"])
         self.assertGreater(got["max_no_sb"], got["max_with_sb"])
+
+    def test_the_panel_never_takes_the_stage_below_its_minimum_even_under_its_own_minimum(self):
+        got = run_node(self, r"""
+import { clampSysopWidth, maxSysopWidth, SYSOP_MIN_WIDTH } from './sysop-layout.js';
+console.log(JSON.stringify([900, 961, 1024].map((vw) => [vw, maxSysopWidth(vw, true), clampSysopWidth(600, vw, true), SYSOP_MIN_WIDTH])));
+""")
+        for vw, max_w, clamped, min_w in got:
+            self.assertEqual(max_w, vw - 262 - 360)
+            self.assertLessEqual(clamped, vw - 262 - 360)
+        self.assertLess(got[0][2], got[0][3])       # 900 px with the sidebar: 278 px, under the panel's own minimum
 
     def test_saved_width_roundtrip_and_invalid_values(self):
         got = run_node(self, r"""
