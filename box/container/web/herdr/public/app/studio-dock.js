@@ -5,6 +5,7 @@
 // polled while the page is visible.
 
 import { openSettings } from './settings.js';
+import { t } from './i18n.js';
 
 const POLL_MS = 30000;
 let bound = false;
@@ -15,9 +16,16 @@ export function previewsUp(data) {
 }
 
 export function paintPreviewsBadge(n, root = document) {
+  const count = n > 0 ? n : 0;
   for (const b of root.querySelectorAll('[data-previews-up]')) {
-    b.textContent = n > 9 ? '9+' : String(n);
-    b.classList.toggle('hidden', !(n > 0));
+    b.setAttribute?.('aria-hidden', 'true');
+    b.textContent = count > 9 ? '9+' : String(count);
+    b.classList.toggle('hidden', count === 0);
+    const btn = b.closest?.('[data-panel="previews"]') || b.parentElement;
+    if (btn) {
+      if (count > 0) btn.setAttribute?.('aria-label', t('page.previews_dock_up', { n: count }));
+      else btn.removeAttribute?.('aria-label');
+    }
   }
 }
 
@@ -36,6 +44,7 @@ export function initStudioDock({ closeSheet } = {}) {
   if (typeof closeSheet === 'function') {
     for (const b of document.querySelectorAll('.studio-dock-sheet .dock-btn')) b.addEventListener('click', () => closeSheet());
   }
+  for (const b of document.querySelectorAll('[data-previews-up]')) b.setAttribute?.('aria-hidden', 'true');
   pollPreviews();
   setInterval(pollPreviews, POLL_MS);
   document.addEventListener('visibilitychange', pollPreviews);
