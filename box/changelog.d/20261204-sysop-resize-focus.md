@@ -1,0 +1,1 @@
+- Added: on desktop, the Web Studio's Sysop panel can now be resized by dragging its left edge (persisted across reloads, double-click to reset) and expanded to center focus (`Alt+Shift+S` or the header button) for comfortable long-form reading while keeping the sidebar reachable.

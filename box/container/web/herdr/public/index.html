@@ -37,7 +37,7 @@
   </div>
 </div>
 
-<div id="app" class="app" data-sysop-open="0" data-sidebar-open="1" data-mobile-keys="0" data-mobile-sysop="0" data-mobile-sessions="0" data-voice-state="idle">
+<div id="app" class="app" data-sysop-open="0" data-sysop-focus="0" data-sidebar-open="1" data-mobile-keys="0" data-mobile-sysop="0" data-mobile-sessions="0" data-voice-state="idle">
   <!-- Left Sidebar (Desktop) -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
@@ -315,8 +315,15 @@
 
   <!-- Right Sysop Panel (Desktop docked drawer / Mobile bottom sheet) -->
   <aside class="sysop-panel" id="sysop-panel">
+    <div class="sysop-resizer desktop-only" id="sysop-resizer" role="separator" aria-orientation="vertical" aria-label="Resize Sysop panel" data-i18n-aria-label="page.resize_sysop" title="Drag to resize · Double-click to reset" data-i18n-title="page.resize_sysop_title">
+      <span class="sysop-resizer-grip" aria-hidden="true"></span>
+      <span class="sysop-resizer-readout" id="sysop-resizer-readout" aria-hidden="true"></span>
+    </div>
     <div class="sheet-handle mobile-only" id="sheet-handle" aria-hidden="true"><span></span></div>
     <div class="sysop-head">
+      <button class="icon-btn desktop-only sysop-sidebar-open-btn" id="btn-sysop-sidebar-open" title="Show sidebar (Alt+B)" data-i18n-title="page.show_sidebar_title" aria-label="Show sidebar" data-i18n-aria-label="page.show_sidebar">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
       <button class="icon-btn sysop-close-btn" id="btn-sysop-close" title="Collapse Sysop panel (Alt+S)" data-i18n-title="page.collapse_sysop_title" aria-label="Collapse Sysop panel" data-i18n-aria-label="page.collapse_sysop">
         <svg class="desktop-only" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
         <svg class="mobile-only" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
@@ -332,6 +339,10 @@
       <div class="sysop-head-actions">
         <span class="sysop-model-pill hidden" id="sysop-model-pill" title="Active Sysop model" data-i18n-title="page.sysop_model"></span>
         <button type="button" class="sysop-new-btn hidden" id="btn-sysop-new" title="Start a new conversation: Sysop starts a fresh Claude Code session" data-i18n-title="page.new_conversation_title" aria-label="New conversation" data-i18n-aria-label="page.new_conversation"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sysop-new-label" data-i18n="page.new_conversation_short">New</span></button>
+        <button type="button" class="icon-btn desktop-only sysop-focus-btn" id="btn-sysop-focus" aria-pressed="false" title="Focus Sysop in center (Alt+Shift+S)" data-i18n-title="page.focus_sysop_title" aria-label="Focus Sysop in center" data-i18n-aria-label="page.focus_sysop">
+          <svg class="ico-expand" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          <svg class="ico-restore" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
       </div>
     </div>
 

@@ -643,6 +643,7 @@ export function renderTabs(force = false) {
       }
 
       const activateCard = () => {
+        if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
         if (state.activeId !== t.address) {
           if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
         } else if (typeof actions.focusTerminalIfDesktop === 'function') {
@@ -730,6 +731,7 @@ export function renderTabs(force = false) {
 
       btn.append(makeMiniPixelIcon(iconKind), info, right);
       const activateShellTab = () => {
+        if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
         if (state.activeId !== t.address) {
           if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
         } else if (typeof actions.focusTerminalIfDesktop === 'function') {

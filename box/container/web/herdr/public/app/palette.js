@@ -101,6 +101,7 @@ export function buildCommands(projects = []) {
       icon: pixelIconHtml(kind),
       current: term.address === state.activeId,
       run: () => {
+        if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
         if (term.address === state.activeId) { if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop(); }
         else if (typeof actions.connectPty === 'function') actions.connectPty(term.address);
       },
@@ -149,6 +150,8 @@ export function buildCommands(projects = []) {
   action('new-agent', t('palette.new_agent'), { hint: 'Alt+A', keywords: 'spawn open start', run: () => runShortcut({ action: 'new-agent' }) });
   action('new-shell', t('palette.new_shell'), { hint: 'Alt+N', keywords: 'terminal bash', run: () => runShortcut({ action: 'new-shell' }) });
   action('sysop', t('palette.toggle_sysop'), { hint: 'Alt+S', keywords: 'panel', run: () => runShortcut({ action: 'sysop' }) });
+  action('sysop-focus', t('palette.focus_sysop'), { hint: 'Alt+Shift+S', keywords: 'sysop expand center focus maximize', run: () => runShortcut({ action: 'sysop-focus' }) }); // i18n-ok: a key
+  action('sysop-reset-width', t('palette.reset_sysop_width'), { keywords: 'sysop resize width default', run: () => runShortcut({ action: 'sysop-reset-width' }) });
   action('sidebar', t('palette.toggle_sidebar'), { hint: 'Alt+B', keywords: 'panel', run: () => runShortcut({ action: 'sidebar' }) });
   action('theme', t('palette.next_theme'), { hint: 'Alt+T', keywords: 'color', run: () => runShortcut({ action: 'theme' }) });
   action('settings', t('palette.settings'), { hint: 'Alt+,', keywords: 'preferences config', run: () => runShortcut({ action: 'settings' }) }); // i18n-ok: a key
