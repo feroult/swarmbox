@@ -33,6 +33,7 @@ AREAS = {
         "test_addons_web.py",
         "test_stacks_web.py",
         "test_stack_loading_web.py",
+        "test_swarm_overview_web.py",
         "test_context_web.py",
         "test_pins.py",
         "test_pins_web.py",
