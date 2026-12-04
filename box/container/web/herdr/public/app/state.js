@@ -197,6 +197,7 @@ export const state = {
   modelsAddName: '',
   modelsAddMsg: null,
   modelsEngineMsg: null, // what the last engine update or reset said
+  modelsEngineJob: null, // the running engine update job (with live detail for the progress bar)
   modelsSearchQ: '',     // Add from Hugging Face: the search typed, its answer ({results} or {error}), whether it runs
   modelsSearch: null,
   modelsSearching: false,
