@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import voice_support  # noqa: E402,F401  (puts the library on the path)
 from voice_support import wav_with  # noqa: E402
+from helpers import isolated_child_env  # noqa: E402
 
 from swarmbox_voice import config as vconfig  # noqa: E402
 from swarmbox_voice import server  # noqa: E402
@@ -116,9 +117,13 @@ class TwoSigterms(unittest.TestCase):
         import concurrent.futures
         import signal
         import subprocess
+        import tempfile
+
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-voice-soak-")
+        self.addCleanup(subprocess.call, ["rm", "-rf", tmp])
 
         def one(i):
-            env = dict(os.environ, PYTHONPATH=os.path.join(voice_support.VOICE, "lib"), SWARMBOX_VOICE_LANGUAGE="en")
+            env = isolated_child_env(os.path.join(tmp, str(i)), PYTHONPATH=os.path.join(voice_support.VOICE, "lib"), SWARMBOX_VOICE_LANGUAGE="en")
             # port 0: the service binds a port of its own (a port picked here and closed could be taken by another test before it bound it)
             p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "serve", "--listen", "127.0.0.1:0"], env=env, stderr=subprocess.PIPE,
                                  stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)

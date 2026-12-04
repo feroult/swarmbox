@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import voice_support  # noqa: E402
-from helpers import reserve_port  # noqa: E402
+from helpers import isolated_child_env, reserve_port  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
 from swarmbox_voice import front, stt  # noqa: E402
@@ -86,6 +86,8 @@ class Stub:
 
     def __init__(self):
         self.seen = []
+        self.slow_seen = threading.Event()     # a SLOW request reached the service
+        self.release = threading.Event()       # ends the wait of every SLOW request (set when the stub closes)
         stub = self
 
         class H(BaseHTTPRequestHandler):
@@ -99,7 +101,8 @@ class Stub:
                 body = self.rfile.read(n) if n else b""
                 stub.seen.append({"method": self.command, "path": self.path, "headers": dict(self.headers), "body": body})
                 if body.startswith(b"SLOW"):
-                    time.sleep(3)
+                    stub.slow_seen.set()
+                    stub.release.wait(30)
                 if body.startswith(b"GARBAGE"):
                     self.wfile.write(b"this is not http")
                     return
@@ -137,6 +140,7 @@ class Stub:
         threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
 
     def close(self):
+        self.release.set()
         self.httpd.shutdown()
         self.httpd.server_close()
 
@@ -183,6 +187,7 @@ class FrontCase(unittest.TestCase):
         self.front = self._front
         self.port = self._port
         self.stub.seen.clear()
+        self.stub.slow_seen.clear()
         if os.path.exists(self.log):
             open(self.log, "w").close()
 
@@ -283,9 +288,8 @@ class TerminalPath(FrontCase):
         threading.Thread(target=f.serve_forever, daemon=True).start()
 
         payload = b"P" * (256 * 1024)
-        t0 = time.monotonic()
+        # a deadlock is no answer at all: exchange() gives up after its 15 s timeout with status 0
         status, _, body = post(f.address[1], "/api/paste-image", payload, "image/png")
-        self.assertLess(time.monotonic() - t0, 3.0)
         self.assertEqual(status, 200)
         self.assertEqual(received, [len(payload)])
         self.assertEqual(json.loads(body), {"ok": True})
@@ -305,13 +309,11 @@ class TerminalPath(FrontCase):
         old = front.HEAD_TIMEOUT
         front.HEAD_TIMEOUT = 0.02
         self.addCleanup(setattr, front, "HEAD_TIMEOUT", old)
-        t = time.time()
+        # the socket's own 5 s is half the 10 s of the front's real wait: an answer at all means the patched wait cut the client
         c = socket.create_connection(("127.0.0.1", self.port), 5)
         self.addCleanup(c.close)
         c.sendall(b"GET / HT")
-        data = c.recv(4096)
-        self.assertIn(b" 408 ", data)
-        self.assertLess(time.time() - t, 5)
+        self.assertIn(b" 408 ", c.recv(4096))
 
     def test_connections_do_not_leak_threads(self):
         before = threading.active_count()
@@ -323,6 +325,9 @@ class TerminalPath(FrontCase):
 
 
 WAV = voice_support.wav_with("hello")
+# How long the front waits for the stub in the slow-service test: the terminal must answer within it, while the voice request waits
+# (a terminal GET took up to 0.05 s under 48 busy processes with 8 copies of the test at once: 10 times that)
+SLOW_UPSTREAM_WAIT = 0.5
 UNLISTED = ["/voice/run", "/voice/edit", "/voice/cancel", "/voice/pending", "/voice/pending?wait=5&since=x", "/voice/plan", "/voice/transcribe",
             "/voice/confirm", "/voice/", "/voice/page.js", "/voice/page.css", "/voice/page.js/", "/voice/health/", "/voice/audio/", "/voice/../voice/run", "/voice/%72un",
             "/voice/%61udio", "/voice/run?x=/voice/audio", "/voice/PAGE.JS", "/voice/health;x", "/voice/audio%2f", "/voice/a/../run",
@@ -456,14 +461,14 @@ class VoicePath(FrontCase):
     def test_a_body_that_trickles_in_has_a_total_deadline(self):
         # one byte every 0.1 s is never idle for BODY_IDLE, and used to hold the slot for ever
         old = (front.BODY_IDLE, front.BODY_TOTAL)
-        front.BODY_IDLE, front.BODY_TOTAL = 5.0, 0.04
         self.addCleanup(lambda: setattr(front, "BODY_IDLE", old[0]) or setattr(front, "BODY_TOTAL", old[1]))
+        front.BODY_IDLE, front.BODY_TOTAL = 60.0, 0.04    # the idle wait can never be what cuts it within the 10 s below
         c = socket.create_connection(("127.0.0.1", self.port), 5)
         self.addCleanup(c.close)
         c.sendall(b"POST /voice/audio HTTP/1.1\r\nHost: h\r\nContent-Type: audio/wav\r\nContent-Length: 5000\r\n\r\n")
-        t0, got = time.time(), b""
+        t0, got = time.monotonic(), b""
         c.settimeout(0.015)
-        while time.time() - t0 < 4 and b" 408 " not in got:
+        while time.monotonic() - t0 < 10 and b" 408 " not in got:
             try:
                 c.sendall(b"R")
             except OSError:
@@ -473,7 +478,6 @@ class VoicePath(FrontCase):
             except socket.timeout:
                 pass
         self.assertIn(b" 408 ", got)
-        self.assertLess(time.time() - t0, 3)
         self.assertEqual(self.stub.seen, [])
 
     def test_a_dead_service_is_a_502_and_the_terminal_still_works(self):
@@ -494,16 +498,16 @@ class VoicePath(FrontCase):
 
     def test_a_slow_service_is_a_504_and_does_not_block_the_terminal(self):
         old = front.UPSTREAM_TIMEOUT
-        front.UPSTREAM_TIMEOUT = 0.03
         self.addCleanup(setattr, front, "UPSTREAM_TIMEOUT", old)
+        front.UPSTREAM_TIMEOUT = SLOW_UPSTREAM_WAIT
         out = {}
         t = threading.Thread(target=lambda: out.update(r=post(self.port, "/voice/audio", b"SLOW" + WAV, "audio/wav")))
         t.start()
-        time.sleep(0.01)
-        t0 = time.time()
+        self.addCleanup(t.join, 30)
+        self.assertTrue(self.stub.slow_seen.wait(10), "the slow request never reached the service")
         self.assertEqual(get(self.port, "/")[0], 200)
-        self.assertLess(time.time() - t0, 2)
-        t.join()
+        self.assertNotIn("r", out, "the terminal answered only once the voice request was over")
+        t.join(30)
         self.assertEqual(out["r"][0], 504)
 
     def test_too_many_voice_requests_are_refused_not_queued_on_the_terminal(self):
@@ -579,8 +583,8 @@ class ProcessCase(unittest.TestCase):
         return port
 
     def start(self, server=None, **env):
-        e = {"PATH": os.environ["PATH"], "HOME": self.tmp, "PYTHONPATH": LIB, "FAKE_SERVER_LOG": os.path.join(self.tmp, "t.log"),
-             "FAKE_SERVER_PID": os.path.join(self.tmp, "server.pid"), "SWARMBOX_TEST_RESTART_DELAY": "0.02", **voice_support.GPU_OFF}
+        e = isolated_child_env(self.tmp, {"PATH": os.environ["PATH"]}, PYTHONPATH=LIB, FAKE_SERVER_LOG=os.path.join(self.tmp, "t.log"),
+                               FAKE_SERVER_PID=os.path.join(self.tmp, "server.pid"), SWARMBOX_TEST_RESTART_DELAY="0.02", **voice_support.GPU_OFF)
         e.update(env)
         p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "front", "--listen", "127.0.0.1:%d" % self.port,
                               "--server-port", str(self.server_port), "--service-listen", "127.0.0.1:%d" % self.service_port,
