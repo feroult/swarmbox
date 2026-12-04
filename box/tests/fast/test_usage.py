@@ -286,6 +286,26 @@ class UsageCli(unittest.TestCase):
         self.assertRegex(data["agent_info"]["claude"]["color"], r"^#[0-9a-f]{6}$")
         self.assertIsNone(self.run_cli("--json")["previous"])
 
+    def test_the_same_days_before_one_folder_and_the_models_with_their_price(self):
+        now = datetime.now(timezone.utc)
+        ago = lambda days: (now - timedelta(days=days)).isoformat()  # noqa: E731
+        other = os.path.join(self.home, "elsewhere")
+        self.write(".claude/projects/p/s1.jsonl", [claude_line("now", ago(1), self.wt), claude_line("week-ago", ago(8), self.wt),
+                                                   claude_line("older", ago(9.9), self.wt)])
+        self.write(".claude/projects/p/s2.jsonl", [claude_line("there", ago(1), other, model="local-x", session="s2")])
+        since = (now - timedelta(days=2)).isoformat()
+        data = self.run_cli("--json", "--timeline", "--timeline-by", "agent", "--since", since, "--compare-days", "7")
+        self.assertEqual(data["previous"]["total_tokens"], 2000)        # days 9 to 7 ago: "older" is before them
+        self.assertEqual(data["previous"]["tokens"]["output"], 1000)
+        self.assertEqual(sum(sum(p["tokens"].values()) for p in data["previous_timeline"]), 2000)
+        self.assertEqual({m["model"]: m["price"] for m in data["models"]},
+                         {"claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.2}, "local-x": None})
+        self.assertEqual(list(data["timeline"][0]["group_kinds"]), ["claude"])
+        self.assertEqual(sorted(data["timeline"][0]["worktrees"]), ["shop/sb-wt-aaaa", "~/elsewhere"])
+        one = self.run_cli("--json", "--by", "session", "--worktree", "~/elsewhere")
+        self.assertEqual([(r["session"], r["first"] is not None) for r in one["rows"]], [("s2", True)])
+        self.assertIn("--compare-days", self.run_cli("--compare-days", "7", code=2).stderr)
+
 
 HARNESS = r"""
 import assert from 'node:assert/strict';
@@ -316,7 +336,11 @@ try {
     assert.equal(r.status, 200);
     assert.deepEqual(r.data.rows, []);
     assert.ok(r.data.since);
-    for (const q of ['since=1y', 'by=session', 'since=7d;rm', 'by=--prices']) assert.equal((await get('/api/usage?' + q)).status, 400, q);
+    r = await get('/api/usage?by=session&since=2019-12-31T00:00:00-03:00&days=7&worktree=' + encodeURIComponent(process.env.WT));
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data.rows.map((x) => x.session), ['s1'], 'the sessions of one folder');
+    for (const q of ['since=1y', 'by=nope', 'since=7d;rm', 'by=--prices', 'days=7', 'since=7d&days=0', 'since=2026-12-01', 'worktree=-x'])
+      assert.equal((await get('/api/usage?' + q)).status, 400, q);
   }
   console.log('USAGE_WEB_OK');
 } finally {
@@ -354,7 +378,8 @@ class UsageGateway(unittest.TestCase):
         h = self.home
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": h, "XDG_CONFIG_HOME": os.path.join(h, ".config"),
                "XDG_DATA_HOME": os.path.join(h, ".local", "share"), "XDG_STATE_HOME": os.path.join(h, ".local", "state"),
-               "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_USAGE_BIN": usage_bin, "MODE": mode}
+               "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SWARMBOX_TEST_USAGE_BIN": usage_bin, "MODE": mode,
+               "WT": "~/.local/share/swarmbox/worktrees/shop/sb-wt-aaaa"}
         p = subprocess.run(["node", self.run_mjs], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
         self.assertIn("USAGE_WEB_OK", p.stdout)
@@ -385,7 +410,13 @@ class UsagePage(unittest.TestCase):
                             "m.formatCost({ cost: 1637.87 }), m.formatCost({ cost: 0, unpriced_tokens: 9 }), m.formatCost({ cost: 31.75, unpriced_tokens: 5 }),"
                             "m.formatDollars(0.004), m.formatChange(m.change(161, 100)), m.formatChange(m.change(50, 100)), m.change(5, 0),"
                             "m.measureFor('', { cost: 0 }), m.measureFor('', { cost: 2 }), m.measureFor('tokens', { cost: 2 })]))")
-        self.assertEqual(got, ["5.5B", "517k", "312", "$1,638", "—", "$31.75+", "<$0.01", "▲ 61%", "▼ 50%", None, "tokens", "cost", "tokens"])
+        self.assertEqual(got, ["5.51B", "517k", "312", "$1,638", "—", "$31.75+", "<$0.01", "▲ 61%", "▼ 50%", None, "tokens", "cost", "tokens"])
+
+    def test_a_chart_reads_whole_dollars_and_tokens_without_trailing_zeros_and_the_cache_hit_moves_in_points(self):
+        got = page_js(self, "console.log(JSON.stringify([m.formatShort('cost', 15), m.formatShort('cost', 5), m.formatShort('cost', 3.98),"
+                            "m.formatShort('tokens', 1.5e9), m.formatShort('tokens', 3e6), m.formatShort('tokens', 2.42e9),"
+                            "m.formatPoints(0.983, 0.971), m.formatPoints(0.9, 0.9), m.cacheHit({ input: 10, cache_read: 980, cache_write: 10 })]))")
+        self.assertEqual(got, ["$15", "$5", "$3.98", "1.5B", "3M", "2.42B", "▲ 1.2 pp", "=", 0.98])
 
     def test_the_rows_add_up_per_agent_and_per_worktree_and_an_agent_filters_the_worktrees(self):
         got = page_js(self, r"""
@@ -414,23 +445,41 @@ console.log(JSON.stringify({ all: m.agentColors(info, ['claude']), gone: m.agent
         self.assertEqual(got["gone"], {"claude": s[0], "old": s[1]})          # one the registry no longer has, after its agents
         self.assertEqual(got["label"], ["Claude Code", "old"])
 
-    def test_the_columns_cover_the_whole_period_in_local_buckets_for_the_agents_drawn(self):
+    def test_a_period_is_whole_local_days_and_its_columns_cover_it_for_the_keys_drawn(self):
         got = page_js(self, r"""
 const now = Date.parse('2026-12-04T15:30:00Z');
-const timeline = [{ t: '2026-11-28T09:00:00Z', tokens: { a: 5, z: 1 }, cost: { a: 0.5 } }, { t: '2026-12-04T14:00:00Z', tokens: { a: 2, b: 3 }, cost: {} },
-  { t: '2026-11-01T00:00:00Z', tokens: { a: 100 }, cost: {} }];
-const week = m.buildColumns(timeline, { since: '7d', measure: 'tokens', agents: ['a', 'b'], nowMs: now });
-const day = m.buildColumns(timeline, { since: '24h', measure: 'cost', agents: ['a'], nowMs: now });
-const all = m.buildColumns(timeline, { since: '', measure: 'tokens', agents: ['b'], nowMs: now });
-console.log(JSON.stringify({ bucket: week.bucket, n: week.cols.length, first: week.cols[1], last: week.cols.at(-1),
-  hours: day.cols.length, dayBucket: day.bucket, allN: all.cols.length, allLast: all.cols.at(-1).total, ticks: m.niceTicks(8.4e9) }));
+const timeline = [{ t: '2026-11-28T09:00:00Z', tokens: { a: 5, z: 1 }, cost: { a: 0.5 }, group_kinds: { a: { output: 4 } } },
+  { t: '2026-12-04T14:00:00Z', tokens: { a: 2, b: 3 }, cost: {}, group_kinds: { b: { output: 1 } } }, { t: '2026-11-01T00:00:00Z', tokens: { a: 100 }, cost: {} }];
+const q = m.periodQuery('7d', now);
+const week = m.buildColumns(timeline, { startMs: Date.parse(q.since), nowMs: now, bucket: m.bucketFor('7d', 0, now), keys: ['a', 'b'], valuesOf: m.agentValues('tokens') });
+const out = m.buildColumns(timeline, { startMs: Date.parse(q.since), nowMs: now, bucket: 'day', keys: ['a', 'b'], valuesOf: m.agentValues('tokens', 'output') });
+const day = m.buildColumns(timeline, { startMs: now - 864e5, nowMs: now, bucket: m.bucketFor('24h', 0, now), keys: ['a'], valuesOf: m.agentValues('cost') });
+console.log(JSON.stringify({ q, q24: m.periodQuery('24h', now), all: m.periodQuery('', now), n: week.length, first: { ...week[0], points: week[0].points.length },
+  last: week.at(-1).values, out: [out[0].total, out.at(-1).total], hours: day.length, ticks: m.niceTicks(8.4e9) }));
 """)
-        self.assertEqual((got["bucket"], got["n"]), ("day", 8))          # Nov 27 (from 15:30) to Dec 4
-        self.assertEqual(got["first"], {"start": 1795824000000, "values": {"a": 5, "b": 0}, "total": 5})   # Nov 28; z is not drawn
-        self.assertEqual(got["last"]["values"], {"a": 2, "b": 3})
-        self.assertEqual((got["dayBucket"], got["hours"]), ("hour", 25))  # 15:00 yesterday (from 15:30) to 15:00 today
-        self.assertEqual((got["allN"], got["allLast"]), (34, 3))         # Nov 1 to Dec 4, from the first usage
+        self.assertEqual(got["q"], {"since": "2026-11-28T00:00:00+00:00", "days": "7"})   # today and the 6 days before it
+        self.assertEqual((got["q24"], got["all"]), ({"since": "24h"}, {}))
+        self.assertEqual(got["n"], 7)
+        self.assertEqual(got["first"], {"start": 1795824000000, "values": {"a": 5, "b": 0}, "total": 5, "points": 1})   # z is not drawn
+        self.assertEqual(got["last"], {"a": 2, "b": 3})
+        self.assertEqual(got["out"], [4, 1])
+        self.assertEqual(got["hours"], 25)                                # 15:00 yesterday (from 15:30) to 15:00 today
         self.assertEqual(got["ticks"], [0, 2.5e9, 5e9, 7.5e9, 1e10])
+
+    def test_the_period_before_of_one_agent_comes_from_the_previous_timeline_and_the_busiest_hours_wrap_midnight(self):
+        got = page_js(self, r"""
+const data = { previous: { cost: 9, total_tokens: 90, tokens: { input: 90 } },
+  previous_timeline: [{ t: '2026-11-20T23:00:00Z', tokens: { a: 30, b: 60 }, cost: { a: 3, b: 6 }, group_kinds: { a: { output: 10, cache_read: 20 } } }] };
+const hours = m.hoursOfDay([{ t: '2026-12-01T23:00:00Z', tokens: { a: 5 }, cost: {} }, { t: '2026-12-02T00:00:00Z', tokens: { a: 4, b: 2 }, cost: {} },
+  { t: '2026-12-02T12:00:00Z', tokens: { b: 8 }, cost: {} }], 'tokens');
+console.log(JSON.stringify({ all: m.previousOf(data).cost, a: m.previousOf(data, 'a'), none: m.previousOf({ previous: null }),
+  hours: [hours[23], hours[0], hours[12]], best: m.busiestHours(hours) }));
+""")
+        self.assertEqual(got["all"], 9)
+        self.assertEqual((got["a"]["cost"], got["a"]["total_tokens"], got["a"]["tokens"]["output"], got["a"]["tokens"]["cache_read"]), (3, 30, 10, 20))
+        self.assertIsNone(got["none"])
+        self.assertEqual(got["hours"], [5, 6, 8])
+        self.assertEqual(got["best"], [23, 11])                          # 23:00 and 00:00
 
     def test_the_page_never_hands_the_dom_an_empty_part(self):
         # replaceChildren(..., null) shows the text "null" (the old panel's chart did, with one group): only put() fills a node
