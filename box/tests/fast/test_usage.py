@@ -184,5 +184,21 @@ class UsageGateway(unittest.TestCase):
         self.gateway(os.path.join(self.tmp, "no-such-program"), "absent")
 
 
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class SettingsAmount(unittest.TestCase):
+    """Settings > Usage leads with the tokens; the dollars follow as what they would cost at API prices, and only when priced."""
+
+    def test_tokens_lead_and_the_dollars_are_an_equivalent_only_when_something_has_a_price(self):
+        app = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+        js = ("const m = await import('./settings-usage.js'); console.log(JSON.stringify(["
+              "m.usageAmount({ total_tokens: 2.4e9, cost: 845.2 }),"
+              "m.usageAmount({ total_tokens: 516000, cost: 0, unpriced_tokens: 516000 }),"
+              "m.usageAmount({ total_tokens: 3e6, cost: 31.75, unpriced_tokens: 5 })]))")
+        p = subprocess.run(["node", "--input-type=module", "-e", js], cwd=app, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout), [{"tokens": "2.4B", "cost": "$845"}, {"tokens": "516.0k", "cost": ""},
+                                                {"tokens": "3.0M", "cost": "$31.75+"}])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

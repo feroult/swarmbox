@@ -2,7 +2,8 @@
 
 `swarmbox-usage` adds up the tokens the agents of the box spent, from their own session transcripts, and what they would cost at the
 Claude API's list prices: per worktree and agent, per agent, per model or per session, for any period. Settings > Usage in the Web Studio
-shows the same report. It only reads; nothing is sent anywhere.
+shows the same report, the tokens first and the dollars smaller, as what they would cost at API prices. From the host: `swarmbox usage`.
+It only reads; nothing is sent anywhere.
 
 ```sh
 swarmbox-usage                       # per worktree and agent, all time
