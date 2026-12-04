@@ -310,6 +310,7 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     }
   }
   let reply = '';
+  const replyIsError = goal.state !== 'stopped' && TERMINAL_STATES.has(goal.state) && !goal.summary && Boolean(goal.error);
   if (TERMINAL_STATES.has(goal.state)) {
     if (goal.state === 'stopped') {
       reply = String(goal.summary || (sayTexts.length ? sayTexts[sayTexts.length - 1] : '')).trim();
@@ -374,6 +375,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     live_target: liveTarget,
     notes,
     reply,
+    // the code of the failure the reply says (goal.error), which the panel translates: lost, queue_full, service_stopped, disk_full, internal
+    error_code: replyIsError ? String(goal.error_code || '') : '',
   };
 }
 
@@ -650,6 +653,7 @@ export function readSysopSnapshot(terminals) {
   const queue = up && Array.isArray(status.queue) ? status.queue : [];
   let state = 'off';
   let sentence = '';
+  let errorCode = '';
 
   if (up) {
     if (pending) {
@@ -664,6 +668,7 @@ export function readSysopSnapshot(terminals) {
         } else {
           state = gs;
           sentence = String(goal.summary || goal.error || gs).slice(0, 160);
+          if (!goal.summary && goal.error) errorCode = String(goal.error_code || '');
         }
       } else if (gs === 'queued') {
         state = 'queued';
@@ -748,6 +753,7 @@ export function readSysopSnapshot(terminals) {
     bus: up ? String(status.bus || '') : '',
     state,
     sentence,
+    error_code: errorCode,
     goal_id: gid,
     pending: pending
       ? {

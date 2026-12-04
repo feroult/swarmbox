@@ -5,7 +5,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabDisplayName, tabAgentKind, pixelIconHtm
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents } from './sysop-events.js';
-import { t, errorText } from './i18n.js';
+import { t, has, errorText } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
 
@@ -748,7 +748,7 @@ export function renderTurn(turn) {
     }
     said.appendChild(note);
   }
-  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: turn.reply, streaming: false } : null);
+  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply), streaming: false } : null);
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
     if (lg) applyBbsGlow(rep, `${turn.id}:reply`, skipGlow);
@@ -759,6 +759,11 @@ export function renderTurn(turn) {
   said.appendChild(renderTurnFoot(turn, live));
   el.appendChild(said);
   return el;
+}
+
+// A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence
+function goalErrorText(code, sentence) {
+  return code && has(`sysop.goal_err_${code}`) ? t(`sysop.goal_err_${code}`) : sentence;
 }
 
 export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
@@ -1029,7 +1034,7 @@ export function renderSysop(sysop) {
       const shortAct = liveAction.replace(/^run → /, '').replace(/…$/, '');
       dom.mobileSysopTextEl.textContent = elapsed >= 1 ? `Sysop · ${shortAct} · ${elapsed}s` : `Sysop · ${shortAct}`;
     } else {
-      dom.mobileSysopTextEl.textContent = `Sysop · ${sysop.sentence || st}`;
+      dom.mobileSysopTextEl.textContent = `Sysop · ${goalErrorText(sysop.error_code, sysop.sentence) || st}`;
     }
   }
   if (dom.btnToggleSysop) dom.btnToggleSysop.dataset.state = markSt;

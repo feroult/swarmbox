@@ -28,6 +28,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 from . import __version__, box_events, brain, busclient, history, ipc, landlock, language, mcpserver, notes, tabsclient
 from . import automations as automod
@@ -48,6 +49,10 @@ FREE_TOOLS = ("say", "done")
 INTERACTIVE = ("web", "panel", "cockpit", "voice", "ui", "agent")
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
 LOST = "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)"
+INTERNAL = "internal error of the sysop (the details are in serve.log)"
+# the stable codes of a failed goal (state.json and the `state` event: error_code), which the Studio translates; goal.error keeps the
+# English sentence for the CLI. A failure with no code here (the brain's own, a goal with no text) has error_code "".
+ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal")
 
 
 LOW_DISK = 2 << 20      # bytes free below which a failed goal says that the disk is almost full
@@ -60,11 +65,21 @@ def disk_low(path):
         return False
 
 
+def _disk_full(e):
+    return isinstance(e, OSError) and getattr(e, "errno", None) in (errno.ENOSPC, errno.EDQUOT)
+
+
 def explain(e):
-    """The reason a goal failed for an exception of the service itself: a full disk is said as one, the rest as an internal error"""
-    if isinstance(e, OSError) and getattr(e, "errno", None) in (errno.ENOSPC, errno.EDQUOT):
+    """The reason a goal failed for an exception of the service itself: a full disk is said as one, the rest as an internal error. A sentence
+    for the CLI, with no exception name and no traceback (those go to serve.log)."""
+    if _disk_full(e):
         return "the disk of the box is full (%s): free some space and send the goal again" % (e.strerror or "no space left")
-    return "internal error: %s: %s" % (type(e).__name__, e)
+    return INTERNAL
+
+
+def explain_code(e):
+    """The error_code of explain(e)."""
+    return "disk_full" if _disk_full(e) else "internal"
 
 
 def sanitize(s, default):
@@ -78,6 +93,7 @@ class Goal:
         self.state, self.created, self.started, self.ended = "queued", clock(), None, None
         self.say, self.calls, self.pending = [], [], None
         self.summary, self.error, self.note, self.steps = "", "", "", 0
+        self.error_code = ""         # one of ERROR_CODES when the failure has one
         self.brain = {}
         self.steer_into = None       # the running goal this one was given to (steering), while it waits for the brain to take it
         self.automation = None       # the automation that started it
@@ -86,7 +102,7 @@ class Goal:
     def as_dict(self):
         return {"id": self.id, "source": self.source, "client_id": self.client_id, "text": self.text, "state": self.state, "created": self.created,
                 "started": self.started, "ended": self.ended, "say": self.say, "calls": self.calls, "pending": self.pending, "summary": self.summary,
-                "error": self.error, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation}
+                "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation}
 
 
 def running(paths):
@@ -157,6 +173,7 @@ class Service:
         self.sandbox_state = self.sandbox()
         self.housekeeping = None       # a callable the main loop runs every HOUSEKEEPING seconds (the daemon's log rotation: cli.py)
         self._retried = 0.0
+        self.bad_notes = set()         # the notes memory_block skipped, named once in serve.log
         self.unwritten = {}            # goals whose end could not be written to their state.json (a full disk): tried again by retry_writes
         self._last_status = None
         self._ready = threading.Event()
@@ -290,7 +307,7 @@ class Service:
             p = os.path.join(self.paths.goals, name, "state.json")
             st = ipc.read_json(p)
             if isinstance(st, dict) and st.get("state") in ("queued", "running", "waiting_approval"):
-                st.update(state="failed", error=LOST, ended=self.clock(), pending=None)
+                st.update(state="failed", error=LOST, error_code="lost", ended=self.clock(), pending=None)
                 try:
                     ipc.write_json(p, st)
                 except OSError as e:           # a full disk: the service still starts; the goal is marked at the next start
@@ -382,7 +399,7 @@ class Service:
         aud = self.audit.bind(gid, source)
         gdir = self.paths.goal_dir(gid)
         pathsmod.private_dir(gdir)
-        reason = None
+        reason, code = None, ""
         steer_into = None
         if not isinstance(text, str) or not text.strip():
             reason = 'the goal has no text (the body is {"text": "..."} or plain text)'
@@ -397,11 +414,12 @@ class Service:
                     steer_into = cur.id
                 elif len(self.queue) >= self.cfg.max_goals:
                     reason = "the queue is full (%d goals wait): this goal was dropped" % self.cfg.max_goals
+                    code = "queue_full"
         if reason:
             self.rejected += 1
             goal.text = goal.text[:200]           # a rejected goal does not keep its text (a goal of 1 MiB, a hundred times, would fill the disk)
             aud.append("goal", text=goal.text, peer=env.get("peer"), bus_id=env.get("id"))
-            goal.state, goal.error, goal.ended = "failed", reason, self.clock()
+            goal.state, goal.error, goal.error_code, goal.ended = "failed", reason, code, self.clock()
             self.write_goal(goal)
             aud.append("rejected", reason=reason)
             self.log("goal %s rejected: %s" % (gid, reason))
@@ -544,6 +562,7 @@ class Service:
         events = eventsmod.EventLog(os.path.join(gdir, "events.jsonl"), self.clock, self.log)
         events.emit("state", state="running", source=goal.source, text=goal.text[:4000])
         host = None
+        code = ""                 # the error_code of a failure of the service itself (explain_code)
         try:
             self.status()             # first: whoever sees the goal running (state.json) finds it current in status.json too
             self.write_goal(goal)
@@ -643,15 +662,17 @@ class Service:
             self.log("goal %s: %s" % (goal.id, e))
             res = brain.Result("failed", "the MCP server of the goal could not start: %s" % e)
         except Exception as e:             # a bug here must not kill the service: this goal fails, the next one runs
-            self.log("goal %s: internal error: %r" % (goal.id, e))
+            self.log("goal %s: internal error: %r\n%s" % (goal.id, e, traceback.format_exc().rstrip()))
             res = brain.Result("failed", explain(e))
+            code = explain_code(e)
         finally:
             if host is not None:
                 host.stop()
         goal.state, goal.ended, goal.error, goal.note = res.outcome, self.clock(), res.error, res.note
         self.settle_steering(goal, final=True)
+        goal.error_code = code if res.outcome == "failed" else ""
         if self.stopping and res.outcome == "stopped":
-            goal.error = "the sysop service was stopped"
+            goal.error, goal.error_code = "the sysop service was stopped", "service_stopped"
         if res.summary:
             goal.summary = res.summary
         goal.brain.update({"exit": res.exit_code, "turns": res.turns, "cost": res.cost})
@@ -674,9 +695,10 @@ class Service:
             ipc.remove(os.path.join(gdir, name))
         if res.outcome == "failed" and disk_low(gdir):
             goal.error = (goal.error + " " if goal.error else "") + "(the disk of the box is almost full: free some space)"
+            goal.error_code = goal.error_code or "disk_full"
         # the last event of the stream before the state.json that ends the goal: whoever sees the goal over (the panel, a test) reads its
         # stream whole, the final state included (written the other way round, a reader under load saw "stopped" and a stream without it)
-        events.emit("state", state=goal.state, error=goal.error or "", summary=(goal.summary or "")[:8000])
+        events.emit("state", state=goal.state, error=goal.error or "", error_code=goal.error_code, summary=(goal.summary or "")[:8000])
         events.close()
         try:
             self.refresh_final(goal)
@@ -722,20 +744,29 @@ class Service:
 
     def memory_block(self):
         """What the brain keeps outside its session, at the start of each goal: the box's language, its notes (names and first lines) and the
-        automations."""
+        automations. It never raises: a part that cannot be read is left out (a bad note is named once in serve.log), the goal runs."""
         out = []
-        lang = language.block(self.paths.env)
+        try:
+            lang = language.block(self.paths.env)
+        except Exception:
+            lang = ""
         if lang:
             out.append(lang)
+        bad = []
         try:
-            idx = notes.index(self.paths)
-        except OSError:
+            idx = notes.index(self.paths, bad=bad)
+        except Exception as e:          # never the reason a goal fails: the goal runs without the notes
+            self.log("the notes cannot be listed: %r" % e)
             idx = ""
+        for name in bad:
+            if name not in self.bad_notes:          # once each, not at every goal
+                self.bad_notes.add(name)
+                self.log("note %s is skipped: not a regular file, or it cannot be read" % name)
         if idx:
             out.append("[your notes (the `note` tool reads one in full):\n" + idx + "\n]")
         try:
             live = [automod.describe(x) for x in automod.load(self.paths)["items"] if x.get("state") in ("active", "paused")]
-        except (OSError, ValueError):
+        except Exception:
             live = []
         if live:
             out.append("[your automations (schedule / trigger list, cancel, pause, resume):\n" + "\n".join("- " + x for x in live[:20]) + "\n]")

@@ -443,7 +443,7 @@ class DiskWords(unittest.TestCase):
         self.assertIn("the disk of the box is full", w)
         self.assertIn("free some space and send the goal again", w)
         self.assertNotIn("Errno", w)
-        self.assertEqual(service.explain(ValueError("boom")), "internal error: ValueError: boom")
+        self.assertEqual(service.explain(ValueError("boom")), service.INTERNAL)
         self.assertIn("full", service.explain(OSError(errno.EDQUOT, "Disk quota exceeded")))
 
     def test_a_failed_goal_on_an_almost_full_disk_says_so(self):
