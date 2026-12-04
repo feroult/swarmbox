@@ -179,6 +179,11 @@ SHARED_INFRA_PREFIXES = (
     "container/config/",
 )
 
+# Support files only tests/slow uses: no fast file imports them, so a change runs the guards (its PATH_RULES entry), not every fast file.
+SLOW_ONLY_SUPPORT = (
+    "tests/support/studio_support.py",
+)
+
 # Ordered path rules: more specific prefixes and exact files come before broader prefixes.
 # Each entry is (pattern, kind, targets) where pattern ending with "/" matches by prefix,
 # otherwise by exact match. kind is "areas" or "tests".
@@ -241,6 +246,7 @@ PATH_RULES = (
     (".github/workflows/", "areas", ("release",)),
     ("tests/run.sh", "areas", ("runner",)),
     ("tests/slow/", "areas", ("guards",)),
+    ("tests/support/studio_support.py", "areas", ("guards",)),
     ("tests/e2e/", "areas", ("guards",)),
     ("docs/security-review.md", "tests", ("test_security_review.py", "test_guard_docs.py", "test_guard_names.py")),
     ("docs/", "tests", ("test_guard_docs.py", "test_guard_names.py")),
@@ -277,6 +283,8 @@ def normalize_path(path):
 
 def is_shared_infra(path):
     p = normalize_path(path)
+    if p in SLOW_ONLY_SUPPORT:
+        return False
     if p in SHARED_INFRA_EXACT:
         return True
     return any(p.startswith(prefix) for prefix in SHARED_INFRA_PREFIXES)
