@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The stack command, container/scripts/swarmbox-stack.py (docs/stacks-design.md, section 12), with fake nix, devenv and direnv.
 
-Every test runs the real script as a child process in a mktemp tree: HOME and XDG_* there, /nix replaced by a folder (accepted as the
+Every test runs the real script in a mktemp tree, its main() in this process as its own process would run it (run_script; the
+Usage tests run the real entry point as a child process): HOME and XDG_* there, /nix replaced by a folder (accepted as the
 volume through SWARMBOX_STACK_ALLOW_EPHEMERAL or a fake mountinfo), the image's real pins and recipes. The fake programs record their
 calls; the fake direnv keeps the allowed folders in a file and answers `status --json` like the real one (allowed 0, else 1). The real
 install of Nix is covered by tests/slow/test_stack_real.py.
@@ -18,6 +19,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import traceback
+import types
 import unittest
 from unittest import mock
 
@@ -40,6 +43,51 @@ def _module():
 
 MOD = _module()
 CONFIG_VERSION = MOD.CONFIG_VERSION
+with open(SCRIPT) as _f:
+    CODE = compile(_f.read(), SCRIPT, "exec")
+
+
+def run_script(args, cwd, env):
+    """swarmbox-stack ARGS as its own process would run, in this one: a fresh module (it reads its paths from the environment when
+    it is imported), that environment and folder, standard input from /dev/null, and what it writes (its children's output too)
+    caught at the file descriptors. A child process per call cost about 40 ms each, 120 times."""
+    saved_env, saved_cwd, saved_streams = dict(os.environ), os.getcwd(), (sys.stdout, sys.stderr)
+    for stream in saved_streams:
+        stream.flush()
+    saved_fds = [os.dup(fd) for fd in (0, 1, 2)]
+    files = [open(os.devnull, "rb"), tempfile.TemporaryFile(), tempfile.TemporaryFile()]
+    try:
+        os.environ.clear()
+        os.environ.update(env)
+        os.chdir(cwd)
+        for fd, f in enumerate(files):
+            os.dup2(f.fileno(), fd)
+        sys.stdout, sys.stderr = (open(fd, "w", buffering=1, encoding="utf-8", closefd=False) for fd in (1, 2))
+        mod = types.ModuleType("swarmbox_stack_run")
+        mod.__file__ = SCRIPT
+        try:
+            exec(CODE, mod.__dict__)
+            rc = mod.main(list(args))
+        except SystemExit as e:
+            rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        except BaseException:   # noqa: BLE001 (an uncaught error ends a process with its traceback and 1)
+            traceback.print_exc()
+            rc = 1
+        finally:
+            sys.stdout.close()
+            sys.stderr.close()
+    finally:
+        sys.stdout, sys.stderr = saved_streams
+        for fd, saved in enumerate(saved_fds):
+            os.dup2(saved, fd)
+            os.close(saved)
+        os.environ.clear()
+        os.environ.update(saved_env)
+        os.chdir(saved_cwd)
+    out, err = (f.seek(0) or f.read().decode("utf-8", "replace") for f in files[1:])
+    for f in files:
+        f.close()
+    return subprocess.CompletedProcess([SCRIPT, *args], rc, out, err)
 
 FAKE_NIX = r'''#!/bin/bash
 echo "nix $*" >> "$FAKE_LOG"
@@ -118,8 +166,7 @@ class Base(unittest.TestCase):
         return {k: v for k, v in e.items() if v is not None}
 
     def stack(self, *args, cwd=None, **extra):
-        return subprocess.run([sys.executable, SCRIPT] + list(args), cwd=cwd or self.proj, env=self.env(**extra), capture_output=True,
-                              text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+        return run_script(args, cwd or self.proj, self.env(**extra))
 
     def calls(self, prefix=""):
         with open(self.log) as f:
@@ -137,6 +184,10 @@ class Base(unittest.TestCase):
 
 
 class Usage(Base):
+    def stack(self, *args):   # the real entry point, as a child process
+        return subprocess.run([sys.executable, SCRIPT] + list(args), cwd=self.proj, env=self.env(), capture_output=True, text=True,
+                              timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+
     def test_no_command_and_an_unknown_one_are_usage_errors(self):
         self.assertEqual(self.stack().returncode, 2)
         r = self.stack("frobnicate")
