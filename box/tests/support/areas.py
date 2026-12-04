@@ -30,6 +30,7 @@ AREAS = {
         "test_box_web.py",
         "test_web_server.py",
         "test_web_bundle.py",
+        "test_web_static_cache.py",
         "test_addons_web.py",
         "test_stacks_web.py",
         "test_stack_loading_web.py",
