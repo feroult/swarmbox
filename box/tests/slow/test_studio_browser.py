@@ -1,0 +1,169 @@
+"""A browser smoke test of the Web Studio: the worktree's server.mjs over a private herdr-core, in headless Chromium, at a desk and a
+phone size. It catches what no fast test sees: an exception at boot, a missing tab list, a dead Settings section, a shortcut that opens
+nothing, a page that does not render.
+
+The stack (tests/support/studio_support.py) shares nothing with the box it runs in: its own HOME, XDG_*, SB_RUN_DIR and bus socket, a
+fake for every swarmbox-* program (the sysop included), no HC_* variable. Like every test that starts a real herdr-core or a browser it
+needs SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh sets it; on a development box: SWARMBOX_TEST_REAL=1 python3 tests/slow/test_studio_browser.py)
+and skips with a reason when hc, node, chromium or the Studio's node_modules are missing. Screenshots are taken only when a check fails,
+into $SWARMBOX_TEST_SHOTS or a kept temporary folder named in the failure.
+"""
+import contextlib
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import studio_support  # noqa: E402
+
+REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
+MISSING = studio_support.missing()
+TABS = ("alpha", "beta")
+DESK = (1280, 860, False)
+PHONE = (390, 844, True)
+# The Studio asks the voice front whether it runs; this stack runs no voice addon, so that one probe answers 404 by design.
+EXPECTED = ("/voice/health",)
+
+
+def js(value):
+    return json.dumps(value)
+
+
+@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class StudioInTheBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.stack = studio_support.StudioStack(tabs=TABS)
+        try:
+            cls.stack.start()
+        except BaseException:
+            cls.stack.stop()
+            raise
+        cls.addClassCleanup(cls.stack.stop)
+
+    def open(self, size, path="/"):
+        width, height, mobile = size
+        page = self.stack.browser.new_page(width, height, mobile)
+        self.addCleanup(page.close)
+        # a first visit would start the guided tour over the page; this browser has "seen" it
+        page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        page.navigate(self.stack.url + path)
+        if path == "/":
+            # settled: the tab list came over /ws/events and the active tab's terminal is mounted (a tap before that can be undone)
+            page.wait_for("(() => { const t = document.getElementById('sidebar-tabs')?.textContent || '';"
+                          " return %s.every((n) => t.includes(n)) && !!document.querySelector('#terminal .xterm'); })()"
+                          % js(list(TABS)), 20, "the Studio to list its tabs and mount a terminal")
+        return page
+
+    @contextlib.contextmanager
+    def step(self, page, name):
+        """Run one check; when it fails, keep a screenshot of the page and name it in the failure."""
+        try:
+            yield
+        except (AssertionError, studio_support.StackError) as e:
+            folder = os.environ.get("SWARMBOX_TEST_SHOTS") or tempfile.mkdtemp(prefix="swarmbox-test-studio-shots-")
+            shot = os.path.join(folder, "%s-%s.png" % (self.id().rsplit(".", 1)[-1], name))
+            try:
+                page.screenshot(shot)
+                where = "screenshot: %s" % shot
+            except (studio_support.StackError, OSError) as err:
+                where = "no screenshot (%s)" % err
+            raise AssertionError("%s: %s (%s)" % (name, e, where)) from None
+
+    def assert_no_errors(self, page):
+        errors = [e for e in page.errors if not any(x in e for x in EXPECTED)]
+        self.assertEqual(errors, [], "the page reported errors")
+
+    def blur(self, page):
+        # the desk focuses the terminal, which keeps Ctrl+K for the shell (kill-line): the shortcuts are tried from the page itself
+        page.eval("document.activeElement && document.activeElement.blur && document.activeElement.blur(), true")
+
+    def wait_tabs(self, page, container):
+        page.wait_for("(() => { const t = document.getElementById(%s)?.innerText || ''; return %s.every((n) => t.includes(n)); })()"
+                      % (js(container), js(list(TABS))), 15, "the tabs %s in #%s" % (", ".join(TABS), container))
+
+    def check_settings(self, page):
+        page.eval("document.querySelector('[data-open-settings]').click(), true")
+        page.wait_for("document.getElementById('settings-overlay').classList.contains('open')", 5, "the Settings dialog")
+        sections = page.eval("[...document.querySelectorAll('#settings-nav .snav-item[data-section]')].map((b) => b.dataset.section)")
+        self.assertGreaterEqual(len(sections), 5, sections)
+        for section in sections:
+            with self.subTest(section=section):
+                page.eval("document.querySelector('#settings-nav .snav-item[data-section=%s]').click(), true" % js(section))
+                page.wait_for(
+                    "(() => { const b = document.querySelector('#settings-nav .snav-item[data-section=%s]');"
+                    " const h = document.getElementById('settings-title'); const body = document.getElementById('settings-body');"
+                    " return b.classList.contains('active') && h.textContent.trim() === b.textContent.trim()"
+                    " && body.innerText.trim().length > 0; })()" % js(section), 5, "the %s section with its heading" % section)
+        page.key("Escape")
+        page.wait_for("!document.getElementById('settings-overlay').classList.contains('open')", 5, "Esc closing Settings")
+
+    def check_panel(self, page, key, name, heading_ready):
+        self.blur(page)
+        page.key(key, "alt")
+        page.wait_for("(() => { const f = document.getElementById('page-panel-frame');"
+                      " return !document.getElementById('page-panel-backdrop').classList.contains('hidden')"
+                      " && f.getAttribute('src') === %s && f.contentDocument?.readyState === 'complete'"
+                      " && (%s)(f.contentDocument); })()" % (js("/%s?embed=1" % name), heading_ready), 10,
+                      "Alt+%s opening the %s panel" % (key.upper(), name))
+        page.key("Escape")
+        page.wait_for("document.getElementById('page-panel-backdrop').classList.contains('hidden')", 5, "Esc closing the panel")
+
+    def test_desk_sidebar_settings_palette_and_panels(self):
+        page = self.open(DESK)
+        with self.step(page, "sidebar"):
+            self.wait_tabs(page, "sidebar-tabs")
+        with self.step(page, "settings"):
+            self.check_settings(page)
+        with self.step(page, "palette"):
+            self.blur(page)
+            page.key("k", "ctrl")
+            page.wait_for("!!document.querySelector('.cmdk .cmdk-input') && document.activeElement?.classList.contains('cmdk-input')",
+                          5, "Ctrl+K opening the command palette")
+            page.key("Escape")
+            page.wait_for("!document.querySelector('.cmdk')?.offsetParent", 5, "Esc closing the palette")
+        with self.step(page, "usage-panel"):
+            self.check_panel(page, "u", "usage", USAGE_READY)
+        with self.step(page, "previews-panel"):
+            self.check_panel(page, "p", "previews", PREVIEWS_READY)
+        with self.step(page, "errors"):
+            self.assert_no_errors(page)
+
+    def test_phone_sessions_sheet_and_settings(self):
+        page = self.open(PHONE)
+        with self.step(page, "sessions-sheet"):
+            page.wait_for("document.getElementById('sidebar').getBoundingClientRect().right <= 0"
+                          " || getComputedStyle(document.getElementById('sidebar')).visibility === 'hidden'"
+                          " || !document.getElementById('sidebar').offsetParent", 10, "the sidebar out of the phone's view")
+            # a tap, again if something of the page's start closed the sheet meanwhile (as a person would tap again)
+            page.wait_for("document.getElementById('app').dataset.mobileSessions === '1'"
+                          " || (document.getElementById('btn-mobile-switcher').click(), false)", 5, "the Sessions sheet opening")
+            self.wait_tabs(page, "sessions-sheet-body")
+            page.eval("document.getElementById('btn-sessions-close').click(), true")
+            page.wait_for("document.getElementById('app').dataset.mobileSessions === '0'", 5, "the Sessions sheet closing")
+        with self.step(page, "settings"):
+            self.check_settings(page)
+        with self.step(page, "errors"):
+            self.assert_no_errors(page)
+
+    def test_the_usage_and_previews_pages_render(self):
+        for path, ready in (("/usage", USAGE_READY), ("/previews", PREVIEWS_READY)):
+            with self.subTest(page=path):
+                page = self.open(DESK, path)
+                with self.step(page, path.strip("/")):
+                    page.wait_for("(%s)(document)" % ready, 10, "%s rendered" % path)
+                    self.assert_no_errors(page)
+
+
+# A page is rendered when its heading is there and its data came: the usage note under the tables (written only with data), the
+# previews' list of detected ports (an empty-state hint at least), and no error message instead.
+USAGE_READY = ("(d) => !!d.querySelector('h1') && !d.querySelector('.u-error') && !!d.getElementById('u-note')?.textContent.trim()")
+PREVIEWS_READY = ("(d) => !!d.querySelector('h1') && d.getElementById('detected')?.childElementCount > 0"
+                  " && !d.getElementById('meta').classList.contains('error')")
+
+if __name__ == "__main__":
+    unittest.main()
