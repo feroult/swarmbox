@@ -60,14 +60,14 @@ def cmd_serve(args):
         front.pdeathsig()
     host, _, port = args.listen.rpartition(":")
     try:
-        svc = server.Service(_cfg())
+        svc = server.Service(_cfg(), log=lambda text: front.log(text, "voice"))   # its lines go to web-terminal.log, beside the front's
         httpd = server.make_server(svc, host or "127.0.0.1", int(port), args.allow_host)
     except (ValueError, OSError) as e:
-        print("swarmbox-voice: %s" % e, file=sys.stderr)
+        front.log(str(e), "voice")
         return 2
     signal.signal(signal.SIGTERM, term_handler(httpd))
     gpu_in_background(svc.cfg, svc.log)
-    print("swarmbox-voice: listening on http://%s:%d/voice/" % httpd.server_address[:2], file=sys.stderr)
+    front.log("listening on http://%s:%d/voice/" % httpd.server_address[:2], "voice")
     try:
         httpd.serve_forever(poll_interval=STOP_POLL)
     except KeyboardInterrupt:   # Ctrl-C

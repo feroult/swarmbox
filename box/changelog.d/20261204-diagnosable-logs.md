@@ -1,0 +1,2 @@
+- Changed: every line of `web-terminal.log` (Web Studio, voice front, voice service) starts with the time and the component, an uncaught error is one summary line before its stack, and each restart of the web server or the bus leaves a marker with its exit code, uptime, restarts in the last hour and last error.
+- Fixed: `swarmbox doctor` warns when the Web Studio or the bus restarted three times or more in the last hour, quoting the last error and the log, its "box health" fix points at the real `serve.log`, and `swarmbox-doctor --help` prints its help and exits 0.
