@@ -3048,6 +3048,16 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .send-btn:hover { filter: brightness(1.1); border-color: var(--accent-bright); }
 }
 
+/* The Sysop can't take a goal (not installed, not running, reconnecting): the composer's placeholder says why, its buttons are off */
+.mic-btn:disabled, .send-btn:disabled, .capsule-mic:disabled, .wa-fab:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.7);
+  box-shadow: none;
+  transform: none;
+}
+#goal-input:disabled { cursor: not-allowed; }
+
 /* Sysop v2: Model pill, Desktop Stop/Queue buttons, Queue Strip, Streaming Markdown & Clean Interrupted State */
 .sysop-model-pill {
   font-family: var(--mono);
