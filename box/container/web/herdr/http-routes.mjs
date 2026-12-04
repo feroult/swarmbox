@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ApiError,
   MIME,
   PUBLIC_DIR,
   SECURITY_HEADERS,
@@ -28,6 +29,15 @@ export {
   validateOpenUrl,
   detectImageFormat,
 };
+
+// What a 500 says of a real failure: its first line, a capitalized first word lowercased, with no absolute path of the box in it (the log has the whole error).
+export function internalMessage(err) {
+  const line = String((err && err.message) || '').split('\n')[0].trim()
+    .replace(/(^|[\s'"`(=])\/[^\s'"`):,]*/g, '$1<path>');
+  if (!line) return 'the Web Studio failed to answer';
+  const first = /^[A-Z][a-z]/.test(line) ? line.charAt(0).toLowerCase() : line.charAt(0); // "Boom", not "ENOENT"
+  return first + line.slice(1).replace(/\.$/, '');
+}
 
 const BUNDLED_ENTRIES = new Set(['/app.js', '/viewer.js', '/previews.js']);
 
@@ -89,7 +99,9 @@ export function createHttpHandler(ctx) {
       if (!isFile) return sendNotFound(req, res);
       return serveFile(res, safePath, false);
     } catch (err) {
-      return sendJson(res, 500, { error: 'internal', message: err.message });
+      if (err instanceof ApiError) return sendJson(res, err.status, { error: err.code, message: err.message });
+      console.error(`web: ${req.method} ${pathname} failed:`, (err && err.stack) || err);
+      return sendJson(res, 500, { error: 'internal', message: internalMessage(err) });
     }
   };
 }

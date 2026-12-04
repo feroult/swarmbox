@@ -42,7 +42,7 @@ export async function handleBoxRoutes(req, res, url, pathname) {
   if (m && req.method === 'POST') {
     const verb = m[1];
     if (!VERBS.has(verb)) {
-      sendJson(res, 404, { error: 'unknown_box_action', message: `No box action ${verb}` });
+      sendJson(res, 404, { error: 'unknown_box_action', message: `no box action ${verb}` });
       return true;
     }
     const body = await readBody(req);
@@ -50,7 +50,7 @@ export async function handleBoxRoutes(req, res, url, pathname) {
     if (verb === 'rebuild') {
       const from = typeof body.from === 'string' ? body.from.trim() : '';
       if (from && (from.length > 1024 || /[\0\r\n]/.test(from) || from.startsWith('-'))) {
-        sendJson(res, 400, { error: 'bad_box_path', message: 'Give the path of a SwarmBox checkout in the box' });
+        sendJson(res, 400, { error: 'bad_box_path', message: 'give the path of a SwarmBox checkout in the box' });
         return true;
       }
       if (from) args.push('--from', from);

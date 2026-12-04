@@ -22,7 +22,7 @@ import {
   listRecentDirs,
   normRealPath,
 } from './repo-discovery.mjs';
-import { readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
+import { readBody, resolveWorktreeTarget, sendJson, worktreeErrorBody } from './http-utils.mjs';
 import { buildCommitPrompt, buildFixPushPrompt, buildResolveConflictPrompt } from './agent-language.mjs';
 
 /** Shared deterministic worktree merge handler used by both POST /api/worktrees/merge and POST /m/v1/worktrees/:id/merge. */
@@ -82,7 +82,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
   if (pathname === '/api/dirs' && req.method === 'GET') {
     const raw = url.searchParams.get('path') || HOME;
     const listing = listChildDirs(raw.startsWith('/') ? raw : HOME);
-    if (!listing) { sendJson(res, 404, { error: 'not_a_dir', message: `Not a readable folder: ${raw}` }); return true; }
+    if (!listing) { sendJson(res, 404, { error: 'not_a_dir', message: `not a readable folder: ${raw}` }); return true; }
     sendJson(res, 200, { ...listing, home: HOME, self: describeDir(listing.path) });
     return true;
   }
@@ -174,7 +174,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
       hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
       sendJson(res, 200, resSync);
     } catch (err) {
-      sendJson(res, 409, { error: err.code || 'sync_failed', message: err.message, ...(err.data || {}) });
+      sendJson(res, 409, worktreeErrorBody(err, 'sync_failed'));
     }
     return true;
   }
@@ -199,7 +199,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
       );
       sendJson(res, 200, out);
     } catch (err) {
-      sendJson(res, 409, { error: err.code || 'merge_failed', message: err.message, ...(err.data || {}) });
+      sendJson(res, 409, worktreeErrorBody(err, 'merge_failed'));
     }
     return true;
   }
@@ -271,13 +271,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
           }
         }
       } catch (err) {
-        failed.push({
-          path: w.path,
-          branch: w.branch,
-          error: err.code || 'merge_failed',
-          message: err.message,
-          ...(err.data || {}),
-        });
+        failed.push({ path: w.path, branch: w.branch, ...worktreeErrorBody(err, 'merge_failed') });
         break;
       }
     }
@@ -313,7 +307,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     if (action === 'commit') {
       const mainTerm = worktreeHub.findMainAgentTerminal(key, hc.listSnapshot());
       if (!mainTerm) {
-        sendJson(res, 409, { error: 'no_main_agent', message: 'No active agent terminal on main for this repository' });
+        sendJson(res, 409, { error: 'no_main_agent', message: 'no active agent terminal on main for this repository' });
         return true;
       }
       const prompt = buildCommitPrompt('main');
@@ -354,7 +348,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
         return true;
       }
       if (!mainTerm) {
-        sendJson(res, 409, { error: 'no_main_agent', message: 'No active agent terminal on main for this repository' });
+        sendJson(res, 409, { error: 'no_main_agent', message: 'no active agent terminal on main for this repository' });
         return true;
       }
       const prompt = buildFixPushPrompt({ branch: job.branch, reason: job.error, hook: job.phase === 'hook' ? job.hook : '' });
@@ -376,7 +370,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
         hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
         sendJson(res, 200, { ok: true, ...(r || {}) });
       } catch (err) {
-        sendJson(res, 409, { error: err.code || 'undo_merge_failed', message: err.message, ...(err.data || {}) });
+        sendJson(res, 409, worktreeErrorBody(err, 'undo_merge_failed'));
       }
       return true;
     }
