@@ -277,7 +277,7 @@ class CreateTest(Base):
         self.assertIn("swarmbox: could not create the box:", r.stderr)
         self.assertIn(BUSY, r.stderr)
         self.assertIn("the web port 7681 is busy. Try another: `swarmbox config set WEB_PORT 7682`", r.stderr)
-        self.assertEqual(os.listdir(self.state), [])
+        self.assertEqual([n for n in os.listdir(self.state) if n != "warden"], [])   # the warden's folder is kept, not a leftover
 
 class ConflictTest(Base):
     FOREIGN = line(managed="", image="swarmbox:latest")

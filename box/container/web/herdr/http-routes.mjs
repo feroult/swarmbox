@@ -14,6 +14,7 @@ import {
   serveFile,
   validateOpenUrl,
 } from './http-utils.mjs';
+import { handleBoxRoutes } from './routes-box.mjs';
 import { handleMobileRoutes, isMobilePath } from './routes-mobile.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleTabAndPinRoutes } from './routes-tabs.mjs';
@@ -51,6 +52,7 @@ export function createHttpHandler(ctx) {
         res.writeHead(404, SECURITY_HEADERS); // as a missing file: a box with the mobile side shut looks like one without it
         return res.end('Not found');
       }
+      if (await handleBoxRoutes(req, res, url, pathname)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
       if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;

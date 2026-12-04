@@ -1,0 +1,5 @@
+- Added: `swarmbox restart` stops and starts the same box and waits until it is ready, without recreating it.
+- Added: `swarmbox warden on|off|status` lets the box restart, reset, rebuild or go back to the release from inside it, on Linux and WSL with systemd user services (no sudo; nothing runs while idle). A box-built image reaches the host laundered (its own names are never applied), and a box that does not come up on it is put back on the previous image. Without systemd, these stay host commands.
+- Added: `swarmbox update --local` installs the host script and support files of the image the box runs, after showing the diff and asking on a terminal; nothing from the image runs.
+- Changed: boxes on Linux and WSL get the warden's folder read-only at `/run/swarmbox-host` and a `swarmbox.origin` label; run `swarmbox reset` once to add them to an existing box.
+- Removed: `dev/local-up.sh` and `dev/local-watch.sh`, replaced by `swarmbox-box rebuild|release` in the box and `swarmbox update --local` on the host. The watch loop ran the checkout's own script on the host and wrote through links in the checkout (docs/warden-design.md, section 8).

@@ -67,6 +67,9 @@ def _par(fn, items, max_workers=8):
 # ============================================================================ the flag set: golden files
 
 class GoldenTest(Base):
+    def state_dir(self):
+        return os.path.join(self.home, ".local", "state", "swarmbox")
+
     def golden(self, name, subs):
         with open(os.path.join(FIXTURES, name)) as f:
             text = f.read()
@@ -79,7 +82,8 @@ class GoldenTest(Base):
         out = self.flags()
         ehash = env_hash([])
         fpr = fingerprint(self.fp_lines(), ehash)
-        want = self.golden("create-flags.default.golden", {"@WS@": self.ws, "@VERSION@": VERSION, "@ENVHASH@": ehash, "@FP@": fpr})
+        want = self.golden("create-flags.default.golden", {"@WS@": self.ws, "@VERSION@": VERSION, "@ENVHASH@": ehash, "@FP@": fpr,
+                                                           "@STATE@": self.state_dir(), "@BOX@": DEFAULT_NAME})
         self.assertEqual(out, want)
 
     def test_full_flag_set_equals_the_golden_file(self):
@@ -95,7 +99,8 @@ class GoldenTest(Base):
             "AGENT": "claude", "YOLO": "0", "ENV_KEYS": "ALPHA_KEY,BETA_KEY,GONE_KEY", "IMAGE": "localhost:5000/sb:2.0.1",
         })
         fpr = fingerprint(lines, ehash)
-        want = self.golden("create-flags.full.golden", {"@WS@": self.ws, "@ENVHASH@": ehash, "@FP@": fpr})
+        want = self.golden("create-flags.full.golden", {"@WS@": self.ws, "@ENVHASH@": ehash, "@FP@": fpr,
+                                                        "@STATE@": self.state_dir(), "@BOX@": "second"})
         self.assertEqual(out, want)
 
 # ============================================================================ one test per key of the config table

@@ -118,8 +118,11 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `swarmbox <command> [args]` | run a command in the box in a new herdr-core terminal, return with its exit status; the aliases and `PATH` of an interactive shell apply |
 | `swarmbox --plain [command]` | the same without the multiplexer: plain bash, or the command directly |
 | `up`, `stop`, `reset` | start without a shell; stop (nothing deleted); remove and recreate the box and wait until ready (workspace and volume kept, sessions end) |
+| `restart` | stop and start the same box and wait until ready (same image and flags; sessions end, the pinned tabs come back) |
+| `warden on\|off\|status` | let the box restart, reset, rebuild or go back to the release from inside: socket-activated systemd user units, Linux and WSL ([warden-design.md](warden-design.md)); `serve` is what the unit runs |
 | `url` | the web terminal address, and the public one when this box was set up for remote access |
 | `update [--to TAG]` | pull a newer image, record it as `IMAGE`, refresh the support files and the script itself (never by an older one), tell you to `reset` |
+| `update --local` | install the script and support files of the image the box runs (built in the box), after showing the diff and asking on a terminal; nothing from the image runs |
 | `config get\|set\|list` | the host configuration (section 9) |
 | `env add\|rm NAME`, `env list` | variables of yours to pass into the box (section 10) |
 | `pubkey` | the box's git SSH public key |
@@ -134,7 +137,7 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `version`, `fingerprint`, `help` | script version; creation fingerprint (`--explain` lists differences); the command list |
 
 Inside the box: `claude`, `agy`, ... (shims, auto-approve by default for agents), `yolo` (the default agent in auto-approve mode),
-`swarmbox-web restart`, `swarmbox-addon`, `swarmbox-pubkey`, `swarmbox-bus`, `swarmbox-tabs` (and `swarmbox-sysop` and `swarmbox-voice` once those addons are installed). There is no `swarmbox uninstall`; the manual steps are in [uninstall.md](uninstall.md).
+`swarmbox-web restart`, `swarmbox-addon`, `swarmbox-pubkey`, `swarmbox-bus`, `swarmbox-tabs`, `swarmbox-box status|restart|reset|release|rebuild [--from PATH]` (through the host's warden, [warden-design.md](warden-design.md)) (and `swarmbox-sysop` and `swarmbox-voice` once those addons are installed). There is no `swarmbox uninstall`; the manual steps are in [uninstall.md](uninstall.md).
 
 **Exit codes of the script.** 0 ok; 1 failure of Podman or of a file operation; 2 usage or an invalid value; 3 a prerequisite
 (Podman missing or older than 4.3, no `/dev/net/tun`, image cannot be pulled, no usable support files or `python3` for `remote`);
@@ -311,7 +314,7 @@ browser -> https://swarmbox.example.com -> Cloudflare Access (e-mail code) -> cl
 **Inside the box.** The Herdr Web Studio (`container/web/herdr/server.mjs`, Node) is a client of herdr-core over one `hc connect`: the terminals
 as websockets (`/ws/pty/<address>`), the OSC 7501 states and the sysop state (`/ws/events`), and a small API for tabs, theme, the
 configuration and the sysop (`/api/*`). It is on by default, listens only on `127.0.0.1:<WEB_PORT>` of the host (always 7681 inside) and has
-no login of its own; it refuses cross-origin websockets and mutating calls and forbids framing by another origin. `swarmbox-web run` starts it
+no login of its own; it refuses cross-origin websockets and mutating calls and forbids framing by another origin. `GET /api/box` and `POST /api/box/{restart,reset,release,rebuild}` (a job, key `box`) back the Box card of Settings › System, through `swarmbox-box`. `swarmbox-web run` starts it
 (behind the voice front when that addon is installed); `swarmbox-web restart` restarts it without ending the box or its terminals. Details:
 [web-terminal.md](web-terminal.md).
 
@@ -439,7 +442,7 @@ a removed key, and exits 0 when the key is not in the file. `config path` prints
 the folder of `SWARMBOX_NAME`), even before the first `config set` writes it.
 
 Always applied, not configurable: `--userns=keep-id:uid=1000,gid=1000`, `--pids-limit=16384`, `--tmpfs /tmp/swarmbox`, the nested-Podman options (section 11), the web port mapping
-`127.0.0.1:<WEB_PORT>:7681`, `-e TERM -e COLORTERM` on every entry, and `-e SWARMBOX_NAME`, `SWARMBOX_WEB`, `SWARMBOX_YOLO`, `SWARMBOX_WITH`, `SWARMBOX_AGENT`, `SWARMBOX_BROWSER_URL`
+`127.0.0.1:<WEB_PORT>:7681`, `-e TERM -e COLORTERM` on every entry, on Linux and WSL the warden's folder `<state>/warden/<name>` read-only at `/run/swarmbox-host` ([warden-design.md](warden-design.md) 4.1), and `-e SWARMBOX_NAME`, `SWARMBOX_WEB`, `SWARMBOX_YOLO`, `SWARMBOX_WITH`, `SWARMBOX_AGENT`, `SWARMBOX_BROWSER_URL`
 when set. There is no host-network mode.
 
 ## 10. Environment variables
@@ -523,7 +526,7 @@ container/config/           starship.toml, bashrc.sh (the shell fragment), ssh-s
 container/addons/<name>/     addon manifests and installers (agents in agent/, sysop and voice with a Python lib/);  container/mcp/<name>/  MCP server descriptions
 container/web/herdr/        the Web Studio (server.mjs, routes-*.mjs, public/), the cockpit (cockpit*.mjs), hc-client.mjs
 cloudflare-setup.py         the back end of `swarmbox remote`
-dev/                        check, dev-build, test-slow, release, release-check, release-version, local-up, local-watch, host-smoke,
+dev/                        check, dev-build, test-slow, release, release-check, release-version, host-smoke,
                             install-preview, mutate, name-check, gen-notices, kata-probe, hooks/, test-image/
 tests/                      unittest scripts (stdlib only) in fast/, slow/, e2e/, support/; run `sh tests/run.sh`
 changelog.d/                one fragment per user-visible change, merged into CHANGELOG.md by dev/release.sh
@@ -581,6 +584,6 @@ Decisions that are still true. The full reasoning of D1 to D40 is in [history/de
 - Nested Podman has not been started on a real host with a normal subuid range; the third nesting level cannot run it.
 - The OpenCode package: `@opencode/cli` 2.x or `opencode-ai` 1.x; the installer has one variable `PACKAGE` (decision pending).
 - A human review of the host script and the security review; the licence checks of `THIRD_PARTY_NOTICES.md`.
-- Stronger isolation (a microVM runtime): untested, see [microvm.md](microvm.md). A credential proxy on the host, a separately signed script asset and restart of the box after a reboot are not built.
+- Stronger isolation (a microVM runtime): untested, see [microvm.md](microvm.md). A credential proxy on the host, a separately signed script asset and restart of the box after a reboot are not built. Restart and rebuild from inside the box (the warden, [warden-design.md](warden-design.md)): built for Linux and WSL with systemd; macOS is open.
 - After `remote setup` for a second box, `cloudflare.json` keeps one name, so the first box prints no public address until its setup is run again.
 - Code comments still cite section numbers of an earlier version of this file; the names of the functions and files they cite are right.
