@@ -6828,3 +6828,98 @@ a.spop-link-btn { text-decoration: none; }
 }
 /* a focused row shows its ✕ (as on hover), in the place of its Alt+n hint */
 .tab-item:focus-within .tab-idx { opacity: 0; }
+
+/* ── Forced colours, more contrast and print (one block, kept last) ─────────────────────────────────────────────────────────
+   Forced colours: the system palette replaces every colour, background and shadow, so a state is told by its words and its
+   border in system colours (CanvasText, Highlight, Mark, GrayText), never by a hue. Only the theme previews opt out, since their
+   colours are what they show. More contrast: the strong border and dim-text tokens. Print: the Studio is a live terminal, so it
+   prints one line (the page's own title) instead of a dark page; the viewer and Usage have their own print rules. */
+@media (prefers-contrast: more) {
+  :root {
+    --border: var(--border-strong) !important;
+    --text-dim: var(--text-muted) !important;
+  }
+}
+
+@media (forced-colors: active) {
+  /* focus: one ring for every control, including those whose ring is a box-shadow (shadows are dropped) */
+  :where(button, a[href], input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+  /* selected: a Highlight border and an inner ring (a focused one keeps its border, the ring moves outside) */
+  .agent-card.active, .ms-row.active, .tab-item.active, .top-tab.active, .snav-item.active, .dock-btn.active, .icon-btn.active,
+  .theme-card.active, .policy-card.active {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .theme-card.active .theme-card-check { color: Highlight; }
+  /* the chosen option of a segmented control, and a pressed toggle */
+  .s-seg button.active, .spop-seg-btn.is-active, .nag-seg-btn.is-on, .u-choice button.on {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .s-switch { border-color: ButtonText; }
+  .s-switch::after { forced-color-adjust: none; background: ButtonText; }
+  .s-switch[aria-checked="true"] { forced-color-adjust: none; background: Highlight; border-color: Highlight; }
+  .s-switch[aria-checked="true"]::after { background: HighlightText; }
+  /* the theme previews show their own colours */
+  .theme-mini { forced-color-adjust: none; }
+
+  /* agent axis: a bordered word; needs-you states (blocked, stuck, error) are marked, idle and starting are dashed */
+  .agent-state-box, .pixel-corner, .top-tab-state, .term-ctx-state, .ms-state, .spop-badge, .conn-pill {
+    border: 1px solid CanvasText;
+    color: CanvasText;
+  }
+  .agent-card[data-axis="idle"] .agent-state-box, .agent-card[data-axis="starting"] .agent-state-box,
+  .agent-card[data-axis="idle"] .pixel-corner, .agent-card[data-axis="starting"] .pixel-corner,
+  .top-tab-state[data-axis="idle"], .top-tab-state[data-axis="starting"] { border-style: dashed; }
+  .agent-card:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]) :is(.agent-state-box, .pixel-corner),
+  .top-tab-state:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]),
+  .term-ctx-state:is([data-axis="stuck"], [data-axis="error"], [data-state="blocked"], [data-state="stalled"]),
+  .spop-badge.err {
+    forced-color-adjust: none;
+    background: Mark;
+    color: MarkText;
+    border: 1px solid MarkText;
+  }
+  .agent-card:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]) { border: 2px solid CanvasText; }
+  /* work axis: the glyph and count say which; the chip's border says how settled (conflict thick, merged dashed) */
+  .work-chip { border: 1px solid CanvasText; color: CanvasText; }
+  .work-chip[data-work="conflict"] { border-width: 2px; }
+  .work-chip[data-work="merged"] { border-style: dashed; }
+  .top-tab-work, .wt-btn-work { color: CanvasText; }
+  /* the next step reads as a badge (an outline, so the line keeps its width); one that needs you is marked */
+  .next-step { outline: 1px dotted CanvasText; outline-offset: 0; border-radius: 3px; color: CanvasText; }
+  .next-step::before { color: inherit; }
+  .next-step:is([data-step="blocked"], [data-step="stuck"], [data-step="error"], [data-step="resolve"]) {
+    forced-color-adjust: none;
+    background: Mark;
+    color: MarkText;
+    outline: 1px solid MarkText;
+  }
+  /* dots: hollow at rest, filled while something happens, marked when it needs you */
+  .status-dot, .conn-pill .dot, .conn-banner-dot { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; box-shadow: none; }
+  .status-dot:is([data-state="working"], [data-state="queued"], [data-state="done"]) { background: CanvasText; }
+  .status-dot:is([data-state="blocked"], [data-state="stalled"], [data-state="allow?"], [data-state="sending"], [data-state="error"],
+    [data-state="failed"]), .conn-pill.warn .dot { background: Mark; border-color: MarkText; }
+
+  /* disabled: GrayText, whatever the control's own colours */
+  :is(button, input, select, textarea):disabled, [aria-disabled="true"] { color: GrayText; border-color: GrayText; }
+}
+
+@media print {
+  html:has(> body > #app), html:has(> body > #app) > body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+    color: #000;
+  }
+  html:has(> body > #app) > body > * { display: none !important; }
+  /* the page's own title (it names the active tab), shown as the one printed line */
+  html:has(> body > #app) > head, html:has(> body > #app) > head > title { display: block; }
+  html:has(> body > #app) > head > :not(title) { display: none; }
+  html:has(> body > #app) > head > title { padding: 24px; font: 600 16px var(--sans); color: #000; }
+}
