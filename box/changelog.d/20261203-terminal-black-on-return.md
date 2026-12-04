@@ -1,1 +1,0 @@
-- Fixed: returning to the Web Studio from another browser tab no longer leaves the terminal black with only the cursor showing; it repaints when the tab comes back.

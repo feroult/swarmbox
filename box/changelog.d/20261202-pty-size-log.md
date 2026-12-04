@@ -1,1 +1,0 @@
-- Added: the Web Studio writes `pty-size.log` in the box's state folder: who opened each agent's terminal, from which browser and window size, and who changed its size and why, so a window that shows the wrong number of columns can be traced to the window or phone that set it.

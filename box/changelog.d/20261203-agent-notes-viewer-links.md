@@ -1,2 +1,0 @@
-- Changed: clarified the box's agent notes (`agent-notes.md`) on the Web Studio's built-in file viewer (Markdown, images, standalone HTML, PDF, code, logs, directories) and how to format clickable terminal links (literal absolute path or `file:///` Markdown link).
-- Fixed: terminal OSC 8 hyperlinks targeting bare `/abs/path` or `~/path` (without a `file://` prefix) now also open in the Web Studio's built-in file viewer.
