@@ -50,6 +50,7 @@ AREAS = {
         "test_ui_i18n.py",
         "test_command_palette.py",
         "test_ui_tour.py",
+        "test_ui_models.py",
         "test_web_css.py",
     ),
     "sysop": (
