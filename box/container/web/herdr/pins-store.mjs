@@ -45,12 +45,44 @@ export function resolveDefaultAgent(env = process.env) {
   return defaultAgent(env);
 }
 
+// A tab title as every path stores it (Web and mobile renames, the Sysop's auto-namer, pins): what it shows is what it says.
+// Controls (C0, C1, line and paragraph separators) become spaces; invisible format characters go: bidi overrides, embeddings,
+// isolates and marks, zero-width spaces and joiners, the BOM, all of Unicode's Cf. A joiner inside an emoji sequence (woman, ZWJ, laptop) and
+// the tag characters of a subdivision flag stay, as they draw one picture. Lone surrogates go, the text is NFC, whitespace is one
+// space, and the cap counts graphemes, so a cut never splits an emoji, a flag or a letter from its accent. No "…" is added: every
+// place that shows a title ellipsizes it to its own width.
+const TITLE_MAX_GRAPHEMES = 60;
+const TITLE_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
+const TITLE_LONE_SURROGATES = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const TITLE_FORMAT = /\p{Cf}/gu;
+const EMOJI_BEFORE_JOINER = /\p{Extended_Pictographic}[\u{fe0f}\u{1f3fb}-\u{1f3ff}]?$/u;
+const EMOJI_AFTER_JOINER = /^\p{Extended_Pictographic}/u;
+const FLAG_TAGS_BEFORE = /\u{1f3f4}[\u{e0020}-\u{e007e}]*$/u;
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
+
+function keepsFormatChar(ch, at, s) {
+  const cp = ch.codePointAt(0);
+  if (cp === 0x200d) return EMOJI_BEFORE_JOINER.test(s.slice(0, at)) && EMOJI_AFTER_JOINER.test(s.slice(at + 1));
+  if (cp >= 0xe0020 && cp <= 0xe007f) return FLAG_TAGS_BEFORE.test(s.slice(0, at));
+  return false;
+}
+
 export function cleanSessionTitle(raw) {
-  return String(raw || '')
-    .replace(/[\x00-\x1f\x7f]+/g, ' ')
+  const s = String(raw || '')
+    .replace(TITLE_LONE_SURROGATES, '')
+    .replace(TITLE_CONTROLS, ' ')
+    .replace(TITLE_FORMAT, (ch, at, all) => (keepsFormatChar(ch, at, all) ? ch : ''))
+    .normalize('NFC')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60);
+    .trim();
+  if (s.length <= TITLE_MAX_GRAPHEMES) return s;
+  let out = '';
+  let n = 0;
+  for (const { segment } of graphemes.segment(s)) {
+    if (++n > TITLE_MAX_GRAPHEMES) break;
+    out += segment;
+  }
+  return out.trimEnd();
 }
 
 export function defaultTitleForPath(cwd, agent = 'shell') {
