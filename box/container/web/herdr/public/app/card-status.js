@@ -74,6 +74,7 @@ const wtCache = new Map(); // address -> { st, at, agent, pending }
 const wtQueue = [];
 let wtRunning = 0;
 let wtVersion = 0;
+const GONE = Symbol('gone');
 
 // wtStatusVersion() -> a number that changes whenever what a card shows of its work changes (part of tabs.js's render key)
 export function wtStatusVersion() {
@@ -97,14 +98,15 @@ function pump(fetchFn, onChange) {
     wtRunning += 1;
     Promise.resolve()
       .then(() => fetchFn(`/api/tabs/${encodeURIComponent(addr)}/worktree`, { cache: 'no-store' }))
-      .then(async (r) => (r && r.ok ? r.json() : null))
+      // a 404 means the tab or its worktree is gone: its chip clears; any other failure keeps the last known status
+      .then(async (r) => (r && r.ok ? r.json() : (r && r.status === 404 ? GONE : null)))
       .catch(() => null)
       .then((st) => {
         wtRunning -= 1;
         const cur = wtCache.get(addr);
         if (cur) {
           const before = JSON.stringify(workAxis(cur.st));
-          cur.st = st || cur.st;
+          cur.st = st === GONE ? null : (st || cur.st);
           cur.at = Date.now();
           cur.pending = false;
           if (JSON.stringify(workAxis(cur.st)) !== before) {

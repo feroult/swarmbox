@@ -13,12 +13,20 @@ export const PACKAGES_TARGET = '@packages';
 const armed = new Map();   // package -> timer: Remove asks for a second click
 const shown = () => state.settingsOpen && state.settingsSection === 'packages';
 const rerender = () => { if (shown()) renderSettingsBody(); };
+const stackLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-stack: /, '');
+// a new progress line changes only the rows that show it (their text and bar): the search field and the buttons stay as they are.
+// The first line of a job turns a row's description into its progress, so that one redraws.
+function showProgress() {
+  const nodes = shown() ? document.querySelectorAll('[data-packages-progress]') : [];
+  if (nodes.length && state.packagesProgress) for (const n of nodes) n.textContent = state.packagesProgress;
+  else rerender();
+}
 
 export async function loadPackages() {
   try {
     const r = await fetch('/api/packages', { cache: 'no-store' });
     const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+    if (!r.ok) throw new Error(errorText(data, t('errors.packages_list_failed')));
     state.packages = data;
     state.packagesError = '';
   } catch (err) {
@@ -37,7 +45,7 @@ async function search() {
   try {
     const r = await fetch(`/api/packages/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
     const data = await r.json();
-    if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
+    if (!r.ok) throw new Error(errorText(data, t('errors.packages_search_failed')));
     state.packagesResults = data;
   } catch (err) {
     state.packagesSearchMsg = err.message || String(err);
@@ -64,9 +72,15 @@ function clearSearch() {
 export async function followPackagesJob(job) {
   if (state.packagesBusy) return;
   state.packagesBusy = { action: job.action, names: job.names || [] };
-  state.packagesProgress = (job.progress || '').replace(/^swarmbox-stack: /, '');
+  state.packagesProgress = stackLine(job);
   rerender();
-  const end = await followJob(job, (j) => { state.packagesProgress = (j.progress || '').replace(/^swarmbox-stack: /, ''); rerender(); });
+  let phase = job.phase;
+  const end = await followJob(job, (j) => {
+    const line = stackLine(j);
+    const hadLine = Boolean(state.packagesProgress);
+    state.packagesProgress = line;
+    if (j.phase !== phase || !hadLine || !line) { phase = j.phase; rerender(); } else showProgress();
+  });
   const ok = end.state === 'ok';
   state.packagesMessage = ok
     ? { tone: 'ok', text: t(`settings.packages_done_${job.action}`) }
@@ -93,9 +107,10 @@ async function packagesAction(action, names = []) {
     if (s.job && s.busy && s.job.target !== PACKAGES_TARGET) {
       state.packagesMessage = { tone: 'warn', text: t('settings.packages_stack_busy') };
     } else if (s.job) {
-      job = { ...s.job, names };
+      // one of the packages ran already: the page follows that one (its action and names), not what was just pressed
+      job = s.busy ? { ...s.job, names: s.job.names || [] } : { ...s.job, names: s.job.names || names };
     } else {
-      state.packagesMessage = { tone: 'warn', text: errorText(s.error, `HTTP ${s.status}`) };
+      state.packagesMessage = { tone: 'warn', text: errorText(s.error, t('settings.packages_failed')) };
     }
   } catch (err) {
     state.packagesMessage = { tone: 'warn', text: err.message || t('settings.network_error') };
@@ -176,6 +191,7 @@ function renderSearch() {
             r.installed ? el('span', { class: 's-badge ok', text: t('settings.packages_installed') }) : null,
           ]),
           el('div', { class: installing && state.packagesProgress ? 's-row-desc job-progress' : 's-row-desc',
+            'data-packages-progress': installing && state.packagesProgress ? '' : null,
             text: installing && state.packagesProgress ? state.packagesProgress : desc }),
         ]),
         !r.installed ? el('div', { class: 'addon-actions' }, [
@@ -223,7 +239,10 @@ function renderInstalled(data) {
           el('span', { class: 'addon-name', text: p.attr }),
           p.outdated ? el('span', { class: 's-badge warn', text: `${p.version || '?'} → ${p.available}` }) : null,
         ]),
-        el('div', { class: running && state.packagesProgress ? 's-row-desc job-progress' : 's-row-desc', text: desc }),
+        el('div', {
+          class: running && state.packagesProgress ? 's-row-desc job-progress' : 's-row-desc',
+          'data-packages-progress': running && state.packagesProgress ? '' : null, text: desc,
+        }),
       ]),
       el('div', { class: 'addon-actions' }, [
         p.outdated
@@ -239,7 +258,7 @@ function renderInstalled(data) {
           : el('button', {
             type: 'button', class: isArmed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost s-quiet',
             text: isArmed ? t('settings.confirm') : t('settings.packages_remove'),
-            disabled: blocked ? 'disabled' : null, onClick: () => armRemove(p.attr),
+            id: `packages-remove-${p.attr}`, disabled: blocked ? 'disabled' : null, onClick: () => armRemove(p.attr),
           }),
       ]),
     ]));
@@ -248,14 +267,18 @@ function renderInstalled(data) {
   const idx = data.index;
   const refreshing = busyWith('refresh');
   const updatingAll = busyWith('update') && !state.packagesBusy.names.length;
+  const release = idx && typeof idx.release === 'string' ? idx.release.replace(/^nixpkgs-/, '') : '';
   const footerBusy = refreshing || updatingAll;
   const note = footerBusy && state.packagesProgress ? state.packagesProgress
     : state.packagesMessage ? state.packagesMessage.text
-    : idx ? t('settings.packages_index', { release: idx.release.replace(/^nixpkgs-/, ''), when: relativeTime(idx.fetched) })
+    : idx && release ? t('settings.packages_index', { release, when: relativeTime(idx.fetched) })
     : t('settings.packages_no_index');
   card.appendChild(el('div', { class: `s-row${footerBusy ? ' is-working' : ''}` }, [
+    // the result of an action shows here: read out (polite) as it shows; the progress lines of a running job are not
     el('div', {
       class: footerBusy && state.packagesProgress ? 's-row-desc job-progress' : 's-row-desc',
+      role: footerBusy ? null : 'status', 'aria-live': footerBusy ? null : 'polite',
+      'data-packages-progress': footerBusy && state.packagesProgress ? '' : null,
       'data-tone': !footerBusy && state.packagesMessage ? state.packagesMessage.tone : null,
       text: note,
     }),
