@@ -11,7 +11,10 @@ read_layout also reads the tensor table that follows the key/values (name, shape
 placement needs (plan.py): the bytes of each layer apart from its MoE experts, the bytes of its experts, the layers that hold a KV cache
 (a recurrent layer of a hybrid such as Qwen3.5/3.6 has none: it has ssm_* tensors), the sliding-window layers (the file's
 attention.sliding_window_pattern, else SWA_PATTERN), the MTP layers (nextn_predict_layers, the last blocks), the token embedding (it
-stays in RAM) and the rest (output). A tensor's size is the distance to the next offset, so a type this file does not know costs nothing.
+stays in RAM; with it the per-layer table of Gemma 3n and Qwen4, per_layer_token_embd, which llama.cpp keeps there too) and the rest
+(output). A tensor's size is the distance to the next offset, so a type this file does not know costs nothing. A model split in parts
+(gguf-split) has the key/values in its first part and a tensor table in each: read_layout is given the other parts too, and their
+tensors count where their names put them.
 """
 import struct
 
@@ -153,25 +156,37 @@ SWA_PATTERN = {"gemma2": 2, "gemma3": 6, "cohere2": 4, "gpt-oss": 2}   # 1 layer
 MB = 1 << 20
 
 
-def read_layout(f, file_size):
-    """The layout of a GGUF (see the module's docstring), or None when its header does not say enough. `f` is an open binary file or
-    the first bytes of one, `file_size` the size of the whole file."""
-    tensors = []
-    meta = read_meta(f, tensors)
-    base = shape(meta)
-    if not base or not tensors or tensors[-1][0] != "":
-        return None
-    arch = base["arch"]
+def _sizes(meta, tensors, file_size, size):
+    """Add the bytes of each tensor of one file (read_meta's table, its end last) to `size`; False when the table does not hold."""
+    if not tensors or tensors[-1][0] != "":
+        return False
     table_end = tensors.pop()[2]
     align = meta.get("general.alignment") if isinstance(meta.get("general.alignment"), int) and meta.get("general.alignment") > 0 else 32
     data_start = (table_end + align - 1) // align * align
     order = sorted(tensors, key=lambda t: t[2])
-    size = {}
     for i, (name, _, off) in enumerate(order):
         end = order[i + 1][2] if i + 1 < len(order) else file_size - data_start
         if end < off:
+            return False
+        size[name] = size.get(name, 0) + end - off
+    return True
+
+
+def read_layout(f, file_size, others=()):
+    """The layout of a GGUF (see the module's docstring), or None when its header does not say enough. `f` is an open binary file or
+    the first bytes of one, `file_size` the size of the whole file; `others` the other parts of a split model, [(open file, size)]."""
+    tensors = []
+    meta = read_meta(f, tensors)
+    base = shape(meta)
+    size = {}
+    if not base or not _sizes(meta, tensors, file_size, size):
+        return None
+    for g, g_size in others:
+        more = []
+        if not _sizes(read_meta(g, more), more, g_size, size):
             return None
-        size[name] = end - off
+        file_size += g_size
+    arch = base["arch"]
     n = base["layers"]
     layer_mb, expert_mb = [0.0] * n, [0.0] * n
     kv, ssm, embd_mb, rest_mb = set(), set(), 0.0, 0.0

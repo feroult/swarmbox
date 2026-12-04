@@ -33,6 +33,7 @@ HEALTHY = {
                        'default) echo claude ;; esac',
     "swarmbox-stack": 'echo \'{"ok": true, "state": "ready", "checks": [{"check": "disk", "status": "ok"}]}\'',
     "swarmbox-worktree": 'echo \'{"worktrees": ["/w/a"], "orphans": []}\'',
+    "swarmbox-usage": 'echo \'{"agents": [{"agent": "claude", "label": "Claude Code", "records": 9, "ok": true}]}\'',
 }
 
 
@@ -117,11 +118,12 @@ class BoxReport(unittest.TestCase):
             f.write("updating an addon failed\n")
         self.fakes({"swarmbox-addon": 'printf "NAME STATE DETAIL\\nclaude           needs reinstall  arch\\n"',
                     "swarmbox-worktree": 'echo \'{"worktrees": [], "orphans": ["/w/old"]}\'',
-                    "swarmbox-agents": 'case "$1" in list) echo \'[{"id": "codex", "installed": true}]\' ;; default) echo claude ;; esac'})
+                    "swarmbox-agents": 'case "$1" in list) echo \'[{"id": "codex", "installed": true}]\' ;; default) echo claude ;; esac',
+                    "swarmbox-usage": 'echo \'{"agents": [{"agent": "agy", "label": "Antigravity", "ok": false, "recent_sources": 2}]}\'; exit 1'})
         rc, checks = self.run_doctor()
         self.assertEqual(rc, 0, "warnings alone do not fail")
         for name, fix in (("previews", "swarmbox-preview rm %d" % down), ("box health", "serve.log"),
-                          ("addons", "doctor --fix"), ("worktrees", "remove-orphan /w/old"), ("agents", "addon install claude")):
+                          ("addons", "doctor --fix"), ("worktrees", "remove-orphan /w/old"), ("agents", "addon install claude"), ("usage", "update the box")):
             self.assertEqual(checks[name]["status"], "warn", name)
             self.assertIn(fix, checks[name]["fix"], name)
         self.assertNotIn(str(up), checks["previews"]["detail"])

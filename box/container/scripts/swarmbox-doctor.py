@@ -5,7 +5,8 @@ usage: swarmbox-doctor [--json] [--no-color]
 
 Checks: nested Podman, workspace disk, memory, the box's health file, the Web Studio, addons (swarmbox-addon doctor), agents
 (swarmbox-agents), stacks (swarmbox-stack doctor --json), worktrees (swarmbox-worktree scan: orphan folders) and previews (the
-registry's ports that nothing listens on). Read-only: it changes nothing; the fixes are commands for you to run.
+registry's ports that nothing listens on) and usage (swarmbox-usage --check: an agent whose transcripts its adapter no longer
+reads). Read-only: it changes nothing; the fixes are commands for you to run.
 
 Exit status: 0 when no check failed (warnings allowed), 1 when one did, 2 on a usage error. `swarmbox doctor` on the host runs
 its own checks (Podman, /dev/net/tun, the box's container) and then this command in the box.
@@ -261,8 +262,28 @@ def check_previews():
     return check("previews", PASS, "%d shared, all listening" % len(ports))
 
 
+def check_usage():
+    """Whether every agent's usage adapter still reads its transcripts (swarmbox-usage --check, from the ledger's last read: the Web
+    Studio reads every hour), so a newer agent that changed its format does not leave the Usage panel short without a word."""
+    rc, out, err = run(["swarmbox-usage", "--check", "--no-ingest", "--json"], timeout=60)
+    if rc == 127:
+        return check("usage", PASS, "this image has no swarmbox-usage")
+    try:
+        agents = (json.loads(out) or {}).get("agents") or []
+    except (ValueError, AttributeError):
+        return check("usage", WARN, "`swarmbox-usage --check` gave no report (exit %d)" % rc, "run `swarmbox-usage --check`")
+    bad = [a for a in agents if not a.get("ok")]
+    if bad:
+        return check("usage", WARN, "the usage of %s is not read: %s" % (
+            ", ".join(a.get("label") or a.get("agent") for a in bad),
+            "; ".join("%d transcript(s) changed this week gave no request" % a.get("recent_sources", 0) for a in bad[:1])),
+            "a newer version of the agent may have changed its format: update the box, or report it")
+    counted = ["%s %d" % (a.get("label") or a.get("agent"), a.get("records", 0)) for a in agents if a.get("records")]
+    return check("usage", PASS, "requests in the ledger: %s" % (", ".join(counted) or "none yet"))
+
+
 CHECKS = (check_podman, check_disk, check_memory, check_health, check_web, check_addons, check_agents, check_stacks,
-          check_worktrees, check_previews)
+          check_worktrees, check_previews, check_usage)
 
 
 def run_checks(checks=CHECKS):

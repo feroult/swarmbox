@@ -3,7 +3,8 @@ when the addon is not installed: the shim on PATH is never run, it would install
 job of the models (tune too), a name that is not in the catalogue is refused, and so is deleting the model the settings use.
 POST /api/models/<name>/params and /api/models/headroom hand over `swarmbox-models params` (a key that is not one runs nothing), and
 POST /api/models/settings applies models.* in the box (`swarmbox-models use`, then `swarmbox-addon prepare`). POST /api/models/add
-runs `swarmbox-models add [--name NAME] -- REF` as that job (an address is never taken for an option). The models.* host
+runs `swarmbox-models add [--name NAME] -- REF` as that job (an address is never taken for an option). GET /api/models/search and
+/api/models/files hand over `swarmbox-models search|files --json -- ARG` (a query is never an option; a bad repository runs nothing). The models.* host
 keys are in /api/config like the voice.* ones.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarmbox-models (SWARMBOX_TEST_MODELS_BIN) that logs its
@@ -138,6 +139,15 @@ try {
     assert.equal(r.data.available, true);
     assert.deepEqual(calls().slice(6), ['use --model qwen3-4b --idle host']);
     assert.deepEqual(fs.readFileSync(process.env.FAKE_ADDON_LOG, 'utf8').split('\n').filter(Boolean), ['prepare']);
+
+    // a search of the Hub and the models of one repository: handed over as they are; a query is never an option, a bad repository runs nothing
+    r = await api('GET', `/api/models/search?q=${encodeURIComponent('--json qwen')}`);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.results[0].repo, 'o/r-GGUF');
+    assert.equal((await api('GET', '/api/models/search?q=')).data.error, 'bad_model_search');
+    assert.equal((await api('GET', '/api/models/files?repo=..%2Fx')).data.error, 'bad_model_search');
+    assert.equal((await api('GET', '/api/models/files?repo=o%2Fr-GGUF')).data.recommended, 'https://huggingface.co/o/r-GGUF/blob/main/m.gguf');
+    assert.deepEqual(calls().slice(7), ['search --json -- --json qwen', 'files --json -- o/r-GGUF']);
   }
   console.log('MODELS_WEB_OK');
 } catch (e) {
@@ -161,6 +171,8 @@ status)
     "service": {"running": false, "url": "http://127.0.0.1:1/v1", "loaded": false, "loaded_model": null, "loaded_device": null}}\n' "$d" ;;
 add) echo "swarmbox-models: tiny is added" >&2 ;;
 use) ;;
+search) echo '{"query": "q", "results": [{"repo": "o/r-GGUF", "score": 90}]}' ;;
+files) echo '{"repo": "o/r-GGUF", "models": [], "recommended": "https://huggingface.co/o/r-GGUF/blob/main/m.gguf"}' ;;
 params) echo '{"headroom_mb": 2048, "params": {"n_cpu_moe": 4}, "plan": {"context": 65536}}' ;;
 tune)
   echo "swarmbox-models: config 1/2: GPU" >&2

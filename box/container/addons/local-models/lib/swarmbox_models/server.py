@@ -121,7 +121,7 @@ class Backend:
         name = cfg.model if cfg.model != "auto" else (
             catalogue.auto(engine.swarmbox_gpu.total_mb()) if device == "gpu" else catalogue.CPU_MODEL)
         path = catalogue.path(name, engine.models_dir())
-        if not os.path.isfile(path):
+        if not catalogue.downloaded(name, engine.models_dir()):
             raise LoadError(503, "no_model", "the model %s is not downloaded: run `swarmbox-models fetch %s`" % (name, name))
         pl = (placement.fitted_plan(name, cfg, exe, say=lambda m: self.log("%s: %s" % (name, m))) if device == "gpu"
               else placement.plan_for(name, cfg, device=device))

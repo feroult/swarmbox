@@ -29,20 +29,18 @@ def ram_available_mb():
     return None
 
 
-LAYOUT_VERSION = 2
+LAYOUT_VERSION = 3   # 2: the per-layer token embedding table with token_embd; 3: the tensors of every part of a split model
 
 
 def layout_of(name, folder=None):
-    """The layout of `name`: from its file when it is downloaded (kept beside it while the file is the same), else the catalogue's."""
+    """The layout of `name`: from its files when it is downloaded (kept beside them while they are the same), else the catalogue's."""
     folder = folder or engine.models_dir()
     m = catalogue.MODELS[name]
-    path = catalogue.path(name, folder)
-    try:
-        st = os.stat(path)
-    except OSError:
+    file = catalogue.file_key(name, folder)
+    if file is None:
         return plan.simple_layout(m)
     cache = os.path.join(folder, ".layout-%s.json" % name)
-    key = {"size": st.st_size, "mtime": int(st.st_mtime), "v": LAYOUT_VERSION}
+    key = {"size": file[0], "mtime": file[1], "v": LAYOUT_VERSION}
     try:
         with open(cache) as f:
             kept = json.load(f)
@@ -50,11 +48,16 @@ def layout_of(name, folder=None):
             return kept["layout"]
     except (OSError, ValueError, AttributeError):
         pass
+    files = []
     try:
-        with open(path, "rb") as f:
-            lay = gguf.read_layout(f, st.st_size)
+        for p in catalogue.paths(name, folder):
+            files.append((open(p, "rb"), os.path.getsize(p)))
+        lay = gguf.read_layout(files[0][0], files[0][1], files[1:])
     except (OSError, gguf.GgufError):
         lay = None
+    finally:
+        for f, _ in files:
+            f.close()
     if lay is None:
         return plan.simple_layout(m)
     try:
@@ -121,11 +124,7 @@ def tuning():
 
 
 def _fit_key(name, cfg, base, folder):
-    try:
-        st = os.stat(catalogue.path(name, folder))
-        file = [st.st_size, int(st.st_mtime)]
-    except OSError:
-        file = None
+    file = catalogue.file_key(name, folder)
     p = {k: v for k, v in params.of(folder, name).items() if k != "tuned"}
     return {"file": file, "params": p, "host_context": cfg.context, "total": engine.swarmbox_gpu.total_mb(),
             "headroom": headroom(folder), "estimate": [base["context"], base["n_cpu_moe"], base["ubatch"], base["kv"], base["mtp"]]}
