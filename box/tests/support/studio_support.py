@@ -299,12 +299,21 @@ class StudioStack:
             return ""
 
     def start(self):
+        """Start the core, its tabs, the server and the browser; when a step raises, stop what the earlier ones started (the core,
+        its holder, a tab's shell) before the error goes on, so a failed start leaves nothing behind for its caller to stop."""
         self.dir = short_tmpdir()
-        self.env = self._make_env()
-        self.check_isolated(self.env, "the stack environment")
-        self._start_core()
-        self._start_server()
-        self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir)
+        try:
+            self.env = self._make_env()
+            self.check_isolated(self.env, "the stack environment")
+            self._start_core()
+            self._start_server()
+            self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir)
+        except BaseException:
+            try:
+                self.stop()
+            except StackError:   # the error of the step that failed is the one to report
+                pass
+            raise
         return self
 
     # --- stop ------------------------------------------------------------------------------------------------------------------

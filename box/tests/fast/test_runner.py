@@ -237,6 +237,32 @@ class Runner(unittest.TestCase):
         with open(hook_file) as f:
             self.assertEqual(f.read(), "x", "setUpModule must run once, not once per class")
 
+    @unittest.skipUnless(runner_mod.USE_FORK, "the reasons are collected in the forked child (Linux)")
+    def test_skip_reasons_per_file_a_skipped_total_and_the_files_that_ran_nothing(self):
+        reasons = (
+            "import io, unittest\n"
+            "@unittest.skipUnless(False, 'needs the image')\n"
+            "class A(unittest.TestCase):\n    def test_a(self): pass\n    def test_b(self): pass\n"
+            "class B(unittest.TestCase):\n    def test_c(self): pass\n"
+            "    @unittest.skip('one  more\\nreason')\n    def test_d(self): pass\n"
+            "    def test_inner(self):\n"   # a test that runs tests inside itself: their skips are not the file's
+            "        inner = unittest.FunctionTestCase(lambda: unittest.TestCase.skipTest(None, 'inner'))\n"
+            "        unittest.TextTestRunner(stream=io.StringIO()).run(inner)\n"
+            "if __name__ == '__main__':\n    unittest.main()\n"
+        )
+        none = ("import unittest\nclass C(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
+                "        raise unittest.SkipTest('no podman here')\n    def test_x(self): pass\nunittest.main()\n")
+        folder, env = fake_tests({"test_reasons.py": reasons, "test_none.py": none, "test_good.py": GOOD})
+        self.addCleanup(shutil.rmtree, folder, True)
+        p = run_inproc("-j", "4", env=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertRegex(p.stdout, r"(?m)^test_reasons\.py OK 5 tests, 3 skipped, [\d.]+ s\n    skipped 2: needs the image\n"
+                                   r"    skipped 1: one more reason\n")
+        self.assertRegex(p.stdout, r"(?m)^test_none\.py OK 0 tests, 1 skipped, [\d.]+ s\n    skipped 1: no podman here\n")
+        self.assertRegex(p.stdout, r"(?m)^SKIPPED 4 of 6 tests$")
+        self.assertEqual(re.findall(r"(?m)^ran nothing: .*$", p.stdout), ["ran nothing: test_none.py (1 skipped)"])
+        self.assertNotIn("reap_run: skips", p.stdout)
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "reap_run adopts orphans with a Linux child subreaper (prctl)")
     def test_orphans_left_by_a_file_are_killed_and_counted(self):
         tmp = tempfile.mkdtemp(prefix="swarmbox-test-runner.")
