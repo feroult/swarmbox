@@ -136,6 +136,10 @@ class StudioInTheBrowser(unittest.TestCase):
         page = self.open(DESK)
         with self.step(page, "sidebar"):
             self.wait_tabs(page, "sidebar-tabs")
+        with self.step(page, "boot-stopped"):
+            # the splash is gone after its fade, and the stage loader (same emblem) is idle: no boot loop runs for the session
+            page.wait_for("!document.getElementById('sb-boot') && !document.getAnimations().some((a) => /^sb-boot-/.test(a.animationName))",
+                          5, "the boot splash removed after its fade and no boot loop running")
         with self.step(page, "settings-focus"):
             self.check_settings_focus(page)
         with self.step(page, "settings"):
