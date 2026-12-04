@@ -3,6 +3,7 @@
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
 import { t } from './i18n.js';
+import { formatShortcut } from './shortcuts.js';
 
 // a label inside markup built here: the text of the last span of the item
 const setLabel = (root, sel, text) => { const n = root.querySelector(sel); if (n) n.textContent = text; };
@@ -264,7 +265,7 @@ export function openCardMenu(term, anchor, cardEl = null) {
   rItem.type = 'button';
   rItem.className = 'card-ctx-item';
   rItem.setAttribute('role', 'menuitem');
-  rItem.innerHTML = `<span class="card-ctx-item-l">${ICO_PENCIL_SVG}<span></span></span><span class="card-ctx-kbd">Alt+R</span>`;
+  rItem.innerHTML = `<span class="card-ctx-item-l">${ICO_PENCIL_SVG}<span></span></span><span class="card-ctx-kbd">${formatShortcut('rename')}</span>`;
   setLabel(rItem, '.card-ctx-item-l > span:last-child', t('chrome.menu_rename'));
   rItem.addEventListener('click', (e) => {
     e.stopPropagation();

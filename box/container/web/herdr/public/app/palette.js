@@ -12,6 +12,7 @@ import { openPopover, closePopover, showTermToast } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import { openWorktreePopover, wakePin, terminalRepoGroupInfo } from './worktrees.js';
 import { rankItems } from './palette-match.js';
+import { formatChord, formatShortcut } from './shortcuts.js';
 import { startTour } from './tour.js';
 
 const MAX_ROWS = 60;
@@ -97,7 +98,7 @@ export function buildCommands(projects = []) {
       title: tabDisplayName(term),
       sub: [agentLabel(kind), branch, cwd].filter(Boolean).join(' · '),
       keywords: term.address === state.activeId ? t('palette.kw_active') : '',
-      hint: i < 9 ? `Alt+${i + 1}` : '',
+      hint: i < 9 ? formatChord(['Alt', String(i + 1)]) : '',
       icon: pixelIconHtml(kind),
       current: term.address === state.activeId,
       run: () => {
@@ -145,20 +146,20 @@ export function buildCommands(projects = []) {
       keywords: 'park pin close later',
       run: () => parkTab(active.address),
     });
-    action('rename', t('palette.rename'), { hint: 'Alt+R', keywords: 'title', run: () => runShortcut({ action: 'rename' }) });
+    action('rename', t('palette.rename'), { hint: formatShortcut('rename'), keywords: 'title', run: () => runShortcut({ action: 'rename' }) });
   }
-  action('new-agent', t('palette.new_agent'), { hint: 'Alt+A', keywords: 'spawn open start', run: () => runShortcut({ action: 'new-agent' }) });
-  action('new-shell', t('palette.new_shell'), { hint: 'Alt+N', keywords: 'terminal bash', run: () => runShortcut({ action: 'new-shell' }) });
-  action('sysop', t('palette.toggle_sysop'), { hint: 'Alt+S', keywords: 'panel', run: () => runShortcut({ action: 'sysop' }) });
-  action('sysop-focus', t('palette.focus_sysop'), { hint: 'Alt+Shift+S', keywords: 'sysop expand center focus maximize', run: () => runShortcut({ action: 'sysop-focus' }) }); // i18n-ok: a key
+  action('new-agent', t('palette.new_agent'), { hint: formatShortcut('new_agent'), keywords: 'spawn open start', run: () => runShortcut({ action: 'new-agent' }) });
+  action('new-shell', t('palette.new_shell'), { hint: formatShortcut('new_shell'), keywords: 'terminal bash', run: () => runShortcut({ action: 'new-shell' }) });
+  action('sysop', t('palette.toggle_sysop'), { hint: formatShortcut('sysop'), keywords: 'panel', run: () => runShortcut({ action: 'sysop' }) });
+  action('sysop-focus', t('palette.focus_sysop'), { hint: formatShortcut('sysop_focus'), keywords: 'sysop expand center focus maximize', run: () => runShortcut({ action: 'sysop-focus' }) });
   action('sysop-reset-width', t('palette.reset_sysop_width'), { keywords: 'sysop resize width default', run: () => runShortcut({ action: 'sysop-reset-width' }) });
-  action('sidebar', t('palette.toggle_sidebar'), { hint: 'Alt+B', keywords: 'panel', run: () => runShortcut({ action: 'sidebar' }) });
-  action('theme', t('palette.next_theme'), { hint: 'Alt+T', keywords: 'color', run: () => runShortcut({ action: 'theme' }) });
-  action('settings', t('palette.settings'), { hint: 'Alt+,', keywords: 'preferences config', run: () => runShortcut({ action: 'settings' }) }); // i18n-ok: a key
-  action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), hint: 'Alt+P', keywords: 'preview server port dev site', run: () => openStudioPage('previews') });
+  action('sidebar', t('palette.toggle_sidebar'), { hint: formatShortcut('sidebar'), keywords: 'panel', run: () => runShortcut({ action: 'sidebar' }) });
+  action('theme', t('palette.next_theme'), { hint: formatShortcut('theme'), keywords: 'color', run: () => runShortcut({ action: 'theme' }) });
+  action('settings', t('palette.settings'), { hint: formatShortcut('settings'), keywords: 'preferences config', run: () => runShortcut({ action: 'settings' }) });
+  action('previews', t('palette.previews'), { sub: t('palette.previews_sub'), hint: formatShortcut('previews'), keywords: 'preview server port dev site', run: () => openStudioPage('previews') });
   action('usage', t('palette.usage'), {
     sub: t('palette.usage_sub'),
-    hint: 'Alt+U',
+    hint: formatShortcut('usage'),
     keywords: 'cost tokens spend money price',
     run: () => openStudioPage('usage'),
   });
