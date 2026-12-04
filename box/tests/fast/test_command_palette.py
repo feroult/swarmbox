@@ -1,0 +1,145 @@
+"""The Web Studio's command palette (Ctrl/Cmd+K): the fuzzy search of public/app/palette-match.js, and the commands, the key and the
+Park of public/app/palette.js over a state the test sets.
+
+Real programs: the page modules under node, with no page (the palette's box is not drawn) and a fake fetch that records the calls.
+Run with: python3 -W error tests/fast/test_command_palette.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT  # noqa: E402
+
+APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+
+
+def run_node(test, body):
+    r = subprocess.run(["node", "--input-type=module", "-e", body], cwd=APP, capture_output=True, text=True, timeout=30)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout)
+
+
+# Two tabs (an agent in a worktree of shop-api, the active one, and a shell), a parked pin, a pin whose folder is gone.
+STATE = r"""
+import { state } from './state.js';
+state.terminals = [
+  { address: 't1', name: 'shop-api', cwd: '/home/agent/shop-api', repo: { root: '/home/agent/shop-api', name: 'shop-api' },
+    labels: { 'swarmbox.worktree': '/w/shop-api-x', 'swarmbox.branch': 'sb/wt-x', 'swarmbox.base': 'main', 'swarmbox.pin_id': 'p1' } },
+  { address: 't2', name: 'shell-2', cwd: '/home/agent/notes', labels: {} },
+];
+state.activeId = 't1';
+state.pins = [
+  { id: 'p1', auto: true, parked: false, title: 'shop-api', cwd: '/home/agent/shop-api' },
+  { id: 'p2', parked: true, title: 'docs-site', agent: 'shell', cwd: '/home/agent/docs-site' },
+  { id: 'p3', parked: true, missing_cwd: true, title: 'gone', cwd: '/home/agent/gone' },
+];
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class FuzzySearch(unittest.TestCase):
+    def test_a_subsequence_matches_and_word_starts_win(self):
+        got = run_node(self, r"""
+import { fuzzyMatch } from './palette-match.js';
+console.log(JSON.stringify({
+  nwt: fuzzyMatch('nwt', 'New worktree agent'),
+  miss: fuzzyMatch('xyz', 'New worktree agent'),
+  order: fuzzyMatch('tw', 'New worktree'),
+  start: fuzzyMatch('wo', 'New worktree').score > fuzzyMatch('wo', 'Nwo shell').score,
+}));
+""")
+        self.assertEqual(got["nwt"]["indices"], [0, 4, 8])
+        self.assertIsNone(got["miss"])
+        self.assertIsNone(got["order"])
+        self.assertTrue(got["start"])
+
+    def test_ranking_needs_every_word_puts_title_hits_first_and_keeps_the_order_when_empty(self):
+        got = run_node(self, r"""
+import { rankItems } from './palette-match.js';
+const items = [
+  { id: 'a', title: 'Settings', sub: '' },
+  { id: 'b', title: 'Agent in shop-api', sub: '~/shop-api' },
+  { id: 'c', title: 'New shell', sub: 'shop' },
+];
+const ids = (q) => rankItems(items, q).map((r) => r.item.id);
+console.log(JSON.stringify({ empty: ids(''), shop: ids('shop'), two: ids('agent shop'), none: ids('zzz') }));
+""")
+        self.assertEqual(got["empty"], ["a", "b", "c"])
+        self.assertEqual(got["shop"], ["b", "c"])
+        self.assertEqual(got["two"], ["b"])
+        self.assertEqual(got["none"], [])
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class Commands(unittest.TestCase):
+    def test_tabs_parked_sessions_actions_of_the_active_tab_and_each_repository_once(self):
+        got = run_node(self, STATE + r"""
+const { buildCommands } = await import('./palette.js');
+const cmds = buildCommands([{ path: '/home/agent/shop-api', name: 'shop-api' }, { path: '/home/agent/blog', name: 'blog' }]);
+console.log(JSON.stringify(cmds.map((c) => ({ id: c.id, kind: c.kind, title: c.title, hint: c.hint || '' }))));
+""")
+        ids = [c["id"] for c in got]
+        self.assertEqual(ids[:3], ["tab:t1", "tab:t2", "pin:p2"])
+        self.assertEqual(got[0]["hint"], "Alt+1")
+        self.assertIn("act:worktree-here", ids)
+        self.assertIn("act:merge", ids)
+        self.assertIn("act:park", ids)
+        self.assertNotIn("pin:p3", ids)
+        self.assertEqual(ids.count("repo:/home/agent/shop-api"), 1)
+        self.assertIn("repo:/home/agent/blog", ids)
+        self.assertIn("repo-wt:/home/agent/blog", ids)
+        # the active tab's repository has its worktree action among the actions already
+        self.assertNotIn("repo-wt:/home/agent/shop-api", ids)
+        merge = next(c for c in got if c["id"] == "act:merge")
+        self.assertEqual(merge["title"], "Merge sb/wt-x…")
+
+    def test_a_shell_outside_a_repository_has_no_worktree_or_merge_action(self):
+        got = run_node(self, STATE + r"""
+state.activeId = 't2';
+const { buildCommands } = await import('./palette.js');
+console.log(JSON.stringify(buildCommands([]).map((c) => c.id)));
+""")
+        self.assertNotIn("act:worktree-here", got)
+        self.assertNotIn("act:merge", got)
+        self.assertIn("act:park", got)
+
+    def test_ctrl_k_opens_it_but_not_from_a_terminal_where_cmd_k_still_does(self):
+        got = run_node(self, r"""
+const { isPaletteKey } = await import('./palette.js');
+const term = { classList: { contains: (c) => c === 'xterm-helper-textarea' } };
+const k = (o) => isPaletteKey({ key: 'k', code: 'KeyK', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, target: null, ...o });
+console.log(JSON.stringify({
+  ctrl: k({ ctrlKey: true }), meta: k({ metaKey: true }), ctrlInTerm: k({ ctrlKey: true, target: term }),
+  metaInTerm: k({ metaKey: true, target: term }), shift: k({ ctrlKey: true, shiftKey: true }), plain: k({}),
+}));
+""")
+        self.assertEqual(got, {"ctrl": True, "meta": True, "ctrlInTerm": False, "metaInTerm": True, "shift": False, "plain": False})
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class Park(unittest.TestCase):
+    def park(self, address):
+        return run_node(self, STATE + r"""
+const calls = [];
+globalThis.fetch = async (url, opts = {}) => { calls.push([opts.method || 'GET', url, opts.body || '']); return { ok: true, json: async () => ({}) }; };
+const { parkTab } = await import('./palette.js');
+const ok = await parkTab(process.env.ADDR);
+console.log(JSON.stringify({ ok, calls }));
+""".replace("process.env.ADDR", json.dumps(address)))
+
+    def test_a_pinned_tab_closes_with_park(self):
+        got = self.park("t1")
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["calls"], [["DELETE", "/api/tabs/t1?park=1", ""]])
+
+    def test_a_tab_without_a_pin_is_pinned_first(self):
+        got = self.park("t2")
+        self.assertEqual(got["calls"], [["POST", "/api/pins", '{"terminal":"t2"}'], ["DELETE", "/api/tabs/t2?park=1", ""]])
+
+
+if __name__ == "__main__":
+    unittest.main()

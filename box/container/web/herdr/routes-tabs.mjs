@@ -215,8 +215,9 @@ export async function renameTabSession(termId, body, { hc, hub }) {
   return { status: 200, body: { ok: true, terminal: termId, title, title_source: source } };
 }
 
-/** Shared deterministic tab close handler used by both DELETE /api/tabs/:id and POST /m/v1/agents/:id/close. */
-export async function closeTabSession(termId, { dropPin = false } = {}, { hc, hub, worktreeHub, runWt }) {
+/** Shared deterministic tab close handler used by both DELETE /api/tabs/:id and POST /m/v1/agents/:id/close.
+ *  park: an auto pin is kept as a manual one, so the session is parked (with its worktree) instead of forgotten. */
+export async function closeTabSession(termId, { dropPin = false, park = false } = {}, { hc, hub, worktreeHub, runWt }) {
   const t = hc.terminals.get(termId);
   const lbls = (t && t.labels) || {};
   const pinId = lbls['swarmbox.pin_id'] || '';
@@ -225,7 +226,13 @@ export async function closeTabSession(termId, { dropPin = false } = {}, { hc, hu
   if (pinId) {
     const pins = readPins();
     const existingPin = pins.find((p) => p.id === pinId);
-    if (existingPin && (existingPin.auto || dropPin)) {
+    if (existingPin && existingPin.auto && park && !dropPin) {
+      delete existingPin.auto;
+      existingPin.autostart = false;
+      existingPin.updated_at = Math.floor(Date.now() / 1000);
+      writePins(pins);
+      pinKept = true;
+    } else if (existingPin && (existingPin.auto || dropPin)) {
       writePins(pins.filter((p) => p.id !== pinId));
     } else if (existingPin) {
       pinKept = true;
@@ -402,7 +409,8 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
 
     if (!action && req.method === 'DELETE') {
       const dropPin = url.searchParams.get('drop_pin') === '1';
-      const out = await closeTabSession(termId, { dropPin }, { hc, hub, worktreeHub, runWt });
+      const park = url.searchParams.get('park') === '1';
+      const out = await closeTabSession(termId, { dropPin, park }, { hc, hub, worktreeHub, runWt });
       sendJson(res, out.status, out.body);
       return true;
     }

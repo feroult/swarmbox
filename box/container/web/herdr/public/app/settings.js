@@ -1262,6 +1262,7 @@ export function renderSystemSection() {
 
   // 4. Keyboard shortcuts cheat sheet
   const shortcuts = [
+    [t('settings.kbd_palette'), 'Ctrl/Cmd+K · Alt+K'],
     [t('settings.kbd_switch_tab'), 'Alt+1..9'],
     [t('settings.kbd_new_agent'), 'Alt+A'],
     [t('settings.kbd_rename_tab'), 'Alt+R'],
