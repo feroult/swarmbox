@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Usage (docs/usage.md): swarmbox-usage reads the agents' transcripts (Claude Code's projects, Codex's rollouts) and reports their
-tokens and estimated cost per worktree and agent, with an hourly timeline; GET /api/usage hands its JSON to the usage page (/usage,
-the Studio's Usage panel), whose reshaping of it (public/usage.js) is tested here too.
+"""Usage (docs/usage.md): swarmbox-usage copies what the agents' usage adapters read from their transcripts (Claude Code's projects,
+Codex's rollouts, agy's conversations, OpenCode's database) into its ledger and reports their tokens and estimated cost per worktree
+and agent, with an hourly timeline; GET /api/usage hands its JSON to the usage page (/usage, the Studio's Usage panel), whose
+reshaping of it (public/usage.js) is tested here too.
 
 The transcripts are fixtures written into a temporary HOME; the gateway test runs the real createGateway() on 127.0.0.1:0 with a
 fake HerdrClient and SWARMBOX_TEST_USAGE_BIN pointing at the real script. Nothing here reads the user's own transcripts.
@@ -10,11 +11,14 @@ Run: python3 tests/fast/test_usage.py
 """
 import json
 import os
+import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT, stage_herdr_web  # noqa: E402
@@ -35,6 +39,48 @@ def codex_lines(cwd, totals):
         out.append(json.dumps({"timestamp": ts, "type": "event_msg", "payload": {"type": "token_count", "info": {
             "total_token_usage": {"input_tokens": inp, "cached_input_tokens": cached, "output_tokens": out_}}}}))
     return out
+
+
+def varint(n):
+    out = bytearray()
+    while True:
+        b, n = n & 0x7F, n >> 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def pb(*fields):
+    """A protobuf message of (field number, value) pairs: an int is a varint, bytes or str a length-delimited field."""
+    out = b""
+    for num, v in fields:
+        if isinstance(v, int):
+            out += varint(num << 3) + varint(v)
+        else:
+            v = v.encode() if isinstance(v, str) else v
+            out += varint(num << 3 | 2) + varint(len(v)) + v
+    return out
+
+
+def agy_conversation(path, workspaces, model, responses):
+    """An agy conversation database (the tables and fields swarmbox reads): workspaces [(folder, branch, in a repository)], the
+    generator's model name, responses [(seconds, input, output, cache read, thinking)] as steps of type 15 among others."""
+    con = sqlite3.connect(path)
+    con.executescript("CREATE TABLE steps (idx INTEGER, step_type INTEGER, metadata BLOB);"
+                      "CREATE TABLE gen_metadata (idx INTEGER, data BLOB); CREATE TABLE trajectory_metadata_blob (id TEXT, data BLOB);")
+    con.execute("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)", (b"".join(
+        pb((1, pb((1, "file://" + folder), (2, "file://" + folder), (3, pb((1, "o/r")) if repo else b""), (4, branch))))
+        for folder, branch, repo in workspaces),))
+    con.execute("INSERT INTO gen_metadata VALUES (0, ?)", (pb((1, pb((4, pb((1, 1533), (2, 1))), (19, model)))),))
+    idx = 0
+    for sec, inp, out, cache, think in responses:
+        con.execute("INSERT INTO steps VALUES (?, 132, ?)", (idx, pb((1, pb((1, sec))))))   # a step of another kind: no usage
+        idx += 1
+        usage = pb((1, 1533), (2, inp), (3, out), *([(5, cache)] if cache else []), (7, "resp%d" % idx), (9, think))
+        con.execute("INSERT INTO steps VALUES (?, 15, ?)", (idx, pb((1, pb((1, sec), (2, 5))), (3, 2), (9, usage))))
+        idx += 1
+    con.commit()
+    con.close()
 
 
 class UsageCli(unittest.TestCase):
@@ -163,6 +209,83 @@ class UsageCli(unittest.TestCase):
         self.assertIn("No agent usage found", self.run_cli().stdout)
         self.assertEqual(self.run_cli("--json")["rows"], [])
 
+    def test_the_ledger_keeps_what_an_agent_deleted_and_reads_a_transcript_again_only_when_it_changed(self):
+        self.write(".claude/projects/p/s1.jsonl", [claude_line("m1", "2026-12-01T00:00:00Z", self.wt)])
+        self.assertEqual(self.run_cli("--ingest", "--json")["agents"]["claude"], {"sources": 1, "read": 1, "records": 1})
+        self.assertEqual(self.run_cli("--ingest", "--json")["agents"]["claude"]["read"], 0)        # unchanged: not read again
+        self.write(".claude/projects/p/s1.jsonl", [claude_line("m1", "2026-12-01T00:00:00Z", self.wt),
+                                                   claude_line("m2", "2026-12-01T00:01:00Z", self.wt)])
+        self.assertEqual(self.run_cli("--json")["total"]["messages"], 2)
+        os.remove(os.path.join(self.home, ".claude/projects/p/s1.jsonl"))                         # Claude Code's 30-day cleanup
+        data = self.run_cli("--json")
+        self.assertEqual((data["total"]["messages"], data["rows"][0]["worktree"]), (2, "shop/sb-wt-aaaa"))
+        self.assertTrue(os.path.isfile(data["ledger"]["path"]))
+        self.assertEqual(data["ledger"]["first"], "2026-12-01T00:00:00+00:00")
+
+    def test_a_record_without_a_branch_takes_the_one_checked_out_in_its_folder(self):
+        gitdir = os.path.join(self.home, "repo", ".git", "worktrees", "sb-wt-aaaa")
+        os.makedirs(gitdir)
+        with open(os.path.join(gitdir, "HEAD"), "w") as f:
+            f.write("ref: refs/heads/sb/wt-aaaa\n")
+        os.makedirs(self.wt)
+        with open(os.path.join(self.wt, ".git"), "w") as f:
+            f.write("gitdir: %s\n" % gitdir)
+        self.write(".codex/sessions/2026/12/01/rollout-x.jsonl", codex_lines(os.path.join(self.wt, "src"), [("2026-12-01T00:00:02Z", (10, 0, 1))]))
+        self.assertEqual(self.run_cli("--json")["rows"][0]["branch"], "sb/wt-aaaa")
+
+    def test_agy_counts_each_model_response_in_the_folder_of_its_repository(self):
+        os.makedirs(os.path.join(self.home, ".gemini/antigravity-cli/conversations"))
+        agy_conversation(os.path.join(self.home, ".gemini/antigravity-cli/conversations/c1.db"),
+                         [(self.home + "/.local/state/swarmbox/sysop/digests/dirs/abc", "", False), (self.wt, "sb/wt-aaaa", True)],
+                         "gemini-4-neon-medium", [(1796394999, 1_000_000, 1000, 0, 500), (1796395006, 3000, 200, 1_000_000, 100)])
+        data = self.run_cli("--json", "--by", "session")
+        row = data["rows"][0]
+        self.assertEqual((row["agent"], row["session"], row["worktree"], row["branch"], row["messages"]), ("agy", "c1", "shop/sb-wt-aaaa", "sb/wt-aaaa", 2))
+        self.assertEqual(row["tokens"], {"input": 1_003_000, "output": 1800, "cache_read": 1_000_000, "cache_write": 0})  # thinking is output
+        self.assertEqual(row["models"], ["gemini-4-neon"])                                        # the effort level dropped
+        self.assertAlmostEqual(row["cost"], 1.003 * 3 + 0.0018 * 15 + 1 * 0.15, places=6)
+        self.assertEqual(row["last"], "2026-12-04T14:36:46+00:00")
+
+    def test_opencode_counts_its_assistant_messages_and_a_finished_one_replaces_what_was_read_before(self):
+        path = os.path.join(self.home, ".local/share/opencode/opencode.db")
+        os.makedirs(os.path.dirname(path))
+        con = sqlite3.connect(path)
+        con.executescript("CREATE TABLE session_v2 (id TEXT, directory TEXT); CREATE TABLE session_message (id TEXT, session_id TEXT, "
+                          "type TEXT, time_created INTEGER, data TEXT); INSERT INTO session_v2 VALUES ('s1', '%s');" % self.wt)
+        msg = lambda out: json.dumps({"model": {"id": "gpt-6-luna"}, "time": {"created": 1796267152878},  # noqa: E731
+                                      "tokens": {"input": 1000, "output": out, "reasoning": 10, "cache": {"read": 50, "write": 0}}})
+        con.execute("INSERT INTO session_message VALUES ('m1', 's1', 'assistant', 0, ?)", (msg(0),))
+        con.execute("INSERT INTO session_message VALUES ('u1', 's1', 'user', 0, '{}')")
+        con.commit()
+        self.run_cli("--ingest")
+        con.execute("UPDATE session_message SET data = ? WHERE id = 'm1'", (msg(90),))
+        con.commit()
+        con.close()
+        row = self.run_cli("--json")["rows"][0]
+        self.assertEqual((row["agent"], row["worktree"], row["messages"]), ("opencode", "shop/sb-wt-aaaa", 1))
+        self.assertEqual(row["tokens"], {"input": 1000, "output": 100, "cache_read": 50, "cache_write": 0})
+        self.assertEqual(row["cost"], round((1000 * 0.10 + 100 * 0.50 + 50 * 0.01) / 1e6, 6))         # the report rounds to 6 places
+
+    def test_check_fails_an_agent_whose_recent_transcripts_give_no_request(self):
+        self.write(".claude/projects/p/s1.jsonl", [claude_line("m1", "2026-12-01T00:00:00Z", self.wt)])
+        self.write(".codex/sessions/2026/12/01/rollout-x.jsonl", ['{"a newer format": true}'])
+        p = self.run_cli("--check", code=1)
+        self.assertRegex(p.stdout, r"claude +ok")
+        self.assertRegex(p.stdout, r"codex +FAIL")
+
+    def test_the_period_before_and_each_agent_s_label_and_color(self):
+        now = datetime.now(timezone.utc)
+        ago = lambda days: (now - timedelta(days=days)).isoformat()  # noqa: E731
+        self.write(".claude/projects/p/s1.jsonl", [claude_line("now", ago(1), self.wt), claude_line("before", ago(10), self.wt),
+                                                   claude_line("before2", ago(12), self.wt), claude_line("long-ago", ago(30), self.wt)])
+        data = self.run_cli("--json", "--since", "7d")
+        self.assertEqual(data["total"]["total_tokens"], 2000)
+        self.assertEqual(data["previous"]["total_tokens"], 4000)                                  # days 7 to 14 ago
+        self.assertAlmostEqual(data["previous"]["cost"], 2 * 0.024, places=6)
+        self.assertEqual(data["agent_info"]["claude"]["label"], "Claude Code")
+        self.assertRegex(data["agent_info"]["claude"]["color"], r"^#[0-9a-f]{6}$")
+        self.assertIsNone(self.run_cli("--json")["previous"])
+
 
 HARNESS = r"""
 import assert from 'node:assert/strict';
@@ -188,7 +311,7 @@ try {
     assert.equal(r.data.available, true);
     assert.equal(r.data.by, 'worktree');
     assert.deepEqual(r.data.rows.map((x) => [x.worktree, x.agent]), [['shop/sb-wt-aaaa', 'claude']]);
-    assert.ok(Array.isArray(r.data.timeline), 'the page gets the timeline');
+    assert.deepEqual(r.data.timeline.map((h) => Object.keys(h.tokens)), [['claude']], 'the page gets the timeline per agent');
     r = await get('/api/usage?by=model&since=7d');
     assert.equal(r.status, 200);
     assert.deepEqual(r.data.rows, []);
@@ -255,79 +378,65 @@ def page_js(test, body):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class UsagePage(unittest.TestCase):
-    """public/usage.js: the numbers it shows and how it reshapes the report for its charts (the page itself is not drawn)."""
+    """public/usage.js: the numbers it shows and how it reshapes the report (the page itself is not drawn here)."""
 
-    def test_tokens_and_dollars_read_short_and_a_cost_without_a_price_is_a_dash(self):
+    def test_tokens_dollars_and_changes_read_short_and_a_cost_without_a_price_is_a_dash(self):
         got = page_js(self, "console.log(JSON.stringify([m.formatTokens(5.51e9), m.formatTokens(516679), m.formatTokens(312), "
                             "m.formatCost({ cost: 1637.87 }), m.formatCost({ cost: 0, unpriced_tokens: 9 }), m.formatCost({ cost: 31.75, unpriced_tokens: 5 }),"
-                            "m.formatDollars(0.004)]))")
-        self.assertEqual(got, ["5.5B", "517k", "312", "$1,638", "—", "$31.75+", "<$0.01"])
+                            "m.formatDollars(0.004), m.formatChange(m.change(161, 100)), m.formatChange(m.change(50, 100)), m.change(5, 0),"
+                            "m.measureFor('', { cost: 0 }), m.measureFor('', { cost: 2 }), m.measureFor('tokens', { cost: 2 })]))")
+        self.assertEqual(got, ["5.5B", "517k", "312", "$1,638", "—", "$31.75+", "<$0.01", "▲ 61%", "▼ 50%", None, "tokens", "cost", "tokens"])
 
-    def test_the_worktree_rows_of_each_agent_add_up_and_past_five_groups_the_rest_is_other(self):
+    def test_the_rows_add_up_per_agent_and_per_worktree_and_an_agent_filters_the_worktrees(self):
         got = page_js(self, r"""
-const rows = [{ worktree: 'a', agent: 'claude', total_tokens: 10, cost: 1 }, { worktree: 'a', agent: 'codex', total_tokens: 5, cost: 0, unpriced_tokens: 5 },
-  ...['b', 'c', 'd', 'e', 'f'].map((w, i) => ({ worktree: w, agent: 'claude', total_tokens: 9 - i, cost: 9 - i }))];
-const totals = m.groupTotals(rows, 'worktree', 'tokens');
-console.log(JSON.stringify({ first: totals[0], keys: m.chartGroups(totals), byCost: m.groupTotals(rows, 'worktree', 'cost').map((g) => g.key) }));
+const rows = [{ worktree: 'a', agent: 'claude', total_tokens: 10, cost: 1, branch: 'sb/a', last: '2026-12-01T00:00:00Z' },
+  { worktree: 'a', agent: 'codex', total_tokens: 50, cost: 0, unpriced_tokens: 50, last: '2026-12-02T00:00:00Z' },
+  { worktree: 'b', agent: 'claude', total_tokens: 5, cost: 3, tokens: { input: 5 } }];
+console.log(JSON.stringify({ agents: m.agentTotals(rows, 'cost').map((a) => [a.agent, a.cost, a.total_tokens]),
+  cost: m.worktreeTotals(rows, 'cost').map((w) => [w.worktree, w.agents, w.branch, w.last]),
+  tokens: m.worktreeTotals(rows, 'tokens').map((w) => w.worktree), codex: m.worktreeTotals(rows, 'cost', 'codex').map((w) => [w.worktree, w.cost]),
+  total: m.totalOf(rows, 'claude') }));
 """)
-        self.assertEqual(got["first"], {"key": "a", "total_tokens": 15, "cost": 1, "unpriced_tokens": 5})
-        self.assertEqual(got["keys"], ["a", "b", "c", "d", "e", m_other()])
-        self.assertEqual(got["byCost"], ["b", "c", "d", "e", "f", "a"])
+        self.assertEqual(got["agents"], [["claude", 4, 15], ["codex", 0, 50]])
+        self.assertEqual(got["cost"], [["b", ["claude"], "", None], ["a", ["claude", "codex"], "sb/a", "2026-12-02T00:00:00Z"]])
+        self.assertEqual(got["tokens"], ["a", "b"])
+        self.assertEqual(got["codex"], [["a", 0]])
+        self.assertEqual((got["total"]["cost"], got["total"]["total_tokens"], got["total"]["tokens"]["input"]), (4, 15, 5))
 
-    def test_a_group_keeps_its_color_while_it_is_on_screen(self):
+    def test_an_agent_keeps_the_color_of_its_place_in_the_registry(self):
         got = page_js(self, r"""
-const memo = {};
-const first = m.assignColors(['a', 'b', 'c'], memo);
-const later = m.assignColors(['c', 'd', 'a', m.OTHER], memo);   // b dropped out, c now leads, d is new
-console.log(JSON.stringify({ first, later, slots: m.SLOTS }));
+const info = { agy: {}, claude: {}, codex: {} };
+console.log(JSON.stringify({ all: m.agentColors(info, ['claude']), gone: m.agentColors({ claude: {} }, ['old', 'claude']), slots: m.SLOTS,
+  label: [m.agentLabel({ claude: { label: 'Claude Code' } }, 'claude'), m.agentLabel({}, 'old')] }));
 """)
         s = got["slots"]
-        self.assertEqual(got["first"], {"a": s[0], "b": s[1], "c": s[2]})
-        self.assertEqual((got["later"]["a"], got["later"]["c"], got["later"]["d"]), (s[0], s[2], s[1]))
-        self.assertNotIn(got["later"][m_other()], s)
+        self.assertEqual(got["all"], {"agy": s[0], "claude": s[1], "codex": s[2]})
+        self.assertEqual(got["gone"], {"claude": s[0], "old": s[1]})          # one the registry no longer has, after its agents
+        self.assertEqual(got["label"], ["Claude Code", "old"])
 
-    def test_the_columns_cover_the_whole_period_in_local_buckets_with_the_rest_folded_into_other(self):
+    def test_the_columns_cover_the_whole_period_in_local_buckets_for_the_agents_drawn(self):
         got = page_js(self, r"""
 const now = Date.parse('2026-12-04T15:30:00Z');
 const timeline = [{ t: '2026-11-28T09:00:00Z', tokens: { a: 5, z: 1 }, cost: { a: 0.5 } }, { t: '2026-12-04T14:00:00Z', tokens: { a: 2, b: 3 }, cost: {} },
   { t: '2026-11-01T00:00:00Z', tokens: { a: 100 }, cost: {} }];
-const week = m.buildColumns(timeline, { since: '7d', measure: 'tokens', groups: ['a', 'b', m.OTHER], nowMs: now });
-const day = m.buildColumns(timeline, { since: '24h', measure: 'cost', groups: ['a'], nowMs: now });
-const all = m.buildColumns(timeline, { since: '', measure: 'tokens', groups: ['a', 'b', m.OTHER], nowMs: now });
+const week = m.buildColumns(timeline, { since: '7d', measure: 'tokens', agents: ['a', 'b'], nowMs: now });
+const day = m.buildColumns(timeline, { since: '24h', measure: 'cost', agents: ['a'], nowMs: now });
+const all = m.buildColumns(timeline, { since: '', measure: 'tokens', agents: ['b'], nowMs: now });
 console.log(JSON.stringify({ bucket: week.bucket, n: week.cols.length, first: week.cols[1], last: week.cols.at(-1),
-  hours: day.cols.length, dayBucket: day.bucket, allN: all.cols.length, allFirst: all.cols[0].total, ticks: m.niceTicks(8.4e9) }));
+  hours: day.cols.length, dayBucket: day.bucket, allN: all.cols.length, allLast: all.cols.at(-1).total, ticks: m.niceTicks(8.4e9) }));
 """)
         self.assertEqual((got["bucket"], got["n"]), ("day", 8))          # Nov 27 (from 15:30) to Dec 4
-        self.assertEqual(got["first"], {"start": 1795824000000, "values": {"a": 5, "b": 0, m_other(): 1}, "total": 6})   # Nov 28
-        self.assertEqual(got["last"]["values"], {"a": 2, "b": 3, m_other(): 0})
+        self.assertEqual(got["first"], {"start": 1795824000000, "values": {"a": 5, "b": 0}, "total": 5})   # Nov 28; z is not drawn
+        self.assertEqual(got["last"]["values"], {"a": 2, "b": 3})
         self.assertEqual((got["dayBucket"], got["hours"]), ("hour", 25))  # 15:00 yesterday (from 15:30) to 15:00 today
-        self.assertEqual((got["allN"], got["allFirst"]), (34, 100))      # Nov 1 to Dec 4, from the first usage
+        self.assertEqual((got["allN"], got["allLast"]), (34, 3))         # Nov 1 to Dec 4, from the first usage
         self.assertEqual(got["ticks"], [0, 2.5e9, 5e9, 7.5e9, 1e10])
 
-    def test_by_kind_the_groups_are_the_kinds_of_the_total_and_the_columns_and_the_hit_rate_come_from_the_hours_kinds(self):
-        got = page_js(self, r"""
-const total = { tokens: { input: 10, output: 20, cache_read: 900, cache_write: 90 }, cost_kinds: { input: 1, output: 4, cache_read: 2, cache_write: 3, web_search: 0 } };
-const now = Date.parse('2026-12-04T15:30:00Z');
-const timeline = [{ t: '2026-12-04T10:00:00Z', tokens: { m: 1020 }, cost: { m: 10 },
-  kinds: { tokens: { input: 10, output: 20, cache_read: 900, cache_write: 90 }, cost: { output: 4, cache_read: 2 } } }];
-const cols = m.buildColumns(timeline, { since: '24h', measure: 'cost', groups: m.KINDS, nowMs: now, kinds: true }).cols;
-const hit = m.cacheHitPoints(timeline, { since: '24h', nowMs: now }).points;
-console.log(JSON.stringify({ tokens: m.groupTotals([], 'kind', 'tokens', total).map((g) => [g.key, g.total_tokens]),
-  cost: m.groupTotals([], 'kind', 'cost', total).map((g) => [g.key, g.cost]), report: m.reportBy('kind'),
-  col: cols.find((c) => c.total).values, hit: hit.filter((p) => p.hit !== null).map((p) => [p.hit, p.prompt]), empty: hit[0].hit,
-  pct: [m.formatPct(0.9824), m.formatPct(0.004), m.formatPct(1), m.formatPct(null)] }));
-""")
-        self.assertEqual(got["tokens"], [["input", 10], ["output", 20], ["cache_read", 900], ["cache_write", 90]])
-        self.assertEqual(got["cost"], [["input", 1], ["output", 4], ["cache_read", 2], ["cache_write", 3]])
-        self.assertEqual(got["report"], "model")
-        self.assertEqual(got["col"], {"input": 0, "output": 4, "cache_read": 2, "cache_write": 0})
-        self.assertEqual(got["hit"], [[0.9, 1000]])
-        self.assertIsNone(got["empty"])
-        self.assertEqual(got["pct"], ["98.2%", "<1%", "100%", "—"])
-
-
-def m_other():
-    return "__other__"
+    def test_the_page_never_hands_the_dom_an_empty_part(self):
+        # replaceChildren(..., null) shows the text "null" (the old panel's chart did, with one group): only put() fills a node
+        with open(os.path.join(PUBLIC, "usage.js"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertEqual(re.findall(r"replaceChildren\((?!\)|\.\.\.kids)", src), [])
 
 
 if __name__ == "__main__":

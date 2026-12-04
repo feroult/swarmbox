@@ -1,69 +1,89 @@
-# Usage: the agents' tokens and estimated cost, per worktree
+# Usage: what the agents spent, per worktree
 
-`swarmbox-usage` adds up the tokens the agents of the box spent, from their own session transcripts, and what they would cost at the
-Claude API's list prices: per worktree and agent, per agent, per model or per session, for any period. The Usage panel of the Web Studio
-(the chart button in the top bar, or `/usage` in a tab of its own) shows the same report with charts: the tokens over time, each
-worktree's, agent's or model's share, and what the tokens are (most are cache reads); the tokens first, the dollars as what they would
-cost at API prices. From the host: `swarmbox usage`.
-It only reads; nothing is sent anywhere.
+`swarmbox-usage` adds up the tokens every agent of the box spent and what they would cost at the vendors' list prices: per worktree
+and agent, per agent, per model or per session, for any period. The Usage panel of the Web Studio (the chart button in the top bar, or
+`/usage` in a tab of its own) answers the four questions people ask, and no more: how much (one number, and its change from the period
+before), per agent (a chip each; a press shows that agent alone), over time (a column per day, per agent) and where (the worktrees,
+most first). What the tokens are made of (input, output, cache) is behind "Details". From the host: `swarmbox usage`.
+Nothing is sent anywhere.
 
 ```sh
 swarmbox-usage                       # per worktree and agent, all time
 swarmbox-usage --since 7d            # the last 7 days (also 24h, 2w, or a date: 2026-12-01)
 swarmbox-usage --by model            # per model (also: agent, worktree, session)
-swarmbox-usage --json                # the same report as JSON
-swarmbox-usage --json --timeline     # with each hour's tokens and cost per group (what the Usage panel reads, GET /api/usage)
+swarmbox-usage --json                # the same report as JSON, with the period before (`previous`) when there is a --since
+swarmbox-usage --json --timeline     # with each hour's tokens and cost per group (--timeline-by agent: per agent; GET /api/usage)
+swarmbox-usage --ingest              # only copy what is new into the ledger
+swarmbox-usage --check               # whether each agent's adapter still reads its transcripts
 swarmbox-usage --prices prices.json  # more prices, or other ones (also $SWARMBOX_USAGE_PRICES)
 ```
 
 ```
-WORKTREE             AGENT   BRANCH      SESS  INPUT  OUTPUT  CACHE RD  CACHE WR    COST
-swarmbox/sb-wt-6d9c  claude  sb/wt-6d9c  1       828  399.2k     71.0M      1.2M  $31.75
-swarmbox/sb-wt-0b9e  codex   -           1     28.2k    4.1k    484.4k         0       —
-TOTAL                                    2     29.0k  403.3k     71.5M      1.2M  $31.75+
+WORKTREE             AGENT   BRANCH      SESS  INPUT  OUTPUT  CACHE RD  CACHE WR  HIT     COST
+swarmbox/sb-wt-6d9c  claude  sb/wt-6d9c  1       828  399.2k     71.0M      1.2M  98%   $31.75
+swarmbox/sb-wt-6cce  agy     sb/wt-6cce  4     20.1M    3.1M    285.9M         0  93%  $149.51
+TOTAL                                    5     20.1M    3.5M    356.9M      1.2M  95%  $181.26
 ```
 
-## Where the numbers come from
+## Where the numbers come from, and where they are kept
 
-Each agent knows how to read its own transcripts: the `usage.py` hook of its addon ([agents-design.md](agents-design.md), 3.2), found
-through the agent registry. An agent without the hook is not in the report.
+Each agent writes what it spent in its own transcripts, in its own format, and forgets it on its own schedule: Claude Code deletes
+transcripts older than 30 days, Antigravity on `agy conversations clean`. So the transcripts are where the numbers come from, not where
+they are kept. **The ledger** is SwarmBox's own: a SQLite file at `$SB_DATA_DIR/usage.db` (default `~/.local/share/swarmbox/usage.db`;
+`$SWARMBOX_USAGE_LEDGER` names another), one row per request with the folder and git branch it ran in. A request is copied there once
+and stays: an agent's cleanup, a removed worktree or an uninstalled addon change nothing in the report. The Usage panel says since
+when the ledger keeps history.
+
+What is new is copied (`ingest`) before every report, every hour by the Web Studio (so a cleanup does not get there first when nobody
+opens the panel), and by `swarmbox-worktree remove` and `cleanup` before a worktree goes (a request whose agent did not record its
+branch takes the one checked out in its folder, which is gone after). A transcript that did not change since it was last read is not
+read again. A ledger that cannot be written (a read-only disk) is kept in memory for that run, with a word on stderr.
+
+How to read an agent's transcripts is that agent's own knowledge: the **usage adapter** `usage.py` of its addon, whose contract is
+part of what an agent is ([agents-design.md](agents-design.md), 3.2.1). Every agent addon ships one:
 
 | Agent | Transcripts | Counted |
 |-------|-------------|---------|
 | Claude Code | `$CLAUDE_CONFIG_DIR/projects/**/*.jsonl` (default `~/.claude/projects`) | the `usage` of each assistant message, once per message id (a message split into several lines, or copied into a resumed session, repeats it) |
 | Codex | `$CODEX_HOME/sessions/**/rollout-*.jsonl` (default `~/.codex/sessions`) | the growth of the session's `total_token_usage` between its `token_count` events |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/*.db` | the usage of each model response, from agy's own undocumented format (measured against `agy -p --output-format json`); thinking counts as output |
+| OpenCode | `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share/opencode`) | the `tokens` of each assistant message; reasoning counts as output |
 
 A session counts for the folder it started in, and a folder inside a SwarmBox worktree (`…/worktrees/<repo>/<name>/…`) counts for that
-worktree, shown as `<repo>/<name>`.
+worktree, shown as `<repo>/<name>`. A newer agent that changes its format makes its adapter read nothing: `swarmbox-usage --check`
+and `swarmbox-doctor` (check `usage`) flag an agent whose transcripts changed this week but gave no request.
 
 ## The cost is an estimate
 
-The cost uses the Claude API's list prices from its [pricing page](https://platform.claude.com/docs/en/about-claude/pricing), as of the
-date in `PRICES_AS_OF` (the report's `prices_as_of`, shown under the Usage panel). Each request (one assistant message) is priced on its
-own, per kind of token:
+The cost uses each vendor's list prices, as of the date in `PRICES_AS_OF` (the report's `prices_as_of`, shown under the Usage panel):
+Claude's [pricing page](https://platform.claude.com/docs/en/about-claude/pricing), OpenAI's
+([Standard tier](https://developers.openai.com/api/docs/pricing), short context) and Google's
+([Standard paid tier](https://aistudio.google.com/docs/pricing)). Each request is priced on its own, per kind of token:
 
 | Kind | Price |
 |------|-------|
 | Input | the model's input price |
-| Output | the model's output price |
-| Cache read | the model's cache-hit price: 0.025x the input price on Fable / Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x on the others |
+| Output | the model's output price (thinking and reasoning included) |
+| Cache read | the model's cache-hit price: 0.025x the input price on Fable / Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5 and Gemini 4 Neon, 0.1x on the others |
 | Cache write | 1.25x the input price for a 5-minute write, 2x for a 1-hour one (the transcript says which) |
 | Web search | $10 per 1,000 searches |
 
 Then the modifiers of the request: fast mode (`speed: fast`) at 2x and US-only inference (`inference_geo: us`) at 1.1x, on every kind
 of token; Claude Haiku 5.5's higher prices for a prompt (input + cache reads + cache writes) over 100,000 tokens. The report splits the
 cost by kind (`cost_kinds`), gives the cache hit rate (`cache_hit`: cache reads / prompt tokens) and what the cache saved
-(`cache_saved`: the reads at the input price less what they cost, less the premium of the writes). Most of the tokens are cache reads,
-but much of the cost is not: the Usage panel shows both side by side, and its "Kind of token" grouping charts them over time.
+(`cache_saved`: the reads at the input price less what they cost, less the premium of the writes); the panel shows the split under
+"Details".
 
 A built-in price matches the model's id exactly, or with a date or a context tag after it (`claude-sonnet-4-5-20250929`,
 `claude-opus-4-6[1m]`): a newer model that only starts like an older one (`claude-opus-5-6`) shows no price rather than the older one's.
-Not counted: Batch API and Priority Tier prices (the agents run neither), code execution container time, and a partner cloud's own prices.
+Not counted: Batch API and Priority Tier prices (the agents run neither), long-context surcharges other than Haiku 5.5's, code execution
+container time, and a partner cloud's own prices.
 
-A Claude subscription is billed differently, so read the cost as what the work would cost on the API, not as a bill. A model without a
-price (Codex's models today) shows its tokens and `—`, and a total that leaves such tokens out ends with `+`. A prices file adds or
-replaces prices; its ids are prefixes (the longest one that starts the model's id wins):
+A subscription (Claude Max, ChatGPT Pro, Google AI Ultra) is billed differently, so read the cost as what the work would cost on the
+API, not as a bill. A model without a price shows its tokens and `—`, and a total that leaves such tokens out ends with `+` (the panel
+says how many tokens have no price). A prices file adds or replaces prices; its ids are prefixes (the longest one that starts the
+model's id wins):
 
 ```json
-{"gpt-6": {"input": 1.25, "output": 10, "cache_read": 0.125}}
+{"gemini-4-hydrogen": {"input": 1.25, "output": 10, "cache_read": 0.125}}
 ```

@@ -115,6 +115,7 @@ class WorktreeCase(unittest.TestCase):
             "GIT_CONFIG_SYSTEM": "/dev/null",
             # hermetic: never the box's own swarmbox-stack (a test that needs one gives a fake)
             "SWARMBOX_WORKTREE_STACK_BIN": os.path.join(self.tmp, "no-stack"),
+            "SWARMBOX_WORKTREE_USAGE_BIN": os.path.join(self.tmp, "no-usage"),
             **NO_MAINTENANCE,
         }
 
@@ -354,6 +355,19 @@ class ScanAndOrphans(WorktreeCase):
         os.makedirs(young)
         scan = wt.scan_worktrees(env=self.env)
         self.assertEqual((scan["worktrees"], scan["orphans"], scan["adopted"]), ([], [], []))
+
+    def test_a_remove_copies_the_agents_usage_into_the_ledger_while_the_worktree_is_still_there(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        seen = os.path.join(self.tmp, "usage-saw")
+        fake = os.path.join(self.tmp, "fake-usage")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n[ -d %r ] && echo \"$1 there\" > %r\n" % (made["path"], seen))
+        os.chmod(fake, 0o755)
+        self.env["SWARMBOX_WORKTREE_USAGE_BIN"] = fake
+        wt.remove_worktree(made["path"], env=self.env)
+        self.assertFalse(os.path.exists(made["path"]))
+        with open(seen, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "--ingest there\n")
 
     def test_only_an_orphan_is_removed_read_only_parts_included(self):
         made = wt.create_worktree(self.repo, env=self.env)
