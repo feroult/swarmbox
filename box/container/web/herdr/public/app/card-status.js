@@ -16,6 +16,14 @@ export function agentAxis(tState, { stuck = false, starting = false } = {}) {
   return 'idle';
 }
 
+// agentTitle(agent, background) -> { key, vars } of the tooltip of the agent axis (tabs.agent_title_<key>). done and idle both wait
+// for a prompt; the words tell them apart (~/idle-vs-done.md): done = the last turn completed and its answer waits to be read;
+// idle = no completed turn (none ran yet, or the user stopped it), or, with background jobs (IDLE ⟳n), a turn that left them running
+export function agentTitle(agent, background = 0) {
+  if (agent === 'idle' && Number.isInteger(background) && background > 0) return { key: 'idle_background', vars: { n: background } };
+  return { key: agent, vars: {} };
+}
+
 export const AGENT_GLYPH = { blocked: '!', error: '✕', stuck: '?', working: '⚡', starting: '…', done: '✓', idle: 'Z' };
 export const WORK_GLYPH = { dirty: '●', conflict: '⚠', unmerged: '↑', merged: '✓' };
 

@@ -19,9 +19,11 @@ import {
   stuckBadge,
   stateWord,
   tabStuck,
+  tabBackground,
 } from './icons.js';
 import {
   agentAxis,
+  agentTitle as agentTitleOf,
   AGENT_GLYPH,
   WORK_GLYPH,
   workAxis,
@@ -352,7 +354,8 @@ export function cardStatus(t, tState = tabState(t), starting = false) {
     if (work.behind > 0) workTitle += ` · ${tr('tabs.work_behind', { n: work.behind, base: work.base })}`;
   }
   const stepText = step ? tr(`tabs.next_${step.key}`, step.vars) : '';
-  return { agent, work, step, workLabel, workTitle, stepText, agentTitle: tr(`tabs.agent_title_${agent}`) };
+  const title = agentTitleOf(agent, tabBackground(t));
+  return { agent, work, step, workLabel, workTitle, stepText, agentTitle: tr(`tabs.agent_title_${title.key}`, title.vars) };
 }
 
 // The work chip of a card: glyph + short words (compact: glyph + count, when a next step follows it), its explanation as title
