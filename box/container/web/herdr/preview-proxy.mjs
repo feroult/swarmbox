@@ -238,13 +238,19 @@ function code(s) {
   return `<code>${escapeHtml(s)}</code>`;
 }
 
+// How long a preview's app has: to accept the connection, then to send its response's headers (a dev server's first compile can
+// take a while). Once the headers arrive, an open response (server-sent events, a long poll) has no cutoff.
+export const CONNECT_TIMEOUT_MS = 10000;
+export const HEADER_TIMEOUT_MS = 60000;
+
 // createPreviewProxy({ reservedPorts }): { match(req), handleRequest(req, res, m), handleUpgrade(req, socket, head, m) }.
 // match() answers null for a request of the Studio, { ok: true, port, host } for a preview it serves, { ok: false, ... } for a
 // preview name it refuses (the Studio never answers it).
 export function createPreviewProxy(options = {}) {
   const readRegistry = options.readRegistry || createRegistryReader(options.registryFile);
   const reserved = new Set((options.reservedPorts || []).map(Number));
-  const connectTimeoutMs = options.connectTimeoutMs || 10000;
+  const connectTimeoutMs = options.connectTimeoutMs || CONNECT_TIMEOUT_MS;
+  const headerTimeoutMs = options.headerTimeoutMs || HEADER_TIMEOUT_MS;
   const boxName = String(options.boxName ?? process.env.SWARMBOX_NAME ?? '').toLowerCase();
 
   // A name label is a preview only when it is registered, and never on a host of the Studio: anything else is the Studio's.
@@ -287,11 +293,22 @@ export function createPreviewProxy(options = {}) {
       method: req.method,
       path: req.url,
       headers: upstreamHeaders(req, m),
-      timeout: connectTimeoutMs,
     });
     let answered = false;
+    let slow = false;
+    let timer = setTimeout(() => up.destroy(new Error('connect timeout')), connectTimeoutMs);
+    const waitForHeaders = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { slow = true; up.destroy(new Error('header timeout')); }, headerTimeoutMs);
+    };
+    up.on('socket', (sock) => {
+      if (sock.connecting) sock.once('connect', waitForHeaders);
+      else waitForHeaders();
+    });
+    up.on('close', () => clearTimeout(timer));
     up.on('response', (upRes) => {
       answered = true;
+      clearTimeout(timer);
       const headers = {};
       for (const [k, v] of Object.entries(upRes.headers)) {
         if (HOP_BY_HOP.has(k)) continue;
@@ -301,9 +318,13 @@ export function createPreviewProxy(options = {}) {
         withPreviewFrame(headers, studioFrameOrigins(req.headers.host, m, readRegistry())));
       upRes.pipe(res);
     });
-    up.on('timeout', () => up.destroy(new Error('timeout')));
     up.on('error', () => {
+      clearTimeout(timer);
       if (answered || res.headersSent) { res.destroy(); return; }
+      if (slow) {
+        return sendPage(res, 504, `Port ${m.port} answers too slowly`,
+          `A server is listening on ${code(`127.0.0.1:${m.port}`)} inside the box, but it sent no answer within ${Math.round(headerTimeoutMs / 1000)} seconds. If it is still starting, wait for it and reload.`);
+      }
       sendPage(res, 502, `Nothing answers on port ${m.port}`,
         `Port ${m.port} is shared, but no server answers on ${code(`127.0.0.1:${m.port}`)} inside the box. Start it (bound to 127.0.0.1 or 0.0.0.0) and reload.`);
     });

@@ -15,6 +15,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
 
@@ -32,6 +33,14 @@ const { createPreviewProxy } = await import(process.argv[2]);
 const mode = process.argv[4];
 const app = http.createServer((req, res) => {
   if (req.url === '/redir') { res.writeHead(302, { Location: `http://127.0.0.1:${app.address().port}/next?x=1` }); return res.end(); }
+  if (req.url === '/late') { setTimeout(() => res.end('late'), 200); return; }   // past the connect wait, within the header wait
+  if (req.url === '/never') return;                                                 // past the header wait
+  if (req.url === '/sse') {                                                         // quiet for longer than both waits
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.write('data: one\n\n');
+    setTimeout(() => res.end('data: two\n\n'), 450);
+    return;
+  }
   if (req.url === '/csp') {
     res.writeHead(200, { 'Content-Security-Policy': "script-src 'self'" });
     return res.end('csp');
@@ -53,7 +62,7 @@ if (mode === 'gateway') {
   const { createGateway } = await import(process.argv[5]);
   front = createGateway({ hc: new FakeHc(), previewRegistry: process.argv[3] }).server;
 } else {
-  const proxy = createPreviewProxy({ registryFile: process.argv[3], reservedPorts: [7681], connectTimeoutMs: 2000 });
+  const proxy = createPreviewProxy({ registryFile: process.argv[3], reservedPorts: [7681], connectTimeoutMs: 100, headerTimeoutMs: 400 });
   front = http.createServer((req, res) => { const m = proxy.match(req); if (m) return proxy.handleRequest(req, res, m); res.end('STUDIO'); });
   front.on('upgrade', (req, s, h) => { const m = proxy.match(req); if (m) return proxy.handleUpgrade(req, s, h, m); s.end('HTTP/1.1 418 Studio\r\n\r\n'); });
 }
@@ -85,7 +94,8 @@ class Harness(unittest.TestCase):
         script = os.path.join(web, "harness.mjs")
         with open(script, "w") as f:
             f.write(APP_AND_PROXY)
-        env = dict(os.environ, XDG_STATE_HOME=self.state, HOME=self.tmp)
+        env = dict(os.environ, XDG_STATE_HOME=self.state, HOME=self.tmp, SB_RUN_DIR=os.path.join(self.tmp, "run"),
+                   SB_BUS_SOCKET=os.path.join(self.tmp, "run", "bus.sock"))
         self.proc = subprocess.Popen(["node", script, os.path.join(web, "preview-proxy.mjs"), self.registry, self.MODE,
                                       os.path.join(web, "server.mjs")],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=web)
@@ -229,12 +239,32 @@ class TestProxy(Harness):
         self.assertEqual(status, 302)
         self.assertEqual(headers["location"], "/next?x=1")
 
-    def test_a_shared_port_with_no_server_answers_502(self):
+    def test_a_shared_port_with_no_server_answers_502_at_once(self):
         port = free_port()
         self.cli(str(port))
+        started = time.monotonic()
         status, _, body = self.get("%d.localhost" % port)
         self.assertEqual(status, 502)
         self.assertIn("127.0.0.1:%d" % port, body)
+        self.assertLess(time.monotonic() - started, 1)
+
+    # The harness's waits are 100 ms to connect and 400 ms for the headers (10 s and 60 s in the box).
+    def test_an_app_slower_than_the_connect_wait_still_answers(self):
+        self.cli(str(self.app))
+        self.assertEqual(self.get("%d.localhost" % self.app, "/late")[::2], (200, "late"))
+
+    def test_a_quiet_event_stream_is_not_cut(self):
+        self.cli(str(self.app))
+        status, headers, body = self.get("%d.localhost" % self.app, "/sse")
+        self.assertEqual((status, headers["content-type"]), (200, "text/event-stream"))
+        self.assertEqual(body, "data: one\n\ndata: two\n\n")
+
+    def test_an_app_that_never_answers_is_said_to_be_slow_not_absent(self):
+        self.cli(str(self.app))
+        status, _, body = self.get("%d.localhost" % self.app, "/never")
+        self.assertEqual(status, 504)
+        self.assertIn("too slowly", body)
+        self.assertNotIn("Nothing answers", body)
 
     def test_a_websocket_upgrade_is_piped_both_ways(self):
         self.cli(str(self.app))
