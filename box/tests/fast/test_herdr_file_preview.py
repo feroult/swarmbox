@@ -193,6 +193,30 @@ class FilePreviewTests(unittest.TestCase):
         self.assertNotIn("sbv-tok-", html)
         self.assertTrue(res["vendor"].endswith("/vendor/mermaid.min.js"))
 
+    def test_a_path_that_does_not_open_says_why_and_offers_the_next_step(self):
+        res = run_node_json("""
+            import { describeOpenError } from './public/viewer/controller.js';
+            const pick = (d, target, down) => { const r = describeOpenError(d, target, down); return [r.actions, r.folder, r.hint.length > 0]; };
+            console.log(JSON.stringify({
+              missing: pick({ error: 'not_found' }, '~/proj/docs/gone.md:12'),
+              bare: pick({ error: 'not_found' }, 'notes.md'),
+              top: pick({ error: 'not_found' }, '/gone'),
+              home: pick({ error: 'not_found' }, '~'),
+              outside: pick({ error: 'outside_root' }, '/etc/hostname'),
+              restricted: pick({ error: 'restricted_path' }, '~/.ssh'),
+              other: pick({ error: 'not_a_file' }, '~/x'),
+              down: pick(null, '~/x', true),
+            }));
+        """)
+        self.assertEqual(res["missing"], [["copy", "folder"], "~/proj/docs", True])
+        self.assertEqual(res["bare"], [["copy", "folder"], ".", True])
+        self.assertEqual(res["top"], [["copy", "folder"], "/", True])
+        self.assertEqual(res["home"], [["copy"], "", True])
+        self.assertEqual(res["outside"], [["copy"], "", True])
+        self.assertEqual(res["restricted"], [["copy"], "", True])
+        self.assertEqual(res["other"], [["retry"], "", True])
+        self.assertEqual(res["down"], [["retry"], "", True])
+
     def test_syntax_highlighting_code_and_markdown(self):
         md = (
             "# Code\n\n"

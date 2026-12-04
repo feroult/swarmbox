@@ -6,10 +6,27 @@ import { renderMarkdown } from './markdown.js';
 import { renderMermaidBlocks } from './mermaid.js';
 import { t } from '../app/i18n.js';
 
+const ICONS = {
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  wide: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+  newTab: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+};
+const svg = (name) =>
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+
+let shellSeq = 0;
+
+// The header: badge and breadcrumbs, then the actions. The secondary actions sit in one group: inline on a wide screen, behind
+// the "More actions" button on a phone (viewer.css). Each control carries its words (aria-label and a .sbv-menu-label shown in the menu).
 export function buildShellHtml(mode) {
   const a = (key) => escHtml(t(key));
+  const menuId = 'sbv-menu-' + (++shellSeq);
+  const label = (key) => '<span class="sbv-menu-label">' + a(key) + '</span>';
   return (
-    '<div class="sbv-shell">' +
+    '<div class="sbv-shell" tabindex="-1">' +
       '<header class="sbv-head">' +
         '<div class="sbv-head-left">' +
           '<span class="sbv-kind-badge" data-role="badge">FILE</span>' +
@@ -17,30 +34,34 @@ export function buildShellHtml(mode) {
         '</div>' +
         '<div class="sbv-head-actions">' +
           '<span class="sbv-meta" data-role="meta"></span>' +
-          '<button type="button" class="sbv-icon-btn" data-act="refresh" title="' + a('viewer.refresh_key') + '" aria-label="' + a('viewer.refresh') + '">' +
-            '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>' +
-          '</button>' +
-          '<button type="button" class="sbv-icon-btn" data-act="copy-path" title="' + a('viewer.copy_path') + '" aria-label="' + a('viewer.copy_path') + '">' +
-            '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
-          '</button>' +
-          '<a class="sbv-icon-btn hidden" data-act="download" title="' + a('viewer.download') + '" aria-label="' + a('viewer.download') + '">' +
-            '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
-          '</a>' +
+          '<button type="button" class="sbv-icon-btn sbv-more-btn" data-act="more" aria-haspopup="true" aria-expanded="false" aria-controls="' + menuId + '" title="' + a('viewer.more') + '" aria-label="' + a('viewer.more') + '">' + svg('more') + '</button>' +
+          '<div class="sbv-head-menu" id="' + menuId + '" data-role="menu">' +
+            '<button type="button" class="sbv-icon-btn" data-act="refresh" title="' + a('viewer.refresh_key') + '" aria-label="' + a('viewer.refresh') + '">' + svg('refresh') + label('viewer.refresh') + '</button>' +
+            '<button type="button" class="sbv-icon-btn" data-act="copy-path" title="' + a('viewer.copy_path') + '" aria-label="' + a('viewer.copy_path') + '">' + svg('copy') + label('viewer.copy_path') + '</button>' +
+            '<a class="sbv-icon-btn hidden" data-act="download" title="' + a('viewer.download') + '" aria-label="' + a('viewer.download') + '">' + svg('download') + label('viewer.download') + '</a>' +
+            (mode === 'drawer'
+              ? '<button type="button" class="sbv-icon-btn desktop-only" data-act="expand" aria-pressed="false" title="' + a('viewer.wide') + '" aria-label="' + a('viewer.wide') + '">' + svg('wide') + label('viewer.wide') + '</button>' +
+                '<a class="sbv-icon-btn" data-act="new-tab" target="_blank" rel="noopener noreferrer" title="' + a('viewer.new_tab_title') + '" aria-label="' + a('viewer.new_tab') + '">' + svg('newTab') + label('viewer.new_tab') + '</a>'
+              : '') +
+          '</div>' +
           (mode === 'drawer'
-            ? '<button type="button" class="sbv-icon-btn desktop-only" data-act="expand" title="' + a('viewer.wide') + '" aria-label="' + a('viewer.wide') + '">' +
-                '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>' +
-              '</button>' +
-              '<a class="sbv-icon-btn" data-act="new-tab" target="_blank" rel="noopener noreferrer" title="' + a('viewer.new_tab_title') + '" aria-label="' + a('viewer.new_tab') + '">' +
-                '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>' +
-              '</a>' +
-              '<button type="button" class="esc-close" data-act="close" title="' + a('viewer.close_key') + '" aria-label="' + a('viewer.close') + '"><span class="esc-close-key">Esc</span><span class="esc-close-x" aria-hidden="true">×</span></button>'
+            ? '<button type="button" class="esc-close" data-act="close" title="' + a('viewer.close_key') + '" aria-label="' + a('viewer.close') + '"><span class="esc-close-key" aria-hidden="true">Esc</span><span class="esc-close-x" aria-hidden="true">×</span></button>'
             : '') +
         '</div>' +
       '</header>' +
-      '<div class="sbv-subbar hidden" data-role="subbar"></div>' +
+      '<div class="sbv-subbar hidden" data-role="subbar" role="toolbar" aria-label="' + a('viewer.view_options') + '"></div>' +
       '<div class="sbv-body" data-role="body"></div>' +
     '</div>'
   );
+}
+
+// setButtonLabel(el, label, title): the words of a header control, for its tooltip, its accessible name and its menu row.
+export function setButtonLabel(el, label, title = label) {
+  if (!el) return;
+  el.title = title;
+  el.setAttribute('aria-label', label);
+  const span = el.querySelector('.sbv-menu-label');
+  if (span) span.textContent = label;
 }
 
 export function renderCrumbs(crumbsEl, absPath, displayPath, onOpen) {
@@ -71,7 +92,7 @@ export function renderCrumbs(crumbsEl, absPath, displayPath, onOpen) {
     } else {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'sbv-crumb-btn';
+      btn.className = 'sbv-crumb-btn' + (idx > 0 ? ' sbv-crumb-mid' : '');
       btn.textContent = seg;
       btn.title = targetAbs;
       btn.addEventListener('click', () => onOpen(targetAbs));
@@ -100,6 +121,7 @@ export function setSubbar(subbarEl, buttons) {
       const sp = document.createElement('span');
       sp.className = 'sbv-subbar-label';
       sp.textContent = b.label;
+      if (b.title) sp.title = b.title;
       subbarEl.appendChild(sp);
       continue;
     }
@@ -107,6 +129,9 @@ export function setSubbar(subbarEl, buttons) {
     btn.type = 'button';
     btn.className = 'sbv-pill-btn' + (b.active ? ' active' : '');
     btn.textContent = b.label;
+    if (typeof b.active === 'boolean') btn.setAttribute('aria-pressed', String(b.active));
+    if (b.title) btn.title = b.title;
+    if (b.ariaLabel) btn.setAttribute('aria-label', b.ariaLabel);
     if (b.disabled) btn.disabled = true;
     btn.addEventListener('click', b.onClick);
     subbarEl.appendChild(btn);
@@ -169,21 +194,27 @@ export function renderImageView(ctx, info) {
   const { state, dom, open } = ctx;
   const hasSibs = state.siblingImages.length > 1 && state.siblingIdx >= 0;
   const buttons = [
-    { label: t('viewer.zoom_fit'), active: state.zoom === 'fit', onClick: () => { state.zoom = 'fit'; renderImageView(ctx, info); } },
-    { label: '100%', active: state.zoom === 1, onClick: () => { state.zoom = 1; renderImageView(ctx, info); } },
-    { label: '−', onClick: () => { state.zoom = Math.max(0.25, (typeof state.zoom === 'number' ? state.zoom : 1) - 0.25); renderImageView(ctx, info); } },
-    { label: '+', onClick: () => { state.zoom = Math.min(4, (typeof state.zoom === 'number' ? state.zoom : 1) + 0.25); renderImageView(ctx, info); } },
+    { label: t('viewer.zoom_fit'), title: t('viewer.zoom_fit_title'), active: state.zoom === 'fit', onClick: () => { state.zoom = 'fit'; renderImageView(ctx, info); } },
+    { label: '100%', title: t('viewer.zoom_actual'), ariaLabel: t('viewer.zoom_actual'), active: state.zoom === 1, onClick: () => { state.zoom = 1; renderImageView(ctx, info); } },
+    { label: '−', title: t('viewer.zoom_out'), ariaLabel: t('viewer.zoom_out'), onClick: () => { state.zoom = Math.max(0.25, (typeof state.zoom === 'number' ? state.zoom : 1) - 0.25); renderImageView(ctx, info); } },
+    { label: '+', title: t('viewer.zoom_in'), ariaLabel: t('viewer.zoom_in'), onClick: () => { state.zoom = Math.min(4, (typeof state.zoom === 'number' ? state.zoom : 1) + 0.25); renderImageView(ctx, info); } },
   ];
   if (hasSibs) {
     buttons.push({ spacer: true });
     buttons.push({
       label: t('viewer.prev'),
+      title: t('viewer.prev_key'),
       disabled: state.siblingIdx <= 0,
       onClick: () => open(state.siblingImages[state.siblingIdx - 1].path),
     });
-    buttons.push({ labelOnly: true, label: (state.siblingIdx + 1) + ' / ' + state.siblingImages.length });
+    buttons.push({
+      labelOnly: true,
+      label: (state.siblingIdx + 1) + ' / ' + state.siblingImages.length,
+      title: t('viewer.image_pos', { i: state.siblingIdx + 1, n: state.siblingImages.length }),
+    });
     buttons.push({
       label: t('viewer.next'),
+      title: t('viewer.next_key'),
       disabled: state.siblingIdx >= state.siblingImages.length - 1,
       onClick: () => open(state.siblingImages[state.siblingIdx + 1].path),
     });

@@ -12,8 +12,60 @@ import {
   renderImageView,
   renderInlineView,
   renderMarkdownView,
+  setButtonLabel,
   setSubbar,
 } from './renderers.js';
+
+// parentFolder(target): the folder to offer when `target` is not found: its parent as asked ('~/a/b.md:12' -> '~/a'),
+// '.' for a bare name (the folder it was looked up in), '' when there is none above it.
+export function parentFolder(target) {
+  const p = String(target || '').trim().replace(/(:\d+){1,2}$/, '').replace(/\/+$/, '');
+  if (!p || p === '~' || /^file:\/*$/.test(p)) return '';
+  const cut = p.lastIndexOf('/');
+  if (cut < 0) return '.';
+  const parent = p.slice(0, cut);
+  if (!parent) return '/';
+  return /^file:\/*$/.test(parent) ? '/' : parent;
+}
+
+// describeOpenError(data, target, unreachable): what the viewer says when a path does not open, and the next steps it offers
+// (`actions`: 'retry', 'copy' the path, 'folder' to open `folder`). `data` is the server's answer ({ error, message }); with
+// `unreachable` the server could not be reached at all.
+export function describeOpenError(data, target, unreachable = false) {
+  if (unreachable) {
+    return { title: t('viewer.server_unreachable'), hint: t('viewer.hint_unreachable'), actions: ['retry'], folder: '' };
+  }
+  const code = data && typeof data.error === 'string' ? data.error : '';
+  const title = errorText(data, t('viewer.open_failed'));
+  if (code === 'not_found') {
+    const folder = parentFolder(target);
+    return { title, hint: t('viewer.hint_not_found'), actions: folder ? ['copy', 'folder'] : ['copy'], folder };
+  }
+  if (code === 'outside_root') return { title, hint: t('viewer.hint_outside_root'), actions: ['copy'], folder: '' };
+  if (code === 'restricted_path') return { title, hint: t('viewer.hint_restricted'), actions: ['copy'], folder: '' };
+  return { title, hint: t('viewer.hint_other'), actions: ['retry'], folder: '' };
+}
+
+// An answer of the file API that says no ({ ok: false, error }); a fetch that fails or a body that is not JSON (a proxy's page
+// when the tunnel is down) is the server out of reach instead.
+class ApiError extends Error {
+  constructor(data) {
+    super('api');
+    this.data = data;
+  }
+}
+
+async function getJson(url) {
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!res.ok || !data || data.ok === false) throw new ApiError(data || {});
+  return data;
+}
+
+function isTypingTarget(el) {
+  if (!el || !el.tagName) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || Boolean(el.isContentEditable);
+}
 
 export function createViewer(opts) {
   const container = opts.container;
@@ -34,7 +86,9 @@ export function createViewer(opts) {
     jsonPretty: true,
     codeWrap: false,
     expanded: false,
+    lastOpen: null, // { target, opts }: what Refresh and Retry open again
   };
+  let openSeq = 0; // a newer open() makes an older one stop drawing
 
   container.innerHTML = buildShellHtml(mode);
 
@@ -46,6 +100,12 @@ export function createViewer(opts) {
   const refreshBtn = container.querySelector('[data-act="refresh"]');
   const dlLink = container.querySelector('[data-act="download"]');
   const newTabLink = container.querySelector('[data-act="new-tab"]');
+  const copyPathBtn = container.querySelector('[data-act="copy-path"]');
+  const expandBtn = container.querySelector('[data-act="expand"]');
+  const moreBtn = container.querySelector('[data-act="more"]');
+  const menuEl = container.querySelector('[data-role="menu"]');
+  const actionsEl = container.querySelector('.sbv-head-actions');
+  const shellEl = container.querySelector('.sbv-shell');
 
   const dom = { badgeEl, crumbsEl, metaEl, subbarEl, bodyEl, refreshBtn, dlLink, newTabLink };
 
@@ -78,7 +138,99 @@ export function createViewer(opts) {
 
   const ctx = { state, dom, open, onToast };
 
+  // The phone's "More actions" menu (on a wide screen the group is inline and the button hidden)
+  function menuOpen() {
+    return Boolean(menuEl && menuEl.classList.contains('open'));
+  }
+  function setMenu(on, focusFirst = false) {
+    if (!menuEl || !moreBtn) return;
+    menuEl.classList.toggle('open', on);
+    moreBtn.setAttribute('aria-expanded', String(on));
+    if (on && focusFirst) {
+      const first = [...menuEl.querySelectorAll('[data-act]')].find((el) => !el.classList.contains('hidden') && el.offsetParent !== null);
+      if (first) first.focus();
+    }
+  }
+  moreBtn?.addEventListener('click', () => setMenu(!menuOpen(), true));
+  menuEl?.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-act]')) setMenu(false);
+  });
+  actionsEl?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && menuOpen()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setMenu(false);
+      moreBtn.focus();
+    }
+  });
+  document.addEventListener('pointerdown', (ev) => {
+    if (menuOpen() && actionsEl && !actionsEl.contains(ev.target)) setMenu(false);
+  });
+
+  // In the Studio the drawer takes the focus when it opens, so Tab, R and the arrows act on it (closing gives it back)
+  function takeFocus() {
+    if (mode !== 'drawer' || !shellEl) return;
+    if (typeof document !== 'undefined' && !container.contains(document.activeElement)) shellEl.focus({ preventScroll: true });
+  }
+
+  function showOpenError(target, data, unreachable) {
+    const info = describeOpenError(data, target, unreachable);
+    state.path = '';
+    state.displayPath = target;
+    state.info = null;
+    state.siblingImages = [];
+    state.siblingIdx = -1;
+    badgeEl.textContent = t('viewer.badge_error');
+    crumbsEl.textContent = target;
+    metaEl.textContent = '';
+    dlLink.classList.add('hidden');
+    setSubbar(subbarEl, []);
+    bodyEl.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'sbv-error';
+    box.setAttribute('role', 'alert');
+    const title = document.createElement('div');
+    title.className = 'sbv-error-title';
+    title.textContent = info.title;
+    const hint = document.createElement('div');
+    hint.className = 'sbv-error-hint';
+    hint.textContent = info.hint;
+    box.append(title, hint);
+    if (target) {
+      const code = document.createElement('code');
+      code.className = 'sbv-error-path';
+      code.textContent = target;
+      box.appendChild(code);
+    }
+    const acts = document.createElement('div');
+    acts.className = 'sbv-error-acts';
+    const last = state.lastOpen;
+    const add = (label, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sbv-pill-btn';
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      acts.appendChild(b);
+    };
+    for (const act of info.actions) {
+      if (act === 'retry' && last) add(t('viewer.retry'), () => open(last.target, last.opts));
+      if (act === 'copy') {
+        add(t('viewer.copy_path'), () => {
+          navigator.clipboard?.writeText(target).then(() => onToast(t('viewer.path_copied'))).catch(() => {});
+        });
+      }
+      if (act === 'folder' && info.folder) {
+        const opts = last ? { cwd: last.opts.cwd, fallbackDir: last.opts.fallbackDir } : {};
+        add(t('viewer.open_folder'), () => open(info.folder, opts));
+      }
+    }
+    if (acts.childElementCount) box.appendChild(acts);
+    bodyEl.appendChild(box);
+  }
+
   function openInline(inlineOpts = {}) {
+    openSeq++; // a file still loading does not draw over this document
     const title = String(inlineOpts.title || '');
     const subtitle = String(inlineOpts.subtitle || '');
     const content = String(inlineOpts.content == null ? '' : inlineOpts.content);
@@ -112,52 +264,54 @@ export function createViewer(opts) {
       // An inline view with `refresh` ({ title, onClick, busy }) shows the header's refresh button for it (spinning while busy)
       const r = state.inline.refresh;
       refreshBtn.classList.toggle('hidden', !r);
-      refreshBtn.title = r ? String(r.title || t('viewer.refresh')) : t('viewer.refresh_key');
-      refreshBtn.setAttribute('aria-label', refreshBtn.title);
+      const words = r ? String(r.title || t('viewer.refresh')) : t('viewer.refresh');
+      setButtonLabel(refreshBtn, words, r ? words : t('viewer.refresh_key'));
       setInlineBusy(Boolean(r && r.busy));
     }
 
+    setButtonLabel(copyPathBtn, t('viewer.copy'));
     renderInlineView(ctx);
+    takeFocus();
     return true;
   }
 
   async function open(targetPath, openOpts = {}) {
+    const seq = ++openSeq;
+    const stale = () => seq !== openSeq;
     const qs = new URLSearchParams();
     qs.set('path', targetPath);
     if (openOpts.cwd) qs.set('cwd', openOpts.cwd);
     if (openOpts.fallbackDir) qs.set('fallbackDir', openOpts.fallbackDir);
 
     state.inline = null;
+    state.lastOpen = { target: targetPath, opts: { ...openOpts } };
     if (newTabLink) newTabLink.classList.remove('hidden');
     if (refreshBtn) {
       refreshBtn.classList.remove('hidden');
-      refreshBtn.title = t('viewer.refresh_key');
-      refreshBtn.setAttribute('aria-label', t('viewer.refresh'));
+      setButtonLabel(refreshBtn, t('viewer.refresh'), t('viewer.refresh_key'));
       setInlineBusy(false);
     }
+    setButtonLabel(copyPathBtn, t('viewer.copy_path'));
     state.zoom = 'fit';
     state.mdRaw = false;
     state.htmlSource = false;
-    bodyEl.innerHTML = '<div class="sbv-loading">' + escHtml(t('viewer.loading')) + '</div>';
+    bodyEl.innerHTML = '<div class="sbv-loading" role="status">' + escHtml(t('viewer.loading')) + '</div>';
     setSubbar(subbarEl, []);
+    takeFocus();
 
-    let stat;
     try {
-      const res = await fetch('/api/files/stat?' + qs.toString());
-      stat = await res.json();
-      if (!res.ok || !stat.ok) {
-        badgeEl.textContent = t('viewer.badge_error');
-        crumbsEl.textContent = targetPath;
-        metaEl.textContent = '';
-        dlLink.classList.add('hidden');
-        bodyEl.innerHTML = '<div class="sbv-error">' + escHtml(errorText(stat, t('viewer.open_failed'))) + '</div>';
-        return false;
-      }
+      const stat = await getJson('/api/files/stat?' + qs.toString());
+      if (stale()) return false;
+      return await render(stat, openOpts, stale);
     } catch (err) {
-      bodyEl.innerHTML = '<div class="sbv-error">' + escHtml(t('viewer.server_unreachable')) + '</div>';
+      if (stale()) return false;
+      if (err instanceof ApiError) showOpenError(targetPath, err.data, false);
+      else showOpenError(targetPath, null, true);
       return false;
     }
+  }
 
+  async function render(stat, openOpts, stale) {
     if (openOpts.line && !stat.line) stat.line = Number(openOpts.line) || null;
     state.path = stat.path;
     state.displayPath = stat.displayPath;
@@ -186,14 +340,15 @@ export function createViewer(opts) {
     }
 
     if (stat.kind === 'dir') {
-      const res = await fetch('/api/files/list?path=' + encodeURIComponent(stat.path));
-      const data = await res.json();
+      const data = await getJson('/api/files/list?path=' + encodeURIComponent(stat.path));
+      if (stale()) return false;
       renderDirView(ctx, data);
       return true;
     }
 
     if (stat.category === 'image') {
       await loadSiblingImages(stat);
+      if (stale()) return false;
       renderImageView(ctx, stat);
       return true;
     }
@@ -223,8 +378,8 @@ export function createViewer(opts) {
     }
 
     if (stat.category === 'markdown' || stat.category === 'json' || stat.category === 'code') {
-      const res = await fetch('/api/files/read?path=' + encodeURIComponent(stat.path));
-      const data = await res.json();
+      const data = await getJson('/api/files/read?path=' + encodeURIComponent(stat.path));
+      if (stale()) return false;
       data.line = stat.line;
       data.endLine = stat.endLine;
       if (stat.category === 'markdown') {
@@ -265,6 +420,7 @@ export function createViewer(opts) {
       return;
     }
     if (state.path) open(state.path, { line: state.info?.line });
+    else if (state.lastOpen) open(state.lastOpen.target, state.lastOpen.opts);
   });
   container.querySelector('[data-act="copy-path"]')?.addEventListener('click', () => {
     if (state.inline) {
@@ -277,6 +433,7 @@ export function createViewer(opts) {
   container.querySelector('[data-act="expand"]')?.addEventListener('click', () => {
     state.expanded = !state.expanded;
     container.classList.toggle('expanded', state.expanded);
+    expandBtn?.setAttribute('aria-pressed', String(state.expanded));
   });
   container.querySelector('[data-act="close"]')?.addEventListener('click', () => {
     if (onClose) onClose();
@@ -284,7 +441,15 @@ export function createViewer(opts) {
 
   // Keyboard navigation when viewer is active
   function handleKey(ev) {
-    if (ev.key === 'ArrowLeft' && state.info?.category === 'image' && state.siblingIdx > 0) {
+    if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || isTypingTarget(ev.target)) return;
+    if (ev.key === 'Escape' && menuOpen()) {
+      ev.preventDefault();
+      setMenu(false);
+    } else if ((ev.key === 'r' || ev.key === 'R') && !ev.repeat) {
+      if (!refreshBtn || refreshBtn.disabled || refreshBtn.classList.contains('hidden')) return;
+      ev.preventDefault();
+      refreshBtn.click();
+    } else if (ev.key === 'ArrowLeft' && state.info?.category === 'image' && state.siblingIdx > 0) {
       ev.preventDefault();
       open(state.siblingImages[state.siblingIdx - 1].path);
     } else if (ev.key === 'ArrowRight' && state.info?.category === 'image' && state.siblingIdx >= 0 && state.siblingIdx < state.siblingImages.length - 1) {
