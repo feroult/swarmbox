@@ -18,7 +18,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, FakePodman  # noqa: E402
+from helpers import ROOT, FakePodman, reserve_port  # noqa: E402
 
 DOCTOR = os.path.join(ROOT, "container", "scripts", "swarmbox-doctor.py")
 HOST = os.path.join(ROOT, "container", "host", "swarmbox-host")
@@ -39,10 +39,11 @@ HEALTHY = {
 }
 
 
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def dead_port(case):
+    """A port nothing answers on for the whole test: held bound and never listened on (reserve_port), so no other test can take it."""
+    port, hold = reserve_port()
+    case.addCleanup(hold.close)
+    return port
 
 
 class Graders(unittest.TestCase):
@@ -113,7 +114,7 @@ class BoxReport(unittest.TestCase):
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         self.addCleanup(listener.close)
-        up, down = listener.getsockname()[1], free_port()
+        up, down = listener.getsockname()[1], dead_port(self)
         with open(os.path.join(self.state, "previews.json"), "w") as f:
             json.dump({"domains": [], "ports": {str(up): {}, str(down): {"name": "gone"}}}, f)
         with open(os.path.join(self.state, "health"), "w") as f:

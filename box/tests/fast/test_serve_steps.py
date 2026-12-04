@@ -17,6 +17,12 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from serve_support import ENTRYPOINT, ServeCase, alive, put, read, wait_for, write_exec  # noqa: E402,F401  (bus_serve imports these from here)
+from helpers import child_argvs  # noqa: E402
+
+
+def idle(sup_pid):
+    """True when the supervisor that gave up is in its idle wait (its `sleep infinity`): past the last restart it would ever make."""
+    return sup_pid is not None and ["sleep", "infinity"] in child_argvs(sup_pid)
 
 
 class FatalSteps(ServeCase):
@@ -99,12 +105,20 @@ class DefaultRun(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.c.run_dir, "bus-supervisor.pid")))
 
 
+SIGINT_LIMIT = 5.0
+
+
 class Signals(ServeCase):
-    def test_sigint_gives_130_within_a_second(self):
+    def test_sigint_gives_130_promptly(self):
         p = self.run_ready()
-        t0 = time.time()
-        self.assertEqual(self.stop(p, signal.SIGINT), 130)
-        self.assertLess(time.time() - t0, 1.0)
+        wait_for(lambda: self.settled(p), 5)   # what stop() waits for first: not part of the stop itself
+        t0 = time.monotonic()
+        os.kill(p.pid, signal.SIGINT)
+        p.wait(timeout=60)
+        self.assertEqual(p.returncode, 130)
+        # a stop that waits for a child takes the 10 s of the container's grace; this one took up to 0.23 s under 48 busy processes
+        # with 8 copies at once (SIGINT_LIMIT is over 20 times that)
+        self.assertLess(time.monotonic() - t0, SIGINT_LIMIT)
 
 
 class NixFolderNotWritable(ServeCase):
@@ -385,7 +399,7 @@ class Supervisor(SupervisorCase):
         put(os.path.join(self.fake, "web.mode"), "crash")
         p = self.run_ready()
         self.assertTrue(wait_for(lambda: any("keeps crashing" in l for l in self.health_lines()), 10, 0.01), self.health_lines())
-        time.sleep(0.08)
+        self.assertTrue(wait_for(lambda: idle(self.sup_pid()), 10, 0.01), "the supervisor never went idle")
         self.assertEqual(self.starts(), 5)
         crashing = "web terminal keeps crashing; see web-terminal.log; last error: Error: listen EADDRINUSE: address already in use"
         self.assertIn(crashing, self.health_lines())
@@ -408,7 +422,7 @@ class Supervisor(SupervisorCase):
         put(os.path.join(self.fake, "web.mode"), "crash")
         os.kill(self.sup_pid(), signal.SIGUSR1)
         self.assertTrue(wait_for(lambda: any("keeps crashing" in l for l in self.health_lines()), 10, 0.01))
-        time.sleep(0.08)
+        self.assertTrue(wait_for(lambda: idle(self.sup_pid()), 10, 0.01), "the supervisor never went idle again")
         self.assertEqual(self.starts(), 6 + 5)
         self.stop(p)
 
@@ -459,7 +473,7 @@ class BusStep(SupervisorCase):
             p = c.run_ready()
             gave_up = wait_for(lambda: "the bus keeps crashing; see bus.log" in c.health_lines(), 10, 0.01)
             h_before = c.health_lines()
-            time.sleep(0.08)
+            went_idle = wait_for(lambda: idle(cls._sup_pid(c)), 10, 0.01)
             starts_5 = cls._starts(c)
             log = c.serve_log()
             poll_up = p.poll()
@@ -469,7 +483,7 @@ class BusStep(SupervisorCase):
             cleared = wait_for(lambda: not c.health_lines(), 3, 0.01)
             h_after = c.health_lines()
             c.stop(p)
-            return (gave_up, h_before, starts_5, log, poll_up, restarted, cleared, h_after)
+            return (gave_up, h_before, went_idle, starts_5, log, poll_up, restarted, cleared, h_after)
 
         def s_exit_8(c):
             put(os.path.join(c.fake, "bus.mode"), "crash")
@@ -524,8 +538,9 @@ class BusStep(SupervisorCase):
         self.assertFalse(pid_exists)
 
     def test_crash_loop_gives_up_with_a_health_line_and_restart_by_signal_starts_again(self):
-        gave_up, h_before, starts_5, log, poll_up, restarted, cleared, h_after = self._res["crash_loop"]
+        gave_up, h_before, went_idle, starts_5, log, poll_up, restarted, cleared, h_after = self._res["crash_loop"]
         self.assertTrue(gave_up, h_before)
+        self.assertTrue(went_idle, "the supervisor never went idle")
         self.assertEqual(starts_5, 5)
         self.assertIn("waiting for 'swarmbox-bus restart'", log)
         self.assertIsNone(poll_up, "the box stays up")

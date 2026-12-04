@@ -20,7 +20,7 @@ import unittest
 import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, stage_herdr_web  # noqa: E402
+from helpers import ROOT, reserve_port, stage_herdr_web  # noqa: E402
 
 PREVIEW_CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-preview.py")
 WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
@@ -31,14 +31,15 @@ APP_AND_PROXY = r"""
 import http from 'node:http';
 const { createPreviewProxy } = await import(process.argv[2]);
 const mode = process.argv[4];
+const connectTimeoutMs = Number(process.argv[6]), headerTimeoutMs = Number(process.argv[7]);
 const app = http.createServer((req, res) => {
   if (req.url === '/redir') { res.writeHead(302, { Location: `http://127.0.0.1:${app.address().port}/next?x=1` }); return res.end(); }
-  if (req.url === '/late') { setTimeout(() => res.end('late'), 200); return; }   // past the connect wait, within the header wait
-  if (req.url === '/never') return;                                                 // past the header wait
-  if (req.url === '/sse') {                                                         // quiet for longer than both waits
+  if (req.url === '/late') { setTimeout(() => res.end('late'), 2 * connectTimeoutMs); return; }   // past the connect wait
+  if (req.url === '/never') return;                                                                 // past the header wait
+  if (req.url === '/sse') {                                                                         // quiet for 5 header waits
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.write('data: one\n\n');
-    setTimeout(() => res.end('data: two\n\n'), 450);
+    setTimeout(() => res.end('data: two\n\n'), 5 * headerTimeoutMs);
     return;
   }
   if (req.url === '/csp') {
@@ -62,7 +63,7 @@ if (mode === 'gateway') {
   const { createGateway } = await import(process.argv[5]);
   front = createGateway({ hc: new FakeHc(), previewRegistry: process.argv[3] }).server;
 } else {
-  const proxy = createPreviewProxy({ registryFile: process.argv[3], reservedPorts: [7681], connectTimeoutMs: 100, headerTimeoutMs: 400 });
+  const proxy = createPreviewProxy({ registryFile: process.argv[3], reservedPorts: [7681], connectTimeoutMs, headerTimeoutMs });
   front = http.createServer((req, res) => { const m = proxy.match(req); if (m) return proxy.handleRequest(req, res, m); res.end('STUDIO'); });
   front.on('upgrade', (req, s, h) => { const m = proxy.match(req); if (m) return proxy.handleUpgrade(req, s, h, m); s.end('HTTP/1.1 418 Studio\r\n\r\n'); });
 }
@@ -71,14 +72,19 @@ console.log(JSON.stringify({ app: app.address().port, front: front.address().por
 """
 
 
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def dead_port(case):
+    """A port nothing answers on for the whole test: held bound and never listened on (reserve_port), so no other test can take it."""
+    port, hold = reserve_port()
+    case.addCleanup(hold.close)
+    return port
 
 
 class Harness(unittest.TestCase):
     MODE = "proxy"
+    # The proxy's waits in the harness (10 s and 60 s in the box): to connect, then for the headers. The app's /late answers after
+    # 2 connect waits (200 ms), 10 times within this header wait.
+    CONNECT_MS = 100
+    HEADER_MS = 2000
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-previews-")
@@ -97,7 +103,7 @@ class Harness(unittest.TestCase):
         env = dict(os.environ, XDG_STATE_HOME=self.state, HOME=self.tmp, SB_RUN_DIR=os.path.join(self.tmp, "run"),
                    SB_BUS_SOCKET=os.path.join(self.tmp, "run", "bus.sock"))
         self.proc = subprocess.Popen(["node", script, os.path.join(web, "preview-proxy.mjs"), self.registry, self.MODE,
-                                      os.path.join(web, "server.mjs")],
+                                      os.path.join(web, "server.mjs"), str(self.CONNECT_MS), str(self.HEADER_MS)],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=web)
         self.addCleanup(self._stop)
         ports = json.loads(self.proc.stdout.readline())
@@ -240,18 +246,31 @@ class TestProxy(Harness):
         self.assertEqual(headers["location"], "/next?x=1")
 
     def test_a_shared_port_with_no_server_answers_502_at_once(self):
-        port = free_port()
+        port = dead_port(self)
         self.cli(str(port))
         started = time.monotonic()
         status, _, body = self.get("%d.localhost" % port)
         self.assertEqual(status, 502)
         self.assertIn("127.0.0.1:%d" % port, body)
-        self.assertLess(time.monotonic() - started, 1)
+        self.assertLess(time.monotonic() - started, self.HEADER_MS / 1000, "a refused connection is told before the header wait ends")
 
-    # The harness's waits are 100 ms to connect and 400 ms for the headers (10 s and 60 s in the box).
     def test_an_app_slower_than_the_connect_wait_still_answers(self):
         self.cli(str(self.app))
         self.assertEqual(self.get("%d.localhost" % self.app, "/late")[::2], (200, "late"))
+
+    def test_a_websocket_upgrade_is_piped_both_ways(self):
+        self.cli(str(self.app))
+        s = self.upgrade("%d.localhost" % self.app)
+        first = self.read_until(s, b"host=127.0.0.1:%d\n" % self.app)
+        self.assertIn("101 Switching Protocols", first)
+        s.sendall(b"ping")
+        self.assertIn("echo:ping", self.read_until(s, b"echo:ping"))
+
+
+class TestQuietApps(Harness):
+    """The header wait itself, short here so that waiting it out costs little: an app that never answers is cut at it, an event stream
+    whose headers came is not, though it stays quiet for 5 of those waits."""
+    HEADER_MS = 200
 
     def test_a_quiet_event_stream_is_not_cut(self):
         self.cli(str(self.app))
@@ -265,14 +284,6 @@ class TestProxy(Harness):
         self.assertEqual(status, 504)
         self.assertIn("too slowly", body)
         self.assertNotIn("Nothing answers", body)
-
-    def test_a_websocket_upgrade_is_piped_both_ways(self):
-        self.cli(str(self.app))
-        s = self.upgrade("%d.localhost" % self.app)
-        first = self.read_until(s, b"host=127.0.0.1:%d\n" % self.app)
-        self.assertIn("101 Switching Protocols", first)
-        s.sendall(b"ping")
-        self.assertIn("echo:ping", self.read_until(s, b"echo:ping"))
 
 
 class TestGatewayWiring(Harness):
@@ -384,7 +395,7 @@ class TestCli(unittest.TestCase):
         self.addCleanup(live.close)
         live.bind(("127.0.0.1", 0))
         live.listen(1)
-        up, dead1, dead2 = live.getsockname()[1], free_port(), free_port()
+        up, dead1, dead2 = live.getsockname()[1], dead_port(self), dead_port(self)
         for port in (up, dead1, dead2):
             self.cli(str(port))
         got = json.loads(self.cli("rm", "--down", "--json").stdout)

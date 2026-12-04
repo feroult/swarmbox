@@ -23,7 +23,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import FakePodman  # noqa: E402
+from helpers import FakePodman, child_argvs  # noqa: E402
 from host_support import UpBase, BUSY, DEFAULTS_SRC, HELPER_PROGRAMS, HELPER_SRC, IMAGE, NAME, NOSUCH, VERSION_SRC, env_hash, fingerprint, line  # noqa: E402
 
 _EMPTY_ENV_HASH = env_hash([])
@@ -414,8 +414,9 @@ class LockTest(Base):
         self.assertTrue(os.path.isdir(self.lock))
         with open(os.path.join(self.lock, "pid")) as f:
             self.assertEqual(f.read().strip(), str(p1.pid))
-        p2 = self.start(prog)
-        time.sleep(0.05)  # the second call is at the lock by now; if it were later the outcome below is the same
+        p2 = self.start(prog, SWARMBOX_TEST_NAP="0.05")   # 90 naps: 4.5 s at the lock before it would give up
+        # its only nap before the lock is the lock's own wait loop: the second call is seen waiting there
+        self.wait_for(lambda: any(os.path.basename(a[0]) == "sleep" for a in child_argvs(p2.pid)), "the second call napping at the lock")
         self.assertIsNone(p2.poll(), "the second call must wait for the lock")
         self.assertEqual(self.entered_count(), 1)
         open(self.release, "a").close()
