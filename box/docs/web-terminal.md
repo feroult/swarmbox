@@ -21,8 +21,12 @@ buttons to open a shell or an agent, the terminal itself (xterm.js, 24-bit colou
 Font symbol set, no CDN), the panel of the sysop when that addon is installed ([sysop.md](sysop.md)) and a settings page that shows the
 configuration of the box. On a phone the sidebar and the sysop panel become drawers.
 
+**Toolbar.** Usage, Previews and Settings sit together at the bottom left: in the sidebar's foot, in the status bar while the
+sidebar is hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usage.md)) and Previews ([previews.md](previews.md))
+open in a side panel (a full-screen sheet on a phone); a Ctrl/Cmd or middle click opens them in a browser tab instead.
+
 **Keys** (left Alt; on a Mac, Option): `Alt+1..9` a tab, `Alt+N` a new shell, `Alt+B` the sidebar, `Alt+S` the sysop panel, `Alt+G` type a
-goal, `Alt+T` the next theme, `Alt+,` the settings, `Alt+=` / `Alt+-` / `Alt+0` the font size. The same keys work with any keyboard layout
+goal, `Alt+T` the next theme, `Alt+U` the usage, `Alt+P` the previews, `Alt+,` the settings, `Alt+=` / `Alt+-` / `Alt+0` the font size. The same keys work with any keyboard layout
 (the page matches the physical key).
 
 **Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the parked sessions (wake one),

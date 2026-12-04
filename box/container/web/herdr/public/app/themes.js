@@ -354,10 +354,6 @@ export function applyTheme(name, persist = false) {
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', t.css['--bg']);
-  if (dom.themeSwatchEl) {
-    dom.themeSwatchEl.style.background = t.css['--accent'];
-    dom.themeSwatchEl.style.boxShadow = `0 0 8px ${t.css['--accent-glow']}`;
-  }
   try { localStorage.setItem('swarmbox-herdr-theme', key); } catch (_) {}
   syncAppearanceControls();
   if (persist) {

@@ -202,11 +202,23 @@ class TerminalPath(FrontCase):
         self.assertEqual(head[0], "GET / HTTP/1.1")
         self.assertEqual(head[1:], ["Host: 127.0.0.1:%d" % self.port, "User-Agent: x", "Accept: text/html", "Connection: close"])
 
-    def test_no_other_origin_may_frame_a_page_of_the_terminal_nor_an_answer_of_voice(self):
-        want = ("content-security-policy", "frame-ancestors 'self'"), ("x-frame-options", "SAMEORIGIN")
-        for status, hdrs, _ in (get(self.port, "/"), get(self.port, "/voice/health"), get(self.port, "/nothing-here/at-all")):
-            for k, v in want:
-                self.assertEqual(hdrs.get(k), v, (status, hdrs))
+    def test_the_front_s_own_answers_may_not_be_framed_and_the_web_server_s_frame_headers_pass_untouched(self):
+        sealed = [("content-security-policy", "frame-ancestors 'self'"), ("x-frame-options", "SAMEORIGIN")]
+        for status, hdrs, _ in (get(self.port, "/voice/health"), get(self.port, "/voice/nothing")):
+            self.assertEqual([(k, hdrs.get(k)) for k, _ in sealed], sealed, (status, hdrs))
+        self.assertNotIn("x-frame-options", get(self.port, "/")[1], "the web server decides its own frame headers")
+        c = socket.create_connection(("127.0.0.1", self.port), 10)
+        self.addCleanup(c.close)
+        c.sendall(b"GET /preview HTTP/1.1\r\nHost: x\r\n\r\n")
+        got = b""
+        while True:
+            d = c.recv(65536)
+            if not d:
+                break
+            got += d
+        self.assertEqual(got, b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Security-Policy: script-src 'self'\r\n"
+                              b"Content-Security-Policy: frame-ancestors 'self' https://web.example.org\r\nContent-Length: 7\r\n"
+                              b"Connection: close\r\n\r\npreview")
 
     def test_connection_close_is_added_when_the_client_sent_none(self):
         get(self.port, "/")
@@ -245,7 +257,7 @@ class TerminalPath(FrontCase):
 
     def test_a_large_post_body_to_terminal_does_not_deadlock(self):
         # Upstream HTTP server waits to read the full 256 KiB POST body before answering:
-        # front._terminal must pump request bytes concurrently while guarding the response head.
+        # front._terminal must pump both directions at once.
         import http.server
         received = []
 
@@ -272,13 +284,11 @@ class TerminalPath(FrontCase):
 
         payload = b"P" * (256 * 1024)
         t0 = time.monotonic()
-        status, hdrs, body = post(f.address[1], "/api/paste-image", payload, "image/png")
+        status, _, body = post(f.address[1], "/api/paste-image", payload, "image/png")
         self.assertLess(time.monotonic() - t0, 3.0)
         self.assertEqual(status, 200)
         self.assertEqual(received, [len(payload)])
         self.assertEqual(json.loads(body), {"ok": True})
-        self.assertEqual(hdrs.get("x-frame-options"), "SAMEORIGIN")
-        self.assertIn("frame-ancestors 'self'", hdrs.get("content-security-policy", ""))
 
     def test_half_closing_the_request_still_gets_the_answer(self):
         status, _, body = exchange(self.port, b"GET / HTTP/1.1\r\nHost: x\r\n\r\n", half_close=True)

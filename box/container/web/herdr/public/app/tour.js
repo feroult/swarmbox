@@ -26,7 +26,7 @@ export const TOUR_STEPS = [
   { id: 'tabs', title: 'tour.tabs_title', body: 'tour.tabs_body', targets: ['#sidebar-agents-section', '#sidebar-shells-section', '#btn-mobile-switcher'] },
   { id: 'worktrees', title: 'tour.worktrees_title', body: 'tour.worktrees_body', targets: ['#btn-new-agent'] },
   { id: 'sysop', title: 'tour.sysop_title', body: 'tour.sysop_body', targets: ['#btn-toggle-sysop', '#mobile-capsule'] },
-  { id: 'previews', title: 'tour.previews_title', body: 'tour.previews_body', targets: ['#link-previews'] },
+  { id: 'previews', title: 'tour.previews_title', body: 'tour.previews_body', targets: ['#btn-previews'] },
 ];
 
 function defaultStorage() {

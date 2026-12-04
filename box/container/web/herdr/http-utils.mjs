@@ -31,9 +31,12 @@ export const VENDOR_ASSETS = new Map([
   ['/vendor/fonts/nerd-symbols.woff2', path.join(NODE_MODULES, '@azurity/pure-nerd-font/PureNerdFont.woff2')],
 ]);
 
+// No other origin may frame a page of the Studio: a click in a frame would press a button of the page. server.mjs sets these on
+// every answer of the Studio before any route runs (a preview's answer has its own: preview-proxy.mjs).
+export const STUDIO_FRAME = { 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN' };
+
 export const SECURITY_HEADERS = {
-  'Content-Security-Policy': "frame-ancestors 'self'",
-  'X-Frame-Options': 'SAMEORIGIN',
+  ...STUDIO_FRAME,
   'X-Content-Type-Options': 'nosniff',
 };
 
