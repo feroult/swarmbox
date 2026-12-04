@@ -564,7 +564,7 @@ def main(argv=None):
     i = 0
     while i < len(args):
         a = args[i]
-        if a in ("-h", "--help"):
+        if a in ("-h", "--help", "help"):
             print(__doc__.strip())
             return 0
         if a == "--section" and i + 1 < len(args):

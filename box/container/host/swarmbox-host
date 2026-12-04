@@ -3623,6 +3623,11 @@ cmd_update() {
     up_src=$R_SRC
     split_image "$up_cur"
     up_repo=$IR_REPO
+    # the version the box is on: its exact X.Y.Z tag; a moving tag or a digest names no version, so the image is named instead
+    case $IR_DIGEST:$IR_TAG in
+        0:[0-9]*.[0-9]*.[0-9]*) up_from=$IR_TAG ;;
+        *) up_from=$up_cur ;;
+    esac
     if [ "$up_to_set" = 1 ]; then
         up_tag=$up_to
     else
@@ -3659,7 +3664,13 @@ cmd_update() {
     if [ "$up_src" = env ]; then
         warn "SWARMBOX_IMAGE is set ($up_cur) and overrides the IMAGE written to $CFG_FILE."
     fi
-    printf 'updated to %s; run `swarmbox reset` to use it (running sessions end)\n' "$up_ver"
+    if [ "$up_from" != "$up_ver" ]; then
+        printf 'updated %s → %s; run `swarmbox reset` to use it (running sessions end)\n' "$up_from" "$up_ver"
+    elif [ "$up_to_set" = 1 ]; then
+        printf 'already on %s: nothing to do\n' "$up_ver"
+    else
+        printf 'already on %s, the newest of %s: nothing to do\n' "$up_ver" "$up_tag"
+    fi
 }
 
 # prepare_script_refresh NEWFILE VERSION: copies the script of the image next to this script, ready to be renamed over it

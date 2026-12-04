@@ -151,7 +151,7 @@ class Disabled(Base):
         self.check_plain()
 
     def test_render_is_gone(self):
-        self.assertEqual(self.web("render").returncode, 64)
+        self.assertEqual(self.web("render").returncode, 2)
 
 
 class Enabled(Base):

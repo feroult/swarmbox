@@ -509,7 +509,7 @@ script in the image reports the tag's version, a vulnerability scan (grype), the
 **`swarmbox update`.** Without options it pulls the moving `X.Y` tag of the series in `IMAGE` (`--to TAG` takes exactly that tag). It extracts the archive of the pulled image into a temporary folder (the
 archive's member names are checked: no absolute or `..` names, only files and folders), reads the exact `X.Y.Z` from it, creates a local tag `<repo>:X.Y.Z`, renames the folder over the old support files,
 replaces the script itself (a copy next to it, then a rename, so a running copy is never cut) when the image's is newer, and keeps it with a message when it is newer than the image or its folder cannot be written,
-writes `IMAGE=<repo>:X.Y.Z`, and prints `updated to X.Y.Z; run swarmbox reset to use it`. Any failure before the rename changes nothing. It never recreates the box. The exact local tag makes a later
+writes `IMAGE=<repo>:X.Y.Z`, and prints `updated A → X.Y.Z; run swarmbox reset to use it`, or `already on X.Y.Z…: nothing to do` without the advice when the version did not change. Any failure before the rename changes nothing. It never recreates the box. The exact local tag makes a later
 `reset` work offline. Rollback: `swarmbox update --to <older tag>` refreshes the support files and keeps the newer script (it still runs), or install the older tag again with its `install`. The workspace is kept either way.
 An `IMAGE` with no `X.Y` series (a digest, `latest`, `dev`) needs `--to`.
 

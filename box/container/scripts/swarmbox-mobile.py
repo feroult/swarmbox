@@ -143,7 +143,7 @@ def revoke(device_id):
 
 
 def _usage():
-    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    print(__doc__.split("\n\n")[1] + "\ntry: swarmbox-mobile --help", file=sys.stderr)
     return 2
 
 
