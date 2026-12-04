@@ -640,6 +640,73 @@ class Verify(WorktreeCase):
         self.assertIn("TAIL_END", r_big["output"])
 
 
+class Recap(WorktreeCase):
+    """recap: per worktree, the commits and files since the last look, the last verify result and the agents in it."""
+
+    def setUp(self):
+        super().setUp()
+        self.tabs = os.path.join(self.tmp, "fake-tabs")    # never the box's own swarmbox-tabs
+        with open(self.tabs, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho '[]'\n")
+        os.chmod(self.tabs, 0o755)
+        self.env["SWARMBOX_TEST_TABS_BIN"] = self.tabs
+
+    def _commit(self, path, name, msg):
+        with open(os.path.join(path, name), "w", encoding="utf-8") as f:
+            f.write(msg + "\n")
+        git(path, "add", name)
+        git(path, "commit", "-q", "-m", msg)
+
+    def test_commits_and_files_since_the_last_look_then_quiet(self):
+        busy = wt.create_worktree(self.repo, env=self.env)
+        idle = wt.create_worktree(self.repo, env=self.env)
+        self._commit(busy["path"], "cart.py", "add cart")
+        self._commit(busy["path"], "pay.py", "add payment")
+
+        rc = wt.recap(env=self.env)
+        self.assertTrue(rc["first"])
+        by = {i["id"]: i for i in rc["worktrees"]}
+        self.assertEqual([c["subject"] for c in by[busy["id"]]["commits"]], ["add payment", "add cart"])
+        self.assertEqual(sorted(by[busy["id"]]["files"]), ["cart.py", "pay.py"])
+        self.assertTrue(by[busy["id"]]["active"])
+        self.assertFalse(by[idle["id"]]["active"])
+        self.assertEqual((rc["active_count"], rc["quiet_count"]), (1, 1))
+
+        again = wt.recap(now=rc["now"] + 5, env=self.env)
+        self.assertEqual((again["first"], again["since"], again["active_count"]), (False, rc["now"], 0), "seen once, quiet after")
+
+    def test_peek_and_since_leave_the_marker(self):
+        wt.create_worktree(self.repo, env=self.env)
+        run_wt(["recap", "--peek"], self.env, check=True)
+        self.assertIsNone(wt.read_recap_seen(self.env))
+        out = json.loads(run_wt(["recap", "--since", "1"], self.env, check=True).stdout)
+        self.assertEqual((out["since"], out["marked"]), (1, False))
+        self.assertIsNone(wt.read_recap_seen(self.env))
+        self.assertEqual(json.loads(run_wt(["recap", "--since", "x"], self.env).stdout)["err"], "bad_arg")
+
+    def test_verify_result_shows_as_test_status_and_goes_stale_on_a_new_commit(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        wt.verify_repo(made["path"], cmd="exit 1", env=self.env)
+        t = wt.recap(env=self.env)["worktrees"][0]["tests"]
+        self.assertEqual((t["ok"], t["new"], t["stale"]), (False, True, False))
+        self.assertFalse(wt.recap(mark=False, env=self.env)["worktrees"][0]["tests"]["new"], "seen by the last recap")
+        self._commit(made["path"], "fix.py", "fix it")
+        t = wt.recap(since=0, mark=False, env=self.env)["worktrees"][0]["tests"]
+        self.assertTrue(t["stale"])
+
+    def test_text_names_the_agent_commits_and_quiet_worktrees(self):
+        busy = wt.create_worktree(self.repo, env=self.env)
+        idle = wt.create_worktree(self.repo, env=self.env)
+        self._commit(busy["path"], "cart.py", "add cart")
+        with open(self.tabs, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho '[{\"tab\":\"t1\",\"dir\":\"%s\",\"cmd\":\"claude\"}]'\n" % busy["path"])
+        r = run_wt(["recap", "--text"], self.env, check=True)
+        self.assertIn("* shop-api  %s (claude)" % busy["branch"], r.stdout)
+        self.assertIn("add cart", r.stdout)
+        self.assertIn("tests not run", r.stdout)
+        self.assertIn("Quiet: %s" % idle["branch"], r.stdout)
+
+
 class StatusAndSync(WorktreeCase):
     """Status (commits, files, diff, upstream) and sync."""
 

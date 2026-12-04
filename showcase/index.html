@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwarmBox evolutions</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e; --accent:#58a6ff; --ok:#3fb950; --bad:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header, main { max-width:880px; margin:0 auto; padding:0 20px; }
+  header { padding-top:48px; padding-bottom:16px; }
+  header h1 { margin:0 0 6px; font-size:28px; }
+  header p { margin:0; color:var(--dim); }
+  main { display:grid; gap:20px; padding-bottom:64px; }
+  article { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:22px 24px; }
+  article h2 { margin:0 0 4px; font-size:20px; }
+  .meta { color:var(--dim); font-size:13px; margin-bottom:12px; }
+  .meta code { color:var(--accent); }
+  h3 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:18px 0 6px; }
+  ul { margin:0; padding-left:20px; }
+  code { font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:#0b0f14; padding:1px 5px; border-radius:4px; }
+  pre { background:#0b0f14; border:1px solid var(--line); border-radius:8px; padding:12px 14px; overflow-x:auto; margin:0; }
+  pre code { background:none; padding:0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .dim { color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SwarmBox evolutions</h1>
+  <p>One card per improvement, each on its own branch, waiting for review.</p>
+</header>
+<main>
+
+<!-- evo:session-recap -->
+<article id="evo-session-recap">
+  <h2>Session recap: what happened while you were away</h2>
+  <div class="meta">Branch <code>sb/wt-ef02</code> &middot; 2026-12-04 &middot; area: worktrees</div>
+  <p>Coming back after hours with several agents at work used to mean opening each worktree's popover one by one.
+     <code>swarmbox-worktree recap</code> gives one screen: for each worktree, the agent open in it, the commits and files since
+     your last look, the last test (verify) result, uncommitted changes, and the quiet worktrees in one line.</p>
+
+  <h3>What changed</h3>
+  <ul>
+    <li>New subcommand <code>swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]</code> (JSON by default, like the other subcommands).</li>
+    <li>A "last looked" mark in <code>$XDG_DATA_HOME/swarmbox/recap-seen.json</code>; each recap moves it to now, <code>--peek</code> and <code>--since</code> leave it. The first recap covers the last 24 hours.</li>
+    <li><code>swarmbox-worktree verify</code> now records its last result in the worktree's record, so the recap can say passed / failed and flag a result older than HEAD.</li>
+    <li>Agents per worktree come from the open tabs (<code>swarmbox-tabs list</code>), best effort.</li>
+    <li>4 new fast tests in <code>box/tests/fast/test_worktree.py</code> (class <code>Recap</code>); docs in <code>box/docs/worktrees-design.md</code> &sect;7; changelog fragment.</li>
+  </ul>
+
+  <h3>How to try it</h3>
+<pre><code>git checkout sb/wt-ef02
+python3 box/tests/fast/test_worktree.py Recap        # the new tests
+python3 box/container/scripts/swarmbox-worktree.py recap --text --peek   # in the box, without moving the mark
+swarmbox worktree recap --text                       # from the host, once the image is rebuilt</code></pre>
+
+  <h3>Sample output</h3>
+  <p class="dim">From a run in a temporary HOME; the agent names in parentheses are added for illustration (that run had no tabs open).</p>
+<pre><code>Since 2026-12-03 01:02 (24h ago), first recap: 2 worktrees changed, 1 quiet
+
+* shop  sb/wt-129c (claude)
+  1 commit | 1 file | tests <span class="bad">FAILED</span> just now | 2 uncommitted | 1 ahead of main
+    5168e86 refactor: split api
+  files: api.py
+
+* shop  sb/wt-fa8e (codex)
+  2 commits | 2 files | tests <span class="ok">passed</span> just now | 2 ahead of main
+    59a7005 fix: tax rounding
+    bb80444 feat: cart totals
+  files: tax.py, cart.py
+
+<span class="dim">Quiet: sb/wt-0a29</span></code></pre>
+
+  <h3>Limits</h3>
+  <ul>
+    <li>Only managed worktrees (those under the worktree root), not the main checkout.</li>
+    <li>Test status is only what <code>swarmbox-worktree verify</code> ran; tests an agent runs by hand are not seen.</li>
+    <li>CLI only for now: no Web Studio panel yet.</li>
+  </ul>
+</article>
+<!-- /evo -->
+
+</main>
+</body>
+</html>

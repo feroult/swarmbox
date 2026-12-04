@@ -73,3 +73,18 @@ Keeping Sysop prompts lean and compliant with [addons-design.md](addons-design.m
 - **`list_tabs`** adds `"worktree": {"branch", "base", "repo", "path"}` only for tabs inside a worktree.
 - **`open_tab`** gains one optional boolean parameter `worktree`.
 - **One host capability (`swarmbox-worktree`)** exposed via one compact MCP action `worktree(tab, action, clean?)` (`action`: `status` | `merge` | `remove`): `status` is read-only; `merge` and `remove` pass through the Sysop risk policy.
+
+---
+
+## 7. Recap (returning after hours away)
+
+`swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]` summarizes each managed worktree since the user last looked:
+the agents open in it (from `swarmbox-tabs list`), the commits newer than the mark and the files they touched, the last `verify`
+result, uncommitted changes and how far it is ahead of its base. Worktrees with no new commit and no new verify run are *quiet* and
+share one line in `--text`.
+
+- **The mark** is `$XDG_DATA_HOME/swarmbox/recap-seen.json` (`{"seen_at": epoch}`); each recap moves it to now, except with `--peek`
+  or `--since`. The first recap looks back 24 hours.
+- **Test status** is the last `swarmbox-worktree verify` run in that worktree, kept as `last_verify` (`ok`, `exit_code`, `cmd`, `at`,
+  `head`) in its record under `.meta/`; it is flagged `stale` once HEAD moves past the commit it ran on. Tests an agent runs by hand
+  are not seen.
