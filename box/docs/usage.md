@@ -1,11 +1,25 @@
 # Usage: what the agents spent, per worktree
 
 `swarmbox-usage` adds up the tokens every agent of the box spent and what they would cost at the vendors' list prices: per worktree
-and agent, per agent, per model or per session, for any period. The Usage panel of the Web Studio (the chart button in the top bar, or
-`/usage` in a tab of its own) answers the four questions people ask, and no more: how much (one number, and its change from the period
-before), per agent (a chip each; a press shows that agent alone), over time (a column per day, per agent) and where (the worktrees,
-most first). What the tokens are made of (input, output, cache) is behind "Details". From the host: `swarmbox usage`.
-Nothing is sent anywhere.
+and agent, per agent, per model or per session, for any period. From the host: `swarmbox usage`. Nothing is sent anywhere.
+
+## The Usage panel
+
+The panel of the Web Studio (the chart button in the top bar, or `/usage` in a tab of its own) shows a period of whole days of your
+own calendar: 7 days are today and the six before it, compared with the same days of the week before (30 days: the 30 before; 24
+hours: the hours). It reads in dollars or in tokens:
+
+- **$**: the spend, its pace (per day, and 30 days at that pace), the cache hit and what the cache saved, the sessions; each day
+  stacked per agent with the same day before as an outline (a column's tooltip says its change and the worktrees that spent most);
+  per agent (models and sessions) and per model (with its list price); where it went (the worktrees, with a filter); the hours of
+  the day; what the cost is made of.
+- **Tokens**, in the vendors' words: **input** is everything the model read (cache read + cache write + uncached input), **output**
+  what it wrote (thinking included), **cache hit** the share of the input read from the cache. Input per day by kind, with each day's
+  cache hit over its column; output per day per agent, on an axis of its own (it is a fraction of the input); per agent, each kind;
+  the worktrees with their cache hit.
+
+A press on an agent shows it alone everywhere. A worktree opens its own page: its agents, its days, and its sessions, the most first,
+each with its model, requests, tokens, cache hit and cost (a press on the id copies it).
 
 ```sh
 swarmbox-usage                       # per worktree and agent, all time
@@ -13,6 +27,8 @@ swarmbox-usage --since 7d            # the last 7 days (also 24h, 2w, or a date:
 swarmbox-usage --by model            # per model (also: agent, worktree, session)
 swarmbox-usage --json                # the same report as JSON, with the period before (`previous`) when there is a --since
 swarmbox-usage --json --timeline     # with each hour's tokens and cost per group (--timeline-by agent: per agent; GET /api/usage)
+swarmbox-usage --since 2026-11-28T00:00:00-03:00 --compare-days 7   # from a moment, against the same days of the week before
+swarmbox-usage --by session --worktree ~/swarmbox                   # the sessions of one folder (as the report names it)
 swarmbox-usage --ingest              # only copy what is new into the ledger
 swarmbox-usage --check               # whether each agent's adapter still reads its transcripts
 swarmbox-usage --prices prices.json  # more prices, or other ones (also $SWARMBOX_USAGE_PRICES)
@@ -70,9 +86,10 @@ Claude's [pricing page](https://platform.claude.com/docs/en/about-claude/pricing
 
 Then the modifiers of the request: fast mode (`speed: fast`) at 2x and US-only inference (`inference_geo: us`) at 1.1x, on every kind
 of token; Claude Haiku 5.5's higher prices for a prompt (input + cache reads + cache writes) over 100,000 tokens. The report splits the
-cost by kind (`cost_kinds`), gives the cache hit rate (`cache_hit`: cache reads / prompt tokens) and what the cache saved
-(`cache_saved`: the reads at the input price less what they cost, less the premium of the writes); the panel shows the split under
-"Details".
+cost by kind (`cost_kinds`), gives the cache hit rate (`cache_hit`: cache reads / input) and what the cache saved
+(`cache_saved`: the reads at the input price less what they cost, less the premium of the writes). The JSON report also has each
+model's list price (`models`), the period before per kind (`previous`) and, with `--timeline`, the hours of the period before
+(`previous_timeline`), each hour's tokens per group and kind (`group_kinds`) and per worktree (`worktrees`: tokens and dollars).
 
 A built-in price matches the model's id exactly, or with a date or a context tag after it (`claude-sonnet-4-5-20250929`,
 `claude-opus-4-6[1m]`): a newer model that only starts like an older one (`claude-opus-5-6`) shows no price rather than the older one's.
