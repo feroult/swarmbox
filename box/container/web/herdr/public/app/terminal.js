@@ -381,6 +381,16 @@ export function scheduleFit() {
 // match exact glyph metrics on frame 0 (eliminating post-boot font-metric reflow).
 let fontsSettled = false;
 
+// Chromium may drop a background tab's 2D canvases (contextlost) and hand them back blank;
+// xterm repaints only the blinking cursor layer, so the terminal reads as black until a redraw.
+export function repaintSession(sess) {
+  if (!sess || !sess.term) return;
+  requestAnimationFrame(() => {
+    try { sess.term.clearTextureAtlas(); } catch (_) {}
+    try { sess.term.refresh(0, Math.max(0, sess.term.rows - 1)); } catch (_) {}
+  });
+}
+
 export function flushAllTextureAtlases() {
   for (const s of state.tabSessions.values()) {
     try { s.term.clearTextureAtlas(); } catch (_) {}
@@ -1638,6 +1648,7 @@ export function initTerminal() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       ensureConnectionsAlive();
+      repaintSession(activeSession());
       sendStudioPresence('foreground', state.activeId);
     } else {
       sendStudioPresence('background');
@@ -1649,6 +1660,7 @@ export function initTerminal() {
   });
   window.addEventListener('focus', () => {
     ensureConnectionsAlive();
+    repaintSession(activeSession());
     sendStudioPresence('foreground', state.activeId);
   });
   window.addEventListener('blur', () => {
@@ -1658,6 +1670,12 @@ export function initTerminal() {
       sess.ws.send(JSON.stringify({ type: 'focus', focused: false }));
     }
   });
+  // contextrestored does not bubble, but the capture phase still sees it.
+  document.addEventListener('contextrestored', (e) => {
+    for (const sess of state.tabSessions.values()) {
+      if (sess.paneEl && sess.paneEl.contains(e.target)) repaintSession(sess);
+    }
+  }, true);
   window.addEventListener('online', () => {
     if (document.visibilityState === 'visible') ensureConnectionsAlive();
   });
