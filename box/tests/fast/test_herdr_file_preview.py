@@ -39,6 +39,34 @@ def run_node_json(script, env=None):
     return json.loads(p.stdout)
 
 
+# A gateway (server.mjs) on 127.0.0.1 at a random port, with a fake hc and no websocket package; `base` and getJson() are in scope.
+GATEWAY_PRELUDE = """
+import { registerHooks } from 'node:module';
+if (typeof registerHooks === 'function') {
+  registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === 'ws') return { shortCircuit: true, url: 'data:text/javascript,export class WebSocketServer { constructor(){ this.clients = new Set(); } on(){} handleUpgrade(){} }' };
+      return next(specifier, context);
+    },
+  });
+}
+const { createGateway } = await import('./server.mjs');
+const fakeHc = { terminals: new Map(), on() {}, proc: null, close() {} };
+const { server } = createGateway({ hc: fakeHc });
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+const getJson = async (u) => {
+  const r = await fetch(base + u, { signal: AbortSignal.timeout(5000) });
+  const text = await r.text();
+  let body = null;
+  try { body = JSON.parse(text); } catch (_) {}
+  return { status: r.status, body, text };
+};
+const q = (p) => encodeURIComponent(p);
+const rawUrl = (abs) => '/api/files/raw' + abs.split('/').map(encodeURIComponent).join('/');
+"""
+
+
 @unittest.skipUnless(NODE, "node not installed")
 class FilePreviewTests(unittest.TestCase):
     def setUp(self):
@@ -317,7 +345,7 @@ class FilePreviewTests(unittest.TestCase):
               viewStatus: viewRes.status, hasViewerRoot: viewText.includes('standalone-viewer'),
             }}));
             """,
-            env={"HOME": self.home, "SWARMBOX_HC_AUTOSTART": "0"},
+            env=self.gateway_env(),
         )
         self.assertEqual(res["statMd"]["status"], 200)
         self.assertEqual(res["statMd"]["body"]["category"], "markdown")
@@ -334,6 +362,92 @@ class FilePreviewTests(unittest.TestCase):
         self.assertEqual(res["rawPngType"], "image/png")
         self.assertEqual(res["viewStatus"], 200)
         self.assertTrue(res["hasViewerRoot"])
+
+    def gateway_env(self):
+        run = os.path.join(self.tmp, "run")
+        return {"HOME": self.home, "SWARMBOX_HC_AUTOSTART": "0", "SB_RUN_DIR": run,
+                "SB_BUS_SOCKET": os.path.join(run, "bus.sock")}
+
+    def test_the_agents_credentials_are_refused_everywhere(self):
+        paths = (".claude/.credentials.json", ".codex/auth.json", ".local/share/opencode/auth.json", ".config/gh/hosts.yml",
+                 ".git-credentials", ".docker/config.json", ".kube/config")
+        for rel in paths:
+            full = os.path.join(self.home, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as f:
+                f.write("token\n")
+        res = run_node_json(GATEWAY_PRELUDE + f"""
+            const home = {json.dumps(self.home)};
+            const out = {{}};
+            for (const rel of {json.dumps(paths)}) {{
+              const abs = home + '/' + rel;
+              const dir = abs.slice(0, abs.lastIndexOf('/'));
+              const listed = (await getJson('/api/files/list?path=' + q(dir))).body.items.map((i) => i.name);
+              out[rel] = {{
+                stat: await getJson('/api/files/stat?path=' + q(abs)),
+                read: await getJson('/api/files/read?path=' + q(abs)),
+                raw: (await getJson(rawUrl(abs))).status,
+                listed,
+              }};
+            }}
+            server.close();
+            console.log(JSON.stringify(out));
+            """, env=self.gateway_env())
+        for rel in paths:
+            with self.subTest(rel):
+                got = res[rel]
+                self.assertEqual((got["stat"]["status"], got["stat"]["body"]["error"]), (403, "restricted_path"))
+                self.assertEqual((got["read"]["status"], got["read"]["body"]["error"]), (403, "restricted_path"))
+                self.assertEqual(got["raw"], 403)
+                self.assertNotIn(os.path.basename(rel), got["listed"])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a chmod 000 file")
+    def test_a_file_that_cannot_be_read_gets_a_reply_and_the_server_stays_up(self):
+        locked = os.path.join(self.home, "report", "locked.txt")
+        with open(locked, "w", encoding="utf-8") as f:
+            f.write("x")
+        os.chmod(locked, 0)
+        gone = os.path.join(self.home, "report", "gone.txt")
+        res = run_node_json(GATEWAY_PRELUDE + f"""
+            const http = await import('node:http');
+            const {{ streamFile }} = await import('./routes-system.mjs');
+            const locked = {json.dumps(locked)};
+            const raw = await getJson(rawUrl(locked));
+            const read = await getJson('/api/files/read?path=' + q(locked));
+            const next = await getJson('/api/files/stat?path=' + q({json.dumps(self.home + "/report/metrics.json")}));
+            // A file deleted between the route's stat and its read: the stream finds nothing to open.
+            const one = http.createServer((req, res) => streamFile(res, {json.dumps(gone)}, 200, {{ 'Content-Type': 'text/plain' }}));
+            await new Promise((resolve) => one.listen(0, '127.0.0.1', resolve));
+            const r = await fetch(`http://127.0.0.1:${{one.address().port}}/`, {{ signal: AbortSignal.timeout(5000) }});
+            const deleted = {{ status: r.status, text: await r.text() }};
+            one.close();
+            server.close();
+            console.log(JSON.stringify({{ raw, read, next: next.status, deleted }}));
+            """, env=self.gateway_env())
+        self.assertEqual((res["raw"]["status"], res["raw"]["body"]["error"]), (403, "forbidden"))
+        self.assertEqual((res["read"]["status"], res["read"]["body"]["error"]), (403, "forbidden"))
+        self.assertEqual(res["next"], 200)
+        self.assertEqual((res["deleted"]["status"], json.loads(res["deleted"]["text"])["error"]), (404, "not_found"))
+        for text in (res["raw"]["text"], res["read"]["text"], res["deleted"]["text"]):
+            self.assertNotIn(self.tmp, text)
+
+    def test_a_fifo_is_not_a_file_and_is_never_opened(self):
+        fifo = os.path.join(self.home, "report", "pipe")
+        os.mkfifo(fifo)
+        res = run_node_json(GATEWAY_PRELUDE + f"""
+            const fifo = {json.dumps(fifo)};
+            const started = Date.now();
+            const stat = await getJson('/api/files/stat?path=' + q(fifo));
+            const read = await getJson('/api/files/read?path=' + q(fifo));
+            const raw = await getJson(rawUrl(fifo));
+            const ms = Date.now() - started;
+            server.close();
+            console.log(JSON.stringify({{ stat, read, raw, ms }}));
+            """, env=self.gateway_env())
+        self.assertEqual((res["stat"]["status"], res["stat"]["body"]["kind"]), (200, "other"))
+        self.assertEqual((res["read"]["status"], res["read"]["body"]["error"]), (400, "not_a_file"))
+        self.assertEqual((res["raw"]["status"], res["raw"]["body"]["error"]), (400, "not_a_file"))
+        self.assertLess(res["ms"], 1000)
 
 
 if __name__ == "__main__":
