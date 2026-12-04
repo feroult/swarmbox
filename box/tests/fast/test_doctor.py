@@ -127,6 +127,9 @@ class BoxReport(unittest.TestCase):
             self.assertEqual(checks[name]["status"], "warn", name)
             self.assertIn(fix, checks[name]["fix"], name)
         self.assertNotIn(str(up), checks["previews"]["detail"])
+        self.assertIn("1 of 2 shared ports has nothing listening", checks["previews"]["detail"])
+        self.assertIn("1 stale folder git no longer knows", checks["worktrees"]["detail"])
+        self.assertIn("2 transcripts changed", checks["usage"]["detail"])
 
     def test_broken_nested_podman_and_low_memory_fail(self):
         self.fakes({"podman": 'case "$1" in --version) echo "podman version 5.4.2" ;; info) echo "cannot open /dev/net/tun" >&2; exit 125 ;; esac'})
@@ -141,11 +144,14 @@ class BoxReport(unittest.TestCase):
         for name in HEALTHY:
             os.unlink(os.path.join(self.bin, name))
         self.fakes({"podman": "exit 127"})   # never the podman of the machine that runs the suite
+        with open(self.meminfo, "w") as f:
+            f.write("MemTotal: 8388608 kB\n")
         rc, checks = self.run_doctor()
         self.assertEqual(rc, 1)   # no podman in the box is a failure
         self.assertEqual(checks["nested podman"]["status"], "fail")
-        for name in ("addons", "agents", "stacks", "worktrees"):
+        for name in ("addons", "agents", "stacks", "worktrees", "memory"):
             self.assertEqual(checks[name]["status"], "warn", name)
+        self.assertEqual([k for k, c in checks.items() if c["status"] != "pass" and not c["fix"]], [], "each problem has a fix")
 
     def test_usage_error(self):
         p = subprocess.run([sys.executable, DOCTOR, "--bogus"], capture_output=True, text=True, timeout=30)

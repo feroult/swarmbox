@@ -1,0 +1,110 @@
+// The Web Studio's global keyboard shortcuts, in one table: app.js matches the Alt keys with it (matchShortcut), Settings › System
+// draws its cheat sheet from it, the status bar its hint, and the catalogs' tooltips name the keys through its {keys_<id>}
+// placeholders (i18n.js fills them). On a Mac the keys read ⌥ ⇧ ⌘ ("⌥U", "⌘K"), elsewhere "Alt+U", "Ctrl+K".
+//
+// No imports: i18n.js reads this module before anything is translated.
+
+// A key chord is a list of tokens: Mod (⌘ on a Mac, Ctrl elsewhere), Alt, Shift, then the key as it is printed. `keys` lists the
+// chords that do the same thing; `match` says which Alt keys app.js turns into the shortcut (by KeyboardEvent.code, or by the
+// lower-cased key); `shift: true` needs Shift, a match without it takes either. `hint` is the word of the status bar, in its order.
+export const SHORTCUTS = [
+  { id: 'palette', group: 'tabs', label: 'settings.kbd_palette', hint: 'page.shortcuts_palette', keys: [['Mod', 'K'], ['Alt', 'K']],
+    match: [{ code: ['KeyK'], key: ['k'], result: { action: 'palette' } }] },
+  { id: 'new_agent', group: 'tabs', label: 'settings.kbd_new_agent', hint: 'page.shortcuts_agent', keys: [['Alt', 'A']],
+    match: [{ code: ['KeyA'], key: ['a'], result: { action: 'new-agent' } }] },
+  { id: 'new_shell', group: 'tabs', label: 'settings.kbd_new_terminal', hint: 'page.shortcuts_shell', keys: [['Alt', 'N']],
+    match: [{ code: ['KeyN'], key: ['n'], result: { action: 'new-shell' } }] },
+  { id: 'tab', group: 'tabs', label: 'settings.kbd_switch_tab', hint: 'page.shortcuts_tabs', keys: [['Alt', '1..9']], match: [] },
+  { id: 'rename', group: 'tabs', label: 'settings.kbd_rename_tab', hint: 'page.shortcuts_rename', keys: [['Alt', 'R']],
+    match: [{ code: ['KeyR'], key: ['r'], result: { action: 'rename' } }] },
+  { id: 'sidebar', group: 'panels', label: 'settings.kbd_sidebar', hint: 'page.shortcuts_sidebar', keys: [['Alt', 'B']],
+    match: [{ code: ['KeyB'], key: ['b'], result: { action: 'sidebar' } }] },
+  { id: 'usage', group: 'panels', label: 'settings.kbd_usage', hint: 'page.shortcuts_usage', keys: [['Alt', 'U']],
+    match: [{ code: ['KeyU'], key: ['u'], result: { action: 'panel', name: 'usage' } }] },
+  { id: 'previews', group: 'panels', label: 'settings.kbd_previews', hint: 'page.shortcuts_previews', keys: [['Alt', 'P']],
+    match: [{ code: ['KeyP'], key: ['p'], result: { action: 'panel', name: 'previews' } }] },
+  { id: 'settings', group: 'panels', label: 'settings.kbd_settings', hint: 'page.shortcuts_settings', keys: [['Alt', ',']],
+    match: [{ code: ['Comma'], key: [','], result: { action: 'settings' } }] },
+  { id: 'sysop_focus', group: 'sysop', label: 'settings.kbd_sysop_focus', keys: [['Alt', 'Shift', 'S']],
+    match: [{ code: ['KeyS'], key: ['s'], shift: true, result: { action: 'sysop-focus' } }] },
+  { id: 'sysop', group: 'sysop', label: 'settings.kbd_sysop', keys: [['Alt', 'S']],
+    match: [{ code: ['KeyS'], key: ['s'], result: { action: 'sysop' } }] },
+  { id: 'goal', group: 'sysop', label: 'settings.kbd_goal', keys: [['Alt', 'G']],
+    match: [{ code: ['KeyG'], key: ['g'], result: { action: 'goal' } }] },
+  { id: 'theme', group: 'view', label: 'settings.kbd_theme', keys: [['Alt', 'T']],
+    match: [{ code: ['KeyT'], key: ['t'], result: { action: 'theme' } }] },
+  { id: 'font', group: 'view', label: 'settings.kbd_font', keys: [['Alt', '- / = / 0']],
+    match: [
+      { code: ['Equal', 'NumpadAdd'], key: ['=', '+'], result: { action: 'font', delta: 1 } },
+      { code: ['Minus', 'NumpadSubtract'], key: ['-', '_'], result: { action: 'font', delta: -1 } },
+      { code: ['Digit0', 'Numpad0'], key: ['0'], result: { action: 'font', delta: 0 } },
+    ] },
+];
+
+// The cheat sheet's sections, in order, with their titles.
+export const SHORTCUT_GROUPS = [
+  ['tabs', 'settings.kbd_group_tabs'],
+  ['panels', 'settings.kbd_group_panels'],
+  ['sysop', 'settings.kbd_group_sysop'],
+  ['view', 'settings.kbd_group_view'],
+];
+
+// Alt+1..9 picks a tab by its place: a digit of the main row, of the keypad, or (a layout without codes) the key itself.
+function matchTab(code, key) {
+  const m = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+  if (m) return { action: 'tab', idx: Number(m[1]) - 1 };
+  if (key >= '1' && key <= '9') return { action: 'tab', idx: Number(key) - 1 };
+  return null;
+}
+
+// An Alt shortcut's action ({ action, ...its argument }) for a keydown, or null. Ctrl or Meta with it is not one.
+export function matchShortcut(e) {
+  if (!e || !e.altKey || e.ctrlKey || e.metaKey) return null;
+  const code = e.code || '';
+  const key = String(e.key || '').toLowerCase();
+  const tab = matchTab(code, key);
+  if (tab) return tab;
+  // the chords that need Shift first, so Alt+Shift+S is not taken by Alt+S
+  for (const wantShift of [true, false]) {
+    if (wantShift && !e.shiftKey) continue;
+    for (const s of SHORTCUTS) {
+      for (const m of s.match) {
+        if (Boolean(m.shift) !== wantShift) continue;
+        if (m.code.includes(code) || m.key.includes(key)) return { ...m.result };
+      }
+    }
+  }
+  return null;
+}
+
+// A Mac (or an iPad with a keyboard) prints ⌥ ⇧ ⌘ and no "+".
+export function isMacPlatform(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (!nav) return false;
+  const p = (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '';
+  return /mac|iphone|ipad|ipod/i.test(p);
+}
+
+const MAC_TOKENS = { Mod: '⌘', Alt: '⌥', Shift: '⇧', Ctrl: '⌃' };
+const OTHER_TOKENS = { Mod: 'Ctrl', Alt: 'Alt', Shift: 'Shift', Ctrl: 'Ctrl' };
+
+export function formatChord(chord, mac = isMacPlatform()) {
+  if (mac) return chord.map((k) => MAC_TOKENS[k] || k).join('');
+  return chord.map((k) => OTHER_TOKENS[k] || k).join('+');
+}
+
+// "Ctrl+K · Alt+K": every chord of a shortcut, by its id.
+export function formatShortcut(id, mac = isMacPlatform()) {
+  const s = SHORTCUTS.find((x) => x.id === id);
+  return s ? s.keys.map((c) => formatChord(c, mac)).join(' · ') : '';
+}
+
+// The {keys_<id>} placeholders of the catalogs: "Collapse sidebar ({keys_sidebar})".
+// The font size's three keys one by one: {keys_font_smaller}, {keys_font_larger}, {keys_font_reset}.
+const FONT_CHORDS = { font_smaller: ['Alt', '-'], font_larger: ['Alt', '='], font_reset: ['Alt', '0'] };
+
+export function shortcutVars(mac = isMacPlatform()) {
+  const out = {};
+  for (const s of SHORTCUTS) out[`keys_${s.id}`] = formatShortcut(s.id, mac);
+  for (const [name, chord] of Object.entries(FONT_CHORDS)) out[`keys_${name}`] = formatChord(chord, mac);
+  return out;
+}
