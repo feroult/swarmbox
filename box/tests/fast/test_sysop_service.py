@@ -1912,11 +1912,11 @@ class Cli(Base):
     def test_goal_without_a_service_exits_3_and_without_a_bus_4(self):
         p = self.run_cli("goal", "hello")
         self.assertEqual(p.returncode, 3, p.stderr)
-        self.assertIn("service running", p.stderr)
+        self.assertIn("the sysop is not running", p.stderr)
         self.bus.stop()
         p = self.run_cli("goal", "hello")
         self.assertEqual(p.returncode, 4)
-        self.assertIn("not running", p.stderr)
+        self.assertIn("the bus is not answering", p.stderr)
 
     def test_goal_status_stop(self):
         self.script([{"sleep": 30}])
@@ -1978,7 +1978,7 @@ class Cli(Base):
         for argv in (("panel",), ("dock", "open"), ("approve", "--window", "@3"), ("veto", "--socket", "/x"), ("stop", "--client", "c")):
             p = self.run_cli(*argv)
             self.assertEqual(p.returncode, 2, argv)
-            self.assertIn("usage:", p.stderr)
+            self.assertIn("try: swarmbox-sysop", p.stderr)
 
     def test_the_command_shape_and_self_test(self):
         h = self.run_cli("--help")

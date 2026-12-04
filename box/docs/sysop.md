@@ -209,15 +209,18 @@ The brain needs `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) in the box's 
 | `sysop.brain` | `auto` | `auto`, an agent's name (its preset) or a command template (no line break) |
 | `sysop.model` | `auto` | the model of the brain, `{model}` (`auto`: the `MODEL` its agent declares) |
 | `sysop.autonomy` | `full-auto` | `full-auto`, `auto`, `confirm-risky` or `confirm-all` |
+| `sysop.autoname` | `1` | `1` names the tabs from what you ask in them (the namer an agent declares, `autoname.py`; never a tab you renamed); `0` leaves the names alone |
 | `sysop.autocontext` | `1` | `1` writes a digest of each repository an agent works in and starts new sessions with it (below); `0` writes none and removes them |
 | `sysop.summaries` | `auto` | the summary of each tab (below): `auto` only while a phone watches the box, `on` always, `off` never |
 | `sysop.countdown` | `4` | seconds an action waits for your veto, 0 to 30 (`0` sends at once) |
 | `sysop.max_steps` | `0` | tool calls of one goal, `0` (unlimited) or `1` to `500` |
 | `sysop.max_seconds` | `0` | seconds of one goal, `0` (unlimited) or `10` to `3600` |
+| `SWARMBOX_SYSOP_APPROVAL_TIMEOUT` | `60` | seconds a high-risk action waits for your Allow before it is refused, 1 to 3600 (an environment variable of the box, not a `swarmbox config` key) |
+| `SWARMBOX_SYSOP_MAX_GOALS` | `5` | goals that may wait in the queue, 1 to 100 (an environment variable of the box, not a `swarmbox config` key) |
 | `sysop.topic` | `goal` | the bus topic the sysop listens on (`[a-z0-9][a-z0-9._-]{0,62}`); it hears voice when `voice.topic` is the same name |
 | `sysop.group` | `sysop` | the group the sysop subscribes with (same charset); members of a group share the goals, one each |
 
-A setting that equals its default is not passed to the box. Inside the box the sysop reads `SWARMBOX_SYSOP_BRAIN`, `_MODEL`, `_AUTONOMY`, `_AUTOCONTEXT`, `_COUNTDOWN`, `_MAX_STEPS`, `_MAX_SECONDS`, `_TOPIC` and `_GROUP`. Changing a setting needs `swarmbox reset`; after `swarmbox update` the addon refreshes its code at the next start.
+A setting that equals its default is not passed to the box. Inside the box the sysop reads `SWARMBOX_SYSOP_BRAIN`, `_MODEL`, `_AUTONOMY`, `_AUTONAME`, `_AUTOCONTEXT`, `_SUMMARIES`, `_COUNTDOWN`, `_MAX_STEPS`, `_MAX_SECONDS`, `_TOPIC`, `_GROUP`, `_APPROVAL_TIMEOUT` and `_MAX_GOALS` (`config.py`). Changing a setting needs `swarmbox reset`; after `swarmbox update` the addon refreshes its code at the next start.
 
 ## Repository context
 
@@ -372,7 +375,7 @@ What you see, why, and what to do. Everything here was met in the soak and end-t
 | a tool answers that there is no herdr-core session (`no_session`) | the herdr-core daemon is not answering | open a tab (`swarmbox attach`, or the web terminal): it starts the daemon again, and the sysop goes on with the next goal |
 | the panel is not there | you hid it (`Ctrl+A s` in the cockpit, `Alt+S` or the Sysop button of the Web Studio) | show it again the same way |
 | the panel says *The Sysop isn't running* and Send is off | the service is down | `swarmbox addon doctor`, `swarmbox-sysop status`; `swarmbox-addon prepare` starts it |
-| `failed: the time budget of 300 s is spent: the brain was stopped` | the goal took longer than `sysop.max_seconds` (a slow model, a long `wait`, an approval nobody gave) | send a smaller goal, or `swarmbox config set sysop.max_seconds 600` and `swarmbox reset`; `haiku` (the default) is the fast model |
+| `failed: the time budget of 300 s is spent: the brain was stopped` | the goal took longer than `sysop.max_seconds` (a slow model, a long `wait`, an approval nobody gave) | send a smaller goal, or `swarmbox config set sysop.max_seconds 600` and `swarmbox reset`; `swarmbox config set sysop.model haiku` is faster than the default (`sonnet` for Claude Code) |
 | a tool answers `the budget of 20 tool calls is spent` and the goal ends | the goal needs more steps than `sysop.max_steps` allows | raise `sysop.max_steps`, or split the goal |
 | the goal sits at "waiting for approval" and then ends refused | a high-risk action waits for you, and no answer came in 60 seconds | tap Allow (or `Ctrl+A a` in the cockpit); or Cancel (`Ctrl+A v`) to refuse it at once |
 | the goal ends `failed` with "lost" after the service was killed or crashed | goals in flight are not kept | send the goal again |
