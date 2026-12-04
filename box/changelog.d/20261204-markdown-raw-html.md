@@ -1,0 +1,1 @@
+- Fixed: the file viewer's Markdown now renders raw HTML the way GitHub does (centered `<div align>`, `<img>` badges, `<p>`, `<details>`, `<kbd>`, `<br>`, comments hidden), keeping only safe tags and attributes, so READMEs no longer show their tags as text.

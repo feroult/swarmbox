@@ -1,4 +1,4 @@
-/* Lightweight, XSS-safe GitHub Flavored Markdown renderer. */
+/* Lightweight, XSS-safe GitHub Flavored Markdown renderer, with GitHub's allowlist of raw HTML. */
 
 import {
   encodeRawUrl,
@@ -9,18 +9,136 @@ import {
 import { highlightCode } from './highlight.js';
 import { t } from '../app/i18n.js';
 
+// Raw HTML, as GitHub allows it in Markdown: these tags and attributes only, with every URL checked.
+// Anything else (script, style, iframe, on* handlers, style=, javascript: URLs) is shown escaped or dropped;
+// id and name are dropped too, so a document cannot clobber the Web Studio's own elements.
+const HTML_TAGS = new Set([
+  'a', 'abbr', 'b', 'bdi', 'bdo', 'blockquote', 'br', 'caption', 'center', 'cite', 'code', 'col', 'colgroup',
+  'dd', 'del', 'details', 'dfn', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5',
+  'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 'picture', 'pre', 'q', 'rp', 'rt', 'ruby', 's',
+  'samp', 'small', 'source', 'span', 'strike', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'tfoot',
+  'th', 'thead', 'time', 'tr', 'tt', 'u', 'ul', 'var', 'wbr',
+]);
+const HTML_VOID = new Set(['br', 'col', 'hr', 'img', 'source', 'wbr']);
+const HTML_ATTRS = new Set([
+  'abbr', 'align', 'alt', 'cite', 'colspan', 'datetime', 'dir', 'headers', 'height', 'hspace', 'lang',
+  'media', 'open', 'reversed', 'rowspan', 'scope', 'sizes', 'span', 'start', 'summary', 'title', 'type',
+  'valign', 'vspace', 'width',
+]);
+// Tags that open an HTML block when a line starts with them (CommonMark's block-level list, trimmed to the allowlist).
+const HTML_BLOCK_TAGS = new Set([
+  'blockquote', 'caption', 'center', 'col', 'colgroup', 'dd', 'details', 'div', 'dl', 'dt', 'figcaption', 'figure',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'li', 'ol', 'p', 'picture', 'pre', 'summary', 'table', 'tbody', 'td',
+  'tfoot', 'th', 'thead', 'tr', 'ul',
+]);
+const HTML_TAG_RE = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
+const HTML_ATTR_RE = /([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const ENTITY_RE = /&(?:#\d{1,7}|#x[0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});/g;
+
+function decodeAttr(v) {
+  return String(v)
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+// A URL is kept when it is http(s), mailto/tel, an anchor, a data image (src only) or a scheme-less path.
+function safeUrl(raw, forSrc) {
+  const v = String(raw || '').replace(/[\u0000-\u0020]+/g, '');
+  if (!v) return null;
+  if (isExternalUrl(v)) return { kind: 'external', url: v };
+  if (forSrc && /^data:image\//i.test(v)) return { kind: 'external', url: v };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^file:\/\//i.test(v)) return null;
+  if (v.startsWith('#')) return { kind: 'anchor', url: v };
+  return { kind: 'local', url: v };
+}
+
+function sanitizeTag(close, name, rawAttrs, baseDir) {
+  const tag = name.toLowerCase();
+  if (!HTML_TAGS.has(tag)) return null;
+  if (close) return HTML_VOID.has(tag) ? '' : '</' + tag + '>';
+  let attrs = '';
+  HTML_ATTR_RE.lastIndex = 0;
+  let m;
+  while ((m = HTML_ATTR_RE.exec(rawAttrs || ''))) {
+    const key = m[1].toLowerCase();
+    const val = decodeAttr(m[2] ?? m[3] ?? m[4] ?? '');
+    if (key === 'href' && tag === 'a') {
+      const u = safeUrl(val, false);
+      if (!u) continue;
+      if (u.kind === 'external') attrs += ' href="' + escHtml(u.url) + '" target="_blank" rel="noopener noreferrer"';
+      else if (u.kind === 'anchor') attrs += ' href="' + escHtml(u.url) + '"';
+      else attrs += ' href="#" class="sbv-md-local-link" data-local-path="' + escHtml(resolveRelativePath(baseDir, u.url)) + '"';
+    } else if (key === 'src' && (tag === 'img' || tag === 'source')) {
+      const u = safeUrl(val, true);
+      if (!u || u.kind === 'anchor') continue;
+      attrs += ' src="' + escHtml(u.kind === 'external' ? u.url : encodeRawUrl(resolveRelativePath(baseDir, u.url))) + '"';
+    } else if (key === 'srcset' && (tag === 'img' || tag === 'source')) {
+      const parts = val.split(',').map((c) => c.trim()).filter(Boolean).map((c) => {
+        const [url, ...desc] = c.split(/\s+/);
+        const u = safeUrl(url, true);
+        if (!u || u.kind === 'anchor') return null;
+        return [u.kind === 'external' ? u.url : encodeRawUrl(resolveRelativePath(baseDir, u.url))].concat(desc).join(' ');
+      });
+      if (parts.length && parts.every(Boolean)) attrs += ' srcset="' + escHtml(parts.join(', ')) + '"';
+    } else if (HTML_ATTRS.has(key)) {
+      attrs += ' ' + key + '="' + escHtml(val) + '"';
+    }
+  }
+  if (tag === 'img') attrs += ' loading="lazy"';
+  return '<' + tag + attrs + '>';
+}
+
+// Escapes text for HTML while keeping character references such as &nbsp; or &copy; as written.
+function escText(text) {
+  const parts = String(text || '').split(ENTITY_RE);
+  const ents = String(text || '').match(ENTITY_RE) || [];
+  return parts.map((p, i) => escHtml(p) + (ents[i] || '')).join('');
+}
+
+function stripComments(text) {
+  return String(text || '').replace(/<!--[\s\S]*?-->/g, '');
+}
+
+// An HTML block: allowed tags are kept, every other character is text (no Markdown inside, as on GitHub).
+export function renderHtmlBlock(text, baseDir) {
+  const s = stripComments(text);
+  let out = '';
+  let last = 0;
+  HTML_TAG_RE.lastIndex = 0;
+  let m;
+  while ((m = HTML_TAG_RE.exec(s))) {
+    const safe = sanitizeTag(m[1], m[2], m[3], baseDir);
+    if (safe === null) continue;
+    out += escText(s.slice(last, m.index)) + safe;
+    last = m.index + m[0].length;
+  }
+  return out + escText(s.slice(last));
+}
+
+let stashSeq = 0;
+
 export function renderInlineMd(text, baseDir) {
-  const tokens = [];
+  // Placeholders carry ids unique across nested calls, so a label rendered on its own keeps its parent's.
+  const tokens = new Map();
   const stash = (html) => {
-    const idx = tokens.length;
-    tokens.push(html);
-    return '\u0000T' + idx + '\u0000';
+    const id = ++stashSeq;
+    tokens.set(String(id), html);
+    return '\u0000T' + id + '\u0000';
   };
 
-  let s = String(text || '');
+  let s = stripComments(text);
 
   // Inline code spans first so contents are never parsed as markdown
   s = s.replace(/`([^`\n]+)`/g, (_, code) => stash('<code>' + escHtml(code) + '</code>'));
+
+  // Allowed raw HTML tags; any other tag stays text and is escaped below
+  s = s.replace(HTML_TAG_RE, (all, close, name, attrs) => {
+    const safe = sanitizeTag(close, name, attrs, baseDir);
+    return safe === null ? all : stash(safe);
+  });
+
+  // Character references (&nbsp;, &copy;) are kept as written
+  s = s.replace(ENTITY_RE, (ent) => stash(ent));
 
   // Images: ![alt](src "title")
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_, alt, src, title) => {
@@ -69,7 +187,18 @@ export function renderInlineMd(text, baseDir) {
   // Bare https:// autolinks
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
 
-  return s.replace(/\u0000T(\d+)\u0000/g, (_, idx) => tokens[Number(idx)] || '');
+  let prev;
+  do {
+    prev = s;
+    s = s.replace(/\u0000T(\d+)\u0000/g, (all, id) => (tokens.has(id) ? tokens.get(id) : all));
+  } while (s !== prev);
+  return s;
+}
+
+function isHtmlBlockStart(line) {
+  if (/^ {0,3}<!--/.test(line)) return true;
+  const m = line.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>]|$)/);
+  return !!m && HTML_BLOCK_TAGS.has(m[1].toLowerCase());
 }
 
 export function renderMarkdown(mdText, baseDir) {
@@ -225,6 +354,25 @@ export function renderMarkdown(mdText, baseDir) {
       continue;
     }
 
+    // HTML block: a comment, or a line that starts with a block-level tag, up to the next blank line
+    if (isHtmlBlockStart(line)) {
+      const buf = [];
+      if (/^ {0,3}<!--/.test(line)) {
+        while (i < lines.length) {
+          buf.push(lines[i]);
+          i++;
+          if (buf[buf.length - 1].includes('-->')) break;
+        }
+      }
+      while (i < lines.length && !/^\s*$/.test(lines[i])) {
+        buf.push(lines[i]);
+        i++;
+      }
+      const html = renderHtmlBlock(buf.join('\n'), baseDir);
+      if (html.trim()) out.push(html);
+      continue;
+    }
+
     // Paragraph
     const pLines = [];
     while (
@@ -233,6 +381,7 @@ export function renderMarkdown(mdText, baseDir) {
       !/^(?:`{3,}|~{3,}|#{1,6}\s|\s*>\s?|\s*(?:---+|\*\*\*+|___+)\s*$|\s*[-*+•]\s+|\s*\d+[.)]\s+)/.test(lines[i])
     ) {
       if (lines[i].includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) break;
+      if (isHtmlBlockStart(lines[i])) break;
       pLines.push(lines[i]);
       i++;
     }
