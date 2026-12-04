@@ -1,1 +1,1 @@
-- Added: **Unload** button in Settings > Local models to immediately free GPU/RAM memory when a model is loaded (same as `swarmbox-models stop`), plus an internal `backends/` abstraction preparing `local-models` for multiple inference engines.
+- Added: **Unload** in Settings › Local models frees the loaded model's GPU and RAM memory at once (the same as `swarmbox-models stop`); the next request loads it again.

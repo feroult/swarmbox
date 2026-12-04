@@ -1,3 +1,0 @@
-- Fixed: the Usage panel follows the Web Studio's theme (Nord, Tokyo Night and the others, its loading skeleton included) instead of always showing Catppuccin, and changes with it.
-- Changed: in the Usage panel, a period with no usage says which agents were read, offers a wider period in one click and shows the same report's `swarmbox-usage` command; on a phone the spend no longer cuts off and wide tables scroll inside their card.
-- Fixed: the Usage panel's period and $/Tokens switches work from the keyboard as radio groups (arrow keys, one tab stop, a visible focus ring), each chart is read out with its total and busiest day, and a screen reader hears "updated" only when the numbers change.

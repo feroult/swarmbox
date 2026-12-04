@@ -42,16 +42,18 @@ shown by its absolute path (the Studio opens it in its viewer, `swarmbox-open FI
 
 ## The gallery: every preview on one page
 
-The Studio's **Previews** page (`/previews`, the Previews button of the Studio's toolbar at the bottom left, or `Alt+P`, opens it in a
-side panel, a full-screen sheet on a phone; `GET /api/previews` is its data,
-`previews-gallery.mjs`) lists:
+The Studio's **Previews** panel (the Previews button of the Studio's toolbar at the bottom left, `Alt+P` or the command palette; a
+full-screen sheet on a phone, and `/previews` in a tab of its own; `GET /api/previews` is its data, `previews-gallery.mjs`) lists:
 
 - **Shared**: every port of the registry, with its name, the `<title>` of its page, the repository and branch (or worktree) of the
   program that listens on it, and **Open** / **Copy link** (the public address through the tunnel, the `*.localhost` one at home).
 - **Detected, not shared**: a port some program listens on (127.0.0.1 or every address) while it runs in a Git repository: a dev
   server not shared yet, with **Share**, which shares it from the page (`POST /api/previews/<port>` runs `swarmbox-preview <port>`;
   the Studio proxies registered ports only). It moves to Shared, reached at `<port>.<domain>`; a name is given from a terminal
-  (`swarmbox-preview <port> --name <name>`).
+  (`swarmbox-preview <port> --name <name>`). The agents' own servers are left out: a port whose program is an agent of the box, one of
+  the box's services (Sysop, voice, local models, the Web Studio) or a language or MCP server an agent started. They are read from the
+  program and its parents in `/proc`, never from the port number; a dev server an agent starts (`npm run dev`) is listed, and a shared
+  port is listed whatever owns it.
 
 **Remove** on a shared preview stops sharing it (`DELETE /api/previews/<port>`): at once when it is down, after a second click
 (**Stop sharing?**) while it still answers. **Remove N offline**, beside the Shared heading when some are down, stops sharing every
@@ -60,8 +62,9 @@ port nothing listens on (`POST /api/previews/prune`, which checks the ports agai
 stops the server itself.
 
 The health dot is checked every 5 seconds while the page is visible: green when the port answers HTTP (`GET /`), amber when it
-accepts but answers no HTTP within 1.5 s, red when nothing listens. The owner of a port is read from `/proc` (`net/tcp`, `net/tcp6`
-and the processes' `fd` links), with no subprocess. The web port itself is never listed.
+accepts but answers no HTTP within 1.5 s, red when nothing listens; its tooltip and a screen reader say it in words (up, listening, down).
+The page takes the Studio's theme, shows a focus ring for the keyboard, and on a phone its buttons are touch-sized. The owner of a
+port is read from `/proc` (`net/tcp`, `net/tcp6` and the processes' `fd` links), with no subprocess. The web port itself is never listed.
 
 In the panel, **Open** shows the preview in the panel itself, one level down: `‹` (or `Esc`) goes back to the list, the bar shows its
 address with a reload button and a **Desktop** / **Phone** width (390 px), and `↗` opens it in a browser tab, as a Ctrl/Cmd click on
@@ -81,7 +84,7 @@ changes it):
 `GET /api/previews` says in `in_panel` whether the Studio, at the address it was reached at, is one of those origins. When it is not
 (the Studio through a tunnel host not in `previews-host.json`), Open opens a browser tab instead of a blank panel. A preview whose own
 policy refuses every frame, or a login page of Cloudflare Access, still stays blank in the panel: `↗` opens it. The toolbar's Previews
-button shows how many shared previews answer (polled every 30 s while the page is visible).
+button shows how many shared previews answer (polled every 30 s while the page is visible), also in its name for a screen reader.
 
 ## Through the tunnel: once per domain
 

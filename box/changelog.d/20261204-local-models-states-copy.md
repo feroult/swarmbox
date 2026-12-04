@@ -1,4 +1,2 @@
-- Changed: in Settings › Local models a failed download, delete, unload, tuning or engine update now says in one sentence what went wrong and what to do next, instead of the service's raw last line (no more `Traceback` or `ValueError`).
-- Changed: Settings › Local models explains when Basalt cannot be installed: it needs an NVIDIA RTX 50-series GPU (compute capability 12.0 or newer), and the line says what GPU the box has.
-- Fixed: Settings › Local models no longer shows "llama.cpp llama.cpp b7100" while an engine updates, and going back to the pinned llama.cpp or removing Basalt shows its own spinner and verb (Use pinned, Remove) instead of "Updating…".
-- Changed: on a phone the buttons of the service and of each engine in Settings › Local models go under their text, and the pt-BR words of the page no longer mix in English ("motor", "fixado").
+- Changed: in Settings › Local models a failed download, delete, unload, tuning or engine update says in one sentence what went wrong and what to do next, instead of the service's raw last line (no more `Traceback` or `ValueError`).
+- Changed: on a phone the buttons of the service and of each engine in Settings › Local models go under their text.

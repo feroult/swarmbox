@@ -19,21 +19,31 @@ live terminals of one herdr-core daemon. A tab opened in one is a tab in the oth
 **What the page has.** A sidebar with the tabs (a status dot from the OSC 7501 state each agent reports: idle, working, blocked, error),
 buttons to open a shell or an agent, the terminal itself (xterm.js, 24-bit colour, the fonts served by the box: JetBrains Mono and a Nerd
 Font symbol set, no CDN), the panel of the sysop when that addon is installed ([sysop.md](sysop.md)) and a settings page that shows the
-configuration of the box. On a phone the sidebar and the sysop panel become drawers.
+configuration of the box. On a phone the sidebar and the sysop panel become drawers. A new browser gets a short welcome tour of these
+controls (Esc or a tap outside skips it; Settings › Appearance or the command palette plays it again).
+
+**Closing a tab.** An idle tab closes at its ✕ at once. A tab whose agent is mid-turn (working, or waiting on a dialog) takes a second
+press: its ✕ turns into *End?* for about 4 seconds, and Esc, moving away or pressing elsewhere cancels; a worktree with work to keep
+opens its popover first. An agent that says it is working but has not moved for 10 minutes shows a *stuck?* badge (on a phone, a tap
+shows what it means under the row); it only reports.
 
 **Toolbar.** Usage, Previews and Settings sit together at the bottom left: in the sidebar's foot, in the status bar while the
 sidebar is hidden, and in the foot of the sessions sheet on a phone. Usage ([usage.md](usage.md)) and Previews ([previews.md](previews.md))
-open in a side panel (a full-screen sheet on a phone); a Ctrl/Cmd or middle click opens them in a browser tab instead.
+open in a side panel (a full-screen sheet on a phone); a Ctrl/Cmd, Shift or middle click opens them in a browser tab instead. A
+button is lit while what it opens is open, and Previews shows how many shared previews answer.
 
-**Keys** (left Alt; on a Mac, Option): `Alt+1..9` a tab, `Alt+N` a new shell, `Alt+B` the sidebar, `Alt+S` the sysop panel, `Alt+G` type a
-goal, `Alt+T` the next theme, `Alt+U` the usage, `Alt+P` the previews, `Alt+,` the settings, `Alt+=` / `Alt+-` / `Alt+0` the font size. The same keys work with any keyboard layout
-(the page matches the physical key).
+**Keys** (left Alt; on a Mac, Option, shown as ⌥): `Alt+1..9` a tab, `Alt+A` a new agent, `Alt+N` a new shell, `Alt+R` rename the tab,
+`Alt+K` the command palette; `Alt+B` the sidebar, `Alt+U` the usage, `Alt+P` the previews, `Alt+,` the settings; `Alt+S` the sysop panel,
+`Alt+Shift+S` the sysop in center focus, `Alt+G` type a goal; `Alt+T` the next theme, `Alt+=` / `Alt+-` / `Alt+0` the font size. The same
+keys work with any keyboard layout (the page matches the physical key). They come from one table (`public/app/shortcuts.js`): the cheat
+sheet in Settings › System lists them all, and the status bar shows the ones that fit with an *All shortcuts* link to it.
 
 **Command palette** (`Ctrl+K`, `Cmd+K` or `Alt+K`): one fuzzy search over the open tabs (jump to one), the parked sessions (wake one),
 the actions on the active tab (a new worktree agent in its repository, merge its worktree, park it, rename it), the Studio's own actions
 (among them the previews, the usage and the tour again),
 and the repositories of the box (an agent in one, or a new worktree agent in one). Arrows or `Ctrl+N` / `Ctrl+P` move, `Enter` runs,
-`Esc` closes. In a terminal `Ctrl+K` stays the shell's kill-line: there `Cmd+K` or `Alt+K` opens it. Park closes the tab and keeps its
+`Esc` closes; a screen reader hears the selected row and the number of results. Commands also match their Portuguese words
+("custo", "tema"), with or without accents. In a terminal `Ctrl+K` stays the shell's kill-line: there `Cmd+K` or `Alt+K` opens it. Park closes the tab and keeps its
 session (and its worktree) as a parked one, which does not start with the box (`DELETE /api/tabs/<id>?park=1`).
 
 **Themes.** Five palettes: Catppuccin Mocha (the default), SwarmBox Purple Glow ([theme.md](theme.md)), Tokyo Night, Nord and Rosé Pine.
@@ -47,7 +57,7 @@ what you copied elsewhere. An image pasted into the page is saved in the box and
 bus, which the `sysop` addon acts on when it is installed ([voice.md](voice.md)). The addon's front then owns the web port and passes
 everything but `/voice/health` and `/voice/audio` to the Studio.
 
-**Languages.** The box has two, in Settings → Box → Language, kept in `$SB_CONFIG_DIR/language.json` as
+**Languages.** The box has two, in Settings › Box › Language, kept in `$SB_CONFIG_DIR/language.json` as
 `{"ui": ..., "agent": ..., "detected": ...}`. **Interface** is the language of the Studio's words: `Auto` lets each browser show its own
 language (English when it is not a supported one), `English` or `Português (Brasil)` makes every device show that one; changing it
 reloads the page. **Language with Agents** is the language of the prompts the Studio's buttons type and of the Sysop
@@ -57,7 +67,7 @@ opened the Studio last. The words are in `public/app/i18n/<namespace>.js`, both 
 keys, `{placeholders}` and plural forms (`tests/fast/test_ui_i18n.py` checks it) and its code in `UI_LOCALES`, `AGENT_LOCALES`, and
 `language.py`.
 
-**Restart and rebuild.** Settings → System → Box shows the image the box runs, where it came from (the published image, or a
+**Restart and rebuild.** Settings › System › Box shows the image the box runs, where it came from (the published image, or a
 checkout built in the box), and what is pending. Its button restarts the box, applies settings changed on the host (a reset), or
 rebuilds the image from the checkout and switches to it; ⋯ holds the others, *Build from a checkout…* and *Back to the release*. Each
 ends the running sessions (the pinned tabs come back), so the first click arms it and the second runs it. The page shows
@@ -68,7 +78,10 @@ Rebuilding from a checkout is a dev option of the warden: until `swarmbox warden
 
 **That local port has no login.** It is published on `127.0.0.1` only, and the server refuses cross-origin websockets and mutating API
 calls and forbids framing by another origin, but anything running on your machine can open it, and the shell has `sudo`. To reach it from
-elsewhere, put Cloudflare Access in front of it ([cloudflare.md](cloudflare.md)), and do not publish the port on `0.0.0.0`.
+elsewhere, put Cloudflare Access in front of it ([cloudflare.md](cloudflare.md)), and do not publish the port on `0.0.0.0`. Every
+answer also carries `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and a `Permissions-Policy` that allows
+only the microphone. An address the Studio does not have shows a page in its colours with a way back (JSON under `/api/`, plain text
+for a program).
 
 **Crashes and logs.** `serve` supervises the web server and restarts it after 1, 2, 4 ... 30 seconds; after five exits within a minute it
 stops trying, writes the line "web terminal keeps crashing; see web-terminal.log" to the `health` file and waits for
