@@ -155,17 +155,26 @@ export function tabStuck(t) {
   return s && typeof s.since_ms === 'number' ? s : null;
 }
 
-// stuckBadge(t) -> a "possibly stuck" badge element for tab t, or null
-export function stuckBadge(t) {
+// stuckText(t) -> the stuck detector's explanation for tab t ("possibly stuck since 14:02 …"), or '' when it is not stuck
+export function stuckText(t) {
   const s = tabStuck(t);
-  if (!s) return null;
-  const b = document.createElement('span');
-  b.className = 'stuck-badge';
-  b.textContent = tr('tabs.stuck_badge');
+  if (!s) return '';
   const since = new Date(s.since_ms);
   const hhmm = `${String(since.getHours()).padStart(2, '0')}:${String(since.getMinutes()).padStart(2, '0')}`;
-  b.title = tr('tabs.stuck_title', { since: hhmm, n: state.stuckMinutes || 0 });
-  b.setAttribute('aria-label', b.title);
+  return tr('tabs.stuck_title', { since: hhmm, n: state.stuckMinutes || 0 });
+}
+
+// stuckBadge(t) -> a "possibly stuck" badge button for tab t, or null. Its explanation is its title on a pointer; tabs.js makes
+// it reachable on touch (a tap shows it) and to assistive tech (aria-describedby).
+export function stuckBadge(t) {
+  const text = stuckText(t);
+  if (!text) return null;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'stuck-badge';
+  b.textContent = tr('tabs.stuck_badge');
+  b.title = text;
+  b.dataset.stuckFor = t.address;
   return b;
 }
 

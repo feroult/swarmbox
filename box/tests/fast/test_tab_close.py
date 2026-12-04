@@ -1,0 +1,110 @@
+"""Closing a tab in the Web Studio (public/app/tabs.js closeTab, public/app/worktrees.js requestCloseTab): a tab mid-turn arms its ✕
+first and a second press ends it; an idle tab closes at once; a worktree with work to keep opens its popover before any arming.
+
+Real programs: the page modules under node, with no page drawn and a fake fetch that records the calls.
+Run with: python3 -W error tests/fast/test_tab_close.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT  # noqa: E402
+
+APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+
+# a working agent, an idle agent, an agent blocked on a dialog the sentinel saw, and an idle shell; a fetch that answers the worktree
+# status from `globalThis.wt` and records every call
+SETUP = r"""
+const node = () => ({
+  style: { setProperty() {} }, dataset: {}, classList: { add() {}, remove() {}, toggle() {} },
+  setAttribute() {}, addEventListener() {}, append() {}, appendChild() {}, prepend() {}, querySelector: () => null,
+});
+globalThis.document = { activeElement: null, getElementById: () => null, createElement: node, querySelector: () => null, querySelectorAll: () => [] };
+const calls = [];
+globalThis.wt = { dirty: false, ahead: 0 };
+globalThis.fetch = async (url, opts = {}) => {
+  calls.push(`${opts.method || 'GET'} ${url}`);
+  return { ok: true, json: async () => globalThis.wt };
+};
+const { state } = await import('./state.js');
+const tabs = await import('./tabs.js');
+state.terminals = [
+  { address: 'busy', name: 'api-server', status: { state: 'working' }, labels: {} },
+  { address: 'idle', name: 'docs', status: { state: 'idle' }, labels: {} },
+  { address: 'dlg', name: 'web', status: { state: 'idle' }, labels: {} },
+  { address: 'sh', name: 'shell-1', labels: {} },
+  { address: 'wt', name: 'shop', status: { state: 'working' }, labels: { 'swarmbox.worktree': '/w/shop-x', 'swarmbox.branch': 'sb/wt-x' } },
+];
+state.sentinel = { dialogs: { dlg: { title: 'Allow?' } }, stalled: {} };
+const term = (id) => state.terminals.find((x) => x.address === id);
+const press = (id) => tabs.closeTab(term(id));
+const take = () => calls.splice(0);
+"""
+
+
+def run_node(test, body):
+    script = SETUP + body + "\nprocess.exit(0);\n"
+    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class TabClose(unittest.TestCase):
+    def test_only_a_tab_mid_turn_arms_and_an_armed_press_lasts_until_its_deadline(self):
+        got = run_node(self, r"""
+const arm = { id: 'busy', until: 1000 };
+console.log(JSON.stringify({
+  needs: ['busy', 'idle', 'dlg', 'sh'].map((id) => tabs.closeNeedsArm(term(id))),
+  idle: tabs.closeStep(null, 'idle', false, 0),
+  first: tabs.closeStep(null, 'busy', true, 0),
+  again: tabs.closeStep(arm, 'busy', true, 999),
+  late: tabs.closeStep(arm, 'busy', true, 1000),
+  other: tabs.closeStep(arm, 'dlg', true, 10),
+}));
+""")
+        self.assertEqual(got["needs"], [True, False, True, False])
+        self.assertEqual([got["idle"], got["first"], got["again"], got["late"], got["other"]], ["close", "arm", "close", "arm", "arm"])
+
+    def test_a_busy_tab_ends_on_the_second_press_an_idle_one_on_the_first(self):
+        got = run_node(self, r"""
+await press('idle');
+const idle = take();
+await press('busy');
+const first = { calls: take(), armed: tabs.closeArmedId() };
+await press('busy');
+const second = { calls: take(), armed: tabs.closeArmedId() };
+await press('dlg');
+tabs.disarmClose();
+await press('dlg');
+const disarmed = { calls: take(), armed: tabs.closeArmedId() };
+console.log(JSON.stringify({ idle, first, second, disarmed }));
+""")
+        self.assertEqual(got["idle"], ["DELETE /api/tabs/idle"])
+        self.assertEqual(got["first"], {"calls": [], "armed": "busy"})
+        self.assertEqual(got["second"], {"calls": ["DELETE /api/tabs/busy"], "armed": ""})
+        self.assertEqual(got["disarmed"], {"calls": [], "armed": "dlg"})
+
+    def test_a_worktree_with_work_opens_its_popover_before_any_arming(self):
+        got = run_node(self, r"""
+globalThis.wt = { dirty: true, ahead: 0 };
+await press('wt').catch(() => {}); // the popover has no page to draw on
+const dirty = { calls: take(), armed: tabs.closeArmedId() };
+globalThis.wt = { dirty: false, ahead: 0 };
+await press('wt');
+const clean = { calls: take(), armed: tabs.closeArmedId() };
+await press('wt');
+const confirmed = take();
+console.log(JSON.stringify({ dirty, clean, confirmed }));
+""")
+        self.assertEqual(got["dirty"], {"calls": ["GET /api/tabs/wt/worktree"], "armed": ""})
+        self.assertEqual(got["clean"], {"calls": ["GET /api/tabs/wt/worktree"], "armed": "wt"})
+        self.assertEqual(got["confirmed"], ["GET /api/tabs/wt/worktree", "DELETE /api/tabs/wt"])
+
+
+if __name__ == "__main__":
+    unittest.main()
