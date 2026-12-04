@@ -74,13 +74,13 @@
   --hair-2: #cba6f7;
   --text: #cdd6f4;
   --text-muted: #a6adc8;
-  --text-dim: #6c7086;
+  --text-dim: #8f92a5;
   --accent: #cba6f7;
   --accent-bright: #f5c2e7;
   --accent-deep: #8839ef;
   --accent-bg: rgba(203, 166, 247, 0.14);
   --accent-glow: rgba(203, 166, 247, 0.38);
-  --btn-grad-1: #9c6ade;
+  --btn-grad-1: #8e55d9;
   --btn-grad-2: #7448b5;
   --btn-text: #ffffff;
   --green: #4ade80;
@@ -1625,7 +1625,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 .sb-left { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .sb-right {
-  opacity: 0.78;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1655,7 +1654,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .count-pill {
   font-size: 10px;
   color: var(--text-dim);
-  opacity: 0.8;
 }
 
 .tab-list {
@@ -1769,7 +1767,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-family: var(--mono);
   font-size: 10px;
   color: var(--text-dim);
-  opacity: 0.65;
   white-space: nowrap;
   transition: opacity .12s ease;
 }
@@ -3244,7 +3241,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     padding: 0 6px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.09);
-    color: var(--text-muted);
+    color: var(--text);
     font-family: var(--mono);
     font-size: 11px;
     font-weight: 700;
@@ -4289,7 +4286,6 @@ button.settings-ver:hover { color: var(--text); }
 .settings-sub {
   font-size: 12px;
   color: var(--text-muted);
-  opacity: 0.82;
 }
 
 .settings-body {
@@ -4377,7 +4373,6 @@ button.settings-ver:hover { color: var(--text); }
 .s-row-desc {
   font-size: 11.5px;
   color: var(--text-muted);
-  opacity: 0.82;
   line-height: 1.42;
 }
 .s-badge {
@@ -4722,7 +4717,7 @@ button.settings-ver:hover { color: var(--text); }
 .policy-card.active .policy-card-check { opacity: 1; }
 .policy-card-title { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); }
 .policy-card.active .policy-card-title { color: var(--accent-bright); }
-.policy-card-desc { font-size: 11px; color: var(--text-muted); opacity: 0.82; line-height: 1.38; }
+.policy-card-desc { font-size: 11px; color: var(--text-muted); line-height: 1.38; }
 
 /* a section loading: grey bars where its rows will be, with a light passing over them */
 .s-skeleton { display: flex; flex-direction: column; gap: 18px; }
@@ -4833,7 +4828,7 @@ button.settings-ver:hover { color: var(--text); }
 .addon-row > .s-row-info { flex: 1 1 220px; min-width: 0; }
 .addon-row:last-child { border-bottom: none; }
 .addon-name { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--text); }
-.addon-desc { font-size: 11.5px; color: var(--text-muted); opacity: 0.82; margin-top: 2px; line-height: 1.42; }
+.addon-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; line-height: 1.42; }
 /* the last line a running install or stack action wrote (jobs.js): one line, monospace, cut with an ellipsis */
 /* the address a user's model came from (Settings > Local models) */
 .addon-desc a.model-source { color: var(--accent); text-decoration: none; margin-left: 6px; }
