@@ -558,6 +558,14 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;
   }
+  if (pathname === '/api/models/unload' && req.method === 'POST') {
+    const bin = await modelsBin();
+    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
+    const r = await runCommand(bin, ['stop'], null, 15000);
+    if (!r.ok) { sendJson(res, 500, { error: 'model_unload_failed', message: lastLine(r) }); return true; }
+    sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
+    return true;
+  }
   // A search of Hugging Face's GGUF repositories, ranked (swarmbox-models search --json), and the models of one of them with how each
   // fits this box (swarmbox-models files --json): read only, no job; a query or a repository is never taken for an option (`--`)
   if ((pathname === '/api/models/search' || pathname === '/api/models/files') && req.method === 'GET') {

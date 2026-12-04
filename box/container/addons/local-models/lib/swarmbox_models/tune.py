@@ -26,7 +26,7 @@ import tempfile
 import threading
 import time
 
-from . import catalogue, engine, params, placement, plan, probe, server
+from . import backends, catalogue, engine, params, placement, plan, probe, server
 
 MAX_CONFIGS, QUICK_CONFIGS, MAX_BACKOFF = 12, 4, 3
 # Test-only: SWARMBOX_TEST_TUNE_TIME scales every wait and poll of a tuning below (1 in production): the tests run the real loop against
@@ -372,13 +372,14 @@ def _read_tail(f, limit=32768):
         return ""
 
 
-def measure(pl, exe, path, name, free0, rep, floor_tps):
+def measure(pl, exe, path, name, free0, rep, floor_tps, backend=None):
     """{gen_tps, prefill_tps, gpu_mb, load_s} of one configuration, or raises TuneError / FatalModelError / OomError / FlagError / Slow."""
+    be = backend or backends.for_model(catalogue.MODELS.get(name) or path)
     port = server.free_port()
-    argv = plan.argv(pl, exe, path, port, name)
+    spec = be.spawn_spec(pl, exe, path, port, name)
     errf = tempfile.TemporaryFile()
-    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errf,
-                            env=dict(os.environ, **engine.env("gpu")), start_new_session=True)
+    proc = subprocess.Popen(spec["argv"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errf,
+                            env=dict(os.environ, **spec["env"]), start_new_session=True)
     low = [free0]
     spilled = []
     done = threading.Event()
@@ -398,7 +399,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
         if spilled:
             raise Slow("the GPU memory filled up (%d MB free): the driver moves the rest to RAM, which is very slow" % spilled[0], "ram")
         if proc.poll() is not None:
-            diag = probe.diagnose_stderr(_read_tail(errf))
+            diag = be.diagnose_stderr(_read_tail(errf))
             if diag["fatal"]:
                 raise FatalModelError("llama.cpp cannot load %s: %s (the engine may need a newer llama.cpp)" % (name, diag["detail"]))
             if diag["kind"] == "oom_gpu":
@@ -465,6 +466,11 @@ def measure(pl, exe, path, name, free0, rep, floor_tps):
         t.join(1)
         server.Backend._kill(proc)
         errf.close()
+        if spec.get("cleanup"):
+            try:
+                spec["cleanup"]()
+            except OSError:
+                pass
 
 
 def settle(free0, rep, wait_s=SETTLE_S):

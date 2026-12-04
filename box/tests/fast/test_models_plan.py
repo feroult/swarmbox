@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import models_support  # noqa: E402
 from models_support import LIB, SCRIPTS  # noqa: E402
 
-from swarmbox_models import catalogue, config, engine, gguf, params, placement, plan, probe, server, tune  # noqa: E402
+from swarmbox_models import backends, catalogue, config, engine, gguf, params, placement, plan, probe, server, tune  # noqa: E402
 
 MB = 1 << 20
 
@@ -514,6 +514,19 @@ class EngineUpdate(unittest.TestCase):
         self.assertIn("SHA-256 mismatch", p.stderr)
         st = json.loads(self.cli("status", "--json").stdout)
         self.assertEqual(st["engine_info"]["gpu"]["source"], "pinned")
+
+    def test_backend_registry_and_spawn_spec_contract(self):
+        be = backends.get()
+        self.assertEqual(be.name, "llamacpp")
+        self.assertIs(backends.for_model("Qwen4.gguf"), be)
+        self.assertIs(backends.for_model({"file": "Qwen4.gguf"}), be)
+        with self.assertRaises(KeyError):
+            backends.get("nonexistent")
+        pl = {"device": "cpu", "context": 8192, "n_cpu_moe": 0, "ngl": 0, "ubatch": 512, "batch": 2048, "kv": "f16", "mtp": False, "threads": 4}
+        spec = be.spawn_spec(pl, "/bin/llama-server", "/m.gguf", 18080, "m")
+        self.assertEqual(spec["argv"][0], "/bin/llama-server")
+        self.assertEqual(spec["env"], {})
+        self.assertIsNone(spec["cleanup"])
 
 
 if __name__ == "__main__":
