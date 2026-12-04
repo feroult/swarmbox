@@ -1,5 +1,5 @@
-// The first-run tour: a short guided overlay (tabs, worktrees, Sysop, previews) shown once to a new browser, dismissible at any
-// step (Esc, Skip, a click outside the card), and replayed from Settings > Appearance > Welcome tour.
+// The first-run tour: a short guided overlay (tabs, worktrees, Sysop, Studio toolbar) shown once to a new browser, dismissible at
+// any step (Esc, Skip, a click outside the card), and replayed from Settings › Appearance or the command palette.
 //
 // A step points at the first of its targets that is on screen (the desktop and phone layouts show different controls) and lights
 // it up; a step with none visible, or no targets, shows its card in the middle. The words are the `tour` namespace of the catalogs.
@@ -22,12 +22,21 @@ export const RETURNING_KEYS = [
 ];
 
 export const TOUR_STEPS = [
-  { id: 'welcome', title: 'tour.welcome_title', body: 'tour.welcome_body', targets: [] },
+  { id: 'welcome', title: 'tour.welcome_title', body: 'tour.welcome_body', phoneBody: 'tour.welcome_body_phone', targets: [] },
   { id: 'tabs', title: 'tour.tabs_title', body: 'tour.tabs_body', targets: ['#sidebar-agents-section', '#sidebar-shells-section', '#btn-mobile-switcher'] },
   { id: 'worktrees', title: 'tour.worktrees_title', body: 'tour.worktrees_body', targets: ['#btn-new-agent'] },
   { id: 'sysop', title: 'tour.sysop_title', body: 'tour.sysop_body', targets: ['#btn-toggle-sysop', '#mobile-capsule'] },
-  { id: 'previews', title: 'tour.previews_title', body: 'tour.previews_body', targets: ['#btn-previews'] },
+  { id: 'toolbar', title: 'tour.toolbar_title', body: 'tour.toolbar_body', targets: ['.studio-dock-side', '.studio-dock-status', '#btn-mobile-switcher'] },
 ];
+
+export function isPhoneLayout(win = typeof window !== 'undefined' ? window : null) {
+  if (!win) return false;
+  if (typeof win.innerWidth === 'number' && win.innerWidth <= 860) return true;
+  if (typeof win.matchMedia === 'function') {
+    try { if (win.matchMedia('(pointer: coarse)').matches) return true; } catch (_) {}
+  }
+  return false;
+}
 
 function defaultStorage() {
   try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (_) { return null; }
@@ -83,15 +92,32 @@ export function placeCard(rect, card, vw, vh, margin = 12, gap = 12) {
   };
 }
 
-// The first of a step's targets that is on screen, or null: a hidden control has an empty box, and an empty list (no agents yet)
-// one too thin to point at.
+// The first of a step's targets that is on screen, or null: a hidden control has an empty box, an empty list (no agents yet)
+// one too thin to point at, and a control inside a collapsed overflow:hidden container (like a hidden sidebar) is clipped out.
 const MIN_TARGET_PX = 16;
+function clippedByAncestor(node, win) {
+  if (!win || typeof win.getComputedStyle !== 'function') return false;
+  for (let p = node.parentElement; p && p !== win.document?.body; p = p.parentElement) {
+    const cs = win.getComputedStyle(p);
+    if (cs && (cs.overflow === 'hidden' || cs.overflow === 'clip' || cs.overflowX === 'hidden' || cs.overflowX === 'clip')) {
+      const pr = p.getBoundingClientRect();
+      if (pr.width < MIN_TARGET_PX || pr.height < MIN_TARGET_PX) return true;
+    }
+  }
+  return false;
+}
+
 export function findTarget(step, doc = document) {
+  const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
   for (const sel of step.targets || []) {
     const node = doc.querySelector(sel);
     if (!node || typeof node.getBoundingClientRect !== 'function') continue;
     const r = node.getBoundingClientRect();
-    if (r.width >= MIN_TARGET_PX && r.height >= MIN_TARGET_PX) return node;
+    if (r.width < MIN_TARGET_PX || r.height < MIN_TARGET_PX) continue;
+    if (typeof r.right === 'number' && r.right <= 0) continue;
+    if (typeof r.bottom === 'number' && r.bottom <= 0) continue;
+    if (clippedByAncestor(node, win)) continue;
+    return node;
   }
   return null;
 }
@@ -143,8 +169,9 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
   function position() {
     const step = TOUR_STEPS[index];
     const target = findTarget(step, doc);
-    const vw = win.innerWidth;
-    const vh = win.innerHeight;
+    const lr = typeof layer.getBoundingClientRect === 'function' ? layer.getBoundingClientRect() : null;
+    const vw = (lr && lr.width) || win.innerWidth;
+    const vh = (lr && lr.height) || win.innerHeight;
     let rect = null;
     if (target) {
       const r = target.getBoundingClientRect();
@@ -165,7 +192,7 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
     const last = index === TOUR_STEPS.length - 1;
     progress.textContent = t('tour.progress', { n: index + 1, total: TOUR_STEPS.length });
     title.textContent = t(step.title);
-    body.textContent = t(step.body);
+    body.textContent = t(step.phoneBody && isPhoneLayout(win) ? step.phoneBody : step.body);
     dots.replaceChildren(...TOUR_STEPS.map((_, i) => h(doc, 'i', i === index ? 'on' : '')));
     btnBack.hidden = index === 0;
     btnNext.textContent = last ? t('tour.done') : t('tour.next');
@@ -174,10 +201,14 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
     btnNext.focus();
   }
 
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => position()) : null;
+  if (ro) ro.observe(layer);
+
   function close() {
     if (active !== ctl) return;
     active = null;
     markTourSeen(storage);
+    if (ro) ro.disconnect();
     win.removeEventListener('resize', position);
     doc.removeEventListener('keydown', onKey, true);
     layer.remove();

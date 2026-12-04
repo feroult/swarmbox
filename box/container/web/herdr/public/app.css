@@ -6390,22 +6390,29 @@ a.spop-link-btn { text-decoration: none; }
   position: fixed;
   inset: 0;
   z-index: 100500;
-  background: rgba(8, 8, 14, 0.62);
+  isolation: isolate;
+  pointer-events: auto;
+  background: rgba(8, 8, 14, 0.72);
   animation: tour-fade 0.18s ease-out;
+}
+.tour-layer[data-lit="0"] {
+  backdrop-filter: blur(2px);
 }
 .tour-layer[data-lit="1"] { background: transparent; }
 .tour-spot {
   position: fixed;
+  z-index: 1;
   display: none;
   border-radius: 10px;
   border: 1.5px solid var(--accent);
-  box-shadow: 0 0 0 9999px rgba(8, 8, 14, 0.62), 0 0 18px var(--accent-glow);
+  box-shadow: 0 0 0 9999px rgba(8, 8, 14, 0.72), 0 0 18px var(--accent-glow);
   pointer-events: auto;
   transition: left 0.22s ease, top 0.22s ease, width 0.22s ease, height 0.22s ease;
 }
 .tour-layer[data-lit="1"] .tour-spot { display: block; }
 .tour-card {
   position: fixed;
+  z-index: 2;
   width: min(340px, calc(100vw - 24px));
   padding: 16px 18px 14px;
   border-radius: 14px;
