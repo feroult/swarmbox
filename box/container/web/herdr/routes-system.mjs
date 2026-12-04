@@ -42,7 +42,7 @@ import {
 import { cancelJob, getJob, listJobs, sendJob, startJob } from './jobs.mjs';
 import { languageSnapshot, resolveAgentLocale, writeLanguagePrefs } from './agent-language.mjs';
 import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
-import { readPins } from './pins-store.mjs';
+import { readPins, runWorktreeCmd } from './pins-store.mjs';
 import { discoverProjects, stackParts } from './repo-discovery.mjs';
 
 const SYSOP_SOURCE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -116,26 +116,32 @@ const STACK_REVIEW_FILES = ['.envrc', 'devenv.nix', 'devenv.yaml', 'devenv.local
 const STACK_REVIEW_MAX = 64 * 1024;
 
 // Every folder that may be a project with a stack, for `swarmbox-stack status --json DIR...`: the parts of the repositories the
-// Studio knows and of their managed worktrees. Projects direnv already allows are found by the stack itself; these add the ones
-// nobody trusted yet (a clone, a worktree whose environment files changed), so the page can offer to review them.
-function stackCandidateDirs(terminals) {
+// Studio knows and of the folders under the worktree root (`swarmbox-worktree scan`: the worktrees git knows, each with its record,
+// and the orphans, folders git does not know as a worktree). Projects direnv already allows are found by the stack itself; these
+// add the ones nobody trusted yet (a clone, a worktree whose environment files changed), so the page can offer to review them.
+function stackCandidateDirs(terminals, scan) {
   const out = new Set();
   try {
     for (const p of discoverProjects(terminals, readPins())) for (const part of p.parts || []) out.add(part.path);
   } catch (_) {}
-  const wtRoot = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'swarmbox', 'worktrees');
-  let repos = [];
-  try { repos = fs.readdirSync(wtRoot, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (_) {}
-  for (const r of repos) {
-    let wts = [];
-    try { wts = fs.readdirSync(path.join(wtRoot, r.name), { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (_) {}
-    for (const w of wts) for (const part of stackParts(path.join(wtRoot, r.name, w.name))) out.add(part.path);
-  }
+  for (const d of [...(scan.worktrees || []), ...(scan.orphans || [])]) for (const part of stackParts(d)) out.add(part.path);
   return [...out];
 }
 
-async function stackStatus(terminals) {
-  const r = await runCommand(STACK_BIN, ['status', '--json', ...stackCandidateDirs(terminals)], null, 30000);
+// scanWorktrees(runWt): `swarmbox-worktree scan`, or nothing known when it fails (the page then shows what the stack lists)
+async function scanWorktrees(runWt) {
+  try {
+    const r = await runWt(['scan']);
+    if (r && Array.isArray(r.worktrees) && Array.isArray(r.orphans)) return r;
+  } catch (_) {}
+  return { worktrees: [], orphans: [] };
+}
+
+const underDir = (p, dir) => p === dir || p.startsWith(`${dir}/`);
+
+async function stackStatus(terminals, runWt) {
+  const scan = await scanWorktrees(runWt);
+  const r = await runCommand(STACK_BIN, ['status', '--json', ...stackCandidateDirs(terminals, scan)], null, 30000);
   if (r.code === 127) return { available: false };
   const data = JSON.parse(r.stdout);
   // a project whose checkout (the worktree, or the main folder) has a live agent: an action there shows up in that agent's git
@@ -143,6 +149,12 @@ async function stackStatus(terminals) {
   for (const p of data.projects || []) {
     const top = p.part && p.path.endsWith(`/${p.part}`) ? p.path.slice(0, -(p.part.length + 1)) : p.path;
     p.agent_active = live.some((c) => c === top || c.startsWith(`${top}/`));
+    // in a folder of the worktree root that is no worktree any more: the page offers to remove that folder, not to trust it
+    p.orphan = (scan.orphans || []).find((d) => underDir(p.path, d)) || null;
+    if (p.orphan && !p.repo) {   // git knows nothing of it: named by where it sits, <root>/<repo>/<folder>/<part>
+      Object.assign(p, { repo: path.basename(path.dirname(p.orphan)), worktree: path.basename(p.orphan),
+        part: p.path === p.orphan ? null : path.relative(p.orphan, p.path) });
+    }
   }
   return { available: true, ...data };
 }
@@ -164,7 +176,7 @@ export function runSysopAnswer(answer, qid) {
   return runCommand(SYSOP_BIN, args);
 }
 
-export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mobile }) {
+export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mobile, runWt = runWorktreeCmd }) {
   // Health & state
   if (pathname === '/api/health' && req.method === 'GET') {
     const snap = hub.buildSnapshot();
@@ -312,7 +324,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   // of what no project uses). The actions on one project are below (/api/stacks/review and /api/stacks/project).
   if (pathname === '/api/stacks' && req.method === 'GET') {
     try {
-      sendJson(res, 200, await stackStatus(hc.listSnapshot()));
+      sendJson(res, 200, await stackStatus(hc.listSnapshot(), runWt));
     } catch (_) {
       sendJson(res, 502, { error: 'stack_status_failed', message: 'swarmbox-stack status gave no JSON' });
     }
@@ -324,9 +336,13 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = req.method === 'POST' ? await readBody(req) : {};
     const want = String((req.method === 'POST' ? body.path : url.searchParams.get('path')) || '');
     let status;
-    try { status = await stackStatus(hc.listSnapshot()); } catch (_) { status = { projects: [] }; }
+    try { status = await stackStatus(hc.listSnapshot(), runWt); } catch (_) { status = { projects: [] }; }
     const proj = (status.projects || []).find((p) => p.path === want);
     if (!proj) { sendJson(res, 404, { error: 'unknown_project', message: `Not a known project: ${want}` }); return true; }
+    if (proj.orphan && req.method === 'POST') {
+      sendJson(res, 409, { error: 'orphan_project', message: `${proj.orphan} is no worktree any more: remove the folder instead` });
+      return true;
+    }
     if (req.method === 'GET') {
       const files = [];
       for (const name of STACK_REVIEW_FILES) {
@@ -349,6 +365,22 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       return true;
     }
     stackJob(res, action, [action, proj.path], proj.path);
+    return true;
+  }
+  // An orphan folder of the worktree root (what a removed worktree left; `swarmbox-worktree scan` says which): deleted with its
+  // pins. Only a folder the scan calls an orphan, which swarmbox-worktree checks again.
+  if (pathname === '/api/stacks/orphan' && req.method === 'POST') {
+    const body = await readBody(req);
+    const want = String(body.path || '');
+    if (!(await scanWorktrees(runWt)).orphans.includes(want)) {
+      sendJson(res, 404, { error: 'not_an_orphan', message: `Not an orphan folder: ${want}` });
+      return true;
+    }
+    try {
+      sendJson(res, 200, await runWt(['remove-orphan', want], 120000));
+    } catch (e) {
+      sendJson(res, 500, { error: e.code || 'remove_orphan_failed', message: e.message });
+    }
     return true;
   }
   const stackMatch = pathname.match(/^\/api\/stacks\/(setup|gc)$/);

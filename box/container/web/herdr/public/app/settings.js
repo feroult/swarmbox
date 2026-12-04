@@ -1385,8 +1385,26 @@ function armedButton(p, action, label, armedLabel, title, quiet = false) {
   });
 }
 
+// An orphan folder of the worktree root (no worktree any more): deleted, not trusted. Not a job of the stacks: it touches no store.
+async function removeOrphanFolder(p) {
+  state.stacksProjectBusy = p.path;
+  state.stacksProjectMsg.delete(p.path);
+  renderSettingsBody();
+  try {
+    const r = await fetch('/api/stacks/orphan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.orphan }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+    state.stacksMessage = { tone: 'ok', text: t('settings.stack_orphan_removed') };
+  } catch (err) {
+    state.stacksProjectMsg.set(p.path, { tone: 'warn', text: err.message || String(err) });
+  }
+  state.stacksProjectBusy = '';
+  await loadStacks();
+}
+
 async function stackProjectAction(p, action) {
   if (state.stacksProjectBusy || state.stacksBusy) return;
+  if (action === 'remove-orphan') return removeOrphanFolder(p);
   state.stacksProjectBusy = p.path;
   state.stacksProjectMsg.delete(p.path);
   renderSettingsBody();
@@ -1539,6 +1557,10 @@ export function renderStacksSection() {
     const actionsEl = [];
     if (running) {
       actionsEl.push(makeBusyBtn(t('settings.working')));
+    } else if (p.orphan) {
+      // what a removed worktree left (swarmbox-worktree scan): nothing to trust, only a folder to delete
+      actionsEl.push(el('span', { class: 's-badge warn', text: t('settings.stack_orphan'), title: t('settings.stack_orphan_title', { folder: homeShort(p.orphan) }) }));
+      actionsEl.push(armedButton(p, 'remove-orphan', t('settings.stack_remove_orphan'), t('settings.confirm'), t('settings.stack_orphan_title', { folder: homeShort(p.orphan) })));
     } else if (!p.trusted) {
       actionsEl.push(el('span', { class: 's-badge warn', text: t('settings.stack_not_trusted') }));
       actionsEl.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_review_trust'), onClick: () => openStackReview(p.path) }));

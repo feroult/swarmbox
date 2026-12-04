@@ -324,6 +324,60 @@ class MergeAndRemove(WorktreeCase):
         self.assertEqual(json.loads(p.stdout), {"mode": "auto", "copy_env": False})
 
 
+class ScanAndOrphans(WorktreeCase):
+    """The folders under the worktree root (scan): a worktree that lost its record gets it back, so the Studio lists it again; a
+    folder git does not know as a worktree is an orphan, and only an orphan can be deleted with remove-orphan."""
+
+    def _age(self, path):
+        old = os.stat(path).st_mtime - 2 * wt.SCAN_MIN_AGE
+        os.utime(path, (old, old))
+
+    def test_a_worktree_that_lost_its_record_is_listed_again(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self._age(made["path"])
+        meta_file = os.path.join(wt.worktree_root(self.env), ".meta", made["id"] + ".json")
+        os.unlink(meta_file)
+
+        listed = wt.list_worktrees(env=self.env)
+        self.assertEqual([w["path"] for w in listed], [made["path"]])
+        with open(meta_file, encoding="utf-8") as f:
+            rec = json.load(f)
+        self.assertEqual((rec["id"], rec["branch"], rec["base"], rec["adopted"]), (made["id"], made["branch"], "main", True))
+        self.assertEqual(wt.scan_worktrees(env=self.env)["adopted"], [], "adopted once")
+
+    def test_a_folder_made_less_than_a_minute_ago_is_left_alone(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        os.unlink(os.path.join(wt.worktree_root(self.env), ".meta", made["id"] + ".json"))
+        young = os.path.join(wt.worktree_root(self.env), "shop-api", "sb-wt-beef")
+        os.makedirs(young)
+        scan = wt.scan_worktrees(env=self.env)
+        self.assertEqual((scan["worktrees"], scan["orphans"], scan["adopted"]), ([], [], []))
+
+    def test_only_an_orphan_is_removed_read_only_parts_included(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self._age(made["path"])
+        orphan = os.path.join(wt.worktree_root(self.env), "shop-api", "sb-wt-dead")
+        ro = os.path.join(orphan, "mobile", ".devenv", "copy")
+        os.makedirs(ro)
+        with open(os.path.join(ro, "f"), "w") as f:
+            f.write("x")
+        os.chmod(ro, 0o555)
+        self.addCleanup(lambda: os.path.isdir(ro) and os.chmod(ro, 0o755))
+        self._age(orphan)
+
+        scan = wt.scan_worktrees(env=self.env)
+        self.assertEqual((scan["worktrees"], scan["orphans"]), ([made["path"]], [wt._real(orphan)]))
+        for not_orphan in (made["path"], self.repo, os.path.join(orphan, "mobile")):
+            r = run_wt(["remove-orphan", not_orphan], self.env)
+            self.assertEqual((r.returncode, json.loads(r.stdout)["err"]), (1, "not_an_orphan"), not_orphan)
+        self.assertTrue(os.path.isdir(made["path"]))
+
+        r = run_wt(["remove-orphan", orphan], self.env, check=True)
+        self.assertEqual(json.loads(r.stdout), {"ok": True, "path": wt._real(orphan)})
+        self.assertFalse(os.path.exists(orphan))
+        self.assertEqual(wt.scan_worktrees(env=self.env)["orphans"], [])
+
+
 class ShellGuard(WorktreeCase):
     """The shell guard and the .bashrc fragment."""
 
