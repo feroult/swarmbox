@@ -17,6 +17,8 @@ export function mobileStateDir(env = process.env) {
 export const LOCK_STALE_MS = 10_000;
 /** How long a revoked device's marker keeps /m/v1 there, to tell that phone it was unpaired (as swarmbox-mobile). */
 export const REVOKED_KEPT_MS = 30 * 24 * 3600 * 1000;
+/** The most phones paired at once: a new one needs an old one revoked first (`swarmbox mobile revoke`). */
+export const MAX_DEVICES = 20;
 const LOCK_WAIT_MS = 2_000;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
@@ -104,7 +106,7 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
       return Array.isArray(list) && list.some((d) => d && d.revoked === true && typeof d.revoked_at === 'string' && d.revoked_at > since);
     },
 
-    /** Registers a paired phone and answers its record. */
+    /** Registers a paired phone and answers its record; throws an Error of code 'device_cap' past MAX_DEVICES. */
     addDevice({ name, platform, publicKey, scopes, pairedBy = 'local', email = null }) {
       const record = {
         device_id: `d_${randomBytes(8).toString('hex')}`,
@@ -118,6 +120,9 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
         last_seen: null,
       };
       locked(() => {
+        if (devices().length >= MAX_DEVICES) {
+          throw Object.assign(new Error(`${MAX_DEVICES} devices are paired already`), { code: 'device_cap' });
+        }
         const list = read('devices.json', {}).devices;
         write('devices.json', { schema: 1, devices: [...(Array.isArray(list) ? list : []), record] });
       });

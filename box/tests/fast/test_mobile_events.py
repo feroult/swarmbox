@@ -1,6 +1,7 @@
 """WS /m/v1/events/ws through the real gateway: a paired device's socket greets, resumes from a seq or resets, follows the
-box live, answers pings, and ends when the token does, when the device is unpaired, or when the phone falls silent; a
-browser or a call without a token never opens one. Every frame and event is checked against the contract.
+box live, answers pings, and ends when the token does, when the device is unpaired, when the phone falls silent, or when
+it reads too slowly to keep up; a browser or a call without a token never opens one, and gets the REST routes' error
+body and headers. Every frame, event and refusal is checked against the contract.
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient whose tabs the harness changes, the image's `ws` module,
 a hermetic HOME and the real swarmbox-mobile to unpair.
@@ -33,7 +34,10 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { createGateway } from './server.mjs';
-import { CLOSE_REVOKED, CLOSE_SILENT, CLOSE_TOKEN_ENDED } from './mobile-events.mjs';
+import {
+  CLOSE_REVOKED, CLOSE_SILENT, CLOSE_TOKEN_ENDED, MAX_BUFFERED_BYTES, createPulseBroadcaster, sendOrShed,
+} from './mobile-events.mjs';
+import { AuthError } from './mobile-auth.mjs';
 import { createMobileSide } from './routes-mobile.mjs';
 
 const { subtle } = globalThis.crypto;
@@ -104,6 +108,27 @@ function open({ since, token, headers = {}, protocols, answer = true } = {}) {
   return ws;
 }
 
+/** An upgrade the box refuses, as plain HTTP: its status, headers and JSON body (checked against error.schema.json). */
+function refusal(headers) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port, path: '/m/v1/events/ws', headers: {
+      Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+      ...headers } });
+    r.on('upgrade', () => reject(new Error('the socket opened')));
+    r.on('response', (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => {
+        const data = JSON.parse(text);
+        out('error', data);
+        resolve({ status: res.statusCode, headers: res.headers, data });
+      });
+    });
+    r.on('error', reject);
+    r.end();
+  });
+}
+
 function change(progress) {
   terminals[0].status = { ...terminals[0].status, progress };
   hc.emit('snapshot');
@@ -121,10 +146,24 @@ try {
   };
   let token = await login();
 
-  // No token, a browser: no socket.
-  assert.equal(await open().refused, 401);
-  assert.equal(await open({ token, headers: { Origin: 'http://localhost:7681' } }).refused, 403);
-  assert.equal(await open({ token, headers: { 'Sec-Fetch-Site': 'same-origin' } }).refused, 403);
+  // A slow phone: a socket whose unsent frames pass MAX_BUFFERED_BYTES is closed (the app resyncs from its last seq), on
+  // the socket's own sends and on the pulses' broadcast alike; one that keeps up is sent to.
+  const fake = (bufferedAmount, readyState = 1) => ({ bufferedAmount, readyState, sent: 0, closed: null,
+    send() { this.sent += 1; }, close(code) { this.closed = code; } });
+  for (const [buffered, state, sent, closed] of [
+    [0, 1, 1, null],
+    [MAX_BUFFERED_BYTES, 1, 1, null],
+    [MAX_BUFFERED_BYTES + 1, 1, 0, CLOSE_SILENT],
+    [MAX_BUFFERED_BYTES + 1, 3, 0, null],
+  ]) {
+    const one = fake(buffered, state);
+    assert.equal(sendOrShed(one, '{}'), sent === 1, `buffered ${buffered}`);
+    assert.deepEqual([one.sent, one.closed], [sent, closed], `buffered ${buffered}, state ${state}`);
+  }
+  const quick = fake(0);
+  const slow = fake(4 * MAX_BUFFERED_BYTES);
+  createPulseBroadcaster({ sockets: new Set([quick, slow]) })({ t1k: { kind: 'edit', label: 'Editing', at: 1 } });
+  assert.deepEqual([quick.sent, quick.closed, slow.sent, slow.closed], [1, null, 0, CLOSE_SILENT]);
 
   // The box's first look at its tabs pins the agent (session-hub): let it settle (the pin labels the tab; the snapshot
   // and the socket's hello journal what changed before they answer).
@@ -222,6 +261,34 @@ try {
   await revoked.next((f) => f.type === 'hello');
   cli('revoke', device);
   assert.equal(await revoked.closed, CLOSE_REVOKED);
+
+  // Every refusal of the upgrade answers as the REST routes do: the contract's error body, a sentence, the same headers,
+  // and Retry-After when it is a budget's.
+  const realAuth = mobile.auth.authenticate;
+  const failing = (err) => () => { throw err; };
+  for (const [why, headers, status, code, stub] of [
+    ['no token', {}, 401, 'bad_token'],
+    ['an unknown token', { Authorization: 'Bearer nope' }, 401, 'token_expired'],
+    ['an unpaired device', { Authorization: `Bearer ${token}` }, 403, 'device_revoked'],
+    ['a page', { Authorization: `Bearer ${token}`, Origin: 'http://localhost:7681' }, 403, 'bad_origin'],
+    ['a fetch', { Authorization: `Bearer ${token}`, 'Sec-Fetch-Site': 'same-origin' }, 403, 'bad_origin'],
+    ['a spent budget', { Authorization: 'Bearer x' }, 429, 'rate_limited',
+      failing(new AuthError(429, 'rate_limited', 'too many failed calls: wait', { retryable: true, retryAfter: 42 }))],
+    ['a failure inside', { Authorization: 'Bearer x' }, 500, 'internal', failing(new Error('disk on fire'))],
+  ]) {
+    mobile.auth.authenticate = stub || realAuth;
+    const r = await refusal(headers);
+    assert.equal(r.status, status, why);
+    assert.equal(r.data.error.code, code, why);
+    assert.notEqual(r.data.error.message, code, `${why}: a sentence, not the code`);
+    assert.doesNotMatch(r.data.error.message, /disk on fire/, `${why}: never the inside of a failure`);
+    assert.equal(r.data.error.retryable, status === 429 || status === 500, why);
+    assert.equal(r.headers['retry-after'], status === 429 ? '42' : undefined, why);
+    assert.equal(r.headers['cache-control'], 'no-store', why);
+    assert.equal(r.headers['x-content-type-options'], 'nosniff', why);
+    assert.equal(r.data.seq, mobile.head(), why);
+  }
+  mobile.auth.authenticate = realAuth;
   console.log('MOBILE_EVENTS_OK');
 } catch (err) {
   console.error(err);
@@ -263,7 +330,7 @@ class MobileEventsTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout[-4000:], p.stderr[-4000:]))
         self.assertIn("MOBILE_EVENTS_OK", p.stdout)
         answers = [line.split(" ", 2) for line in p.stdout.splitlines() if line.startswith("RESP ")]
-        self.assertEqual({name for _, name, _ in answers}, {"frame", "event"})
+        self.assertEqual({name for _, name, _ in answers}, {"frame", "event", "error"})
         for _, name, body in answers:
             self.assertEqual(contract.errors(name, json.loads(body)), [], f"{name}: {body}")
 

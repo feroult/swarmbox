@@ -30,6 +30,7 @@ import http from 'node:http';
 import { createGateway } from SERVER_PATH;
 import { createMobileSide } from MOBILE_PATH;
 import { accessConfigFile, createAccessVerifier } from ACCESS_PATH;
+import { MAX_DEVICES } from STORE_PATH;
 
 const { subtle } = globalThis.crypto;
 class FakeHc extends EventEmitter {
@@ -142,6 +143,22 @@ try {
   r = await call('POST', '/pair', { body: { ...body, code: 'k2Jf8QxM1pZ7vT0aYb3RcA' }, headers: { 'Cf-Access-Jwt-Assertion': jwt({}) } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(last().paired_by, 'access');
+
+  // The cap: a box with MAX_DEVICES phones paired refuses one more, says how to make room, and pairs it once there is.
+  const kept = JSON.parse(fs.readFileSync(devicesFile, 'utf8')).devices;
+  const filler = Array.from({ length: MAX_DEVICES - kept.length }, (_, i) => ({ ...kept[0], device_id: `d_fill${i}` }));
+  fs.writeFileSync(devicesFile, JSON.stringify({ schema: 1, devices: [...kept, ...filler] }));
+  r = await pair(jwt({}));
+  assert.equal(r.status, 422, JSON.stringify(r.data));
+  assert.equal(r.data.error.code, 'blocked_action');
+  assert.equal(r.data.error.retryable, false);
+  assert.match(r.data.error.message, /swarmbox mobile revoke/);
+  assert.equal(JSON.parse(fs.readFileSync(devicesFile, 'utf8')).devices.length, MAX_DEVICES, 'nothing added');
+  const full = JSON.parse(fs.readFileSync(devicesFile, 'utf8'));
+  full.devices[full.devices.length - 1] = { ...full.devices.at(-1), revoked: true, revoked_at: new Date().toISOString() };
+  fs.writeFileSync(devicesFile, JSON.stringify(full));
+  r = await pair(jwt({}));
+  assert.equal(r.status, 200, JSON.stringify(r.data));
   console.log('MOBILE_ACCESS_OK');
 } catch (err) {
   console.error(err);
@@ -173,7 +190,8 @@ class MobileAccessTests(unittest.TestCase):
         with open(run, "w") as f:
             f.write(HARNESS.replace("SERVER_PATH", json.dumps(os.path.join(web, "server.mjs")))
                     .replace("MOBILE_PATH", json.dumps(os.path.join(web, "routes-mobile.mjs")))
-                    .replace("ACCESS_PATH", json.dumps(os.path.join(web, "mobile-access.mjs"))))
+                    .replace("ACCESS_PATH", json.dumps(os.path.join(web, "mobile-access.mjs")))
+                    .replace("STORE_PATH", json.dumps(os.path.join(web, "mobile-store.mjs"))))
         home = os.path.join(self.tmp, "home")
         os.makedirs(home)
         env = {
@@ -190,7 +208,7 @@ class MobileAccessTests(unittest.TestCase):
         self.assertIn("MOBILE_ACCESS_OK", p.stdout)
         self.assertRegex(p.stdout, r"mobile: paired d_[0-9a-f]+ \(\"Phone\", android\) through Access as \"fer@example.com\"")
         answers = [line.split(" ", 2) for line in p.stdout.splitlines() if line.startswith("RESP ")]
-        self.assertEqual({name for _, name, _ in answers}, {"meta", "pair-response"})
+        self.assertEqual({name for _, name, _ in answers}, {"meta", "pair-response", "error"})
         for _, name, body in answers:
             self.assertEqual(contract.errors(name, json.loads(body)), [], f"{name}: {body}")
 

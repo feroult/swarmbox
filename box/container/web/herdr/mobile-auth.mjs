@@ -171,7 +171,15 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
       }
       if (!pairings.take()) throw busy(pairings, 'too many new devices: wait');
       const through = person ? { pairedBy: 'access', email: person.email || person.sub } : { pairedBy: 'local' };
-      const device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, ...through });
+      let device;
+      try {
+        device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, ...through });
+      } catch (err) {
+        if (err.code !== 'device_cap') throw err;
+        // 04 §4.1's 422 (show, never retry): waiting does not help, revoking an old phone does.
+        throw new AuthError(422, 'blocked_action',
+          'the box has as many paired devices as it keeps: revoke an old one first (swarmbox mobile revoke <device>)');
+      }
       const who = person ? ` through Access as ${JSON.stringify(through.email)}` : '';
       log(`mobile: paired ${device.device_id} (${JSON.stringify(name)}, ${platform})${who}; unpair: swarmbox mobile revoke ${device.device_id}`);
       return device;
