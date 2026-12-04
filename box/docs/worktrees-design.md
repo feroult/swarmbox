@@ -65,6 +65,8 @@ The prompts these buttons type (commit, resolve, the verify hand-off) are in the
 
 Every agent tab has an automatic pin while it is open (see [pins-design.md](pins-design.md)), so the last two rows are the usual case; a worktree tab open when the box stops comes back on boot or as `PARKED`.
 
+**Cleanup assistant.** `swarmbox-worktree cleanup [REPO_DIR] [--days N] [--yes] [--table]` sweeps what the rows above leave behind. It lists every managed worktree with its size on disk and marks one for removal when it is **merged** (its `HEAD` is already in its base) or **idle** (no commit, checkout or reset for `N` days, 14 by default) and nothing holds it: no uncommitted or untracked change, no open tab (agent or shell) inside it, no pin (open or `PARKED`), and not the current directory. If `swarmbox-tabs` cannot list the tabs, every worktree is held. Local `sb/*` branches that no worktree checks out and that are already in the base are listed too. It is a dry run unless `--yes` is given. A merged worktree goes with its `sb/*` branch. An idle unmerged worktree goes but keeps its branch, so no commit is lost. `git worktree remove` runs without `--force`, so a worktree that changed after the scan is refused, not discarded.
+
 ---
 
 ## 6. Minimal Sysop Integration

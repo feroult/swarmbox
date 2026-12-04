@@ -49,11 +49,12 @@
 <main>
 
 <nav class="evo-index" aria-label="Evolutions">
-  <h2>Evolutions (3)</h2>
+  <h2>Evolutions (4)</h2>
   <ul>
     <li><a href="#evo-swarm-dashboard">Swarm overview: every agent at a glance</a> <span class="tag branch">sb/wt-d8f1</span> <span class="tag">evo:swarm-dashboard</span></li>
     <li><a href="#evo-doctor">swarmbox doctor: one command that says what is wrong, and how to fix it</a> <span class="tag branch">sb/wt-d47b</span> <span class="tag">evo:doctor</span></li>
     <li><a href="#evo-session-recap">Session recap: what happened while you were away</a> <span class="tag branch">sb/wt-ef02</span> <span class="tag">evo:session-recap</span></li>
+    <li><a href="#evo-worktree-cleanup">Worktree cleanup assistant: reclaim merged and idle worktrees safely</a> <span class="tag branch">sb/wt-43ce</span> <span class="tag">evo:worktree-cleanup</span></li>
   </ul>
 </nav>
 
@@ -223,6 +224,73 @@ swarmbox worktree recap --text                       # from the host, once the i
     <li>Test status is only what <code>swarmbox-worktree verify</code> ran; tests an agent runs by hand are not seen.</li>
     <li>CLI only for now: no Web Studio panel yet.</li>
   </ul>
+</article>
+<!-- /evo -->
+
+<!-- evo:worktree-cleanup -->
+<article class="evo" id="evo-worktree-cleanup">
+  <style>
+    #evo-worktree-cleanup pre.out .rm { color: var(--green); }
+    #evo-worktree-cleanup pre.out .keep { color: var(--amber); }
+    #evo-worktree-cleanup pre.out .h { color: var(--accent); }
+    #evo-worktree-cleanup pre.out .d { color: var(--dim); }
+  </style>
+  <h2>Worktree cleanup assistant: reclaim merged and idle worktrees safely</h2>
+  <div class="meta">
+    <span class="tag branch">sb/wt-43ce</span>
+    <span class="tag">In-box command</span>
+    <span class="tag status">tested</span>
+  </div>
+  <p>Every agent works on its own <code>sb/wt-*</code> worktree, and over time worktrees and branches pile up.
+    <code>swarmbox-worktree cleanup</code> lists every managed worktree with its size on disk and says which ones can go
+    and why. A worktree can go when it is <strong>merged</strong> (its <code>HEAD</code> is already in its base) or
+    <strong>idle</strong> (no commit, checkout or reset for N days). It also lists the local <code>sb/*</code> branches that are
+    already merged and have no worktree. It is a <strong>dry run by default</strong>: nothing is deleted until you pass
+    <code>--yes</code>.</p>
+  <h3>What keeps a worktree</h3>
+  <ul>
+    <li>Any uncommitted or untracked change.</li>
+    <li>An open tab inside it, whether it runs an agent or a plain shell. If the tabs cannot be listed, every worktree is kept.</li>
+    <li>A pin, for an open session or a <code>PARKED</code> one.</li>
+    <li>Your current directory.</li>
+    <li>An idle worktree that is not merged is removed, but its branch stays, so no commit is lost. <code>git worktree remove</code>
+      runs without <code>--force</code>, so a worktree that changed after the scan is refused, not discarded.</li>
+  </ul>
+  <h3>What changed</h3>
+  <ul>
+    <li><code>box/container/scripts/swarmbox-worktree.py</code>: a new <code>cleanup [REPO_DIR] [--days N] [--yes] [--table]</code>
+      subcommand. It prints JSON for scripts, the Studio and Sysop, or a table for people with <code>--table</code>. It exits 1
+      when a removal fails.</li>
+    <li>It reuses what was already there: <code>scan_worktrees</code> (records are adopted again), the tab and agent detection of
+      the collision guard, <code>pins.json</code>, and the same meta and pin cleanup as <code>remove</code>.</li>
+    <li>Tests: a new <code>Cleanup</code> class in <code>box/tests/fast/test_worktree.py</code> (5 tests). They cover a merged
+      worktree removed with its branch only with <code>--yes</code>; an idle unmerged one that keeps its branch; each thing that
+      keeps a worktree (a change, an agent tab, unknown tabs, a pin, the current directory); merged and unmerged
+      <code>sb/*</code> branches; and the CLI table and argument errors.</li>
+    <li>Docs: a <em>Cleanup assistant</em> paragraph in <code>box/docs/worktrees-design.md</code> §5 and a changelog fragment.</li>
+  </ul>
+  <h3>How to try it</h3>
+  <ol>
+    <li>Check out the branch and run the tests:
+      <pre>git checkout sb/wt-43ce
+cd box
+python3 tests/fast/test_worktree.py Cleanup
+sh tests/run.sh --area worktree</pre></li>
+    <li>In the box, preview what would go (this works straight from the checkout, without an image rebuild):
+      <pre>python3 box/container/scripts/swarmbox-worktree.py cleanup --table            # every repository
+python3 box/container/scripts/swarmbox-worktree.py cleanup ~/myrepo --days 7 --table</pre></li>
+    <li>When the list looks right, add <code>--yes</code> to remove the listed items.</li>
+  </ol>
+  <h3>Sample output</h3>
+<pre class="out"><span class="h">$ swarmbox-worktree cleanup --table</span>
+<span class="keep">keep  </span> worktree  sb/wt-27bb                 16.0 KiB  not merged, active in the last 14 day(s); held: 1 uncommitted change(s)
+<span class="d">       ~/.local/share/swarmbox/worktrees/app/sb-wt-27bb</span>
+<span class="rm">remove</span> worktree  sb/wt-c88c                204.0 MiB  merged into main
+<span class="d">       ~/.local/share/swarmbox/worktrees/app/sb-wt-c88c</span>
+<span class="rm">remove</span> branch    sb/old-done                       -  merged into main
+<span class="d">       app (branch only)</span>
+
+2 to remove, 204.0 MiB reclaimable (dry run: nothing removed; pass --yes to remove them).</pre>
 </article>
 <!-- /evo -->
 
