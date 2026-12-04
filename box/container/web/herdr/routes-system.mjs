@@ -359,7 +359,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     let status;
     try { status = await stackStatus(hc.listSnapshot(), runWt); } catch (_) { status = { projects: [] }; }
     const proj = (status.projects || []).find((p) => p.path === want);
-    if (!proj) { sendJson(res, 404, { error: 'unknown_project', message: `Not a known project: ${want}` }); return true; }
+    if (!proj) { sendJson(res, 404, { error: 'unknown_project', message: `not a known project: ${want}` }); return true; }
     if (proj.orphan && req.method === 'POST') {
       sendJson(res, 409, { error: 'orphan_project', message: `${proj.orphan} is no worktree any more: remove the folder instead` });
       return true;
@@ -382,7 +382,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     }
     const action = String(body.action || '');
     if (!['trust', 'untrust', 'build', 'upgrade'].includes(action)) {
-      sendJson(res, 400, { error: 'bad_action', message: `Unknown action: ${action}` });
+      sendJson(res, 400, { error: 'bad_action', message: `unknown action: ${action}` });
       return true;
     }
     stackJob(res, action, [action, proj.path], proj.path);
@@ -394,7 +394,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req);
     const want = String(body.path || '');
     if (!(await scanWorktrees(runWt)).orphans.includes(want)) {
-      sendJson(res, 404, { error: 'not_an_orphan', message: `Not an orphan folder: ${want}` });
+      sendJson(res, 404, { error: 'not_an_orphan', message: `not an orphan folder: ${want}` });
       return true;
     }
     try {
@@ -450,7 +450,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   if (pathname === '/api/packages/search' && req.method === 'GET') {
     const words = String(url.searchParams.get('q') || '').split(/\s+/).map((w) => w.replace(/^-+/, '')).filter(Boolean);
     if (!words.length || words.length > 8 || words.some((w) => !SEARCH_WORD_RE.test(w))) {
-      sendJson(res, 400, { error: 'bad_search', message: 'Search with letters, digits and . _ + -' });
+      sendJson(res, 400, { error: 'bad_search', message: 'search with letters, digits and . _ + -' });
       return true;
     }
     const r = await runCommand(STACK_BIN, ['global', 'search', '--json', '--limit', '12', ...words], null, 180000);
@@ -468,7 +468,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const names = Array.isArray(body.packages) ? body.packages.map(String) : [];
     if (names.length > 20 || names.some((n) => !PKG_NAME_RE.test(n)) || ((action === 'add' || action === 'remove') && !names.length)
       || (action === 'refresh' && names.length)) {
-      sendJson(res, 400, { error: 'bad_packages', message: 'Give nixpkgs package names, such as google-cloud-sdk' });
+      sendJson(res, 400, { error: 'bad_packages', message: 'give nixpkgs package names, such as google-cloud-sdk' });
       return true;
     }
     stackJob(res, action, ['global', action, ...names], PACKAGES_TARGET);
@@ -487,7 +487,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const curCfg = readBoxConfigSnapshot(hc.listSnapshot());
     const addon = curCfg.addons.find((a) => a.name === addonName);
     if (!addon) {
-      sendJson(res, 404, { error: 'unknown_addon', message: `Addon "${addonName}" not found` });
+      sendJson(res, 404, { error: 'unknown_addon', message: `addon "${addonName}" not found` });
       return true;
     }
     if ((action === 'update' && !addon.canUpdate) || (action === 'remove' && !addon.canRemove)) {
@@ -530,8 +530,8 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req);
     const ref = typeof body.ref === 'string' ? body.ref.trim() : '';
     const name = typeof body.name === 'string' ? body.name.trim() : '';
-    if (!ref || ref.length > 600 || /\s/.test(ref)) { sendJson(res, 400, { error: 'bad_model_ref', message: 'Give the address of one .gguf file of Hugging Face' }); return true; }
-    if (name && !/^[a-z0-9][a-z0-9._-]{0,40}$/.test(name)) { sendJson(res, 400, { error: 'bad_model_name', message: `Not a name: ${name}` }); return true; }
+    if (!ref || ref.length > 600 || /\s/.test(ref)) { sendJson(res, 400, { error: 'bad_model_ref', message: 'give the address of one .gguf file of Hugging Face' }); return true; }
+    if (name && !/^[a-z0-9][a-z0-9._-]{0,40}$/.test(name)) { sendJson(res, 400, { error: 'bad_model_name', message: `not a name: ${name}` }); return true; }
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const args = ['add', ...(name ? ['--name', name] : []), '--', ref];   // `--`: a reference is never taken for an option
@@ -549,11 +549,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const backend = typeof body.backend === 'string' && body.backend.trim() ? body.backend.trim() : 'llamacpp';
     const version = typeof body.version === 'string' ? body.version.trim() : '';
     if (!['llamacpp', 'basalt'].includes(backend)) {
-      sendJson(res, 400, { error: 'bad_engine_backend', message: `Not a backend: ${backend}` });
+      sendJson(res, 400, { error: 'bad_engine_backend', message: `not a backend: ${backend}` });
       return true;
     }
     if (version && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(version)) {
-      sendJson(res, 400, { error: 'bad_engine_version', message: `Not a release tag: ${version}` });
+      sendJson(res, 400, { error: 'bad_engine_version', message: `not a release tag: ${version}` });
       return true;
     }
     const bin = await modelsBin();
@@ -571,7 +571,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req);
     const backend = typeof body.backend === 'string' && body.backend.trim() ? body.backend.trim() : 'llamacpp';
     if (!['llamacpp', 'basalt'].includes(backend)) {
-      sendJson(res, 400, { error: 'bad_engine_backend', message: `Not a backend: ${backend}` });
+      sendJson(res, 400, { error: 'bad_engine_backend', message: `not a backend: ${backend}` });
       return true;
     }
     const bin = await modelsBin();
@@ -613,7 +613,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     for (const key of ['model', 'device', 'context', 'idle']) {
       if (body[key] === undefined) continue;
       const v = body[key] === null ? 'host' : String(body[key]);
-      if (!/^[a-z0-9][a-z0-9._-]{0,40}$/.test(v)) { sendJson(res, 400, { error: 'bad_model_params', message: `Not a value of models.${key}: ${v}` }); return true; }
+      if (!/^[a-z0-9][a-z0-9._-]{0,40}$/.test(v)) { sendJson(res, 400, { error: 'bad_model_params', message: `not a value of models.${key}: ${v}` }); return true; }
       args.push(`--${key}`, v);
     }
     if (args.length === 1) { sendJson(res, 400, { error: 'bad_model_params', message: 'nothing to change' }); return true; }
@@ -649,7 +649,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     for (const [k, v] of Object.entries(given)) {
       const value = v === null ? 'auto' : String(v);
       if (!MODEL_PARAMS.has(k) || !/^[a-z0-9_]{1,10}$/.test(value)) {
-        sendJson(res, 400, { error: 'bad_model_params', message: `Not a parameter: ${k}` });
+        sendJson(res, 400, { error: 'bad_model_params', message: `not a parameter: ${k}` });
         return true;
       }
       args.push('--set', `${k}=${value}`);
@@ -674,7 +674,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     let st;
     try { st = await modelsStatus(bin); } catch (e) { sendJson(res, 502, { error: 'models_status_failed', message: e.message }); return true; }
     if (!(st.models || []).some((m) => m.name === name)) {
-      sendJson(res, 404, { error: 'unknown_model', message: `Not a model of the catalogue: ${name}` });
+      sendJson(res, 404, { error: 'unknown_model', message: `not a model of the catalogue: ${name}` });
       return true;
     }
     if (action === 'remove' && st.model === name) {
@@ -699,7 +699,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   const jobMatch = pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})$/);
   if (jobMatch && req.method === 'GET') {
     const job = getJob(jobMatch[1]);
-    if (!job) sendJson(res, 404, { error: 'job_lost', message: 'No such job (the Web Studio restarted?)' });
+    if (!job) sendJson(res, 404, { error: 'job_lost', message: 'no such job (the Web Studio restarted?)' });
     else sendJson(res, 200, job);
     return true;
   }
@@ -707,7 +707,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   const cancelMatch = pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/);
   if (cancelMatch && req.method === 'POST') {
     const job = cancelJob(cancelMatch[1]);
-    if (!job) sendJson(res, 409, { error: 'job_not_cancellable', message: 'That job is not running, or cannot be cancelled' });
+    if (!job) sendJson(res, 409, { error: 'job_not_cancellable', message: 'that job is not running, or cannot be cancelled' });
     else sendJson(res, 200, job);
     return true;
   }

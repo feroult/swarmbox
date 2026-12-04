@@ -86,6 +86,8 @@ export default {
 
     // Calls the page makes on its own: a refusal means the page is out of date or was not opened from the box
     bad_arg: 'The request was incomplete: reload the page and try again.',
+    bad_json: 'The request could not be read: reload the page and try again.',
+    too_large: 'That is too large to send in one go.',
     bad_action: 'That action is not known: reload the page and try again.',
     unknown_action: 'That action is not known: reload the page and try again.',
     unknown_box_action: 'That box action is not known: reload the page and try again.',
@@ -200,6 +202,8 @@ export default {
 
     // Calls the page makes on its own: a refusal means the page is out of date or was not opened from the box
     bad_arg: 'O pedido veio incompleto: recarregue a página e tente de novo.',
+    bad_json: 'Não deu para ler o pedido: recarregue a página e tente de novo.',
+    too_large: 'Isso é grande demais para enviar de uma vez.',
     bad_action: 'Essa ação não é conhecida: recarregue a página e tente de novo.',
     unknown_action: 'Essa ação não é conhecida: recarregue a página e tente de novo.',
     unknown_box_action: 'Essa ação da box não é conhecida: recarregue a página e tente de novo.',
