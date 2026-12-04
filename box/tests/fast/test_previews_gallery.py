@@ -124,6 +124,61 @@ class TestProcParsing(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout), [["111", 3030], ["222", 8080]])
 
 
+class TestAgentAndBoxServersAreNotDetected(unittest.TestCase):
+    """A fake /proc where agents and box services listen in a repository: only the user's dev servers, and every shared port,
+    are listed."""
+
+    # pid: (argv, exe, ppid, port)
+    PROCS = {
+        100: (["/home/agent/.local/bin/agy", "--dangerously-skip-permissions"], "/home/agent/.local/bin/agy", 1, 4001),
+        200: (["node", "/repo/node_modules/.bin/vite"], "/usr/bin/node", 100, 4002),          # a dev server the agent started
+        300: (["/opt/agy/language_server_linux_x64", "--port"], "/opt/agy/language_server_linux_x64", 100, 4003),
+        400: (["/usr/bin/python3", "-B", "-m", "swarmbox_sysop", "serve"], "/usr/bin/python3", 1, 4004),
+        500: (["/home/agent/.local/bin/claude", "-p"], "/home/agent/.local/bin/claude", 1, 4005),  # shared by hand
+    }
+
+    def test_agent_and_box_servers_are_hidden_unless_shared_and_an_agents_dev_server_stays(self):
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-gallery-agents-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        proc, repo = os.path.join(tmp, "proc"), os.path.join(tmp, "repo")
+        os.makedirs(os.path.join(repo, ".git"))
+        with open(os.path.join(repo, ".git", "HEAD"), "w") as f:
+            f.write("ref: refs/heads/main\n")
+        os.makedirs(os.path.join(proc, "net"))
+        lines = [PROC_TCP.splitlines()[0]]
+        for pid, (argv, exe, ppid, port) in self.PROCS.items():
+            lines.append("   0: 0100007F:%04X 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 %d 1 0"
+                         % (port, pid * 10))
+            d = os.path.join(proc, str(pid))
+            os.makedirs(os.path.join(d, "fd"))
+            os.symlink("socket:[%d]" % (pid * 10), os.path.join(d, "fd", "3"))
+            os.symlink(repo, os.path.join(d, "cwd"))
+            os.symlink(exe, os.path.join(d, "exe"))
+            with open(os.path.join(d, "cmdline"), "w") as f:
+                f.write("\0".join(argv) + "\0")
+            with open(os.path.join(d, "stat"), "w") as f:
+                f.write("%d (a) b) S %d 0 0\n" % (pid, ppid))
+        with open(os.path.join(proc, "net", "tcp"), "w") as f:
+            f.write("\n".join(lines) + "\n")
+        registry = os.path.join(tmp, "previews.json")
+        with open(registry, "w") as f:
+            json.dump({"domains": [], "ports": {"4005": {"name": "mine", "added": 1}}}, f)
+        web = os.path.join(tmp, "web")
+        stage_herdr_web(web)
+        script = ("const m = await import(process.argv[1] + '/previews-gallery.mjs');"
+                  "const g = m.createPreviewsGallery({procRoot: process.argv[2], registryFile: process.argv[3],"
+                  " probe: async () => ({status: 'up', http_status: 404, title: ''})});"
+                  "const out = await g.list({webPort: 7681});"
+                  "console.log(JSON.stringify(out.previews.map((p) => [p.port, p.shared])));")
+        env = dict(os.environ, HOME=tmp, SWARMBOX_TEST_IMAGE_ADDONS=os.path.join(ROOT, "container", "addons"),
+                   SWARMBOX_TEST_USER_ADDONS=os.path.join(tmp, "no-user-addons"))
+        r = subprocess.run(["node", "--input-type=module", "-e", script, web, proc, registry],
+                           capture_output=True, text=True, timeout=20, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[4002, False], [4005, True]],
+                         "agy, its language server and the Sysop are hidden; vite and the shared port stay")
+
+
 class TestGatewayRoutes(Harness):
     def setUp(self):
         super().setUp()

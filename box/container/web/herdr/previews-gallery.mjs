@@ -19,6 +19,7 @@ import path from 'node:path';
 import { PUBLIC_DIR, sendJson, serveFile } from './http-utils.mjs';
 import { runCommand } from './sysop-store.mjs';
 import { resolveGitRepoInfo } from './repo-discovery.mjs';
+import { isAgent } from './agents.mjs';
 import { NAME_LABEL_RE, createRegistryReader, studioMayFramePreviews } from './preview-proxy.mjs';
 
 const PROBE_TIMEOUT_MS = 1500;
@@ -44,7 +45,62 @@ export function listeningSockets(procRoot = '/proc') {
   return out;
 }
 
-// Map(port -> {pid, cwd, command}) for the listening sockets owned by a process this user can read.
+// The agents' own servers and the box's own services: never a dev server of the user's, so "Detected, not shared" leaves them
+// out. They are noise on the page (Antigravity alone listens on a few random ports that answer 404), and sharing one would
+// expose an agent's or the box's internal endpoint through the tunnel. Matched on the owning process (argv and exe), not on
+// port numbers, which are random.
+// An agent is a program of the agent registry (agents.mjs: id, command or alias of an agent addon), run as itself or by an
+// interpreter (node .../<agent>.js). The box's services are named here because they are the box's own, not agents.
+const BOX_MODULES = new Set(['swarmbox_sysop', 'swarmbox_voice', 'swarmbox_models']);   // python3 -m <module>: Sysop, voice, local models
+const BOX_FILES = /^\/usr\/local\/(share|lib)\/swarmbox\//;                            // the installed Web Studio (herdr-web/server.mjs)
+const AGENT_HELPERS = /language[-_]?server|\blsp\b|\bmcp\b|[-_]mcp|mcp[-_]/i;          // what an agent starts for itself: LSP, MCP
+const ANCESTORS = 8;
+
+function isAgentCli(p) {
+  return [p.exe, ...p.argv.slice(0, 2)].filter(Boolean).some((a) => isAgent(path.basename(a).replace(/\.[cm]?js$/, '')));
+}
+
+// isInternalServer({argv, exe}, [parent, grandparent, ...]) -> true for an agent, a box service, or a language/MCP server an
+// agent started. A dev server an agent started (npm run dev, vite, python -m http.server) is the user's: false.
+export function isInternalServer(proc, ancestors = []) {
+  const p = { argv: proc.argv || [], exe: proc.exe || '' };
+  if (isAgentCli(p)) return true;
+  const m = p.argv.indexOf('-m');
+  if (m >= 0 && BOX_MODULES.has(p.argv[m + 1])) return true;
+  if ([p.exe, ...p.argv.slice(0, 2)].some((a) => BOX_FILES.test(a || ''))) return true;
+  return AGENT_HELPERS.test(p.argv.join(' ')) && ancestors.some((a) => isAgentCli({ argv: a.argv || [], exe: a.exe || '' }));
+}
+
+// {argv, exe, ppid} of a process of /proc, or null when it is gone or not readable.
+function procInfo(procRoot, pid) {
+  try {
+    const argv = fs.readFileSync(path.join(procRoot, String(pid), 'cmdline'), 'utf8').split('\0').filter(Boolean);
+    let exe = '';
+    let ppid = 0;
+    try { exe = fs.readlinkSync(path.join(procRoot, String(pid), 'exe')); } catch (_) {}
+    try {
+      const stat = fs.readFileSync(path.join(procRoot, String(pid), 'stat'), 'utf8');
+      ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) || 0;   // "pid (comm) S ppid ...": comm may hold ") "
+    } catch (_) {}
+    return { argv, exe, ppid };
+  } catch (_) {
+    return null;
+  }
+}
+
+function ancestorsOf(procRoot, info) {
+  const out = [];
+  for (let pid = info.ppid; pid > 1 && out.length < ANCESTORS; ) {
+    const a = procInfo(procRoot, pid);
+    if (!a) break;
+    out.push(a);
+    pid = a.ppid;
+  }
+  return out;
+}
+
+// Map(port -> {pid, cwd, command, internal}) for the listening sockets owned by a process this user can read
+// (internal: isInternalServer).
 export function portOwners(procRoot = '/proc') {
   const sockets = listeningSockets(procRoot);
   const owners = new Map();
@@ -54,6 +110,7 @@ export function portOwners(procRoot = '/proc') {
   for (const pid of pids) {
     let fds = [];
     try { fds = fs.readdirSync(path.join(procRoot, pid, 'fd')); } catch (_) { continue; }
+    let internal = null;
     for (const fd of fds) {
       let link = '';
       try { link = fs.readlinkSync(path.join(procRoot, pid, 'fd', fd)); } catch (_) { continue; }
@@ -62,13 +119,11 @@ export function portOwners(procRoot = '/proc') {
       const port = sockets.get(m[1]);
       if (owners.has(port)) continue;
       let cwd = '';
-      let command = '';
       try { cwd = fs.readlinkSync(path.join(procRoot, pid, 'cwd')); } catch (_) {}
-      try {
-        const argv = fs.readFileSync(path.join(procRoot, pid, 'cmdline'), 'utf8').split('\0').filter(Boolean);
-        command = argv.slice(0, 3).map((a, i) => (i === 0 ? path.basename(a) : a)).join(' ').slice(0, 120);
-      } catch (_) {}
-      owners.set(port, { pid: Number(pid), cwd, command });
+      const info = procInfo(procRoot, pid) || { argv: [], exe: '', ppid: 0 };
+      const command = info.argv.slice(0, 3).map((a, i) => (i === 0 ? path.basename(a) : a)).join(' ').slice(0, 120);
+      if (internal === null) internal = isInternalServer(info, AGENT_HELPERS.test(info.argv.join(' ')) ? ancestorsOf(procRoot, info) : []);
+      owners.set(port, { pid: Number(pid), cwd, command, internal });
     }
   }
   return owners;
@@ -145,13 +200,14 @@ export function createPreviewsGallery(options = {}) {
     const domains = [...reg.domains].filter((d) => d !== 'localhost');   // the registry's and previews-host.json's
     const owned = owners();
     const ports = new Set(reg.ports.keys());
-    // A port not shared is a dev server when the program that listens on it runs in a repository.
+    // A port not shared is a dev server when the program that listens on it runs in a repository and is not an agent's or the
+    // box's own (isInternalServer). A shared port is listed whatever owns it.
     const repos = new Map();
     for (const [port, o] of owned) {
       if (reserved.has(port) || port === webPort) continue;
       const repo = o.cwd ? resolveGitRepoInfo(o.cwd) : null;
       repos.set(port, repo);
-      if (repo) ports.add(port);
+      if (repo && !o.internal) ports.add(port);
     }
     const entries = await Promise.all([...ports].sort((a, b) => a - b).map(async (port) => {
       const shared = reg.ports.has(port);
