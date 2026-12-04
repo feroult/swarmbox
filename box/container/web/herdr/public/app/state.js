@@ -259,6 +259,7 @@ export function dismissBoot() {
     document.documentElement.classList.add('swarmbox-ready');
   }
   if (typeof actions.syncStageLoader === 'function') actions.syncStageLoader();
+  if (typeof actions.maybeStartTour === 'function') actions.maybeStartTour();
 }
 
 // The agents of the box (the registry, docs/agents-design.md): window.SWARMBOX_AGENTS, set by /agents.js before this script, and

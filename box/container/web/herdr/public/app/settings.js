@@ -23,6 +23,7 @@ import { followModelJob, loadModels, renderModelsSection } from './settings-mode
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 import { loadUsage, renderUsageSection } from './settings-usage.js';
+import { startTour } from './tour.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -592,6 +593,21 @@ export function renderAppearanceSection() {
   ]);
 
   frag.appendChild(makeGroup(t('settings.terminal_canvas'), resetBtn, canvasCard));
+
+  // The first-run tour again (app/tour.js): the settings close first, so the tour can point at the page's controls.
+  frag.appendChild(makeGroup(t('settings.tour_group'), null, el('div', { class: 's-card' }, [
+    makeSettingRow({
+      title: t('settings.tour_title'),
+      desc: t('settings.tour_desc'),
+      control: el('button', {
+        type: 'button',
+        class: 'sbtn-ghost',
+        id: 'btn-replay-tour',
+        text: t('settings.tour_replay'),
+        onClick: () => { closeSettings(); startTour(); },
+      }),
+    }),
+  ])));
   return frag;
 }
 

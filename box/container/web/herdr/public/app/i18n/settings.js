@@ -147,6 +147,10 @@ export default {
     scrollback_title: 'Scrollback Buffer',
     scrollback_desc: 'Lines retained in browser scroll history per tab.',
     terminal_canvas: 'Terminal Canvas',
+    tour_desc: 'A one-minute walk through tabs, worktrees, the Sysop and previews.',
+    tour_group: 'Getting started',
+    tour_replay: 'Replay tour',
+    tour_title: 'Welcome tour',
 
     // SwarmBox
     stat_multiplexer: 'Multiplexer',
@@ -683,6 +687,10 @@ export default {
     scrollback_title: 'Buffer de scrollback',
     scrollback_desc: 'Linhas guardadas no histórico de rolagem do navegador, por aba.',
     terminal_canvas: 'Tela do terminal',
+    tour_desc: 'Um minuto pelas abas, worktrees, o Sysop e as prévias.',
+    tour_group: 'Primeiros passos',
+    tour_replay: 'Rever o tour',
+    tour_title: 'Tour de boas-vindas',
 
     stat_multiplexer: 'Multiplexador',
     stat_health: 'Saúde',
