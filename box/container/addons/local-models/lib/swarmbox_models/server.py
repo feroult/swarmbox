@@ -117,7 +117,10 @@ class Backend:
         cfg = self.now()
         name = cfg.model if cfg.model != "auto" else (
             catalogue.auto(engine.swarmbox_gpu.total_mb()) if engine.gpu_usable() and engine.server_bin("gpu") else catalogue.CPU_MODEL)
-        be = backends.for_model(catalogue.MODELS.get(name))
+        try:
+            be = backends.for_model(catalogue.MODELS.get(name))
+        except backends.UnknownBackend as e:
+            raise LoadError(503, "no_engine", "%s: %s" % (name, e)) from None
         if be.name != "llamacpp":
             if not be.supported():
                 raise LoadError(503, "no_engine", "%s requires an NVIDIA Blackwell GPU (compute capability 12.0+)" % be.name)

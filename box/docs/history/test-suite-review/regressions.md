@@ -97,6 +97,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | the voice page: light, answers, denied microphone, blur ends the recording, a mic and a light only | `fast/test_voice_web.py` | fast |
 | Settings › Addons: a long install (local-models, several GB) answered only at its end, the voice front cut the silent request at 120 s and the page said "Failed to fetch": an action is now a job that answers at once | `fast/test_addons_web.py::AddonsSettingsGateway::test_install_update_remove` | fast |
 | local-models: a model whose header has an array of booleans (Inkling 2 Mini's sliding_window_pattern) could not be added ("an array of type 7 in the header") | `fast/test_models_plan.py::Layout::test_the_sliding_window_layers_come_from_the_files_array_of_booleans` | fast |
+| local-models: a catalogue entry that names an engine backend that is not one (or a file of no known format) ran on llama.cpp anyway; now a clear error, and a 503 no_engine from the service | `fast/test_models_backends.py::Selection::test_an_unknown_format_or_backend_is_a_clear_error`, `fast/test_models_backends.py::Unload::test_a_model_of_an_unknown_backend_is_a_503_with_a_sentence` | fast |
 
 ## Repository machinery, CI and release
 

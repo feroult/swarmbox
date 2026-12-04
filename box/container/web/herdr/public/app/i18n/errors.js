@@ -73,6 +73,7 @@ export default {
     bad_model_name: 'A name is lower case letters, digits and . _ -, at most 41.',
     bad_model_search: 'Give what to search for (a model\'s name), or a repository as OWNER/NAME.',
     model_search_failed: 'Hugging Face could not be searched: {detail}',
+    model_unload_failed: 'The model could not be unloaded ({detail}).',
     job_lost: 'The Web Studio restarted during the action: open Settings again to see how it ended.',
   },
   'pt-BR': {
@@ -144,6 +145,7 @@ export default {
     bad_model_name: 'Um nome tem letras minúsculas, dígitos e . _ -, até 41.',
     bad_model_search: 'Informe o que buscar (o nome de um modelo), ou um repositório como DONO/NOME.',
     model_search_failed: 'Não deu para buscar no Hugging Face: {detail}',
+    model_unload_failed: 'Não deu para descarregar o modelo ({detail}).',
     job_lost: 'O Web Studio reiniciou durante a ação: abra Configurações de novo para ver como terminou.',
   },
 };

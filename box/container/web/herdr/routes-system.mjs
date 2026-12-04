@@ -573,7 +573,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const r = await runCommand(bin, ['stop'], null, 15000);
-    if (!r.ok) { sendJson(res, 500, { error: 'model_unload_failed', message: lastLine(r) }); return true; }
+    if (!r.ok) { sendJson(res, 500, { error: 'model_unload_failed', message: `swarmbox-models stop: ${lastLine(r)}` }); return true; }
     sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;
   }
