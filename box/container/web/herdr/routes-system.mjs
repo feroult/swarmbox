@@ -177,6 +177,18 @@ export function runSysopGoal(text, source, terminal = '', clientId = '') {
   return runCommand(SYSOP_BIN, args, text + '\n');
 }
 
+/** Why swarmbox-sysop refused a goal, in one line a person can read: a traceback's last line, otherwise the first line it printed,
+ * without the program's prefix, cut short, and with anything shaped like a secret masked. Never its whole stderr. */
+export function sysopFailureReason(r) {
+  const lines = String(r.stderr || r.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  let line = (lines.some((l) => l.startsWith('Traceback ')) ? lines[lines.length - 1] : lines[0]) || `swarmbox-sysop exited ${r.code}`;
+  line = line.replace(/^swarmbox-sysop:\s*/, '').replace(/^error:\s*/i, '')
+    .replace(/\b(sk-[\w-]{8,}|gh[pousr]_\w{8,}|xox[a-z]-[\w-]{8,}|AKIA[0-9A-Z]{12,})/g, '***')
+    .replace(/\b(bearer\s+)\S+/gi, '$1***')
+    .replace(/\b([\w-]*(?:token|secret|password|passwd|api[_-]?key)[\w-]*\s*[=:]\s*)\S+/gi, '$1***');
+  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
+}
+
 /** The answer to the sysop's question `qid` (q<N>; another id answers the open question), as the Studio sends it. */
 export function runSysopAnswer(answer, qid) {
   const args = ['answer'];
@@ -527,7 +539,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress);
       const lines = (r.stderr || r.stdout || '').split('\n').filter(Boolean);
       if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
-      return { ok: false, error: 'model_add_failed', message: lines.slice(-1).join('') || 'swarmbox-models add failed' };
+      return { ok: false, error: 'model_add_failed', message: `the model could not be added: ${lines.slice(-1).join('') || 'swarmbox-models add failed'}` };
     }, name || ''));
     return true;
   }
@@ -551,7 +563,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress, signal);
       const lines = (r.stderr || r.stdout || '').split('\n').filter((l) => l && !/^[\w.-]+: @[a-z]+ \{/.test(l));
       if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
-      return { ok: false, error: 'engine_update_failed', message: lines.slice(-1).join('') || 'swarmbox-models engine update failed' };
+      return { ok: false, error: 'engine_update_failed', message: `the engine could not be updated: ${lines.slice(-1).join('') || 'swarmbox-models engine update failed'}` };
     }, backend, { cancellable: true }));
     return true;
   }
@@ -565,7 +577,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const r = await runCommand(bin, ['engine', 'reset', '--backend', backend], null, 30000);
-    if (!r.ok) { sendJson(res, 500, { error: 'engine_reset_failed', message: lastLine(r) }); return true; }
+    if (!r.ok) { sendJson(res, 500, { error: 'engine_reset_failed', message: `the engine could not be reset: ${lastLine(r) || 'swarmbox-models engine reset failed'}` }); return true; }
     sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;
   }
@@ -573,7 +585,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const r = await runCommand(bin, ['stop'], null, 15000);
-    if (!r.ok) { sendJson(res, 500, { error: 'model_unload_failed', message: `swarmbox-models stop: ${lastLine(r)}` }); return true; }
+    if (!r.ok) { sendJson(res, 500, { error: 'model_unload_failed', message: `the model could not be unloaded: ${lastLine(r) || 'swarmbox-models stop failed'}` }); return true; }
     sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;
   }
@@ -608,7 +620,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const r = await runCommand(bin, args, null, 30000);
-    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: lastLine(r) }); return true; }
+    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: `not accepted: ${lastLine(r)}` }); return true; }
     await runCommand(ADDON_BIN, ['prepare'], null, 60000);
     sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;
@@ -617,11 +629,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   if (pathname === '/api/models/headroom' && req.method === 'POST') {
     const body = await readBody(req);
     const v = body.headroom_mb === null || body.headroom_mb === 'auto' ? 'auto' : String(body.headroom_mb);
-    if (!/^(auto|\d{1,5})$/.test(v)) { sendJson(res, 400, { error: 'bad_model_params', message: 'the headroom is auto or a number of MB' }); return true; }
+    if (!/^(auto|\d{1,5})$/.test(v)) { sendJson(res, 400, { error: 'bad_model_params', message: `the headroom is auto or a number of MB: ${v}` }); return true; }
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const r = await runCommand(bin, ['params', '--headroom', v], null, 20000);
-    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: lastLine(r) }); return true; }
+    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: `not accepted: ${lastLine(r)}` }); return true; }
     sendJson(res, 200, JSON.parse(r.stdout));
     return true;
   }
@@ -734,10 +746,8 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     if (!goal) { sendJson(res, 400, { error: 'empty_goal', message: 'goal cannot be empty' }); return true; }
     const r = await runSysopGoal(text, source, body.terminal ? String(body.terminal) : '');
     if (!r.ok) {
-      sendJson(res, r.code === 127 ? 503 : 502, {
-        error: 'sysop_goal_failed',
-        message: r.stderr || r.stdout || `swarmbox-sysop exited ${r.code}`,
-      });
+      if (r.code === 127) sendJson(res, 503, { error: 'sysop_not_installed', message: 'the Sysop is not installed' });
+      else sendJson(res, 502, { error: 'sysop_goal_failed', message: `the Sysop could not take the goal: ${sysopFailureReason(r)}` });
       return true;
     }
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));

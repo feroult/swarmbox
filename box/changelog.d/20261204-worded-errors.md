@@ -1,0 +1,2 @@
+- Changed: every failure the Web Studio can show now has its own words in English and Brazilian Portuguese, saying what happened and what to do next, instead of the server's raw English message.
+- Fixed: when the Sysop refuses a goal, the Web Studio shows one short reason (secrets masked) instead of the Sysop's whole error output, and says when the Sysop is not installed.
