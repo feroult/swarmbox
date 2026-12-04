@@ -1018,6 +1018,11 @@ def _usage_error(msg):
 
 
 def main(argv=None):
+    """swarmbox-agents (also the installed swarmbox-agents.py): `| head` and Ctrl-C end it quietly (run_main)."""
+    return run_main(_main, argv)
+
+
+def _main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
         sys.stderr.write(USAGE)
@@ -1027,6 +1032,9 @@ def main(argv=None):
         sys.stdout.write(USAGE)
         return 0
     if cmd == "list":
+        bad = [x for x in rest if x not in ("--installed", "--json")]
+        if bad:
+            return _usage_error("list takes only --installed and --json (got %s)" % bad[0])
         inst = "--installed" in rest
         lst = agents(installed_only=inst)
         if "--json" in rest:
@@ -1084,6 +1092,20 @@ def main(argv=None):
         return 1 if errs else 0
     known = ("list", "get", "resolve", "default", "generate", "sh", "seed", "check")
     return _usage_error(("wrong arguments for %s" if cmd in known else "unknown command %s") % cmd)
+
+
+def run_main(fn, *args):
+    """Run a command's main as the box's commands end: `| head` that leaves early is not an error (exit 0, as swarmbox-bus does),
+    and Ctrl-C exits 130 without a traceback."""
+    try:
+        rc = fn(*args)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())     # so that the flush at exit does not complain
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    return rc
 
 
 if __name__ == "__main__":

@@ -1,0 +1,1 @@
+- Fixed: Ctrl-C during a worktree push now stops git and its hook, and the box's commands say what went wrong and what to try instead of printing a traceback.
