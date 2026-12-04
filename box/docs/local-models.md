@@ -12,8 +12,8 @@ opencode                                # the model is OpenCode's default (local
 
 The Web Studio does the same in **Settings › Local models**: install the addon, see where the model runs (the GPU and its free
 memory, or the CPU) and whether it is loaded, download or delete a model of the catalogue (with the download's progress), and choose
-the model and the other settings below (they are host keys: the page gives the command to run on the host, then `swarmbox reset`).
-The model the settings use cannot be deleted there.
+the model and the other settings below, **Unload** the model in memory, and update the engine (below). A failure there says in one
+sentence what went wrong and what to do next. The model the settings use cannot be deleted there.
 
 OpenCode reads the endpoint when the box starts. Right after an install, run `swarmbox-addon prepare` (or restart the box) so that it
 sees the endpoint.
@@ -36,6 +36,22 @@ sees the endpoint.
   (35B weights, 3B active per token) in the IQ3_XXS quantization: on a 16 GB card it runs all on the GPU with a context of about
   100k tokens; it needs RAM for the experts that do not fit a smaller card.
 
+### Engines
+
+The pinned llama.cpp ships with the box image. **Update llama.cpp** in Settings › Local models (or `swarmbox-models engine update`,
+`--version TAG` for one release) installs a newer official release of llama.cpp from GitHub instead, for the device in use (`--device
+gpu|cpu`), without waiting for a new image: each file is checked by its SHA-256, the engine is tested (`llama-server --version`) before
+the box switches to it, and a failed or cancelled update leaves the engine in use as it was. It is kept in the models folder
+(`models/.engine/<device>`). The page then says "release from GitHub", and **Use pinned** (`swarmbox-models engine reset`) goes back
+to the build pinned with the box. `swarmbox-models engine status` says which one runs.
+
+**Basalt** (`jesdga95/basalt`) is an optional second engine, for `.basalt` models, on an NVIDIA RTX 50-series GPU (Blackwell,
+compute capability 12.0 or newer). On such a box the page offers **Install Basalt**, then **Update Basalt** and **Remove** (`swarmbox-models
+engine update --backend basalt`, `engine reset --backend basalt`). It comes from the official GitHub release, checked by its SHA-256, with
+its own Python environment and CUDA 13 runtime in `models/.engine/basalt/`, so nothing is installed in the box's system. On an older
+NVIDIA GPU the page says what Basalt needs and what GPU the box has. A `.basalt` file of Hugging Face is added like a GGUF
+(`swarmbox-models add`, below) and runs on Basalt; the plan, Parameters and Tune below are llama.cpp's.
+
 On an RTX 5070 Ti (16 GB), `qwen3-8b` loaded in about 4 s, generated 136 tokens per second, and its tool calls worked (OpenCode needs
 them). The engine exists for x86-64 only. On a Mac, run Ollama, llama.cpp or MLX on the host, reach it with `HOST_ACCESS=1`, and give
 its address to OpenCode with `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` ([design.md](design.md), section 10).
@@ -47,7 +63,8 @@ its address to OpenCode with `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` ([design.md](
   is read first. If it cannot hold what the plan takes, the answer is a 503 that says so, and nothing is loaded. A game or another
   model may hold the memory.
 - **Idle:** after `models.idle` seconds with no request (default 600), `llama-server` stops and the GPU memory is free again. The next
-  request loads the model again. `swarmbox-models stop` unloads it now.
+  request loads the model again. **Unload** in Settings › Local models (shown while a model is loaded) or `swarmbox-models stop`
+unloads it now.
 - **The endpoint file:** `/tmp/swarmbox/local-llm.json` holds the URL, the model, its context and the output limit. OpenCode's
   `prepare.sh` reads it when `LOCAL_LLM_URL` is not set. Any other program may write the file instead, for example to point at a
   server on the host.
@@ -196,6 +213,9 @@ swarmbox-models params NAME       a model's parameters and its plan (JSON); --se
 swarmbox-models tune NAME         measure configurations on the GPU and keep the fastest that fits (--quick: four of them;
                                   --progress-json: its state as `@tune {json}` lines too, for Settings)
 swarmbox-models stop              unload the model now
+swarmbox-models engine [status|update|reset]
+                                  the engine: update to an official GitHub release (--version TAG), back to the pinned one;
+                                  --backend basalt for Basalt (update installs it, reset removes it), --device gpu|cpu
 swarmbox-models endpoint          what the endpoint file says
 ```
 

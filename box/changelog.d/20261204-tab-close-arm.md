@@ -1,2 +1,2 @@
 - Changed: in the Web Studio, closing a tab whose agent is mid-turn (working, or waiting on a dialog) takes a second press: its ✕ turns into "End?" for about 4 seconds, in the sidebar, the top tabs and the phone's Sessions sheet; Esc, moving away or pressing elsewhere cancels. Idle tabs still close at once, and a worktree with work to keep still opens its popover first.
-- Fixed: the "stuck?" badge explains itself on a phone (a tap shows the note under the row, without switching tab) and to screen readers; the Sessions sheet's ✕ and ⋯ are larger and further apart.
+- Changed: in the phone's Sessions sheet, each row's ✕ and ⋯ are larger and further apart.

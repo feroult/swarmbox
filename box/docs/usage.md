@@ -5,8 +5,8 @@ and agent, per agent, per model or per session, for any period. From the host: `
 
 ## The Usage panel
 
-The panel of the Web Studio (the Usage button of the Studio's toolbar at the bottom left, `Alt+U`, or `/usage` in a tab of its own) shows a period of whole days of your
-own calendar: 7 days are today and the six before it, compared with the same days of the week before (30 days: the 30 before; 24
+The panel of the Web Studio (the Usage button of the Studio's toolbar at the bottom left, `Alt+U` or the command palette; `/usage` in
+a tab of its own) shows a period of whole days of your own calendar: 7 days are today and the six before it, compared with the same days of the week before (30 days: the 30 before; 24
 hours: the hours). It reads in dollars or in tokens:
 
 - **$**: the spend, its pace (per day, and 30 days at that pace), the cache hit and what the cache saved, the sessions; each day
@@ -20,6 +20,10 @@ hours: the hours). It reads in dollars or in tokens:
 
 A press on an agent shows it alone everywhere. A worktree opens its own page: its agents, its days, and its sessions, the most first,
 each with its model, requests, tokens, cache hit and cost (a press on the id copies it).
+
+The panel takes the Studio's theme. The period and the $ / Tokens switches are radio groups (arrow keys move, one tab stop), and a screen
+reader hears each chart's total and busiest day. A period with no usage says which agents were read, offers a wider period in one click,
+and shows the `swarmbox-usage` command of the same report.
 
 ```sh
 swarmbox-usage                       # per worktree and agent, all time
