@@ -46,6 +46,7 @@ AREAS = {
         "test_tui_signals.py",
         "test_agent_language.py",
         "test_ui_i18n.py",
+        "test_ui_tour.py",
     ),
     "sysop": (
         "test_sysop_addon.py",
