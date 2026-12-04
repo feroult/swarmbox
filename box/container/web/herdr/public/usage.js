@@ -885,7 +885,7 @@ function renderDetail(measure) {
   const head = el('div', { class: 'u-detail-head' }, back, el('h2', { class: 'u-detail-name', text: name }), branch ? el('span', { class: 'u-chip mono', text: branch }) : null,
     el('span', { class: 'u-sub', text: d.path !== name ? d.path : '' }));
   if (!d.data) {
-    put(box, head, el('div', { class: 'u-card' }, el('div', { class: d.error ? 'u-empty u-error' : 'u-empty', text: d.error ? t('usage.error', { error: d.error }) : t('usage.loading') })));
+    put(box, head, d.error ? el('div', { class: 'u-card' }, el('div', { class: 'u-empty u-error', text: t('usage.error', { error: d.error }) })) : skeleton('detail'));
     return;
   }
   const data = d.data;
@@ -941,6 +941,35 @@ function renderDetail(measure) {
     el('p', { class: 'u-note', text: t('usage.session_note') }));
 }
 
+// ---- loading: a skeleton in the shape of what comes ----------------------------------------------------------------------
+
+const bone = (w, h, cls = '') => el('span', { class: `u-bone ${cls}`, style: { width: w, height: h } });
+
+function skeletonCard(...body) {
+  return el('div', { class: 'u-card u-skel' }, el('div', { class: 'u-card-head' }, bone('96px', '10px')), ...body);
+}
+
+function skeletonColumns(n = 7) {
+  const hs = [46, 22, 88, 38, 54, 30, 42, 64, 26, 50, 34, 70];
+  return el('div', { class: 'u-skel-cols' }, Array.from({ length: n }, (_, i) => bone('', `${hs[i % hs.length]}%`, 'col')));
+}
+
+function skeletonRows(n) {
+  return el('div', { class: 'u-skel-rows' }, Array.from({ length: n }, (_, i) => el('div', { class: 'u-skel-row' },
+    bone(`${[62, 48, 56, 40, 52][i % 5]}%`, '10px'), bone('48px', '10px'))));
+}
+
+// The overview's shape (the cards, a chart, two lists, the worktrees) or a worktree's (its cards, its agents, its sessions).
+export function skeleton(kind = 'overview', cards = 4) {
+  const stats = el('div', { class: `u-stats${cards === 3 ? ' three' : ''}` }, Array.from({ length: cards }, () => el('div', { class: 'u-stat u-skel' },
+    bone('64px', '10px'), bone('96px', '24px', 'big'), bone('80%', '10px'))));
+  const parts = kind === 'detail'
+    ? [stats, skeletonCard(bone('100%', '12px', 'bar')), skeletonCard(skeletonColumns()), skeletonCard(skeletonRows(6))]
+    : [stats, skeletonCard(skeletonColumns()), el('div', { class: 'u-two' }, skeletonCard(skeletonRows(3)), skeletonCard(skeletonRows(4))),
+      skeletonCard(skeletonRows(6))];
+  return el('div', { class: 'u-skeleton', 'aria-busy': 'true', 'aria-label': t('usage.loading') }, parts);
+}
+
 // ---- the page -------------------------------------------------------------------------------------------------------------
 
 function render() {
@@ -951,11 +980,19 @@ function render() {
   const main = $('u-main');
   const status = $('u-status');
   if (!data) {
-    main.hidden = true;
     if (view.error) {
+      main.hidden = true;
       put(status, el('span', { class: 'u-error', text: t('usage.error', { error: view.error }) }), ' ',
         el('button', { type: 'button', class: 'u-btn', text: t('usage.retry'), onclick: () => load() }));
-    } else status.textContent = t('usage.loading');
+    } else {
+      // the first load: the shape of the page, not a dark screen
+      status.textContent = t('usage.loading');
+      main.hidden = false;
+      $('u-detail').hidden = true;
+      $('u-overview').hidden = false;
+      $('u-note').textContent = '';
+      put($('u-overview'), skeleton(view.detail.path ? 'detail' : 'overview', view.prefs.measure === 'tokens' && !view.detail.path ? 3 : 4));
+    }
     return;
   }
   if (data.available === false) { main.hidden = true; status.textContent = t('usage.unavailable'); return; }
