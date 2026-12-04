@@ -176,25 +176,54 @@ export function sendJson(res, code, data) {
   res.end(JSON.stringify(data));
 }
 
+// A failure with its own status and `error` code: a route or readBody throws it, and the catch-all of http-routes.mjs answers
+// {error, message} with that status instead of 500 internal.
+export class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+// The reply body of a failed worktree command (runWorktreeCmd in pins-store.mjs): its code and message once, as {error, message},
+// with the rest of what the script said (conflict files, the branch...). The script's own {err, msg} are those two again, left out.
+export function worktreeErrorBody(err, fallbackCode) {
+  const { err: _code, msg: _msg, ...data } = (err && err.data) || {};
+  return { error: (err && err.code) || fallbackCode, message: err && err.message, ...data };
+}
+
+// A JSON body of at most `limit` bytes ({} when empty). Malformed JSON is 400 bad_json; a larger body is 413 too_large, and the
+// rest of it is read and dropped, so the client gets that answer instead of a reset connection.
 export function readBody(req, limit = 256 * 1024) {
   return new Promise((resolve, reject) => {
-    let data = '';
+    const chunks = [];
+    let size = 0;
+    let done = false;
     req.on('data', (c) => {
-      data += c;
-      if (data.length > limit) {
-        reject(new Error('body too large'));
-        req.destroy();
-      }
+      if (done) return;
+      size += c.length;
+      if (size > limit) {
+        done = true;
+        reject(new ApiError(413, 'too_large', 'the body is too large'));
+        req.resume();
+      } else chunks.push(c);
     });
     req.on('end', () => {
-      if (!data) return resolve({});
+      if (done) return;
+      done = true;
+      if (!size) return resolve({});
       try {
-        resolve(JSON.parse(data));
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       } catch (e) {
-        reject(new Error('invalid JSON body'));
+        reject(new ApiError(400, 'bad_json', 'invalid JSON body'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (done) return;
+      done = true;
+      reject(err);
+    });
   });
 }
 
