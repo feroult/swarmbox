@@ -182,7 +182,7 @@ class AlwaysAppliedTest(Base):
         self.assertIn("--userns=keep-id:uid=1000,gid=1000", out)
         self.assertIn("--pids-limit=16384", out)
         pr = pairs_of(out)
-        self.assertIn(("--tmpfs", "/tmp/swarmbox"), pr)
+        self.assertIn(("--tmpfs", "/tmp/swarmbox:mode=1777"), pr)   # without the mode, a restarted box gets it root-owned 1755
         self.assertIn(("--device", "/dev/net/tun"), pr)
         self.assertIn(("--security-opt", "unmask=/proc/*"), pr)
         self.assertIn(("-v", (DEFAULT_VOLUME + ":/home/agent/.local/share/containers")), pr)
