@@ -696,13 +696,28 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins) {
   }
 
   if (renderedCount === 0) {
+    // the empty sheet says so and offers what starts one (an agent, a shell, or both when no filter is on), as the empty stage does
+    const filter = state.mobileSessionsFilter;
     const empty = document.createElement('div');
     empty.className = 'ms-empty';
-    empty.textContent = state.mobileSessionsFilter === 'agents'
-      ? tr('tabs.empty_agents')
-      : state.mobileSessionsFilter === 'shells'
-        ? tr('tabs.empty_shells')
-        : tr('tabs.empty_sessions');
+    const msg = document.createElement('div');
+    msg.textContent = filter === 'agents' ? tr('tabs.empty_agents') : filter === 'shells' ? tr('tabs.empty_shells') : tr('tabs.empty_sessions');
+    const acts = document.createElement('div');
+    acts.className = 'stage-empty-actions';
+    const start = (label, run) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'stage-empty-btn';
+      b.textContent = `+ ${label}`;
+      b.addEventListener('click', () => {
+        if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(false);
+        run();
+      });
+      acts.appendChild(b);
+    };
+    if (filter !== 'shells') start(tr('page.new_agent'), () => openNewAgentPopover());
+    if (filter !== 'agents') start(tr('tabs.new_shell'), () => { if (typeof actions.spawnTab === 'function') actions.spawnTab('shell'); });
+    empty.append(msg, acts);
     dom.sessionsSheetBodyEl.appendChild(empty);
   }
 }
@@ -1472,6 +1487,7 @@ export function renderTabs(force = false) {
     } else {
       dom.stageEmptyEl.classList.remove('hidden');
       dom.stageEmptyEl.innerHTML = '';
+      let stageWhySeq = 0;
       const card = document.createElement('div');
       card.className = 'stage-empty-card';
       const title = document.createElement('div');
@@ -1491,7 +1507,11 @@ export function renderTabs(force = false) {
           const row = document.createElement('button');
           row.type = 'button';
           row.className = 'stage-empty-pin';
-          row.disabled = Boolean(pin.missing_cwd);
+          // a place and a key, so the focus comes back to it after a redraw (focusKey/restoreFocus)
+          row.dataset.rowFor = `pin:${pin.id}`;
+          row.dataset.place = 'stage';
+          // a pin whose folder is gone can't wake: it stays focusable and says why, on screen and to a screen reader
+          if (pin.missing_cwd) row.setAttribute('aria-disabled', 'true');
           const left = document.createElement('span');
           left.className = 'stage-empty-pin-left';
           const meta = document.createElement('span');
@@ -1503,6 +1523,14 @@ export function renderTabs(force = false) {
           pt.className = 'stage-empty-pin-path';
           pt.textContent = `${agentLabel(pKind)} · ${shortDisplayPath(pin.cwd)}`;
           meta.append(nm, pt);
+          if (pin.missing_cwd) {
+            const why = document.createElement('span');
+            why.className = 'stage-empty-pin-why';
+            why.id = `stage-pin-why-${stageWhySeq += 1}`;
+            why.textContent = tr('tabs.pin_missing_why', { path: shortDisplayPath(pin.cwd) });
+            meta.appendChild(why);
+            row.setAttribute('aria-describedby', why.id);
+          }
           left.append(makeMiniPixelIcon(pKind), meta);
           const pill = document.createElement('span');
           pill.className = `wake-pill${pin.missing_cwd ? ' is-missing' : ''}`;
@@ -1518,11 +1546,15 @@ export function renderTabs(force = false) {
       const btnAg = document.createElement('button');
       btnAg.type = 'button';
       btnAg.className = 'stage-empty-btn';
+      btnAg.dataset.rowFor = 'new-agent';
+      btnAg.dataset.place = 'stage';
       btnAg.textContent = `+ ${tr('page.new_agent')}`;
       btnAg.addEventListener('click', () => openNewAgentPopover());
       const btnSh = document.createElement('button');
       btnSh.type = 'button';
       btnSh.className = 'stage-empty-btn';
+      btnSh.dataset.rowFor = 'new-shell';
+      btnSh.dataset.place = 'stage';
       btnSh.textContent = `+ ${tr('tabs.new_shell')}`;
       btnSh.addEventListener('click', () => { if (typeof actions.spawnTab === 'function') actions.spawnTab('shell'); });
       actionsEl.append(btnAg, btnSh);

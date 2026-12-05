@@ -3,7 +3,8 @@
 import { state, dom, actions } from './state.js';
 
 // Five curated themes synchronized with the cockpit via /api/theme (~/.config/swarmbox/herdr-web-theme).
-// Default: Catppuccin Mocha.
+// Default: Catppuccin Mocha. Every theme defines every token app.css reads (tests/fast/test_theme_tokens.py), and its `color-scheme`,
+// so native controls (selects, scrollbars, spinners, autofill) are drawn dark or light to match.
 export const DEFAULT_THEME = 'catppuccin';
 export const THEMES = {
   catppuccin: {
@@ -30,6 +31,11 @@ export const THEMES = {
       '--btn-grad-1': '#8e55d9',
       '--btn-grad-2': '#7448b5',
       '--btn-text': '#ffffff',
+      '--surface-3': '#24243a',
+      '--ok': '#a6e3a1',
+      '--warn': '#f9e2af',
+      '--error': '#f38ba8',
+      'color-scheme': 'dark',
     },
     xterm: {
       background: '#11111b',
@@ -70,6 +76,11 @@ export const THEMES = {
       '--btn-grad-1': '#7c3aed',
       '--btn-grad-2': '#5b21b6',
       '--btn-text': '#ffffff',
+      '--surface-3': '#1f1a2d',
+      '--ok': '#4ade80',
+      '--warn': '#fbbf24',
+      '--error': '#ff6b78',
+      'color-scheme': 'dark',
     },
     xterm: {
       background: '#0c0b10',
@@ -120,6 +131,11 @@ export const THEMES = {
       '--btn-grad-1': '#406ddb',
       '--btn-grad-2': '#3d59a1',
       '--btn-text': '#ffffff',
+      '--surface-3': '#2a2f45',
+      '--ok': '#9ece6a',
+      '--warn': '#e0af68',
+      '--error': '#f7768e',
+      'color-scheme': 'dark',
     },
     xterm: {
       background: '#16161e',
@@ -160,6 +176,11 @@ export const THEMES = {
       '--btn-grad-1': '#437b8d',
       '--btn-grad-2': '#4c7399',
       '--btn-text': '#ffffff',
+      '--surface-3': '#394050',
+      '--ok': '#b7d4a0',
+      '--warn': '#ebcb8b',
+      '--error': '#eea0a8',
+      'color-scheme': 'dark',
     },
     xterm: {
       background: '#242933',
@@ -200,6 +221,11 @@ export const THEMES = {
       '--btn-grad-1': '#8861b8',
       '--btn-grad-2': '#6d5191',
       '--btn-text': '#ffffff',
+      '--surface-3': '#2c2943',
+      '--ok': '#9ccfd8',
+      '--warn': '#f6c177',
+      '--error': '#eb6f92',
+      'color-scheme': 'dark',
     },
     xterm: {
       background: '#191724',
