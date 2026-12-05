@@ -35,6 +35,7 @@ from . import automations as automod
 from . import events as eventsmod
 from . import paths as pathsmod
 from . import audit as auditmod
+from . import config
 from . import sentinel as sentinelmod
 
 MAX_GOAL_TEXT = 4000
@@ -138,6 +139,7 @@ def recent_goals(paths, n=5):
 class Service:
     def __init__(self, cfg, paths, bus=None, clock=time.time, log=None, backoff=BACKOFF, popen=None, event_driven=False):
         self.cfg, self.paths, self.clock = cfg, paths, clock
+        self.env_autonomy, self._config_error = cfg.autonomy, None    # the default level; config.json's wins (refresh_autonomy)
         self.bus = bus or busclient.Bus(paths.socket)
         self.log = log or self.stderr_log
         if backoff is BACKOFF and os.environ.get("SWARMBOX_TEST_BUS_BACKOFF"):
@@ -231,6 +233,7 @@ class Service:
                 self.event_watcher.start()
             self.watcher = threading.Thread(target=self.watch_automations, name="sysop-automations", daemon=True)
             self.watcher.start()
+            self.refresh_autonomy()
             self.status()
             self._ready.set()
             self.log("serving: autonomy %s, brain %s, topic %s, group %s, bus %s" % (self.cfg.autonomy, self.cfg.brain.split()[0], self.cfg.topic, self.cfg.group, self.paths.socket))
@@ -468,6 +471,17 @@ class Service:
     def write_goal(self, goal):
         ipc.write_json(os.path.join(self.paths.goal_dir(goal.id), "state.json"), goal.as_dict())
 
+    def refresh_autonomy(self):
+        """The effective autonomy: <state>/sysop/config.json's when it has a valid one, else SWARMBOX_SYSOP_AUTONOMY. A damaged file is said once
+        (again only when it changes) and ignored. status.json then shows this level: the service is its only writer."""
+        level, err = config.file_autonomy(os.path.join(self.paths.state, "config.json"))
+        if err and err != self._config_error:
+            self.log("ignored, autonomy stays %s: %s" % (self.env_autonomy, err))
+        self._config_error = err
+        want = level or self.env_autonomy
+        if want != self.cfg.autonomy:
+            self.cfg = self.cfg._replace(autonomy=want)
+
     def status(self, final=False):
         """Write status.json. The state is read AND written under one lock: two threads call this (the reader when a goal arrives, the main thread when
         it starts it), and a state read first but written last would leave an old file (found by the end-to-end test of version 1: the panel showed `1 queued, idle`
@@ -564,6 +578,7 @@ class Service:
         host = None
         code = ""                 # the error_code of a failure of the service itself (explain_code)
         try:
+            self.refresh_autonomy()   # the level of this goal: the phone's choice may have changed since the last one
             self.status()             # first: whoever sees the goal running (state.json) finds it current in status.json too
             self.write_goal(goal)
             aud.append("state", state="running")

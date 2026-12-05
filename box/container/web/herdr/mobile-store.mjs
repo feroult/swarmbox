@@ -2,11 +2,14 @@
 // each file 0600 and written atomically (a temporary file, then rename), because the command and the gateway are separate
 // processes. box.json is the box's id; devices.json the paired phones (a pairing.json of the former pairing codes is left
 // unread). Every read-modify-write holds <state>/mobile/.lock, made exclusively (O_EXCL) by either side, so a revoke and a
-// pairing never undo each other; a lock older than LOCK_STALE_MS is a crashed holder's and is broken.
+// pairing never undo each other; a lock older than LOCK_STALE_MS is a crashed holder's and is broken. A devices.json that is not a
+// devices file (not JSON, no "devices" list, a newer schema) is never rewritten (as swarmbox-mobile promises): reading it throws
+// DamagedStateFile, so no phone is told it was unpaired and no pairing replaces the file; the user moves it away.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readStateJson, writeJsonAtomic } from './state-file.mjs';
 
 export function mobileStateDir(env = process.env) {
   const xdg = env.XDG_STATE_HOME;
@@ -20,6 +23,7 @@ export const REVOKED_KEPT_MS = 30 * 24 * 3600 * 1000;
 /** The most phones paired at once: a new one needs an old one revoked first (`swarmbox mobile revoke`). */
 export const MAX_DEVICES = 20;
 const LOCK_WAIT_MS = 2_000;
+const DEVICES_SCHEMA = 1;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now() } = {}) {
@@ -61,15 +65,27 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
   function write(name, data) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.chmodSync(dir, 0o700);
-    const tmp = file(`.${name}.${randomBytes(6).toString('hex')}`);
-    fs.writeFileSync(tmp, `${JSON.stringify(data, null, 1)}\n`, { mode: 0o600 });
-    fs.renameSync(tmp, file(name));
+    writeJsonAtomic(file(name), data, { indent: 1, fsync: true });
+  }
+
+  /** devices.json as it is on disk ({} when missing), with its every key; throws DamagedStateFile when it is not a devices file. */
+  function devicesDoc() {
+    const r = readStateJson(file('devices.json'), {
+      knownSchema: DEVICES_SCHEMA,
+      check: (d) => d.devices === undefined || Array.isArray(d.devices),
+    });
+    if (r.state === 'damaged') throw r.error;
+    return r.data || {};
+  }
+
+  function writeDevices(doc, list) {
+    write('devices.json', { ...doc, schema: DEVICES_SCHEMA, devices: list });
   }
 
   const iso = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 
   function devices() {
-    const list = read('devices.json', {}).devices;
+    const list = devicesDoc().devices;
     return Array.isArray(list) ? list.filter((d) => d && typeof d.device_id === 'string' && !d.revoked) : [];
   }
 
@@ -100,8 +116,13 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
      * hears device_revoked). The journal follows the box only then.
      */
     active() {
-      if (devices().length > 0) return true;
-      const list = read('devices.json', {}).devices;
+      let list;
+      try {
+        if (devices().length > 0) return true;
+        list = devicesDoc().devices;
+      } catch (_) {
+        return true; // a damaged devices.json may still name phones: keep following the box for them
+      }
       const since = iso(now() - REVOKED_KEPT_MS);
       return Array.isArray(list) && list.some((d) => d && d.revoked === true && typeof d.revoked_at === 'string' && d.revoked_at > since);
     },
@@ -123,8 +144,8 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
         if (devices().length >= MAX_DEVICES) {
           throw Object.assign(new Error(`${MAX_DEVICES} devices are paired already`), { code: 'device_cap' });
         }
-        const list = read('devices.json', {}).devices;
-        write('devices.json', { schema: 1, devices: [...(Array.isArray(list) ? list : []), record] });
+        const doc = devicesDoc();
+        writeDevices(doc, [...(Array.isArray(doc.devices) ? doc.devices : []), record]);
       });
       return record;
     },
@@ -132,12 +153,9 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
     /** Notes when a device last logged in (for spotting one nobody knows: `swarmbox mobile devices`). */
     touch(deviceId) {
       locked(() => {
-        const list = read('devices.json', {}).devices;
-        if (!Array.isArray(list)) return;
-        write('devices.json', {
-          schema: 1,
-          devices: list.map((d) => (d && d.device_id === deviceId ? { ...d, last_seen: iso(now()) } : d)),
-        });
+        const doc = devicesDoc();
+        if (!Array.isArray(doc.devices)) return;
+        writeDevices(doc, doc.devices.map((d) => (d && d.device_id === deviceId ? { ...d, last_seen: iso(now()) } : d)));
       });
     },
   };

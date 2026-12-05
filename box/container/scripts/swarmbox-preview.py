@@ -102,22 +102,50 @@ def empty():
     return {"domains": [], "ports": {}}
 
 
-def read_registry():
+REGISTRY_SCHEMA = 1        # the newest `schema` of previews.json this code writes over (none means 1)
+_damaged_said = []
+
+
+def _load_registry():
+    """(the file's object with every key, None), ({}, None) when there is none, or (None, why) for a file this code must not
+    replace: not JSON, not an object, or a newer schema."""
     try:
         with open(registry_path()) as f:
             data = json.load(f)
+    except FileNotFoundError:
+        return {}, None
     except (OSError, ValueError):
-        return empty()
+        return None, "this file is damaged: %s" % registry_path()
     if not isinstance(data, dict):
+        return None, "this file is damaged: %s" % registry_path()
+    schema = data.get("schema", REGISTRY_SCHEMA)
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema > REGISTRY_SCHEMA:
+        return None, "this file was written by a newer version of SwarmBox: %s" % registry_path()
+    return data, None
+
+
+def _usable(raw):
+    domains = [d for d in raw.get("domains") or [] if isinstance(d, str)]
+    ports = raw.get("ports") if isinstance(raw.get("ports"), dict) else {}
+    return domains, {k: v for k, v in ports.items() if str(k).isdigit() and isinstance(v, dict)}
+
+
+def read_registry():
+    """The shared domains and ports; a damaged registry reads as none (said once on standard error) and is never written over."""
+    raw, why = _load_registry()
+    if why:
+        if not _damaged_said:
+            _damaged_said.append(why)
+            print("swarmbox-preview: %s" % why, file=sys.stderr)
         return empty()
-    domains = [d for d in data.get("domains") or [] if isinstance(d, str)]
-    ports = {k: v for k, v in (data.get("ports") or {}).items() if str(k).isdigit() and isinstance(v, dict)}
-    return {"domains": domains, "ports": ports}
+    domains, ports = _usable(raw)
+    return dict(raw, domains=domains, ports=ports)
 
 
 @contextlib.contextmanager
 def locked():
-    """Read, change and write the registry under a lock: two agents sharing ports at once keep both."""
+    """Read, change and write the registry under a lock: two agents sharing ports at once keep both. The keys and entries this code
+    does not know are written back as they were; a damaged registry is not replaced."""
     try:
         os.makedirs(state_dir(), mode=0o700, exist_ok=True)
         lock = open(registry_path() + ".lock", "a")
@@ -125,8 +153,17 @@ def locked():
         cannot_save(e)
     with lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        raw, why = _load_registry()
+        if why:
+            die("cannot save the shared ports: %s (move it away to start a new one)" % why, 1)
         data = read_registry()
         yield data
+        _, ports = _usable(raw)
+        data["domains"] = list(data.get("domains") or []) + [d for d in raw.get("domains") or [] if not isinstance(d, str)]
+        data["ports"] = dict(data.get("ports") or {})
+        for k, v in (raw.get("ports") if isinstance(raw.get("ports"), dict) else {}).items():
+            if k not in ports:
+                data["ports"].setdefault(k, v)
         try:
             fd, tmp = tempfile.mkstemp(prefix="previews.json.", dir=state_dir())
         except OSError as e:

@@ -13,6 +13,8 @@ survive `swarmbox stop`, host reboots, `swarmbox reset`, and image updates.
 Output: JSON on stdout. Failures print {"err": CODE, "msg": TEXT} and exit non-zero.
 """
 # Standard library only.
+import contextlib
+import fcntl
 import json
 import os
 import re
@@ -30,6 +32,7 @@ import swarmbox_agents  # noqa: E402  - the agent registry: which programs are a
 SCHEMA = 1
 VALID_RESUME = frozenset({"continue", "fresh"})
 EXIT = {"usage": 2, "bad_arg": 2}
+LOCK_WAIT = 5.0     # seconds a write waits for pins.json.lock (the Web Studio and swarmbox-worktree take it too)
 
 
 class PinsError(Exception):
@@ -64,34 +67,80 @@ def _slug(raw, fallback="pin"):
     return s
 
 
-def load_pins(env=None):
-    """Read pins.json preserving any unknown keys on each pin record."""
+def _is_pin(item):
+    return isinstance(item, dict) and isinstance(item.get("id"), str) and bool(item["id"])
+
+
+def _read_doc(env=None):
+    """pins.json as it is: {} when missing. A file that is not JSON, not a pins file or of a newer schema raises PinsError("state_damaged"):
+    it is never taken for an empty one, so no write replaces it (the Web Studio's state-file.mjs does the same)."""
     p = pins_path(env)
     try:
         with open(p, encoding="utf-8") as f:
             data = json.load(f)
+    except FileNotFoundError:
+        return {}
     except (OSError, ValueError):
-        return []
-    if not isinstance(data, dict) or not isinstance(data.get("pins"), list):
-        return []
-    out = []
-    for item in data["pins"]:
-        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
-            out.append(dict(item))
-    return out
+        raise PinsError("state_damaged", "this file is damaged: %s" % p)
+    if not isinstance(data, dict) or not isinstance(data.get("pins", []), list):
+        raise PinsError("state_damaged", "this file is damaged: %s" % p)
+    schema = data.get("schema", SCHEMA)
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema > SCHEMA:
+        raise PinsError("state_damaged", "this file was written by a newer version of SwarmBox: %s" % p)
+    return data
+
+
+def load_pins(env=None):
+    """The pins of pins.json, each with every key it has (unknown ones too). Raises PinsError("state_damaged") for a damaged file."""
+    return [dict(item) for item in _read_doc(env).get("pins", []) if _is_pin(item)]
+
+
+@contextlib.contextmanager
+def _locked(env=None):
+    """Read, change and write pins.json under pins.json.lock (an flock, as swarmbox-preview's registry): the Web Studio, this
+    command and swarmbox-worktree never undo each other's change. Yields the pins; what they are at the end is written, with the keys
+    of the file and the entries this code cannot use kept as they were."""
+    p = pins_path(env)
+    os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+    with open(p + ".lock", "a") as lock:
+        until = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() > until:
+                    raise PinsError("busy", "%s is held by another writer: try again" % (p + ".lock"))
+                time.sleep(0.005)
+        doc = _read_doc(env)
+        pins = [dict(item) for item in doc.get("pins", []) if _is_pin(item)]
+        yield pins
+        _save_doc(doc, pins, env)
+
+
+def _save_doc(doc, pins, env=None):
+    p = pins_path(env)
+    others = [item for item in doc.get("pins", []) if not _is_pin(item)]
+    payload = dict(doc, schema=SCHEMA, pins=list(pins) + others)
+    tmp = "%s.tmp.%d.%s" % (p, os.getpid(), secrets.token_hex(2))
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
 
 
 def save_pins(pins, env=None):
-    """Write pins.json atomically (temp + rename, mode 0600)."""
-    p = pins_path(env)
-    os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
-    tmp = "%s.tmp.%d.%s" % (p, os.getpid(), secrets.token_hex(2))
-    payload = {"schema": SCHEMA, "pins": list(pins)}
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, p)
+    """Replace the pins of pins.json (under the lock, atomically, fsync, mode 0600), keeping the file's other keys."""
+    with _locked(env) as cur:
+        cur[:] = list(pins)
     return pins
 
 
@@ -131,7 +180,11 @@ def add_pin(cwd, agent="shell", title="", title_source="", resume="continue", au
         raise PinsError("bad_arg", "cwd must be an absolute path")
     clean_t = _clean_title(title) or default_title_for(clean_cwd, ag, env=env)
     now = int(time.time())
-    pins = load_pins(env=env)
+    with _locked(env) as pins:
+        return _add(pins, pin_id, clean_t, title_source, ag, clean_cwd, res, autostart, worktree, now)
+
+
+def _add(pins, pin_id, clean_t, title_source, ag, clean_cwd, res, autostart, worktree, now):
     used_ids = {x["id"] for x in pins}
     pid = pin_id if (pin_id and pin_id not in used_ids) else None
     while not pid or pid in used_ids:
@@ -150,13 +203,16 @@ def add_pin(cwd, agent="shell", title="", title_source="", resume="continue", au
     if isinstance(worktree, dict) and worktree.get("path"):
         rec["worktree"] = dict(worktree)
     pins.append(rec)
-    save_pins(pins, env=env)
     return rec
 
 
 def update_pin(pin_id, title=None, title_source=None, cwd=None, agent=None, resume=None,
                autostart=None, worktree=None, env=None):
-    pins = load_pins(env=env)
+    with _locked(env) as pins:
+        return _update(pins, pin_id, title, title_source, cwd, agent, resume, autostart, worktree, env)
+
+
+def _update(pins, pin_id, title, title_source, cwd, agent, resume, autostart, worktree, env):
     hit = None
     for rec in pins:
         if rec.get("id") == pin_id:
@@ -193,16 +249,15 @@ def update_pin(pin_id, title=None, title_source=None, cwd=None, agent=None, resu
         elif isinstance(worktree, dict):
             hit["worktree"] = dict(worktree)
     hit["updated_at"] = int(time.time())
-    save_pins(pins, env=env)
     return hit
 
 
 def remove_pin(pin_id, env=None):
-    pins = load_pins(env=env)
-    kept = [p for p in pins if p.get("id") != pin_id]
-    if len(kept) == len(pins):
-        raise PinsError("no_such_pin", "no pin %r" % pin_id)
-    save_pins(kept, env=env)
+    with _locked(env) as pins:
+        kept = [p for p in pins if p.get("id") != pin_id]
+        if len(kept) == len(pins):
+            raise PinsError("no_such_pin", "no pin %r" % pin_id)
+        pins[:] = kept
     return {"ok": True, "id": pin_id}
 
 

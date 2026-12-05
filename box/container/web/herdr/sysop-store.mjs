@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { readForWrite, withFlock, writeFileAtomic, writeJsonAtomic } from './state-file.mjs';
 
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
 
@@ -400,10 +401,7 @@ export function readConversationSince() {
 export function startNewConversation(now = Date.now() / 1000) {
   const dir = path.join(SB_STATE_DIR, 'sysop');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = path.join(dir, 'conversation.json');
-  const tmp = `${file}.tmp.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify({ since: now }) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  writeFileAtomic(path.join(dir, 'conversation.json'), JSON.stringify({ since: now }) + '\n');
   return now;
 }
 
@@ -816,8 +814,32 @@ export function readSysopSnapshot(terminals) {
 
 export const AUTONOMY_LEVELS = new Set(['confirm-all', 'confirm-risky', 'auto', 'full-auto']);
 
+// As audit.py: past AUDIT_MAX_FILE the log becomes events.jsonl.1 (the older ones move up, AUDIT_KEEP are kept), under the same
+// events.jsonl.lock flock as the sysop's own writers, and the size is looked at again under it, so two writers rotate once.
+export const AUDIT_MAX_FILE = 8 << 20;
+const AUDIT_KEEP = 3;
+
+function rotateAudit(file, maxFile, keep) {
+  const size = () => { try { return fs.statSync(file).size; } catch (_) { return 0; } };
+  if (size() <= maxFile) return;
+  const dir = path.dirname(file);
+  const base = path.basename(file);
+  const gens = [];
+  for (const name of fs.readdirSync(dir)) {
+    const m = name.startsWith(`${base}.`) && /^\d+$/.exec(name.slice(base.length + 1));
+    if (m && Number(m[0]) >= 1) gens.push(Number(m[0]));
+  }
+  gens.sort((a, b) => b - a);
+  for (const n of gens) {
+    const old = path.join(dir, `${base}.${n}`);
+    if (n >= keep) fs.rmSync(old, { force: true });
+    else fs.renameSync(old, path.join(dir, `${base}.${n + 1}`));
+  }
+  fs.renameSync(file, `${file}.1`);
+}
+
 /**
- * Append one JSON line to the sysop audit log (<XDG_STATE_HOME>/swarmbox/sysop/events.jsonl) fail-closed.
+ * Append one JSON line to the sysop audit log (<XDG_STATE_HOME>/swarmbox/sysop/events.jsonl) fail-closed, under its lock.
  * Throws an Error when the line cannot be written (e.g. disk full, read-only dir, symlink).
  */
 export function requireAudit(event, fields = {}, {
@@ -825,6 +847,7 @@ export function requireAudit(event, fields = {}, {
   goal = null,
   file = path.join(SB_STATE_DIR, 'sysop', 'events.jsonl'),
   now = () => Date.now(),
+  maxFile = AUDIT_MAX_FILE,
 } = {}) {
   const ms = now();
   const rec = {
@@ -838,52 +861,47 @@ export function requireAudit(event, fields = {}, {
   const line = Buffer.from(`${JSON.stringify(rec)}\n`, 'utf8');
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
-  const fd = fs.openSync(file, flags, 0o600);
-  try {
-    const st = fs.fstatSync(fd);
-    if ((st.mode & 0o077) !== 0) {
-      try { fs.fchmodSync(fd, 0o600); } catch (_) {}
+  withFlock(`${file}.lock`, () => {
+    try {
+      rotateAudit(file, maxFile, AUDIT_KEEP);
+    } catch (_) {} // a rotation that fails is tried at the next line; the line itself still goes in (as audit.py)
+    const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0);
+    const fd = fs.openSync(file, flags, 0o600);
+    try {
+      const st = fs.fstatSync(fd);
+      if ((st.mode & 0o077) !== 0) {
+        try { fs.fchmodSync(fd, 0o600); } catch (_) {}
+      }
+      const written = fs.writeSync(fd, line, 0, line.length);
+      if (written !== line.length) {
+        throw new Error(`short audit write (${written} of ${line.length} bytes)`);
+      }
+    } finally {
+      fs.closeSync(fd);
     }
-    const written = fs.writeSync(fd, line, 0, line.length);
-    if (written !== line.length) {
-      throw new Error(`short audit write (${written} of ${line.length} bytes)`);
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
+  });
 }
 
-/** Persist sysop config updates (e.g. autonomy) atomically and reflect them in status.json when present. */
+/**
+ * Persist the sysop's settings from the phone (autonomy) in <state>/sysop/config.json, atomically, keeping the keys it does not know.
+ * The sysop service reads the file at the start of each goal (swarmbox_sysop/config.py file_autonomy) and reports the level it then
+ * uses in its status.json, which only the service writes. A config.json that is not JSON is never replaced: this throws.
+ */
 export function writeSysopConfig({ autonomy }, {
   by = 'mobile',
   file = path.join(SB_STATE_DIR, 'sysop', 'config.json'),
-  statusFile = path.join(SB_RUN_DIR, 'sysop', 'status.json'),
   now = () => Date.now(),
 } = {}) {
   if (!AUTONOMY_LEVELS.has(autonomy)) {
     throw new Error(`invalid autonomy: ${autonomy}`);
   }
-  const dir = path.dirname(file);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const payload = {
+    ...readForWrite(file),
     autonomy,
     updated_at: Math.floor(now() / 1000),
     updated_by: String(by || 'mobile'),
   };
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
-  fs.renameSync(tmp, file);
-  // Best-effort mirror into live status.json so readers inspecting status.json directly see it right away.
-  try {
-    const st = readJsonSafe(statusFile);
-    if (st && typeof st === 'object' && !Array.isArray(st)) {
-      const next = { ...st, settings: { ...(st.settings && typeof st.settings === 'object' ? st.settings : {}), autonomy } };
-      const stTmp = `${statusFile}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(stTmp, `${JSON.stringify(next)}\n`, { mode: 0o600 });
-      fs.renameSync(stTmp, statusFile);
-    }
-  } catch (_) {}
+  writeJsonAtomic(file, payload);
   return payload;
 }
 
