@@ -147,22 +147,39 @@ def prefs_path(env=None):
 
 
 def read_prefs(env=None):
+    """The worktree prefs; the defaults for a missing file. A damaged one (not a JSON object) also reads as the defaults, with
+    "damaged": its path, and write_prefs never replaces it."""
     p = prefs_path(env)
     out = {"mode": "ask", "copy_env": True}
     try:
         with open(p, encoding="utf-8") as f:
             d = json.load(f)
-        if isinstance(d, dict):
-            if d.get("mode") in VALID_MODES:
-                out["mode"] = d["mode"]
-            if isinstance(d.get("copy_env"), bool):
-                out["copy_env"] = d["copy_env"]
+    except FileNotFoundError:
+        return out
     except (OSError, ValueError):
-        pass
+        d = None
+    if not isinstance(d, dict):
+        out["damaged"] = p
+        return out
+    if d.get("mode") in VALID_MODES:
+        out["mode"] = d["mode"]
+    if isinstance(d.get("copy_env"), bool):
+        out["copy_env"] = d["copy_env"]
     return out
 
 
 def write_prefs(mode=None, copy_env=None, env=None):
+    p = prefs_path(env)
+    doc = {}
+    try:
+        with open(p, encoding="utf-8") as f:
+            doc = json.load(f)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        doc = None
+    if not isinstance(doc, dict):
+        raise WorktreeError("state_damaged", "this file is damaged: %s" % p)
     cur = read_prefs(env)
     if mode is not None:
         if mode not in VALID_MODES:
@@ -170,14 +187,20 @@ def write_prefs(mode=None, copy_env=None, env=None):
         cur["mode"] = mode
     if copy_env is not None:
         cur["copy_env"] = bool(copy_env)
-    p = prefs_path(env)
     os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
-    tmp = "%s.tmp.%d" % (p, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(cur, f, indent=2)
-        f.write("\n")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, p)
+    tmp = "%s.tmp.%d.%s" % (p, os.getpid(), secrets.token_hex(2))
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dict(doc, **cur), f, indent=2)        # the keys this code does not know stay
+            f.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return cur
 
 
@@ -271,53 +294,69 @@ def _delete_meta(root, wt_path):
 
 
 def _purge_pins_for_worktree(wt_path, env=None):
-    """Remove any pins in pins.json whose cwd or worktree.path points to wt_path."""
+    """Remove any pins in pins.json whose cwd or worktree.path points to wt_path. Under pins.json.lock (an flock, the lock of
+    swarmbox-pins and of the Web Studio), keeping every other key and entry; a damaged pins.json, or one of a newer schema, is left
+    as it is."""
+    import fcntl
     if not wt_path:
         return
     pfile = os.path.join(config_dir(env), "pins.json")
+    if not os.path.exists(pfile):
+        return
     try:
-        with open(pfile, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return
-    if not isinstance(data, dict) or not isinstance(data.get("pins"), list):
-        return
-    raw_target = str(wt_path).rstrip("/")
-    real_target = _real(wt_path).rstrip("/")
-    kept = []
-    changed = False
-    for pin in data["pins"]:
-        if not isinstance(pin, dict):
-            kept.append(pin)
-            continue
-        wt = pin.get("worktree") if isinstance(pin.get("worktree"), dict) else {}
-        candidates = [pin.get("cwd"), wt.get("path")]
-        matched = False
-        for c in candidates:
-            if not c or not isinstance(c, str):
-                continue
-            cr = c.rstrip("/")
-            if cr == raw_target or cr == real_target or _real(c).rstrip("/") == real_target:
-                matched = True
-                break
-        if matched:
-            changed = True
-        else:
-            kept.append(pin)
-    if not changed:
-        return
-    tmp = "%s.tmp.%d.%s" % (pfile, os.getpid(), secrets.token_hex(2))
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({**data, "pins": kept}, f, indent=2, ensure_ascii=False)
-            f.write("\n")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, pfile)
+        lock = open(pfile + ".lock", "a")
     except OSError:
+        return
+    with lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            os.unlink(tmp)
+            with open(pfile, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return
+        if not isinstance(data, dict) or not isinstance(data.get("pins"), list):
+            return
+        schema = data.get("schema", 1)
+        if not isinstance(schema, int) or isinstance(schema, bool) or schema > 1:
+            return
+        raw_target = str(wt_path).rstrip("/")
+        real_target = _real(wt_path).rstrip("/")
+        kept = []
+        changed = False
+        for pin in data["pins"]:
+            if not isinstance(pin, dict):
+                kept.append(pin)
+                continue
+            wt = pin.get("worktree") if isinstance(pin.get("worktree"), dict) else {}
+            candidates = [pin.get("cwd"), wt.get("path")]
+            matched = False
+            for c in candidates:
+                if not c or not isinstance(c, str):
+                    continue
+                cr = c.rstrip("/")
+                if cr == raw_target or cr == real_target or _real(c).rstrip("/") == real_target:
+                    matched = True
+                    break
+            if matched:
+                changed = True
+            else:
+                kept.append(pin)
+        if not changed:
+            return
+        tmp = "%s.tmp.%d.%s" % (pfile, os.getpid(), secrets.token_hex(2))
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({**data, "pins": kept}, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, pfile)
         except OSError:
-            pass
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def _repo_meta_path(root, repo_root):

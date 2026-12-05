@@ -41,6 +41,7 @@ import {
 
 import { cancelJob, getJob, listJobs, sendJob, startJob } from './jobs.mjs';
 import { languageSnapshot, resolveAgentLocale, writeLanguagePrefs } from './agent-language.mjs';
+import { writeFileAtomic } from './state-file.mjs';
 import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
 import { readPins, runWorktreeCmd } from './pins-store.mjs';
 import { discoverProjects, stackParts } from './repo-discovery.mjs';
@@ -733,7 +734,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       try { existing = fs.readFileSync(touchLogPath, 'utf8').split('\n').filter(Boolean); } catch (_) {}
       existing.push(JSON.stringify(rec));
       if (existing.length > 250) existing = existing.slice(-250);
-      fs.writeFileSync(touchLogPath, existing.join('\n') + '\n', { mode: 0o600 });
+      writeFileAtomic(touchLogPath, existing.join('\n') + '\n');
     } catch (_) {}
     sendJson(res, 200, { ok: true });
     return true;

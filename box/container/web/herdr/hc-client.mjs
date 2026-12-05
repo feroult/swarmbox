@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { effectiveStatus } from './agents.mjs';
+import { writeFileAtomic } from './state-file.mjs';
 
 // Frame kinds from the herdr-core framed binary JSON-RPC 2.0 protocol
 export const FRAME_DATA = 0;
@@ -79,8 +80,7 @@ export function uniqueTabName(raw, prefix = 'tab', existing = []) {
 export function writeActiveTab(addr) {
   if (!addr || typeof addr !== 'string') return;
   try {
-    fs.mkdirSync(SB_RUN_DIR, { recursive: true });
-    fs.writeFileSync(path.join(SB_RUN_DIR, 'herdr-active-tab'), addr + '\n', 'utf8');
+    writeFileAtomic(path.join(SB_RUN_DIR, 'herdr-active-tab'), addr + '\n', { mode: 0o644, dirMode: 0o755 });
   } catch (_) {}
 }
 
