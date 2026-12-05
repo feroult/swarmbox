@@ -1256,7 +1256,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .wt-btn-work[data-work="merged"] { color: var(--green); border-color: rgba(74, 222, 128, 0.35); }
 .work-chip[data-work="merged"] { border-style: dashed; }
 /* the work line: the work chip, then the next step (only when there is something to do) */
-.agent-card-next,
 .ms-next {
   display: flex;
   align-items: center;
@@ -1266,7 +1265,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-size: 10.5px;
   color: var(--text);
 }
-.agent-card-next .work-chip,
 .ms-next .work-chip { flex-shrink: 0; }
 .next-step {
   min-width: 0;
@@ -1275,6 +1273,24 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
+}
+/* the state pill: the agent's state, then its pending work as a second segment of the same box */
+.agent-state-pill { display: inline-flex; align-items: stretch; min-width: 0; flex-shrink: 0; }
+.agent-state-pill > .work-chip { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; flex-shrink: 0; border-style: solid; }
+.agent-state-pill > .work-chip .work-chip-text { max-width: 10ch; }
+.agent-state-pill > .agent-state-box:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* the third line: one place, two contents (the message, the next step); only one shows, so the card never grows */
+.agent-card-line { display: grid; min-width: 0; }
+.agent-card-line > * { grid-area: 1 / 1; min-width: 0; }
+.agent-card-step { display: flex; min-width: 0; font-family: var(--mono); font-size: 10.5px; }
+.agent-card-step .next-step { display: block; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
+.agent-card-line[data-mode="step"] > .agent-card-msg,
+.agent-card-line[data-mode="quiet"] > .agent-card-step { visibility: hidden; }
+.agent-card:focus-within .agent-card-line[data-mode="quiet"] > .agent-card-msg { visibility: hidden; }
+.agent-card:focus-within .agent-card-line[data-mode="quiet"] > .agent-card-step { visibility: visible; }
+@media (hover: hover) {
+  .agent-card:hover .agent-card-line[data-mode="quiet"] > .agent-card-msg { visibility: hidden; }
+  .agent-card:hover .agent-card-line[data-mode="quiet"] > .agent-card-step { visibility: visible; }
 }
 .next-step::before { content: "→ "; color: var(--text-dim); }
 .next-step[data-step="blocked"],
