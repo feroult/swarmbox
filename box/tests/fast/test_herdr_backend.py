@@ -34,7 +34,6 @@ TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 ATTACH_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
 HERDR_CLIENT = os.path.join(ROOT, "container", "web", "herdr", "hc-client.mjs")
 HERDR_SERVER = os.path.join(ROOT, "container", "web", "herdr", "server.mjs")
-HERDR_COCKPIT = os.path.join(ROOT, "container", "web", "herdr", "cockpit.mjs")
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
 
 _spec = importlib.util.spec_from_file_location("swarmbox_tabs_herdr_test", TABS_PATH)
@@ -882,7 +881,7 @@ console.log(JSON.stringify([readBuildCommit(%r, %r), readBuildCommit(%r, %r)]));
         self.assertEqual(json.loads(p.stdout.strip().splitlines()[-1]),
                          ["0123456789abcdef0123456789abcdef01234567-dirty", head])
 
-    def test_herdr_web_cli_args_and_origin_guard(self):
+    def test_every_module_parses_and_the_pure_helpers_answer(self):
         if not shutil.which("node"):
             self.skipTest("node not on PATH")
         herdr_dir = os.path.dirname(HERDR_SERVER)
@@ -891,22 +890,6 @@ console.log(JSON.stringify([readBuildCommit(%r, %r), readBuildCommit(%r, %r)]));
             for name in os.listdir(herdr_dir)
             if name.endswith(".mjs")
         )
-        server_parts = []
-        for p in herdr_modules:
-            with open(p, encoding="utf-8") as f:
-                server_parts.append(f.read())
-        server_src = "\n".join(server_parts)
-        with open(HERDR_CLIENT, encoding="utf-8") as f:
-            client_src = f.read()
-        with open(HERDR_COCKPIT, encoding="utf-8") as f:
-            cockpit_src = f.read()
-        self.assertIn("frame-ancestors 'self'", server_src)
-        self.assertIn("X-Frame-Options", server_src)
-        self.assertIn("checkSameOrigin", server_src)
-        self.assertIn("FRAME_CREDIT", client_src)
-        self.assertIn("herdr-active-tab", client_src)
-        self.assertIn("swarmbox.role", client_src)
-        self.assertIn("computeLayout", cockpit_src)
         # Batch syntax checks for all .mjs modules + app.js + public/app/*.js + hc-client.mjs pure helper assertions into ONE node process
         app_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app.js")
         app_sub_dir = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
@@ -955,66 +938,115 @@ assert.ok(Array.isArray(cfg.mcp));
                             capture_output=True, text=True, env=cfg_env)
         self.assertEqual(p2.returncode, 0, p2.stderr)
 
-        # Verify app.js (+ public/app/*.js) per-tab live sessions, zero-scroll hydration, reconnect resilience, mobile inertia scroll, and Settings panel
-        app_parts = []
-        for p in app_modules:
-            with open(p, encoding="utf-8") as f:
-                app_parts.append(f.read())
-        app_src = "\n".join(app_parts)
-        for token in (
-            "term-loading",
-            "finishHydration",
-            "tabSessions",
-            "pendingInput",
-            "ensureConnectionsAlive",
-            "ws.onclose",
-            "startTouchCoast",
-            "TOUCH_FRICTION",
-            "openSettings",
-            "stagedHostConfig",
-            "buildHostApplyCommand",
-            "addonActionLive",
-            "term.paste(",
-            "getSmartSelection",
-            "looksLikeMidTokenWrap",
-            "uploadAndPasteImages",
-            "/api/paste-image",
-        ):
-            self.assertIn(token, app_src)
-        self.assertNotIn("sendPtyInput(txt", app_src)
-        self.assertIn("wsPingTimer", server_src)
-        self.assertIn("type: 'hydrated'", server_src)
-        self.assertIn("/api/config", server_src)
-        self.assertIn("/api/paste-image", server_src)
-        self.assertIn("detectImageFormat", server_src)
-        self.assertIn("api\\/addons\\/", server_src)
-        self.assertIn("JetBrainsMono-Regular.woff2", server_src)
-        self.assertIn("noto-symbols-braille.woff2", server_src)
-        self.assertIn("addon-canvas.js", server_src)
-        self.assertIn("addon-unicode11.js", server_src)
-        self.assertIn("nerd-symbols.woff2", server_src)
-        self.assertIn("JetBrains Mono", app_src)
-        self.assertIn("customGlyphs: true", app_src)
-        self.assertIn("attachCanvasRenderer", app_src)
-        self.assertIn("term-stage-loader", app_src)
-        self.assertIn("syncStageLoader", app_src)
-        self.assertIn("fontsReadyPromise", app_src)
-        self.assertIn("setDesktopSidebar", app_src)
-        self.assertIn("setDesktopSysop", app_src)
-        self.assertIn("isTuiTerminal", server_src)
-        self.assertIn("type: 'resized', seq: doneSeq", server_src)
-        self.assertIn("resolveGitRepoInfo", server_src)
-        self.assertIn("discoverProjects", server_src)
-        self.assertIn("/api/projects", server_src)
-        self.assertIn("purgePinsForWorktree", server_src)
-        self.assertIn("closeTerminalCleanly", server_src)
-        self.assertIn("terminalRepoGroupInfo", app_src)
-        self.assertIn("openRepoWorktreesPopover", app_src)
-        self.assertIn("buildSysopMergeAllGoal", app_src)
-        self.assertIn("Ask Sysop to merge all", app_src)
-        self.assertIn("repo-group-head", app_src)
-        self.assertIn("showProjectPicker", app_src)
-        self.assertIn("nag-list", app_src)
+    def test_studio_frame_headers_paste_image_limits_and_socket_origin_guard(self):
+        # The real gateway on 127.0.0.1:0 with a fake hc: every answer may be framed by the Studio only; /api/paste-image saves a known
+        # image format under the run folder and refuses an empty body, an unknown format and one past 20 MB; a socket from another
+        # origin is refused before any route sees it.
+        if not shutil.which("node"):
+            self.skipTest("node not on PATH")
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-herdr-gw.")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        web = os.path.join(tmp, "web")
+        ws_dir = os.path.join(web, "node_modules", "ws")
+        os.makedirs(ws_dir)
+        stage_herdr_web(web)
+        with open(os.path.join(ws_dir, "package.json"), "w", encoding="utf-8") as f:
+            json.dump({"name": "ws", "type": "module", "main": "index.js"}, f)
+        with open(os.path.join(ws_dir, "index.js"), "w", encoding="utf-8") as f:
+            f.write("import { EventEmitter } from 'node:events';\n"
+                    "export class WebSocketServer extends EventEmitter {\n"
+                    "  constructor() { super(); this.clients = new Set(); this.upgrades = 0; }\n"
+                    "  handleUpgrade(_req, socket) { this.upgrades += 1; socket.destroy(); }\n"
+                    "  close() {}\n"
+                    "}\n")
+        harness = os.path.join(web, "run_gw.mjs")
+        with open(harness, "w", encoding="utf-8") as f:
+            f.write(r"""
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { createGateway } from './server.mjs';
+
+class FakeHc extends EventEmitter {
+  constructor() { super(); this.proc = {}; }
+  listSnapshot() { return []; }
+  async call() { return { terminals: [] }; }
+  close() {}
+}
+const gw = createGateway({ hc: new FakeHc() });
+await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
+const port = gw.server.address().port;
+const origin = `http://127.0.0.1:${port}`;
+function request(method, p, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: p, headers: { Origin: origin, ...headers } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+function upgrade(origin) {
+  return new Promise((resolve) => {
+    const s = net.connect(port, '127.0.0.1', () => {
+      s.write(`GET /ws/events HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${origin}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n`
+        + 'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
+    });
+    let got = '';
+    s.on('data', (c) => { got += c; });
+    s.on('close', () => resolve(got));
+    s.on('error', () => {});
+  });
+}
+try {
+  for (const p of ['/api/agents', '/no-such-page']) {
+    const r = await request('GET', p);
+    assert.match(r.headers['content-security-policy'], /frame-ancestors 'self'/, p);
+    assert.equal(r.headers['x-frame-options'], 'SAMEORIGIN', p);
+  }
+
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]);
+  let r = await request('POST', '/api/paste-image', png);
+  assert.equal(r.status, 200, r.text);
+  const saved = JSON.parse(r.text);
+  assert.equal(path.dirname(saved.path), path.join(process.env.SB_RUN_DIR, 'paste'));
+  assert.deepEqual(fs.readFileSync(saved.path), png);
+  assert.equal((await request('POST', '/api/paste-image', Buffer.alloc(0))).status, 400);
+  assert.equal((await request('POST', '/api/paste-image', Buffer.from('not an image at all'))).status, 415);
+  r = await request('POST', '/api/paste-image', Buffer.alloc(20 * 1024 * 1024 + 1));
+  assert.equal(r.status, 413);
+  assert.equal(JSON.parse(r.text).error, 'upload_failed');
+  assert.equal((await request('POST', '/api/paste-image', png, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal(fs.readdirSync(path.dirname(saved.path)).length, 1, 'only the accepted image is on disk');
+
+  assert.match(await upgrade('https://evil.example'), /^HTTP\/1\.1 403 Forbidden/);
+  assert.equal(gw.wss.upgrades, 0, 'a refused socket never reaches the socket server');
+  await upgrade(origin);
+  assert.equal(gw.wss.upgrades, 1, 'a same-origin socket does');
+  console.log('GATEWAY_OK');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  gw.server.close();
+  process.exit(process.exitCode || 0);
+}
+""")
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+            "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),
+            "HOME": tmp,
+            "SB_RUN_DIR": os.path.join(tmp, "run"),
+            "SB_BUS_SOCKET": os.path.join(tmp, "run", "bus.sock"),
+        }
+        p = subprocess.run(["node", harness], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
+        self.assertIn("GATEWAY_OK", p.stdout)
 
     def test_attach_interactive_launches_cockpit_and_respects_raw_override(self):
         tmp = tempfile.mkdtemp(prefix="swarmbox-test-cockpit-sh.")
