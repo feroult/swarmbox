@@ -9,28 +9,146 @@ import { openDialog, closeDialog } from './dialog-focus.js';
 // a label inside markup built here: the text of the last span of the item
 const setLabel = (root, sel, text) => { const n = root.querySelector(sel); if (n) n.textContent = text; };
 
+// The toast at the foot of the terminal. Its timer stops while the pointer is over it or the focus is in it, and goes on (never
+// for less than TOAST_RESUME_MS) when both leave. An error or a warning wraps and has its own ×; Esc closes any toast when the
+// focus is in it, or when no dialog is open. A visible error is replaced only by another error: anything else shown meanwhile
+// waits for it to close (the latest one, if still recent), so a confirmation never hides why something failed.
+const TOAST_RESUME_MS = 1500;
+const TOAST_WAIT_MS = 6000;
+let toastWaiting = null; // { msg, tone, ms, at }
 let termToastTimer = null;
-export function showTermToast(msg, tone = '', ms = 2600) {
-  if (!dom.termToastEl) return;
+let toastLeft = 0;      // ms the visible toast has left (0: it stays until closed)
+let toastDue = 0;       // when its running timer fires
+let toastHover = false;
+let toastFocus = false;
+let toastBound = false;
+
+const toastHeld = () => toastHover || toastFocus;
+const toastVisible = () => Boolean(dom.termToastEl && dom.termToastEl.classList.contains('visible'));
+const dialogOpen = () => Boolean(state.settingsOpen || state.popoverOpen || state.pagePanel || state.fileDrawerOpen
+  || (typeof document !== 'undefined' && document.getElementById && document.getElementById('app')?.dataset?.mobileSessions === '1'));
+
+export function hideTermToast() {
   clearTimeout(termToastTimer);
-  dom.termToastEl.classList.remove('interactive');
-  if (!msg) {
-    dom.termToastEl.classList.remove('visible');
+  termToastTimer = null;
+  toastLeft = 0;
+  const el = dom.termToastEl;
+  if (!el) return;
+  const hadFocus = typeof document !== 'undefined' && el.contains(document.activeElement);
+  el.classList.remove('visible', 'interactive');
+  toastHover = false;
+  toastFocus = false;
+  const next = toastWaiting;
+  toastWaiting = null;
+  if (next && Date.now() - next.at < TOAST_WAIT_MS) showTermToast(next.msg, next.tone, next.ms);
+  if (hadFocus) {
+    if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+    if (el.contains(document.activeElement) && document.activeElement.blur) document.activeElement.blur();
+  }
+}
+
+function runToastTimer(ms) {
+  clearTimeout(termToastTimer);
+  termToastTimer = null;
+  toastLeft = ms > 0 ? ms : 0;
+  if (!toastLeft || toastHeld()) return;
+  toastDue = Date.now() + toastLeft;
+  termToastTimer = setTimeout(hideTermToast, toastLeft);
+}
+
+function holdToast() {
+  if (!termToastTimer) return;
+  clearTimeout(termToastTimer);
+  termToastTimer = null;
+  toastLeft = Math.max(1, toastDue - Date.now());
+}
+
+function releaseToast() {
+  if (toastHeld() || !toastLeft || termToastTimer || !toastVisible()) return;
+  runToastTimer(Math.max(toastLeft, TOAST_RESUME_MS));
+}
+
+function bindToast() {
+  const el = dom.termToastEl;
+  if (toastBound || !el || typeof document === 'undefined') return;
+  toastBound = true;
+  el.addEventListener('pointerenter', () => { toastHover = true; holdToast(); });
+  el.addEventListener('pointerleave', () => { toastHover = false; releaseToast(); });
+  el.addEventListener('focusin', () => { toastFocus = true; holdToast(); });
+  el.addEventListener('focusout', (e) => {
+    if (e && e.relatedTarget && el.contains(e.relatedTarget)) return;
+    toastFocus = false;
+    releaseToast();
+  });
+  // capture: a toast the focus is in takes its Esc before a dialog or the terminal does; from elsewhere Esc still goes on
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !toastVisible()) return;
+    const inToast = el.contains(document.activeElement);
+    if (!inToast && dialogOpen()) return;
+    if (inToast) { e.preventDefault(); e.stopPropagation(); }
+    hideTermToast();
+  }, true);
+}
+
+const toastClose = () => {
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'term-toast-close';
+  closeBtn.setAttribute('aria-label', t('chrome.dismiss'));
+  closeBtn.title = t('chrome.dismiss');
+  closeBtn.textContent = '×';
+  closeBtn.addEventListener('click', () => hideTermToast());
+  return closeBtn;
+};
+
+export function showTermToast(msg, tone = '', ms = 2600) {
+  const el = dom.termToastEl;
+  if (!el) return;
+  if (!msg) { toastWaiting = null; hideTermToast(); return; }
+  if (tone !== 'error' && toastVisible() && el.dataset.tone === 'error') {
+    toastWaiting = { msg, tone, ms, at: Date.now() };
     return;
   }
-  dom.termToastEl.textContent = msg;
-  dom.termToastEl.dataset.tone = tone;
-  dom.termToastEl.classList.add('visible');
-  if (ms > 0) {
-    termToastTimer = setTimeout(() => dom.termToastEl.classList.remove('visible'), ms);
+  toastWaiting = null;
+  bindToast();
+  el.classList.remove('interactive');
+  el.textContent = msg;
+  el.dataset.tone = tone;
+  if (tone === 'error' || tone === 'warn') el.appendChild(toastClose());
+  el.classList.add('visible');
+  runToastTimer(ms);
+}
+
+// POST /api/tabs for spawnTab: { status, data } of a launch or of a worktree collision (409, the caller's to ask about), or null
+// when it failed, after an error toast with the server's words (errors.*) or chrome.spawn_failed, a network error included.
+export async function requestTab(payload) {
+  let r;
+  let data = {};
+  try {
+    r = await fetch('/api/tabs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    data = (await r.json().catch(() => null)) || {};
+  } catch (_) {
+    showTermToast(t('chrome.spawn_failed'), 'error', 8000);
+    return null;
   }
+  if (r.status === 409 && data.error === 'worktree_collision') return { status: r.status, data };
+  if (!r.ok) {
+    showTermToast(errorText(data, t('chrome.spawn_failed')), 'error', 8000);
+    return null;
+  }
+  return { status: r.status, data };
 }
 
 let lastOpenUrl = '';
 let lastOpenUrlMs = 0;
 export function showOpenUrlToast(url) {
-  if (!dom.termToastEl) return;
-  clearTimeout(termToastTimer);
+  const el = dom.termToastEl;
+  if (!el) return;
+  bindToast();
   let label = url;
   try {
     const u = new URL(url);
@@ -38,9 +156,9 @@ export function showOpenUrlToast(url) {
   } catch (_) {}
   if (label.length > 52) label = label.slice(0, 51) + '…';
 
-  dom.termToastEl.textContent = '';
-  dom.termToastEl.dataset.tone = '';
-  dom.termToastEl.classList.add('interactive', 'visible');
+  el.textContent = '';
+  el.dataset.tone = '';
+  el.classList.add('interactive', 'visible');
 
   const text = document.createElement('span');
   text.className = 'term-toast-label';
@@ -53,32 +171,23 @@ export function showOpenUrlToast(url) {
   openLink.target = '_blank';
   openLink.rel = 'noopener noreferrer';
   openLink.textContent = t('chrome.open');
-  openLink.addEventListener('click', () => {
-    dom.termToastEl.classList.remove('visible', 'interactive');
-  });
+  openLink.addEventListener('click', () => hideTermToast());
 
+  // Copy says it worked on its own label, and Open stays for a second thought
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'term-toast-btn';
   copyBtn.textContent = t('chrome.copy');
   copyBtn.addEventListener('click', () => {
-    navigator.clipboard?.writeText(url).then(() => showTermToast(t('chrome.link_copied'), 'ok', 1800)).catch(() => {});
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(url).then(() => {
+      copyBtn.textContent = t('chrome.copied');
+      setTimeout(() => { copyBtn.textContent = t('chrome.copy'); }, 2000);
+    }).catch(() => {});
   });
 
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'term-toast-close';
-  closeBtn.setAttribute('aria-label', t('chrome.dismiss'));
-  closeBtn.textContent = '×';
-  closeBtn.addEventListener('click', () => {
-    clearTimeout(termToastTimer);
-    dom.termToastEl.classList.remove('visible', 'interactive');
-  });
-
-  dom.termToastEl.append(text, openLink, copyBtn, closeBtn);
-  termToastTimer = setTimeout(() => {
-    dom.termToastEl.classList.remove('visible', 'interactive');
-  }, 15000);
+  el.append(text, openLink, copyBtn, toastClose());
+  runToastTimer(15000);
 }
 
 export function onOpenUrlEvent(url) {
