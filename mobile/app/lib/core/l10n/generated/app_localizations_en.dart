@@ -357,6 +357,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pairRefused => 'The box refused to pair this phone.';
 
   @override
+  String pairFull(String detail) {
+    return 'The box keeps no more phones. Unpair one you no longer use with swarmbox mobile revoke on the box, then pair again. The box said: “$detail”';
+  }
+
+  @override
   String devicePhone(String platform) {
     return '$platform phone';
   }
@@ -531,6 +536,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'clock': 'This phone\'s clock is off from the box\'s: check its time',
       'badSignature': 'The box does not recognise this phone: pair it again',
       'unreachable': 'The box could not be reached: nothing was sent',
+      'unanswered': 'The box did not answer in time: it may have done it. Check before you send it again',
       'signIn': 'Sign in again to send anything',
       'noTab': 'That tab is closed',
       'other': 'The box refused it',

@@ -67,6 +67,15 @@ void main() {
       expect(_lineText(tester), 'The box could not be reached: nothing was sent');
     });
 
+    testWidgets('sent with no answer in time: it may have been done, check before sending again', (tester) async {
+      final link = TestLink()..refuse['goal'] = 'no_answer';
+      await pumpDemoApp(tester, link: link);
+      await tester.enterText(find.byKey(const Key('dock-field')), 'hello');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      expect(_lineText(tester), 'The box did not answer in time: it may have done it. Check before you send it again');
+    });
+
     testWidgets('Stop ends the live goal', (tester) async {
       final link = await pumpDemoApp(tester);
       await tester.tap(find.byKey(const Key('dock-stop')));

@@ -46,6 +46,17 @@ void main() {
     expect(session.token, isNot(first));
   });
 
+  test('a token is renewed before it ends (a short one at four fifths of its life), and says so', () async {
+    server.tokenSeconds = 1;
+    final session = BoxSession(await pair());
+    addTearDown(session.close);
+    await session.snapshot();
+    final first = session.token;
+    await session.renewed.first.timeout(const Duration(seconds: 3));
+    expect(session.token, isNot(first));
+    expect((await session.snapshot()).agents, isNotEmpty);
+  });
+
   test('logins at the same time are one login', () async {
     final session = BoxSession(await pair());
     addTearDown(session.close);

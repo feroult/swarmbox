@@ -98,18 +98,34 @@ class FakeBoxServer {
 
   final Map<String, String> _challenges = {};
   final Map<String, String> _tokens = {};
+  final Map<String, DateTime> _tokenEnds = {};
   var _issued = 0;
+
+  /// How long an access token lasts, in seconds (the box's 900); a socket opened with one is closed 4401 at its end,
+  /// as the box's heartbeat does.
+  int tokenSeconds = 900;
+
+  /// How many socket upgrades were refused for their token (ended, unknown, or none).
+  int refusedSockets = 0;
 
   /// Every access token given ends now, as 15 minutes would.
   void expireTokens() => _tokens.clear();
 
+  /// The device of the request's token while it lasts, or null.
+  String? _deviceOf(HttpRequest request) {
+    final token = _bearer(request);
+    final ends = _tokenEnds[token];
+    if (ends != null && !DateTime.now().isBefore(ends)) _tokens.remove(token);
+    return _tokens[token];
+  }
+
   /// `https://…/m/v1` of this server.
   Uri get base => Uri.parse('http://127.0.0.1:${_server.port}/m/v1');
 
-  /// Closes every open socket, as a network change would.
-  Future<void> dropSockets() async {
+  /// Closes every open socket, as a network change would; with [code], as the box closes one (4401: token ended).
+  Future<void> dropSockets({int? code, String? reason}) async {
     for (final s in [..._sockets]) {
-      await s.close();
+      await s.close(code, reason);
     }
     _sockets.clear();
   }
@@ -158,11 +174,14 @@ class FakeBoxServer {
     }
     if (path == '/m/v1/events/ws' && WebSocketTransformer.isUpgradeRequest(request)) {
       if (auth) {
-        final device = _tokens[_bearer(request)];
-        if (device == null) return _error(request, 401, 'token_expired');
+        final device = _deviceOf(request);
+        if (device == null) {
+          refusedSockets += 1;
+          return _error(request, 401, 'token_expired');
+        }
         if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
       }
-      await _socket(request);
+      await _socket(request, ends: auth ? _tokenEnds[_bearer(request)] : null);
       return;
     }
     if (failures.isNotEmpty) {
@@ -183,14 +202,14 @@ class FakeBoxServer {
         return _json(request, 200, {...box.meta.toJson(), ...metaPatch});
       case '/m/v1/snapshot':
         if (auth) {
-          final device = _tokens[_bearer(request)];
+          final device = _deviceOf(request);
           if (device == null) return _error(request, 401, 'token_expired');
           if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
         }
         return _json(request, 200, box.snapshot.toJson());
       case '/m/v1/briefing':
         if (auth) {
-          final device = _tokens[_bearer(request)];
+          final device = _deviceOf(request);
           if (device == null) return _error(request, 401, 'token_expired');
           if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
         }
@@ -343,10 +362,11 @@ class FakeBoxServer {
         }
         final token = 'tok${_issued++}';
         _tokens[token] = id;
+        _tokenEnds[token] = DateTime.now().add(Duration(seconds: tokenSeconds));
         return _json(request, 200, {
           ...envelope,
           'access_token': token,
-          'expires_in': 900,
+          'expires_in': tokenSeconds,
           'scopes': ['read'],
         });
       default:
@@ -417,7 +437,7 @@ class FakeBoxServer {
       return _error(request, status, code, message: message ?? 'refused', retryable: retryable);
     }
 
-    final device = _tokens[_bearer(request)];
+    final device = _deviceOf(request);
     if (device == null) return await refuse(401, 'token_expired');
     final key = devices[device];
     if (key == null) return await refuse(403, 'device_revoked');
@@ -653,7 +673,7 @@ class FakeBoxServer {
   Future<void> _screen(HttpRequest request, String agentId) async {
     screenRequests.add(request.uri);
     if (auth) {
-      final device = _tokens[_bearer(request)];
+      final device = _deviceOf(request);
       if (device == null) return _error(request, 401, 'token_expired');
       if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
     }
@@ -674,16 +694,25 @@ class FakeBoxServer {
     return _json(request, 200, screen.toJson());
   }
 
-  Future<void> _socket(HttpRequest request) async {
+  Future<void> _socket(HttpRequest request, {DateTime? ends}) async {
     final since = request.uri.queryParameters['since'];
     socketSince.add(since);
     final socket = await WebSocketTransformer.upgrade(request);
     _sockets.add(socket);
-    socket.listen((message) {
-      final frame = jsonDecode(message as String) as Map<String, Object?>;
-      received.add(frame);
-      if (frame['type'] == 'ping' && !silent) socket.add(jsonEncode({'type': 'pong'}));
-    }, onDone: () => _sockets.remove(socket));
+    final ending = ends == null
+        ? null
+        : Timer(ends.difference(DateTime.now()), () => unawaited(socket.close(4401, 'token_expired')));
+    socket.listen(
+      (message) {
+        final frame = jsonDecode(message as String) as Map<String, Object?>;
+        received.add(frame);
+        if (frame['type'] == 'ping' && !silent) socket.add(jsonEncode({'type': 'pong'}));
+      },
+      onDone: () {
+        ending?.cancel();
+        _sockets.remove(socket);
+      },
+    );
     final head = box.snapshot.headSeq;
     socket.add(
       jsonEncode({

@@ -35,12 +35,14 @@ final class SocketReset extends SocketSignal {
   final ResetReason reason;
 }
 
-/// The socket closed or could not open; the next try is in [retryIn].
+/// The socket closed or could not open; the next try is in [retryIn]. [closeCode] is the box's when it closed it
+/// (4401: the token ended, log in before the next try; 4403: unpaired).
 final class SocketDown extends SocketSignal {
-  const SocketDown(this.cause, this.retryIn);
+  const SocketDown(this.cause, this.retryIn, {this.closeCode});
 
   final Object? cause;
   final Duration retryIn;
+  final int? closeCode;
 }
 
 /// Cross-device read state synced from Web Studio or another device (1.6).
@@ -79,6 +81,8 @@ class EventSocket {
   int _attempt = 0;
   bool _started = false;
   bool _waitingResume = false;
+  bool _reopening = false;
+  bool _opening = false;
   bool _closed = false;
 
   /// What the socket says, from [start] to [close].
@@ -89,6 +93,9 @@ class EventSocket {
 
   /// Whether a socket is open now.
   bool get isOpen => _channel != null;
+
+  /// After a [SocketReset], until [resume]: the socket waits for its owner's snapshot.
+  bool get waitingResume => _waitingResume;
 
   /// Opens the socket: from [since] (the snapshot's head), or from now.
   void start([Seq? since]) {
@@ -110,10 +117,17 @@ class EventSocket {
 
   /// Tries again now, without waiting for the backoff (the app came back to the foreground, the network changed).
   void retryNow() {
-    if (_closed || _waitingResume || !_started || _channel != null) return;
+    if (_closed || _waitingResume || _reopening || !_started || _channel != null) return;
     _retry?.cancel();
     _attempt = 0;
     _open();
+  }
+
+  /// Opens a new socket from the last seq at once, the open one closed without a [SocketDown] (a renewed token: the
+  /// link stays live). Nothing when none is open: the next try reads the headers anew anyway.
+  void reconnect() {
+    if (_closed || _waitingResume || _reopening || _channel == null) return;
+    unawaited(_reopen());
   }
 
   /// Tells the box whether the app is looking (the push dispatcher skips a device that is), and optionally which tab
@@ -141,15 +155,20 @@ class EventSocket {
   }
 
   Future<void> _open() async {
+    // One open at a time: the headers may take a login, and a retry or a wake may come meanwhile.
+    if (_opening) return;
     _retry?.cancel();
     final Map<String, String> headers;
+    _opening = true;
     try {
       headers = await _headers();
     } on Object catch (e) {
+      _opening = false;
       _down(e);
       return;
     }
-    if (_closed || _waitingResume) return;
+    _opening = false;
+    if (_closed || _waitingResume || _channel != null) return;
     final channel = _connect(_uri(), headers);
     _channel = channel;
     // A refused upgrade (a 401 of Access, a box that is down) fails `ready` too: the stream's onError reports it, so this
@@ -158,7 +177,7 @@ class EventSocket {
     _subscription = channel.stream.listen(
       (message) => _onMessage(channel, message),
       onError: (Object e) => _onClosed(channel, e),
-      onDone: () => _onClosed(channel, channel.closeReason ?? channel.closeCode),
+      onDone: () => _onClosed(channel, channel.closeReason ?? channel.closeCode, channel.closeCode),
       cancelOnError: true,
     );
     _watchSilence(channel);
@@ -191,7 +210,7 @@ class EventSocket {
     if (last != null && event.seq.n <= last.n) return; // already delivered
     if (last != null && !last.isFollowedBy(event.seq)) {
       // A lost frame: reconnect from the last one delivered, and the box sends the hole again.
-      unawaited(_drop().then((_) => _closed || _waitingResume ? null : _open()));
+      unawaited(_reopen());
       return;
     }
     _last = event.seq;
@@ -229,18 +248,29 @@ class EventSocket {
     _signals.add(SocketReset(reason));
   }
 
-  void _onClosed(WebSocketChannel channel, Object? cause) {
+  void _onClosed(WebSocketChannel channel, Object? cause, [int? code]) {
     if (channel != _channel) return;
     _channel = null;
     _silenceTimer?.cancel();
-    _down(cause);
+    _down(cause, code);
   }
 
-  void _down(Object? cause) {
+  void _down(Object? cause, [int? code]) {
     if (_closed || _waitingResume) return;
     final wait = _backoff.delay(_attempt++);
-    _signals.add(SocketDown(cause, wait));
+    _signals.add(SocketDown(cause, wait, closeCode: code));
     _retry = Timer(wait, _open);
+  }
+
+  /// Closes the open socket and opens another from the last seq, one at a time.
+  Future<void> _reopen() async {
+    _reopening = true;
+    try {
+      await _drop();
+    } finally {
+      _reopening = false;
+    }
+    if (!_closed && !_waitingResume && _channel == null) await _open();
   }
 
   void _watchSilence(WebSocketChannel channel) {

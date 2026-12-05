@@ -13,8 +13,11 @@ typedef EventSocketFactory = EventSocket Function(Uri base, HeadersProvider head
 
 /// A paired box through `/m/v1`: it logs in with the device key, loads `GET /snapshot`, then follows
 /// `WS /m/v1/events/ws` from its head, applying each event (`snapshot.apply`, as the fake box does). A `reset` reloads the
-/// snapshot; each time the socket goes down, the snapshot is read again, which logs in again when the token ended and
-/// learns that the device was unpaired (then it stops and calls [onRevoked]).
+/// snapshot, tried again with [Backoff] until it comes (degraded meanwhile), and only then resumes the socket; each time
+/// the socket goes down, the meta and the snapshot are read again, which logs in again when the token ended and learns
+/// that the device was unpaired (then it stops and calls [onRevoked]). The meta is read again on a new epoch and after
+/// every drop, so what the box can do follows a restart. The token is renewed before it ends, and the socket moves to
+/// the new one without leaving live; a 4401 close logs in before the next try.
 ///
 /// Its [status] is 02's state machine: connecting → live ⇄ degraded; needsLogin (a login page in front of the box) and
 /// incompatible (another major of the API, or a box that asks for a newer app) stop it until [retry]. Its commands are
@@ -28,13 +31,15 @@ class PairedLink implements BoxLink {
     this.gate,
     this.onRevoked,
     this.appVersion = app.appVersion,
-    this.firstRetry = const Duration(seconds: 2),
+    this.firstRetry = const Duration(seconds: 1),
     DateTime Function()? clock,
   }) : _session = session ?? BoxSession(pairing, gate: gate?.headers),
        _pairing = pairing,
        _newSocket = socket ?? ((base, headers) => EventSocket(base, headers: headers)),
-       _clock = clock ?? (() => DateTime.now().toUtc()) {
+       _clock = clock ?? (() => DateTime.now().toUtc()),
+       _backoff = Backoff(base: firstRetry) {
     _status = LinkStatus(LinkHealth.connecting, since: _clock());
+    _renewals = _session.renewed.listen((_) => _socket?.reconnect());
     unawaited(_start());
   }
 
@@ -60,8 +65,9 @@ class PairedLink implements BoxLink {
   /// This app's version, against the box's `min_app_version`.
   final String appVersion;
 
-  /// How long to wait before reading the box again while it has never answered.
+  /// The first wait before reading the box again (while it never answered, or after a reset); then [Backoff]'s.
   final Duration firstRetry;
+  final Backoff _backoff;
 
   EventSocket? _socket;
   StreamSubscription<SocketSignal>? _signals;
@@ -78,6 +84,12 @@ class PairedLink implements BoxLink {
   var _run = 0; // a new run after retry(): the old one's late answers are ignored
   Future<bool>? _reading;
   Timer? _again;
+  StreamSubscription<void>? _renewals;
+  var _attempt = 0; // reads failed in a row, for the backoff
+  Duration? _retryAfter; // what the box's last 429 asked for
+  String? _lastProblem; // the last read's failure, noted even while live
+  var _metaStale = false; // read the meta again at the next read (a drop, a new epoch)
+  var _resetPending = false; // a reset is waiting for its snapshot before the socket resumes
 
   @override
   LinkKind get kind => LinkKind.box;
@@ -145,21 +157,33 @@ class PairedLink implements BoxLink {
     await _firstRead(run);
   }
 
-  /// Reads the box until it answers, then opens the socket from the snapshot's head.
+  /// Reads the box until it answers (with [Backoff], or the box's `Retry-After`), then opens the socket from the
+  /// snapshot's head.
   Future<void> _firstRead(int run) async {
     bool stopped() => run != _run || _closed || _status.halted;
     if (stopped()) return;
     if (await _read(run) && !stopped()) {
+      _attempt = 0;
       _socket!.start(_latest!.headSeq);
       return;
     }
-    if (!stopped()) _again = Timer(firstRetry, () => unawaited(_firstRead(run)));
+    if (!stopped()) _again = Timer(_nextWait(), () => unawaited(_firstRead(run)));
   }
 
-  Future<Map<String, String>> _headers() async => {
-    ...?await gate?.headers(),
-    if (_session.token != null) 'Authorization': 'Bearer ${_session.token}',
-  };
+  /// The wait before the next read: the backoff's, or longer when the box asked for it.
+  Duration _nextWait() {
+    final backoff = _backoff.delay(_attempt++);
+    final asked = _retryAfter;
+    _retryAfter = null;
+    return asked != null && asked > backoff ? asked : backoff;
+  }
+
+  /// The socket's headers. With no token (the box closed the socket with 4401), a login first: never a try with the
+  /// token that ended.
+  Future<Map<String, String>> _headers() async {
+    if (_session.token == null) await _session.login();
+    return {...?await gate?.headers(), if (_session.token != null) 'Authorization': 'Bearer ${_session.token}'};
+  }
 
   void _onSignal(int run, SocketSignal signal) {
     if (_closed || run != _run) return;
@@ -167,6 +191,7 @@ class PairedLink implements BoxLink {
       case SocketConnected():
         _set(LinkHealth.live);
         _socket?.presence(_presenceState, agentId: _presenceAgentId);
+        if (_metaStale) unawaited(_refreshMeta(run));
       case SocketEvent(:final event):
         if (event.data case SysopNotifyEvent(:final notify)) {
           _notifications.add(SysopNotification(notify: notify, at: event.ts, seq: event.seq));
@@ -176,28 +201,63 @@ class PairedLink implements BoxLink {
         try {
           _publish(now.apply(event));
         } on EpochMismatch {
+          _metaStale = true;
           unawaited(_reload(run));
         }
       case SocketReadSynced(:final synced):
         _readSynced.add(synced);
-      case SocketReset():
+      case SocketReset(:final reason):
+        _resetPending = true;
+        if (reason == ResetReason.newEpoch) _metaStale = true; // a restarted box: its version and capabilities too
         unawaited(_reload(run));
-      case SocketDown(:final cause, :final retryIn):
+      case SocketDown(:final cause, :final retryIn, :final closeCode):
+        if (closeCode == 4401) _session.forgetToken(); // the token ended: the next try logs in first
+        _metaStale = true;
         final everLive = _status.lastLive != null;
         _set(everLive ? LinkHealth.degraded : LinkHealth.connecting, problem: _describe(cause), retryIn: retryIn);
         unawaited(_read(run)); // a fresh state, a new token, or the news that the device was unpaired
     }
   }
 
-  /// After a reset: the snapshot again, then the socket from its head.
+  /// After a reset: the snapshot again, then the socket from its head. A read that fails is tried again with
+  /// [Backoff] (degraded meanwhile, so never "live" with no events), until one comes or the link stops.
   Future<void> _reload(int run) async {
-    if (await _read(run) && !_closed && run == _run) _socket?.resume(_latest!.headSeq);
+    _again?.cancel();
+    bool stopped() => _closed || run != _run || _status.halted;
+    if (await _read(run)) {
+      if (stopped()) return;
+      _attempt = 0;
+      _resetPending = false;
+      _socket?.resume(_latest!.headSeq);
+      return;
+    }
+    if (stopped()) return;
+    final wait = _nextWait();
+    _set(_status.lastLive != null ? LinkHealth.degraded : LinkHealth.connecting, problem: _lastProblem, retryIn: wait);
+    _again = Timer(wait, () => unawaited(_reload(run)));
   }
 
-  /// Reads the meta (once) and the snapshot; true when it has one. One read at a time.
+  /// The meta alone, again (the socket is back after a drop that no read followed): capabilities, `box_version` and
+  /// `min_app_version` of the box as it is now. A failure leaves it for the next drop.
+  Future<void> _refreshMeta(int run) async {
+    try {
+      final meta = await _session.api.meta();
+      if (_closed || run != _run) return;
+      _meta = meta;
+      _metaStale = false;
+      final why = _incompatibility(meta);
+      if (why != null) _halt(LinkHealth.incompatible, why);
+    } on Object {
+      return;
+    }
+  }
+
+  /// Reads the meta (again when stale) and the snapshot; true when it has one. One read at a time.
   Future<bool> _read(int run) => _reading ??= () async {
     try {
-      final meta = _meta ??= await _session.api.meta();
+      final meta = _metaStale || _meta == null ? await _session.api.meta() : _meta!;
+      _meta = meta;
+      _metaStale = false;
       final why = _incompatibility(meta);
       if (why != null) {
         _halt(LinkHealth.incompatible, why);
@@ -208,11 +268,12 @@ class PairedLink implements BoxLink {
       _publish(next);
       return true;
     } on BoxApiException catch (e) {
+      // A 401 with the box's own body (`bad_challenge`, a login that crossed another) is the box's: logged in again
+      // at the next try, with backoff. Only Access or a login page in front of the box stops the link (below).
       if (e.error.code == 'device_revoked') {
         _revoked();
-      } else if (e.status == 401) {
-        _halt(LinkHealth.needsLogin, '${e.status} ${e.error.code}: ${e.error.message}');
       } else {
+        _retryAfter = e.retryAfter;
         _note('${e.status} ${e.error.code}: ${e.error.message}');
       }
       return false;
@@ -238,6 +299,9 @@ class PairedLink implements BoxLink {
     } on BoxUnreachable catch (e) {
       _note(_describe(e.cause));
       return false;
+    } on BoxNoAnswer catch (e) {
+      _note(_describe(e.cause));
+      return false;
     } finally {
       _reading = null;
     }
@@ -253,8 +317,10 @@ class PairedLink implements BoxLink {
     return null;
   }
 
-  /// A problem while connecting or degraded, noted without changing the state.
+  /// A problem while connecting or degraded, noted without changing the state (kept for a reload that fails while
+  /// the status still says live).
   void _note(String problem) {
+    _lastProblem = problem;
     if (_status.health == LinkHealth.live) return;
     _set(_status.health, problem: problem, retryIn: _status.retryIn);
   }
@@ -286,6 +352,12 @@ class PairedLink implements BoxLink {
   void wake() {
     if (_closed || _status.halted) return;
     if (_status.health == LinkHealth.live) return;
+    if (_resetPending) {
+      // A reset waits for its snapshot: read it now, not at the backoff's next try.
+      _attempt = 0;
+      unawaited(_reload(_run));
+      return;
+    }
     final socket = _socket;
     if (socket != null && socket.lastSeq != null) {
       socket.retryNow();
@@ -300,6 +372,8 @@ class PairedLink implements BoxLink {
     if (_closed || !_status.halted) return;
     _run += 1;
     _meta = null;
+    _attempt = 0;
+    _resetPending = false;
     _set(LinkHealth.connecting, problem: _status.problem);
     await _start();
   }
@@ -438,6 +512,9 @@ class PairedLink implements BoxLink {
       throw LinkRefusal(e.isLoginWall ? 'sign_in_needed' : 'protocol_error', e.message);
     } on BoxUnreachable catch (e) {
       throw LinkRefusal('unreachable', _describe(e.cause));
+    } on BoxNoAnswer catch (e) {
+      // Sent, and no answer in time: it may have been applied. Never sent again on its own.
+      throw LinkRefusal('no_answer', _describe(e.cause));
     }
   }
 
@@ -446,6 +523,7 @@ class PairedLink implements BoxLink {
     if (_closed) return;
     _closed = true;
     _again?.cancel();
+    await _renewals?.cancel();
     await _signals?.cancel();
     await _socket?.close();
     _session.close();
