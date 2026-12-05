@@ -169,6 +169,27 @@ void main() {
     expect(find.byKey(const Key('head-title')), findsNothing);
   });
 
+  testWidgets('a box that unpaired the phone can be forgotten from Connect', (tester) async {
+    final store = await _pumpConnect(tester, store: _withRevoked());
+    await tester.tap(find.byKey(const Key('forget-bx_99')));
+    await tester.pumpAndSettle();
+    expect(find.text('build-server'), findsNothing);
+    expect(jsonDecode(store.value!), {'current': null, 'boxes': <Object?>[]});
+  });
+
+  testWidgets('the device\'s name takes no control character and 64 at most, with a counter', (tester) async {
+    await _pumpConnect(tester);
+    await tester.tap(find.byKey(const Key('connect-with-code')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('connect-name')), 'Fer\u0007 ${'x' * 100}');
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(
+      find.descendant(of: find.byKey(const Key('connect-name')), matching: find.byType(TextField)),
+    );
+    expect(field.controller!.text, 'Fer ${'x' * 60}');
+    expect(find.text('64/64'), findsOneWidget);
+  });
+
   testWidgets('opened from the sysop, it has Back, and pairing returns to the sysop', (tester) async {
     await _pumpConnect(tester);
     await _fill(tester, address: _behindAccess);
