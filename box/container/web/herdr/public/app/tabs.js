@@ -360,7 +360,8 @@ export function cardStatus(t, tState = tabState(t), starting = false) {
 
 // The work chip of a card: glyph + short words (compact: glyph + count, when a next step follows it), its explanation as title
 // and label
-function workChip(cs, compact = false) {
+// compact: the glyph and the count only; pill: the same, but a work with no count (in main, base gone) names its base ("✓ main")
+function workChip(cs, compact = false, pill = false) {
   const chip = document.createElement('span');
   chip.className = 'work-chip';
   chip.dataset.work = cs.work.key;
@@ -373,7 +374,8 @@ function workChip(cs, compact = false) {
   const w = document.createElement('span');
   w.className = 'work-chip-text';
   w.setAttribute('aria-hidden', 'true');
-  w.textContent = compact ? (cs.work.n > 0 ? String(cs.work.n) : '') : cs.workLabel;
+  const bare = cs.work.n > 0 ? String(cs.work.n) : (pill && cs.work.base && (cs.work.key === 'merged' || cs.work.key === 'base_missing') ? cs.work.base : '');
+  w.textContent = compact || pill ? bare : cs.workLabel;
   chip.append(g);
   if (w.textContent) chip.appendChild(w);
   return chip;
@@ -394,6 +396,16 @@ function workLine(cs, cls) {
     el.appendChild(step);
   }
   return el;
+}
+
+// The next step of a card, on one line of its own (the sheet keeps workLine)
+function cardStep(cs) {
+  const step = document.createElement('span');
+  step.className = 'next-step';
+  step.dataset.step = cs.step.key;
+  step.textContent = cs.stepText;
+  step.title = tr('tabs.next_label', { step: cs.stepText });
+  return step;
 }
 
 // What a card or row says to assistive tech, in one line and in reading order: name, agent state (axis A), work (axis B), next
@@ -910,7 +922,11 @@ export function renderTabs(force = false) {
         cStuck.classList.add('agent-state-box');
         cStuck.textContent = tr('chrome.state_stalled');
       }
-      cTop.append(cStuck || cBadge, cRight);
+      const cPill = document.createElement('span');
+      cPill.className = 'agent-state-pill';
+      cPill.appendChild(cStuck || cBadge);
+      if (cs.work) cPill.appendChild(workChip(cs, true, true));
+      cTop.append(cPill, cRight);
 
       const isEditing = state.editingTabId === t.address;
       const cName = document.createElement('div');
@@ -982,9 +998,17 @@ export function renderTabs(force = false) {
         if (typeof actions.ctxSessionWhy === 'function') cMsg.title = actions.ctxSessionWhy(ctxSess);
       }
 
-      cInfo.append(cTop, cName, cMsg);
-      const cWork = workLine(cs, 'agent-card-next');
-      if (cWork) cInfo.appendChild(cWork);
+      const cLine = document.createElement('div');
+      cLine.className = 'agent-card-line';
+      cLine.dataset.mode = !cs.step || ctxWaiting ? 'msg' : (cs.step.key === 'close' ? 'quiet' : 'step');
+      cLine.appendChild(cMsg);
+      if (cLine.dataset.mode !== 'msg') {
+        const cStep = document.createElement('div');
+        cStep.className = 'agent-card-step';
+        cStep.appendChild(cardStep(cs));
+        cLine.appendChild(cStep);
+      }
+      cInfo.append(cTop, cName, cLine);
       if (cStuck) wireStuckBadge(cStuck, t, card, cInfo, 'card');
       main.append(stage, cInfo);
       card.appendChild(main);
