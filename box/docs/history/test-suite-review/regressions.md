@@ -124,6 +124,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | a SIGTERM that reached the voice service while it started the thread of a request was logged and ignored: the web stop waited 3 s | `fast/test_voice_soak.py::TwoSigterms::test_the_handler_ends_the_service_once_and_ignores_the_next_sigterm`, `fast/test_voice_service.py::ServeStops` | fast |
 | `dev/release.sh --bump-only` left its backup of the changelog in `/tmp` | `fast/test_release_script.py::Bump::test_bump_only_rewrites_the_three_files_and_commits_nothing` | fast |
 | `serve` waited for ever for a child that got its TERM between its fork and its own `trap` (the box stopped only at the `podman stop` timeout; a loaded machine hung `test_serve_steps.py`) | `fast/test_entrypoint.py::StopChildren::test_a_child_that_lost_the_first_term_still_ends_and_serve_goes_on` | fast |
+| The bundled `/app.js` never ran and the Studio stayed on its splash, with no error: a dynamic `import('./settings.js')` in `voice.js` made esbuild wrap settings.js and all it reaches in async lazy inits, and the `settings.js` <-> `settings-*.js` cycle awaited itself | `fast/test_web_module_graph.py::BundledModuleGraph::test_no_dynamically_imported_module_reaches_an_import_cycle` | fast |
 
 ## Fixes of code that no longer exists
 

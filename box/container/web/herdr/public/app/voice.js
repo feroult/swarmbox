@@ -409,7 +409,9 @@ export function probeVoiceHealth() {
   const settle = (ok) => {
     state.voiceAddonAvailable = ok;
     if (dom.voiceHintEl) dom.voiceHintEl.textContent = ok ? t('voice.hint_whisper') : '';
-    if (ok !== was && voicePageShown()) import('./settings.js').then((m) => { if (voicePageShown()) m.renderSettingsBody(); }).catch(() => {});
+    // through actions, never import('./settings.js'): esbuild makes a dynamically imported module and all it reaches lazy async
+    // inits, and the settings.js <-> settings-*.js cycle then waits on itself, so the bundled /app.js never runs (tests/fast/test_web_module_graph.py)
+    if (ok !== was && voicePageShown() && typeof actions.renderSettingsBody === 'function') actions.renderSettingsBody();
   };
   return fetch('/voice/health', { credentials: 'same-origin', cache: 'no-store' })
     .then((r) => settle(Boolean(r.ok)))

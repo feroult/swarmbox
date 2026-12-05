@@ -110,6 +110,7 @@ import {
   closeSettings,
   toggleSettings,
   initSettings,
+  renderSettingsBody,
 } from './app/settings.js';
 
 // The page title follows the active tab and the agents that need you (app/doc-title.js): every redraw of the tabs asks for it, and
@@ -717,6 +718,7 @@ registerActions({
   openLogInDrawer,
   openSettings,
   openWorktreePopover,
+  renderSettingsBody,
   renderTabs,
   renderTopbarCtx,
   requestCloseTab,
