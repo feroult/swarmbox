@@ -4,9 +4,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { ApiError } from './http-utils.mjs';
 
 export const MAX_TEXT_READ_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_DIR_ENTRIES = 500;
+export const MAX_DIR_SCAN = 20000;
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico', '.avif']);
 const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdx']);
@@ -297,16 +299,44 @@ export function resolveAndStat(rawInput, { cwd = '', fallbackDir = '', homeDir =
   return lastError;
 }
 
+// A folder's listing for the viewer: folders first, then by name; past MAX_DIR_ENTRIES it says how many it left out. It reads at
+// most MAX_DIR_SCAN names (a huge folder stays fast), sorts them, then cuts, so the first 500 are the first 500 shown. A folder the
+// box may not read is a 403 permission_denied (the viewer words it), not a 500.
 export function listDirectory(dirPath, homeDir) {
-  const rawEntries = fs.readdirSync(dirPath, { withFileTypes: true });
-  const items = [];
-  let truncated = false;
-  for (const ent of rawEntries) {
-    if (items.length >= MAX_DIR_ENTRIES) {
-      truncated = true;
-      break;
+  const entries = [];
+  let scanCapped = false;
+  let dir;
+  try {
+    dir = fs.opendirSync(dirPath);
+    for (let ent = dir.readSync(); ent; ent = dir.readSync()) {
+      if (entries.length >= MAX_DIR_SCAN) {
+        scanCapped = true;
+        break;
+      }
+      const full = path.join(dirPath, ent.name);
+      // A link to a folder sorts with the folders: only links need a stat here
+      let isDir = ent.isDirectory();
+      if (!isDir && ent.isSymbolicLink()) {
+        try { isDir = fs.statSync(full).isDirectory(); } catch (_) {}
+      }
+      entries.push({ name: ent.name, full, isDir });
     }
-    const full = path.join(dirPath, ent.name);
+  } catch (err) {
+    if (err && (err.code === 'EACCES' || err.code === 'EPERM')) {
+      throw new ApiError(403, 'permission_denied', 'the folder cannot be read: permission denied');
+    }
+    throw err;
+  } finally {
+    try { dir?.closeSync(); } catch (_) {}
+  }
+  entries.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  });
+  const items = [];
+  let next = 0;
+  for (; next < entries.length && items.length < MAX_DIR_ENTRIES; next++) {
+    const { name, full } = entries[next];
     let st;
     try {
       st = fs.statSync(full);
@@ -319,7 +349,7 @@ export function listDirectory(dirPath, homeDir) {
     const kind = isDir ? 'dir' : st.isFile() ? 'file' : 'other';
     const { category, mime } = classifyFile(real, isDir);
     items.push({
-      name: ent.name,
+      name,
       path: real,
       displayPath: toDisplayPath(real, homeDir),
       kind,
@@ -330,11 +360,9 @@ export function listDirectory(dirPath, homeDir) {
       rawUrl: kind === 'file' ? encodeRawUrl(real) : '',
     });
   }
-  items.sort((a, b) => {
-    if ((a.kind === 'dir') !== (b.kind === 'dir')) return a.kind === 'dir' ? -1 : 1;
-    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-  });
-  return { items, truncated };
+  // omitted: the names read but not listed; with omittedAtLeast the folder holds more than were read
+  const omitted = entries.length - next;
+  return { items, truncated: omitted > 0 || scanCapped, omitted, omittedAtLeast: scanCapped };
 }
 
 export function readTextFile(filePath, maxBytes = MAX_TEXT_READ_BYTES) {
