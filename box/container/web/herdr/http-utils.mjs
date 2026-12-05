@@ -58,6 +58,38 @@ export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+// The policy of the Studio's own pages (/, /previews, /usage, /view: serveFile below gives it to every .html of public/). Every
+// script is a file of the Studio (no inline script, no eval), and it adds only what the pages use:
+// - connect-src: the Studio's API and its websockets, on the host the page was asked for ('self' alone does not cover ws:/wss:
+//   in every browser);
+// - img-src: data: and blob: for pasted images, icons and the viewer's previews;
+// - media-src: the viewer's audio and video, served by the Studio (voice takes the microphone as a stream, which no policy names);
+// - frame-src: the Studio's own panels (Previews, Usage, the viewer's PDF and HTML frames) and a shared preview, which is
+//   another origin of the box chosen at run time (<name>.localhost at home, a name of the tunnel's domain), shown in a sandboxed
+//   frame, so any web address;
+// - style-src 'unsafe-inline': xterm, Mermaid and the Studio set inline styles.
+// The 404 page (NOT_FOUND_CSP) and a raw file of the viewer (file-preview.mjs) have their own, stricter policies, and a preview's
+// answer keeps its app's own (preview-proxy.mjs).
+const HOST_RE = /^[a-z0-9.-]+(:\d{1,5})?$|^\[[0-9a-f:.]+\](:\d{1,5})?$/i;
+
+export function studioPageCsp(hostHeader) {
+  const host = String(hostHeader || '').trim();
+  const ws = HOST_RE.test(host) ? ` ws://${host} wss://${host}` : '';
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+    `connect-src 'self'${ws}`,
+    "img-src 'self' data: blob:",
+    "media-src 'self'",
+    "frame-src 'self' http: https:",
+    "style-src 'self' 'unsafe-inline'",
+  ].join('; ');
+}
+
 // The answer to a path nothing serves. A browser that navigates (Accept: text/html) gets a small page in the Studio's colours with
 // a way back, in the Studio's language; an API caller gets what it parses: JSON under /api/, plain text under /m/ (the mobile
 // side's shut answer must look exactly like a missing file, routes-mobile.mjs) and for anything that does not ask for HTML.
@@ -231,6 +263,10 @@ export function readBody(req, limit = 256 * 1024) {
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_PASTED_IMAGES = 40;
+// The largest message the Studio's websocket takes (server.mjs): what a browser sends there is typed or pasted input, and the
+// largest paste the Studio accepts anywhere is an image (MAX_IMAGE_BYTES, by POST), so a text paste up to that size plus room
+// for its framing passes. A larger frame closes that socket with 1009 (message too big); the server and every other socket stay.
+export const WS_MAX_PAYLOAD = MAX_IMAGE_BYTES + 4 * 1024 * 1024;
 
 export function detectImageFormat(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
@@ -411,6 +447,7 @@ export function serveFile(res, filePath, cacheable = false) {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': cacheable ? 'public, max-age=3600' : page ? 'no-store' : 'no-cache',
     };
+    if (page) headers['Content-Security-Policy'] = studioPageCsp(req && req.headers.host);
     const compressible = COMPRESSIBLE.has(ext);
     if (compressible) headers.Vary = 'Accept-Encoding';
     const encoding = compressible && entry.size >= MIN_COMPRESS_BYTES

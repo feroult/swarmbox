@@ -348,6 +348,14 @@ class Summarizer:
         self.log("summary %s: skip on %s, %s" % (tab, trigger, why))
         return None
 
+    def _forget_closed(self, live):
+        """Drop what is kept of the tabs `list` no longer shows (closed ones; a long session opens and closes many). The
+        sysop's own tab stays in _unlisted while the list shows it (as role sysop)."""
+        with self._cond:
+            for tab in [t for t in self._tabs if t not in live]:
+                del self._tabs[tab]
+            self._unlisted &= live
+
     def _st(self, tab):
         return self._tabs.setdefault(tab, {"state": "idle", "body": {}, "changed_at": 0.0, "summarized_at": 0.0, "last_sig": "",
                                            "last_call_at": None, "calls": collections.deque()})
@@ -490,6 +498,7 @@ class Summarizer:
             listed = self.tabs.list_tabs()
         except tabsclient.TabsError as e:
             return self._skip(tab, trigger, "cannot list the tabs (%s)" % (e,))
+        self._forget_closed({str(t.get("tab") or "") for t in listed})
         item = next((t for t in listed if t.get("tab") == tab), None)
         if item is None or str(item.get("role") or "") == "sysop":
             self._unlisted.add(tab)

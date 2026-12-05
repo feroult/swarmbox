@@ -129,6 +129,23 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     }
   }
 
+  // A repository no tab, pin or worktree names any more leaves both maps (a long session opens and closes many), unless a check
+  // or a push still runs for it: that job ends in place and goes at the first refresh after it. True when something went.
+  function dropUnseenRepos(seen) {
+    const running = (k) => {
+      const j = verifyJobs.get(k);
+      return Boolean(j && (j.state === 'running' || j.state === 'pushing'));
+    };
+    let dropped = false;
+    for (const k of [...repoStatuses.keys()]) {
+      if (!seen.has(k) && !running(k)) { repoStatuses.delete(k); dropped = true; }
+    }
+    for (const k of [...verifyJobs.keys()]) {
+      if (!seen.has(k) && !running(k)) verifyJobs.delete(k);
+    }
+    return dropped;
+  }
+
   function refreshAllRepoStatuses(rawTerminals, pins) {
     if (repoStatusRefreshing) return;
     const roots = new Set();
@@ -149,13 +166,16 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     for (const w of cachedWorktrees || []) {
       if (w && w.repo_root) roots.add(String(w.repo_root).replace(/\/+$/, '') || String(w.repo_root));
     }
-    if (roots.size === 0) return;
+    if (roots.size === 0) {
+      if (dropUnseenRepos(roots) && eventClients.size > 0) broadcast(buildSnapshot({ type: 'snapshot' }));
+      return;
+    }
 
     repoStatusRefreshing = true;
     Promise.allSettled(
       Array.from(roots).map(async (root) => {
         const st = await runWt(['repo-status', root]);
-        if (!st || typeof st !== 'object') return false;
+        if (!st || typeof st !== 'object') return null;
         const key = (st.repo_root && String(st.repo_root).replace(/\/+$/, '')) || root;
         const prev = repoStatuses.get(key);
         const mainTerm = findMainAgentTerminal(key, hc.listSnapshot());
@@ -165,11 +185,18 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
           main_agent: formatMainAgent(mainTerm),
         };
         repoStatuses.set(key, merged);
-        return JSON.stringify(prev || null) !== JSON.stringify(merged);
+        return { key, changed: JSON.stringify(prev || null) !== JSON.stringify(merged) };
       })
     )
       .then((results) => {
-        const changed = results.some((r) => r.status === 'fulfilled' && r.value === true);
+        const seen = new Set(roots);
+        let changed = false;
+        for (const r of results) {
+          if (r.status !== 'fulfilled' || !r.value) continue;
+          seen.add(r.value.key);
+          if (r.value.changed) changed = true;
+        }
+        if (dropUnseenRepos(seen)) changed = true;
         if (changed && eventClients.size > 0) {
           broadcast(buildSnapshot({ type: 'snapshot' }));
         }

@@ -532,6 +532,9 @@ const liveGlow = new Map();      // `${gid}:note:${i}` | `${gid}:reply` -> { len
 const liveGlowReplay = new Set(); // gids whose next render skips glow (replay on connect)
 const lastTurns = new Map();     // gid -> the snapshot's turn (prompt, started) for a redraw between snapshots
 const liveActs = new Map();      // gid -> the last step of its live events ({fn, args}): the phone capsule names its target
+const liveUnlisted = new Set();   // live gids the last snapshot's turns did not list (dropped if the next one does not either)
+// how many goals the live maps hold (test_long_session.py: they follow the running goals)
+export const liveMemory = () => ({ goals: liveGoals.size, acts: liveActs.size });
 const liveTurnParts = (g, turn) => Live.parts(g, liveActionOf(turn));
 const liveLine = (g, turn) => Live.line(g, liveActionOf(turn));
 
@@ -995,12 +998,20 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     lastTurns.set(t.id, t);
     if (t.running) runningIds.add(t.id);
   }
+  // A goal that ended leaves; so does one the turns no longer list (a new conversation, a cleared history), once it has been
+  // missing from two snapshots in a row: a goal's first events may come just before the snapshot that lists it.
   for (const gid of Array.from(liveGoals.keys())) {
-    if (!runningIds.has(gid) && (turns || []).some((t) => t.id === gid)) {
+    const listed = (turns || []).some((t) => t.id === gid);
+    const gone = listed ? !runningIds.has(gid) : Boolean(turns) && liveUnlisted.has(gid);
+    if (gone) {
       liveGoals.delete(gid);
+      liveActs.delete(gid);
+      liveUnlisted.delete(gid);
       clearLiveGlow(gid);
-    }
+    } else if (!listed && turns) liveUnlisted.add(gid);
+    else liveUnlisted.delete(gid);
   }
+  for (const gid of Array.from(liveActs.keys())) if (!liveGoals.has(gid)) liveActs.delete(gid);
   for (const gid of Array.from(lastTurns.keys())) {
     if (!(turns || []).some((t) => t.id === gid)) lastTurns.delete(gid);
   }

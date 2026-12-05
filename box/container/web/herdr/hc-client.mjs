@@ -100,6 +100,8 @@ export function readActiveTab() {
 export const HELLO_TIMEOUT_MS = Number(process.env.SWARMBOX_TEST_HC_HELLO_MS) || 10_000;
 // Before framing starts hc speaks lines: one longer than this without a newline is not hc, and the connection is dropped.
 export const MAX_LINE_BYTES = 1024 * 1024;
+// While herdr-core stays out of reach, one log line a minute at most (HerdrClient._logDown).
+const DOWN_LOG_EVERY_MS = 60_000;
 
 // The terminals by address; `dirty` says the set or an order key (created_ms, by _put) changed since listSnapshot last sorted.
 class TerminalMap extends Map {
@@ -181,8 +183,37 @@ export class HerdrClient extends EventEmitter {
     }
     proc.fail?.(err);
     if (current && !this.closing) {
-      if (!this.quiet) console.error(`[herdr-client] ${err.message}; reconnecting in ${this.reconnectDelay}ms`);
+      this._logDown(err);
       this._scheduleReconnect();
+    }
+  }
+
+  // While herdr-core is out of reach the client tries again every few seconds: the log says so once when the link is lost, then at
+  // most once a minute with the count of failed tries, and once when it is back (_logUp), so a core that is down for a day writes a
+  // few hundred lines, not tens of thousands.
+  _logDown(err) {
+    const now = Date.now();
+    const d = this.down;
+    if (!d) {
+      this.down = { since: now, failures: 1, loggedAt: now };
+      if (!this.quiet) console.error(`[herdr-client] lost the link to herdr-core: ${err.message}; reconnecting`);
+      return;
+    }
+    d.failures += 1;
+    if (now - d.loggedAt < DOWN_LOG_EVERY_MS) return;
+    d.loggedAt = now;
+    if (!this.quiet) {
+      console.error(`[herdr-client] herdr-core still out of reach after ${d.failures} failed tries in ${Math.round((now - d.since) / 1000)}s; `
+        + `last: ${err.message}`);
+    }
+  }
+
+  _logUp() {
+    const d = this.down;
+    if (!d) return;
+    this.down = null;
+    if (!this.quiet) {
+      console.error(`[herdr-client] the link to herdr-core is back after ${d.failures} failed tries in ${Math.round((Date.now() - d.since) / 1000)}s`);
     }
   }
 
@@ -248,6 +279,7 @@ export class HerdrClient extends EventEmitter {
             settled = true;
             clearTimeout(helloTimer);
             this.reconnectDelay = this.reconnectBaseMs;
+            this._logUp();
             this.emit('snapshot', this.listSnapshot());
             resolve(res);
           } catch (err) {

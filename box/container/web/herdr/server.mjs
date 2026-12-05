@@ -43,7 +43,7 @@ import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
-import { STUDIO_FRAME } from './http-utils.mjs';
+import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
 
 export {
   HerdrClient,
@@ -138,7 +138,7 @@ export function createGateway(options = {}) {
     for (const [k, v] of Object.entries(STUDIO_FRAME)) res.setHeader(k, v);
     return httpHandler(req, res);
   });
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD });
 
   // WebSocket ping/pong keepalive (prevents tunnels/proxies from dropping idle PTY connections)
   const wsPingTimer = setInterval(() => {
@@ -183,6 +183,9 @@ export function createGateway(options = {}) {
   wss.on('connection', async (ws, req, url) => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
+    // A frame past maxPayload (or any broken frame) is an 'error' of that socket, which ws then closes (1009 for a large one): with
+    // no listener it would be thrown and end the whole server.
+    ws.on('error', () => {});
 
     if (url.pathname === '/ws/events') {
       hub.handleEventsConnection(ws, url);
