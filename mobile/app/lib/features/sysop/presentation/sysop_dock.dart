@@ -206,12 +206,16 @@ class _SysopDockState extends ConsumerState<SysopDock> {
                     onPressed: speak.undo,
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       backgroundColor: c.accentBg,
                       foregroundColor: c.accent,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
                     ),
-                    child: Text('Undo', style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                    child: Text(
+                      context.l10n.voiceUndo,
+                      style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ],
               ),
@@ -237,12 +241,16 @@ class _SysopDockState extends ConsumerState<SysopDock> {
                             onPressed: speak.retry,
                             style: TextButton.styleFrom(
                               minimumSize: const Size(0, 28),
+                              tapTargetSize: MaterialTapTargetSize.padded,
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               backgroundColor: c.accentBg,
                               foregroundColor: c.accent,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
                             ),
-                            child: Text('Retry', style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                            child: Text(
+                              context.l10n.voiceRetry,
+                              style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ],
                       )
@@ -374,8 +382,9 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
     return Container(
       height: 48,
       padding: const EdgeInsets.fromLTRB(14, 0, 5, 0),
-      decoration: BoxDecoration(
-        color: bg,
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+      // The hairline drawn over, not inset: the mic and Send keep the capsule's whole 48 px as their tap target.
+      foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: border),
       ),
@@ -408,12 +417,13 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
           if (_hasText)
             IconButton(
               key: const Key('dock-send'),
+              tooltip: context.l10n.dockSend,
               constraints: const BoxConstraints.tightFor(width: 38, height: 38),
               padding: EdgeInsets.zero,
               style: IconButton.styleFrom(
                 backgroundColor: widget.directStyle ? c.warning : c.accentStrong,
                 foregroundColor: widget.directStyle ? c.background : c.onAccentStrong,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: widget.enabled ? () => widget.onSubmit(widget.controller.text) : null,
@@ -422,12 +432,13 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
           else
             IconButton(
               key: const Key('dock-speak'),
+              tooltip: context.l10n.speak,
               constraints: const BoxConstraints.tightFor(width: 38, height: 38),
               padding: EdgeInsets.zero,
               style: IconButton.styleFrom(
                 backgroundColor: widget.speakEnabled ? c.accentStrong : c.surfaceHover,
                 foregroundColor: widget.speakEnabled ? c.onAccentStrong : c.textDim,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: widget.onSpeakTap,

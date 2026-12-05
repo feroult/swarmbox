@@ -770,7 +770,7 @@ class _LensDialogState extends ConsumerState<LensDialog> {
                 onPressed: () => setState(() => _moreKeys = !_moreKeys),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 28),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  tapTargetSize: MaterialTapTargetSize.padded,
                   padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                   foregroundColor: c.accentBright,
                 ),
@@ -825,7 +825,7 @@ class _LensDialogState extends ConsumerState<LensDialog> {
               onPressed: () => setState(() => _moreKeys = !_moreKeys),
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 28),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                 foregroundColor: c.accentBright,
               ),

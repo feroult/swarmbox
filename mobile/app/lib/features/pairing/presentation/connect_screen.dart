@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -155,7 +156,8 @@ class _PairFormState extends ConsumerState<_PairForm> {
   }
 
   Future<void> _pair() async {
-    final name = _name!.text.trim().isEmpty ? _defaultName(context) : _name!.text;
+    final typed = _name!.text.replaceAll(_unshown, '').trim();
+    final name = typed.isEmpty ? _defaultName(context) : typed;
     final ok = await ref.read(connectControllerProvider.notifier).pair(address: _address.text, deviceName: name);
     if (ok) widget.onLinked();
   }
@@ -188,6 +190,8 @@ class _PairFormState extends ConsumerState<_PairForm> {
               _ => l10n.connectDeviceNameOther,
             },
             onChanged: typing,
+            maxLength: _deviceNameMax,
+            formatters: [FilteringTextInputFormatter.deny(_unshown)],
           ),
           if (state.failure != null) ...[
             const SizedBox(height: 12),
@@ -238,15 +242,33 @@ String _failureText(BuildContext context, PairFailure failure, String? detail) {
   };
 }
 
-/// A field of the form: label above, a filled box (surface-2, radius 12), no outline.
+/// What the box refuses in a device's name (the gateway's `SHOWN_NAME`): control and format characters.
+final _unshown = RegExp(r'[\p{Cc}\p{Cf}]', unicode: true);
+
+/// The longest device name the box accepts (`pair-request`).
+const _deviceNameMax = 64;
+
+/// A field of the form: label above, a filled box (surface-2, radius 12), no outline; with [maxLength], a counter under
+/// it.
 class _Field extends StatelessWidget {
-  const _Field({super.key, required this.controller, required this.label, this.hint, this.keyboard, this.onChanged});
+  const _Field({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.hint,
+    this.keyboard,
+    this.onChanged,
+    this.maxLength,
+    this.formatters,
+  });
 
   final TextEditingController controller;
   final String label;
   final String? hint;
   final TextInputType? keyboard;
   final ValueChanged<String>? onChanged;
+  final int? maxLength;
+  final List<TextInputFormatter>? formatters;
 
   @override
   Widget build(BuildContext context) {
@@ -256,6 +278,8 @@ class _Field extends StatelessWidget {
       controller: controller,
       onChanged: onChanged,
       keyboardType: keyboard,
+      maxLength: maxLength,
+      inputFormatters: formatters,
       autocorrect: false,
       enableSuggestions: false,
       style: style,
@@ -263,6 +287,7 @@ class _Field extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: style.copyWith(color: c.textDim),
+        counterStyle: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
         filled: true,
         fillColor: c.surfaceRaised,
         isDense: true,
@@ -348,18 +373,31 @@ class _KnownBoxes extends ConsumerWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
                               ),
+                              if (b.revoked)
+                                Text(
+                                  l10n.connectRevoked,
+                                  style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+                                ),
                             ],
                           ),
                         ),
                         const SizedBox(width: 12),
-                        Text(
-                          b.revoked
-                              ? l10n.connectRevoked
-                              : b.current
-                              ? l10n.connectCurrent
-                              : l10n.connectPairedOn(b.pairedAt.toLocal()),
-                          style: SbTheme.mono(fontSize: 12, color: c.textDim),
-                        ),
+                        // Unpaired by the box, the line can only be forgotten: nothing usable is lost, so no confirm.
+                        if (b.revoked)
+                          TextButton(
+                            key: Key('forget-${b.boxId}'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: c.accent,
+                              textStyle: SbTheme.sans(fontSize: 14, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: () => ref.read(connectControllerProvider.notifier).forget(b.boxId),
+                            child: Text(l10n.forgetConfirm, semanticsLabel: l10n.connectForgetBox(b.name)),
+                          )
+                        else
+                          Text(
+                            b.current ? l10n.connectCurrent : l10n.connectPairedOn(b.pairedAt.toLocal()),
+                            style: SbTheme.mono(fontSize: 12, color: c.textDim),
+                          ),
                       ],
                     ),
                   ),

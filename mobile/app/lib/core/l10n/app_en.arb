@@ -1584,5 +1584,67 @@
   "newConversationTooltip": "New conversation",
   "@newConversationTooltip": {
     "description": "Tooltip for the header button that starts a fresh Sysop conversation."
+  },
+  "sysopResetTitle": "New Sysop conversation?",
+  "@sysopResetTitle": {
+    "description": "Title of the dialog that confirms starting a fresh Sysop conversation."
+  },
+  "sysopResetBody": "Starts a fresh Sysop session. Running agents stay open.",
+  "@sysopResetBody": {
+    "description": "Body of the dialog that confirms starting a fresh Sysop conversation."
+  },
+  "sysopResetConfirm": "New conversation",
+  "@sysopResetConfirm": {
+    "description": "The confirm button of the dialog that starts a fresh Sysop conversation."
+  },
+  "sysopResetDone": "Started a new Sysop conversation",
+  "@sysopResetDone": {
+    "description": "Said briefly after a fresh Sysop conversation started."
+  },
+  "mergeConflictTitle": "Merge conflict",
+  "@mergeConflictTitle": {
+    "description": "Title of the dialog when merging a worktree into its base hit conflicts."
+  },
+  "mergeConflictBody": "{branch} → {base} has conflicts and was left clean.",
+  "@mergeConflictBody": {
+    "description": "Body of the merge-conflict dialog; the conflicting files follow it, one per line.",
+    "placeholders": {
+      "branch": { "type": "String", "example": "sb/backoff-cap" },
+      "base": { "type": "String", "example": "main" }
+    }
+  },
+  "mergeConflictEscalate": "Resolve with Sysop",
+  "@mergeConflictEscalate": {
+    "description": "In the merge-conflict dialog: hands the conflict to the sysop."
+  },
+  "mergedInto": "Merged {branch} into {base}",
+  "@mergedInto": {
+    "description": "Said briefly after a worktree was merged into its base.",
+    "placeholders": {
+      "branch": { "type": "String", "example": "sb/backoff-cap" },
+      "base": { "type": "String", "example": "main" }
+    }
+  },
+  "wokeParked": "Woke {title}",
+  "@wokeParked": {
+    "description": "Said briefly after a parked session was woken.",
+    "placeholders": {
+      "title": { "type": "String", "example": "Backoff Cap" }
+    }
+  },
+  "voiceUndo": "Undo",
+  "@voiceUndo": {
+    "description": "In the dock, beside what was just sent by voice: takes it back."
+  },
+  "voiceRetry": "Retry",
+  "@voiceRetry": {
+    "description": "In the dock, beside a voice recording that failed to send: sends it again."
+  },
+  "connectForgetBox": "Forget {box}",
+  "@connectForgetBox": {
+    "description": "What a screen reader says for Forget on a known box's line of screen 01 (one that unpaired this phone).",
+    "placeholders": {
+      "box": { "type": "String", "example": "devbox" }
+    }
   }
 }

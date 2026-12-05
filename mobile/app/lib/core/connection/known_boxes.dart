@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 
+import '../storage/local_cache.dart';
 import 'access.dart';
 
 /// A box this phone is paired with, as the phone keeps it: where it is, who the phone is to it, and the device key
@@ -204,6 +205,24 @@ final class MemoryPairingStore implements PairingStore {
 
 final pairingStoreProvider = Provider<PairingStore>((ref) => const SecurePairingStore());
 
+/// What the box accepts as a device's name (`pair-request`, the gateway's `SHOWN_NAME`): no control or format character
+/// (a cursor move, a bidi override), trimmed, at most 64 code points. Empty when nothing is left.
+String shownDeviceName(String typed) {
+  final shown = typed.replaceAll(RegExp(r'[\p{Cc}\p{Cf}]', unicode: true), '').trim();
+  return String.fromCharCodes(shown.runes.take(deviceNameMax)).trim();
+}
+
+/// Every key the phone keeps offline for a box: its `swarmbox.cache.<box>.*` (local_cache.dart).
+List<String> boxCacheKeys(String boxId) => [
+  snapshotCacheKey(boxId),
+  seenSummariesCacheKey(boxId),
+  summaryLogCacheKey(boxId),
+  catchUpCacheKey(boxId),
+];
+
+/// The longest device name the box accepts, in code points.
+const deviceNameMax = 64;
+
 /// How a phone pairs: the client's [pairDevice] (a test gives a fake one).
 typedef PairFunction = Future<Pairing> Function(
   Uri base, {
@@ -254,19 +273,32 @@ class KnownBoxesNotifier extends AsyncNotifier<KnownBoxes> {
   Future<KnownBoxes> build() async {
     final raw = await ref.read(pairingStoreProvider).read();
     if (raw == null) return KnownBoxes.none;
+    final Map<String, Object?> json;
+    final List<Object?> records;
     try {
-      final json = jsonDecode(raw) as Map<String, Object?>;
-      final boxes = [for (final b in json['boxes']! as List<Object?>) KnownBox.fromJson(b! as Map<String, Object?>)];
-      return KnownBoxes(boxes, currentId: json['current'] as String?);
+      json = jsonDecode(raw) as Map<String, Object?>;
+      records = json['boxes']! as List<Object?>;
     } on Object {
       return KnownBoxes.none; // unreadable (another version's): pair again rather than fail to start
     }
+    // One damaged record costs that box only: the others load, and the next save keeps them.
+    final boxes = <KnownBox>[];
+    for (final record in records) {
+      try {
+        boxes.add(KnownBox.fromJson(record! as Map<String, Object?>));
+      } on Object {
+        continue;
+      }
+    }
+    final current = json['current'];
+    return KnownBoxes(boxes, currentId: current is String ? current : null);
   }
 
   /// Pairs with the box at [base], keeps it and links to it. A box behind Cloudflare Access (plan D-m) is signed in to
   /// first, in the browser, with the Studio's login; no code anywhere (m-v1 1.8). The refresh token is kept. Throws the
   /// client's errors, and [AccessSignInNeeded] when the sign-in did not finish.
   Future<KnownBox> pair(Uri base, {required String deviceName}) async {
+    deviceName = shownDeviceName(deviceName);
     final pair = ref.read(pairFunctionProvider);
     Future<Pairing> attempt([HeadersProvider? gate]) =>
         pair(base, deviceName: deviceName, platform: contractPlatform(), gate: gate);
@@ -324,18 +356,36 @@ class KnownBoxesNotifier extends AsyncNotifier<KnownBoxes> {
     );
   }
 
-  /// Forgets a box here, as if it had never been paired: its record, its key and its Access refresh token go, and the
-  /// app is linked to nothing if it was the current one (back to Connect). The box keeps the device listed until it is
-  /// removed there (`swarmbox mobile devices`).
+  /// Forgets a box here, as if it had never been paired: its record, its key, what the phone kept of it offline
+  /// (`swarmbox.cache.<box>.*`) and its Access session (signed out, the refresh token revoked) go, and the app is
+  /// linked to nothing if it was the current one (back to Connect). The box keeps the device listed until it is removed
+  /// there (`swarmbox mobile devices`).
   Future<void> forget(String boxId) async {
     final now = await future;
-    await ref.read(pairingStoreProvider).writeKey(accessRefreshKey(boxId), null);
+    final store = ref.read(pairingStoreProvider);
+    final refresh = await store.readKey(accessRefreshKey(boxId));
+    await store.writeKey(accessRefreshKey(boxId), null);
+    final cache = ref.read(localCacheStoreProvider);
+    for (final key in boxCacheKeys(boxId)) {
+      await cache.delete(key);
+    }
     await _save(
       KnownBoxes([
         for (final b in now.boxes)
           if (b.boxId != boxId) b,
       ], currentId: now.currentId == boxId ? null : now.currentId),
     );
+    final access = now.boxes.where((b) => b.boxId == boxId).firstOrNull?.access;
+    if (access != null && refresh != null) {
+      final gate = AccessGate(access, refreshToken: refresh);
+      try {
+        await gate.signOut().timeout(const Duration(seconds: 10));
+      } on Object {
+        // Forgotten here anyway: Access ends the session at the grant's end.
+      } finally {
+        gate.close();
+      }
+    }
   }
 
   Future<void> _save(KnownBoxes next) async {

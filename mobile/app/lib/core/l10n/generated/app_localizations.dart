@@ -1704,6 +1704,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New conversation'**
   String get newConversationTooltip;
+
+  /// Title of the dialog that confirms starting a fresh Sysop conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New Sysop conversation?'**
+  String get sysopResetTitle;
+
+  /// Body of the dialog that confirms starting a fresh Sysop conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts a fresh Sysop session. Running agents stay open.'**
+  String get sysopResetBody;
+
+  /// The confirm button of the dialog that starts a fresh Sysop conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New conversation'**
+  String get sysopResetConfirm;
+
+  /// Said briefly after a fresh Sysop conversation started.
+  ///
+  /// In en, this message translates to:
+  /// **'Started a new Sysop conversation'**
+  String get sysopResetDone;
+
+  /// Title of the dialog when merging a worktree into its base hit conflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge conflict'**
+  String get mergeConflictTitle;
+
+  /// Body of the merge-conflict dialog; the conflicting files follow it, one per line.
+  ///
+  /// In en, this message translates to:
+  /// **'{branch} → {base} has conflicts and was left clean.'**
+  String mergeConflictBody(String branch, String base);
+
+  /// In the merge-conflict dialog: hands the conflict to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve with Sysop'**
+  String get mergeConflictEscalate;
+
+  /// Said briefly after a worktree was merged into its base.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {branch} into {base}'**
+  String mergedInto(String branch, String base);
+
+  /// Said briefly after a parked session was woken.
+  ///
+  /// In en, this message translates to:
+  /// **'Woke {title}'**
+  String wokeParked(String title);
+
+  /// In the dock, beside what was just sent by voice: takes it back.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get voiceUndo;
+
+  /// In the dock, beside a voice recording that failed to send: sends it again.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get voiceRetry;
+
+  /// What a screen reader says for Forget on a known box's line of screen 01 (one that unpaired this phone).
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {box}'**
+  String connectForgetBox(String box);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

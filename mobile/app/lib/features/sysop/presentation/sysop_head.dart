@@ -41,7 +41,8 @@ class SysopHead extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        // The buttons' 48 px tap targets take the padding they once had: the head and its icons stay where they were.
+        padding: const EdgeInsets.fromLTRB(16, 2, 10, 2),
         child: Row(
           children: [
             const SbCubeMark(size: 28),
@@ -54,102 +55,114 @@ class SysopHead extends StatelessWidget {
                   key: const Key('head-link'),
                   behavior: HitTestBehavior.opaque,
                   onTap: () => context.push(Routes.connection),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        home.boxName,
-                        key: const Key('head-title'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: SbTheme.sans(
-                          fontSize: 17,
-                          height: 21 / 17,
-                          fontWeight: FontWeight.w700,
-                          color: c.text,
-                        ).copyWith(letterSpacing: -0.3),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: linkWord != null ? linkWord.$2 : c.success,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                style: SbTheme.sans(fontSize: 11.5, height: 15 / 11.5, color: c.textDim),
-                                children: [
-                                  if (linkWord != null)
-                                    TextSpan(
-                                      text: linkWord.$1,
-                                      style: TextStyle(color: linkWord.$2, fontWeight: FontWeight.w500),
-                                    )
-                                  else
-                                    TextSpan(text: l10n.homeSubCount(home.agents.length, home.busy, shellCount)),
-                                  if (home.mark != SourceMark.none) ...[
-                                    const TextSpan(text: ' · '),
-                                    TextSpan(
-                                      text: home.mark == SourceMark.demo ? l10n.demoBadge : l10n.readOnlyBadge,
-                                      style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w700, color: c.accent),
-                                    ),
-                                  ],
-                                ],
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          home.boxName,
+                          key: const Key('head-title'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SbTheme.sans(
+                            fontSize: 17,
+                            height: 21 / 17,
+                            fontWeight: FontWeight.w700,
+                            color: c.text,
+                          ).copyWith(letterSpacing: -0.3),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: linkWord != null ? linkWord.$2 : c.success,
+                                shape: BoxShape.circle,
                               ),
-                              key: const Key('head-sub'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  style: SbTheme.sans(fontSize: 11.5, height: 15 / 11.5, color: c.textDim),
+                                  children: [
+                                    if (linkWord != null)
+                                      TextSpan(
+                                        text: linkWord.$1,
+                                        style: TextStyle(color: linkWord.$2, fontWeight: FontWeight.w500),
+                                      )
+                                    else
+                                      TextSpan(text: l10n.homeSubCount(home.agents.length, home.busy, shellCount)),
+                                    if (home.mark != SourceMark.none) ...[
+                                      const TextSpan(text: ' · '),
+                                      TextSpan(
+                                        text: home.mark == SourceMark.demo ? l10n.demoBadge : l10n.readOnlyBadge,
+                                        style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w700, color: c.accent),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                key: const Key('head-sub'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            // Quiet Inbox pill: muted when clear, amber with count when items need you.
+            // Quiet Inbox pill: muted when clear, amber with count when items need you. Its tap target is 48 × 48, the
+            // pill inside it as drawn.
             InkWell(
               key: const Key('to-inbox'),
-              borderRadius: BorderRadius.circular(99),
+              customBorder: const StadiumBorder(),
               onTap: () => showInboxSheet(context),
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                decoration: BoxDecoration(
-                  color: count > 0 ? c.warning.withValues(alpha: 0.14) : c.surfaceRaised,
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: count > 0 ? c.warning.withValues(alpha: 0.36) : c.separator),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (count > 0) ...[
-                      const SbStateDot(SbDot.blocked),
-                      const SizedBox(width: 5),
-                      Text(
-                        '$count',
-                        key: const Key('needs-you'),
-                        style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w700, color: c.warning),
-                      ),
-                    ] else
-                      Text(
-                        l10n.inboxTitle,
-                        style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w500, color: c.textDim),
-                      ),
-                  ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      color: count > 0 ? c.warning.withValues(alpha: 0.14) : c.surfaceRaised,
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: count > 0 ? c.warning.withValues(alpha: 0.36) : c.separator),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (count > 0) ...[
+                          const SbStateDot(SbDot.blocked),
+                          const SizedBox(width: 5),
+                          Text(
+                            '$count',
+                            key: const Key('needs-you'),
+                            style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w700, color: c.warning),
+                          ),
+                        ] else
+                          Text(
+                            l10n.inboxTitle,
+                            style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w500, color: c.textDim),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 2),
             IconButton(
               key: const Key('to-new-session'),
               tooltip: l10n.newSessionTitle,
@@ -158,7 +171,7 @@ class SysopHead extends StatelessWidget {
               style: IconButton.styleFrom(
                 backgroundColor: c.accentBg,
                 foregroundColor: c.accent,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: MaterialTapTargetSize.padded,
               ),
               onPressed: () => showNewSessionSheet(context),
               icon: SbIcon('plus', size: 17, color: c.accent),
@@ -169,7 +182,7 @@ class SysopHead extends StatelessWidget {
               tooltip: l10n.settingsTitle,
               constraints: const BoxConstraints.tightFor(width: 36, height: 36),
               padding: EdgeInsets.zero,
-              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
               onPressed: () => context.push(Routes.settings),
               icon: SbIcon('gear', size: 17, color: c.textMuted),
             ),
