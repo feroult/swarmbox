@@ -960,45 +960,69 @@ export function runCommand(bin, args, stdinText = null, timeoutMs = 15000, onStd
   return runCommandEnv(bin, args, process.env, timeoutMs, stdinText, onStderr, signal);
 }
 
+// The most of stdout and of stderr a result keeps: the last OUTPUT_TAIL characters of each, so a build that prints for hours does
+// not grow the server's memory. A result that lost its start says so with `cut: true`; onStderr still sees every piece.
+export const OUTPUT_TAIL = 256 * 1024;
+
+function tailKeeper() {
+  let text = '';
+  let cut = false;
+  return {
+    add(c) {
+      text += c;
+      if (text.length > 2 * OUTPUT_TAIL) { text = text.slice(-OUTPUT_TAIL); cut = true; } // trimmed in steps, not on each piece
+    },
+    get text() { return text.length > OUTPUT_TAIL ? text.slice(-OUTPUT_TAIL) : text; },
+    get cut() { return cut || text.length > OUTPUT_TAIL; },
+  };
+}
+
 export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = null, onStderr = null, signal = null) {
   return new Promise((resolve) => {
     const p = spawn(bin, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       env,
     });
-    let out = '';
-    let err = '';
+    const out = tailKeeper();
+    const err = tailKeeper();
+    const cutMark = () => (out.cut || err.cut ? { cut: true } : {});
     let settled = false;
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
         try { p.kill('SIGTERM'); } catch (_) {}
-        resolve({ ok: false, code: 124, stdout: out, stderr: 'command timed out' });
+        resolve({ ok: false, code: 124, stdout: out.text, stderr: 'command timed out', ...cutMark() });
       }
     }, timeoutMs);
 
+    let stop = null;
     if (signal) {
-      const stop = () => { try { p.kill('SIGTERM'); } catch (_) {} };
+      stop = () => { try { p.kill('SIGTERM'); } catch (_) {} };
       if (signal.aborted) stop();
       else signal.addEventListener('abort', stop, { once: true });
     }
-    p.stdout.on('data', (c) => { out += c.toString(); });
+    // The signal may outlive the command (one per job, or one shared by several calls): its listener goes when the process does.
+    const unlisten = () => { if (stop) signal.removeEventListener('abort', stop); };
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', (c) => { out.add(c); });
     p.stderr.setEncoding('utf8');
     p.stderr.on('data', (c) => {
-      err += c;
+      err.add(c);
       if (onStderr) { try { onStderr(c); } catch (_) {} }
     });
     p.on('error', (e) => {
+      unlisten();
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ok: false, code: 127, stdout: out, stderr: e.message });
+      resolve({ ok: false, code: 127, stdout: out.text, stderr: e.message, ...cutMark() });
     });
     p.on('close', (code) => {
+      unlisten();
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ok: code === 0, code: code ?? 1, stdout: out.trim(), stderr: err.trim() });
+      resolve({ ok: code === 0, code: code ?? 1, stdout: out.text.trim(), stderr: err.text.trim(), ...cutMark() });
     });
     if (stdinText !== null) {
       p.stdin.write(stdinText);
