@@ -2,10 +2,13 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 /// The box answered with an error body (04 §4.1): what the app shows or acts on, by [status] and [error.code].
 final class BoxApiException implements Exception {
-  const BoxApiException(this.status, this.error);
+  const BoxApiException(this.status, this.error, {this.retryAfter});
 
   final int status;
   final ApiError error;
+
+  /// How long the box asked to wait before the next try (`Retry-After`, on a 429), when it said.
+  final Duration? retryAfter;
 
   bool get retryable => error.retryable;
 
@@ -13,7 +16,8 @@ final class BoxApiException implements Exception {
   String toString() => 'BoxApiException($status ${error.code}: ${error.message})';
 }
 
-/// The box could not be reached, or did not answer in time.
+/// The box could not be reached (no connection, or something in front of it answered a 5xx without the box's body):
+/// nothing reached the box.
 final class BoxUnreachable implements Exception {
   const BoxUnreachable(this.cause);
 
@@ -21,6 +25,17 @@ final class BoxUnreachable implements Exception {
 
   @override
   String toString() => 'BoxUnreachable($cause)';
+}
+
+/// A command went out, and no answer came in time (a send or receive timeout, a gateway that gave up waiting): the box
+/// may have applied it, so it is not sent again on its own.
+final class BoxNoAnswer implements Exception {
+  const BoxNoAnswer(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'BoxNoAnswer($cause)';
 }
 
 /// The box answered with something the contract does not allow (a body that is not JSON, an error without its

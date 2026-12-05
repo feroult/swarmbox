@@ -192,7 +192,7 @@ class _PairFormState extends ConsumerState<_PairForm> {
           if (state.failure != null) ...[
             const SizedBox(height: 12),
             Text(
-              _failureText(context, state.failure!),
+              _failureText(context, state.failure!, state.detail),
               key: const Key('connect-failure'),
               style: SbTheme.sans(fontSize: 14, height: 20 / 14, color: c.danger),
             ),
@@ -224,7 +224,7 @@ class _PairFormState extends ConsumerState<_PairForm> {
   }
 }
 
-String _failureText(BuildContext context, PairFailure failure) {
+String _failureText(BuildContext context, PairFailure failure, String? detail) {
   final l10n = context.l10n;
   return switch (failure) {
     PairFailure.badAddress => l10n.pairBadAddress,
@@ -234,6 +234,7 @@ String _failureText(BuildContext context, PairFailure failure) {
     PairFailure.busy => l10n.pairBusy,
     PairFailure.signInUnfinished => l10n.pairSignInUnfinished,
     PairFailure.refused => l10n.pairRefused,
+    PairFailure.full => l10n.pairFull(detail ?? ''),
   };
 }
 

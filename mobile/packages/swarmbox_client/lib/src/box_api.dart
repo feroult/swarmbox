@@ -18,8 +18,10 @@ typedef HeadersProvider = FutureOr<Map<String, String>> Function();
 /// sent). Called once per attempt, so a command sent again (after a new login, or a stale ts) has a new key.
 typedef CommandSigning = String Function(String method, String pathAndQuery, Uint8List body);
 
-/// The REST side of `/m/v1` (04 §4.2). Reads are retried with [Backoff] when the box is unreachable or answers a
-/// retryable error; every other error is a [BoxApiException] with the box's own code.
+/// The REST side of `/m/v1` (04 §4.2). Reads are retried with [Backoff] (or the box's `Retry-After`) when the box is
+/// unreachable or answers a retryable error; every other error is a [BoxApiException] with the box's own code. A 5xx
+/// without the box's error body (Cloudflare's 502 or 530 page, the origin down) is [BoxUnreachable], never the box's
+/// refusal; a command that went out and got no answer in time is [BoxNoAnswer] (it may have been applied).
 class BoxApi {
   BoxApi(this.base, {HeadersProvider? headers, Dio? dio, Backoff? backoff, this.retries = 2, BoxTime? time})
     : _headers = headers ?? (() => const {}),
@@ -81,7 +83,11 @@ class BoxApi {
         final AgentScreen value = _read(response, AgentScreen.fromJson);
         return value;
       } on BoxApiException catch (e) {
-        if (!e.retryable || attempt >= retries) rethrow;
+        if (!e.retryable || attempt >= retries || !_waitable(e.retryAfter)) rethrow;
+        await Future<void>.delayed(e.retryAfter ?? _backoff.delay(attempt));
+        continue;
+      } on BoxUnreachable {
+        if (attempt >= retries) rethrow;
       } on DioException catch (e) {
         if (attempt >= retries) throw BoxUnreachable(e.error ?? e.type);
       }
@@ -167,9 +173,20 @@ class BoxApi {
         ),
       );
     } on DioException catch (e) {
+      // Sent, and no answer in time: the box may have done it. Not connected at all: nothing reached it.
+      if (e.type == DioExceptionType.sendTimeout || e.type == DioExceptionType.receiveTimeout) {
+        throw BoxNoAnswer(e.error ?? e.type);
+      }
       throw BoxUnreachable(e.error ?? e.type);
     }
-    return read(response);
+    try {
+      return read(response);
+    } on BoxUnreachable catch (e) {
+      // A gateway that gave up waiting for the box (504, Cloudflare's 524) had passed the command on.
+      final status = response.statusCode;
+      if (status == 504 || status == 524) throw BoxNoAnswer(e.cause);
+      rethrow;
+    }
   }
 
   Uri _uri(String path, [Map<String, String> query = const {}]) =>
@@ -208,12 +225,25 @@ class BoxApi {
         final T value = _read(response, read);
         return value;
       } on BoxApiException catch (e) {
-        if (!e.retryable || attempt >= retries) rethrow;
+        if (!e.retryable || attempt >= retries || !_waitable(e.retryAfter)) rethrow;
+        await Future<void>.delayed(e.retryAfter ?? _backoff.delay(attempt));
+        continue;
+      } on BoxUnreachable {
+        if (attempt >= retries) rethrow;
       } on DioException catch (e) {
         if (attempt >= retries) throw BoxUnreachable(e.error ?? e.type);
       }
       await Future<void>.delayed(_backoff.delay(attempt));
     }
+  }
+
+  /// A wait the box asked for that a read sits out here; a longer one is the caller's to schedule.
+  bool _waitable(Duration? retryAfter) => retryAfter == null || retryAfter <= _backoff.max;
+
+  /// `Retry-After` in seconds (the box's, on a 429); a date or anything else is not read.
+  static Duration? _retryAfterOf(Response<Object?> response) {
+    final seconds = int.tryParse(response.headers.value('retry-after')?.trim() ?? '');
+    return seconds == null || seconds < 0 ? null : Duration(seconds: seconds);
   }
 
   void _learnClock(Map<String, Object?> body) {
@@ -228,6 +258,7 @@ class BoxApi {
     if (access != null) throw access; // Access in front of the box, before the box
     final body = response.data;
     if (body is! Map<String, Object?>) {
+      if (status >= 500) throw BoxUnreachable('HTTP $status from in front of the box');
       throw BoxProtocolError('HTTP $status without a JSON object body', body, status);
     }
     _learnClock(body);
@@ -239,10 +270,11 @@ class BoxApi {
       }
     }
     try {
-      throw BoxApiException(status, ErrorResponse.fromJson(body).error);
+      throw BoxApiException(status, ErrorResponse.fromJson(body).error, retryAfter: _retryAfterOf(response));
     } on BoxApiException {
       rethrow;
     } on Object catch (e) {
+      if (status >= 500) throw BoxUnreachable('HTTP $status from in front of the box');
       throw BoxProtocolError('HTTP $status without the error body of 04 §4.1', e, status);
     }
   }

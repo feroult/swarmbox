@@ -24,6 +24,15 @@ const _behindAccess = 'devbox.example.com';
 /// A box older than m-v1 1.8: it still wants a pairing code.
 const _oldBox = 'old.example.com';
 
+/// A box with as many phones paired as it keeps.
+const _fullBox = 'full.example.com';
+
+/// A box behind a tunnel whose origin is down: Cloudflare's 530 page.
+const _downBox = 'down.example.com';
+
+const _fullWords =
+    'the box has as many paired devices as it keeps: revoke an old one first (swarmbox mobile revoke <device>)';
+
 /// The app without a box. Pairing answers as a box would (the wire is the client's tests'): any box pairs without a
 /// code (m-v1 1.8), but [_oldBox] answers `code_needed`. A linked box is the demo box (a paired link would poll the
 /// network).
@@ -46,6 +55,10 @@ Future<MemoryPairingStore> _pumpConnect(
         if (base.host == _oldBox) {
           throw const BoxApiException(403, ApiError(code: 'code_needed', message: 'no', retryable: false));
         }
+        if (base.host == _fullBox) {
+          throw const BoxApiException(422, ApiError(code: 'blocked_action', message: _fullWords, retryable: false));
+        }
+        if (base.host == _downBox) throw const BoxUnreachable('HTTP 530 from in front of the box');
         return Pairing(
           base: base,
           boxId: 'bx_0a1b2c3d4e5f',
@@ -150,6 +163,23 @@ void main() {
     await tester.enterText(find.byKey(const Key('connect-address')), _behindAccess);
     await tester.pump();
     expect(find.byKey(const Key('connect-failure')), findsNothing);
+  });
+
+  testWidgets('a box at its cap says so in its words, and how to make room', (tester) async {
+    await _pumpConnect(tester);
+    await _fill(tester, address: _fullBox);
+    final line = tester.widget<Text>(find.byKey(const Key('connect-failure'))).data!;
+    expect(line, contains('swarmbox mobile revoke'));
+    expect(line, contains(_fullWords));
+  });
+
+  testWidgets('a tunnel whose box is down is unreachable, not "not a box"', (tester) async {
+    await _pumpConnect(tester);
+    await _fill(tester, address: _downBox);
+    expect(
+      find.text('Nothing answered at that address. Is the box on, and this phone on its network?'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an address that is not one is refused before anything is sent', (tester) async {

@@ -169,7 +169,12 @@ try {
   // and the socket's hello journal what changed before they answer).
   hc.emit('snapshot');
   assert.ok(await until(() => terminals[0].labels['swarmbox.pin_id']), 'the agent is pinned');
-  await sleep(20);
+  let settled = false;
+  for (const end = Date.now() + 3000; !settled && Date.now() < end; await sleep(20)) {
+    const seen = (await call('GET', '/snapshot', undefined, token)).data;
+    settled = seen.agents.some((a) => a.pin_id) && mobile.head() === seen.head_seq;
+  }
+  assert.ok(settled, 'the pin is journalled');
 
   // Hello at the journal's head, then the box live.
   const snapshot = (await call('GET', '/snapshot', undefined, token)).data;
@@ -209,7 +214,7 @@ try {
   await ws.closed;
 
   // Web Studio /ws/events keeps watching.json alive even with zero mobile sockets connected.
-  assert.equal(fs.existsSync(mobile.watchingFile), false, 'watching.json removed when last mobile socket closed');
+  assert.ok(await until(() => !fs.existsSync(mobile.watchingFile)), 'watching.json removed when last mobile socket closed');
   const studioWs = new WebSocket(`ws://127.0.0.1:${port}/ws/events`, { headers: { Origin: `http://127.0.0.1:${port}` } });
   const studioOpen = new Promise((resolve, reject) => {
     studioWs.once('message', () => resolve());
@@ -222,7 +227,7 @@ try {
   assert.ok(typeof wData.until === 'number' && wData.until > Math.floor(Date.now() / 1000));
   studioWs.close();
   await studioClosed;
-  assert.equal(fs.existsSync(mobile.watchingFile), false, 'watching.json removed when last Web Studio socket closed');
+  assert.ok(await until(() => !fs.existsSync(mobile.watchingFile)), 'watching.json removed when last Web Studio socket closed');
 
   // Away, then back: the missed event first.
   change(30);

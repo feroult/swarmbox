@@ -571,6 +571,12 @@ abstract class AppLocalizations {
   /// **'The box refused to pair this phone.'**
   String get pairRefused;
 
+  /// Pairing failed: the box has as many paired phones as it keeps. 'swarmbox mobile revoke' is a command (not translated). {detail} is the box's own sentence, in English.
+  ///
+  /// In en, this message translates to:
+  /// **'The box keeps no more phones. Unpair one you no longer use with swarmbox mobile revoke on the box, then pair again. The box said: “{detail}”'**
+  String pairFull(String detail);
+
   /// The phone's default name for the box, as 'Android phone'. {platform} is the platform's name (not translated).
   ///
   /// In en, this message translates to:
@@ -814,7 +820,7 @@ abstract class AppLocalizations {
   /// Why a command did not go through, said inline where it was sent.
   ///
   /// In en, this message translates to:
-  /// **'{kind, select, expired{It ended before your answer} gone{It was already decided} readOnly{This view only reads the box: decide in the Studio} stepUpNeeded{The box wants your confirmation for this} sysopDown{The sysop is not running} busy{The tab is busy: try again in a moment} dialogOpen{A dialog is open in that tab: answer it first} voiceUnavailable{This box has no voice service} duplicate{The box already had this} clock{This phone\'s clock is off from the box\'s: check its time} badSignature{The box does not recognise this phone: pair it again} unreachable{The box could not be reached: nothing was sent} signIn{Sign in again to send anything} noTab{That tab is closed} other{The box refused it}}'**
+  /// **'{kind, select, expired{It ended before your answer} gone{It was already decided} readOnly{This view only reads the box: decide in the Studio} stepUpNeeded{The box wants your confirmation for this} sysopDown{The sysop is not running} busy{The tab is busy: try again in a moment} dialogOpen{A dialog is open in that tab: answer it first} voiceUnavailable{This box has no voice service} duplicate{The box already had this} clock{This phone\'s clock is off from the box\'s: check its time} badSignature{The box does not recognise this phone: pair it again} unreachable{The box could not be reached: nothing was sent} unanswered{The box did not answer in time: it may have done it. Check before you send it again} signIn{Sign in again to send anything} noTab{That tab is closed} other{The box refused it}}'**
   String commandFailure(String kind);
 
   /// A risky command whose step-up (Face ID, PIN, or the confirmation) was cancelled: nothing was sent.

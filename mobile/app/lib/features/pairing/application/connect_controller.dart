@@ -44,7 +44,7 @@ class ConnectController extends Notifier<ConnectState> {
       state = const ConnectState();
       return true;
     } on Object catch (e) {
-      state = ConnectState(failure: failureOf(e));
+      state = ConnectState(failure: failureOf(e), detail: e is BoxApiException ? e.error.message : null);
       return false;
     }
   }
@@ -58,15 +58,19 @@ class ConnectController extends Notifier<ConnectState> {
   }
 }
 
-/// What a pairing's error means to the person.
+/// What a pairing's error means to the person. A 5xx without the box's body (Cloudflare's 502 or 530: the box is not
+/// behind the tunnel now) is "unreachable", worth a retry, never "not a box" or "refused"; so is no answer in time (the
+/// same key paired again is the same device, so a retry adds none).
 PairFailure failureOf(Object error) => switch (error) {
   AccessSignInNeeded() => PairFailure.signInUnfinished,
   BoxApiException(error: final e) when e.code == 'code_needed' || e.code == 'bad_code' => PairFailure.boxTooOld,
   BoxApiException(error: final e) when e.code == 'rate_limited' => PairFailure.busy,
+  BoxApiException(status: 422, error: final e) when e.code == 'blocked_action' => PairFailure.full,
   BoxApiException(status: 404) => PairFailure.notABox,
   BoxApiException() => PairFailure.refused,
+  BoxProtocolError(:final status?) when status >= 500 => PairFailure.unreachable,
   BoxProtocolError() => PairFailure.notABox,
-  BoxUnreachable() => PairFailure.unreachable,
+  BoxUnreachable() || BoxNoAnswer() => PairFailure.unreachable,
   _ => PairFailure.refused,
 };
 

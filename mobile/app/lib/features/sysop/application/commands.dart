@@ -174,6 +174,7 @@ CommandFailureKind failureOf(String code) => switch (code) {
   'stale_signature' => CommandFailureKind.clock,
   'bad_signature' => CommandFailureKind.badSignature,
   'unreachable' || 'closed' => CommandFailureKind.unreachable,
+  'no_answer' => CommandFailureKind.unanswered,
   'sign_in_needed' || 'token_expired' || 'device_revoked' => CommandFailureKind.signIn,
   'no_such_agent' => CommandFailureKind.noTab,
   _ => CommandFailureKind.refused,
@@ -216,8 +217,11 @@ enum CommandFailureKind {
   /// The box did not recognise this phone's signature.
   badSignature,
 
-  /// The box could not be reached.
+  /// The box could not be reached: nothing was sent.
   unreachable,
+
+  /// It was sent, and no answer came in time: the box may have done it.
+  unanswered,
 
   /// The box needs a new sign-in.
   signIn,
