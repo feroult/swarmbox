@@ -7,6 +7,9 @@
 // A key chord is a list of tokens: Mod (⌘ on a Mac, Ctrl elsewhere), Alt, Shift, then the key as it is printed. `keys` lists the
 // chords that do the same thing; `match` says which Alt keys app.js turns into the shortcut (by KeyboardEvent.code, or by the
 // lower-cased key); `shift: true` needs Shift, a match without it takes either. `hint` is the word of the status bar, in its order.
+// `shell: true`: in a terminal the shell keeps the chord (Alt+B is readline's word back), so it is the Studio's only elsewhere. Every
+// Alt chord the table doesn't match reaches the shell too. A row with no `match` only tells a key that another module handles (the
+// tab rows, the terminal's clipboard, the goal box, the file viewer): the cheat sheet is the one list of every key.
 export const SHORTCUTS = [
   { id: 'palette', group: 'tabs', label: 'settings.kbd_palette', hint: 'page.shortcuts_palette', keys: [['Mod', 'K'], ['Alt', 'K']],
     match: [{ code: ['KeyK'], key: ['k'], result: { action: 'palette' } }] },
@@ -17,7 +20,9 @@ export const SHORTCUTS = [
   { id: 'tab', group: 'tabs', label: 'settings.kbd_switch_tab', hint: 'page.shortcuts_tabs', keys: [['Alt', '1..9']], match: [] },
   { id: 'rename', group: 'tabs', label: 'settings.kbd_rename_tab', hint: 'page.shortcuts_rename', keys: [['Alt', 'R']],
     match: [{ code: ['KeyR'], key: ['r'], result: { action: 'rename' } }] },
-  { id: 'sidebar', group: 'panels', label: 'settings.kbd_sidebar', hint: 'page.shortcuts_sidebar', keys: [['Alt', 'B']],
+  { id: 'row_move', group: 'tabs', label: 'tabs.kbd_row_move', keys: [['↑ / ↓ / ← / →']], match: [] },
+  { id: 'row_close', group: 'tabs', label: 'tabs.kbd_row_close', keys: [['Del']], match: [] },
+  { id: 'sidebar', group: 'panels', label: 'settings.kbd_sidebar', hint: 'page.shortcuts_sidebar', keys: [['Alt', 'B']], shell: true,
     match: [{ code: ['KeyB'], key: ['b'], result: { action: 'sidebar' } }] },
   { id: 'usage', group: 'panels', label: 'settings.kbd_usage', hint: 'page.shortcuts_usage', keys: [['Alt', 'U']],
     match: [{ code: ['KeyU'], key: ['u'], result: { action: 'panel', name: 'usage' } }] },
@@ -31,6 +36,7 @@ export const SHORTCUTS = [
     match: [{ code: ['KeyS'], key: ['s'], result: { action: 'sysop' } }] },
   { id: 'goal', group: 'sysop', label: 'settings.kbd_goal', keys: [['Alt', 'G']],
     match: [{ code: ['KeyG'], key: ['g'], result: { action: 'goal' } }] },
+  { id: 'goal_escape', group: 'sysop', label: 'tabs.kbd_goal_escape', keys: [['Esc']], match: [] },
   { id: 'theme', group: 'view', label: 'settings.kbd_theme', keys: [['Alt', 'T']],
     match: [{ code: ['KeyT'], key: ['t'], result: { action: 'theme' } }] },
   { id: 'font', group: 'view', label: 'settings.kbd_font', keys: [['Alt', '- / = / 0']],
@@ -39,6 +45,12 @@ export const SHORTCUTS = [
       { code: ['Minus', 'NumpadSubtract'], key: ['-', '_'], result: { action: 'font', delta: -1 } },
       { code: ['Digit0', 'Numpad0'], key: ['0'], result: { action: 'font', delta: 0 } },
     ] },
+  { id: 'copy', group: 'terminal', label: 'terminal.kbd_copy', keys: [['Mod', 'C'], ['Mod', 'Shift', 'C']], match: [] },
+  { id: 'paste', group: 'terminal', label: 'terminal.kbd_paste', keys: [['Mod', 'V']], match: [] },
+  { id: 'paste_image', group: 'terminal', label: 'terminal.kbd_paste_image', keys: [['Mod', 'Shift', 'V']], match: [] },
+  { id: 'shell_alt', group: 'terminal', label: 'terminal.kbd_shell_alt', keys: [['Alt', 'B'], ['Alt', 'F']], match: [] },
+  { id: 'viewer_refresh', group: 'viewer', label: 'terminal.kbd_viewer_refresh', keys: [['R']], match: [] },
+  { id: 'viewer_images', group: 'viewer', label: 'terminal.kbd_viewer_images', keys: [['← / →']], match: [] },
 ];
 
 // The cheat sheet's sections, in order, with their titles.
@@ -47,6 +59,8 @@ export const SHORTCUT_GROUPS = [
   ['panels', 'settings.kbd_group_panels'],
   ['sysop', 'settings.kbd_group_sysop'],
   ['view', 'settings.kbd_group_view'],
+  ['terminal', 'terminal.kbd_group'],
+  ['viewer', 'terminal.kbd_group_viewer'],
 ];
 
 // Alt+1..9 picks a tab by its place: a digit of the main row, of the keypad, or (a layout without codes) the key itself.
@@ -57,9 +71,16 @@ function matchTab(code, key) {
   return null;
 }
 
-// An Alt shortcut's action ({ action, ...its argument }) for a keydown, or null. Ctrl or Meta with it is not one.
+// The terminal's own text box (xterm.js): a keydown there goes to the shell unless the Studio takes it.
+function inTerminal(target) {
+  return Boolean(target && target.classList && target.classList.contains('xterm-helper-textarea'));
+}
+
+// An Alt shortcut's action ({ action, ...its argument }) for a keydown, or null. Ctrl or Meta with it is not one, and neither is a
+// `shell` chord typed in a terminal.
 export function matchShortcut(e) {
   if (!e || !e.altKey || e.ctrlKey || e.metaKey) return null;
+  const shellKeeps = inTerminal(e.target);
   const code = e.code || '';
   const key = String(e.key || '').toLowerCase();
   const tab = matchTab(code, key);
@@ -68,6 +89,7 @@ export function matchShortcut(e) {
   for (const wantShift of [true, false]) {
     if (wantShift && !e.shiftKey) continue;
     for (const s of SHORTCUTS) {
+      if (s.shell && shellKeeps) continue;
       for (const m of s.match) {
         if (Boolean(m.shift) !== wantShift) continue;
         if (m.code.includes(code) || m.key.includes(key)) return { ...m.result };
@@ -84,8 +106,8 @@ export function isMacPlatform(nav = typeof navigator !== 'undefined' ? navigator
   return /mac|iphone|ipad|ipod/i.test(p);
 }
 
-const MAC_TOKENS = { Mod: '⌘', Alt: '⌥', Shift: '⇧', Ctrl: '⌃' };
-const OTHER_TOKENS = { Mod: 'Ctrl', Alt: 'Alt', Shift: 'Shift', Ctrl: 'Ctrl' };
+const MAC_TOKENS = { Mod: '⌘', Alt: '⌥', Shift: '⇧', Ctrl: '⌃', Del: '⌦', Esc: '⎋' };
+const OTHER_TOKENS = { Mod: 'Ctrl', Alt: 'Alt', Shift: 'Shift', Ctrl: 'Ctrl', Del: 'Delete', Esc: 'Esc' };
 
 export function formatChord(chord, mac = isMacPlatform()) {
   if (mac) return chord.map((k) => MAC_TOKENS[k] || k).join('');

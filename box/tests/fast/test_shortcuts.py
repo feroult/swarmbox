@@ -89,6 +89,38 @@ console.log(JSON.stringify({
         self.assertEqual(got["title"], "Collapse sidebar (%s)" % got["sidebar"], "t() fills the keys of the platform")
         self.assertEqual(got["unknown"], [], "a {keys_...} placeholder of a catalog that no shortcut fills")
 
+    def test_in_a_terminal_alt_b_and_alt_f_reach_the_shell_and_alt_b_is_the_sidebar_elsewhere(self):
+        got = run_node(self, r"""
+import { matchShortcut } from './shortcuts.js';
+const box = (cls) => ({ classList: { contains: (c) => c === cls } });
+const term = box('xterm-helper-textarea');
+const ev = (code, key, target) => matchShortcut({ altKey: true, code, key, target });
+console.log(JSON.stringify({
+  inTerminal: [ev('KeyB', 'b', term), ev('KeyF', 'f', term)],
+  studioStillTakes: ev('KeyN', 'n', term),
+  elsewhere: ev('KeyB', 'b', box('agent-card')),
+}));
+""")
+        self.assertEqual(got["inTerminal"], [None, None], "the Studio does not consume the shell's word keys")
+        self.assertEqual(got["studioStillTakes"], {"action": "new-shell"})
+        self.assertEqual(got["elsewhere"], {"action": "sidebar"})
+
+    def test_every_row_and_group_of_the_cheat_sheet_has_words_in_both_languages_and_mac_keys(self):
+        got = run_node(self, r"""
+import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
+import C from './i18n/index.js';
+const has = (loc, key) => { const [ns, k] = key.split('.'); return Boolean(C[ns] && C[ns][loc] && C[ns][loc][k]); };
+const keys = [...SHORTCUTS.map((s) => s.label), ...SHORTCUT_GROUPS.map(([, k]) => k)];
+console.log(JSON.stringify({
+  missing: ['en-US', 'pt-BR'].flatMap((loc) => keys.filter((k) => !has(loc, k)).map((k) => `${loc} ${k}`)),
+  mac: ['copy', 'paste_image', 'row_close', 'goal_escape'].map((id) => formatShortcut(id, true)),
+  other: ['copy', 'paste_image', 'row_close', 'goal_escape'].map((id) => formatShortcut(id, false)),
+}));
+""")
+        self.assertEqual(got["missing"], [])
+        self.assertEqual(got["mac"], ["⌘C · ⌘⇧C", "⌘⇧V", "⌦", "⎋"])
+        self.assertEqual(got["other"], ["Ctrl+C · Ctrl+Shift+C", "Ctrl+Shift+V", "Delete", "Esc"])
+
 
 if __name__ == "__main__":
     unittest.main()

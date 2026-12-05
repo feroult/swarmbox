@@ -1242,7 +1242,11 @@ export function createTabSession(address) {
   //   (it never sends ^C), and Ctrl+C without a selection stays ^C.
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type !== 'keydown') return true;
-    if (typeof actions.matchAltShortcut === 'function' && actions.matchAltShortcut(ev)) return false;
+    // An Alt chord of the shortcut table is the Studio's (app.js runs it); every other one, and those the table leaves to the shell in
+    // a terminal (Alt+B), goes on to xterm.js, which sends it as ESC + key (macOptionIsMeta): Alt+B, Alt+F, Alt+D… reach readline.
+    if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      return !(typeof actions.matchAltShortcut === 'function' && actions.matchAltShortcut(ev));
+    }
     const key = ev.key.toLowerCase();
     const clipMod = !ev.altKey && (ev.ctrlKey !== ev.metaKey);
     if (clipMod && key === 'c' && term.hasSelection()) {
