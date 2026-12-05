@@ -182,7 +182,7 @@ class Backend:
                             detail = diag.get("detail") or ""
                     except OSError:
                         pass
-                msg = "llama-server exited with %d while loading %s" % (proc.returncode, name)
+                msg = "%s exited with %d while loading %s" % (be.label, proc.returncode, name)
                 if detail:
                     msg += ": %s" % detail
                 elif self.logfile:
@@ -207,7 +207,15 @@ class Backend:
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
             c.request("GET", "/health")
-            ok = c.getresponse().status == 200
+            r = c.getresponse()
+            ok = r.status == 200
+            if ok:
+                # Basalt answers 200 at once and loads behind it: {"loaded": false} until the model is in place
+                try:
+                    body = json.loads(r.read(65536) or b"{}")
+                except ValueError:
+                    body = {}
+                ok = not (isinstance(body, dict) and body.get("loaded") is False)
             c.close()
             return ok
         except OSError:

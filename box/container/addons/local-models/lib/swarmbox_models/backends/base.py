@@ -16,6 +16,7 @@ class EngineBackend:
     """Base contract every inference engine backend implements."""
 
     name = ""
+    label = ""     # the engine's name in a sentence: "llama.cpp", "Basalt"
     formats = ()   # e.g. (".gguf",) or (".basalt",)
 
     def handles_file(self, path_or_name):

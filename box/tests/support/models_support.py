@@ -141,3 +141,71 @@ def write_fake(folder):
         f.write(FAKE_SERVER)
     os.chmod(path, 0o755)
     return path
+
+
+# bin/basalt: `serve --config FILE` as Basalt 0.6 does it: /health answers 200 at once with "loaded": false while the model loads
+# (FAKE_BASALT_LOAD_S), the GPU memory it takes is FAKE_GPU_USED_MB, and a prompt it read before (the warm-up's, kept in its slot) gets
+# no prompt_per_second in its timings. Each start is its config as a line in $FAKE_LLAMA_LOG. FAKE_BASALT_ERROR: it refuses the model
+# as Basalt does, on its standard output, and exits 1.
+FAKE_BASALT = r'''#!/usr/bin/env python3
+import json, os, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+argv = sys.argv[1:]
+with open(argv[argv.index("--config") + 1]) as f:
+    cfg = json.load(f)
+with open(os.environ["FAKE_LLAMA_LOG"], "a") as f:
+    f.write(json.dumps(cfg) + "\n")
+if os.environ.get("FAKE_BASALT_ERROR"):
+    print("[server] ready    http://127.0.0.1:%d/v1" % cfg["server"]["port"])
+    print("[server] error: " + os.environ["FAKE_BASALT_ERROR"])
+    print("[server] stopped")
+    sys.exit(1)
+if os.environ.get("SWARMBOX_TEST_GPU_USED_FILE") and os.environ.get("FAKE_GPU_USED_MB"):
+    with open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w") as f:
+        f.write(os.environ["FAKE_GPU_USED_MB"])
+    import signal
+    def give_back(*_):
+        open(os.environ["SWARMBOX_TEST_GPU_USED_FILE"], "w").close()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, give_back)
+began, seen = time.monotonic(), set()
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a):
+        pass
+    def reply(self, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self):
+        self.reply({"status": "ok", "service": "basalt", "loaded": time.monotonic() - began >= float(os.environ.get("FAKE_BASALT_LOAD_S") or 0)})
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        prompt = json.dumps(req.get("messages"))
+        cached, _ = prompt in seen, seen.add(prompt)
+        if req.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            for i in range(3):
+                event = b"data: " + json.dumps({"choices": [{"delta": {"content": "t%d " % i}}]}).encode() + b"\n\n"
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(event), event))
+                self.wfile.flush()
+            done = b"data: [DONE]\n\n"
+            self.wfile.write(b"%x\r\n%s\r\n0\r\n\r\n" % (len(done), done))
+            return
+        self.reply({"timings": {"predicted_per_second": 140.0, "prompt_per_second": None if cached else 3000.0}})
+ThreadingHTTPServer(("127.0.0.1", cfg["server"]["port"]), H).serve_forever()
+'''
+
+
+def write_fake_basalt(folder):
+    path = os.path.join(folder, "basalt")
+    with open(path, "w") as f:
+        f.write(FAKE_BASALT)
+    os.chmod(path, 0o755)
+    return path

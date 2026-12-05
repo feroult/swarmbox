@@ -280,6 +280,45 @@ class Tune(unittest.TestCase):
         self.assertEqual((fitted["context"], fitted["ubatch"], fitted["n_cpu_moe"], fitted["fits"]), (16384, 128, 9, True))
         self.assertEqual(server.Backend(cfg, lambda m: None).context(self.NAME), 16384, "what the agents are told")
 
+    def test_a_basalt_model_is_tuned_on_basalt_with_the_headroom_as_its_reserve(self):
+        # a .basalt pack: llama.cpp never reads it (it is not a GGUF); Basalt is measured once, at the plan's context, after its load
+        folder = os.path.join(self.tmp, "models")
+        catalogue.add_custom(folder, "pack", {"repo": "u/r", "revision": "a" * 40, "file": "Pack-NVFP4.basalt", "size": 46 * 10 ** 9,
+                                              "sha256": "b" * 64, "layers": 1, "kv_heads": 1, "head_dim": 1, "context": 262144,
+                                              "trained_context": 262144, "backend": "basalt",
+                                              "source": "https://huggingface.co/u/r/blob/x/Pack-NVFP4.basalt"})
+        self.addCleanup(catalogue.MODELS.pop, "pack", None)
+        open(catalogue.path("pack", folder), "w").close()
+        pl = placement.plan_for("pack", config.load({}), device="gpu")
+        self.assertEqual((pl["engine"], pl["gpu_mb"]), ("basalt", 12288 - plan.DEFAULT_HEADROOM_MB), "up to the headroom, not an estimate")
+        fake = models_support.write_fake_basalt(self.tmp)
+
+        def tune_pack(**env):
+            p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_models", "tune", "pack"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                 env=dict(os.environ, PYTHONPATH="%s:%s" % (LIB, SCRIPTS), SWARMBOX_TEST_LIB=SCRIPTS,
+                                          SWARMBOX_TEST_GPU_COMPUTE_CAP="12.0", SWARMBOX_TEST_BASALT_BIN=fake, **env))
+            return p, p.communicate(timeout=120)[1]
+
+        # a pack newer than the engine: Basalt's own reason, on its standard output, is what the page shows
+        p, err = tune_pack(FAKE_BASALT_ERROR="expert layout: layer 0 blob is 1769488 B but its formats make 2764816")
+        self.assertEqual(p.returncode, 1, err)
+        self.assertIn("Basalt cannot load pack: expert layout: layer 0 blob is 1769488 B but its formats make 2764816 "
+                      "(the engine may need a newer Basalt)", err)
+        os.unlink(os.path.join(self.tmp, "llama.log"))
+        p, err = tune_pack(FAKE_GPU_USED_MB="10100", FAKE_BASALT_LOAD_S="0.3")
+        self.assertEqual(p.returncode, 0, err)
+        self.assertIn("config 1/1", err)
+        self.assertNotIn("llama.cpp", err)
+        with open(os.path.join(self.tmp, "llama.log")) as f:
+            started = [json.loads(line) for line in f]
+        self.assertEqual(len(started), 1, "Basalt only, once")
+        self.assertEqual(started[0]["engine"], {"vram-reserve-mib": plan.DEFAULT_HEADROOM_MB}, "the expert tiers are Basalt's own choice")
+        self.assertNotIn("kv", started[0]["models"][0])
+        got = params.of(folder, "pack")
+        self.assertEqual((got["tuned"]["gen_tps"], got["tuned"]["prefill_tps"], got["context"]), (140.0, 3000, pl["context"]))
+        self.assertNotIn("ubatch", got, "a llama.cpp batch means nothing to Basalt")
+
     def tune(self, *args, **env):
         return subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_models", "tune", self.NAME, *args], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
@@ -587,13 +626,23 @@ class EngineUpdate(unittest.TestCase):
         self.assertEqual((st["basalt"]["installed"], st["basalt"]["version"], st["basalt"]["supported"]), (True, "v0.6.2", True))
         with mock.patch.dict(os.environ, bw, clear=False):
             be = backends.get("basalt")
-            spec = be.spawn_spec({"context": 65536, "kv": "q8_0"}, be.server_bin("gpu"), "/tmp/m.basalt", 18090, "m")
+            spec = be.spawn_spec({"context": 65536, "kv": "q8_0", "kv_set": True, "headroom_mb": 2048}, be.server_bin("gpu"),
+                                 "/tmp/m.basalt", 18090, "m")
             cfg_path = spec["argv"][spec["argv"].index("--config") + 1]
             with open(cfg_path) as f:
                 cfg_data = json.load(f)
-            self.assertEqual((cfg_data["version"], cfg_data["server"]["port"], cfg_data["models"][0]["kv"]), (2, 18090, "int8"))
+            self.assertEqual((cfg_data["version"], cfg_data["server"]["port"], cfg_data["models"][0]["kv"],
+                              cfg_data["engine"]["vram-reserve-mib"]), (2, 18090, "int8", 2048))
             spec["cleanup"]()
             self.assertFalse(os.path.exists(cfg_path))
+            # a KV left on auto is the model's own (each model takes its own formats), and a reserve below Basalt's floor is raised
+            spec = be.spawn_spec({"context": 65536, "kv": "q8_0", "kv_set": False, "headroom_mb": 0}, be.server_bin("gpu"),
+                                 "/tmp/m.basalt", 18090, "m")
+            cfg_path = spec["argv"][spec["argv"].index("--config") + 1]
+            with open(cfg_path) as f:
+                cfg_data = json.load(f)
+            spec["cleanup"]()
+            self.assertEqual(("kv" in cfg_data["models"][0], cfg_data["engine"]["vram-reserve-mib"]), (False, 256))
         p_rm = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "engine", "reset", "--backend", "basalt"],
                               env=bw, capture_output=True, text=True, timeout=60)
         self.assertEqual(p_rm.returncode, 0, p_rm.stderr)

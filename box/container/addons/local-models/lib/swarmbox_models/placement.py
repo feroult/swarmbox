@@ -94,6 +94,12 @@ def plan_for(name, cfg, device=None, folder=None, override=None):
     total = engine.swarmbox_gpu.total_mb()
     pl = plan.plan(layout_of(name, folder), device, total_mb=total, params=p, host_context=cfg.context, headroom_mb=headroom(folder),
                    cpu_threads=threads(), ram_mb=ram_available_mb())
+    pl["kv_set"], pl["headroom_mb"] = bool(p.get("kv")), headroom(folder)   # what an engine that places itself (Basalt) is told
+    be = backends.for_model(catalogue.MODELS.get(name))
+    if be.name != "llamacpp":
+        # Basalt fills the GPU with experts up to its reserve (the headroom) and keeps the rest in RAM: no llama.cpp estimate applies
+        pl.update(engine=be.name, device="gpu", n_cpu_moe=0, ngl=None, mtp=False, fits=True, note="",
+                  gpu_mb=max(0, (total or 0) - pl["headroom_mb"]))
     tuned = p.get("tuned") or {}
     if (device == "gpu" and override is None and tuned.get("gpu_total_mb") == total and isinstance(tuned.get("gpu_mb"), int)
             and tuned.get("context") == pl["context"]):

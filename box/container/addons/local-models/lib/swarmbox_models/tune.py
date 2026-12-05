@@ -56,7 +56,7 @@ class TuneError(RuntimeError):
 
 
 class FatalModelError(TuneError):
-    """llama.cpp cannot load this model at all (unsupported architecture/tokenizer, broken GGUF): retrying other configs is pointless."""
+    """The engine cannot load this model at all (unsupported architecture/tokenizer, broken GGUF): retrying other configs is pointless."""
 
 
 class OomError(TuneError):
@@ -81,6 +81,9 @@ def describe(pl):
         return "does not fit (%s)" % pl["note"]
     if pl["device"] == "cpu":
         return "CPU, %d tokens, %d threads, about %d MB of RAM" % (pl["context"], pl["threads"], pl["ram_mb"])
+    if pl.get("engine") == "basalt":   # it places the experts itself, in what the GPU has free less the headroom
+        return "GPU (Basalt), %d tokens, KV %s, %s %d MB" % (pl["context"], pl["kv"] if pl.get("kv_set") else "the model's",
+                                                             "measured" if pl.get("measured") else "up to", pl["gpu_mb"])
     bits = ["GPU", "%d tokens" % pl["context"]]
     if pl["n_cpu_moe"]:
         bits.append("experts of %d layers in RAM" % pl["n_cpu_moe"])
@@ -378,7 +381,8 @@ def measure(pl, exe, path, name, free0, rep, floor_tps, backend=None):
     port = server.free_port()
     spec = be.spawn_spec(pl, exe, path, port, name)
     errf = tempfile.TemporaryFile()
-    proc = subprocess.Popen(spec["argv"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errf,
+    # both streams: Basalt says why it stopped on its standard output ("[server] error: ...")
+    proc = subprocess.Popen(spec["argv"], stdin=subprocess.DEVNULL, stdout=errf, stderr=subprocess.STDOUT,
                             env=dict(os.environ, **spec["env"]), start_new_session=True)
     low = [free0]
     spilled = []
@@ -401,16 +405,16 @@ def measure(pl, exe, path, name, free0, rep, floor_tps, backend=None):
         if proc.poll() is not None:
             diag = be.diagnose_stderr(_read_tail(errf))
             if diag["fatal"]:
-                raise FatalModelError("llama.cpp cannot load %s: %s (the engine may need a newer llama.cpp)" % (name, diag["detail"]))
+                raise FatalModelError("%s cannot load %s: %s (the engine may need a newer %s)" % (be.label, name, diag["detail"], be.label))
             if diag["kind"] == "oom_gpu":
                 raise OomError("GPU out of memory: %s" % diag["detail"] if diag["detail"] else "GPU out of memory", kind="oom_gpu")
             if diag["kind"] == "oom_ram":
                 raise OomError("RAM out of memory: %s" % diag["detail"] if diag["detail"] else "RAM out of memory", kind="oom_ram")
             if diag["kind"] == "flag":
-                raise FlagError(diag["detail"] or "flag rejected by llama-server", flag=diag["flag"])
+                raise FlagError(diag["detail"] or "flag rejected by %s" % be.label, flag=diag["flag"])
             if diag["detail"]:
-                raise TuneError("llama-server exited with %d: %s" % (proc.returncode, diag["detail"]))
-            raise TuneError("llama-server exited with %d" % proc.returncode)
+                raise TuneError("%s exited with %d: %s" % (be.label, proc.returncode, diag["detail"]))
+            raise TuneError("%s exited with %d" % (be.label, proc.returncode))
 
     t = threading.Thread(target=watch, daemon=True)
     t.start()
@@ -438,9 +442,12 @@ def measure(pl, exe, path, name, free0, rep, floor_tps, backend=None):
         rep.phase("measuring")
         box = {}
 
+        # another first line: an engine that keeps the warm-up's prompt in its slot (Basalt) reads this one again too
+        again = dict(body, stream=False, messages=[{"role": "user", "content": "Again. " + PROMPT}])
+
         def ask():
             try:
-                box["timings"] = _post(port, dict(body, stream=False), ASK_TIMEOUT).get("timings") or {}
+                box["timings"] = _post(port, again, ASK_TIMEOUT).get("timings") or {}
             except (OSError, ValueError, TuneError) as e:
                 box["error"] = e
 
@@ -455,7 +462,7 @@ def measure(pl, exe, path, name, free0, rep, floor_tps, backend=None):
         timings = box.get("timings") or {}
         gen, pre = timings.get("predicted_per_second"), timings.get("prompt_per_second")
         if not isinstance(gen, (int, float)) or not isinstance(pre, (int, float)):
-            raise TuneError("llama-server gave no timings")
+            raise TuneError("%s gave no timings" % be.label)
         f = engine.swarmbox_gpu.free_mb()
         if f is not None:
             low[0] = min(low[0], f)
@@ -491,9 +498,21 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
     """Tune `name` (see the module's docstring) and keep the best; returns it ({plan, gen_tps, prefill_tps, gpu_mb}). Raises TuneError.
     Stopped by SIGTERM or Ctrl-C (KeyboardInterrupt): the llama-server it runs is stopped and nothing is kept."""
     try:
-        device, exe = engine.place(cfg.device)
-    except engine.GpuError as e:
-        raise TuneError(str(e)) from None
+        be = backends.for_model(catalogue.MODELS.get(name))
+    except backends.UnknownBackend as e:
+        raise TuneError("%s: %s" % (name, e)) from None
+    if be.name == "llamacpp":
+        try:
+            device, exe = engine.place(cfg.device)
+        except engine.GpuError as e:
+            raise TuneError(str(e)) from None
+    else:   # an engine that places the model itself (Basalt): one run at the settings measures it
+        if not be.supported():
+            raise TuneError("%s runs on %s, which needs an NVIDIA RTX 50-series GPU (compute capability 12.0 or newer)" % (name, be.label))
+        device, exe = "gpu", be.server_bin("gpu")
+        if not exe:
+            raise TuneError("%s runs on %s, which is not installed: run `swarmbox-models engine update --backend %s`"
+                            % (name, be.label, be.name))
     if device != "gpu":
         raise TuneError("tuning measures on the GPU, and %s runs on the CPU here" % name)
     folder = engine.models_dir()
@@ -521,7 +540,7 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
             raise TuneError("%s %s" % (name, base["note"] or "does not fit"))
         layout = placement.layout_of(name, folder)
         configs, fit_rows, context_note = None, [], ""
-        fitter = probe.fitter(exe)
+        fitter = probe.fitter(exe) if be.name == "llamacpp" else None
         if fitter:
             rep.phase("checking", "checking with llama.cpp what fits on the GPU (its own projection, nothing is loaded)")
             fixed_ctx = keep.get("context") or (cfg.context if isinstance(cfg.context, int) else None)
@@ -565,6 +584,8 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
                                                                             pl["n_cpu_moe"], pl["ngl"], pl["mtp"]))
                 # MTP adds its own layer and a draft context: drop what it pushes past the budget
                 configs = [pl for pl in configs if pl["gpu_mb"] <= budget] or configs[:1]
+        if configs is None and be.name != "llamacpp":
+            configs = [dict(base, n_cpu_moe=0, ngl=None, mtp=False)]
         if configs is None:
             configs = candidates(base, layout, total, headroom, quick)
         with rep.lock:
@@ -588,7 +609,7 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
         seen = {_config_key(pl) for pl in configs}
         oom_bounds = []
         disabled_flags = set()
-        backed_off = False
+        backed_off = be.name != "llamacpp"   # the lighter fallbacks are llama.cpp's flags
         i = 0
         while True:
             if i >= len(configs):
@@ -628,7 +649,7 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
             if i and any(c["state"] in ("ok", "over", "slow", "failed") for c in rep.state["configs"][:i]):
                 settle(free0, rep)
             try:
-                got = measure(pl, exe, path, name, free0, rep, floor)
+                got = measure(pl, exe, path, name, free0, rep, floor, backend=be)
             except FatalModelError as e:
                 rep.config(i, state="failed", note=str(e), secs=round(time.monotonic() - began))
                 for j in range(i + 1, len(configs)):
@@ -679,7 +700,8 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
                 rep.emit(force=True)
                 i += 1
             else:
-                ok = got["gpu_mb"] <= total - headroom
+                # Basalt keeps the headroom free itself (its VRAM reserve): what it takes up to it is its expert cache
+                ok = got["gpu_mb"] <= total - headroom or be.name != "llamacpp"
                 rep.config(i, state="ok" if ok else "over", gen_tps=got["gen_tps"], prefill_tps=got["prefill_tps"], gpu_mb=got["gpu_mb"],
                            secs=round(time.monotonic() - began), note="" if ok else "leaves less than the headroom")
                 rep.say("%s: %.1f tokens/s, prefill %d tokens/s, %d MB of GPU memory%s"
@@ -696,8 +718,8 @@ def run(name, cfg, log, quick=False, unload=None, json_out=False):
         if best is None:
             raise TuneError("no configuration of %s loaded and fit with %d MB left free" % (name, headroom))
         pl = best["plan"]
-        changes = {"context": pl["context"], "ubatch": pl["ubatch"],
-                   "kv": keep.get("kv") or (pl["kv"] if pl["kv"] != "q8_0" else None),
+        changes = {"context": pl["context"], "ubatch": pl["ubatch"] if be.name == "llamacpp" else None,
+                   "kv": keep.get("kv") or (pl["kv"] if pl["kv"] != "q8_0" and be.name == "llamacpp" else None),
                    "n_cpu_moe": pl["n_cpu_moe"] if plan.is_moe(layout) else None,
                    "mtp": ("on" if pl["mtp"] else "off") if layout["mtp_layers"] else None}
         params.update(folder, name, changes, tuned={"at": time.strftime("%Y-%m-%d"), "gpu_total_mb": total, "gen_tps": best["gen_tps"],

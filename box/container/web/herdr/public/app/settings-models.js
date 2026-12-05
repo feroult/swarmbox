@@ -564,6 +564,11 @@ function planLine(pl) {
   if (!pl.fits) return pl.note || t('settings.models_too_big');
   if (pl.device === 'cpu') return t('settings.models_plan_cpu', { context: Math.round(pl.context / 1024), threads: pl.threads });
   const bits = [t('settings.models_plan_ctx', { context: Math.round(pl.context / 1024) })];
+  if (pl.engine === 'basalt') {   // it places the experts itself: no batch, no experts in RAM to choose, the GPU up to the headroom
+    bits.push(t('settings.models_plan_basalt'), pl.kv_set ? `KV ${pl.kv}` : t('settings.models_plan_kv_model'),
+      t(pl.measured ? 'settings.models_plan_measured' : 'settings.models_plan_upto', { mb: fmtMB(pl.gpu_mb) }));
+    return bits.join(' · ') + (pl.note ? ` — ${pl.note}` : '');
+  }
   if (pl.n_cpu_moe) bits.push(t('settings.models_plan_moe', { n: pl.n_cpu_moe }));
   if (pl.ngl !== null && pl.ngl !== undefined) bits.push(t('settings.models_plan_ngl', { n: pl.ngl }));
   bits.push(`-ub ${pl.ubatch}`, `KV ${pl.kv}`);
@@ -736,7 +741,8 @@ function renderParams(m, st) {
   ]));
   const fields = [['context', null]];
   if (m.moe) fields.push(['n_cpu_moe', null]);
-  fields.push(['ubatch', ['128', '256', '512', '1024', '2048', '4096']], ['kv', ['f16', 'q8_0', 'q4_0']]);
+  if (!(m.plan && m.plan.engine === 'basalt')) fields.push(['ubatch', ['128', '256', '512', '1024', '2048', '4096']]);
+  fields.push(['kv', ['f16', 'q8_0', 'q4_0']]);
   if (m.mtp_capable) fields.push(['mtp', ['on', 'off']]);
   const grid = el('div', { class: 'model-params' }, fields.map(([key, opts]) => el('label', { class: 'model-param' }, [
     el('span', { class: 's-row-title', text: t(`settings.models_param_${key}`) }),

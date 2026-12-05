@@ -5,6 +5,7 @@ from .base import EngineBackend
 
 class LlamaCppBackend(EngineBackend):
     name = "llamacpp"
+    label = "llama.cpp"
     formats = (".gguf",)
 
     def supported(self, gpu_info=None):
