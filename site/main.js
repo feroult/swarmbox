@@ -1,6 +1,8 @@
 /* swarmbox.dev — no dependencies. */
 (function () {
   'use strict';
+  /* First thing: .js lets the stylesheet hide what the reveal animates in. Without JS the page shows everything. */
+  document.documentElement.classList.add('js');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -40,7 +42,7 @@
     }, { rootMargin: '0px 0px -10% 0px' });
     $$('.reveal').forEach(function (el) { revIO.observe(el); });
   } else {
-    document.documentElement.classList.add('no-js');
+    $$('.reveal').forEach(function (el) { el.classList.add('in'); });
   }
 
   /* Run fn while el is on screen; fn gets an `alive()` check and restarts when it comes back. */
@@ -59,11 +61,11 @@
     }, { threshold: 0.25 }).observe(el);
   }
 
-  /* ---------- Install: agent tabs + copy ---------- */
+  /* ---------- Install: agent switcher (pressed buttons) + copy ---------- */
   var agentNames = $$('[data-agent-name]');
   $$('.install-tabs button').forEach(function (b) {
     b.addEventListener('click', function () {
-      $$('.install-tabs button').forEach(function (o) { o.setAttribute('aria-selected', o === b ? 'true' : 'false'); });
+      $$('.install-tabs button').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
       agentNames.forEach(function (n) { n.textContent = b.dataset.agent; });
     });
   });

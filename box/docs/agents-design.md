@@ -335,8 +335,8 @@ namer and brain templates (a box with only agy or OpenCode can name tabs); secre
 **Step 9: guards and docs.** `tests/fast/test_guard_agents.py` on `tests/support/repo_scan.py`, in the style of `test_guard_names.py`:
 no agent id or alias of the registry as a literal under `PRODUCT_ROOTS` outside `container/addons/<id>/agent/`, with
 an allowlist of glob + regex + reason, the dead-entry check and dict-tree self-tests. Docs: `design.md` §8, `addons-design.md` (keys),
-`pins-design.md`, `worktrees-design.md`, `mux-architecture.md` (adapters), and "Adding an agent" in `CONTRIBUTING.md`. Keep
-`docs/history/test-suite-review/regressions.md` in step with renamed ledger tests (`test_layout.py`).
+`pins-design.md`, `worktrees-design.md`, `mux-architecture.md` (adapters), and "Adding an agent" in `CONTRIBUTING.md`. A renamed
+test that guards a past bug follows "The regression ledger" in [tests/README.md](../tests/README.md#the-regression-ledger).
 
 **Step 10: proof.** A `codex` addon (or gemini) that touches only `container/addons/codex/`. Acceptance: `git diff --stat` outside that
 folder is empty, the guard passes, and the agent is detected, persisted, guarded, iconed, resumed and named like the others.
