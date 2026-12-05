@@ -9,6 +9,8 @@ const SCRIPT_URL = '/vendor/mermaid.js';
 
 let loading = null;
 let seq = 0;
+let drawnWith = ''; // the theme colors the diagrams on the page were drawn with
+let observer = null;
 
 function loadMermaid() {
   if (globalThis.mermaid) return Promise.resolve(globalThis.mermaid);
@@ -94,6 +96,39 @@ function showError(block, message) {
   note.textContent = message;
 }
 
+// The colors of the config, as a key: a theme switch changes it, a font size change does not
+function themeKey(config) {
+  const v = config.themeVariables;
+  return [v.background, v.primaryColor, v.primaryTextColor, v.primaryBorderColor, v.lineColor].join('|');
+}
+
+// Diagrams already drawn (or refused) are drawn again with the page's new theme colors: their source goes back to pending.
+export function redrawMermaid(root = document) {
+  const blocks = Array.from(root.querySelectorAll('.sbv-md-mermaid[data-mermaid-state="done"], .sbv-md-mermaid[data-mermaid-state="error"]'));
+  if (!blocks.length) return Promise.resolve();
+  for (const block of blocks) {
+    block.querySelectorAll('.sbv-md-mermaid-svg, .sbv-md-mermaid-error').forEach((n) => n.remove());
+    const src = block.querySelector('.sbv-md-mermaid-src');
+    if (src) src.hidden = false;
+    block.dataset.mermaidState = 'pending';
+  }
+  return renderMermaidBlocks(root);
+}
+
+// One watcher of the page's theme (the CSS variables and data-theme on <html>, which the Studio and /view set): when its colors
+// change, the diagrams on the page follow.
+export function followThemeChanges() {
+  if (observer || typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+  let timer = 0;
+  observer = new MutationObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (drawnWith && themeKey(mermaidConfig()) !== drawnWith) redrawMermaid(document);
+    }, 60);
+  });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
+}
+
 export async function renderMermaidBlocks(root) {
   const blocks = Array.from(root.querySelectorAll('.sbv-md-mermaid[data-mermaid-state="pending"]'));
   if (!blocks.length) return;
@@ -106,7 +141,9 @@ export async function renderMermaidBlocks(root) {
     blocks.forEach((b) => showError(b, t('viewer.diagram_failed', { error: err && err.message ? err.message : String(err) })));
     return;
   }
-  mermaid.initialize(mermaidConfig());
+  const config = mermaidConfig();
+  mermaid.initialize(config);
+  drawnWith = themeKey(config);
 
   for (const block of blocks) {
     if (!block.isConnected) continue; // the view changed while Mermaid was loading

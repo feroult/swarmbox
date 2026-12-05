@@ -2,6 +2,7 @@
 
 import { escHtml, fmtBytes } from './utils.js';
 import { t, errorText, locale } from '../app/i18n.js';
+import { followThemeChanges } from './mermaid.js';
 import {
   buildShellHtml,
   categoryLabel,
@@ -43,10 +44,38 @@ export function describeOpenError(data, target, unreachable = false) {
     const folder = parentFolder(target);
     return { title, hint: t('viewer.hint_not_found'), actions: folder ? ['copy', 'folder'] : ['copy'], folder };
   }
+  if (code === 'permission_denied') {
+    const folder = parentFolder(target);
+    return {
+      title: t('viewer.permission_denied'), hint: t('viewer.hint_permission_denied'),
+      actions: folder ? ['copy', 'folder'] : ['copy'], folder,
+    };
+  }
   if (code === 'outside_root') return { title, hint: t('viewer.hint_outside_root'), actions: ['copy'], folder: '' };
   if (code === 'restricted_path') return { title, hint: t('viewer.hint_restricted'), actions: ['copy'], folder: '' };
   return { title, hint: t('viewer.hint_other'), actions: ['retry'], folder: '' };
 }
+
+// The standalone /view takes the Studio's theme as previews and usage do: the one this browser's Studio last used (no flash of
+// another), then the box's (/api/theme); a switch in the Studio (the `storage` event) follows at once. In the drawer the Studio
+// itself sets the theme, so themes.js (whose state.js reads the Studio's page) is loaded only here.
+const THEME_KEY = 'swarmbox-herdr-theme';
+async function followStudioTheme() {
+  const { THEMES, DEFAULT_THEME } = await import('../app/themes.js');
+  const apply = (name) => {
+    const key = THEMES[name] ? name : DEFAULT_THEME;
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(THEMES[key].css)) root.style.setProperty(k, v);
+    root.dataset.theme = key;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[key].css['--bg']);
+  };
+  try { apply(localStorage.getItem(THEME_KEY) || DEFAULT_THEME); } catch (_) { apply(DEFAULT_THEME); }
+  fetch('/api/theme', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d && d.theme) apply(d.theme); }).catch(() => {});
+  window.addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) apply(e.newValue); });
+}
+
+if (typeof document !== 'undefined' && document.querySelector?.('.sbv-standalone-root')) followStudioTheme();
 
 // An answer of the file API that says no ({ ok: false, error }); a fetch that fails or a body that is not JSON (a proxy's page
 // when the tunnel is down) is the server out of reach instead.
@@ -95,6 +124,7 @@ export function createViewer(opts) {
   let openSeq = 0; // a newer open() makes an older one stop drawing
 
   container.innerHTML = buildShellHtml(mode);
+  followThemeChanges(); // drawn diagrams are drawn again in a new theme
 
   const badgeEl = container.querySelector('[data-role="badge"]');
   const crumbsEl = container.querySelector('[data-role="crumbs"]');

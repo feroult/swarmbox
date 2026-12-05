@@ -4,7 +4,7 @@
 // Esc closes the panel.
 
 import { copyText, el } from './app/dom.js';
-import { applyI18n, t } from './app/i18n.js';
+import { applyI18n, errorText, has, t } from './app/i18n.js';
 
 const POLL_MS = 5000;
 const EMBED = typeof document !== 'undefined' && document.body?.classList.contains('embed');
@@ -43,6 +43,13 @@ let inPanel = false;
 let lastOk = 0;
 let lastErr = '';
 
+// A failed call in the page's words: the code's own words (errors.*) when it has them, else `fallback`; never the server's English
+// message nor an HTTP status.
+export function failureText(d, fallback) {
+  const code = d && typeof d.error === 'string' ? d.error : '';
+  return code && has(`errors.${code}`) ? errorText(d, fallback) : fallback;
+}
+
 function statusText(status) {
   return t(`previews.status_${status}`);
 }
@@ -62,50 +69,90 @@ async function copy(text, btn) {
 }
 
 // Stopping a share (DELETE /api/previews/<port>, POST /api/previews/prune: swarmbox-preview rm). A preview that still answers asks
-// once more (the button turns into "Stop sharing?" for a few seconds, kept across the 5 s refresh); one that is down goes at once.
+// once more: the button turns into "Stop sharing?" for a few seconds, and stays so while it keeps the focus (the 5 s refresh keeps
+// the button itself); one that is down goes at once.
 const ARM_MS = 4000;
 let armed = { port: 0, until: 0 };
 let busy = false;
 let actionError = '';
 
+let armTimer = 0;
+
+// Whether the focus is on the Remove button of that port's card
+function removeHasFocus(port) {
+  const a = typeof document !== 'undefined' ? document.activeElement : null;
+  return Boolean(a && a.getAttribute && a.getAttribute('data-act') === 'remove'
+    && a.closest('.card')?.getAttribute('data-port') === String(port));
+}
+
+// Back to "Remove" once the time is up and the button no longer has the focus
+function disarmLater() {
+  clearTimeout(armTimer);
+  armTimer = setTimeout(() => {
+    const { port } = armed;
+    if (!port) return;
+    if (removeHasFocus(port)) { disarmLater(); return; }
+    armed = { port: 0, until: 0 };
+    const b = document.querySelector(`.card[data-port="${port}"] [data-act="remove"]`);
+    if (b) {
+      b.textContent = t('previews.remove');
+      b.classList.remove('confirm');
+    }
+  }, Math.max(50, armed.until - Date.now() + 50));
+}
+
 // One change of the registry at a time (POST shares, DELETE and prune stop sharing); `failed` words the error for the meta line.
-async function change(url, method, failed) {
+async function change(url, method, failed, vars = {}) {
   busy = true;
   actionError = '';
   try {
     const r = await fetch(url, { method, cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) actionError = t(failed, { error: d.message || `HTTP ${r.status}` });
-  } catch (e) {
-    actionError = t(failed, { error: e.message || String(e) });
+    if (!r.ok || !d.ok) actionError = failureText(d, t(failed, vars));
+  } catch (_) {
+    actionError = t('previews.action_unreachable');
   }
   busy = false;
   armed = { port: 0, until: 0 };
-  if (actionError) setTimeout(() => { actionError = ''; tickMeta(); }, 6000);
+  clearTimeout(armTimer);
+  if (actionError) {
+    announce(actionError);
+    setTimeout(() => { actionError = ''; tickMeta(); }, 6000);
+  }
   await poll();
 }
 
 function removeButton(p) {
-  const isArmed = armed.port === p.port && Date.now() < armed.until;
-  const b = el('button', { type: 'button', class: `btn danger${isArmed ? ' confirm' : ''}`, title: t('previews.remove_title', { port: p.port }) },
-    isArmed ? t('previews.remove_confirm') : t('previews.remove'));
+  const on = armed.port === p.port;
+  const b = el('button', { type: 'button', class: `btn danger${on ? ' confirm' : ''}`, 'data-act': 'remove',
+    title: t('previews.remove_title', { port: p.port }) }, on ? t('previews.remove_confirm') : t('previews.remove'));
   if (busy) b.disabled = true;
   b.addEventListener('click', () => {
-    if (p.status !== 'down' && !(armed.port === p.port && Date.now() < armed.until)) {
+    if (p.status !== 'down' && armed.port !== p.port) {
       armed = { port: p.port, until: Date.now() + ARM_MS };
       b.textContent = t('previews.remove_confirm');
       b.classList.add('confirm');
-      setTimeout(() => {
-        if (armed.port === p.port && Date.now() >= armed.until && b.isConnected) {
-          b.textContent = t('previews.remove');
-          b.classList.remove('confirm');
-        }
-      }, ARM_MS + 50);
+      b.closest('.card')?.setAttribute('data-key', cardKey(p)); // the refresh keeps this card as it is now
+      disarmLater();
       return;
     }
-    change(`/api/previews/${p.port}`, 'DELETE', 'previews.remove_failed');
+    change(`/api/previews/${p.port}`, 'DELETE', 'previews.remove_failed', { port: p.port });
   });
   return b;
+}
+
+// What a card shows apart from its health line (status words, HTTP code, latency): two answers with the same key draw the same
+// card, so the 5 s refresh keeps it (and the focus and armed state of its buttons) and only rewrites that line.
+function cardKey(p) {
+  const { latency_ms: _l, http_status: _h, ...rest } = p;
+  return JSON.stringify([rest, inPanel, busy, armed.port === p.port]);
+}
+
+function healthText(p) {
+  const health = [statusText(p.status)];
+  if (p.http_status) health.push(`HTTP ${p.http_status}`);
+  if (p.status !== 'down') health.push(t('previews.latency', { ms: p.latency_ms }));
+  return health.join(' · ');
 }
 
 export function card(p) {
@@ -113,10 +160,7 @@ export function card(p) {
     el('span', { class: 'port' }, `:${p.port}`),
     p.name ? el('span', { class: 'name' }, p.name) : null,
     el('span', { class: 'title', title: p.title || '' }, p.title || ''));
-  const health = [statusText(p.status)];
-  if (p.http_status) health.push(`HTTP ${p.http_status}`);
-  if (p.status !== 'down') health.push(t('previews.latency', { ms: p.latency_ms }));
-  const sub = el('div', { class: 'sub' }, el('span', {}, health.join(' · ')));
+  const sub = el('div', { class: 'sub' }, el('span', { 'data-role': 'health' }, healthText(p)));
   if (p.repo) {
     sub.append(el('span', { title: p.repo.cwd || p.repo.root }, p.repo.name + (p.repo.branch ? ` @ ${p.repo.branch}` : '')));
     if (p.repo.is_worktree) sub.append(el('span', { class: 'badge' }, t('previews.worktree')));
@@ -125,7 +169,7 @@ export function card(p) {
   const actions = el('div', { class: 'actions' });
   if (p.shared) {
     const url = bestUrl(p.urls);
-    const open = el('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener' }, t('previews.open'));
+    const open = el('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener', 'data-act': 'open' }, t('previews.open'));
     if (EMBED && inPanel) {
       // A plain click opens it in the panel; a Ctrl/Cmd/Shift or middle click keeps the link's own browser tab.
       open.addEventListener('click', (ev) => {
@@ -137,45 +181,111 @@ export function card(p) {
     // Down: nothing to open, Remove is what is left to do.
     if (p.status !== 'down') actions.append(open);
     if (EMBED && p.status !== 'down') {
-      actions.append(el('a', { class: 'btn tab', href: url, target: '_blank', rel: 'noopener', title: t('previews.open_tab'),
+      actions.append(el('a', { class: 'btn tab', href: url, target: '_blank', rel: 'noopener', 'data-act': 'tab', title: t('previews.open_tab'),
         'aria-label': t('previews.open_tab') }, '↗'));
     }
-    actions.append(el('button', { type: 'button', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
+    actions.append(el('button', { type: 'button', 'data-act': 'copy', onclick: (ev) => copy(url, ev.currentTarget) }, t('previews.copy_link')));
     actions.append(removeButton(p));
   } else {
     // Share it here (swarmbox-preview <port>, run by the box): it moves to Shared, with its addresses, at the next refresh.
-    const share = el('button', { type: 'button', class: 'btn primary', title: t('previews.share_title', { port: p.port }),
-      onclick: () => change(`/api/previews/${p.port}`, 'POST', 'previews.share_failed') }, t('previews.share'));
+    const share = el('button', { type: 'button', class: 'btn primary', 'data-act': 'share', title: t('previews.share_title', { port: p.port }),
+      onclick: () => change(`/api/previews/${p.port}`, 'POST', 'previews.share_failed', { port: p.port }) }, t('previews.share'));
     if (busy) share.disabled = true;
     actions.append(share);
   }
   const label = t('previews.status_label', { status: statusText(p.status) });
-  return el('div', { class: `card${p.shared && p.status === 'down' ? ' down' : ''}`, 'data-port': String(p.port) },
+  return el('div', { class: `card${p.shared && p.status === 'down' ? ' down' : ''}`, 'data-port': String(p.port), 'data-key': cardKey(p) },
     el('span', { class: 'dot', 'data-status': p.status, title: label, role: 'img', 'aria-label': label }),
     el('div', { class: 'body' }, head, sub), actions);
+}
+
+// Draws a section's cards by port: a card whose key did not change stays (its health line rewritten), any other is drawn again,
+// and the focus goes back to the same action of the new card.
+export function patchCards(box, list, empty) {
+  if (!list.length) {
+    if (!box.querySelector(':scope > .card') && box.firstElementChild) return; // the empty note is there already
+    box.replaceChildren(empty());
+    return;
+  }
+  const old = new Map([...box.querySelectorAll(':scope > .card')].map((c) => [c.getAttribute('data-port'), c]));
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const next = list.map((p) => {
+    const was = old.get(String(p.port));
+    if (was && was.getAttribute('data-key') === cardKey(p)) {
+      const h = was.querySelector('[data-role="health"]');
+      if (h) h.textContent = healthText(p);
+      return was;
+    }
+    const fresh = card(p);
+    const act = was && active && was.contains(active) ? active.getAttribute('data-act') : '';
+    if (act) fresh.focusAct = act;
+    return fresh;
+  });
+  // Only the nodes that change place move, so a kept card (and its focus) is never taken out of the page
+  next.forEach((node, i) => {
+    if (box.children[i] !== node) box.insertBefore(node, box.children[i] || null);
+  });
+  while (box.children.length > next.length) box.lastElementChild.remove();
+  for (const node of next) {
+    if (node.focusAct) {
+      node.querySelector(`[data-act="${node.focusAct}"]`)?.focus();
+      delete node.focusAct;
+    }
+  }
+}
+
+// Added and removed previews, said once to a screen reader (the visible "checked Ns ago" line is not a live region)
+let seen = null;
+function announceChanges(previews) {
+  const now = new Map(previews.map((p) => [p.port, p.shared]));
+  if (seen) {
+    const say = [];
+    const nowShared = previews.filter((p) => p.shared && seen.get(p.port) !== true).map((p) => String(p.port));
+    const nowDetected = previews.filter((p) => !p.shared && !seen.has(p.port)).map((p) => String(p.port));
+    const gone = [...seen.keys()].filter((port) => !now.has(port)).map((port) => String(port));
+    const unshared = previews.filter((p) => !p.shared && seen.get(p.port) === true).map((p) => String(p.port));
+    if (nowShared.length) say.push(t('previews.announce_shared', { n: nowShared.length, ports: nowShared.join(', ') }));
+    if (unshared.length) say.push(t('previews.announce_unshared', { n: unshared.length, ports: unshared.join(', ') }));
+    if (nowDetected.length) say.push(t('previews.announce_detected', { n: nowDetected.length, ports: nowDetected.join(', ') }));
+    if (gone.length) say.push(t('previews.announce_gone', { n: gone.length, ports: gone.join(', ') }));
+    if (say.length) announce(say.join(' '));
+  }
+  seen = now;
+}
+
+function announce(text) {
+  if (typeof document === 'undefined') return;
+  let live = document.getElementById('previews-live');
+  if (!live) {
+    live = el('div', { id: 'previews-live', role: 'status', 'aria-live': 'polite',
+      style: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } });
+    document.body.append(live);
+  }
+  live.textContent = '';
+  setTimeout(() => { live.textContent = text; }, 50);
 }
 
 function render(data) {
   inPanel = Boolean(data.in_panel);
   const shared = data.previews.filter((p) => p.shared);
   const detected = data.previews.filter((p) => !p.shared);
-  document.getElementById('shared').replaceChildren(...(shared.length ? shared.map(card)
-    : [el('div', { class: 'empty' }, t('previews.none_shared'), ' ', el('code', {}, t('previews.none_shared_cmd')))]));
+  patchCards(document.getElementById('shared'), shared,
+    () => el('div', { class: 'empty' }, t('previews.none_shared'), ' ', el('code', {}, t('previews.none_shared_cmd'))));
   const down = shared.filter((p) => p.status === 'down').length;
   const prune = document.getElementById('prune');
   prune.classList.toggle('hidden', down === 0);
   prune.textContent = t('previews.remove_down', { n: down });
   prune.title = t('previews.remove_down_title');
   prune.disabled = busy;
-  document.getElementById('detected').replaceChildren(...(detected.length ? detected.map(card)
-    : [el('div', { class: 'hint' }, t('previews.none_detected'))]));
+  patchCards(document.getElementById('detected'), detected, () => el('div', { class: 'hint' }, t('previews.none_detected')));
+  announceChanges(data.previews);
 }
 
 function tickMeta() {
   const meta = document.getElementById('meta');
   meta.classList.toggle('error', Boolean(lastErr || actionError));
   if (lastErr) {
-    meta.textContent = t('previews.unreachable', { error: lastErr });
+    meta.textContent = lastErr;
     return;
   }
   if (actionError) {
@@ -187,15 +297,25 @@ function tickMeta() {
 }
 
 async function poll() {
+  const was = lastErr;
+  let r = null;
   try {
-    const r = await fetch('/api/previews', { cache: 'no-store' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    render(await r.json());
-    lastOk = Date.now();
-    lastErr = '';
-  } catch (e) {
-    lastErr = e.message || String(e);
+    r = await fetch('/api/previews', { cache: 'no-store' });
+  } catch (_) {
+    lastErr = t('previews.unreachable');
   }
+  if (r && !r.ok) {
+    lastErr = failureText(await r.json().catch(() => ({})), t('previews.list_failed'));
+  } else if (r) {
+    try {
+      render(await r.json());
+      lastOk = Date.now();
+      lastErr = '';
+    } catch (_) {
+      lastErr = t('previews.list_failed');
+    }
+  }
+  if (lastErr && lastErr !== was) announce(lastErr);
   tickMeta();
 }
 
@@ -205,7 +325,7 @@ if (typeof document !== 'undefined' && document.getElementById?.('prune')) {
   window.addEventListener('storage', (ev) => {
     if (ev.key === 'swarmbox-herdr-theme' && ev.newValue) applyTheme(ev.newValue);
   });
-  document.getElementById('prune').addEventListener('click', () => change('/api/previews/prune', 'POST', 'previews.remove_failed'));
+  document.getElementById('prune').addEventListener('click', () => change('/api/previews/prune', 'POST', 'previews.prune_failed'));
   if (EMBED) {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') window.parent.postMessage({ type: 'panel:close' }, location.origin);

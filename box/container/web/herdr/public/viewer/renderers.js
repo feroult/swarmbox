@@ -367,11 +367,76 @@ export function categoryLabel(code) {
   return has(key) ? t(key) : t('viewer.cat_binary');
 }
 
+// What the subbar says of a folder: its count, and past the cut how many were left out
+export function dirSummary(data) {
+  const n = (data.items || []).length;
+  const shown = t('viewer.dir_items', { n });
+  if (!data.truncated) return shown;
+  const omitted = Number(data.omitted) || 0;
+  const count = new Intl.NumberFormat(locale()).format(omitted);
+  return shown + ' · ' + t(data.omittedAtLeast ? 'viewer.dir_cut_more' : 'viewer.dir_cut', { count });
+}
+
+// A thumbnail whose image does not load: a tile with the file's name instead of a broken image
+function thumbFallback(holder, name) {
+  holder.classList.add('sbv-thumb-broken');
+  holder.closest('.sbv-thumb-card')?.setAttribute('title', t('viewer.image_thumb_failed', { name }));
+  holder.innerHTML = '<span class="sbv-thumb-broken-ico" aria-hidden="true">🖼</span>' +
+    '<span class="sbv-thumb-broken-name">' + escHtml(name) + '</span>';
+}
+
+// The folder's entries are one list with one Tab stop (roving tabindex): ←/↑ and →/↓ move (by a row of the image grid), Home and
+// End go to the ends, Enter or Space opens.
+function rovingKeys(wrap) {
+  const items = () => [...wrap.querySelectorAll('.sbv-dir-item')];
+  const columns = (btn) => {
+    const grid = btn.closest('.sbv-img-grid');
+    if (!grid) return 1;
+    const cells = [...grid.querySelectorAll('.sbv-dir-item')];
+    const top = cells[0].getBoundingClientRect().top;
+    const n = cells.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 2).length;
+    return Math.max(1, n);
+  };
+  const move = (to) => {
+    const all = items();
+    for (const b of all) b.tabIndex = b === to ? 0 : -1;
+    to.focus();
+    to.scrollIntoView?.({ block: 'nearest' });
+  };
+  wrap.addEventListener('keydown', (ev) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const cur = ev.target.closest?.('.sbv-dir-item');
+    if (!cur) return;
+    const all = items();
+    const i = all.indexOf(cur);
+    const step = ev.key === 'ArrowDown' || ev.key === 'ArrowUp' ? columns(cur) : 1;
+    let j = -1;
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') j = Math.min(all.length - 1, i + step);
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') j = Math.max(0, i - step);
+    else if (ev.key === 'Home') j = 0;
+    else if (ev.key === 'End') j = all.length - 1;
+    else return;
+    ev.preventDefault();
+    if (j !== i) move(all[j]);
+  });
+  // A click moves the Tab stop too, so Tab back into the list lands where the person was
+  wrap.addEventListener('focusin', (ev) => {
+    const cur = ev.target.closest?.('.sbv-dir-item');
+    if (cur && cur.tabIndex !== 0) for (const b of items()) b.tabIndex = b === cur ? 0 : -1;
+  });
+}
+
+function listItem(child) {
+  const li = document.createElement('div');
+  li.setAttribute('role', 'listitem');
+  li.className = 'sbv-dir-li';
+  li.appendChild(child);
+  return li;
+}
+
 export function renderDirView(ctx, data) {
   const { dom, open } = ctx;
-  setSubbar(dom.subbarEl, [
-    { labelOnly: true, label: t('viewer.dir_items', { n: (data.items || []).length }) + (data.truncated ? ' ' + t('viewer.dir_first_500') : '') },
-  ]);
+  setSubbar(dom.subbarEl, [{ labelOnly: true, label: dirSummary(data) }]);
   dom.bodyEl.innerHTML = '';
   const wrap = document.createElement('div');
   wrap.className = 'sbv-dir-view';
@@ -389,52 +454,70 @@ export function renderDirView(ctx, data) {
   if (images.length) {
     const h = document.createElement('div');
     h.className = 'sbv-sec-title';
+    h.id = 'sbv-dir-images-' + (++shellSeq);
     h.textContent = t('viewer.dir_images', { n: images.length });
     wrap.appendChild(h);
 
     const grid = document.createElement('div');
     grid.className = 'sbv-img-grid';
+    grid.setAttribute('role', 'list');
+    grid.setAttribute('aria-labelledby', h.id);
     for (const it of images) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'sbv-thumb-card';
+      card.className = 'sbv-thumb-card sbv-dir-item';
+      card.tabIndex = -1;
+      card.title = it.name;
       card.innerHTML =
         '<div class="sbv-thumb-img"><img src="' + escHtml(it.rawUrl) + '" alt="' + escHtml(it.name) + '" loading="lazy"></div>' +
         '<div class="sbv-thumb-meta">' +
-          '<span class="sbv-thumb-name" title="' + escHtml(it.name) + '">' + escHtml(it.name) + '</span>' +
+          '<span class="sbv-thumb-name">' + escHtml(it.name) + '</span>' +
           '<span class="sbv-thumb-size">' + escHtml(fmtBytes(it.size)) + '</span>' +
         '</div>';
+      const img = card.querySelector('img');
+      img.addEventListener('error', () => thumbFallback(img.parentElement, it.name), { once: true });
       card.addEventListener('click', () => open(it.path));
-      grid.appendChild(card);
+      grid.appendChild(listItem(card));
     }
     wrap.appendChild(grid);
   }
 
   if (others.length) {
+    const list = document.createElement('div');
+    list.className = 'sbv-file-list';
+    list.setAttribute('role', 'list');
     if (images.length) {
       const h = document.createElement('div');
       h.className = 'sbv-sec-title';
+      h.id = 'sbv-dir-others-' + (++shellSeq);
       h.textContent = t('viewer.dir_others', { n: others.length });
       wrap.appendChild(h);
+      list.setAttribute('aria-labelledby', h.id);
+    } else {
+      list.setAttribute('aria-label', t('viewer.dir_list'));
     }
-    const list = document.createElement('div');
-    list.className = 'sbv-file-list';
     for (const it of others) {
       const row = document.createElement('button');
       row.type = 'button';
-      row.className = 'sbv-file-row';
+      row.className = 'sbv-file-row sbv-dir-item';
+      row.tabIndex = -1;
+      const shownName = it.name + (it.kind === 'dir' ? '/' : '');
+      row.title = shownName;
       const icon = it.kind === 'dir' ? '📁' : (it.category === 'markdown' ? '📝' : it.category === 'html' ? '🌐' : it.category === 'pdf' ? '📄' : '⌘');
       row.innerHTML =
         '<span class="sbv-file-ico" aria-hidden="true">' + icon + '</span>' +
-        '<span class="sbv-file-name">' + escHtml(it.name) + (it.kind === 'dir' ? '/' : '') + '</span>' +
+        '<span class="sbv-file-name">' + escHtml(shownName) + '</span>' +
         '<span class="sbv-file-cat">' + escHtml(categoryLabel(it.kind === 'dir' ? 'dir' : it.category)) + '</span>' +
         '<span class="sbv-file-size">' + escHtml(it.kind === 'dir' ? '' : fmtBytes(it.size)) + '</span>';
       row.addEventListener('click', () => open(it.path));
-      list.appendChild(row);
+      list.appendChild(listItem(row));
     }
     wrap.appendChild(list);
   }
 
+  const first = wrap.querySelector('.sbv-dir-item');
+  if (first) first.tabIndex = 0;
+  rovingKeys(wrap);
   dom.bodyEl.appendChild(wrap);
 }
 
