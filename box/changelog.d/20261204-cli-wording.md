@@ -1,1 +1,0 @@
-- Changed: `sh install.sh --help` (or `-h`) explains what the installer does, where it installs and each option, and exits 0; a wrong option still exits 1 and points to `--help`.

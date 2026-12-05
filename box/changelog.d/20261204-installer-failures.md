@@ -1,4 +1,4 @@
 - Fixed: a failed download in the Claude Code or Antigravity addon installer now prints one line naming the addon and the step (for example "claude: could not download the installer from claude.ai (curl exit 22)"), and both retry a flaky download first.
 - Fixed: installing the Codex or OpenCode addon no longer wipes the box's shared npm cache; each install uses a scratch cache of its own and removes it.
-- Fixed: `install.sh` stops with "could not read the version of the downloaded swarmbox" instead of setting up an image with a bad tag, and its `swarmbox setup` no longer reads the rest of a `curl | sh` pipe.
+- Fixed: `sh install.sh --help` (or `-h`) explains what the installer does, where it installs and each option, and exits 0 (a wrong option still exits 1 and points to `--help`); it stops with "could not read the version of the downloaded swarmbox" instead of setting up an image with a bad tag, and its `swarmbox setup` no longer reads the rest of a `curl | sh` pipe.
 - Fixed: a GPU setup that fails without printing anything is now a startup warning, as the other steps are; the image's uv download is checked against its published SHA-256.
