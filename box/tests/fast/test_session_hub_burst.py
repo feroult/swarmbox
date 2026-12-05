@@ -99,7 +99,7 @@ async function until(ok) { for (let i = 0; i < 100 && !ok(); i += 1) await sleep
 const bus = busLines();
 console.log(JSON.stringify({
   spent, afterBurst, afterSame: sent.length, same: JSON.stringify(strip(last)) === JSON.stringify(strip(hub.buildSnapshot())),
-  bus: bus.length, firstBus: bus[0],
+  bus: bus.length, firstBus: bus.find((e) => e.tab === 't2'),
   busTabs: bus.slice(0, 50).map((e) => e.tab).join(','),
 }));
 """)
@@ -108,7 +108,8 @@ console.log(JSON.stringify({
         self.assertTrue(got["same"], "the last snapshot sent is the final state")
         self.assertEqual(got["afterSame"], got["afterBurst"], "a snapshot equal to the last one is not sent")
         self.assertEqual(got["bus"], 51, "one bus event per hc event")
-        self.assertEqual(got["busTabs"], ",".join("t%d" % ((n % 5) + 1) for n in range(1, 51)))
+        # every event reaches the bus; each one is its own `swarmbox-bus pub` process, so their order is not promised
+        self.assertEqual(sorted(got["busTabs"].split(",")), sorted("t%d" % ((n % 5) + 1) for n in range(1, 51)))
         self.assertEqual(got["firstBus"], {"event": "turn", "tab": "t2", "cwd": got["firstBus"]["cwd"], "agent": "shell",
                                            "state": "working", "title": "", "title_source": ""})
 
