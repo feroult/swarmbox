@@ -9,7 +9,7 @@ devbox
 --init
 --tz=Europe/Lisbon
 --tmpfs
-/tmp/swarmbox
+/tmp/swarmbox:mode=1777
 --device
 /dev/net/tun
 --security-opt

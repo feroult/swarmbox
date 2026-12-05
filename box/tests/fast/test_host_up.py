@@ -277,7 +277,15 @@ class CreateTest(Base):
         self.assertIn("swarmbox: could not create the box:", r.stderr)
         self.assertIn(BUSY, r.stderr)
         self.assertIn("the web port 7681 is busy. Try another: `swarmbox config set WEB_PORT 7682`", r.stderr)
-        self.assertEqual([n for n in os.listdir(self.state) if n != "warden"], [])   # the warden's folder is kept, not a leftover
+        self.assertEqual(os.listdir(self.state), [])   # the warden folders this creation made are gone too
+
+    def test_a_failed_run_keeps_a_warden_folder_that_was_there_before(self):
+        wd = os.path.join(self.state, "warden", NAME)
+        os.makedirs(wd)
+        self.podman(run={"rules": [{"match": ["--cidfile"], "exit": 126, "stderr": BUSY + "\n"}]})
+        r = self.up()
+        self.assertEqual(r.returncode, 7, r.stderr)
+        self.assertTrue(os.path.isdir(wd))
 
 class ConflictTest(Base):
     FOREIGN = line(managed="", image="swarmbox:latest")
