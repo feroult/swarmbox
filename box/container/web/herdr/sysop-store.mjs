@@ -964,26 +964,27 @@ export function runCommand(bin, args, stdinText = null, timeoutMs = 15000, onStd
 // not grow the server's memory. A result that lost its start says so with `cut: true`; onStderr still sees every piece.
 export const OUTPUT_TAIL = 256 * 1024;
 
-function tailKeeper() {
+function tailKeeper(keep = OUTPUT_TAIL) {
   let text = '';
   let cut = false;
   return {
     add(c) {
       text += c;
-      if (text.length > 2 * OUTPUT_TAIL) { text = text.slice(-OUTPUT_TAIL); cut = true; } // trimmed in steps, not on each piece
+      if (text.length > 2 * keep) { text = text.slice(-keep); cut = true; } // trimmed in steps, not on each piece
     },
-    get text() { return text.length > OUTPUT_TAIL ? text.slice(-OUTPUT_TAIL) : text; },
-    get cut() { return cut || text.length > OUTPUT_TAIL; },
+    get text() { return text.length > keep ? text.slice(-keep) : text; },
+    get cut() { return cut || text.length > keep; },
   };
 }
 
-export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = null, onStderr = null, signal = null) {
+// `keepOut` raises the tail of stdout for a caller that parses all of it (a JSON report), which a cut start would break.
+export function runCommandEnv(bin, args, env, timeoutMs = 15000, stdinText = null, onStderr = null, signal = null, keepOut = OUTPUT_TAIL) {
   return new Promise((resolve) => {
     const p = spawn(bin, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       env,
     });
-    const out = tailKeeper();
+    const out = tailKeeper(keepOut);
     const err = tailKeeper();
     const cutMark = () => (out.cut || err.cut ? { cut: true } : {});
     let settled = false;
