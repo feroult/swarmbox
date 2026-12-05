@@ -577,7 +577,10 @@ class Budgets(unittest.TestCase):
         self.assertIn("time budget", str(cm.exception))
 
     def test_no_deadline(self):
-        policy.Budget(2, None).charge()
+        b = policy.Budget(2, None, clock=lambda: float("inf"))
+        b.charge()
+        b.charge()
+        self.assertEqual(b.steps, 2, "without a deadline no clock reading spends the budget")
 
 
 class AgentStart(unittest.TestCase):

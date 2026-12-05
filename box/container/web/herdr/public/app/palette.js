@@ -26,6 +26,7 @@ const ANNOUNCE_MS = 400;
 // A command's search words (palette.kw_*): the interface language's and the English ones, so muscle memory in either finds it.
 export function keywords(key) {
   const en = WORDS['en-US'][key] || '';
+  // i18n-keys: kw_active kw_merge kw_new_agent kw_new_shell kw_park kw_parked kw_previews kw_rename kw_repo kw_repo_wt kw_settings kw_sidebar kw_sysop kw_sysop_focus kw_sysop_reset_width kw_theme kw_tour kw_usage kw_worktree_here
   const here = t(`palette.${key}`);
   return here && here !== en ? `${en} ${here}` : en;
 }

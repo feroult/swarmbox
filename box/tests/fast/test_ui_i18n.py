@@ -44,7 +44,55 @@ def sources():
 
 KEY_RE = r"[a-z]+\.[a-z0-9_]+"
 USED_RE = re.compile(r"""\btr?\(\s*['"](%s)['"]|data-i18n(?:-[a-z-]+)?=["'](%s)["']|['"](%s)['"]""" % (KEY_RE, KEY_RE, KEY_RE))
+# A key built at run time: `ns.prefix_${...}`. It vouches for the keys under its prefix only when the prefix has a word of its own after
+# the dot (`palette.kw_`): a bare `palette.${key}` would exempt the whole namespace. A call like that lists the values it can take in a
+# `// i18n-keys: a b c` comment (which may go on over the comment lines below it) ending at most three lines above the call or on its
+# line, and each prefix + value is a key it names.
 DYNAMIC_RE = re.compile(r"`([a-z]+\.[a-z0-9_]*)\$\{")
+LIST_RE = re.compile(r"//\s*i18n-keys:(.*)$")
+
+
+def dynamic_keys(text):
+    """The prefixes the dynamic calls of one source vouch for, and the keys its `// i18n-keys:` lists name (prefix + value)."""
+    prefixes, listed = set(), set()
+    pending = None   # (the values, the last line the list may serve)
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines):
+        m = LIST_RE.search(lines[i])
+        if m:
+            values = m.group(1).split()
+            while i + 1 < len(lines) and lines[i + 1].strip().startswith("//") and not LIST_RE.search(lines[i + 1]):
+                i += 1
+                values += lines[i].strip()[2:].split()
+            pending = (values, i + 3)
+        if pending and i > pending[1]:
+            pending = None
+        for prefix in DYNAMIC_RE.findall(lines[i]):
+            if pending:
+                listed.update(prefix + v for v in pending[0])
+                pending = None
+            elif not prefix.endswith("."):
+                prefixes.add(prefix)
+        i += 1
+    return prefixes, listed
+
+
+class DynamicKeys(unittest.TestCase):
+    def test_a_bare_prefix_vouches_for_nothing_and_a_list_names_its_keys(self):
+        text = "\n".join([
+            "t(`palette.${key}`);",                          # bare: no exemption
+            "t(`usage.kind_${k}`);",                         # a prefix of its own: exempt
+            "// i18n-keys: a b",
+            "// c",
+            "",
+            "t(`ns.${x}`);",                                 # served by the list above
+            "t(`ns.${y}`);",                                 # the list is used up
+            "// i18n-keys: far",
+            "", "", "", "",
+            "t(`far.${z}`);",                                # too far below its list
+        ])
+        self.assertEqual(dynamic_keys(text), ({"usage.kind_"}, {"ns.a", "ns.b", "ns.c"}))
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
@@ -105,8 +153,11 @@ class Catalogs(unittest.TestCase):
         known = {"%s.%s" % (ns, k) for ns, tables in self.catalogs.items() for k in tables["en-US"]}
         used, prefixes, missing = set(), set(), []
         for path, text in sources().items():
-            # i18n.js names no literal keys, but its errorText reads `errors.${code}`: every errors key is named there
-            prefixes.update(p for p in DYNAMIC_RE.findall(text) if p.split(".")[0] in self.catalogs)
+            # i18n.js names no literal keys, but its errorText reads `errors.${code}`: its list names every errors key
+            found, listed = dynamic_keys(text)
+            prefixes.update(p for p in found if p.split(".")[0] in self.catalogs)
+            missing.extend("%s: %s (i18n-keys)" % (path, k) for k in sorted(listed - known))
+            used.update(listed)
             if path == os.path.join("app", "i18n.js"):
                 continue
             for m in USED_RE.finditer(text):

@@ -457,6 +457,7 @@ function choice(values, current, label, key, onPick) {
     class: v === current ? 'on' : null,
     'aria-checked': v === current ? 'true' : 'false',
     tabindex: v === current ? '0' : '-1',
+    // i18n-keys: measure_cost measure_tokens since_24h since_7d since_30d since_all
     text: t(`usage.${key}_${v || 'all'}`),
     onclick: () => pick(v),
   })));
@@ -867,6 +868,7 @@ function inputParts(total) {
     partsBar(parts.map(([k]) => ({ color: KIND_COLORS[k], value: tk[k] })), parts.map(([k]) => `${t(`usage.kind_${k}`)} ${formatPct(tk[k] / inp, 1)}`).join(', ')),
     el('div', { class: 'u-parts-legend' }, parts.map(([k, hint]) => el('div', {}, swatch(KIND_COLORS[k]),
       el('span', {}, el('b', { text: t(`usage.kind_${k}`) }), ' ', el('b', { class: 'u-num', text: `${formatTokens(tk[k])} · ${formatPct(tk[k] / inp, 1)}` }),
+        // i18n-keys: price_cache_read price_cache_write price_input
         el('span', { class: 'u-sub', text: t(`usage.${hint}`) }))))));
 }
 
