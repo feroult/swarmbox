@@ -22,6 +22,9 @@ enum PairFailure {
 
   /// The box refused for another reason.
   refused,
+
+  /// The box has as many phones paired as it keeps (`blocked_action`): one must be unpaired there first.
+  full,
 }
 
 /// A box of the list on screen 01.
@@ -53,13 +56,16 @@ final class BoxEntry {
 /// Where screen 01's form is.
 @immutable
 final class ConnectState {
-  const ConnectState({this.busy = false, this.failure});
+  const ConnectState({this.busy = false, this.failure, this.detail});
 
   /// A pairing is on its way.
   final bool busy;
 
   /// Why the last try failed.
   final PairFailure? failure;
+
+  /// The box's own words about it, when they are what the person needs ([PairFailure.full]).
+  final String? detail;
 }
 
 /// The platforms the contract names, for the device's default name.

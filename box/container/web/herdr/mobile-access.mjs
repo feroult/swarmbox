@@ -93,7 +93,7 @@ export function createAccessVerifier({ file = accessConfigFile(), fetchJwks = fe
       }
       keys = { team, at: t, byKid };
     } catch (err) {
-      log(`mobile: Access's keys could not be read (${err && err.message ? err.message : err}): pairing needs a code meanwhile`);
+      log(`mobile: Access's keys could not be read (${err && err.message ? err.message : err}): meanwhile a phone that pairs through Access is recorded without who Access let in`);
       if (keys.team !== team) return null;
     }
     return keys.byKid.get(kid) || null;

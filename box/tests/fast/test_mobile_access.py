@@ -80,10 +80,15 @@ function call(method, p, { body, headers = {} } = {}) {
     r.end(body === undefined ? undefined : JSON.stringify(body));
   });
 }
-const pairKey = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-const spki = Buffer.from(await subtle.exportKey('spki', pairKey.publicKey)).toString('base64url');
-const body = { device_public_key: spki, device_name: 'Phone', platform: 'android' };
-const pair = (assertion) => call('POST', '/pair', { body, headers: assertion ? { 'Cf-Access-Jwt-Assertion': assertion } : {} });
+// Each pairing is a new phone, with a key of its own (the same key again is the device it already is).
+let pairKey;
+const fresh = async (extra = {}) => {
+  pairKey = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const spki = Buffer.from(await subtle.exportKey('spki', pairKey.publicKey)).toString('base64url');
+  return { device_public_key: spki, device_name: 'Phone', platform: 'android', ...extra };
+};
+const pair = async (assertion) =>
+  call('POST', '/pair', { body: await fresh(), headers: assertion ? { 'Cf-Access-Jwt-Assertion': assertion } : {} });
 
 try {
   const devicesFile = path.join(process.env.XDG_STATE_HOME, 'swarmbox', 'mobile', 'devices.json');
@@ -140,13 +145,13 @@ try {
   assert.equal(r.status, 200);
 
   // An old app's code is ignored: it pairs as without one.
-  r = await call('POST', '/pair', { body: { ...body, code: 'k2Jf8QxM1pZ7vT0aYb3RcA' }, headers: { 'Cf-Access-Jwt-Assertion': jwt({}) } });
+  r = await call('POST', '/pair', { body: await fresh({ code: 'k2Jf8QxM1pZ7vT0aYb3RcA' }), headers: { 'Cf-Access-Jwt-Assertion': jwt({}) } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(last().paired_by, 'access');
 
   // The cap: a box with MAX_DEVICES phones paired refuses one more, says how to make room, and pairs it once there is.
   const kept = JSON.parse(fs.readFileSync(devicesFile, 'utf8')).devices;
-  const filler = Array.from({ length: MAX_DEVICES - kept.length }, (_, i) => ({ ...kept[0], device_id: `d_fill${i}` }));
+  const filler = Array.from({ length: MAX_DEVICES - kept.length }, (_, i) => ({ ...kept[0], device_id: `d_fill${i}`, public_key: `fill${i}` }));
   fs.writeFileSync(devicesFile, JSON.stringify({ schema: 1, devices: [...kept, ...filler] }));
   r = await pair(jwt({}));
   assert.equal(r.status, 422, JSON.stringify(r.data));

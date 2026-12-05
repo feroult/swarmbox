@@ -6,6 +6,7 @@ import 'package:swarmbox/core/connection/link_status.dart';
 import 'package:swarmbox/core/connection/paired_link.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'package:swarmbox_testing/swarmbox_testing.dart';
 
 void main() {
@@ -89,6 +90,99 @@ void main() {
       final newer = open();
       expect((await reach(newer, LinkHealth.incompatible)).problem, contains('9.0.0'));
       expect(newer.snapshot, isNull, reason: 'nothing is read from a box the app does not speak');
+    });
+
+    /// Every status the link goes through from now, kept.
+    List<LinkStatus> watch(PairedLink link) {
+      final seen = <LinkStatus>[];
+      final sub = link.statusChanges.listen(seen.add);
+      addTearDown(sub.cancel);
+      return seen;
+    }
+
+    Future<Snapshot> queueOf(PairedLink link, int n) =>
+        link.changes.firstWhere((s) => s.sysop?.queueLen == n).timeout(const Duration(seconds: 5));
+
+    test('a reset whose snapshot fails once: degraded, tried again, then live and following', () async {
+      final link = open();
+      await reach(link, LinkHealth.live);
+      final seen = watch(link);
+      server.failures.add((500, 'internal', false));
+      server.sendFrame({'type': 'reset', 'reason': 'too_old'});
+      await reach(link, LinkHealth.degraded);
+      await reach(link, LinkHealth.live);
+      expect(seen.map((s) => s.health), containsAllInOrder([LinkHealth.degraded, LinkHealth.live]));
+      final next = queueOf(link, 9);
+      server.box.setSysop(queueLen: 9);
+      await next;
+      expect(link.live, isTrue);
+    });
+
+    test('in that state, wake() reads the snapshot now, not at the backoff\'s next try', () async {
+      final link = PairedLink(pairing, firstRetry: const Duration(seconds: 30));
+      addTearDown(link.close);
+      await reach(link, LinkHealth.live);
+      server.failures.add((500, 'internal', false));
+      server.sendFrame({'type': 'reset', 'reason': 'too_old'});
+      final degraded = await reach(link, LinkHealth.degraded);
+      expect(degraded.retryIn, greaterThan(const Duration(seconds: 20)));
+      link.wake();
+      await reach(link, LinkHealth.live);
+    });
+
+    test('the meta is read again after a drop: what the box can do follows it', () async {
+      server.metaPatch['capabilities'] = ['terminal'];
+      final link = open();
+      await reach(link, LinkHealth.live);
+      expect(link.capabilities, isNot(contains('sysop')));
+      server.metaPatch['capabilities'] = ['terminal', 'sysop'];
+      await server.dropSockets();
+      await reach(link, LinkHealth.degraded);
+      await reach(link, LinkHealth.live);
+      for (var i = 0; i < 100 && !link.capabilities.contains('sysop'); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(link.capabilities, contains('sysop'));
+    });
+
+    test('a token of 5 s is renewed before it ends: never degraded over 12 s', () async {
+      server.tokenSeconds = 5;
+      final link = open();
+      await reach(link, LinkHealth.live);
+      final seen = watch(link);
+      await Future<void>.delayed(const Duration(seconds: 12));
+      expect(seen.map((s) => s.health), isNot(contains(LinkHealth.degraded)));
+      expect(link.status.health, LinkHealth.live);
+      expect(server.socketSince.length, greaterThanOrEqualTo(3), reason: 'the socket moved to each new token');
+      expect(server.refusedSockets, 0);
+    });
+
+    test('a 4401 close logs in before the next connect: never a try with the token that ended', () async {
+      // A socket that tries again at once: the login must come before it, not race it.
+      final link = PairedLink(
+        pairing,
+        firstRetry: const Duration(milliseconds: 50),
+        socket: (base, headers) => EventSocket(
+          base,
+          headers: headers,
+          backoff: Backoff(base: Duration.zero),
+        ),
+      );
+      addTearDown(link.close);
+      await reach(link, LinkHealth.live);
+      server.expireTokens();
+      await server.dropSockets(code: 4401, reason: 'token_expired');
+      await reach(link, LinkHealth.degraded);
+      await reach(link, LinkHealth.live);
+      expect(server.refusedSockets, 0);
+    });
+
+    test('a 401 with the box\'s own body (bad_challenge) is tried again, never a sign-in halt', () async {
+      server.failures.add((401, 'bad_challenge', false));
+      final link = open();
+      final seen = watch(link);
+      await reach(link, LinkHealth.live);
+      expect(seen.map((s) => s.health), isNot(contains(LinkHealth.needsLogin)));
     });
 
     test('a box that never answered yet is tried again until it does', () async {

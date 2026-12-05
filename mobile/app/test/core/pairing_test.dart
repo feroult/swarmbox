@@ -63,6 +63,22 @@ void main() {
     expect(failureOf(BoxApiException(403, _error('bad_origin'))), PairFailure.refused);
   });
 
+  test(
+    'a 5xx without the box\'s body (Cloudflare\'s 502 or 530) and no answer in time are unreachable, never refused',
+    () {
+      expect(failureOf(const BoxUnreachable('HTTP 530 from in front of the box')), PairFailure.unreachable);
+      expect(
+        failureOf(const BoxProtocolError('HTTP 502 without a JSON object body', null, 502)),
+        PairFailure.unreachable,
+      );
+      expect(failureOf(const BoxNoAnswer('receiveTimeout')), PairFailure.unreachable);
+    },
+  );
+
+  test('a box at its cap of phones is its own failure, with the box\'s words', () {
+    expect(failureOf(BoxApiException(422, _error('blocked_action'))), PairFailure.full);
+  });
+
   test('a box older than m-v1 1.8, which still wants a pairing code, is a box to update', () {
     expect(failureOf(BoxApiException(403, _error('code_needed'))), PairFailure.boxTooOld);
     expect(failureOf(BoxApiException(403, _error('bad_code'))), PairFailure.boxTooOld);
