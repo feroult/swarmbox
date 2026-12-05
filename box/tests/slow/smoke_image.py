@@ -622,6 +622,10 @@ def step_up_busy_port_and_foreign(ctx):
     """With the real Podman: a creation that fails on a busy port leaves nothing of its own and exits 7; a
     container that already has the box's name (not made by SwarmBox 2.0) is refused with exit 5 and is still there."""
     hs = HostSide(ctx)
+    state = os.path.join(hs.home, ".local", "state", "swarmbox")
+    # what the installer's setup left there (its `warden on` writes the warden's status.json, even where the warden cannot run)
+    # is not the creation's: the step checks that up adds nothing to it
+    before = sorted(os.walk(state)) if os.path.isdir(state) else []
     busy = socket.socket()
     busy.bind(("127.0.0.1", hs.port))   # the box's WEB_PORT is taken by the test
     busy.listen(1)
@@ -632,7 +636,8 @@ def step_up_busy_port_and_foreign(ctx):
     assert r.returncode == 7, "up with a busy port exited %d: %s" % (r.returncode, r.stderr[-800:])
     assert "could not create the box" in r.stderr and "already in use" in r.stderr, r.stderr[-800:]
     assert podman("container", "exists", hs.name).returncode != 0, "the partly created container was left behind"
-    assert os.listdir(os.path.join(hs.home, ".local", "state", "swarmbox")) == [], "state files or the lock were left"
+    after = sorted(os.walk(state))
+    assert after == before or (not before and after == [(state, [], [])]), "state files or the lock were left: %r" % (after,)
     # a foreign container with the box's name
     other = HostSide(ctx)
     c = podman("create", "--name", other.name, ctx.tag)

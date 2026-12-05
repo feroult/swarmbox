@@ -441,7 +441,7 @@ are kept; the environment or the default applies again); it also takes a key the
 a removed key, and exits 0 when the key is not in the file. `config path` prints the path of the file (`$XDG_CONFIG_HOME/swarmbox/config`, or
 the folder of `SWARMBOX_NAME`), even before the first `config set` writes it.
 
-Always applied, not configurable: `--userns=keep-id:uid=1000,gid=1000`, `--pids-limit=16384`, `--tmpfs /tmp/swarmbox`, the nested-Podman options (section 11), the web port mapping
+Always applied, not configurable: `--userns=keep-id:uid=1000,gid=1000`, `--pids-limit=16384`, `--tmpfs /tmp/swarmbox:mode=1777` (the mode is explicit: Podman remounts it root-owned 1755 on a restart otherwise), the nested-Podman options (section 11), the web port mapping
 `127.0.0.1:<WEB_PORT>:7681`, `-e TERM -e COLORTERM` on every entry, on Linux and WSL the warden's folder `<state>/warden/<name>` read-only at `/run/swarmbox-host` ([warden-design.md](warden-design.md) 4.1), and `-e SWARMBOX_NAME`, `SWARMBOX_WEB`, `SWARMBOX_YOLO`, `SWARMBOX_WITH`, `SWARMBOX_AGENT`, `SWARMBOX_BROWSER_URL`
 when set. There is no host-network mode.
 

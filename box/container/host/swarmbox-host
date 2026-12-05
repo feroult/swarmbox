@@ -1519,8 +1519,8 @@ cmd_create_flags() {
     fi
     [ "$C_INIT" != 1 ] || emit --init
     [ "$TZ_R" = off ] || emit "--tz=$TZ_R"
-    emit --tmpfs
-    emit /tmp/swarmbox
+    emit --tmpfs   # the mode is explicit: on a restart Podman remounts it root-owned 1755 without it, and the agent cannot write it
+    emit /tmp/swarmbox:mode=1777
     if [ "${SWARMBOX_TEST_NO_NESTED:-}" != 1 ]; then   # tests only: a throwaway box in a container that cannot offer the third level
         emit --device
         emit /dev/net/tun
@@ -2199,6 +2199,10 @@ create_box() {
     # create its folders under them.
     (umask 022 && mkdir -p "$C_WORKSPACE/.local/share/containers") 2> /dev/null ||
         die 4 "cannot create $C_WORKSPACE/.local/share/containers (the mount point of the nested Podman storage)."
+    # the warden folders this creation makes (the box's, its parent): a failed creation removes them again, and only if empty
+    u_wd_dir=; u_wd_top=
+    [ -d "$WARDEN_DIR" ] || u_wd_dir=$WARDEN_DIR
+    [ -d "${WARDEN_DIR%/*}" ] || u_wd_top=${WARDEN_DIR%/*}
     warden_dir_ensure
     UP_CIDF=$STATE_DIR/cid.$$
     rm -f "$UP_CIDF"
@@ -2215,6 +2219,8 @@ create_box() {
     esac
     rm -f "$UP_CIDF"
     UP_CIDF=
+    [ -z "$u_wd_dir" ] || rmdir "$u_wd_dir" 2> /dev/null || true
+    [ -z "$u_wd_top" ] || rmdir "$u_wd_top" 2> /dev/null || true
     warn "could not create the box:"
     show_err "$UP_ERRF"
     port_hint up || die 7 "If a port is in use, change WEB_PORT or PORTS with \`swarmbox config set\`."
