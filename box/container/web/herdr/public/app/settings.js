@@ -415,11 +415,15 @@ export function makeHostFieldBadge(group, key) {
   return null;
 }
 
+// a host field's control has a stable id: a redraw (a change staged, a job's tick) gives it the focus and caret back
+const hostFieldId = (group, key) => `host-${group}-${key}`.replace(/[^\w-]/g, '-');
+
 export function makeHostSelectRow(group, key, { title, desc, options }) {
   const cur = effectiveHostValue(group, key);
   const hasCur = options.some((o) => o.value === cur);
   const list = hasCur ? options : [{ value: cur, label: cur || t('settings.option_default') }, ...options];
   const sel = el('select', {
+    id: hostFieldId(group, key),
     class: 's-select',
     'aria-label': title,
     onChange: (e) => {
@@ -442,21 +446,24 @@ export function makeHostSelectRow(group, key, { title, desc, options }) {
 
 export function makeHostToggleRow(group, key, { title, desc }) {
   const on = effectiveHostValue(group, key) === '1';
+  const sw = makeSwitch(on, title, (next) => {
+    stageHostSetting(group, key, next ? '1' : '0');
+    renderSettingsBody();
+  });
+  sw.id = hostFieldId(group, key);
   return makeSettingRow({
     title,
     keyBadge: key,
     desc,
     badge: makeHostFieldBadge(group, key),
-    control: makeSwitch(on, title, (next) => {
-      stageHostSetting(group, key, next ? '1' : '0');
-      renderSettingsBody();
-    }),
+    control: sw,
   });
 }
 
 export function makeHostInputRow(group, key, { title, desc, placeholder = '', type = 'text', wide = false }) {
   const cur = effectiveHostValue(group, key);
   const inp = el('input', {
+    id: hostFieldId(group, key),
     class: `s-input${wide ? ' wide' : ''}`,
     type,
     value: cur,
@@ -1116,8 +1123,13 @@ async function followAddonJob(name, job) {
   state.addonMessages.set(name, { tone: '', text: text.busy, progress: job.progress, action: job.action });
   renderSettingsBody();
   const end = await followJob(job, (j) => {
+    const before = state.addonMessages.get(name);
     state.addonMessages.set(name, { tone: '', text: text.busy, progress: j.progress, action: j.action });
-    if (state.settingsOpen && ADDON_PAGES.has(state.settingsSection)) renderSettingsBody();
+    if (!(state.settingsOpen && ADDON_PAGES.has(state.settingsSection))) return;
+    // a new line changes only its own text: the page is drawn again when the job's first line shows, or it ends
+    const nodes = before && before.progress && j.progress ? document.querySelectorAll(`[data-addon-progress="${name}"]`) : [];
+    if (nodes.length && j.state === 'running') for (const n of nodes) { n.textContent = j.progress; n.title = j.progress; }
+    else renderSettingsBody();
   });
   if (end.state === 'ok') {
     if (end.result && end.result.config) state.boxConfig = end.result.config;
@@ -1128,6 +1140,10 @@ async function followAddonJob(name, job) {
   }
   state.installingAddons.delete(name);
   renderSettingsBody();
+  // what the addon brings may have changed (the voice front, a service): its page asks again
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('swarmbox:addon-job-end', { detail: { name, state: end.state } }));
+  }
 }
 
 // resumeJobs(): follow what still runs in the box (Settings opened again, the page reloaded during an install)
@@ -1185,8 +1201,9 @@ function addonControls(a, { onPage = false, after = null } = {}) {
   const out = [];
   if (msg && msg.text && !busy) {
     // on the page the card shows the installer's last lines under it: the badge only says what failed
-    const text = onPage && msg.failed ? msg.failed : msg.text.slice(0, 32);
-    out.push(el('span', { class: `s-badge ${msg.tone || 'muted'}`.trim(), text, title: msg.title || null }));
+    // the whole text, cut by CSS with an ellipsis when it is long, and read out as it shows
+    const text = onPage && msg.failed ? msg.failed : msg.text;
+    out.push(el('span', { class: `s-badge addon-badge ${msg.tone || 'muted'}`.trim(), text, title: msg.title || text, role: 'status', 'aria-live': 'polite' }));
   }
   if (busy) {
     out.push(makeBusyBtn((msg && msg.text) || t('settings.working')));
@@ -1244,7 +1261,7 @@ function addonControls(a, { onPage = false, after = null } = {}) {
 function addonProgress(a) {
   const msg = state.addonMessages.get(a.name);
   return state.installingAddons.has(a.name) && msg && msg.progress
-    ? el('div', { class: 'addon-desc job-progress', text: msg.progress, title: msg.progress }) : null;
+    ? el('div', { class: 'addon-desc job-progress', 'data-addon-progress': a.name, text: msg.progress, title: msg.progress }) : null;
 }
 
 function renderAddonListCard(addons, emptyKey) {

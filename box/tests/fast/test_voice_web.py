@@ -367,7 +367,9 @@ const feed = (seconds) => {
 const grant = async () => { for (const go of mic.pending.splice(0)) go(); await tick(); };
 const tick = (ms = 0) => new Promise((r) => realTimeout(r, ms));
 globalThis.answer = { ok: true, state: 'sent' };
+globalThis.voiceUp = true;   // what /voice/health answers: the voice front runs (a failed probe clears voiceAddonAvailable)
 globalThis.fetch = async (url, opts = {}) => {
+  if (url === '/voice/health') return { ok: globalThis.voiceUp, json: async () => ({}) };
   if (url !== '/voice/audio') return { ok: false, json: async () => ({}) };
   const a = globalThis.answer;
   if (typeof a === 'function') return a();

@@ -340,13 +340,6 @@ export function startBrowserSpeech() {
   speechRec.lang = locale();   // the Studio's language, not the browser's
   speechRec.interimResults = false;
   speechRec._discard = false;
-  recStartMs = Date.now();
-  updateVoiceTimers('0:00');
-  setVoiceState('recording');
-  recTimerHandle = setInterval(() => {
-    updateVoiceTimers(formatRecTime(Date.now() - recStartMs));
-    updateVoiceBars(0.35 + Math.random() * 0.35);
-  }, 180);
   speechRec.onresult = (ev) => {
     if (speechRec && speechRec._discard) return;
     const txt = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
@@ -361,7 +354,23 @@ export function startBrowserSpeech() {
     const msg = speechErrorText(ev && ev.error);
     if (msg) showVoiceFeedback(msg, ev && ev.error === 'no-speech' ? 'warn' : 'error', 5000);
   };
-  speechRec.start();
+  // a start the browser refuses (one already running elsewhere, a policy) goes back to idle and says so: it never shows as recording,
+  // and no timer runs
+  try {
+    speechRec.start();
+  } catch (_) {
+    speechRec = null;
+    setVoiceState('idle');
+    showVoiceFeedback(t('voice.speech_start_failed'), 'error', 5000);
+    return;
+  }
+  recStartMs = Date.now();
+  updateVoiceTimers('0:00');
+  setVoiceState('recording');
+  recTimerHandle = setInterval(() => {
+    updateVoiceTimers(formatRecTime(Date.now() - recStartMs));
+    updateVoiceBars(0.35 + Math.random() * 0.35);
+  }, 180);
 }
 
 export function finishBrowserSpeech(shouldSend = true) {
@@ -390,18 +399,40 @@ export function stopVoiceCapture(shouldSend) {
   else setVoiceState('idle');
 }
 
+const voicePageShown = () => state.settingsOpen && state.settingsSection === 'voice';
+
+// whether the local swarmbox-voice front answers, asked quietly (no "off" label when it is absent); a failed probe clears it, so the
+// mic falls back to the browser's recognition. Asked at start, when Settings › Voice opens and after an addon job ends; the Voice page,
+// when it shows, is drawn again with the answer
 export function probeVoiceHealth() {
-  // Probe local swarmbox-voice service quietly (no ugly "off" label when absent)
+  const was = state.voiceAddonAvailable;
+  const settle = (ok) => {
+    state.voiceAddonAvailable = ok;
+    if (dom.voiceHintEl) dom.voiceHintEl.textContent = ok ? t('voice.hint_whisper') : '';
+    if (ok !== was && voicePageShown()) import('./settings.js').then((m) => { if (voicePageShown()) m.renderSettingsBody(); }).catch(() => {});
+  };
   return fetch('/voice/health', { credentials: 'same-origin', cache: 'no-store' })
-    .then((r) => {
-      if (r.ok) {
-        state.voiceAddonAvailable = true;
-        if (dom.voiceHintEl) dom.voiceHintEl.textContent = t('voice.hint_whisper');
-      } else if (dom.voiceHintEl) {
-        dom.voiceHintEl.textContent = '';
-      }
-    })
-    .catch(() => { if (dom.voiceHintEl) dom.voiceHintEl.textContent = ''; });
+    .then((r) => settle(Boolean(r.ok)))
+    .catch(() => settle(false));
+}
+
+// Settings › Voice opened (from the nav, or Settings opened on it): ask again
+function watchVoicePage() {
+  if (dom.settingsNavEl) {
+    dom.settingsNavEl.addEventListener('click', (e) => {
+      const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('.snav-item[data-section="voice"]') : null;
+      if (btn) probeVoiceHealth();
+    });
+  }
+  if (dom.settingsOverlayEl && typeof MutationObserver === 'function') {
+    let open = dom.settingsOverlayEl.classList.contains('open');
+    new MutationObserver(() => {
+      const now = dom.settingsOverlayEl.classList.contains('open');
+      if (now && !open && state.settingsSection === 'voice') probeVoiceHealth();
+      open = now;
+    }).observe(dom.settingsOverlayEl, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (typeof window.addEventListener === 'function') window.addEventListener('swarmbox:addon-job-end', () => probeVoiceHealth());
 }
 
 export function initVoice() {
@@ -418,5 +449,6 @@ export function initVoice() {
   if (btnSheetRecSend) btnSheetRecSend.addEventListener('click', () => stopVoiceCapture(true));
   if (btnDesktopRecCancel) btnDesktopRecCancel.addEventListener('click', () => stopVoiceCapture(false));
   if (btnDesktopRecSend) btnDesktopRecSend.addEventListener('click', () => stopVoiceCapture(true));
+  watchVoicePage();
   probeVoiceHealth();
 }
