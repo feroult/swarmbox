@@ -32,7 +32,8 @@ export async function mergeWorktreeByPath(wtPath, opts = {}, { hc, hub, worktree
   if (squash) args.push('--squash');
   if (clean) args.push('--clean');
   const resMerge = await runWt(args);
-  if (clean) {
+  // the worktree went only when the CLI says so (a remove git refused leaves it, and its tab, in place)
+  if (clean && (!resMerge || resMerge.cleaned !== false)) {
     const pinId = (t && t.labels && t.labels['swarmbox.pin_id']) || '';
     worktreeHub.purgePinsForWorktree(wtPath, pinId);
     worktreeHub.forgetCachedWorktree(wtPath);
@@ -154,7 +155,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
       const diffRes = await runWt(['diff', wtPath, ...(file ? ['--file', file] : [])]);
       sendJson(res, 200, diffRes);
     } catch (err) {
-      sendJson(res, 404, { error: err.code || 'diff_error', message: err.message });
+      sendJson(res, 404, worktreeErrorBody(err, 'diff_error'));
     }
     return true;
   }
@@ -257,7 +258,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
         if (resMerge && Array.isArray(resMerge.files)) {
           for (const f of resMerge.files) filesSet.add(f);
         }
-        if (body.clean) {
+        if (body.clean && (!resMerge || resMerge.cleaned !== false)) {
           worktreeHub.forgetCachedWorktree(w.path);
           const matchingTerms = termByWtPath.get(normRealPath(w.path)) || [];
           if (matchingTerms.length > 0) {
@@ -399,7 +400,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
       hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
       sendJson(res, 200, r);
     } catch (err) {
-      sendJson(res, 409, { error: err.code || 'remove_failed', message: err.message });
+      sendJson(res, 409, worktreeErrorBody(err, 'remove_failed'));
     }
     return true;
   }

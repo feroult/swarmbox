@@ -244,7 +244,8 @@ export async function closeTabSession(termId, { dropPin = false, park = false } 
     if (!pinKept && wtPath) {
       try {
         const st = await runWt(['status', wtPath]);
-        if (st && st.managed && st.empty) {
+        // only a true "empty" (its status read, its base there, nothing ahead or uncommitted): a missing base is not empty
+        if (st && st.ok !== false && st.managed && st.empty === true && !st.base_missing) {
           await runWt(['remove', wtPath]);
           autoCleaned = true;
           worktreeHub.forgetCachedWorktree(wtPath, wtHold);
