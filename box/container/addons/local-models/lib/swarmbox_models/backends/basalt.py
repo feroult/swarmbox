@@ -5,7 +5,8 @@
   `models/.engine/basalt/` (inside `KEEP="models"`, surviving `addon sync` and `swarmbox reset`).
 - Runtime: creates a self-contained `.venv` inside `models/.engine/basalt/.venv` with `requirements.txt` and CUDA 13
   runtime wheels (`nvidia-cuda-runtime`, `nvidia-cublas`), so nothing is installed into the system Python.
-- Serving: generates a temporary `basalt_config.json` (version 2) and launches `bin/basalt serve --config <cfg>`.
+- Serving: generates a temporary `basalt_config.json` (version 2) and launches `bin/basalt serve --config <cfg>`; its VRAM reserve is
+  the box's headroom, and the experts the GPU cannot hold stay in RAM (the engine's default).
   Speaks both OpenAI (`/v1/chat/completions`) and Anthropic (`/v1/messages`) APIs.
 """
 import glob
@@ -25,7 +26,10 @@ from .base import EngineBackend
 
 GH_REPO = "jesdga95/basalt"
 CUDA13_WHEELS = ("nvidia-cuda-runtime", "nvidia-cublas")
-KV_MAP = {"q8_0": "int8", "q4_0": "fp8", "f16": "bf16"}
+# KV formats of the settings in Basalt's names; each model takes its own (an `int8` it does not have stops the start), so a format is
+# sent only when it was chosen by hand: else the engine keeps the model's own default
+KV_MAP = {"f16": "fp16", "q8_0": "int8", "q4_0": "nvfp4"}
+MIN_RESERVE_MB = 256   # Basalt refuses a smaller VRAM reserve on WSL2 and Windows
 
 
 def _arch():
@@ -50,6 +54,7 @@ def _cuda_lib_dirs(root):
 
 class BasaltBackend(EngineBackend):
     name = "basalt"
+    label = "Basalt"
     formats = (".basalt",)
 
     def install_dir(self):
@@ -236,17 +241,31 @@ class BasaltBackend(EngineBackend):
                 "state_mb": 0.0, "size": file_size}
 
     def diagnose_stderr(self, text):
-        return probe.diagnose_stderr(text)
+        """Basalt checks a model and its settings before it loads and stops with one `[server] error: ...` line (or a
+        `basalt crash: error: ...`); that line is the reason. A refused file, layout or value is fatal (no other run of the same
+        engine reads it: a pack newer than the engine needs its update); running out of memory is not."""
+        said = [m.group(1).strip() for m in re.finditer(r"(?:\[server\] error|basalt crash: error):\s*(.+)", text or "")]
+        if not said:
+            return probe.diagnose_stderr(text)
+        diag = probe.diagnose_stderr(said[-1])
+        if diag["kind"] in ("oom_gpu", "oom_ram"):
+            return diag
+        return {"kind": "unsupported", "detail": said[-1], "fatal": True, "flag": None}
 
     def spawn_spec(self, pl, exe, path, port, alias):
-        kv = KV_MAP.get(pl.get("kv"), "int8")
-        model_entry = {"model": os.path.abspath(path), "alias": alias, "kv": kv}
+        model_entry = {"model": os.path.abspath(path), "alias": alias}
+        if pl.get("kv_set") and KV_MAP.get(pl.get("kv")):
+            model_entry["kv"] = KV_MAP[pl["kv"]]
         if pl.get("context"):
             model_entry["max-context"] = int(pl["context"])
+        # Basalt fills the GPU with experts up to its VRAM reserve: the reserve is the headroom the box keeps free
+        reserve = max(MIN_RESERVE_MB, int(pl.get("headroom_mb") or 0))
+        # the expert tiers are the engine's own choice: `resident-experts` asked for by hand needs a shipped expert profile, which
+        # a model newer than the profiles of the engine does not have ("expert profile not found")
         cfg = {
             "version": 2,
             "models": [model_entry],
-            "engine": {"resident-experts": True},
+            "engine": {"vram-reserve-mib": reserve},
             "server": {"host": "127.0.0.1", "port": int(port)},
         }
         fd, cfg_path = tempfile.mkstemp(prefix="basalt-cfg-", suffix=".json")
