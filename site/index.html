@@ -6,13 +6,20 @@
 <title>SwarmBox — the agentic box for coding swarms</title>
 <meta name="description" content="A meta-harness where your coding agents have everything they need to build, test and run freely — with a built-in Sysop agent that helps you supervise the swarm, from your desk or your phone.">
 <meta name="theme-color" content="#11111b">
+<link rel="canonical" href="https://swarmbox.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://swarmbox.dev/">
 <meta property="og:title" content="SwarmBox">
-<meta property="og:description" content="The agentic box for coding swarms.">
+<meta property="og:description" content="A meta-harness where your coding agents have everything they need to build, test and run freely — with a built-in Sysop agent that helps you supervise the swarm, from your desk or your phone.">
+<meta property="og:image" content="https://raw.githubusercontent.com/feroult/swarmbox/main/box/docs/img/swarmbox-web-desktop.webp">
+<meta property="og:image:alt" content="The SwarmBox Web Studio: agent tabs grouped by repository, a terminal and the Sysop panel">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
 <!-- ========== Top bar ========== -->
 <header class="nav" id="nav">
@@ -25,7 +32,7 @@
     <a href="#worktrees">Worktrees</a>
     <a href="#sysop">Sysop</a>
     <a href="#mobile">Mobile</a>
-    <a href="https://github.com/feroult/swarmbox/tree/main/box/docs">Docs</a>
+    <a href="https://github.com/feroult/swarmbox/blob/main/box/docs/README.md">Docs</a>
   </nav>
   <a class="nav-gh" href="https://github.com/feroult/swarmbox" aria-label="SwarmBox on GitHub">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -43,7 +50,7 @@
   <a href="#start" data-for="start" aria-label="Get started"></a>
 </nav>
 
-<main>
+<main id="main" tabindex="-1">
 
 <!-- ========== 01 · Hero ========== -->
 <section class="screen hero" id="top">
@@ -57,7 +64,7 @@
       <h1>The agentic box<br><span class="h1-flow" id="h1flow">for coding swarms.</span><span class="h1-cur done" id="h1cur" aria-hidden="true"></span></h1>
       <p class="lede">A meta-harness where your coding agents have everything they need to build, test and run freely — with a built-in Sysop agent that helps you supervise the swarm, from your desk or your phone.</p>
 
-      <div class="sysop-inline" id="sysop-inline" aria-label="Live Sysop status example">
+      <div class="sysop-inline" id="sysop-inline" role="group" aria-label="Live Sysop status example">
         <div class="si-head">
           <i class="px" data-px="sysop"></i>
           <span class="si-who">SYSOP</span>
@@ -68,11 +75,11 @@
       </div>
 
       <div class="install" data-install>
-        <div class="install-tabs" role="tablist" aria-label="Agent to install">
-          <button role="tab" aria-selected="true" data-agent="claude"><i class="px" data-px="claude"></i>claude</button>
-          <button role="tab" aria-selected="false" data-agent="codex"><i class="px" data-px="codex"></i>codex</button>
-          <button role="tab" aria-selected="false" data-agent="opencode"><i class="px" data-px="opencode"></i>opencode</button>
-          <button role="tab" aria-selected="false" data-agent="antigravity"><i class="px" data-px="agy"></i>agy</button>
+        <div class="install-tabs" role="group" aria-label="Agent to install">
+          <button type="button" aria-pressed="true" data-agent="claude"><i class="px" data-px="claude"></i>claude</button>
+          <button type="button" aria-pressed="false" data-agent="codex"><i class="px" data-px="codex"></i>codex</button>
+          <button type="button" aria-pressed="false" data-agent="opencode"><i class="px" data-px="opencode"></i>opencode</button>
+          <button type="button" aria-pressed="false" data-agent="antigravity"><i class="px" data-px="agy"></i>agy</button>
         </div>
         <div class="install-cmd">
           <code><span class="tok-dim">$</span> curl -fsSL swarmbox.dev/install.sh <span class="tok-dim">|</span> sh -s -- --default <span class="tok-acc" data-agent-name>claude</span></code>
@@ -82,7 +89,7 @@
           </button>
         </div>
       </div>
-      <p class="hero-note">Linux, macOS or Windows with WSL2.</p>
+      <p class="hero-note">Linux, macOS or Windows with WSL2, with Podman 4.3+.</p>
     </div>
 
     <div class="hero-art">
@@ -108,13 +115,13 @@
     </div>
 
     <div class="reveal" style="--d:.1s">
-      <div class="agents" aria-label="Supported agents">
+      <div class="agents" role="group" aria-label="Supported agents">
         <div class="agent"><i class="px px-lg" data-px="claude"></i><b>Claude Code</b><span>claude</span></div>
         <div class="agent"><i class="px px-lg" data-px="codex"></i><b>Codex</b><span>codex</span></div>
         <div class="agent"><i class="px px-lg" data-px="opencode"></i><b>OpenCode</b><span>opencode</span></div>
         <div class="agent"><i class="px px-lg" data-px="agy"></i><b>Antigravity</b><span>agy</span></div>
       </div>
-      <div class="term" aria-label="Terminal session starting SwarmBox">
+      <div class="term" role="group" aria-label="Terminal session starting SwarmBox">
         <div class="term-bar"><i></i><i></i><i></i><span>~ — swarmbox</span></div>
         <pre class="term-body" id="term"></pre>
       </div>
@@ -133,7 +140,7 @@
 
     <div class="wt-grid">
       <div class="reveal" style="--d:.1s">
-        <div class="wt" aria-label="Four agents working on the same project, each in its own worktree">
+        <div class="wt" role="group" aria-label="Four agents working on the same project, each in its own worktree">
           <div class="wt-head"><span class="wt-repo">shop-api</span><span class="wt-base">⎇ main</span></div>
           <div class="wt-row">
             <i class="px" data-px="claude"></i>
@@ -148,7 +155,7 @@
           <div class="wt-row">
             <i class="px" data-px="opencode"></i>
             <div class="wt-txt"><b>Rate Limits</b><span>sb/wt-91c0</span></div>
-            <span class="wt-btn wt-warn">Resolve with agent</span>
+            <span class="wt-btn wt-warn">Resolve conflict with agent</span>
           </div>
           <div class="wt-row">
             <i class="px" data-px="agy"></i>
@@ -306,7 +313,7 @@
     <div class="wrap foot-wrap">
       <span class="foot-brand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#cube"/></svg>swarmbox</span>
       <nav aria-label="Footer">
-        <a href="https://github.com/feroult/swarmbox/tree/main/box/docs">Docs</a>
+        <a href="https://github.com/feroult/swarmbox/blob/main/box/docs/README.md">Docs</a>
         <a href="https://github.com/feroult/swarmbox/blob/main/box/CHANGELOG.md">Changelog</a>
         <a href="https://github.com/feroult/swarmbox/blob/main/SECURITY.md">Security</a>
         <a href="https://github.com/feroult/swarmbox/blob/main/LICENSE">Apache-2.0</a>

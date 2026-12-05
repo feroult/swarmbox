@@ -1,4 +1,3 @@
 - Fixed: every voice message is in the Studio's language (English or Portuguese), including the service's errors; a microphone that is blocked, missing, in use or on an insecure page says what to do instead of "NotAllowedError", and a lost connection no longer shows "Failed to fetch".
 - Fixed: a second tap on the mic while the browser asks for permission no longer opens a second microphone stream that stayed on; a tap while a recording is being sent says so, and an upload that gets no answer stops after about three minutes with a message.
 - Fixed: the mic button is marked pressed while recording, focus moves to Send and back to the mic, and a screen reader hears Listening, Transcribing, Sent, errors and the automatic stop at 60 s.
-- Fixed: `swarmbox-voice help` shows the help (it exited 2), and an unknown option is one line plus `try: swarmbox-voice --help`.

@@ -1,6 +1,6 @@
 # SwarmBox 2.0 implementation plan
 
-Status: **proposal, to be validated with the project owner.** This plan turns [design.md](design.md) into work. The design is the source of truth for
+Status: **proposal, to be validated with the project owner.** This plan turns [design.md](../design.md) into work. The design is the source of truth for
 *what* is built; this file says *in which order*, *how each piece is proven*, and *when it is done*. Section numbers (3.6, 4.1, D33, B13...) refer to the design.
 The design's roadmap (its section 15) is a short form of the phase list below.
 
