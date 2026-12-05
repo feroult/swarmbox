@@ -18,13 +18,13 @@
   --hair-2: #cba6f7;
   --text: #cdd6f4;
   --text-muted: #a6adc8;
-  --text-dim: #6c7086;
+  --text-dim: #8f92a5;
   --accent: #cba6f7;
   --accent-bright: #f5c2e7;
   --accent-deep: #8839ef;
   --accent-bg: rgba(203, 166, 247, 0.14);
   --accent-glow: rgba(203, 166, 247, 0.38);
-  --btn-grad-1: #9c6ade;
+  --btn-grad-1: #8e55d9;
   --btn-grad-2: #7448b5;
   --btn-text: #ffffff;
   --green: #4ade80;
@@ -449,7 +449,7 @@ button { font: inherit; }
 .tg { margin-left: auto; width: 44px; height: 26px; border-radius: 13px; background: var(--glass-2); position: relative; flex: none; }
 .tg::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 .tg.on { background: var(--accent-deep); }
-.t-dark .tg.on { background: #9c6ade; }
+.t-dark .tg.on { background: #8e55d9; }
 .tg.on::after { left: 20px; }
 .scroll-body { flex: 1; min-height: 0; overflow: hidden; }
 .board-row.flow .shot { width: 414px; }

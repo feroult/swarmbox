@@ -92,12 +92,12 @@ const SbPalette mochaPalette = SbPalette(
   borderStrong: Color(0x57CBA6F7), // rgba(203, 166, 247, 0.34)
   text: Color(0xFFCDD6F4),
   textMuted: Color(0xFFA6ADC8),
-  textDim: Color(0xFF6C7086),
+  textDim: Color(0xFF8F92A5),
   accent: Color(0xFFCBA6F7),
   accentBright: Color(0xFFF5C2E7),
   accentDeep: Color(0xFF8839EF),
   accentBg: Color(0x24CBA6F7), // rgba(203, 166, 247, 0.14)
-  btn: Color(0xFF9C6ADE),
+  btn: Color(0xFF8E55D9),
   btnText: Color(0xFFFFFFFF),
   green: Color(0xFF4ADE80),
   amber: Color(0xFFFBBF24),
