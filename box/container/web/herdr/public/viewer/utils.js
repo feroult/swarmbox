@@ -1,5 +1,7 @@
 /* Shared pure utilities for the SwarmBox File Viewer. */
 
+import { locale } from '../app/i18n.js';
+
 export function escHtml(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -9,12 +11,14 @@ export function escHtml(s) {
     .replace(/'/g, '&#39;');
 }
 
+// A size in the page's language: "1.5 MB" in en-US, "1,5 MB" in pt-BR
 export function fmtBytes(n) {
   const v = Number(n) || 0;
-  if (v < 1024) return v + ' B';
-  if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
-  if (v < 1024 * 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB';
-  return (v / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  const num = (x, digits) => new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(x);
+  if (v < 1024) return num(v, 0) + ' B';
+  if (v < 1024 * 1024) return num(v / 1024, 1) + ' KB';
+  if (v < 1024 * 1024 * 1024) return num(v / (1024 * 1024), 1) + ' MB';
+  return num(v / (1024 * 1024 * 1024), 2) + ' GB';
 }
 
 export function encodeRawUrl(absPath) {
