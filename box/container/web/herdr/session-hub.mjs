@@ -66,10 +66,13 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     mtimeCache.set(address, { at: now, value });
     return value;
   }
+  // With the cache go the last cwd and state seen per tab: a tab that is gone keeps no entry in any of the three.
   function pruneMtimeCache(terms) {
-    if (mtimeCache.size === 0) return;
+    if (mtimeCache.size === 0 && lastTabCwd.size === 0 && lastTabState.size === 0) return;
     const live = new Set((terms || []).map((t) => t && t.address));
-    for (const k of mtimeCache.keys()) if (!live.has(k)) mtimeCache.delete(k);
+    for (const map of [mtimeCache, lastTabCwd, lastTabState]) {
+      for (const k of map.keys()) if (!live.has(k)) map.delete(k);
+    }
   }
 
   function buildSnapshot(extra = {}) {
@@ -510,5 +513,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     broadcast,
     handleEventsConnection,
     stop,
+    // how many tabs the per-tab maps hold (test_long_session.py: they follow the live tabs)
+    tabMemory: () => ({ mtime: mtimeCache.size, cwd: lastTabCwd.size, state: lastTabState.size }),
   };
 }

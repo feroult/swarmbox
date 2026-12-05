@@ -230,7 +230,7 @@ console.log(JSON.stringify({ first, second, bad, writes, footer, toastHref: c.to
         path = os.path.join(self.tmp, "check_cockpit.mjs")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(script)
-        env = dict(os.environ, HOME=self.tmp, SWARMBOX_TEST_RUN_DIR=run_dir)
+        env = isolated_child_env(self.tmp, SWARMBOX_TEST_RUN_DIR=run_dir)  # its SB_RUN_DIR is run_dir too (getRunDir prefers it)
         r = subprocess.run(["node", path], cwd=self.tmp, env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout.strip().splitlines()[-1])
