@@ -1171,4 +1171,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get newConversationTooltip => 'New conversation';
+
+  @override
+  String get sysopResetTitle => 'New Sysop conversation?';
+
+  @override
+  String get sysopResetBody => 'Starts a fresh Sysop session. Running agents stay open.';
+
+  @override
+  String get sysopResetConfirm => 'New conversation';
+
+  @override
+  String get sysopResetDone => 'Started a new Sysop conversation';
+
+  @override
+  String get mergeConflictTitle => 'Merge conflict';
+
+  @override
+  String mergeConflictBody(String branch, String base) {
+    return '$branch → $base has conflicts and was left clean.';
+  }
+
+  @override
+  String get mergeConflictEscalate => 'Resolve with Sysop';
+
+  @override
+  String mergedInto(String branch, String base) {
+    return 'Merged $branch into $base';
+  }
+
+  @override
+  String wokeParked(String title) {
+    return 'Woke $title';
+  }
+
+  @override
+  String get voiceUndo => 'Undo';
+
+  @override
+  String get voiceRetry => 'Retry';
+
+  @override
+  String connectForgetBox(String box) {
+    return 'Forget $box';
+  }
 }

@@ -56,13 +56,10 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
           backgroundColor: c.surfaceRaised,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           title: Text(
-            'New Sysop conversation?',
+            dialog.l10n.sysopResetTitle,
             style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
           ),
-          content: Text(
-            'Starts a fresh Sysop session. Running agents stay open.',
-            style: SbTheme.sans(fontSize: 14, color: c.textMuted),
-          ),
+          content: Text(dialog.l10n.sysopResetBody, style: SbTheme.sans(fontSize: 14, color: c.textMuted)),
           actions: [
             TextButton(
               key: const Key('sysop-reset-cancel'),
@@ -72,7 +69,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
             FilledButton(
               key: const Key('sysop-reset-confirm'),
               onPressed: () => Navigator.of(dialog).pop(true),
-              child: const Text('New conversation'),
+              child: Text(dialog.l10n.sysopResetConfirm),
             ),
           ],
         );
@@ -86,7 +83,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
       if (!context.mounted) return;
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Started new Sysop conversation'), duration: Duration(seconds: 2)));
+        ..showSnackBar(SnackBar(content: Text(context.l10n.sysopResetDone), duration: const Duration(seconds: 2)));
     } on CommandFailure catch (f) {
       if (!context.mounted) return;
       messenger
@@ -161,7 +158,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
                         padding: EdgeInsets.zero,
                         style: IconButton.styleFrom(
                           backgroundColor: c.surfaceRaised,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          tapTargetSize: MaterialTapTargetSize.padded,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                             side: BorderSide(color: c.separator),

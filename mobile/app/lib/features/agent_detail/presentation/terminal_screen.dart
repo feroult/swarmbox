@@ -635,7 +635,7 @@ class _Field extends StatelessWidget {
     final c = SbColors.of(context);
     final tone = shell ? c.warning : c.accentBright;
     return Container(
-      height: 44,
+      height: 48, // the mic's and Send's 48 px tap targets
       padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
       decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
       child: Row(
@@ -682,7 +682,10 @@ class _Field extends StatelessWidget {
                   tooltip: speakLabel,
                   constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                   padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(backgroundColor: speakEnabled ? c.accentStrong : c.surfaceHover),
+                  style: IconButton.styleFrom(
+                    backgroundColor: speakEnabled ? c.accentStrong : c.surfaceHover,
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
                   onPressed: onSpeak,
                   icon: SbIcon('mic', size: 16, color: speakEnabled ? c.onAccentStrong : c.textDim),
                 );

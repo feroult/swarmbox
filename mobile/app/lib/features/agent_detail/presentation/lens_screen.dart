@@ -211,7 +211,7 @@ class _AgentHeader extends StatelessWidget {
                 tooltip: l10n.openTerminal,
                 constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                 padding: EdgeInsets.zero,
-                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
                 onPressed: onOpenTerminal,
                 icon: Text(
                   '>_',

@@ -128,7 +128,7 @@ class _QuestionBlockState extends ConsumerState<QuestionBlock> {
                       style: IconButton.styleFrom(
                         backgroundColor: c.accentStrong,
                         foregroundColor: c.onAccentStrong,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        tapTargetSize: MaterialTapTargetSize.padded,
                       ),
                       onPressed: can ? () => _answer(_words.text) : null,
                       icon: SbIcon('send', size: 15, color: c.onAccentStrong),

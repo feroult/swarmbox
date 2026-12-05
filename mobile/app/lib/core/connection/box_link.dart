@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
@@ -216,6 +217,9 @@ final boxLinkSettledProvider = Provider<bool>((ref) {
   return overridden || !ref.watch(knownBoxesProvider).isLoading;
 });
 
+/// How often, at most, [boxSnapshotProvider] writes the offline copy of the snapshot while events stream in.
+const snapshotPersistEvery = Duration(seconds: 5);
+
 /// The linked box's state, live (or restored from offline cache until the box answers); null without a box.
 final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) {
   final link = ref.watch(boxLinkProvider);
@@ -226,13 +230,43 @@ final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) {
   final controller = StreamController<Snapshot?>();
   var gotLive = false;
 
-  void persist(Snapshot snap) {
+  // The offline copy is one Keychain write of the whole snapshot: the first goes at once, the next at most every
+  // [snapshotPersistEvery] (the newest of what came meanwhile), and what is pending goes when the app leaves the screen
+  // or the link changes.
+  Snapshot? pending;
+  Timer? quiet;
+  void write(Snapshot snap) {
     try {
       unawaited(cache.write(key, jsonEncode(snap.toJson())));
     } on Object {
       // Best-effort offline cache.
     }
   }
+
+  void flush() {
+    quiet?.cancel();
+    quiet = null;
+    final snap = pending;
+    pending = null;
+    if (snap != null) write(snap);
+  }
+
+  void persist(Snapshot snap) {
+    if (quiet != null) {
+      pending = snap;
+      return;
+    }
+    write(snap);
+    quiet = Timer(snapshotPersistEvery, () {
+      quiet = null;
+      final snap = pending;
+      pending = null;
+      if (snap != null) persist(snap);
+    });
+  }
+
+  // Leaving the screen (the app to the background, or closing) is the last sure moment to write.
+  final lifecycle = AppLifecycleListener(onHide: flush, onPause: flush, onDetach: flush);
 
   // Subscribe synchronously before any async cache read so broadcast events from link.changes are never missed.
   final sub = link.changes.listen(
@@ -250,6 +284,8 @@ final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) {
   );
 
   ref.onDispose(() {
+    lifecycle.dispose();
+    flush();
     unawaited(sub.cancel());
     if (!controller.isClosed) unawaited(controller.close());
   });

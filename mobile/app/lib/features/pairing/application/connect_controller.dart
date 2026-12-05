@@ -52,6 +52,9 @@ class ConnectController extends Notifier<ConnectState> {
   /// Links to a box of the list.
   Future<void> select(String boxId) => ref.read(knownBoxesProvider.notifier).select(boxId);
 
+  /// Forgets a box of the list (one that unpaired this phone, say): its record, key, offline copy and sign-in.
+  Future<void> forget(String boxId) => ref.read(knownBoxesProvider.notifier).forget(boxId);
+
   /// Forgets the last failure (the person is typing again).
   void clearFailure() {
     if (state.failure != null) state = const ConnectState();

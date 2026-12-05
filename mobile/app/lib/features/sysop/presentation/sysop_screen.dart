@@ -158,11 +158,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
               backgroundColor: c.surfaceRaised,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               title: Text(
-                'Merge conflict',
+                dialog.l10n.mergeConflictTitle,
                 style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
               ),
               content: Text(
-                '${w.branch} → ${w.base} has conflicts and was left clean.$fileList',
+                '${dialog.l10n.mergeConflictBody(w.branch, w.base)}$fileList',
                 style: SbTheme.sans(fontSize: 14, color: c.textMuted),
               ),
               actions: [
@@ -174,7 +174,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                 FilledButton(
                   key: const Key('merge-conflict-escalate'),
                   onPressed: () => Navigator.of(dialog).pop(true),
-                  child: const Text('Resolve with Sysop'),
+                  child: Text(dialog.l10n.mergeConflictEscalate),
                 ),
               ],
             );
@@ -189,7 +189,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text('Merged ${w.branch} into ${w.base}'), duration: const Duration(seconds: 2)),
+          SnackBar(content: Text(context.l10n.mergedInto(w.branch, w.base)), duration: const Duration(seconds: 2)),
         );
     } on CommandFailure catch (f) {
       if (!context.mounted) return;
@@ -206,7 +206,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
       if (!context.mounted) return;
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Woke ${p.title}'), duration: const Duration(seconds: 2)));
+        ..showSnackBar(SnackBar(content: Text(context.l10n.wokeParked(p.title)), duration: const Duration(seconds: 2)));
     } on CommandFailure catch (f) {
       if (!context.mounted) return;
       messenger
@@ -225,13 +225,10 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           backgroundColor: c.surfaceRaised,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           title: Text(
-            'New Sysop conversation?',
+            dialog.l10n.sysopResetTitle,
             style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
           ),
-          content: Text(
-            'Starts a fresh Sysop session. Running agents stay open.',
-            style: SbTheme.sans(fontSize: 14, color: c.textMuted),
-          ),
+          content: Text(dialog.l10n.sysopResetBody, style: SbTheme.sans(fontSize: 14, color: c.textMuted)),
           actions: [
             TextButton(
               key: const Key('sysop-reset-cancel'),
@@ -241,7 +238,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
             FilledButton(
               key: const Key('sysop-reset-confirm'),
               onPressed: () => Navigator.of(dialog).pop(true),
-              child: const Text('New conversation'),
+              child: Text(dialog.l10n.sysopResetConfirm),
             ),
           ],
         );
@@ -254,7 +251,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
       if (!context.mounted) return;
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Started new Sysop conversation'), duration: Duration(seconds: 2)));
+        ..showSnackBar(SnackBar(content: Text(context.l10n.sysopResetDone), duration: const Duration(seconds: 2)));
     } on CommandFailure catch (f) {
       if (!context.mounted) return;
       messenger
@@ -499,14 +496,18 @@ class _RepoGroupSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 6),
+          padding: const EdgeInsets.only(top: 3),
           child: Row(
             children: [
               Expanded(
                 child: InkWell(
+                  key: Key('group-${group.name}'),
                   borderRadius: BorderRadius.circular(8),
                   onTap: onToggle,
-                  child: Padding(
+                  // The whole 48 px line folds the group (the padding it once had is now the tap target's).
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    alignment: Alignment.centerLeft,
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Wrap(
                       spacing: 8,
@@ -562,10 +563,11 @@ class _RepoGroupSection extends ConsumerWidget {
                 ),
               ),
               IconButton(
+                key: Key('add-${group.name}'),
                 tooltip: l10n.newAgent,
                 constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                 padding: EdgeInsets.zero,
-                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
                 onPressed: onAdd,
                 icon: SbIcon('plus', size: 14, color: c.textDim),
               ),
@@ -586,7 +588,8 @@ class _RepoGroupSection extends ConsumerWidget {
           ],
           for (final w in group.worktrees) ...[
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              // No vertical padding: Merge's 48 px tap target fills the line, as tall as before.
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: c.separatorStrong),
@@ -609,7 +612,7 @@ class _RepoGroupSection extends ConsumerWidget {
                     onPressed: () => onMergeWorktree(w),
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      tapTargetSize: MaterialTapTargetSize.padded,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       backgroundColor: c.accentBg,
                       foregroundColor: c.accent,
@@ -863,6 +866,7 @@ class _SecondaryRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             onTap: onToggle,
             child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
@@ -889,7 +893,7 @@ class _SecondaryRow extends StatelessWidget {
           constraints: const BoxConstraints.tightFor(width: 36, height: 36),
           padding: EdgeInsets.zero,
           style: IconButton.styleFrom(
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            tapTargetSize: MaterialTapTargetSize.padded,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
               side: BorderSide(color: c.separator),
@@ -1002,7 +1006,7 @@ class _ParkedSessionRow extends StatelessWidget {
             onPressed: onWake,
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              tapTargetSize: MaterialTapTargetSize.padded,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               backgroundColor: c.accentBg,
               foregroundColor: c.accent,
