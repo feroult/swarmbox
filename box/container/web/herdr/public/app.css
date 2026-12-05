@@ -83,6 +83,14 @@
   --btn-grad-1: #8e55d9;
   --btn-grad-2: #7448b5;
   --btn-text: #ffffff;
+  --surface-3: #24243a;
+  --ok: #a6e3a1;
+  --warn: #f9e2af;
+  --error: #f38ba8;
+  /* the theme's own scheme, so native controls (selects, scrollbars, spinners, autofill) match; app/themes.js sets it per theme */
+  color-scheme: dark;
+  /* an old name the toast's close button still reads */
+  --muted: var(--text-muted);
   --green: #4ade80;
   --amber: #fbbf24;
   --red: #ff6b78;
@@ -389,7 +397,7 @@ button.brand {
   border-radius: 6px;
   cursor: pointer;
 }
-button.brand:hover { background: var(--hover, rgba(167, 139, 250, 0.08)); }
+button.brand:hover { background: var(--ctl-hover); }
 button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .brand-mark {
   width: 7px;
@@ -1128,8 +1136,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   height: 14px;
   padding: 0 2px;
   border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(10, 9, 16, 0.9);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
   color: var(--text);
   font-family: var(--mono);
   font-size: 9px;
@@ -1138,12 +1146,12 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-align: center;
 }
 .agent-card[data-axis="working"] .pixel-corner {
-  color: #fde68a;
+  color: var(--ac-accent, var(--accent-bright));
   border-color: var(--ac-strong, var(--accent));
 }
 .agent-card[data-axis="blocked"] .pixel-corner,
 .agent-card[data-axis="stuck"] .pixel-corner {
-  color: #1c1305;
+  color: var(--bg);
   background: var(--amber);
   border-color: var(--amber);
 }
@@ -1513,7 +1521,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   position: fixed;
   z-index: 140;
   min-width: 210px;
-  background: #171324;
+  background: var(--sheet);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
@@ -2838,7 +2846,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-foot[data-state="running"] { color: var(--accent-bright); }
 /* while it runs the line may take two lines: a long action is read, not cut (the goal ends on a short line, Finishing… or a stop) */
 .turn-foot[data-state="running"] .turn-foot-text { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.turn-foot[data-state="running"] .turn-foot-mark { background: #67e8f9; opacity: 1; box-shadow: 0 0 9px rgba(103, 232, 249, 0.6); animation: sb-pulse 1.1s ease-in-out infinite; }
+.turn-foot[data-state="running"] .turn-foot-mark { background: var(--accent-bright); opacity: 1; box-shadow: 0 0 9px var(--accent-glow); animation: sb-pulse 1.1s ease-in-out infinite; }
 .turn-foot[data-state="running"] .turn-foot-text {
   background: linear-gradient(90deg, var(--accent-bright) 0%, var(--accent-bright) 40%, var(--text) 50%, var(--accent-bright) 60%, var(--accent-bright) 100%);
   background-size: 250% 100%;
@@ -3813,6 +3821,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     font-size: 12px;
     color: var(--text-dim);
   }
+  .ms-empty .stage-empty-actions { padding-top: 14px; }
+  .ms-empty .stage-empty-btn { min-height: 44px; }
   .studio-dock-sheet {
     flex-shrink: 0;
     gap: 6px;
@@ -5496,7 +5506,7 @@ button.settings-ver:hover { color: var(--text); }
 .studio-popover {
   width: 100%;
   max-width: 370px;
-  background: #171324;
+  background: var(--sheet);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-lg);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
@@ -5543,8 +5553,8 @@ button.settings-ver:hover { color: var(--text); }
   color: var(--text);
   font-weight: 700;
 }
-.spop-badge.ok { background: rgba(74, 222, 128, 0.15); color: #4ade80; }
-.spop-badge.warn { background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
+.spop-badge.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.spop-badge.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .wt-kbd {
   font-family: var(--mono);
   font-size: var(--fs-xs);
@@ -5918,7 +5928,7 @@ a.spop-link-btn { text-decoration: none; }
 }
 .stage-empty-sub {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-muted);
   line-height: 1.45;
 }
 .stage-empty-list {
@@ -5935,19 +5945,26 @@ a.spop-link-btn { text-decoration: none; }
   gap: 10px;
   padding: 9px 11px;
   border-radius: 9px;
-  border: 1px dashed rgba(167, 139, 250, 0.34);
-  background: rgba(124, 58, 237, 0.08);
+  border: 1px dashed var(--border-strong);
+  background: var(--accent-bg);
   color: var(--text);
   cursor: pointer;
   text-align: left;
 }
-.stage-empty-pin:hover:not(:disabled) {
+.stage-empty-pin:hover:not([aria-disabled="true"]) {
   border-color: var(--accent);
-  background: rgba(124, 58, 237, 0.18);
 }
-.stage-empty-pin:disabled {
-  opacity: 0.55;
+/* a pin whose folder is gone: still focusable, so its reason (.stage-empty-pin-why) is read; dimmed, not faded below AA */
+.stage-empty-pin[aria-disabled="true"] {
+  border-color: var(--border);
+  background: transparent;
   cursor: not-allowed;
+}
+.stage-empty-pin-why {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--warn);
+  white-space: normal;
 }
 .stage-empty-pin-left {
   display: flex;
@@ -5972,7 +5989,7 @@ a.spop-link-btn { text-decoration: none; }
 .stage-empty-pin-path {
   font-family: var(--mono);
   font-size: 10.5px;
-  color: var(--dim);
+  color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5989,7 +6006,7 @@ a.spop-link-btn { text-decoration: none; }
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-2);
-  color: var(--muted);
+  color: var(--text-muted);
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
