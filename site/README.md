@@ -1,6 +1,7 @@
 # swarmbox.dev
 
-First proposal for the SwarmBox website: static HTML, CSS and JS with no build step and no dependencies.
+The SwarmBox website: static HTML, CSS and JS with no build step and no dependencies. It works without JS too: the sections only
+animate in when `main.js` runs.
 
 ## Open it
 
@@ -32,9 +33,11 @@ reach the clipboard. Both work on a normal host.
 
 - `index.html`: full-screen sections in this order: hero, run (the box), worktrees, sysop (the Studio with the Sysop panel),
   mobile (mobile web today, native app next), get started (with a one-line security note).
-- `style.css`: Catppuccin Mocha, with the Web Studio's tokens value for value (`container/web/herdr/public/app.css`).
+- `style.css`: Catppuccin Mocha, with the Web Studio's color tokens value for value (`container/web/herdr/public/app.css`).
 - `main.js`: the pixel swarm that builds the cube in the hero, the terminal and Studio animations, and the interactive sysop phone (tap **Allow** or **Cancel**).
-- `fonts.css`: JetBrains Mono (the Studio's files) and Inter, both OFL-1.1, embedded as data: URIs. No CDN.
+- `fonts.css`: JetBrains Mono (the Studio's files) and Inter, both OFL-1.1, embedded as data: URIs and subset to Latin and the
+  page's own characters (94 KB, from 440 KB). No CDN. After adding a character to the page, run `python3 subset-fonts.py` here:
+  fonttools comes from this folder's stack (`devenv.nix`, `swarmbox-stack info`).
 - `favicon.svg`: the Studio favicon.
 
 The pixel sprites are copied from the box (`container/addons/*/agent/icon.svg`, `app/icons.js`). The Studio and phone are drawn in HTML,
@@ -58,4 +61,5 @@ GitHub. There is no build step (root `site`, output `.`), and only commits that 
 
 ## Notes
 
-- Respects `prefers-reduced-motion`.
+- Respects `prefers-reduced-motion`: everything shows at once, with no animation.
+- Every text color meets WCAG AA (4.5:1) on the backgrounds it sits on; `--text-dim` is the Studio's `#8f92a5`.
