@@ -17,8 +17,19 @@ import { t as tr } from './i18n.js';
 const MAX_TAGS = 3;
 const MAX_RECENT = 5;
 
-const getJson = (url) => fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-const checkCwd = (cwd) => getJson(cwd ? `/api/worktrees/check?cwd=${encodeURIComponent(cwd)}` : '/api/worktrees/check');
+// { ok, status, data } of a GET: status 0 and data null when the network failed, so a failure is never taken for an empty answer
+const fetchJson = (url) => fetch(url, { cache: 'no-store' })
+  .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => null) }))
+  .catch(() => ({ ok: false, status: 0, data: null }));
+const getJson = (url) => fetchJson(url).then((a) => (a.ok ? a.data : null));
+// the Git facts of a folder, or { failed: true } when they could not be read (the dialog says so, it does not guess)
+const checkCwd = (cwd) => fetchJson(cwd ? `/api/worktrees/check?cwd=${encodeURIComponent(cwd)}` : '/api/worktrees/check')
+  .then((a) => (a.ok && a.data ? a.data : { failed: true }));
+const dirsUrl = (dir) => `/api/dirs?path=${encodeURIComponent(dir)}`;
+const homeOf = (h) => (h ? String(h).replace(/\/+$/, '') || '/' : '');
+const MODES = ['ask', 'auto', 'off'];
+// the open that is current: a slow load of an older one does nothing
+let openGen = 0;
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -50,12 +61,44 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     ? targetCwd
     : ((cur && cur.foreground && cur.foreground.cwd) || (cur && cur.cwd) || '');
 
+  // ---- the frame: the head (title, step) and a body each stage fills ----------------------------------------------
+  const root = el('div', 'nag');
+  const head = el('div', 'spop-head nag-head');
+  const title = el('span', 'nag-title', tr('newagent.title'));
+  const step = el('span', 'nag-step');
+  const headRight = el('span', 'spop-head-right');
+  head.append(title, step, headRight);
+  const body = el('div', 'nag-body');
+  root.append(head, body);
+  // this dialog is still the one on screen: a result that comes back after it closed, or after another popover took its place, is
+  // dropped
+  const alive = () => Boolean(state.popoverOpen && dom.popoverEl && dom.popoverEl.contains(root));
+
+  // It opens at once, busy, while it loads; the + of a group waits a moment first, as it often starts the agent with no dialog.
+  const my = ++openGen;
+  let opened = false;
+  const openBusy = () => {
+    busyTimer = null;
+    if (my !== openGen) return;
+    opened = true;
+    root.dataset.stage = 'loading';
+    root.setAttribute('aria-busy', 'true');
+    body.innerHTML = '';
+    body.appendChild(el('div', 'nag-empty', tr('newagent.loading')));
+    openPopover(root, null);
+  };
+  let busyTimer = null;
+  if (startWhere) openBusy(); else busyTimer = setTimeout(openBusy, 150);
+
   let agents = Array.isArray(state.installedAgents) ? state.installedAgents : [];
   const [cfgData, firstInfo, projData] = await Promise.all([
     agents.length === 0 ? getJson('/api/config') : Promise.resolve(null),
     checkCwd(selectedCwd),
     startWhere ? getJson('/api/projects') : Promise.resolve(null),
   ]);
+  clearTimeout(busyTimer);
+  // closed (Esc) while it loaded, or opened again since
+  if (my !== openGen || (opened && !alive())) return;
   if (cfgData && Array.isArray(cfgData.installed_agents)) {
     state.installedAgents = cfgData.installed_agents;
     agents = state.installedAgents;
@@ -65,15 +108,18 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   let wtInfo = firstInfo;
   const prefsOf = (info) => (info && info.prefs) || state.worktreePrefs || { mode: 'ask', copy_env: true };
 
-  // The + of a repository group with one agent, nothing to choose and nothing to warn about starts it at once.
-  if (!startWhere) {
+  // The + of a repository group with one agent, nothing to choose and nothing to warn about starts it at once (a folder whose
+  // check failed opens the dialog, which says so).
+  if (!startWhere && !(wtInfo && wtInfo.failed)) {
     const hasParts = Boolean(wtInfo && Array.isArray(wtInfo.parts) && wtInfo.parts.length);
     const collision = Boolean(wtInfo && wtInfo.collision);
     if (agents.length === 0 && !includeShell) {
+      if (opened) closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { cwd: selectedCwd || undefined });
       return;
     }
     if (agents.length === 1 && !includeShell && !hasParts && (!collision || prefsOf(wtInfo).mode !== 'ask')) {
+      if (opened) closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { agent: agents[0].id, cwd: selectedCwd || undefined });
       return;
     }
@@ -82,8 +128,10 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   // ---- shared state ----------------------------------------------------------------------------------------------
   let projects = (projData && Array.isArray(projData.projects)) ? projData.projects : [];
   let recent = (projData && Array.isArray(projData.recent)) ? projData.recent : [];
-  let homeDir = ((projData && projData.home) || state.serverHomeDir || '/home/agent').replace(/\/+$/, '') || '/';
+  // the box's home folder, as the server says it (the projects, a folder listing, the snapshot); '' until one has
+  let homeDir = homeOf((projData && projData.home) || state.serverHomeDir);
   let projectsLoaded = Boolean(projData);
+  let projectsFailed = startWhere && !projData;
 
   let agentIdx = Math.max(0, agents.findIndex((a) => a.default));
   let wtChoice = 'same';
@@ -107,6 +155,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   let rowsNow = [];
   let inputEl = null;
   let listEl = null;
+  let crumbsEl = null;
+  let noteEl = null;
+  let whereNote = ''; // a typed path that is not there: said under the list, on step A
 
   if (opts && typeof opts.browseFrom === 'string' && opts.browseFrom.startsWith('/')) browseDir = opts.browseFrom;
 
@@ -122,28 +173,21 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (projectsLoaded) return;
     const d = await getJson('/api/projects');
     projectsLoaded = true;
+    projectsFailed = !d;
     if (!d) return;
     projects = Array.isArray(d.projects) ? d.projects : [];
     recent = Array.isArray(d.recent) ? d.recent : [];
-    if (d.home) homeDir = String(d.home).replace(/\/+$/, '') || '/';
+    if (d.home) homeDir = homeOf(d.home);
   }
-
-  // ---- the frame: the head (title, step) and a body each stage fills ----------------------------------------------
-  const root = el('div', 'nag');
-  const head = el('div', 'spop-head nag-head');
-  const title = el('span', 'nag-title', tr('newagent.title'));
-  const step = el('span', 'nag-step');
-  const headRight = el('span', 'spop-head-right');
-  head.append(title, step, headRight);
-  const body = el('div', 'nag-body');
-  root.append(head, body);
 
   function show() {
     root.dataset.stage = stage;
+    root.removeAttribute('aria-busy');
     step.textContent = stage === 'where' ? tr('newagent.where_step') : '';
     body.innerHTML = '';
     if (stage === 'where') renderWhere(); else renderLaunch();
-    if (!state.popoverOpen || !dom.popoverEl || !dom.popoverEl.contains(root)) openPopover(root, onKey);
+    if (alive()) state.popoverKeyHandler = onKey;
+    else openPopover(root, onKey);
     requestAnimationFrame(() => {
       if (stage === 'where' && inputEl) inputEl.focus();
       else {
@@ -170,8 +214,10 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     inputEl.setAttribute('role', 'combobox');
     inputEl.setAttribute('aria-controls', 'nag-list');
     inputEl.setAttribute('aria-autocomplete', 'list');
-    inputEl.addEventListener('input', () => { query = inputEl.value; selRow = 0; renderRows(); });
+    inputEl.addEventListener('input', () => { query = inputEl.value; selRow = 0; whereNote = ''; renderRows(); });
     search.append(ico, inputEl);
+    // the path bar of a folder being browsed: buttons, so outside the listbox, which holds only options
+    crumbsEl = el('div');
 
     listEl = el('div', 'nag-list');
     listEl.id = 'nag-list';
@@ -181,7 +227,10 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     foot.append(...keyHints(browseDir
       ? [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_start_here')], ['→', tr('newagent.key_go_inside')], ['←', tr('newagent.key_back')]]
       : [['↑↓', tr('newagent.key_move')], ['↵', tr('newagent.key_choose')], ['→', tr('newagent.key_its_folders')], ['Ctrl ↵', tr('newagent.key_start_now')]]));
-    body.append(search, listEl, foot);
+    // what the list cannot show as options: loading, empty, a folder that cannot be read (with Retry), a path not found
+    noteEl = el('div');
+    noteEl.setAttribute('role', 'status');
+    body.append(search, crumbsEl, listEl, noteEl, foot);
     renderRows();
     if (browseDir && (!browseData || browseData.path !== browseDir)) loadBrowse(browseDir);
   }
@@ -189,7 +238,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   const expandUserPath = (raw) => {
     const s = String(raw || '').trim();
     if (s === '~') return homeDir;
-    if (s.startsWith('~/')) return `${homeDir}/${s.slice(2)}`.replace(/\/+/g, '/').replace(/\/+$/, '');
+    if (s.startsWith('~/')) return homeDir && `${homeDir}/${s.slice(2)}`.replace(/\/+/g, '/').replace(/\/+$/, '');
     if (s.startsWith('/')) return s.replace(/\/+$/, '') || '/';
     return '';
   };
@@ -217,6 +266,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     row.id = `nag-opt-${idx}`;
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', idx === selRow ? 'true' : 'false');
+    if (r.path) row.dataset.path = r.path;
     const ico = el('span', `nag-row-ico${r.kind === 'repo' ? ' is-repo' : ''}${r.stack ? ' is-stack' : ''}`);
     ico.innerHTML = r.kind === 'repo' ? ICO_BRANCH_SVG : ICO_FOLDER_SVG;
     const nm = el('span', 'nag-row-name');
@@ -231,9 +281,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       const tag = el('span', 'nag-tag is-part', t.name);
       tag.dataset.path = t.path;
       tag.title = `${tr('newagent.start_in_named', { name: t.name })}${t.summary ? ` · ${t.summary}` : ''}`;
+      // a shortcut for the pointer: from the keys each part is a row of its own (→ opens the folders, a search finds it)
+      tag.setAttribute('aria-hidden', 'true');
       row.appendChild(tag);
     }
-    if (tags.length > MAX_TAGS) row.appendChild(el('span', 'nag-tag is-more', `+${tags.length - MAX_TAGS}`));
+    if (tags.length > MAX_TAGS) {
+      const more = el('span', 'nag-tag is-more', `+${tags.length - MAX_TAGS}`);
+      more.setAttribute('aria-hidden', 'true');
+      row.appendChild(more);
+    }
     if (r.enter) {
       const go = el('span', 'nag-go', '›');
       go.title = tr('newagent.its_folders_title');
@@ -286,7 +342,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         }
       }
       if (typed && !seen.has(typed)) {
-        rows.push({ kind: 'path', name: tr('newagent.open'), nameDim: ` ${shortDisplayPath(typed) || typed}`, path: typed, choose: () => choose(typed), enter: () => enterDir(typed) });
+        rows.push({ kind: 'path', name: tr('newagent.open'), nameDim: ` ${shortDisplayPath(typed) || typed}`, path: typed, choose: () => choose(typed, false, true), enter: () => enterDir(typed) });
       }
       groups.push({ rows });
       return groups;
@@ -296,8 +352,10 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (rec.length) groups.push({ label: tr('newagent.recent'), rows: rec.map((d) => repoRow(d, shortDisplayPath(parentOf(d.path)))) });
     const repos = projects.filter((p) => !recSet.has(p.path));
     if (repos.length) groups.push({ label: tr('newagent.repositories', { n: projects.length }), rows: repos.map((d) => repoRow({ ...d, is_git: true }, shortDisplayPath(parentOf(d.path)))) });
+    if (projectsFailed) groups.push({ empty: tr('newagent.projects_failed'), retry: retryProjects });
+    const from = homeDir || '/';
     groups.push({
-      rows: [{ kind: 'other', name: tr('newagent.other_folder'), sub: tr('newagent.browse_from_home'), path: homeDir, choose: () => enterDir(homeDir), enter: () => enterDir(homeDir) }],
+      rows: [{ kind: 'other', name: tr('newagent.other_folder'), sub: tr('newagent.browse_from_home'), path: from, choose: () => enterDir(from), enter: () => enterDir(from) }],
     });
     return groups;
   }
@@ -332,18 +390,27 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     }
     const groups = [{ rows }];
     if (!data) groups.push({ empty: tr('newagent.loading') });
+    else if (data.failed) groups.push({ empty: tr('newagent.cant_read'), retry: () => { browseData = null; renderRows(); loadBrowse(browseDir); } });
     else if (data.entries.length === 0) groups.push({ empty: tr('newagent.no_subfolders') });
     return groups;
   }
 
+  function retryProjects() {
+    projectsLoaded = false;
+    projectsFailed = false;
+    renderRows();
+    ensureProjects().then(() => { if (alive() && stage === 'where' && !browseDir) renderRows(); });
+  }
+
   function renderCrumbs() {
     const bar = el('div', 'nag-crumbs');
+    bar.style.padding = '8px 12px 0';
     const back = button('nag-crumb is-back', '‹');
     back.title = tr('newagent.back_title');
     back.addEventListener('click', () => goUp());
     bar.appendChild(back);
     const segs = [];
-    if (browseDir === homeDir || browseDir.startsWith(`${homeDir}/`)) {
+    if (homeDir && (browseDir === homeDir || browseDir.startsWith(`${homeDir}/`))) {
       segs.push({ label: '~', path: homeDir });
       let acc = homeDir;
       for (const s of browseDir.slice(homeDir.length).split('/').filter(Boolean)) { acc = `${acc}/${s}`; segs.push({ label: s, path: acc }); }
@@ -367,28 +434,61 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     rowsNow = groups.flatMap((g) => g.rows || []);
     if (selRow >= rowsNow.length) selRow = Math.max(0, rowsNow.length - 1);
     listEl.innerHTML = '';
-    if (browseDir) listEl.appendChild(renderCrumbs());
-    let i = 0;
-    for (const g of groups) {
-      if (g.label) listEl.appendChild(el('div', 'nag-group', g.label));
-      for (const r of (g.rows || [])) { listEl.appendChild(rowEl(r, i)); i += 1; }
-      if (g.empty) listEl.appendChild(el('div', 'nag-empty', g.empty));
+    if (crumbsEl) {
+      crumbsEl.innerHTML = '';
+      if (browseDir) crumbsEl.appendChild(renderCrumbs());
     }
-    if (rowsNow.length === 0) listEl.appendChild(el('div', 'nag-empty', tr('newagent.no_match')));
+    // the listbox holds options, and groups of options labelled by their heading
+    const notes = [];
+    let i = 0;
+    groups.forEach((g, gi) => {
+      let host = listEl;
+      if (g.label) {
+        host = el('div');
+        host.setAttribute('role', 'group');
+        host.style.display = 'flex';
+        host.style.flexDirection = 'column';
+        host.style.gap = '1px';
+        const lbl = el('div', 'nag-group', g.label);
+        lbl.id = `nag-grp-${gi}`;
+        host.setAttribute('aria-labelledby', lbl.id);
+        host.appendChild(lbl);
+        listEl.appendChild(host);
+      }
+      for (const r of (g.rows || [])) { host.appendChild(rowEl(r, i)); i += 1; }
+      if (g.empty) notes.push(g);
+    });
+    if (rowsNow.length === 0) notes.push({ empty: tr('newagent.no_match') });
+    if (whereNote) notes.push({ empty: whereNote });
+    if (noteEl) {
+      noteEl.innerHTML = '';
+      for (const n of notes) {
+        const line = el('div', 'nag-empty', n.empty);
+        if (n.retry) {
+          const again = button('nag-link', tr('newagent.retry'));
+          again.addEventListener('click', () => n.retry());
+          line.append(' ', again);
+        }
+        noteEl.appendChild(line);
+      }
+    }
     markSel();
     const sel = listEl.querySelectorAll('.nag-row')[selRow];
     if (sel) sel.scrollIntoView({ block: 'nearest' });
   }
 
   async function loadBrowse(dir) {
-    const my = ++browseGen;
-    const data = await getJson(`/api/dirs?path=${encodeURIComponent(dir)}`);
-    if (my !== browseGen || !state.popoverOpen || stage !== 'where') return;
+    const gen = ++browseGen;
+    const a = await fetchJson(dirsUrl(dir));
+    if (gen !== browseGen || !alive() || stage !== 'where' || browseDir !== dir) return;
+    const data = a.ok ? a.data : null;
     if (data && Array.isArray(data.entries)) {
       browseData = data;
       browseDir = data.path;
+      if (data.home) homeDir = homeOf(data.home);
     } else {
-      browseData = { path: dir, entries: [], self: null };
+      // not "No subfolders": the folder could not be read (gone, no permission, the server down), and Retry tries again
+      browseData = { path: dir, entries: [], self: null, failed: true };
     }
     renderRows();
   }
@@ -410,21 +510,52 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   function goUp() {
     if (!browseDir) return;
     // up from the home folder (or from /) goes back to the palette
-    if (browseDir === homeDir || browseDir === '/') {
+    if ((homeDir && browseDir === homeDir) || browseDir === '/') {
       browseDir = '';
       browseData = null;
       query = '';
       selRow = 0;
-      ensureProjects().then(rerenderWhere);
+      ensureProjects().then(() => { if (alive() && stage === 'where') rerenderWhere(); });
       return;
     }
     enterDir(parentOf(browseDir));
   }
 
-  async function choose(dir, launchNow = false) {
-    const my = ++checkGen;
-    const info = await checkCwd(dir);
-    if (my !== checkGen || !state.popoverOpen) return;
+  // The row (or, on B, the button) shows it is checking until the answer: a later choice, or the dialog closed, drops it.
+  function markChecking(dir) {
+    root.setAttribute('aria-busy', 'true');
+    if (stage === 'launch') {
+      const cta = root.querySelector('.nag-cta');
+      if (cta) {
+        cta.disabled = true;
+        if (cta.firstChild) cta.firstChild.textContent = tr('newagent.checking');
+      }
+      return;
+    }
+    const rowEls = listEl ? Array.from(listEl.querySelectorAll('.nag-row')) : [];
+    const row = rowEls.find((n) => n.dataset.path === dir)
+      || rowEls.find((n) => Array.from(n.querySelectorAll('.nag-tag')).some((tg) => tg.dataset.path === dir))
+      || rowEls[selRow];
+    if (!row) return;
+    row.setAttribute('aria-busy', 'true');
+    const sub = row.querySelector('.nag-row-sub');
+    if (sub) sub.textContent = tr('newagent.checking');
+    else row.appendChild(el('span', 'nag-row-sub', tr('newagent.checking')));
+  }
+
+  // typed: a path from the search field, which may not exist; it is looked up and, if it is not there, step A says so
+  async function choose(dir, launchNow = false, typed = false) {
+    const gen = ++checkGen;
+    whereNote = '';
+    markChecking(dir);
+    const [info, found] = await Promise.all([checkCwd(dir), typed ? fetchJson(dirsUrl(dir)) : null]);
+    if (gen !== checkGen || !alive()) return;
+    if (found && found.status === 404) {
+      root.removeAttribute('aria-busy');
+      whereNote = tr('newagent.not_found', { path: shortDisplayPath(dir) || dir });
+      renderRows();
+      return;
+    }
     selectedCwd = dir;
     wtInfo = info;
     resetChoicesFor(info);
@@ -435,7 +566,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   async function backToWhere(fromDir = '') {
     await ensureProjects();
+    if (!alive()) return;
     stage = 'where';
+    whereNote = '';
     query = '';
     selRow = 0;
     browseDir = fromDir;
@@ -509,6 +642,19 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       other.addEventListener('click', () => backToWhere(top));
       bar.appendChild(other);
       body.appendChild(bar);
+    }
+
+    // the Git check failed: no worktree option is offered, and the dialog says why instead of looking like a plain folder
+    if (info && info.failed) {
+      const warn = el('div', 'nag-warn');
+      warn.setAttribute('role', 'status');
+      warn.appendChild(el('span', 'nag-warn-dot'));
+      const t = el('span', '', tr('newagent.check_failed'));
+      const again = button('nag-link', tr('newagent.retry'));
+      again.addEventListener('click', () => choose(selectedCwd));
+      t.append(' ', again);
+      warn.appendChild(t);
+      body.appendChild(warn);
     }
 
     if (col) {
@@ -603,7 +749,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       if (typeof actions.spawnTab === 'function') actions.spawnTab('shell', { cwd: selectedCwd || undefined });
     });
     const settings = button('nag-link', tr('newagent.settings'));
-    settings.title = tr('newagent.settings_title', { mode: prefs.mode || 'ask' });
+    settings.title = tr('newagent.settings_title', { mode: tr(`settings.worktree_mode_${MODES.includes(prefs.mode) ? prefs.mode : 'ask'}`) });
     settings.addEventListener('click', () => {
       closePopover();
       if (typeof actions.openSettings === 'function') actions.openSettings('box');
@@ -670,7 +816,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         const r = rowsNow[selRow];
         if (!r) return false;
         e.preventDefault();
-        if (mod && r.kind !== 'other') choose(r.path, true); else r.choose();
+        if (mod && r.kind !== 'other') choose(r.path, true, r.kind === 'path'); else r.choose();
         return true;
       }
       const caretAtEnd = !inInput || (inputEl.selectionStart === inputEl.value.length && inputEl.selectionEnd === inputEl.value.length);

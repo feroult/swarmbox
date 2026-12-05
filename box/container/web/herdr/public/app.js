@@ -21,6 +21,7 @@ import {
 } from './app/themes.js';
 import {
   showTermToast,
+  requestTab,
   onOpenUrlEvent,
   startInlineRename,
   closeCardMenu,
@@ -411,13 +412,10 @@ async function spawnTab(preset, opts = {}) {
   if (opts.worktree_choice) payload.worktree_choice = opts.worktree_choice;
   if (opts.context === false) payload.context = false;
 
-  const r = await fetch('/api/tabs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await r.json().catch(() => ({}));
-  if (r.status === 409 && data.error === 'worktree_collision') {
+  const res = await requestTab(payload);
+  if (!res) return;
+  const { data } = res;
+  if (res.status === 409) {
     openCollisionPopover({
       kind: 'tab',
       preset,
@@ -428,11 +426,11 @@ async function spawnTab(preset, opts = {}) {
     });
     return;
   }
-  const addr = (data && data.terminal && data.terminal.address) || (data && data.address);
+  const addr = (data.terminal && data.terminal.address) || data.address;
   if (addr) setTimeout(() => connectPty(addr), 100);
-  if (data && data.worktree) {
-    const key = data.worktree.uncommitted_in_source ? 'chrome.isolated_worktree_dirty' : 'chrome.isolated_worktree';
-    showTermToast(t(key, { branch: data.worktree.branch }));
+  if (data.worktree) {
+    const dirty = Boolean(data.worktree.uncommitted_in_source);
+    showTermToast(t(dirty ? 'chrome.isolated_worktree_dirty' : 'chrome.isolated_worktree', { branch: data.worktree.branch }), dirty ? 'warn' : 'ok', 5000);
   }
 }
 
