@@ -72,6 +72,7 @@ Limits), and the smoke file says in its header what it does differently there. `
 (the smoke as `test_smoke_image.py`; give `--timeout 3600 -j 1` for a full run). The CI jobs `smoke` and `arm64` run the full smoke test
 on every push. The full smoke test ran in the development box on 2026-12-04 (WSL2, Podman 5.4.2): `nested-network` failed there,
 because netavark's nftables rules fail on that kernel (an iptables `firewall_driver` works); `up-lifecycle` and `up-busy-port` failed
-there too, on and before this change.
+there too, on and before this change; both pass since the tmpfs got an explicit `mode=1777` and the busy-port step stopped counting
+what setup's `warden on` leaves in the state folder (reduced run, 2026-12-04).
 
 [← Back to the README](../../README.md)

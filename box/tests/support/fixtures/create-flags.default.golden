@@ -8,7 +8,7 @@
 @STATE@/warden/@BOX@:/run/swarmbox-host:ro
 --tz=local
 --tmpfs
-/tmp/swarmbox
+/tmp/swarmbox:mode=1777
 --device
 /dev/net/tun
 --security-opt
