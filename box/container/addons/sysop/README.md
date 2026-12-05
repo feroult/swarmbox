@@ -26,6 +26,7 @@ Settings (environment, `SWARMBOX_SYSOP_*`, see `lib/swarmbox_sysop/config.py`): 
 `MODEL` (`auto`: the `MODEL` of the brain's agent, `sonnet` for Claude Code), `AUTONOMY` (`full-auto` | `auto` | `confirm-risky` | `confirm-all`, default `full-auto`),
 `AUTONAME` (1: name the tabs), `AUTOCONTEXT` (1: repository digests), `SUMMARIES` (`auto` | `on` | `off`, default `auto`), `COUNTDOWN` (4 s, 0 = none),
 `APPROVAL_TIMEOUT` (60 s), `MAX_STEPS` (0: unlimited), `MAX_SECONDS` (0: unlimited), `MAX_GOALS` (5). The table of `docs/sysop.md` gives their ranges.
+Autonomy precedence: the level chosen on the phone (`<state>/sysop/config.json`, read at the start of each goal) wins over `AUTONOMY` (Settings › Sysop in the Studio, `swarmbox config`), which is only the default; the Sysop panel and `status.json` show the level in use.
 The panel of the sysop is the one of the Herdr Web Studio and of the terminal cockpit (`container/web/herdr/`): they read the files below.
 
 Files (all private, folders 0700 and files 0600; `lib/swarmbox_sysop/paths.py`):

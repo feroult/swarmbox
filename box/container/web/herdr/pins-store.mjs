@@ -15,6 +15,7 @@ import {
   resolveAgent,
 } from './agents.mjs';
 import { readJsonSafe, runCommand } from './sysop-store.mjs';
+import { readStateJson, withFlock, writeJsonAtomic } from './state-file.mjs';
 
 const __clientDir = path.dirname(fileURLToPath(import.meta.url));
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
@@ -142,18 +143,53 @@ export function buildAgentArgv(agent, resume = 'continue', env = process.env, op
   return registryBuildAgentArgv(agent, resume, env, opts);
 }
 
+// pins.json has three writers (this module, swarmbox-pins and swarmbox-worktree): each read-modify-write holds pins.json.lock (an
+// flock), keeps the keys it does not know (of the file and of each pin) and entries it cannot use, and refuses to replace a file it
+// cannot read (state-file.mjs): a damaged pins.json reads as no pins and stays as it is.
+export const PINS_SCHEMA = 1;
+const isPin = (p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id;
+let damagedSaid = '';
+
+function readPinsDoc() {
+  const r = readStateJson(PINS_FILE, { knownSchema: PINS_SCHEMA, check: (d) => d.pins === undefined || Array.isArray(d.pins) });
+  if (r.state === 'damaged') {
+    if (damagedSaid !== r.error.message) console.error(`pins: ${r.error.message}`);
+    damagedSaid = r.error.message;
+    throw r.error;
+  }
+  damagedSaid = '';
+  return r.data || {};
+}
+
 export function readPins() {
-  const d = readJsonSafe(PINS_FILE);
-  if (!d || !Array.isArray(d.pins)) return [];
-  return d.pins.filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id);
+  let d;
+  try {
+    d = readPinsDoc();
+  } catch (_) {
+    return [];
+  }
+  return Array.isArray(d.pins) ? d.pins.filter(isPin) : [];
+}
+
+function writePinsDoc(doc, pins) {
+  const others = (Array.isArray(doc.pins) ? doc.pins : []).filter((p) => !isPin(p));
+  writeJsonAtomic(PINS_FILE, { ...doc, schema: PINS_SCHEMA, pins: [...pins, ...others] }, { fsync: true });
+  return pins;
+}
+
+/** Under the lock: fn(pins) changes them in place or answers new ones; it answers false to write nothing. Throws when it cannot. */
+export function updatePins(fn) {
+  return withFlock(`${PINS_FILE}.lock`, () => {
+    const doc = readPinsDoc();
+    const pins = Array.isArray(doc.pins) ? doc.pins.filter(isPin) : [];
+    const out = fn(pins);
+    if (out === false) return pins;
+    return writePinsDoc(doc, Array.isArray(out) ? out : pins);
+  });
 }
 
 export function writePins(pins) {
-  fs.mkdirSync(SB_CONFIG_DIR, { recursive: true, mode: 0o700 });
-  const tmp = `${PINS_FILE}.tmp.${process.pid}.${crypto.randomBytes(2).toString('hex')}`;
-  fs.writeFileSync(tmp, JSON.stringify({ schema: 1, pins }, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, PINS_FILE);
-  return pins;
+  return updatePins(() => pins);
 }
 
 export function makePinId(existing = []) {
@@ -169,8 +205,20 @@ export function makePinId(existing = []) {
 // title, and worktree metadata synchronized in pins.json whenever they change.
 export function syncPinsFromTerminals(terminals) {
   if (!Array.isArray(terminals) || terminals.length === 0) return false;
-  const pins = readPins();
-  if (pins.length === 0) return false;
+  // looked at without the lock first: it runs at every change of the terminals, and most change no pin
+  const seen = readPins();
+  if (seen.length === 0 || !followTerminals(seen, terminals)) return false;
+  let changed = false;
+  try {
+    updatePins((pins) => {
+      changed = followTerminals(pins, terminals);
+      return changed;
+    });
+  } catch (_) {}
+  return changed;
+}
+
+function followTerminals(pins, terminals) {
   const byPinId = new Map();
   for (const t of terminals) {
     const pid = t && t.labels && t.labels['swarmbox.pin_id'];
@@ -218,9 +266,6 @@ export function syncPinsFromTerminals(terminals) {
       changed = true;
     }
   }
-  if (changed) {
-    try { writePins(pins); } catch (_) {}
-  }
   return changed;
 }
 
@@ -254,7 +299,9 @@ export function buildPinsSnapshot(terminals) {
     });
   }
   if (pruned) {
-    try { writePins(kept); } catch (_) {}
+    const keep = new Set(kept.map((p) => p.id));
+    const gone = new Set(pins.filter((p) => !keep.has(p.id)).map((p) => p.id));
+    try { updatePins((now) => now.filter((p) => !gone.has(p.id))); } catch (_) {}
   }
   return snap;
 }
@@ -274,41 +321,58 @@ export function listInstalledAgents(env = process.env) {
 
 const VALID_BOOT_MODES = new Set(['autostart', 'parked']);
 
+// session-prefs.json and worktree-prefs.json: a damaged file reads as the defaults and is never replaced (a write throws
+// DamagedStateFile); a write keeps the keys it does not know.
+function readPrefsDoc(file) {
+  const r = readStateJson(file);
+  if (r.state === 'damaged') throw r.error;
+  return r.data || {};
+}
+
+function prefsOrNull(file) {
+  try {
+    return readPrefsDoc(file);
+  } catch (_) {
+    return null;
+  }
+}
+
 export function readSessionPrefs() {
-  const d = readJsonSafe(SESSION_PREFS_FILE);
+  const d = prefsOrNull(SESSION_PREFS_FILE);
   return {
     boot_mode: d && VALID_BOOT_MODES.has(d.boot_mode) ? d.boot_mode : 'autostart',
   };
 }
 
 export function writeSessionPrefs(patch = {}) {
+  const doc = readPrefsDoc(SESSION_PREFS_FILE);
   const cur = readSessionPrefs();
   if (patch.boot_mode !== undefined) {
     if (!VALID_BOOT_MODES.has(patch.boot_mode)) throw new Error('boot_mode must be autostart or parked');
     cur.boot_mode = patch.boot_mode;
   }
-  fs.mkdirSync(SB_CONFIG_DIR, { recursive: true, mode: 0o700 });
-  const tmp = `${SESSION_PREFS_FILE}.tmp.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(cur, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, SESSION_PREFS_FILE);
+  writeJsonAtomic(SESSION_PREFS_FILE, { ...doc, ...cur });
   // Sync autostart flag across all persisted sessions so boot restoration matches the global setting
-  const pins = readPins();
   const wantAuto = cur.boot_mode === 'autostart';
-  let changed = false;
-  for (const p of pins) {
-    if (Boolean(p.autostart) !== wantAuto) {
-      p.autostart = wantAuto;
-      changed = true;
-    }
+  if (readPins().some((p) => Boolean(p.autostart) !== wantAuto)) {
+    updatePins((pins) => {
+      let changed = false;
+      for (const p of pins) {
+        if (Boolean(p.autostart) !== wantAuto) {
+          p.autostart = wantAuto;
+          changed = true;
+        }
+      }
+      return changed;
+    });
   }
-  if (changed) writePins(pins);
   return cur;
 }
 
 const VALID_WT_MODES = new Set(['ask', 'auto', 'off']);
 
 export function readWorktreePrefs() {
-  const d = readJsonSafe(WORKTREE_PREFS_FILE);
+  const d = prefsOrNull(WORKTREE_PREFS_FILE);
   return {
     mode: d && VALID_WT_MODES.has(d.mode) ? d.mode : 'ask',
     copy_env: d && typeof d.copy_env === 'boolean' ? d.copy_env : true,
@@ -316,6 +380,7 @@ export function readWorktreePrefs() {
 }
 
 export function writeWorktreePrefs(patch = {}) {
+  const doc = readPrefsDoc(WORKTREE_PREFS_FILE);
   const cur = readWorktreePrefs();
   if (patch.mode !== undefined) {
     if (!VALID_WT_MODES.has(patch.mode)) throw new Error('mode must be ask, auto, or off');
@@ -324,10 +389,7 @@ export function writeWorktreePrefs(patch = {}) {
   if (patch.copy_env !== undefined) {
     cur.copy_env = Boolean(patch.copy_env);
   }
-  fs.mkdirSync(SB_CONFIG_DIR, { recursive: true, mode: 0o700 });
-  const tmp = `${WORKTREE_PREFS_FILE}.tmp.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(cur, null, 2) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, WORKTREE_PREFS_FILE);
+  writeJsonAtomic(WORKTREE_PREFS_FILE, { ...doc, ...cur });
   return cur;
 }
 
