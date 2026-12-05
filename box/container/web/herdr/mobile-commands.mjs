@@ -20,6 +20,7 @@ import {
   writeActiveTab,
   writeSysopConfig,
 } from './hc-client.mjs';
+import { SECURITY_HEADERS } from './http-utils.mjs';
 import { AuthError } from './mobile-auth.mjs';
 import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
@@ -704,7 +705,7 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
       .digest('hex')
       .slice(0, 16);
     if (url.searchParams.get('since') === sig) {
-      res.writeHead(304, { 'Cache-Control': 'no-store' });
+      res.writeHead(304, { ...SECURITY_HEADERS, 'Cache-Control': 'no-store' });
       res.end();
       return true;
     }

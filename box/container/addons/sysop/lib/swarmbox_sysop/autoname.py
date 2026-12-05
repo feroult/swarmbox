@@ -453,7 +453,12 @@ class AutoNamer:
         cur_source = str(body.get("title_source") or "")
         agent_kind = _agent_kind(body.get("agent") or "shell")
         try:
-            for item in self.tabs.list_tabs():
+            listed = self.tabs.list_tabs()
+            # A tab the list no longer shows was closed: what was kept of it goes (a long session opens and closes many).
+            live = {str(item.get("tab") or "") for item in listed}
+            for gone in [t for t in self._tab_state if t not in live and t != tab]:
+                del self._tab_state[gone]
+            for item in listed:
                 if item.get("tab") == tab:
                     cur_source = str(item.get("title_source") or cur_source)
                     if cur_source == "user":

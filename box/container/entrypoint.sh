@@ -93,7 +93,9 @@ trim_log() {
 }
 
 # log_trimmer: runs in a subshell. The logs of the box (serve.log, bus.log, web-terminal.log, podman-service.log) are written by `>>` redirections of processes that
-# stay up for weeks (the web server logs every connection of a browser), so nothing else would ever shorten them.
+# stay up for weeks (the web server logs every connection of a browser), so nothing else would ever shorten them. The local models' two
+# logs join them: swarmbox-models appends to serve.log and hands llama-server its log as an appending stdout, so a rotation by rename
+# (as the sysop's) would leave llama-server writing to the old file, and a cut in place reaches both writers.
 log_trimmer() {
     local sp=0 f
     trap '[ "$sp" -gt 0 ] && kill "$sp" 2>/dev/null; exit 0' TERM
@@ -101,7 +103,8 @@ log_trimmer() {
         sleep "${SWARMBOX_TEST_LOG_EVERY:-300}" &
         sp=$!
         wait "$sp" 2>/dev/null
-        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/podman-service.log"; do
+        for f in "$SERVE_LOG" "$SB_STATE_DIR/bus.log" "$SB_STATE_DIR/web-terminal.log" "$SB_STATE_DIR/podman-service.log" \
+            "$SB_STATE_DIR/local-models/serve.log" "$SB_STATE_DIR/local-models/llama-server.log"; do
             trim_log "$f" "${SWARMBOX_TEST_LOG_MAX:-4194304}"
         done
     done
