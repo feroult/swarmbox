@@ -552,5 +552,59 @@ class AttentionEngineTests(unittest.TestCase):
             self.assertGreaterEqual(checked.get("event", 0), 2)
 
 
+ENGINE = r"""
+import { createAttentionEngine } from %s;
+const sent = [];
+const engine = createAttentionEngine({ env: {}, p1GraceMs: 0, p2CoalesceMs: 0, onPush: (p) => sent.push(p) });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const ids = Array.from({ length: 100 }, (_, i) => `t${i}`);
+engine.onJournalEvents(ids.map((id) => ({ type: 'agent.added', data: { agent_id: id, title: `Tab ${id}`, state: 'idle' } })));
+for (const id of ids) engine.markRead({ agentId: id });
+engine.onJournalEvents([...ids, 'tkeep', 'tnotitle'].map((id) => ({ type: 'agent.stalled', data: { agent_id: id, silent_for_s: 600 } })));
+engine.onJournalEvents([{ type: 'approval.pending', data: { approval_id: 'ap1', agent_id: 't0', risk: 'high', text: 'rm' } }]);
+await settle();
+const stalled = sent.filter((d) => d.kind === 'stalled');
+const seenBefore = Object.keys(engine.getReadState().seen_agents).length;
+engine.onJournalEvents(ids.map((id) => ({ type: 'agent.removed', data: { agent_id: id } })));
+sent.length = 0;
+const revokedGone = ids.filter((id) => engine.revokeNotification('stalled', id)).length;
+const revokedKept = engine.revokeNotification('stalled', 'tkeep');
+engine.onJournalEvents([{ type: 'approval.resolved', data: { approval_id: 'ap1', state: 'cancelled' } }]);
+engine.stop();
+console.log(JSON.stringify({
+  titles: [stalled.find((d) => d.agent_id === 't0').title, stalled.find((d) => d.agent_id === 'tnotitle').title],
+  pushes: stalled.length, seenBefore, seenAfter: Object.keys(engine.getReadState().seen_agents).length,
+  revokedGone, revokedKept, revoked: sent.map((d) => d.target_kind),
+}));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class AttentionEngineState(unittest.TestCase):
+    """createAttentionEngine alone: what it keeps about a tab goes when the tab closes, and a stalled push names the tab by its title."""
+
+    @classmethod
+    def setUpClass(cls):
+        script = ENGINE % json.dumps(os.path.join(WEB, "attention-engine.mjs"))
+        p = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30,
+                           env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")})
+        if p.returncode != 0:
+            raise AssertionError(p.stderr)
+        cls.got = json.loads(p.stdout.strip().splitlines()[-1])
+
+    def test_a_closed_tab_leaves_nothing_behind(self):
+        g = self.got
+        self.assertEqual((g["pushes"], g["seenBefore"]), (102, 100))
+        self.assertEqual(g["seenAfter"], 0, "the read marks of the 100 closed tabs are gone")
+        self.assertEqual(g["revokedGone"], 0, "their notifications are no longer active")
+        self.assertTrue(g["revokedKept"], "the tab that is still open keeps its own")
+
+    def test_an_approval_outlives_the_tab_that_asked_until_it_is_resolved(self):
+        self.assertEqual(self.got["revoked"], ["stalled", "approval"])
+
+    def test_a_stalled_push_names_the_tab_by_its_title(self):
+        self.assertEqual(self.got["titles"], ["Agent Tab t0 stalled", "Agent tnotitle stalled"])
+
+
 if __name__ == "__main__":
     unittest.main()

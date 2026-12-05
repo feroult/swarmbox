@@ -284,12 +284,13 @@ export function createAttentionEngine({
 
   // Cross-device read state
   let seenSeq = null;
-  const seenAgents = new Map(); // agent_id -> RFC 3339 timestamp
+  const seenAgents = new Map(); // agent_id -> RFC 3339 timestamp (dropped when the tab closes: agent.removed)
 
   // Attention Engine state
   const workingSince = new Map(); // agent_id -> ms timestamp when agent entered 'working'
   const p1Timers = new Map(); // key -> { timer, agentId, kind, targetId }
-  const activeNotifications = new Map(); // `${kind}:${id}` -> { kind, id, agentId, dispatchedAt }
+  const activeNotifications = new Map(); // `${kind}:${id}` -> { kind, id, agentId, dispatchedAt } (an agent's own dropped with its tab)
+  const agentTitles = new Map(); // agent_id -> its tab title, from agent.added / agent.updated (dropped with the tab)
   const revokedRecently = new Set(); // deduplicate immediate + journal revocations
   let p2Queue = [];
   let p2Timer = null;
@@ -665,7 +666,7 @@ export function createAttentionEngine({
           kind: 'stalled',
           targetId: agentId,
           agentId,
-          title: `Agent ${agentId} stalled`,
+          title: `Agent ${data.title || agentTitles.get(agentId) || agentId} stalled`,
           body: truncate(data.last_activity || `Silent for ${data.silent_for_s || 600}s`, 160),
         });
         continue;
@@ -726,6 +727,7 @@ export function createAttentionEngine({
       }
 
       if (type === 'agent.status' || type === 'agent.updated') {
+        if (type === 'agent.updated' && data.agent_id && data.title) agentTitles.set(data.agent_id, data.title);
         if (data.agent_id && data.state) {
           handleAgentState(data.agent_id, data.state, data);
         }
@@ -736,6 +738,7 @@ export function createAttentionEngine({
         if (data.agent_id && data.state === 'working') {
           workingSince.set(data.agent_id, now());
         }
+        if (data.agent_id && data.title) agentTitles.set(data.agent_id, data.title);
         continue;
       }
 
@@ -744,6 +747,13 @@ export function createAttentionEngine({
           workingSince.delete(data.agent_id);
           cancelP1(`stalled:${data.agent_id}`);
           cancelP1(`error:${data.agent_id}`);
+          // The tab is gone: what the engine kept about it goes too. An approval or a question is the sysop's, not the tab's: it
+          // stays until it is resolved.
+          seenAgents.delete(data.agent_id);
+          agentTitles.delete(data.agent_id);
+          for (const [key, n] of activeNotifications) {
+            if (n.agentId === data.agent_id && n.kind !== 'approval' && n.kind !== 'question') activeNotifications.delete(key);
+          }
         }
       }
     }

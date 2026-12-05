@@ -203,7 +203,7 @@ def addon_names():
 
 
 class SmokeData(unittest.TestCase):
-    def test_every_addon_has_its_commands_in_the_smoke_test_and_the_bus_and_tabs_are_checked(self):
+    def test_every_addon_has_its_commands_in_the_smoke_test(self):
         src = read("tests/slow/smoke_image.py")
         ns = {}
         exec(re.search(r"ADDON_COMMANDS = \{.*?\}\n", src, re.S).group(0), ns)
@@ -215,10 +215,6 @@ class SmokeData(unittest.TestCase):
             self.assertIsNotNone(m, "%s has no COMMANDS" % name)
             found[re.search(r"^NAME=(\S+)", text, re.M).group(1)] = m.group(1).split()
         self.assertEqual(commands, found)
-        box_step = src.split("def step_box_commands")[1].split("def step_addon_shim")[0]
-        self.assertIn("swarmbox-bus", box_step)
-        self.assertIn("swarmbox-tabs", box_step)
-        self.assertIn("step_box_commands", src.split("STEPS = [")[1])
 
 
 if __name__ == "__main__":

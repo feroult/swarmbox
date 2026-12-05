@@ -1,0 +1,1 @@
+- Fixed: a phone push about a stalled agent names its tab by title, as the error push does, instead of its internal id; and what the box keeps for the phone about a tab (its read mark, its open notifications) now goes when the tab closes instead of piling up for as long as the Web Studio runs.

@@ -133,7 +133,6 @@ class ShellMatrix(Scenario):
             with self.subTest(shell=name):
                 fut.result()
                 ran.append(name)
-        print("shells run:", ran)
         for must in ("dash", "bash --posix"):
             self.assertIn(must, ran)
 
@@ -143,7 +142,7 @@ class BashAsShTest(Scenario):
         """A symlink named `sh` to bash: bash then runs in POSIX mode, as macOS's /bin/sh does (bash 3.2 there)."""
         bash = shutil.which("bash")
         if not bash:
-            self.skipTest("[skipped: bash missing]")
+            self.skipTest("bash is not installed")
         d = os.path.join(self.tmp, "bin")
         os.mkdir(d)
         os.symlink(bash, os.path.join(d, "sh"))

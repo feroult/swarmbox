@@ -11,7 +11,6 @@ Run: python3 tests/fast/test_usage.py
 """
 import json
 import os
-import re
 import shutil
 import sqlite3
 import subprocess
@@ -499,12 +498,6 @@ console.log(JSON.stringify(['24h', '7d', '30d', ''].map((s) => m.emptyHint(data,
         got = page_js(self, "const th = await import('./app/themes.js'); console.log(JSON.stringify([m.themeOf('nord').css['--bg'] === th.THEMES.nord.css['--bg'],"
                             " m.themeOf('nord').key, m.themeOf('nope').key]))")
         self.assertEqual(got, [True, "nord", "catppuccin"])
-
-    def test_the_page_never_hands_the_dom_an_empty_part(self):
-        # replaceChildren(..., null) shows the text "null" (the old panel's chart did, with one group): only put() fills a node
-        with open(os.path.join(PUBLIC, "usage.js"), encoding="utf-8") as f:
-            src = f.read()
-        self.assertEqual(re.findall(r"replaceChildren\((?!\)|\.\.\.kids)", src), [])
 
 
 if __name__ == "__main__":

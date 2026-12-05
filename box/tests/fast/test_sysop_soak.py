@@ -396,7 +396,11 @@ class LogOnAFullDisk(tss.Base):
 
     def test_the_watcher_logs_the_same_way(self):
         with mock.patch.object(sys, "stderr", FullStream()):
-            watch.Watcher.stderr_log("a line that cannot be written")
+            self.assertIsNone(watch.Watcher.stderr_log("a line that cannot be written"))
+        buf = io.StringIO()
+        with mock.patch.object(sys, "stderr", buf):
+            watch.Watcher.stderr_log("a line again")
+        self.assertIn("sysop-watch[%d]: a line again" % os.getpid(), buf.getvalue())
 
 
 class FullDiskEnds(tss.Base):
