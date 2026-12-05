@@ -6946,3 +6946,10 @@ a.spop-link-btn { text-decoration: none; }
   html:has(> body > #app) > head > :not(title) { display: none; }
   html:has(> body > #app) > head > title { padding: 24px; font: 600 16px var(--sans); color: #000; }
 }
+
+/* task 66 */
+/* an addon's result badge: the whole text, cut with an ellipsis when the row is narrow (the full text is its title) */
+.s-badge.addon-badge { display: inline-block; min-width: 0; max-width: 100%; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+/* a tuning's or an engine update's head line and its Cancel: Cancel goes under the line on a narrow phone (360 px) */
+.tune-head { flex-wrap: wrap; row-gap: 6px; }
+.tune-head > .s-row-title { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
