@@ -240,6 +240,25 @@ void main() {
     expect(socket.isOpen, isTrue);
   });
 
+  test('a close by the box carries its code (4401: the token ended)', () async {
+    await open();
+    final down = signals.next((s) => s is SocketDown);
+    await server.dropSockets(code: 4401, reason: 'token_expired');
+    expect((await down as SocketDown).closeCode, 4401);
+  });
+
+  test('reconnect opens a new socket from the last seq, without a SocketDown', () async {
+    await open();
+    box.setSysop(queueLen: 1);
+    await signals.upTo(head + 1);
+    final back = signals.next((s) => s is SocketConnected);
+    socket.reconnect();
+    await back;
+    expect(signals.all.whereType<SocketDown>(), isEmpty, reason: 'the link never leaves live');
+    expect(server.socketSince.last, 'e7:${head + 1}');
+    expect(socket.isOpen, isTrue);
+  });
+
   test('closed, it says nothing more and opens nothing more', () async {
     await open();
     await socket.close();

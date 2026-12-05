@@ -53,12 +53,14 @@ Future<Pairing> pairDevice(
   }
 }
 
-/// The paired device's calls (06 §6.3): it logs in by signing a challenge, holds the access token in memory, and logs in
-/// again when the box says the token ended. A refused device (`device_revoked`) is the box's answer, for the app to say.
+/// The paired device's calls (06 §6.3): it logs in by signing a challenge, holds the access token in memory, renews it
+/// about [renewAhead] before its `expires_in` ends (then [renewed] fires, for the events socket to reopen with it), and
+/// logs in again when the box says the token ended. A refused device (`device_revoked`) is the box's answer, for the app
+/// to say.
 ///
 /// [gate] gives the headers of what is in front of the box (Access's `cf-access-token`, plan D-m) for every call.
 class BoxSession {
-  BoxSession(this.pairing, {BoxApi? api, HeadersProvider? gate})
+  BoxSession(this.pairing, {BoxApi? api, HeadersProvider? gate, this.renewAhead = const Duration(seconds: 60)})
     : _gate = gate ?? (() => const {}),
       api = api ?? BoxApi(pairing.base, headers: gate) {
     _authed = BoxApi(
@@ -77,9 +79,21 @@ class BoxSession {
   late final BoxApi _authed;
   String? _token;
   Future<void>? _login;
+  Timer? _renew;
+  var _closed = false;
+  final _renewed = StreamController<void>.broadcast();
+
+  /// How long before the token's end a new one is asked for (a short token: at four fifths of its life).
+  final Duration renewAhead;
 
   /// The access token now, if logged in.
   String? get token => _token;
+
+  /// A new token came before the old one ended: what holds the old one (the events socket) moves to it.
+  Stream<void> get renewed => _renewed.stream;
+
+  /// Forgets the token (the box closed the socket with 4401, token ended): the next call logs in first.
+  void forgetToken() => _token = null;
 
   /// Logs in (once at a time): a challenge, signed, for a token.
   Future<void> login() => _login ??= () async {
@@ -90,10 +104,34 @@ class BoxSession {
         AuthTokenRequest(deviceId: pairing.deviceId, nonce: challenge.nonce, signature: signature),
       );
       _token = token.accessToken;
+      _renewIn(Duration(seconds: token.expiresIn));
     } finally {
       _login = null;
     }
   }();
+
+  void _renewIn(Duration life) {
+    _renew?.cancel();
+    if (_closed || life <= Duration.zero) return;
+    final early = life - renewAhead;
+    final fourFifths = life * 4 ~/ 5;
+    final ends = DateTime.now().add(life);
+    _renew = Timer(early > fourFifths ? early : fourFifths, () => unawaited(_renewNow(ends)));
+  }
+
+  Future<void> _renewNow(DateTime ends) async {
+    if (_closed) return;
+    try {
+      await login();
+      if (!_closed) _renewed.add(null);
+    } on Object {
+      // Tried again a little later while the old token lasts; after its end, a call's 401 logs in as ever.
+      final left = ends.difference(DateTime.now());
+      if (!_closed && left > const Duration(seconds: 2)) {
+        _renew = Timer(left ~/ 2, () => unawaited(_renewNow(ends)));
+      }
+    }
+  }
 
   /// `GET /snapshot`, logged in (again when the token ended).
   Future<Snapshot> snapshot() => _withToken(_authed.snapshot);
@@ -258,6 +296,9 @@ class BoxSession {
   }
 
   void close() {
+    _closed = true;
+    _renew?.cancel();
+    unawaited(_renewed.close());
     api.close();
     _authed.close();
   }

@@ -1,5 +1,8 @@
 // WS /m/v1/events/ws (mobile/docs/architecture/04-contracts.md §4.3): the mobile side's journal, live, for a paired device.
 // Apart from routes-mobile.mjs so the HTTP routes need no WebSocket module; server.mjs hands it every upgrade under /m/.
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { WebSocketServer } from 'ws';
 
 import { SECURITY_HEADERS } from './http-utils.mjs';
@@ -17,6 +20,11 @@ export const CLOSE_SILENT = 4408;
  * that fell silent: the app reconnects from its last seq and the journal sends the rest, so the box never holds more.
  */
 export const MAX_BUFFERED_BYTES = 1024 * 1024;
+/**
+ * How often an open socket looks at devices.json's mtime (a stat, no read): `swarmbox mobile revoke` is another process, so a
+ * revoked phone is cut off within about this long, not at the next heartbeat. Every broadcast looks too.
+ */
+export const REVOKE_CHECK_MS = 500;
 
 /** Sends `wire` on an open socket, or closes one that does not keep up (MAX_BUFFERED_BYTES). Whether it was sent. */
 export function sendOrShed(ws, wire) {
@@ -147,15 +155,39 @@ function followJournal(ws, m, who, since) {
     if (missed.reset) send({ type: 'reset', reason: missed.reset });
     else for (const e of missed.events) send(e);
   }
-  // After a reset the app loads /snapshot and opens a new socket from its head: nothing more is sent on this one.
-  if (!since || !journal.since(since).reset) stopListening = journal.listen((events) => events.forEach(send));
-
-  let heard = Date.now(); // the wall clock: silence is real time, whatever the box's clock says
   const end = (code, why) => {
     try {
       ws.close(code, why);
     } catch (_) {}
   };
+  // Revoked since the last look: devices.json is read again only when its mtime moved (a stat is cheap).
+  const devicesFile = m.store.dir ? path.join(m.store.dir, 'devices.json') : null;
+  const stamp = () => {
+    try {
+      return devicesFile ? fs.statSync(devicesFile).mtimeMs : 0;
+    } catch (_) {
+      return 0;
+    }
+  };
+  let seenStamp = stamp();
+  const revoked = () => {
+    const now = stamp();
+    if (now === seenStamp) return false;
+    seenStamp = now;
+    if (m.store.device(who.deviceId)) return false;
+    end(CLOSE_REVOKED, 'device_revoked');
+    return true;
+  };
+  // After a reset the app loads /snapshot and opens a new socket from its head: nothing more is sent on this one.
+  if (!since || !journal.since(since).reset) {
+    stopListening = journal.listen((events) => {
+      if (!revoked()) events.forEach(send);
+    });
+  }
+  const watch = setInterval(revoked, REVOKE_CHECK_MS);
+  if (watch.unref) watch.unref();
+
+  let heard = Date.now(); // the wall clock: silence is real time, whatever the box's clock says
   const beat = setInterval(() => {
     if (!m.store.device(who.deviceId)) return end(CLOSE_REVOKED, 'device_revoked');
     if (m.now() >= who.expires) return end(CLOSE_TOKEN_ENDED, 'token_expired');
@@ -187,6 +219,7 @@ function followJournal(ws, m, who, since) {
   });
   ws.on('close', () => {
     clearInterval(beat);
+    clearInterval(watch);
     stopListening();
     m.attention?.removeMobileSocket(ws);
     m.unwatch(ws);

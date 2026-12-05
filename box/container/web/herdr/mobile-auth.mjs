@@ -169,6 +169,13 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
       if (!(await isP256PublicKey(publicKey))) {
         throw failed(new AuthError(400, 'bad_body', 'device_public_key is not a P-256 SPKI key'));
       }
+      // The same key again (an app that lost the answer, or paired twice): the device it already is, not one more toward
+      // MAX_DEVICES. A revoked device's key pairs anew (devices() keeps only the paired ones).
+      const again = store.devices().find((d) => d.public_key === publicKey);
+      if (again) {
+        log(`mobile: ${again.device_id} paired again with the same key; unpair: swarmbox mobile revoke ${again.device_id}`);
+        return again;
+      }
       if (!pairings.take()) throw busy(pairings, 'too many new devices: wait');
       const through = person ? { pairedBy: 'access', email: person.email || person.sub } : { pairedBy: 'local' };
       let device;
