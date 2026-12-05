@@ -10,9 +10,9 @@
 // no browser open speaks the same language. Only the words for people are translated: the language of commits, code and docs is the
 // repository's own convention, which the coding agent reads from the project, so every prompt that makes one says to follow it.
 
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readStateJson, writeJsonAtomic } from './state-file.mjs';
 
 export const AGENT_LOCALES = ['en-US', 'pt-BR'];
 const CHOICES = new Set(['auto', ...AGENT_LOCALES]);
@@ -49,9 +49,10 @@ export function detectLocale(tags) {
   return null;
 }
 
+// A damaged language.json reads as `auto` and is never replaced: a write throws DamagedStateFile (state-file.mjs).
 export function readLanguagePrefs(env = process.env) {
-  let d = null;
-  try { d = JSON.parse(fs.readFileSync(languageFile(env), 'utf8')); } catch (_) {}
+  const r = readStateJson(languageFile(env));
+  const d = r.data;
   return {
     ui: d && CHOICES.has(d.ui) ? d.ui : 'auto',
     agent: d && CHOICES.has(d.agent) ? d.agent : 'auto',
@@ -61,6 +62,8 @@ export function readLanguagePrefs(env = process.env) {
 
 // patch: { ui?: a choice, agent?: a choice, detected?: a list of browser tags or one tag }. Writes only when something changed.
 export function writeLanguagePrefs(patch = {}, env = process.env) {
+  const r = readStateJson(languageFile(env));
+  if (r.state === 'damaged') throw r.error;
   const cur = readLanguagePrefs(env);
   const next = { ...cur };
   for (const field of ['ui', 'agent']) {
@@ -70,12 +73,7 @@ export function writeLanguagePrefs(patch = {}, env = process.env) {
   }
   if (patch.detected !== undefined) next.detected = detectLocale(Array.isArray(patch.detected) ? patch.detected : [patch.detected]);
   if (next.ui !== cur.ui || next.agent !== cur.agent || next.detected !== cur.detected) {
-    const dir = configDir(env);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const file = languageFile(env);
-    const tmp = `${file}.tmp.${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeJsonAtomic(languageFile(env), { ...(r.data || {}), ...next });
   }
   return next;
 }

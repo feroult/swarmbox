@@ -127,6 +127,9 @@ export default {
     bad_engine_version: 'That is not a release tag: use letters, digits and . _ -',
     engine_update_failed: 'The engine could not be updated: {detail}',
     engine_reset_failed: 'The engine could not be reset: {detail}',
+
+    // A settings file that cannot be read is never replaced (state-file.mjs)
+    state_damaged: 'This file is damaged, so it was not changed: {detail}',
   },
   'pt-BR': {
     // Tabs and pins
@@ -243,5 +246,8 @@ export default {
     bad_engine_version: 'Isso não é uma tag de release: use letras, números e . _ -',
     engine_update_failed: 'Não deu para atualizar o motor: {detail}',
     engine_reset_failed: 'Não deu para voltar ao motor fixado: {detail}',
+
+    // A settings file that cannot be read is never replaced (state-file.mjs)
+    state_damaged: 'Este arquivo está danificado, por isso não foi alterado: {detail}',
   },
 };

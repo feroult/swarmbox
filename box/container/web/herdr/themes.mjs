@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { writeFileAtomic } from './state-file.mjs';
 
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
 
@@ -157,8 +158,9 @@ export function readSavedTheme() {
 export function saveTheme(themeName) {
   if (!HERDR_THEMES[themeName]) return false;
   try {
-    fs.mkdirSync(SB_CONFIG_DIR, { recursive: true });
-    fs.writeFileSync(THEME_FILE, themeName + '\n', 'utf8');
-  } catch (_) {}
+    writeFileAtomic(THEME_FILE, themeName + '\n', { mode: 0o644, dirMode: 0o755 });
+  } catch (_) {
+    return false;
+  }
   return true;
 }

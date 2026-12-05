@@ -13,7 +13,8 @@ in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only
                                    the same name. 1 to 63 characters of a-z 0-9 . _ - (a digit or a letter first)
   SWARMBOX_SYSOP_GROUP             the group the sysop subscribes with (default sysop; same characters): sysops of one group share the goals, one gets each
   SWARMBOX_SYSOP_MODEL             model name for the brain (default auto: the MODEL of the brain's agent, sonnet for Claude Code)
-  SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py
+  SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py. The default only: the `autonomy` of
+                                   <state>/sysop/config.json (the phone's setting), when valid, wins at each goal (file_autonomy)
   SWARMBOX_SYSOP_AUTONAME          1 (default): name the tabs from what is asked in them (autoname.py, with `serve --dock`) | 0: leave them
                                    [load() also takes true and false]
   SWARMBOX_SYSOP_AUTOCONTEXT       1 (default): a digest of each repository an agent works in (digest.py) | 0: none, and the digests are
@@ -126,3 +127,29 @@ def load(env):
     v["max_seconds"] = 0 if raw["max_seconds"].strip() == "0" else _number(ENV["max_seconds"], raw["max_seconds"], 5, 86400, True)
     v["max_goals"] = _number(ENV["max_goals"], raw["max_goals"], 1, 100, True)
     return Config(**v)
+
+
+def file_autonomy(path):
+    """The autonomy the user chose on the phone or the Studio: <state>/sysop/config.json (written by the Web Studio's writeSysopConfig), read by the
+    service at the start of each goal. (level, None) when the file has a valid one, (None, None) when there is no file, (None, why) when it is damaged
+    or its level unknown: the service then keeps SWARMBOX_SYSOP_AUTONOMY and says why once. Other keys of the file are not ours to judge."""
+    import json
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read(65536)
+    except FileNotFoundError:
+        return None, None
+    except OSError as e:
+        return None, "%s: cannot be read (%s)" % (path, e.strerror or e)
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return None, "%s: not valid JSON" % path
+    if not isinstance(d, dict):
+        return None, "%s: not a JSON object" % path
+    level = d.get("autonomy")
+    if level is None:
+        return None, None
+    if level not in AUTONOMY:
+        return None, "%s: autonomy must be one of %s, got %r" % (path, ", ".join(AUTONOMY), level)
+    return level, None
