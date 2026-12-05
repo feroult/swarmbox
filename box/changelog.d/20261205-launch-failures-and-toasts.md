@@ -1,0 +1,2 @@
+- Fixed: in the Web Studio, a tab that fails to launch now says why; error toasts wrap, stay while you read them (hover or focus) and close with Esc or their ×, and a confirmation no longer hides an error. Copy in the open-link toast says "Copied" and keeps Open.
+- Fixed: the new-agent dialog opens at once with a loading state, tells a folder it can't read (with Retry) from an empty one, says "Not found" for a typed path that isn't there, and says when it could not check a folder for Git instead of quietly leaving out the worktree option.

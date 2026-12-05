@@ -2493,6 +2493,23 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .term-toast-close:hover { color: var(--text); }
 .term-toast[data-tone="ok"] { border-color: rgba(74, 222, 128, 0.42); color: var(--green); }
 .term-toast[data-tone="error"] { border-color: rgba(255, 107, 120, 0.45); color: var(--red); }
+.term-toast[data-tone="warn"] { border-color: rgba(251, 191, 36, 0.45); color: var(--amber); }
+/* an error or a warning is read, not glanced at: it wraps (about four lines at most), can be hovered to stay, and has its own × */
+.term-toast[data-tone="error"], .term-toast[data-tone="warn"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  width: max-content;
+  max-width: min(64ch, calc(100% - 28px));
+  max-height: calc(4 * 1.45em + 14px);
+  overflow-y: auto;
+  line-height: 1.45;
+  border-radius: 11px;
+  padding: 6px 8px 6px 12px;
+}
+.term-toast.visible[data-tone="error"], .term-toast.visible[data-tone="warn"] { pointer-events: auto; }
+.term-toast[data-tone="error"] .term-toast-close, .term-toast[data-tone="warn"] .term-toast-close { float: right; margin: 0 0 0 8px; }
+.term-toast-close:focus-visible, .term-toast-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .xterm { height: 100%; overflow: hidden; } /* clips the sub-row touch-scroll offset of .xterm-screen */
 /* Allow native optical browser pinch-zoom without letting the compositor hijack 1-finger scroll;
    manipulation is the WebKit/iOS fallback (iOS ignores standalone pinch-zoom).

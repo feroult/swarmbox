@@ -1,0 +1,245 @@
+"""A tab that fails to launch says why, an error toast is not replaced by a confirmation, and the new-agent dialog tells a folder it
+can't read from an empty one and drops a result that comes back after it closed (public/app/ui-chrome.js, public/app/new-agent.js).
+
+Real programs: the page modules under node, on a stub page (elements with attributes, children, listeners and simple selectors) and a
+fake fetch that answers from `globalThis.answer(method, url)`: a status and a body, a promise of one (a slow answer), or null when the
+network fails.
+Run with: python3 -W error tests/fast/test_spawn_and_toasts.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT  # noqa: E402
+
+APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
+
+PAGE = r"""
+class El {
+  constructor(tag) { this.tag = tag; this.children = []; this.parent = null; this.attrs = {}; this.listeners = {}; this.dataset = {};
+    this.style = { setProperty() {} }; this.className = ''; this.textContent = ''; this.title = ''; this.disabled = false; }
+  set id(v) { this.attrs.id = String(v); } get id() { return this.attrs.id || ''; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  hasAttribute(k) { return k in this.attrs; }
+  get classList() { const el = this; return {
+    contains: (c) => el.className.split(' ').includes(c),
+    add: (...cs) => { for (const c of cs) if (!el.classList.contains(c)) el.className = (el.className + ' ' + c).trim(); },
+    remove: (...cs) => { el.className = el.className.split(' ').filter((x) => !cs.includes(x)).join(' '); },
+    toggle: (c, on) => (on ? el.classList.add(c) : el.classList.remove(c)) }; }
+  set innerHTML(v) { for (const c of this.children) c.parent = null; this.children = []; } get innerHTML() { return ''; }
+  get firstChild() { return this.children[0] || null; }
+  get text() { return this.textContent + this.children.map((c) => c.text).join(''); }
+  append(...ns) { for (const n of ns) this.appendChild(typeof n === 'string' ? Object.assign(new El('#text'), { textContent: n }) : n); }
+  appendChild(n) { if (n.parent) n.parent.children = n.parent.children.filter((c) => c !== n); n.parent = this; this.children.push(n); return n; }
+  replaceWith(n) { const p = this.parent; if (!p) return; const i = p.children.indexOf(this); p.children[i] = n; n.parent = p; this.parent = null; }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+  contains(n) { for (let x = n; x; x = x.parent) if (x === this) return true; return false; }
+  closest(sel) { for (let x = this; x; x = x.parent) if (x.matches && x.matches(sel)) return x; return null; }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  removeEventListener() {}
+  fire(type, ev = {}) { const e = { preventDefault() {}, stopPropagation() {}, target: this, ...ev };
+    return Promise.all((this.listeners[type] || []).map((fn) => fn(e))); }
+  click() { return this.fire('click'); }
+  focus() { document.activeElement = this; }
+  blur() { document.activeElement = document.body; }
+  scrollIntoView() {}
+  getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  matches(sel) { return sel.split(',').some((s) => {
+    s = s.trim();
+    const m = s.match(/^(?:\.([\w-]+))?(?:\.([\w-]+))?((?:\[[\w-]+(?:="[^"]*")?\])*)$/);
+    if (!m) return false;
+    if (m[1] && !this.classList.contains(m[1])) return false;
+    if (m[2] && !this.classList.contains(m[2])) return false;
+    for (const [, k, v] of (m[3] || '').matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) {
+      if (!(k in this.attrs) || (v !== undefined && this.attrs[k] !== v)) return false;
+    }
+    return Boolean(m[1] || m[3]);
+  }); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  querySelectorAll(sel) {
+    const direct = sel.match(/^:scope > (.+)$/);
+    if (direct) return this.children.filter((c) => c.matches(direct[1]));
+    const parts = sel.split(' ').filter(Boolean);
+    let found = this.all().filter((e) => e.matches(parts[0]));
+    for (const p of parts.slice(1)) found = found.flatMap((e) => e.all().filter((x) => x.matches(p)));
+    return found; }
+}
+const docListeners = {};
+globalThis.document = {
+  createElement: (t) => new El(t), createTextNode: (t) => Object.assign(new El('#text'), { textContent: t }),
+  body: new El('body'), activeElement: null, visibilityState: 'visible',
+  getElementById: (id) => document.body.all().find((e) => e.id === id) || null,
+  querySelector: (sel) => document.body.querySelector(sel),
+  querySelectorAll: (sel) => document.body.querySelectorAll(sel),
+  addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
+  removeEventListener: (type, fn) => { docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn); },
+  key: (key) => { for (const fn of docListeners.keydown || []) fn({ key, preventDefault() {}, stopPropagation() {} }); },
+};
+globalThis.window = { innerWidth: 1280, innerHeight: 860, addEventListener() {} };
+globalThis.requestAnimationFrame = (fn) => fn();
+const calls = [];
+globalThis.answer = () => ({ status: 200, body: {} });
+globalThis.fetch = async (url, opts = {}) => {
+  const method = opts.method || 'GET';
+  calls.push(`${method} ${url}`);
+  const a = await globalThis.answer(method, url);
+  if (!a) throw new TypeError('Failed to fetch');
+  return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body };
+};
+let unhandled = 0;
+process.on('unhandledRejection', () => { unhandled += 1; });
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const { state, dom } = await import('./state.js');
+dom.termToastEl = document.body.appendChild(new El('div'));
+dom.popoverBackdropEl = document.body.appendChild(new El('div'));
+dom.popoverEl = dom.popoverBackdropEl.appendChild(new El('div'));
+const toast = () => ({ text: dom.termToastEl.textContent, tone: dom.termToastEl.dataset.tone || '',
+  visible: dom.termToastEl.classList.contains('visible') });
+const ui = await import('./ui-chrome.js');
+"""
+
+
+def run_node(test, body):
+    script = PAGE + body + "\nprocess.exit(0);\n"
+    r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class LaunchFailure(unittest.TestCase):
+    def test_a_refused_or_unreachable_launch_says_why_and_a_collision_is_left_to_the_caller(self):
+        got = run_node(self, r"""
+const out = {};
+globalThis.answer = () => ({ status: 404, body: { error: 'missing_cwd', message: 'cwd does not exist: /home/agent/gone' } });
+out.refused = [await ui.requestTab({ preset: 'agent' }), toast()];
+ui.showTermToast('');
+globalThis.answer = () => ({ status: 500, body: null });
+out.bare = [await ui.requestTab({ preset: 'agent' }), toast()];
+ui.showTermToast('');
+globalThis.answer = () => null;
+out.network = [await ui.requestTab({ preset: 'shell' }), toast()];
+ui.showTermToast('');
+globalThis.answer = () => ({ status: 409, body: { error: 'worktree_collision', collision: { branch: 'main' } } });
+const col = await ui.requestTab({ preset: 'agent' });
+out.collision = [col && col.status, toast().visible];
+globalThis.answer = () => ({ status: 200, body: { terminal: { address: 't9' } } });
+const ok = await ui.requestTab({ preset: 'agent' });
+out.ok = ok && ok.data.terminal.address;
+await tick();
+out.unhandled = unhandled;
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["refused"], [None, {"text": "The folder of this session no longer exists: /home/agent/gone",
+                                                 "tone": "error", "visible": True}])
+        self.assertEqual(got["bare"][1]["text"], "Could not start the tab.")
+        self.assertEqual(got["network"], [None, {"text": "Could not start the tab.", "tone": "error", "visible": True}])
+        self.assertEqual(got["collision"], [409, False])
+        self.assertEqual(got["ok"], "t9")
+        self.assertEqual(got["unhandled"], 0)
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class ToastHeldAndKept(unittest.TestCase):
+    def test_an_error_stays_over_a_confirmation_waits_while_hovered_and_closes_with_esc(self):
+        got = run_node(self, r"""
+const out = {};
+ui.showTermToast('Could not rename the session.', 'error', 40);
+ui.showTermToast('Copied ~/a', 'ok', 1800);
+out.kept = toast();
+dom.termToastEl.fire('pointerenter');
+await tick(80);
+out.held = toast().visible;
+document.key('Escape');
+out.waited = toast();
+ui.showTermToast('Push failed', 'error', 0);
+out.replaced = toast().text;
+document.key('Escape');
+out.esc = toast().visible;
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["kept"], {"text": "Could not rename the session.", "tone": "error", "visible": True})
+        self.assertTrue(got["held"])
+        self.assertEqual(got["waited"], {"text": "Copied ~/a", "tone": "ok", "visible": True})
+        self.assertEqual(got["replaced"], "Push failed")
+        self.assertFalse(got["esc"])
+
+
+# The dialog's answers: two repositories, a home, and a folder whose Git check is held until the test lets it go.
+DIALOG = r"""
+state.serverHomeDir = '/srv/home';
+state.installedAgents = [{ id: 'claude', name: 'Claude Code', default: true }];
+let release = null;
+const held = new Promise((r) => { release = r; });
+let dirs = () => null;
+globalThis.answer = (method, url) => {
+  if (url === '/api/projects') return { status: 200, body: { projects: [{ path: '/srv/home/shop', name: 'shop' }], recent: [], home: '/srv/home' } };
+  if (url.startsWith('/api/dirs')) return dirs(url);
+  if (url.includes('cwd=%2Fsrv%2Fhome%2Fshop')) return held.then(() => ({ status: 200, body: { is_git: true, worktree_path: '/srv/home/shop', branch: 'main' } }));
+  if (url.startsWith('/api/worktrees/check')) return { status: 200, body: { is_git: false } };
+  return { status: 404, body: {} };
+};
+const { openNewAgentPopover } = await import('./new-agent.js');
+const nag = () => dom.popoverEl.querySelector('.nag');
+const notes = () => { const n = nag() && nag().querySelector('[role="status"]'); return n ? n.text : ''; };
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class NewAgentDialog(unittest.TestCase):
+    def test_a_check_that_answers_after_the_dialog_closed_changes_nothing(self):
+        got = run_node(self, DIALOG + r"""
+const opening = openNewAgentPopover(false, '', { showProjectPicker: true });
+const atOnce = nag() && nag().getAttribute('aria-busy');
+await opening;
+const row = nag().querySelectorAll('.nag-row').find((r) => r.dataset.path === '/srv/home/shop');
+row.click();
+const busy = [row.getAttribute('aria-busy'), row.text.includes('Checking…')];
+ui.closePopover();
+const other = new El('div');
+other.className = 'other-pop';
+ui.openPopover(other);
+release();
+await tick(10);
+console.log(JSON.stringify({ atOnce, busy, stillOther: dom.popoverEl.contains(other), dialog: Boolean(nag()) }));
+""")
+        self.assertEqual(got, {"atOnce": "true", "busy": ["true", True], "stillOther": True, "dialog": False})
+
+    def test_a_folder_that_cannot_be_read_says_so_with_retry_and_a_typed_path_that_is_not_there_says_not_found(self):
+        got = run_node(self, DIALOG + r"""
+const out = {};
+await openNewAgentPopover(false, '', { showProjectPicker: true, browseFrom: '/srv/home/locked' });
+await tick(10);
+out.failed = notes();
+dirs = () => ({ status: 200, body: { path: '/srv/home/locked', entries: [], home: '/srv/home', self: null } });
+nag().querySelector('.nag-link').click();
+await tick(10);
+out.retried = notes();
+out.listHasOnlyOptions = nag().querySelector('[role="listbox"]').children.every((c) => c.getAttribute('role') === 'option' || c.getAttribute('role') === 'group');
+// back to the palette, then a typed path that is not there
+dirs = () => ({ status: 404, body: { error: 'not_a_dir', message: 'not a readable folder: /srv/home/nope' } });
+// up to ~, and up from ~ to the palette
+for (let i = 0; i < 2; i += 1) { await nag().querySelector('.nag-crumb.is-back').click(); await tick(10); }
+const field = nag().querySelector('.nag-input');
+field.value = '~/nope';
+await field.fire('input');
+nag().querySelectorAll('.nag-row').find((r) => r.dataset.path === '/srv/home/nope').click();
+await tick(10);
+out.notFound = [notes(), nag().dataset.stage];
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["failed"], "Can't read this folder. Retry")
+        self.assertEqual(got["retried"], "No subfolders")
+        self.assertTrue(got["listHasOnlyOptions"])
+        self.assertEqual(got["notFound"], ["Not found: ~/nope", "where"])
+
+
+if __name__ == "__main__":
+    unittest.main()

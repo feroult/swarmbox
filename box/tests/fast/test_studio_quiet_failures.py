@@ -168,6 +168,7 @@ const chrome = await import('./ui-chrome.js');
 globalThis.answer = () => (""" + REFUSED + r""");
 await chrome.unpinById('p1');
 const refused = toast();
+chrome.showTermToast('');
 globalThis.answer = () => ({ status: 200, body: { ok: true } });
 await chrome.unpinById('p1');
 console.log(JSON.stringify({ refused, removed: toast() }));
