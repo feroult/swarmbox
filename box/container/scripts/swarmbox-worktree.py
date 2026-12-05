@@ -198,9 +198,22 @@ def _git(cwd, *args, check=True, timeout=GIT_TIMEOUT):
     except OSError as e:
         raise WorktreeError("git_error", str(e))
     if check and p.returncode != 0:
-        msg = (p.stderr or p.stdout or "git failed").strip().splitlines()[-1]
-        raise WorktreeError("git_error", msg)
+        raise WorktreeError(*_git_failure(p.stderr or p.stdout))
     return p
+
+
+def _git_failure(output):
+    """(code, message) of a failed git command: its first `fatal:` or `error:` line (never a `hint:`, which only says how to silence
+    advice), with the codes the Studio words: a refused ref name, a worktree git will not remove because it holds submodules."""
+    lines = [ln.strip() for ln in str(output or "").splitlines() if ln.strip()]
+    said = [ln for ln in lines if ln.startswith(("fatal:", "error:"))]
+    msg = (said or [ln for ln in lines if not ln.startswith("hint:")] or ["git failed"])[0]
+    low = msg.lower()
+    if "is not a valid branch name" in low or "not a valid ref name" in low or "invalid branch name" in low:
+        return "invalid_branch_name", msg
+    if "submodule" in low:
+        return "worktree_has_submodules", msg + " (run `git submodule deinit --all` in the worktree, or remove its folder by hand)"
+    return "git_error", msg
 
 
 def _slug(text, fallback="repo", limit=28):
@@ -510,6 +523,28 @@ def _default_base(repo_root):
     return "HEAD"
 
 
+def _new_base(repo_root, start_sha):
+    """The base a new worktree stores: the repository's branch (its checked-out one, else main or master), else the commit it starts
+    from. Never the literal HEAD, which would follow whatever the main checkout points at later."""
+    b = _default_base(repo_root)
+    return b if b != "HEAD" else start_sha
+
+
+def _created_from(wt_path, branch):
+    """The commit a worktree's branch was made at (the first entry of its reflog), else its fork point: what an old record's literal
+    base HEAD meant when the worktree was made."""
+    if branch:
+        r = _git(wt_path, "reflog", "--format=%H", "refs/heads/" + branch, "--", check=False)
+        shas = r.stdout.split() if r.returncode == 0 else []
+        if shas:
+            return shas[-1]
+    return _full_head_sha(wt_path)
+
+
+def _base_exists(cwd, base_ref):
+    return bool(base_ref) and _git(cwd, "rev-parse", "--verify", "--quiet", base_ref + "^{commit}", check=False).returncode == 0
+
+
 def inspect_dir(target, env=None):
     """Inspect a directory for Git repository & worktree membership."""
     if not target or not os.path.isdir(os.path.expanduser(str(target))):
@@ -534,6 +569,14 @@ def inspect_dir(target, env=None):
     meta = _load_all_meta(root).get(wt_path)
     managed = bool(meta) or (is_wt and _is_under(wt_path, root))
     base = (meta or {}).get("base") or (_default_base(repo_root) if is_wt else branch)
+    if meta and base == "HEAD" and is_wt:
+        # a record made from a detached source stored the literal HEAD: it meant the commit the worktree started from
+        base = _created_from(wt_path, branch) or base
+        if base != "HEAD":
+            try:
+                _save_meta(root, {**meta, "base": base})
+            except OSError:
+                pass
     return {
         "is_git": True,
         "path": cwd,
@@ -629,13 +672,14 @@ def create_worktree(target_dir, base=None, branch=None, copy_env=None, env=None)
     repo_root = info["repo_root"]
     source_wt = info["worktree_path"]
     repo_name = info["repo_name"]
-    base_ref = (base or "").strip() or info["branch"] or _default_base(repo_root)
     start_point = (base or "").strip() or "HEAD"
 
     # Verify start_point resolves to a commit
     chk = _git(source_wt, "rev-parse", "--verify", start_point + "^{commit}", check=False)
     if chk.returncode != 0:
         raise WorktreeError("bad_base", "cannot resolve base ref %r" % start_point)
+    # a detached source has no branch to merge back into: the default branch if there is one, else the commit it starts from
+    base_ref = (base or "").strip() or info["branch"] or _new_base(repo_root, chk.stdout.strip())
 
     root = worktree_root(env)
     repo_dir = os.path.join(root, _slug(repo_name, "repo", 32))
@@ -847,16 +891,32 @@ def status_worktree(target_path, base=None, env=None):
     branch = info["branch"]
     base_ref = (base or "").strip() or info["base"] or _default_base(repo_root)
     target_ref = branch or "HEAD"
-    ahead, behind = _ahead_behind(wt_path, base_ref, target_ref)
     main_branch, main_dirty, main_upstream, main_ahead_origin, main_behind_origin = _status_summary(repo_root, upstream=True)
+    # a base that was deleted or renamed: nothing can be counted against it (0/0 would read as "nothing to merge")
+    base_missing = not _base_exists(wt_path, base_ref)
+    ahead, behind = (0, 0) if base_missing else _ahead_behind(wt_path, base_ref, target_ref)
+    landed = ahead > 0 and _changes_landed(repo_root, base_ref, target_ref)
+    if landed:
+        ahead = 0                          # squash-merged (or cherry-picked): its changes are in the base, nothing is left to merge
     can_merge = True
     conflict_files = []
-    if ahead > 0 and branch:
+    merge_block = None                     # why Merge is not offered, as a code the Studio words: {"code": ..., ...}
+    if base_missing:
+        merge_block = {"code": "base_missing", "base": base_ref}
+    elif not branch:
+        merge_block = {"code": "detached_head", "head": info["head"]}
+    else:
+        holder = _checked_out_elsewhere(repo_root, base_ref, (repo_root, wt_path))
+        if holder:
+            merge_block = {"code": "base_checked_out_elsewhere", "base": base_ref, "worktree": holder}
+    if merge_block:
+        can_merge = False
+    elif ahead > 0:
         can_merge, conflict_files = _merge_dry_run(repo_root, base_ref, branch)
     commits = _collect_commits(wt_path, base_ref, target_ref, limit=12) if ahead > 0 else []
     files, diff_stat = _collect_diff_files(wt_path, base_ref, target_ref, limit=30) if ahead > 0 else ([], {"files": 0, "insertions": 0, "deletions": 0})
     verify_cmd = detect_verify_cmd(repo_root, env=env)
-    empty = (not info["dirty"]) and ahead == 0
+    empty = (not info["dirty"]) and ahead == 0 and not base_missing
     return {
         "ok": True,
         "id": info["id"],
@@ -878,6 +938,9 @@ def status_worktree(target_path, base=None, env=None):
         "main_ahead_origin": main_ahead_origin,
         "main_behind_origin": main_behind_origin,
         "can_merge": can_merge,
+        "merge_block": merge_block,
+        "base_missing": base_missing,
+        "landed": landed,
         "conflict_files": conflict_files,
         "commits": commits,
         "files": files,
@@ -885,6 +948,28 @@ def status_worktree(target_path, base=None, env=None):
         "verify_cmd": verify_cmd,
         "empty": empty,
     }
+
+
+def _changes_landed(repo_root, base_ref, target_ref):
+    """True when merging target into base would change nothing: its commits were squash-merged or cherry-picked into the base."""
+    r = _git(repo_root, "merge-tree", "--write-tree", base_ref, target_ref, check=False)
+    tree = r.stdout.split("\n", 1)[0].strip() if r.returncode == 0 else ""
+    b = _git(repo_root, "rev-parse", base_ref + "^{tree}", check=False)
+    return bool(tree) and b.returncode == 0 and tree == b.stdout.strip()
+
+
+def _checked_out_elsewhere(repo_root, branch, skip):
+    """The path of a worktree, other than those in skip, that has branch checked out ("" when none): git will not let the main
+    checkout switch to it, so a merge into it cannot run there."""
+    r = _git(repo_root, "worktree", "list", "--porcelain", check=False)
+    skip = {_real(p) for p in skip}
+    path = ""
+    for ln in r.stdout.splitlines() if r.returncode == 0 else []:
+        if ln.startswith("worktree "):
+            path = ln[len("worktree "):]
+        elif ln == "branch refs/heads/" + branch and path and _real(path) not in skip:
+            return _real(path)
+    return ""
 
 # A folder this young under the worktree root may be a worktree being made (`git worktree add` runs before its record is written):
 # scan leaves it alone, neither adopted nor called an orphan.
@@ -940,7 +1025,7 @@ def _adopt_meta(root, top, repo_root, meta_ids):
         "repo_root": repo_root,
         "repo_name": os.path.basename(repo_root) or "repo",
         "branch": _current_branch(top),
-        "base": _default_base(repo_root),
+        "base": _new_base(repo_root, _full_head_sha(top)),
         "created_at": created,
         "adopted": True,
     }
@@ -1032,6 +1117,23 @@ def list_worktrees(repo_filter=None, env=None):
     return out
 
 
+def _merge_step(repo_root, pre_sha, hooks, *args):
+    """One git step of a merge into the main checkout. When it fails, the checkout goes back to pre_sha (no staged squash, no half
+    merge: it was clean before the merge) and the error names the hook that refused it, with the last line it printed."""
+    r = _git(repo_root, *args, check=False)
+    if r.returncode == 0:
+        return r
+    _git(repo_root, "reset", "--hard", "--quiet", pre_sha, check=False)
+    ran = [h for h in (_hook_path(repo_root, n) for n in hooks) if h]
+    if not ran:
+        raise WorktreeError(*_git_failure(r.stderr or r.stdout))
+    lines = [ln.strip() for ln in (r.stdout + "\n" + r.stderr).splitlines() if ln.strip()]
+    said = [ln for ln in lines if not ln.startswith(("hint:", "Squash commit", "Automatic merge", "Not committing merge"))]
+    last = (said or lines or ["(no output)"])[-1]
+    hook = ", ".join(ran)
+    raise WorktreeError("merge_hook_failed", "the %s hook refused the merge: %s" % (hook, last), {"hook": hook, "line": last})
+
+
 def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
     """Cleanly merge a worktree branch into its base branch, refusing dirty or conflicted merges."""
     st = status_worktree(target_path, base=base, env=env)
@@ -1041,6 +1143,8 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
             "worktree has %s; commit them first" % plural(st["uncommitted_count"], "uncommitted change"),
             {"uncommitted_count": st["uncommitted_count"]},
         )
+    if st["base_missing"]:
+        raise WorktreeError("base_missing", "the base branch %s no longer exists" % st["base"], {"base": st["base"]})
     if not st["branch"]:
         raise WorktreeError("detached_head", "worktree is on a detached HEAD; create a branch before merging")
     if st["ahead"] == 0:
@@ -1050,6 +1154,13 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
             "dirty_base",
             "main repository (%s) has %s; commit or stash there first, or open a PR"
             % (st["repo_name"], plural(st["main_uncommitted_count"], "uncommitted change")),
+        )
+    block = st.get("merge_block") or {}
+    if block.get("code") == "base_checked_out_elsewhere":
+        raise WorktreeError(
+            "base_checked_out_elsewhere",
+            "%s is checked out in another worktree (%s); merge there or open a PR" % (st["base"], block["worktree"]),
+            {"base": st["base"], "worktree": block["worktree"]},
         )
     if st["main_branch"] != st["base"]:
         raise WorktreeError(
@@ -1068,18 +1179,20 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
     branch = st["branch"]
     base_ref = st["base"]
     pre_sha = _full_head_sha(repo_root)
+    branch_sha = _full_head_sha(st["path"])
     commits_list = [c["subject"] for c in st["commits"]]
     changed_files = [f["path"] for f in st["files"]]
     if squash:
-        _git(repo_root, "merge", "--squash", branch)
-        _git(repo_root, "commit", "-m", "Merge worktree %s into %s" % (branch, base_ref))
+        _merge_step(repo_root, pre_sha, ("pre-commit", "prepare-commit-msg", "commit-msg"), "merge", "--squash", branch)
+        _merge_step(repo_root, pre_sha, ("pre-commit", "prepare-commit-msg", "commit-msg"),
+                    "commit", "-m", "Merge worktree %s into %s" % (branch, base_ref))
         strategy = "squash"
     else:
         ff = _git(repo_root, "merge", "--ff-only", branch, check=False)
         if ff.returncode == 0:
             strategy = "fast-forward"
         else:
-            _git(repo_root, "merge", "--no-edit", branch)
+            _merge_step(repo_root, pre_sha, ("pre-merge-commit", "prepare-commit-msg", "commit-msg"), "merge", "--no-edit", branch)
             strategy = "merge"
 
     post_sha = _full_head_sha(repo_root)
@@ -1090,6 +1203,7 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
             "pre_sha": pre_sha,
             "post_sha": post_sha,
             "branch": branch,
+            "branch_sha": branch_sha,
             "base": base_ref,
             "strategy": strategy,
             "commits": st["ahead"],
@@ -1098,9 +1212,14 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
     )
 
     cleaned = False
+    clean_error = None
     if clean:
-        remove_worktree(st["path"], force=False, keep_branch=False, env=env)
-        cleaned = True
+        # the merge has landed: a remove git refuses (submodules...) is said beside it, never as a failed merge
+        try:
+            remove_worktree(st["path"], force=False, keep_branch=False, env=env)
+            cleaned = True
+        except WorktreeError as e:
+            clean_error = {"err": e.code, "msg": e.message}
 
     return {
         "ok": True,
@@ -1114,6 +1233,7 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
         "commits_list": commits_list,
         "files": changed_files,
         "cleaned": cleaned,
+        "clean_error": clean_error,
     }
 
 
@@ -1157,6 +1277,8 @@ def diff_worktree(target_path, base=None, file_path=None, max_bytes=262144, env=
     branch = info["branch"]
     base_ref = (base or "").strip() or info["base"] or _default_base(repo_root)
     target_ref = branch or "HEAD"
+    if not _base_exists(wt_path, base_ref):
+        raise WorktreeError("base_missing", "the base branch %s no longer exists" % base_ref, {"base": base_ref})
     args = ["diff", "%s...%s" % (base_ref, target_ref)]
     if file_path:
         args.extend(["--", file_path])
@@ -1177,9 +1299,30 @@ def diff_worktree(target_path, base=None, file_path=None, max_bytes=262144, env=
     }
 
 
+_IN_PROGRESS = (("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick"),
+                ("REVERT_HEAD", "revert"), ("BISECT_LOG", "bisect"))
+
+
+def _operation_in_progress(cwd):
+    """The git operation stopped half-way in the worktree at cwd ("rebase", "merge", "cherry-pick", "revert", "bisect"), or ""."""
+    r = _git(cwd, "rev-parse", *[a for n, _ in _IN_PROGRESS for a in ("--git-path", n)], check=False)
+    paths = r.stdout.splitlines() if r.returncode == 0 else []
+    for p, (_, what) in zip(paths, _IN_PROGRESS):
+        if os.path.exists(p if os.path.isabs(p) else os.path.join(cwd, p)):
+            return what
+    return ""
+
+
 def sync_worktree(target_path, base=None, rebase=False, env=None):
-    """Update a clean worktree from its base branch via merge or rebase; aborts cleanly on conflict."""
+    """Update a clean worktree from its base branch via merge or rebase; aborts cleanly on conflict. Refuses while a rebase, merge,
+    cherry-pick, revert or bisect is in progress there, so the only operation it ever aborts is the one it started."""
+    busy = _operation_in_progress(target_path)
+    if busy:
+        raise WorktreeError("operation_in_progress", "a %s is in progress in the worktree; finish or abort it first" % busy,
+                            {"operation": busy})
     st = status_worktree(target_path, base=base, env=env)
+    if st["base_missing"]:
+        raise WorktreeError("base_missing", "the base branch %s no longer exists" % st["base"], {"base": st["base"]})
     if st["dirty"]:
         raise WorktreeError(
             "dirty_worktree",
@@ -1204,10 +1347,13 @@ def sync_worktree(target_path, base=None, rebase=False, env=None):
                     fn = m.group(1).strip()
                     if fn not in conflict_files:
                         conflict_files.append(fn)
-        if rebase:
+        left = _operation_in_progress(wt_path)          # none was in progress before: whatever is left is the one sync started
+        if left == "rebase":
             _git(wt_path, "rebase", "--abort", check=False)
-        else:
+        elif left == "merge":
             _git(wt_path, "merge", "--abort", check=False)
+        if not conflict_files:
+            raise WorktreeError(*_git_failure(r.stderr or r.stdout))
         raise WorktreeError(
             "sync_conflict",
             "sync (%s) conflict with %s in: %s" % (mode, base_ref, ", ".join(conflict_files) or "unknown files"),
@@ -1244,13 +1390,23 @@ def undo_merge(repo_dir, env=None):
     if full_head != last_merge.get("post_sha"):
         raise WorktreeError("undo_unavailable", "HEAD has changed since the last merge; cannot safely undo")
     pre_sha = last_merge["pre_sha"]
+    # merge --clean deleted the worktree's branch: put it back at the merged tip first, so the commits are on a branch again
+    # before main lets go of them
+    branch, tip = last_merge.get("branch", ""), last_merge.get("branch_sha", "")
+    if not tip and last_merge.get("strategy") in ("fast-forward", "merge"):     # a record from before branch_sha was kept
+        tip = last_merge["post_sha"] + ("^2" if last_merge["strategy"] == "merge" else "")
+    restored_branch = ""
+    if branch and tip and _git(repo_root, "show-ref", "--verify", "--quiet", "refs/heads/" + branch, check=False).returncode != 0:
+        _git(repo_root, "branch", branch, tip)
+        restored_branch = branch
     _git(repo_root, "reset", "--hard", pre_sha)
     _clear_last_merge(root, repo_root)
     return {
         "ok": True,
         "repo_root": repo_root,
         "restored_sha": pre_sha,
-        "undone_branch": last_merge.get("branch", ""),
+        "undone_branch": branch,
+        "restored_branch": restored_branch,
     }
 
 
@@ -1264,7 +1420,12 @@ def _push_failure_reason(output):
 
 def _pre_push_hook(repo_root):
     """The pre-push hook git will run (it honours core.hooksPath), relative to repo_root when inside it; "" when none."""
-    r = _git(repo_root, "rev-parse", "--git-path", "hooks/pre-push", check=False)
+    return _hook_path(repo_root, "pre-push")
+
+
+def _hook_path(repo_root, name):
+    """The hook `name` git will run in repo_root (it honours core.hooksPath), relative to repo_root when inside it; "" when none."""
+    r = _git(repo_root, "rev-parse", "--git-path", "hooks/" + name, check=False)
     hook = r.stdout.strip() if r.returncode == 0 else ""
     if not hook:
         return ""
@@ -1690,18 +1851,30 @@ def _sweep_usage(env=None):
 
 
 def remove_worktree(target_path, force=False, keep_branch=False, env=None):
-    """Remove a worktree safely; refuses dirty or unmerged worktrees unless force=True."""
+    """Remove a worktree safely; refuses dirty or unmerged worktrees unless force=True. git forgets the worktrees whose folder is
+    gone first (worktree prune): one deleted by hand loses its record and pins, and its branch stays."""
+    root = worktree_root(env)
+    meta = _load_all_meta(root).get(_real(target_path))
+    if meta and meta.get("repo_root") and os.path.isdir(meta["repo_root"]):
+        _git(meta["repo_root"], "worktree", "prune", check=False)
+        if not os.path.isdir(_real(target_path)):
+            _delete_meta(root, target_path)
+            _purge_pins_for_worktree(_real(target_path), env=env)
+            return {"ok": True, "path": _real(target_path), "repo_root": meta["repo_root"], "branch": meta.get("branch", ""),
+                    "branch_deleted": False, "pruned": True}
     st = status_worktree(target_path, env=env)
     if not force:
         if st["dirty"]:
             raise WorktreeError("dirty_worktree", "worktree has uncommitted changes (pass --force to discard)")
+        if st["base_missing"]:
+            raise WorktreeError("base_missing", "the base branch %s no longer exists, so what is not merged cannot be told "
+                                "(pass --force to discard)" % st["base"], {"base": st["base"]})
         if st["ahead"] > 0:
             raise WorktreeError("unmerged_commits", "worktree has %s ahead of %s (merge first or pass --force)" % (plural(st["ahead"], "unmerged commit"), st["base"]))
 
     repo_root = st["repo_root"]
     wt_path = st["path"]
     branch = st["branch"]
-    root = worktree_root(env)
 
     _sweep_usage(env)
     args = ["worktree", "remove"]
@@ -1715,13 +1888,14 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
 
     branch_deleted = False
     if branch and not keep_branch and (branch.startswith("sb/") or force):
-        flag = "-D" if force else "-d"
+        flag = "-D" if force or st["landed"] else "-d"     # a squash-merged branch is in the base, though git's -d cannot see it
         r = _git(repo_root, "branch", flag, branch, check=False)
         branch_deleted = r.returncode == 0
 
     return {
         "ok": True,
         "path": wt_path,
+        "repo_root": repo_root,
         "branch": branch,
         "branch_deleted": branch_deleted,
     }
@@ -1883,8 +2057,19 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
     tabs = _open_tabs(env)
     pins = _pinned_paths(env)
     items, repos = [], {}
-    for wt_path, meta in sorted(_load_all_meta(root).items(), key=lambda kv: kv[1].get("created_at", 0)):
-        if not os.path.isdir(wt_path) or (filter_real and _real(meta.get("repo_root", "")) != filter_real):
+    metas = sorted(_load_all_meta(root).items(), key=lambda kv: kv[1].get("created_at", 0))
+    # git forgets the worktrees whose folder was deleted by hand (their record goes too): their merged branch is offered below
+    for rr in sorted({_real(m.get("repo_root", "")) for _, m in metas if m.get("repo_root")} | ({filter_real} if filter_real else set())):
+        if os.path.isdir(rr) and (not filter_real or rr == filter_real):
+            _git(rr, "worktree", "prune", check=False)
+    for wt_path, meta in metas:
+        if filter_real and _real(meta.get("repo_root", "")) != filter_real:
+            continue
+        if not os.path.isdir(wt_path):
+            if meta.get("repo_root") and os.path.isdir(meta["repo_root"]):
+                if apply:
+                    _delete_meta(root, wt_path)
+                repos.setdefault(_real(meta["repo_root"]), _default_base(_real(meta["repo_root"])))
             continue
         info = inspect_dir(wt_path, env=env)
         if not info.get("is_worktree"):
@@ -1909,12 +2094,18 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
             held.append("a pinned session")
         if _is_under(here, wt_path):
             held.append("the current directory")
+        if not merged and not branch:
+            # a detached HEAD: its commits that no branch holds would be lost with the folder
+            lost = _git(wt_path, "rev-list", "--count", "HEAD", "--not", "--branches", check=False)
+            n = int(lost.stdout.strip() or 0) if lost.returncode == 0 and lost.stdout.strip().isdigit() else 0
+            if n:
+                held.append(plural(n, "commit") + " on no branch")
         reasons = (["merged into " + base] if merged else []) + (["idle %s" % plural(int(idle // 86400), "day")] if stale else [])
         items.append({
             "kind": "worktree", "path": wt_path, "repo_root": repo_root, "repo_name": info["repo_name"], "branch": branch,
             "base": base, "merged": merged, "stale": stale, "idle_days": int(idle // 86400), "size": _dir_size(wt_path),
             "reasons": reasons, "held": held, "candidate": bool(reasons) and not held,
-            "keeps_branch": not merged or not branch.startswith("sb/"),
+            "keeps_branch": bool(branch) and (not merged or not branch.startswith("sb/")),
         })
     if filter_real and filter_real not in repos and os.path.isdir(filter_real):
         repos[filter_real] = _default_base(filter_real)
@@ -1944,7 +2135,7 @@ def cleanup_worktrees(repo_filter=None, days=CLEANUP_DAYS, apply=False, env=None
                 _git(it["repo_root"], "worktree", "prune", check=False)
                 _delete_meta(root, it["path"])
                 _purge_pins_for_worktree(it["path"], env=env)
-                if not it["keeps_branch"]:
+                if it["branch"] and not it["keeps_branch"]:
                     _git(it["repo_root"], "branch", "-D", it["branch"], check=False)
             out["removed"].append({"kind": it["kind"], "path": it["path"], "branch": it["branch"]})
         except WorktreeError as e:

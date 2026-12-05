@@ -293,7 +293,8 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     return {
       mode: 'manual_push',
       push: shouldPush,
-      message: 'Merged locally. No agent on main or check script detected; verify and push when ready.',
+      // the Studio words it (worktrees.handoff_manual_push / _verify): a code and its parameters, never a sentence
+      code: 'no_verifier',
     };
   }
 

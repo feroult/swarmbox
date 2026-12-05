@@ -25,7 +25,7 @@ export function agentTitle(agent, background = 0) {
 }
 
 export const AGENT_GLYPH = { blocked: '!', error: '✕', stuck: '?', working: '⚡', starting: '…', done: '✓', idle: 'Z' };
-export const WORK_GLYPH = { dirty: '●', conflict: '⚠', unmerged: '↑', merged: '✓' };
+export const WORK_GLYPH = { dirty: '●', conflict: '⚠', unmerged: '↑', merged: '✓', base_missing: '?' };
 
 const count = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
 
@@ -38,7 +38,10 @@ export function workAxis(st) {
   const ahead = count(st.ahead);
   const detail = { base, ahead, behind: count(st.behind), mainDirty: Boolean(st.main_dirty) };
   if (st.dirty) return { key: 'dirty', n: count(st.uncommitted_count) || 1, ...detail };
-  if (ahead > 0 && st.can_merge === false) {
+  // its base was deleted or renamed: nothing can be counted against it, so neither "in {base}" nor "safe to close"
+  if (st.base_missing) return { key: 'base_missing', n: 0, ...detail };
+  // a merge blocked for another reason (detached, base checked out elsewhere) is not a conflict
+  if (ahead > 0 && st.can_merge === false && !st.merge_block) {
     const files = Array.isArray(st.conflict_files) ? st.conflict_files.filter(Boolean) : [];
     return { key: 'conflict', n: ahead, files, ...detail };
   }
@@ -56,6 +59,7 @@ export function nextStep(agent, work) {
   if (work) {
     const vars = { base: work.base, n: work.n };
     if (work.key === 'dirty') return { key: 'commit', vars };
+    if (work.key === 'base_missing') return null;
     if (work.key === 'conflict') return { key: 'resolve', vars };
     if (work.key === 'unmerged') return { key: work.mainDirty ? 'base_dirty' : 'merge', vars };
     return { key: 'close', vars };
