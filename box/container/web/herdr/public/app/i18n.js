@@ -97,13 +97,13 @@ export function errorText(d, fallback = '') {
   // The codes the server and the page send (tests/fast/test_ui_i18n.py checks each is a key):
   // i18n-keys: answer_failed approval_expired approve_failed automation_failed bad_action bad_arg bad_base bad_box_path bad_engine_backend
   // bad_engine_version bad_json bad_language bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages
-  // bad_prefs bad_search bad_title bad_usage_query base_not_checked_out box_status_failed branch_exists detached_head dirty_base
+  // bad_prefs bad_search bad_title bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists detached_head dirty_base
   // dirty_worktree empty_answer empty_goal empty_image engine_reset_failed engine_update_failed forbidden internal invalid_path
   // invalid_url job_busy job_cancelled job_lost job_not_cancellable merge_conflict missing_cwd missing_path model_add_failed
   // model_in_use model_search_failed model_unload_failed models_not_installed models_status_failed no_answer_keys no_commits
   // no_context no_failed_push no_git no_main_agent no_push_job no_remote no_repo no_such_pin no_such_tab no_verify_cmd not_a_dir
   // not_a_directory not_a_file not_a_git_repo not_a_worktree not_an_orphan not_found note_failed nothing_to_merge orphan_project
-  // outside_root packages_list_failed packages_search_failed push_running restricted_path stack_status_failed stop_failed
+  // outside_root packages_list_failed packages_search_failed push_running restricted_path stack_status_failed state_damaged stop_failed
   // sync_conflict sysop_goal_failed sysop_not_installed too_large undo_unavailable unknown_action unknown_addon unknown_box_action
   // unknown_model unknown_project unknown_theme unmerged_commits unsupported_image upload_failed usage_failed veto_failed
   // worktree_collision
