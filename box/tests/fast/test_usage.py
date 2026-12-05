@@ -324,6 +324,10 @@ const get = async (p) => { const r = await fetch(base + p); return { status: r.s
 try {
   if (process.env.MODE === 'absent') {
     assert.deepEqual((await get('/api/usage')).data, { available: false });
+  } else if (process.env.MODE === 'long') {
+    const r = await get('/api/usage');
+    assert.equal(r.status, 200, JSON.stringify(r.data).slice(0, 300));
+    assert.equal(r.data.timeline.length, 20000, 'a report past the 256 KiB tail of a command arrives whole');
   } else {
     let r = await get('/api/usage?by=worktree');
     assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -385,6 +389,14 @@ class UsageGateway(unittest.TestCase):
 
     def test_the_report_and_only_known_queries(self):
         self.gateway(CLI, "present")
+
+    def test_a_report_longer_than_a_command_tail_arrives_whole(self):
+        fake = os.path.join(self.tmp, "fake-usage")
+        with open(fake, "w") as f:
+            f.write("#!/usr/bin/env python3\nimport json, sys\n"
+                    "json.dump({'rows': [], 'timeline': [{'hour': i, 'tokens': {'claude': i}} for i in range(20000)]}, sys.stdout)\n")
+        os.chmod(fake, 0o755)
+        self.gateway(fake, "long")
 
     def test_an_image_without_the_command_says_so(self):
         self.gateway(os.path.join(self.tmp, "no-such-program"), "absent")

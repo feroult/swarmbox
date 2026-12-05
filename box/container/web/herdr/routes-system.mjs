@@ -73,6 +73,8 @@ const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
 // The usage page (/usage): `swarmbox-usage --json --timeline` (the agents' tokens and estimated cost per worktree, from its ledger of
 // their transcripts); USAGE_SWEEP_MS: how often the Web Studio copies what is new into that ledger (server.mjs)
 const USAGE_BIN = process.env.SWARMBOX_TEST_USAGE_BIN || 'swarmbox-usage';
+// The most of the usage report the server reads: all time with its hourly timeline grows by some kilobytes a day
+const USAGE_OUTPUT_MAX = 32 * 1024 * 1024;
 const USAGE_SINCE = new Set(['24h', '7d', '30d']);
 // or a moment with its offset: the page asks from a local midnight, so a period is whole days of the user's own calendar
 const USAGE_SINCE_AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/;
@@ -438,13 +440,15 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       return true;
     }
     // the timeline per agent whatever the rows are grouped by: the panel draws its columns per agent and lists the worktrees
-    const r = await runCommand(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : []),
-      ...(days ? ['--compare-days', days] : []), ...(worktree ? ['--worktree', worktree] : [])], null, 60000);
+    // the whole report, however long: all time with its hourly timeline passes the 256 KiB tail of an ordinary command
+    const r = await runCommandEnv(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : []),
+      ...(days ? ['--compare-days', days] : []), ...(worktree ? ['--worktree', worktree] : [])], process.env, 60000, null, null, null, USAGE_OUTPUT_MAX);
     if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
     try {
       sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
     } catch (_) {
-      sendJson(res, 502, { error: 'usage_failed', message: (r.stderr || '').split('\n').filter(Boolean).slice(-3).join('\n') || 'swarmbox-usage gave no JSON' });
+      sendJson(res, 502, { error: 'usage_failed', message: r.cut ? 'swarmbox-usage gave a report too long to read'
+        : (r.stderr || '').split('\n').filter(Boolean).slice(-3).join('\n') || 'swarmbox-usage gave no JSON' });
     }
     return true;
   }
