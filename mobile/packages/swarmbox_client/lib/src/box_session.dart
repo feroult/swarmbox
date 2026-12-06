@@ -203,9 +203,12 @@ class BoxSession {
     CreateAgentResult.fromJson,
   );
 
-  /// `POST /agents/{id}/close` (1.7).
-  Future<CommandAck> closeAgent(String agentId, {bool? dropPin}) =>
-      _command('agents/${Uri.encodeComponent(agentId)}/close', CloseAgentRequest(dropPin: dropPin).toJson());
+  /// `POST /agents/{id}/close` (1.7; `park` is 1.10, `agents.park`).
+  Future<CommandAck> closeAgent(String agentId, {bool? dropPin, bool? park, bool stepUp = false}) => _command(
+    'agents/${Uri.encodeComponent(agentId)}/close',
+    CloseAgentRequest(dropPin: dropPin, park: park).toJson(),
+    stepUp: stepUp,
+  );
 
   /// `POST /agents/{id}/rename` (1.7).
   Future<CommandAck> renameAgent(String agentId, String title) =>
@@ -296,6 +299,97 @@ class BoxSession {
   Future<CommandAck> removeWorktree(String worktreeId, {bool? force}) =>
       _command('worktrees/${Uri.encodeComponent(worktreeId)}/remove', RemoveWorktreeRequest(force: force).toJson());
 
+  // ---- 1.10 (04 §4.8): preview writes, park/parked writes, worktree commit/resolve, repo main/merge-all ----
+
+  /// `POST /previews/{port}/share` (1.10, `previews.manage`): shares a detected port as a preview.
+  Future<PreviewShareResult> sharePreview(int port, {bool stepUp = false}) =>
+      _commandAs('previews/$port/share', const {}, PreviewShareResult.fromJson, stepUp: stepUp);
+
+  /// `DELETE /previews/{port}` (1.10, `previews.manage`): stops sharing [port]; [confirm] must be true while it still
+  /// answers (`up` or `listening`).
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false, bool stepUp = false}) => _commandAs(
+    'previews/$port',
+    RemovePreviewRequest(confirm: confirm ? true : null).toJson(),
+    PreviewRemoveResult.fromJson,
+    method: 'DELETE',
+    stepUp: stepUp,
+  );
+
+  /// `POST /previews/prune` (1.10, `previews.manage`): stops sharing every port nothing listens on.
+  Future<PreviewRemoveResult> prunePreviews({bool stepUp = false}) =>
+      _commandAs('previews/prune', const {}, PreviewRemoveResult.fromJson, stepUp: stepUp);
+
+  /// `PATCH /parked/{pin_id}` (1.10, `agents.park`): renames a parked session (1 to 60 characters).
+  Future<CommandAck> renameParked(String pinId, String title, {bool stepUp = false}) => _command(
+    'parked/${Uri.encodeComponent(pinId)}',
+    RenameParkedRequest(title: title).toJson(),
+    method: 'PATCH',
+    stepUp: stepUp,
+  );
+
+  /// `DELETE /parked/{pin_id}` (1.10, `agents.park`): forgets a parked session (`confirm: true` always, after the
+  /// person confirmed).
+  Future<CommandAck> forgetParked(String pinId, {bool stepUp = false}) => _command(
+    'parked/${Uri.encodeComponent(pinId)}',
+    const ForgetParkedRequest().toJson(),
+    method: 'DELETE',
+    stepUp: stepUp,
+  );
+
+  /// `POST /worktrees/{id}/commit` (1.10, `worktrees.commit`): asks the worktree's own agent to commit; [thenMerge]
+  /// queues a merge for when it finishes.
+  Future<WorktreeAgentResult> commitWorktree(
+    String worktreeId, {
+    bool thenMerge = false,
+    bool? squash,
+    bool? clean,
+    bool stepUp = false,
+  }) => _commandAs(
+    'worktrees/${Uri.encodeComponent(worktreeId)}/commit',
+    CommitWorktreeRequest(
+      thenMerge: thenMerge ? MergeWorktreeRequest(squash: squash, clean: clean) : null,
+    ).toJson(),
+    WorktreeAgentResult.fromJson,
+    stepUp: stepUp,
+  );
+
+  /// `POST /worktrees/{id}/resolve` (1.10, `worktrees.commit`): asks the worktree's own agent to resolve its conflict
+  /// with its base.
+  Future<WorktreeAgentResult> resolveWorktree(String worktreeId, {bool stepUp = false}) => _commandAs(
+    'worktrees/${Uri.encodeComponent(worktreeId)}/resolve',
+    const {},
+    WorktreeAgentResult.fromJson,
+    stepUp: stepUp,
+  );
+
+  /// `DELETE /worktrees/{id}/queued-merge` (1.10, `worktrees.commit`): cancels a merge queued after a commit.
+  Future<WorktreeAgentResult> cancelQueuedMerge(String worktreeId, {bool stepUp = false}) => _commandAs(
+    'worktrees/${Uri.encodeComponent(worktreeId)}/queued-merge',
+    null,
+    WorktreeAgentResult.fromJson,
+    method: 'DELETE',
+    stepUp: stepUp,
+  );
+
+  /// `POST /repos/{repo}/main` (1.10, `repos.main`): runs [action] on the repository's main checkout (`undo_merge`
+  /// sends `confirm: true`). Returns the started [PushJob] for `push`, null for the other actions.
+  Future<PushJob?> repoMainAction(String repoId, RepoMainAction action, {bool stepUp = false}) => _commandAs(
+    'repos/${Uri.encodeComponent(repoId)}/main',
+    RepoMainRequest.of(action).toJson(),
+    (json) => json.containsKey('job') ? PushStarted.fromJson(json).job : (CommandAck.fromJson(json), null).$2,
+    stepUp: stepUp,
+  );
+
+  /// `POST /repos/{repo}/merge-all` (1.10, `repos.main`): merges every worktree of [repoId] that can be (`confirm:
+  /// true` always, after the person confirmed).
+  Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean, bool stepUp = false}) =>
+      _commandAs(
+        'repos/${Uri.encodeComponent(repoId)}/merge-all',
+        MergeAllRequest(squash: squash, clean: clean).toJson(),
+        MergeAllResult.fromJson,
+        stepUp: stepUp,
+      );
+
   /// Signs with the device key in the box's time (the skew its last answer showed).
   late final CommandSigner _signer = CommandSigner(
     key: pairing.key,
@@ -307,8 +401,13 @@ class BoxSession {
   Future<CommandAck> _command(String path, Map<String, Object?>? body, {bool stepUp = false, String method = 'POST'}) =>
       _signedCall((sign) => _authed.command(path, body, sign, method: method), stepUp: stepUp);
 
-  Future<T> _commandAs<T>(String path, Map<String, Object?> body, T Function(Map<String, Object?>) read) =>
-      _signedCall((sign) => _authed.commandAs(path, body, sign, read));
+  Future<T> _commandAs<T>(
+    String path,
+    Map<String, Object?>? body,
+    T Function(Map<String, Object?>) read, {
+    bool stepUp = false,
+    String method = 'POST',
+  }) => _signedCall((sign) => _authed.commandAs(path, body, sign, read, method: method), stepUp: stepUp);
 
   /// A signed command, sent again only when the box surely did not apply it: a new login after an ended token, or once
   /// more with a fresh ts after `stale_signature` (the box's clock, learned from that answer). Each try has a new key.

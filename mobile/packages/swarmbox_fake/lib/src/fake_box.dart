@@ -10,8 +10,8 @@ part 'demo_reads.dart';
 
 /// What the fake box refuses, as the real one would answer (04 §4.1): [error] is the body's `error`.
 final class FakeBoxRefusal implements Exception {
-  FakeBoxRefusal(String code, String message, {bool retryable = false})
-    : error = ApiError(code: code, message: message, retryable: retryable);
+  FakeBoxRefusal(String code, String message, {bool retryable = false, Map<String, Object?>? details})
+    : error = ApiError(code: code, message: message, retryable: retryable, details: details);
 
   final ApiError error;
 
@@ -27,8 +27,13 @@ final class FakeBoxRefusal implements Exception {
 /// [ApplyEvent.apply] the app uses, and is sent to [events]. So the state is, by construction, the first state with
 /// the journal applied.
 class FakeBox {
-  FakeBox({required this._snapshot, required this._meta, DateTime Function()? clock, this.retention = 2000})
-    : _clock = clock ?? (() => DateTime.now().toUtc());
+  FakeBox({
+    required this._snapshot,
+    required this._meta,
+    DateTime Function()? clock,
+    this.retention = 2000,
+    this.commitMergeDelay = const Duration(milliseconds: 1200),
+  }) : _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// The design's box: the agents, repositories and held approval of screens 04 and 05, as the contract's examples
   /// have them (contracts/m-v1/examples/snapshot/the-design-box.json), moved in time so that the example's moment is
@@ -41,10 +46,10 @@ class FakeBox {
     final meta = BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>);
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
-      // The demo box sums up its tabs (sysop-first-design), serves briefings and the reads of 1.9, so it says it can.
+      // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9 and the writes of 1.10.
       meta: meta.copyWith(
-        apiVersion: '1.9',
-        capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19},
+        apiVersion: '1.10',
+        capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19, ...writesOf110},
       ),
       clock: now,
     );
@@ -101,6 +106,9 @@ class FakeBox {
   /// The capabilities of the reads and worktree commands of 1.9 (04 §4.7).
   static const readsOf19 = {'files', 'previews', 'usage', 'worktrees.detail', 'worktrees.push'};
 
+  /// The capabilities of the writes of 1.10 (04 §4.8).
+  static const writesOf110 = {'previews.manage', 'agents.park', 'worktrees.commit', 'repos.main'};
+
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {
     final text = contractExamples[path];
@@ -111,11 +119,15 @@ class FakeBox {
   /// How many events the journal keeps; a seq older than that asks for a reload, as on a real box.
   final int retention;
 
+  /// How long a queued commit-then-merge waits before merging in the demo box.
+  final Duration commitMergeDelay;
+
   Snapshot _snapshot;
   final BoxMeta _meta;
   final DateTime Function() _clock;
   final List<BoxEvent> _journal = [];
   final StreamController<BoxEvent> _live = StreamController<BoxEvent>.broadcast(sync: true);
+  final StreamController<AgentPulseFrame> _pulses = StreamController<AgentPulseFrame>.broadcast(sync: true);
   int _ids = 0;
   int _tabs = 0;
 
@@ -237,6 +249,75 @@ class FakeBox {
 
   /// Every event from now on, in seq order.
   Stream<BoxEvent> get events => _live.stream;
+
+  /// Every live activity pulse from now on (1.6): never journalled, so never resent.
+  Stream<AgentPulseFrame> get pulses => _pulses.stream;
+
+  /// A working tab says what it is doing right now (`agent.pulse`).
+  AgentPulseFrame pulse(String agentId, PulseKind kind, String label, {int? progress}) {
+    agent(agentId);
+    final frame = AgentPulseFrame(agentId: agentId, kind: kind, label: label, progress: progress);
+    _pulses.add(frame);
+    return frame;
+  }
+
+  /// One tab in each state a card can show, and a waiting worktree in each state of its work, beside the design's
+  /// (`?demo=states`, and the cards' goldens): starting, stuck, failed, idle with jobs left running, done in a
+  /// worktree; work not committed, and a conflict with its base.
+  void addStateGallery() {
+    final folder = _snapshot.folders.first;
+    final since = _clock().subtract(const Duration(minutes: 3));
+    var index = _snapshot.agents.fold<int>(0, (m, a) => a.index > m ? a.index : m);
+    Agent tab(String id, String title, AgentState state, {String? message, int? background, SessionContext? ctx}) =>
+        Agent(
+          agentId: id,
+          index: ++index,
+          title: title,
+          kind: AgentKind.claude,
+          state: state,
+          message: message,
+          background: background,
+          cwd: folder.path,
+          folderId: folder.folderId,
+          context: ctx ?? SessionContext.ready,
+          isActive: false,
+          stateSince: since,
+        );
+    for (final a in [
+      tab('tg1', 'Cache Warmup', AgentState.working, ctx: SessionContext.preparing),
+      tab('tg2', 'Schema Migration', AgentState.stalled, message: 'alembic upgrade head'),
+      tab('tg3', 'Deploy Preview', AgentState.error, message: 'podman build failed: no space left on device'),
+      tab('tg4', 'Dev Server', AgentState.idle, message: 'Started the dev server on :5173.', background: 2),
+    ]) {
+      openTab(a);
+    }
+    for (final w in [
+      Worktree(
+        worktreeId: 'wt_docs-refresh',
+        folderId: folder.folderId,
+        branch: 'docs-refresh',
+        base: 'main',
+        ahead: 0,
+        uncommitted: 3,
+        canMerge: true,
+        conflicts: 0,
+        createdAt: since,
+      ),
+      Worktree(
+        worktreeId: 'wt_rate-window',
+        folderId: folder.folderId,
+        branch: 'rate-window',
+        base: 'main',
+        ahead: 4,
+        uncommitted: 0,
+        canMerge: false,
+        conflicts: 2,
+        createdAt: since,
+      ),
+    ]) {
+      emit(EventData.worktreeUpdated(w));
+    }
+  }
 
   /// The events after [since], or null when [since] is of another epoch or older than the journal keeps: then the
   /// client reloads the snapshot (the `reset` of 04 §4.3).
@@ -626,12 +707,17 @@ class FakeBox {
     return agent;
   }
 
-  /// Closes a tab (`POST /agents/{id}/close`): a pinned agent is parked, to wake later, unless [dropPin].
-  BoxEvent closeAgent(String agentId, {bool? dropPin}) {
+  /// Closes a tab (`POST /agents/{id}/close`): a pinned agent (or one closed with `park: true`) is parked, to wake
+  /// later, unless [dropPin] or `park: false`. `park` and `dropPin` together are refused (`bad_body`).
+  BoxEvent closeAgent(String agentId, {bool? dropPin, bool? park}) {
+    if (dropPin != null && park != null) {
+      throw FakeBoxRefusal('bad_body', 'park and drop_pin say opposite things');
+    }
     final a = agent(agentId);
     final closed = closeTab(agentId);
-    final pinId = a.pinId;
-    if (pinId == null || dropPin == true || a.kind == AgentKind.shell) return closed;
+    if (a.kind == AgentKind.shell || dropPin == true || park == false) return closed;
+    final pinId = a.pinId ?? (park == true ? 'p_${(++_ids).toRadixString(16).padLeft(6, '0')}' : null);
+    if (pinId == null) return closed;
     return emit(
       EventData.parkedUpdated(
         Parked(
@@ -783,7 +869,11 @@ class FakeBox {
   /// The worktrees' behind after a sync, by worktree id.
   final Map<String, int> _synced = {};
   final Map<String, int> _mergeCommits = {};
+  final Map<String, int> _committedUncommitted = {};
+  final Map<String, Timer> _queuedMerges = {};
   final Set<String> _removedWorktrees = {};
+  List<Preview>? _previews;
+  var _closed = false;
 
   /// What a path points at (`GET /files/stat`): `~/…` or `/tmp/…`, a relative one against [cwd] (an agent's folder),
   /// and a `:12`, `:12:3` or `#L12-L30` suffix read as its line when the path itself is not there.
@@ -895,12 +985,20 @@ class FakeBox {
   bool hasPreviews = true;
 
   /// The dev servers (`GET /previews`): one shared and up, one shared and down, one only detected; none without
-  /// [hasPreviews].
+  /// [hasPreviews]. Stateful once shared, removed or pruned (1.10).
   PreviewList previews() {
-    final json = example(hasPreviews ? 'preview-list/shared-and-detected.json' : 'preview-list/none.json');
+    if (!hasPreviews) {
+      return PreviewList(serverTime: _clock(), seq: _snapshot.headSeq, previews: const []);
+    }
+    return PreviewList(serverTime: _clock(), seq: _snapshot.headSeq, previews: List.unmodifiable(_previewEntries()));
+  }
+
+  List<Preview> _previewEntries() {
+    if (_previews case final existing?) return existing;
+    final json = example('preview-list/shared-and-detected.json');
     final shift = _clock().difference(DateTime.parse(json['server_time']! as String));
-    return PreviewList.fromJson(_shifted(json, shift)! as Map<String, Object?>)
-        .copyWith(serverTime: _clock(), seq: _snapshot.headSeq);
+    final list = PreviewList.fromJson(_shifted(json, shift)! as Map<String, Object?>);
+    return _previews = [...list.previews];
   }
 
   /// What the agents spent in [period] (`GET /usage`), from a ledger of 40 days that is the same at each reload.
@@ -998,9 +1096,9 @@ class FakeBox {
 
   /// Pushes the main checkout of the worktree's repository (`POST /worktrees/{id}/push`): the hook runs, then the send;
   /// the detail's `main.push` follows it, and the repository's ahead is 0 once it is pushed.
-  PushStarted pushWorktree(String worktreeId) {
-    final w = _worktree(worktreeId);
-    final folder = w.folder;
+  PushStarted pushWorktree(String worktreeId) => _startPush(_worktree(worktreeId).folder);
+
+  PushStarted _startPush(Folder folder) {
     final running = _pushes[folder.folderId];
     if (running != null && _clock().difference(running.at) < _pushTime) {
       throw FakeBoxRefusal('push_running', 'a push of ${folder.name} is running');
@@ -1084,6 +1182,302 @@ class FakeBox {
       );
     }
   }
+
+  // ---- The writes of 1.10 (04 §4.8): previews, parked, worktree commit/resolve, repo main/merge-all ----
+
+  /// Shares a detected dev server (`POST /previews/{port}/share`): moves it to Shared with a public URL.
+  PreviewShareResult sharePreview(int port) {
+    if (port < 1 || port > 65535) throw FakeBoxRefusal('bad_port', 'port must be an integer from 1 to 65535');
+    if (port == 7681) throw FakeBoxRefusal('preview_refused', 'cannot share the box web port');
+    final list = _previewEntries();
+    final idx = list.indexWhere((e) => e.port == port);
+    final urls = PreviewUrls(public: ['https://$port-devbox.example.dev/'], local: ['http://127.0.0.1:$port/']);
+    final Preview updated;
+    if (idx >= 0) {
+      final cur = list[idx];
+      updated = cur.copyWith(shared: true, urls: urls, addedAt: cur.addedAt ?? _clock());
+      list[idx] = updated;
+    } else {
+      updated = Preview(port: port, shared: true, state: PreviewState.up, urls: urls, addedAt: _clock());
+      list.add(updated);
+    }
+    return PreviewShareResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      ok: true,
+      port: port,
+      name: updated.name,
+      urls: updated.urls,
+    );
+  }
+
+  /// Stops sharing a port (`DELETE /previews/{port}`): refuses a live port without [confirm]; drops a down one, or
+  /// returns a live one to Detected.
+  PreviewRemoveResult removePreview(int port, {bool confirm = false}) {
+    if (port < 1 || port > 65535) throw FakeBoxRefusal('bad_port', 'port must be an integer from 1 to 65535');
+    final list = _previewEntries();
+    final idx = list.indexWhere((e) => e.port == port && e.shared);
+    if (idx < 0) throw FakeBoxRefusal('not_shared', 'port $port is not shared');
+    final entry = list[idx];
+    if ((entry.state == PreviewState.up || entry.state == PreviewState.listening) && !confirm) {
+      throw FakeBoxRefusal(
+        'confirm_required',
+        'port $port is still ${entry.state.name}; pass confirm: true to stop sharing it',
+        details: {'state': entry.state.name},
+      );
+    }
+    if (entry.state == PreviewState.down) {
+      list.removeAt(idx);
+    } else {
+      list[idx] = entry.copyWith(
+        shared: false,
+        addedAt: null,
+        urls: PreviewUrls(public: const [], local: entry.urls.local),
+      );
+    }
+    return PreviewRemoveResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, removed: [port]);
+  }
+
+  /// Stops sharing every down port (`POST /previews/prune`).
+  PreviewRemoveResult prunePreviews() {
+    final list = _previewEntries();
+    final removed = <int>[];
+    list.removeWhere((e) {
+      if (e.shared && e.state == PreviewState.down) {
+        removed.add(e.port);
+        return true;
+      }
+      return false;
+    });
+    return PreviewRemoveResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, removed: removed);
+  }
+
+  /// Renames a parked session (`PATCH /parked/{pin_id}`): 1 to 60 characters.
+  BoxEvent renameParked(String pinId, String title) {
+    final p = _snapshot.parked.firstWhere(
+      (p) => p.pinId == pinId,
+      orElse: () => throw FakeBoxRefusal('no_such_pin', 'no parked session $pinId'),
+    );
+    final t = title.trim();
+    if (t.isEmpty || t.length > 60) throw FakeBoxRefusal('bad_body', 'a title of 1 to 60 characters');
+    return emit(
+      EventData.parkedUpdated(p.copyWith(title: t)),
+      origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+    );
+  }
+
+  /// Forgets a parked session (`DELETE /parked/{pin_id}`): requires [confirm].
+  BoxEvent forgetParked(String pinId, {bool confirm = true}) {
+    if (!confirm) throw FakeBoxRefusal('confirm_required', 'forgetting a parked session requires confirm: true');
+    if (!_snapshot.parked.any((p) => p.pinId == pinId)) {
+      throw FakeBoxRefusal('no_such_pin', 'no parked session $pinId');
+    }
+    return emit(
+      EventData.parkedRemoved(ParkedRef(pinId: pinId)),
+      origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+    );
+  }
+
+  /// Asks a worktree's live agent to commit (`POST /worktrees/{id}/commit`); with [thenMerge], queues a merge that
+  /// lands after [commitMergeDelay].
+  WorktreeAgentResult commitWorktree(String worktreeId, {bool thenMerge = false, bool? squash, bool? clean}) {
+    final w = _worktree(worktreeId);
+    final a = _worktreeAgent(w);
+    if (a == null) throw FakeBoxRefusal('no_worktree_agent', 'no live agent tab in this worktree; open one first');
+    if (w.uncommitted == 0) {
+      throw FakeBoxRefusal('nothing_to_commit', 'no uncommitted changes to commit in this worktree');
+    }
+    setStatus(a.agentId, AgentState.working, message: thenMerge ? 'committing changes, then merging…' : 'committing…');
+    if (thenMerge) {
+      _queuedMerges.remove(w.id)?.cancel();
+      _queuedMerges[w.id] = Timer(commitMergeDelay, () {
+        _queuedMerges.remove(w.id);
+        if (_closed) return;
+        _committedUncommitted[w.id] = 0;
+        _removedWorktrees.add(w.id);
+        if (w.live != null) {
+          emit(
+            EventData.worktreeRemoved(WorktreeRef(worktreeId: w.id)),
+            origin: const EventOrigin(source: OriginSource.box),
+          );
+        }
+        final folder = _snapshot.folders.where((f) => f.folderId == w.folder.folderId).firstOrNull;
+        if (folder != null) {
+          emit(
+            EventData.folderUpdated(folder.copyWith(ahead: (folder.ahead ?? 0) + 1)),
+            origin: const EventOrigin(source: OriginSource.box),
+          );
+        }
+        if (_snapshot.agents.any((t) => t.agentId == a.agentId)) {
+          if (clean == true) {
+            closeTab(a.agentId);
+          } else {
+            setStatus(a.agentId, AgentState.done, message: 'committed and merged into ${w.base}');
+          }
+        }
+      });
+    } else {
+      _committedUncommitted[w.id] = 0;
+      _mergeCommits[w.id] = (_mergeCommits[w.id] ?? 0) + 1;
+    }
+    return WorktreeAgentResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      ok: true,
+      agentId: a.agentId,
+      queued: thenMerge,
+    );
+  }
+
+  /// Asks a worktree's live agent to resolve its conflict (`POST /worktrees/{id}/resolve`).
+  WorktreeAgentResult resolveWorktree(String worktreeId) {
+    final w = _worktree(worktreeId);
+    final a = _worktreeAgent(w);
+    if (a == null) throw FakeBoxRefusal('no_worktree_agent', 'no live agent tab in this worktree; open one first');
+    if (w.uncommitted > 0) {
+      throw FakeBoxRefusal(
+        'dirty_worktree',
+        'worktree has uncommitted changes; commit or stash them first',
+        details: {'uncommitted_count': w.uncommitted},
+      );
+    }
+    if (w.canMerge && w.story.conflictFiles.isEmpty) {
+      throw FakeBoxRefusal('nothing_to_resolve', 'this worktree has no conflict with its base');
+    }
+    setStatus(a.agentId, AgentState.working, message: 'resolving conflict with ${w.base}…');
+    return WorktreeAgentResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      ok: true,
+      agentId: a.agentId,
+      queued: false,
+    );
+  }
+
+  /// Cancels a merge queued after a commit (`DELETE /worktrees/{id}/queued-merge`).
+  WorktreeAgentResult cancelQueuedMerge(String worktreeId) {
+    final w = _worktree(worktreeId);
+    _queuedMerges.remove(w.id)?.cancel();
+    return WorktreeAgentResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, queued: false);
+  }
+
+  /// Runs an action on a repository's main checkout (`POST /repos/{repo}/main`). Returns the [PushStarted] for `push`,
+  /// null for the other actions (verify and verify_and_push also run a fake push job with phases on `main.push`).
+  PushStarted? repoMainAction(String repoId, RepoMainAction action, {bool? confirm}) {
+    if (action == RepoMainAction.unknown) throw FakeBoxRefusal('bad_body', 'unknown main action');
+    if (action.destructive && confirm != true) {
+      throw FakeBoxRefusal('confirm_required', 'confirm: true is required to undo the last merge');
+    }
+    final folder = _folder(repoId);
+    switch (action) {
+      case RepoMainAction.push:
+        return _startPush(folder);
+      case RepoMainAction.verify:
+      case RepoMainAction.verifyAndPush:
+        _startPush(folder);
+        return null;
+      case RepoMainAction.commit:
+        final mainAgent = _mainAgent(folder);
+        if (mainAgent == null) throw FakeBoxRefusal('no_main_agent', 'no active agent terminal on main');
+        setStatus(mainAgent.agentId, AgentState.working, message: 'committing changes on ${folder.branch ?? 'main'}…');
+        emit(
+          EventData.folderUpdated(folder.copyWith(uncommitted: 0, ahead: (folder.ahead ?? 0) + 1)),
+          origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+        );
+        return null;
+      case RepoMainAction.fixPush:
+        final mainAgent = _mainAgent(folder);
+        if (mainAgent == null) throw FakeBoxRefusal('no_main_agent', 'no active agent terminal on main');
+        setStatus(mainAgent.agentId, AgentState.working, message: 'fixing failed push on ${folder.branch ?? 'main'}…');
+        return null;
+      case RepoMainAction.undoMerge:
+        if ((folder.uncommitted ?? 0) > 0) {
+          throw FakeBoxRefusal('dirty_base', '${folder.name} has ${folder.uncommitted} uncommitted changes');
+        }
+        if ((folder.ahead ?? 0) == 0) {
+          throw FakeBoxRefusal('nothing_to_undo', 'no merge commit to undo on ${folder.name}');
+        }
+        emit(
+          EventData.folderUpdated(folder.copyWith(ahead: (folder.ahead ?? 1) - 1)),
+          origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+        );
+        return null;
+      case RepoMainAction.unknown:
+        throw FakeBoxRefusal('bad_body', 'unknown main action');
+    }
+  }
+
+  /// Merges every worktree of [repoId] that can be (`POST /repos/{repo}/merge-all`): requires [confirm].
+  MergeAllResult mergeAllWorktrees(String repoId, {bool confirm = true, bool? squash, bool? clean}) {
+    if (!confirm) throw FakeBoxRefusal('confirm_required', 'confirm: true is required to merge all worktrees');
+    final folder = _folder(repoId);
+    if ((folder.uncommitted ?? 0) > 0) {
+      throw FakeBoxRefusal('dirty_base', 'the main checkout has ${folder.uncommitted} uncommitted change(s)');
+    }
+    final merged = <MergeAllEntry>[];
+    final queued = <MergeAllEntry>[];
+    final refused = <MergeAllEntry>[];
+    var addedAhead = 0;
+    for (final w in _worktrees().where((w) => w.folder.folderId == folder.folderId)) {
+      if (!w.canMerge) {
+        refused.add(
+          MergeAllEntry(
+            worktreeId: w.id,
+            branch: w.branch,
+            reason: MergeAllReason.conflict,
+            message: 'conflicts with ${w.base} in ${w.story.conflictFiles.join(', ')}',
+          ),
+        );
+      } else if (w.uncommitted > 0) {
+        if (_worktreeAgent(w) != null) {
+          commitWorktree(w.id, thenMerge: true, squash: squash, clean: clean);
+          queued.add(MergeAllEntry(worktreeId: w.id, branch: w.branch, reason: MergeAllReason.waitsForCommit));
+        } else {
+          refused.add(MergeAllEntry(worktreeId: w.id, branch: w.branch, reason: MergeAllReason.uncommitted));
+        }
+      } else if (w.ahead == 0) {
+        refused.add(MergeAllEntry(worktreeId: w.id, branch: w.branch, reason: MergeAllReason.nothingToMerge));
+      } else {
+        _removedWorktrees.add(w.id);
+        if (w.live != null) {
+          emit(
+            EventData.worktreeRemoved(WorktreeRef(worktreeId: w.id)),
+            origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+          );
+        }
+        addedAhead += 1;
+        merged.add(MergeAllEntry(worktreeId: w.id, branch: w.branch));
+      }
+    }
+    if (addedAhead > 0) {
+      final current = _folder(repoId);
+      emit(
+        EventData.folderUpdated(current.copyWith(ahead: (current.ahead ?? 0) + addedAhead)),
+        origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+      );
+    }
+    return MergeAllResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      ok: true,
+      merged: merged,
+      queued: queued,
+      refused: refused,
+    );
+  }
+
+  Folder _folder(String repoId) => _snapshot.folders.firstWhere(
+    (f) => f.folderId == repoId && f.git,
+    orElse: () => throw FakeBoxRefusal('no_such_repo', 'no repository $repoId'),
+  );
+
+  Agent? _worktreeAgent(_DemoWorktree w) => _snapshot.agents
+      .where((a) => a.folderId == w.folder.folderId && a.worktree?.branch == w.branch && a.kind != AgentKind.shell)
+      .firstOrNull;
+
+  Agent? _mainAgent(Folder folder) => _snapshot.agents
+      .where((a) => a.folderId == folder.folderId && a.worktree == null && a.kind != AgentKind.shell)
+      .firstOrNull;
 
   static final _lineSuffix = RegExp(r'^(.+?)(?::(\d+)(?::(\d+))?|#L(\d+)(?:-L(\d+))?)$');
   static final _worktreePath = RegExp(r'^(~/[^/]+)/\.worktrees/([^/]+)(/.*)?$');
@@ -1220,7 +1614,15 @@ class FakeBox {
 
   /// Ends the live events: each listener gets its done event. It does not wait for them, so a listener that is
   /// never cancelled (a provider still alive) cannot hold it.
-  void close() => unawaited(_live.close());
+  void close() {
+    _closed = true;
+    for (final t in _queuedMerges.values) {
+      t.cancel();
+    }
+    _queuedMerges.clear();
+    unawaited(_live.close());
+    unawaited(_pulses.close());
+  }
 
   Approval _pendingApproval(String approvalId) => _snapshot.pending.approvals.firstWhere(
     (a) => a.approvalId == approvalId,

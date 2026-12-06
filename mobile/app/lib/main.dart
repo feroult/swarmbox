@@ -18,6 +18,7 @@ const _demoDefine = bool.fromEnvironment('SB_DEMO');
 const _studioDefine = String.fromEnvironment('SB_STUDIO');
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   final query = Uri.base.queryParameters;
   final flavor = flavorFromQuery(query);
   final language = languageFromName(query['lang']); // `?lang=pt` on the web: a preview in that language
@@ -50,6 +51,7 @@ void main() {
         else if (demo)
           boxLinkProvider.overrideWith((ref) {
             final link = DemoLink.mode(DemoMode.of(query['demo']), beat: const Duration(seconds: 2));
+            if (query['demo'] == 'states') link.box.addStateGallery(); // `?demo=states`: a card in every state
             ref.onDispose(link.close);
             return link;
           }),
