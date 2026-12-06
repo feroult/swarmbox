@@ -1,9 +1,11 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
+import 'package:swarmbox/core/connection/link_status.dart';
 import 'package:swarmbox/features/common/application/link_actions.dart';
 import 'package:swarmbox/features/previews/domain/preview_rows.dart';
 import 'package:swarmbox/router/router.dart';
@@ -14,17 +16,34 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import '../support/app_harness.dart';
 
 /// The demo box, with its previews scripted: [lists] answer the reads in turn (the last one again), [capable] says
-/// whether its meta has `previews`.
+/// whether its meta has `previews`, [canManage] whether it has `previews.manage`, [health] overrides link health, and
+/// [shareRefusal] / [removeRefusal] inject box refusals.
 class _Link extends DemoLink {
-  _Link({this.lists, this.capable = true}) : super(box: FakeBox.design(clock: () => designMoment));
+  _Link({
+    this.lists,
+    this.capable = true,
+    this.canManage = true,
+    this.health = LinkHealth.live,
+    this.shareRefusal,
+    this.removeRefusal,
+  }) : super(box: FakeBox.design(clock: () => designMoment));
 
   final List<PreviewList>? lists;
   final bool capable;
+  final bool canManage;
+  final LinkHealth health;
+  final LinkRefusal? shareRefusal;
+  final LinkRefusal? removeRefusal;
   int reads = 0;
 
   @override
-  Set<String> get capabilities =>
-      capable ? super.capabilities : {...super.capabilities.where((c) => c != BoxCapability.previews)};
+  LinkStatus get status => LinkStatus(health, since: designMoment);
+
+  @override
+  Set<String> get capabilities => {
+    for (final c in super.capabilities)
+      if ((capable || c != BoxCapability.previews) && (canManage || c != BoxCapability.previewsManage)) c,
+  };
 
   @override
   Future<PreviewList> previews() async {
@@ -32,6 +51,18 @@ class _Link extends DemoLink {
     reads++;
     if (scripted == null) return super.previews();
     return scripted[(reads - 1).clamp(0, scripted.length - 1)];
+  }
+
+  @override
+  Future<PreviewShareResult> sharePreview(int port) async {
+    if (shareRefusal != null) throw shareRefusal!;
+    return super.sharePreview(port);
+  }
+
+  @override
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false}) async {
+    if (removeRefusal != null) throw removeRefusal!;
+    return super.removePreview(port, confirm: confirm);
   }
 }
 
@@ -200,20 +231,179 @@ void main() {
     expect(felt, contains('HapticFeedbackType.lightImpact'));
   });
 
-  testWidgets('without the capability, Settings has no way in', (tester) async {
-    await _open(tester, link: _Link(capable: false), route: Routes.settings);
-    expect(find.byKey(const Key('to-previews')), findsNothing);
+  testWidgets('without the capability, the Box hub has no way in', (tester) async {
+    await _open(tester, link: _Link(capable: false), route: Routes.box);
+    expect(find.byKey(const Key('hub-previews')), findsNothing);
   });
 
-  testWidgets('with it, Settings › This box opens Previews', (tester) async {
-    await _open(tester, route: Routes.settings);
-    await tester.tap(find.byKey(const Key('to-previews')));
+  testWidgets('with it, the Box hub opens Previews', (tester) async {
+    await _open(tester, route: Routes.box);
+    await tester.tap(find.byKey(const Key('hub-previews')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('preview-5173-row')), findsOneWidget);
   });
 
+  testWidgets('leading full swipe on a detected server shares it with haptic and offers its link', (tester) async {
+    final felt = _haptics(tester);
+    final (actions, _) = await _open(tester);
+    expect(find.text('DETECTED, NOT SHARED'), findsOneWidget);
+    // Full swipe right across the 800 px test viewport (> 65%).
+    await tester.drag(find.byKey(const Key('preview-8000-row')), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    expect(felt, contains('HapticFeedbackType.mediumImpact'));
+    expect(find.text('DETECTED, NOT SHARED'), findsNothing);
+    expect(find.byKey(const Key('preview-8000-row')), findsOneWidget);
+    // Snackbar offers its link immediately.
+    await tester.tap(find.text('Copy link'));
+    await tester.pumpAndSettle();
+    expect(actions.done, [('copy', 'https://8000-devbox.example.dev/')]);
+  });
+
+  testWidgets('context sheet on a detected server shares it as a preview', (tester) async {
+    await _open(tester);
+    await tester.tap(find.byKey(const Key('preview-8000-row')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-share-server')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('preview-share-server')));
+    await tester.pumpAndSettle();
+    expect(find.text('DETECTED, NOT SHARED'), findsNothing);
+    expect(find.byKey(const Key('preview-8000-row')), findsOneWidget);
+  });
+
+  testWidgets('stopping a live shared preview opens a destructive confirm before removing', (tester) async {
+    await _open(tester);
+    // Full swipe left on live :5173 opens the confirm dialog.
+    await tester.drag(find.byKey(const Key('preview-5173-row')), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-stop-confirm')), findsOneWidget);
+    expect(find.textContaining(':5173 stops being reachable'), findsOneWidget);
+    // Cancel leaves it in Shared.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byKey(const Key('preview-5173-row'))).dy <
+          tester.getTopLeft(find.text('DETECTED, NOT SHARED')).dy,
+      isTrue,
+    );
+    // Confirm moves :5173 back to Detected.
+    await tester.drag(find.byKey(const Key('preview-5173-row')), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview-stop-confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byKey(const Key('preview-5173-row'))).dy >
+          tester.getTopLeft(find.text('DETECTED, NOT SHARED')).dy,
+      isTrue,
+    );
+  });
+
+  testWidgets('stopping a down shared preview removes it at once with Undo that shares it again', (tester) async {
+    await _open(tester);
+    await tester.drag(find.byKey(const Key('preview-8080-row')), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-stop-confirm')), findsNothing);
+    expect(find.byKey(const Key('preview-8080-row')), findsNothing);
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-8080-row')), findsOneWidget);
+  });
+
+  testWidgets('prune footer button lists down previews in confirm and removes them', (tester) async {
+    await _open(tester);
+    expect(find.byKey(const Key('previews-prune')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('previews-prune')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-prune-confirm')), findsOneWidget);
+    expect(find.textContaining('api-docs'), findsWidgets);
+    expect(find.textContaining(':8080'), findsWidgets);
+    await tester.tap(find.byKey(const Key('preview-prune-confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-8080-row')), findsNothing);
+    expect(find.byKey(const Key('previews-prune')), findsNothing);
+  });
+
+  testWidgets('a box refusal on share or remove shows the box message in words', (tester) async {
+    await _open(
+      tester,
+      link: _Link(
+        shareRefusal: const LinkRefusal('preview_refused', 'cannot share the box web port'),
+        removeRefusal: const LinkRefusal('not_shared', 'port 8080 is not shared'),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('preview-8000-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview-share-server')));
+    await tester.pumpAndSettle();
+    expect(find.text('cannot share the box web port'), findsOneWidget);
+
+    await tester.drag(find.byKey(const Key('preview-8080-row')), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('port 8080 is not shared'), findsOneWidget);
+  });
+
+  testWidgets('without previews.manage, writes are hidden on swipes/footer and disabled with reason in sheet', (
+    tester,
+  ) async {
+    final (actions, _) = await _open(tester, link: _Link(canManage: false));
+    expect(find.byKey(const Key('previews-prune')), findsNothing);
+    // Detected sheet disables Share as a preview with reason, keeps Copy command working.
+    await tester.tap(find.byKey(const Key('preview-8000-row')));
+    await tester.pumpAndSettle();
+    expect(find.text('Update the box to manage previews here'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('preview-share-server')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-copy-command')), findsOneWidget); // sheet stayed open
+    await tester.tap(find.byKey(const Key('preview-copy-command')));
+    await tester.pumpAndSettle();
+    expect(actions.done, [('copy', 'swarmbox-preview 8000')]);
+  });
+
+  testWidgets('when the link is not live, writes explain why in the sheet and prune is disabled', (tester) async {
+    await _open(tester, link: _Link(health: LinkHealth.degraded));
+    expect(tester.widget<TextButton>(find.byKey(const Key('previews-prune'))).onPressed, isNull);
+    expect(find.text('Waiting for the box connection'), findsNothing, reason: 'offline, the banner above says it');
+    await tester.tap(find.byKey(const Key('preview-8080-row')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview-stop-sharing')), findsOneWidget);
+    expect(find.text('Waiting for the box connection'), findsWidgets);
+  });
+
+  testWidgets('screen readers get preview writes as custom semantics actions', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await _open(tester);
+      final detectedNode = tester.getSemantics(find.byKey(const ValueKey('preview-8000')));
+      final detectedLabels = <String>[];
+      void collect(SemanticsNode n, List<String> out) {
+        final ids = n.getSemanticsData().customSemanticsActionIds;
+        if (ids != null) {
+          for (final id in ids) {
+            final a = CustomSemanticsAction.getAction(id);
+            if (a?.label != null) out.add(a!.label!);
+          }
+        }
+        n.visitChildren((c) {
+          collect(c, out);
+          return true;
+        });
+      }
+
+      collect(detectedNode, detectedLabels);
+      expect(detectedLabels, containsAll(['Share as a preview', 'Copy command']));
+
+      final sharedNode = tester.getSemantics(find.byKey(const ValueKey('preview-5173')));
+      final sharedLabels = <String>[];
+      collect(sharedNode, sharedLabels);
+      expect(sharedLabels, containsAll(['Share', 'Copy link', 'Stop sharing']));
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   group('cameUp', () {
-    PreviewRow row(int port, PreviewHealth health) => PreviewRow(port: port, shared: true, health: health);
+    PreviewRow row(int port, PreviewHealth health, {bool shared = true}) =>
+        PreviewRow(port: port, shared: shared, health: health);
 
     test('nothing on the first read', () {
       expect(cameUp(null, [row(1, PreviewHealth.up)]), isEmpty);
@@ -223,6 +413,12 @@ void main() {
       final before = [row(1, PreviewHealth.up), row(2, PreviewHealth.down)];
       final now = [row(1, PreviewHealth.up), row(2, PreviewHealth.up), row(3, PreviewHealth.listening)];
       expect(cameUp(before, now), {2, 3});
+    });
+
+    test('a detected server that was just shared', () {
+      final before = [row(8000, PreviewHealth.listening, shared: false)];
+      final now = [row(8000, PreviewHealth.listening)];
+      expect(cameUp(before, now), {8000});
     });
 
     test('not a new server that is down', () {

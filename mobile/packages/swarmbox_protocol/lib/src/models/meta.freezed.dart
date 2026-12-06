@@ -42,6 +42,10 @@ mixin _$BoxMeta {
   @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown)
   UiLanguage? get uiLanguage;
 
+  /// The Studio's and the cockpit's theme family (1.12), what "Same as the box" shows; absent from an older box.
+  @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown)
+  BoxTheme? get theme;
+
   /// Absent when nothing is deprecated.
   @JsonKey(includeIfNull: false)
   List<Deprecation>? get deprecations;
@@ -73,6 +77,7 @@ mixin _$BoxMeta {
             (identical(other.minAppVersion, _this.minAppVersion) || other.minAppVersion == _this.minAppVersion) &&
             (identical(other.sysop, _this.sysop) || other.sysop == _this.sysop) &&
             (identical(other.uiLanguage, _this.uiLanguage) || other.uiLanguage == _this.uiLanguage) &&
+            (identical(other.theme, _this.theme) || other.theme == _this.theme) &&
             const DeepCollectionEquality().equals(other.deprecations, _this.deprecations));
   }
 
@@ -94,6 +99,7 @@ mixin _$BoxMeta {
       _this.minAppVersion,
       _this.sysop,
       _this.uiLanguage,
+      _this.theme,
       const DeepCollectionEquality().hash(_this.deprecations),
     );
   }
@@ -101,7 +107,7 @@ mixin _$BoxMeta {
   @override
   String toString() {
     final _this = this as BoxMeta;
-    return 'BoxMeta(serverTime: ${_this.serverTime}, seq: ${_this.seq}, apiVersion: ${_this.apiVersion}, boxVersion: ${_this.boxVersion}, boxId: ${_this.boxId}, name: ${_this.name}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, capabilities: ${_this.capabilities}, minAppVersion: ${_this.minAppVersion}, sysop: ${_this.sysop}, uiLanguage: ${_this.uiLanguage}, deprecations: ${_this.deprecations})';
+    return 'BoxMeta(serverTime: ${_this.serverTime}, seq: ${_this.seq}, apiVersion: ${_this.apiVersion}, boxVersion: ${_this.boxVersion}, boxId: ${_this.boxId}, name: ${_this.name}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, capabilities: ${_this.capabilities}, minAppVersion: ${_this.minAppVersion}, sysop: ${_this.sysop}, uiLanguage: ${_this.uiLanguage}, theme: ${_this.theme}, deprecations: ${_this.deprecations})';
   }
 }
 
@@ -122,6 +128,7 @@ abstract mixin class $BoxMetaCopyWith<$Res> {
     String minAppVersion,
     @JsonKey(includeIfNull: false) MetaSysop? sysop,
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   });
 
@@ -152,6 +159,7 @@ class _$BoxMetaCopyWithImpl<$Res> implements $BoxMetaCopyWith<$Res> {
     Object? minAppVersion = null,
     Object? sysop = freezed,
     Object? uiLanguage = freezed,
+    Object? theme = freezed,
     Object? deprecations = freezed,
   }) {
     return _then(
@@ -204,6 +212,10 @@ class _$BoxMetaCopyWithImpl<$Res> implements $BoxMetaCopyWith<$Res> {
             ? _self.uiLanguage
             : uiLanguage // ignore: cast_nullable_to_non_nullable
                   as UiLanguage?,
+        theme: freezed == theme
+            ? _self.theme
+            : theme // ignore: cast_nullable_to_non_nullable
+                  as BoxTheme?,
         deprecations: freezed == deprecations
             ? _self.deprecations
             : deprecations // ignore: cast_nullable_to_non_nullable
@@ -326,6 +338,7 @@ extension BoxMetaPatterns on BoxMeta {
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
       @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+      @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )?
     $default, {
@@ -347,6 +360,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.minAppVersion,
           _that.sysop,
           _that.uiLanguage,
+          _that.theme,
           _that.deprecations,
         );
       case _:
@@ -382,6 +396,7 @@ extension BoxMetaPatterns on BoxMeta {
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
       @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+      @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )
     $default,
@@ -402,6 +417,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.minAppVersion,
           _that.sysop,
           _that.uiLanguage,
+          _that.theme,
           _that.deprecations,
         );
       case _:
@@ -436,6 +452,7 @@ extension BoxMetaPatterns on BoxMeta {
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
       @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+      @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )?
     $default,
@@ -456,6 +473,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.minAppVersion,
           _that.sysop,
           _that.uiLanguage,
+          _that.theme,
           _that.deprecations,
         );
       case _:
@@ -480,6 +498,7 @@ class _BoxMeta extends BoxMeta {
     required this.minAppVersion,
     @JsonKey(includeIfNull: false) this.sysop,
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) this.uiLanguage,
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) this.theme,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   }) : _capabilities = capabilities,
        _deprecations = deprecations,
@@ -535,6 +554,11 @@ class _BoxMeta extends BoxMeta {
   @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown)
   final UiLanguage? uiLanguage;
 
+  /// The Studio's and the cockpit's theme family (1.12), what "Same as the box" shows; absent from an older box.
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown)
+  final BoxTheme? theme;
+
   /// Absent when nothing is deprecated.
   final List<Deprecation>? _deprecations;
 
@@ -578,6 +602,7 @@ class _BoxMeta extends BoxMeta {
             (identical(other.minAppVersion, minAppVersion) || other.minAppVersion == minAppVersion) &&
             (identical(other.sysop, sysop) || other.sysop == sysop) &&
             (identical(other.uiLanguage, uiLanguage) || other.uiLanguage == uiLanguage) &&
+            (identical(other.theme, theme) || other.theme == theme) &&
             const DeepCollectionEquality().equals(other.deprecations, _deprecations));
   }
 
@@ -598,13 +623,14 @@ class _BoxMeta extends BoxMeta {
       minAppVersion,
       sysop,
       uiLanguage,
+      theme,
       const DeepCollectionEquality().hash(_deprecations),
     );
   }
 
   @override
   String toString() {
-    return 'BoxMeta(serverTime: $serverTime, seq: $seq, apiVersion: $apiVersion, boxVersion: $boxVersion, boxId: $boxId, name: $name, epoch: $epoch, headSeq: $headSeq, capabilities: $capabilities, minAppVersion: $minAppVersion, sysop: $sysop, uiLanguage: $uiLanguage, deprecations: $deprecations)';
+    return 'BoxMeta(serverTime: $serverTime, seq: $seq, apiVersion: $apiVersion, boxVersion: $boxVersion, boxId: $boxId, name: $name, epoch: $epoch, headSeq: $headSeq, capabilities: $capabilities, minAppVersion: $minAppVersion, sysop: $sysop, uiLanguage: $uiLanguage, theme: $theme, deprecations: $deprecations)';
   }
 }
 
@@ -626,6 +652,7 @@ abstract mixin class _$BoxMetaCopyWith<$Res> implements $BoxMetaCopyWith<$Res> {
     String minAppVersion,
     @JsonKey(includeIfNull: false) MetaSysop? sysop,
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   });
 
@@ -657,6 +684,7 @@ class __$BoxMetaCopyWithImpl<$Res> implements _$BoxMetaCopyWith<$Res> {
     Object? minAppVersion = null,
     Object? sysop = freezed,
     Object? uiLanguage = freezed,
+    Object? theme = freezed,
     Object? deprecations = freezed,
   }) {
     return _then(
@@ -709,6 +737,10 @@ class __$BoxMetaCopyWithImpl<$Res> implements _$BoxMetaCopyWith<$Res> {
             ? _self.uiLanguage
             : uiLanguage // ignore: cast_nullable_to_non_nullable
                   as UiLanguage?,
+        theme: freezed == theme
+            ? _self.theme
+            : theme // ignore: cast_nullable_to_non_nullable
+                  as BoxTheme?,
         deprecations: freezed == deprecations
             ? _self._deprecations
             : deprecations // ignore: cast_nullable_to_non_nullable

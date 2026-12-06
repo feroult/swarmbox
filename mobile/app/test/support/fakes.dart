@@ -28,9 +28,12 @@ class FakeStepUp implements StepUp {
 
 /// A microphone that gives what a test feeds it: [allowed] or not, and the chunks of [feed] while recording.
 class FakeMicrophone implements Microphone {
-  FakeMicrophone({this.allowed = true});
+  FakeMicrophone({this.allowed = true, this.device = true});
 
   bool allowed;
+
+  /// Whether the device has a microphone; without one, it is refused.
+  bool device;
 
   /// The asks for permission.
   int asked = 0;
@@ -40,8 +43,11 @@ class FakeMicrophone implements Microphone {
   @override
   Future<bool> permission({bool ask = true}) async {
     if (ask) asked++;
-    return allowed;
+    return allowed && device;
   }
+
+  @override
+  Future<bool> hasDevice() async => device;
 
   @override
   Future<Stream<Uint8List>> start() async {

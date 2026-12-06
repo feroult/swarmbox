@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,10 +7,16 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart' show PresenceState;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import 'core/connection/box_link.dart';
+import 'core/connection/demo_mode.dart';
+import 'core/feedback/haptics.dart';
 import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
+import 'core/shortcuts/app_shortcuts.dart';
 import 'features/agent_detail/application/summary_log.dart';
+import 'features/agents/application/needs_you_haptics.dart';
 import 'features/notifications/application/notifications_controller.dart';
+import 'features/onboarding/application/onboarding_provider.dart';
+import 'features/onboarding/presentation/demo_story_end.dart';
 import 'features/search/application/quick_actions_controller.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
@@ -54,19 +62,26 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       ..listen(summaryLogProvider, (_, _) {})
       ..listen(sysopNoticesProvider, (_, _) {})
       ..listen(approvalHapticsProvider, (_, _) {}) // an approval arriving while the app is in front is felt
+      ..listen(needsYouHapticsProvider, (_, _) {}) // so is a tab that comes to need you (blocked, failed)
       ..listen(notificationsRuntimeProvider, (_, _) {}) // local notifications without asking permission on launch
       ..listen(appBadgeProvider, (_, _) {}) // app icon badge equals the Inbox count
-      ..listen(quickActionsRuntimeProvider, (_, _) {}); // app icon quick actions (New session, Speak, Inbox)
+      ..listen(quickActionsRuntimeProvider, (_, _) {}) // app icon quick actions (New session, Speak, Inbox)
+      // The demo's story played to its end: its end card, over whatever screen is open, offers a box of one's own.
+      ..listen(demoStoryEndedProvider, (was, ended) {
+        final context = ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+        if (ended && was != true && context != null) unawaited(showDemoStoryEnd(context, ref.read(hapticsProvider)));
+      });
     final look = ref.watch(platformLookProvider);
     final boxLanguage = ref.watch(boxLanguageProvider);
+    final family = ref.watch(shownFamilyProvider);
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
-      // Latte is the light theme and Mocha the dark one; the choice in Settings says which, or the system does.
-      // MaterialApp animates the change.
-      theme: SbTheme.light().copyWith(platform: look),
-      darkTheme: SbTheme.dark().copyWith(platform: look),
-      themeMode: ref.watch(themeChoiceProvider).mode,
+      // The family's light and dark variants (this device's choice, else the box's); the mode in Settings says which,
+      // or the system does. MaterialApp animates the change.
+      theme: SbTheme.family(family, Brightness.light, platform: look),
+      darkTheme: SbTheme.family(family, Brightness.dark, platform: look),
+      themeMode: ref.watch(themeModeProvider).mode,
       // The app's strings, and material_ui's own Material and Cupertino words (flutter_localizations' are another
       // MaterialLocalizations type, which material_ui's widgets do not read).
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
@@ -75,11 +90,33 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       localeListResolutionCallback: (device, supported) => resolveAppLocale(device, supported, box: boxLanguage),
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const SbScrollBehavior(),
-      // The status-bar and navigation-bar icons follow the flavour on screen (dark icons on Latte).
-      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SbFlavor.of(Theme.of(context).brightness).systemOverlayStyle,
-        child: child ?? const SizedBox.shrink(),
+      // The status-bar and navigation-bar icons follow the variant on screen (dark icons on a light one); a hardware
+      // keyboard's shortcuts (⌘K, ⌘N, ⌘1–9, Esc, ⌘, and the arrows) work over every screen.
+      builder: (context, child) => _KeepShownLanguage(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SbTheme.overlayStyle(Theme.of(context).brightness),
+          child: AppShortcuts(child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
+  }
+}
+
+/// Keeps [shownLanguageProvider] on the language the app resolved (the demo box speaks it, M83).
+class _KeepShownLanguage extends ConsumerWidget {
+  const _KeepShownLanguage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final code = Localizations.localeOf(context).languageCode;
+    if (ref.read(shownLanguageProvider) != code) {
+      // After the frame: a provider is not changed while widgets build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) ref.read(shownLanguageProvider.notifier).set(code);
+      });
+    }
+    return child;
   }
 }

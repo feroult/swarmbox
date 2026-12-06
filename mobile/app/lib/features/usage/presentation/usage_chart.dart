@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 /// One series of bars, a bar per bucket, drawn with a `CustomPaint` (no chart package): thin bars rounded at the top
-/// and anchored to the baseline, a 2 px gap between them, one recessive line at the top value and three ticks.
+/// and anchored to the baseline, a 2 px gap between them, one recessive line at the top value with its label at its
+/// end, and three ticks. The [partial] bar (today, still counting) is drawn lighter and hatched, never as a gap.
 ///
 /// Touch and drag scrubs: a finger on the chart picks the bar under it, [onScrub] reports it (a selection tick of the
 /// haptics at each new bar) and null when the finger lifts; the picked bar stays bright, the others dim. No tooltips:
@@ -20,6 +21,8 @@ class UsageChart extends StatefulWidget {
     required this.topLabel,
     required this.summary,
     required this.hint,
+    this.scale,
+    this.partial,
     this.selected,
     this.onScrub,
     this.height = 176,
@@ -34,6 +37,12 @@ class UsageChart extends StatefulWidget {
   final String topLabel;
   final String summary;
   final String hint;
+
+  /// What a screen reader hears of the top line (`Top line, $50`); [topLabel] without it.
+  final String? scale;
+
+  /// The bar still counting (the last, when the box's clock is in it), or null.
+  final int? partial;
   final int? selected;
   final ValueChanged<int?>? onScrub;
   final double height;
@@ -82,6 +91,7 @@ class _UsageChartState extends State<UsageChart> {
     return Semantics(
       container: true,
       label: widget.summary,
+      value: widget.scale ?? widget.topLabel,
       hint: widget.hint,
       excludeSemantics: true,
       child: LayoutBuilder(
@@ -106,6 +116,7 @@ class _UsageChartState extends State<UsageChart> {
                   ticks: widget.ticks,
                   topLabel: widget.topLabel,
                   selected: widget.selected,
+                  partial: widget.partial,
                   bar: c.accent,
                   dim: c.accent.withValues(alpha: 0.32),
                   line: c.separator,
@@ -127,6 +138,7 @@ class _BarsPainter extends CustomPainter {
     required this.ticks,
     required this.topLabel,
     required this.selected,
+    required this.partial,
     required this.bar,
     required this.dim,
     required this.line,
@@ -138,10 +150,14 @@ class _BarsPainter extends CustomPainter {
   final Map<int, String> ticks;
   final String topLabel;
   final int? selected;
+  final int? partial;
   final Color bar, dim, line, baseline, label;
 
   static const _tickBand = 22.0;
-  static const _topBand = 18.0;
+  static const _topBand = 8.0;
+
+  /// The least height of the partial bar, so a day that has just begun still shows as one.
+  static const _partialStub = 6.0;
 
   TextPainter _text(String s) => TextPainter(
     text: TextSpan(
@@ -160,12 +176,14 @@ class _BarsPainter extends CustomPainter {
     final max = values.fold(0.0, math.max);
     final top = UsageChart.niceTop(max);
 
-    // The recessive line at the top value, its label above it on the left; the baseline under the bars.
+    // The recessive line at the top value, its label at its right end, on it; the baseline under the bars.
     final linePaint = Paint()
       ..color = line
       ..strokeWidth = 1;
-    canvas.drawLine(Offset(0, plotTop + 0.5), Offset(size.width, plotTop + 0.5), linePaint);
-    _text(topLabel).paint(canvas, const Offset(0, 0));
+    final scaleText = _text(topLabel);
+    final lineEnd = math.max(0.0, size.width - scaleText.width - 6);
+    canvas.drawLine(Offset(0, plotTop + 0.5), Offset(lineEnd, plotTop + 0.5), linePaint);
+    scaleText.paint(canvas, Offset(size.width - scaleText.width, plotTop + 0.5 - scaleText.height / 2));
 
     final n = values.length;
     if (n > 0) {
@@ -174,9 +192,11 @@ class _BarsPainter extends CustomPainter {
       final w = math.max(1.0, slot - gap);
       for (var i = 0; i < n; i++) {
         final v = values[i];
-        // An empty bucket has no bar; touched, it shows a stub, so the finger sees where it is.
-        if (v <= 0 && selected != i) continue;
-        final h = math.max(2.0, v / top * plotHeight);
+        final current = partial == i;
+        // An empty bucket has no bar; touched, it shows a stub, so the finger sees where it is. The partial bar always
+        // shows: a day that has only begun is not a missing one.
+        if (v <= 0 && selected != i && !current) continue;
+        final h = math.max(current ? _partialStub : 2.0, v / top * plotHeight);
         final r = math.min(4.0, w / 2);
         final left = i * slot + gap / 2;
         final rect = RRect.fromRectAndCorners(
@@ -184,7 +204,23 @@ class _BarsPainter extends CustomPainter {
           topLeft: Radius.circular(r),
           topRight: Radius.circular(r),
         );
-        canvas.drawRRect(rect, Paint()..color = selected == null || selected == i ? bar : dim);
+        final color = selected == null || selected == i ? bar : dim;
+        if (!current) {
+          canvas.drawRRect(rect, Paint()..color = color);
+          continue;
+        }
+        // So far: a lighter fill under diagonal hatching of the bar's own colour.
+        canvas
+          ..save()
+          ..clipRRect(rect)
+          ..drawRRect(rect, Paint()..color = color.withValues(alpha: color.a * 0.3));
+        final hatch = Paint()
+          ..color = color
+          ..strokeWidth = 1.5;
+        for (var x = left - h; x < left + w; x += 5) {
+          canvas.drawLine(Offset(x, plotBottom), Offset(x + h, plotBottom - h), hatch);
+        }
+        canvas.restore();
       }
       // The ticks, centred under their bars and kept inside the chart.
       for (final MapEntry(key: i, value: s) in ticks.entries) {
@@ -207,6 +243,7 @@ class _BarsPainter extends CustomPainter {
   bool shouldRepaint(_BarsPainter old) =>
       !listEquals(old.values, values) ||
       old.selected != selected ||
+      old.partial != partial ||
       old.topLabel != topLabel ||
       old.bar != bar ||
       old.label != label ||

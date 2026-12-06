@@ -263,6 +263,27 @@ Map<String, dynamic> _$AgentStalledToJson(_AgentStalled instance) => <String, dy
   'last_activity': instance.lastActivity,
 };
 
+_BoxThemeChanged _$BoxThemeChangedFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_BoxThemeChanged', json, ($checkedConvert) {
+      final val = _BoxThemeChanged(
+        theme: $checkedConvert('theme', (v) => $enumDecode(_$BoxThemeEnumMap, v, unknownValue: BoxTheme.unknown)),
+      );
+      return val;
+    });
+
+Map<String, dynamic> _$BoxThemeChangedToJson(_BoxThemeChanged instance) => <String, dynamic>{
+  'theme': _$BoxThemeEnumMap[instance.theme]!,
+};
+
+const _$BoxThemeEnumMap = {
+  BoxTheme.catppuccin: 'catppuccin',
+  BoxTheme.purpleGlow: 'purple-glow',
+  BoxTheme.tokyoNight: 'tokyo-night',
+  BoxTheme.nord: 'nord',
+  BoxTheme.rosePine: 'rose-pine',
+  BoxTheme.unknown: 'unknown',
+};
+
 _SysopNotify _$SysopNotifyFromJson(Map<String, dynamic> json) =>
     $checkedCreate('_SysopNotify', json, ($checkedConvert) {
       final val = _SysopNotify(

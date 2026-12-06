@@ -260,8 +260,30 @@ export function isAgent(name, env = process.env) {
   return Boolean(resolveAgent(name, env));
 }
 
-// The default agent of the box: AGENT if it names an agent, else the first WITH entry that is an agent, else the first installed agent.
+// The box's own choice of default agent (Settings > This box in the app, m-v1 1.12): `default_agent` in
+// $XDG_CONFIG_HOME/swarmbox/session-prefs.json, honoured while it names an installed agent; '' otherwise (then the host's AGENT decides).
+export function sessionPrefsFile(env = process.env) {
+  const xdg = env.XDG_CONFIG_HOME;
+  const base = typeof xdg === 'string' && xdg.startsWith('/') ? xdg.replace(/\/+$/, '') : path.join(env.HOME || os.homedir(), '.config');
+  return path.join(base, 'swarmbox', 'session-prefs.json');
+}
+
+export function boxDefaultAgent(env = process.env) {
+  let doc = null;
+  try {
+    doc = JSON.parse(fs.readFileSync(sessionPrefsFile(env), 'utf8'));
+  } catch (_) {
+    return '';
+  }
+  const id = doc && typeof doc.default_agent === 'string' ? resolveAgent(doc.default_agent, env) : '';
+  return id && listAgents(env, { installedOnly: true }).some((a) => a.id === id) ? id : '';
+}
+
+// The default agent of the box: the box's own choice (boxDefaultAgent), else AGENT if it names an agent, else the first WITH entry
+// that is an agent, else the first installed agent.
 export function defaultAgent(env = process.env) {
+  const own = boxDefaultAgent(env);
+  if (own) return own;
   const a = resolveAgent(env.SWARMBOX_AGENT, env);
   if (a) return a;
   for (const tok of String(env.SWARMBOX_WITH || '').replace(/,/g, ' ').split(/\s+/).filter(Boolean)) {

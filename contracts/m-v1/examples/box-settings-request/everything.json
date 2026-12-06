@@ -1,0 +1,6 @@
+{
+  "agent_language": "auto",
+  "ui_language": "en-US",
+  "default_agent": "codex",
+  "worktree_mode": "same"
+}

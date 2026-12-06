@@ -185,4 +185,65 @@ void main() {
     expect(debugPlatform({'platform': 'android'}), TargetPlatform.android);
     expect(debugPlatform({'platform': 'beos'}), isNull);
   });
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('a menu checks only the chosen item of a set (${platform.name})', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SbTheme.dark(),
+          home: Scaffold(
+            body: Center(
+              child: AdaptiveMenuButton(
+                label: 'View',
+                buttonKey: const Key('menu'),
+                items: [
+                  SbMenuItem(key: const Key('a'), label: 'Name', checked: true, onSelected: () {}),
+                  SbMenuItem(key: const Key('b'), label: 'Date', checked: false, onSelected: () {}),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('menu')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const Key('a')), matching: find.byIcon(Icons.check_rounded)),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: find.byKey(const Key('b')), matching: find.byIcon(Icons.check_rounded)), findsNothing);
+    }, variant: TargetPlatformVariant.only(platform));
+  }
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('a menu button in a header that answers a long press is its own labelled button (${platform.name})', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SbTheme.dark(),
+          home: Scaffold(
+            body: GestureDetector(
+              onLongPress: () {},
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Sysop')),
+                  AdaptiveMenuButton(
+                    label: 'More',
+                    buttonKey: const Key('menu'),
+                    items: [SbMenuItem(label: 'New conversation', onSelected: () {})],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final node = tester.getSemantics(find.bySemanticsLabel('More'));
+      expect(node.label, 'More');
+      expect(node, isSemantics(isButton: true));
+      semantics.dispose();
+    }, variant: TargetPlatformVariant.only(platform));
+  }
 }

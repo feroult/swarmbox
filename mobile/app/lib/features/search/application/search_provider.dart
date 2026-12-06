@@ -156,7 +156,7 @@ List<SearchEntry> buildSearchEntries({
     ),
   );
 
-  if (hub.previews) {
+  if (hub.previews.isPresent) {
     entries.add(
       SearchEntry(
         id: 'action:previews',
@@ -169,7 +169,7 @@ List<SearchEntry> buildSearchEntries({
     );
   }
 
-  if (hub.usage) {
+  if (hub.usage.isPresent) {
     entries.add(
       SearchEntry(
         id: 'action:usage',

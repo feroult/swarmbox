@@ -7,23 +7,20 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
-import '../../common/presentation/screen_frame.dart';
+import '../../common/presentation/large_title_frame.dart';
 import '../../common/presentation/set_list.dart';
-import '../../connection/domain/connection_info.dart';
-import '../../connection/presentation/health_words.dart';
-import '../../previews/application/previews_provider.dart';
-import '../../previews/presentation/previews_entry.dart';
 import '../application/settings_provider.dart';
 import 'appearance_section.dart';
 import 'feedback_section.dart';
+import 'help_section.dart';
 import 'language_section.dart';
 import 'notifications_section.dart';
 import 'sysop_section.dart';
-import 'usage_section.dart';
 
-/// 10 · Settings (design.css `.set-h`, `.set`, `.set-row`): this box (its name, where it is, the connection's
-/// diagnostics), the appearance (System, Mocha or Latte), the sysop's autonomy (its level, changed from here where the box
-/// lets this phone), this device (its name, Forget this box) and the versions.
+/// 10 · Settings, for the app: at the top one row with the box's name that opens its own page (the Box hub, where
+/// its connection, previews, usage, settings and facts are), then the appearance, the language, the sysop's autonomy,
+/// notifications, feedback, help, this device (its name, Forget this box) and the app's version. Each section is its
+/// own widget; this screen only puts them in order, under the platform's collapsing title.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -33,74 +30,60 @@ class SettingsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final info = ref.watch(settingsProvider);
     final box = info.boxName;
-    return ScreenFrame(
+    return LargeTitleFrame(
       title: l10n.settingsTitle,
-      child: ListView(
-        key: const Key('settings'),
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [
-          if (box != null) ...[
-            SetHead(l10n.settingsBoxSection, first: true),
-            SetGroup(
-              children: [
-                SetRow(label: l10n.settingsName, value: box),
-                SetRow(
-                  label: l10n.settingsAddress,
-                  value: info.address ?? (info.source == ConnectionSource.paired ? null : l10n.settingsInTheApp),
-                ),
-                SetRow(
-                  key: const Key('to-connection'),
-                  label: l10n.settingsConnection,
-                  leading: SbStateDot(healthDot(info.health)),
-                  value: healthWord(context, info.health),
-                  onTap: () => context.push(Routes.connection),
-                ),
-                if (ref.watch(previewsAvailableProvider)) const PreviewsEntry(),
-              ],
-            ),
-          ],
-          if (box != null) const UsageSection(),
-          AppearanceSection(first: box == null),
-          const LanguageSection(),
-          if (box != null) ...[
-            const SysopSection(),
-            SetHead(l10n.settingsDeviceSection),
-            if (info.canForget) ...[
-              SetGroup(
-                children: [
-                  if (info.deviceName != null) SetRow(label: l10n.settingsName, value: info.deviceName),
-                  if (info.deviceId != null) SetRow(label: l10n.settingsDeviceId, value: info.deviceId),
-                  if (info.pairedAt != null)
-                    SetRow(
-                      label: l10n.settingsPaired,
-                      value: DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
-                          .format(info.pairedAt!.toLocal()),
-                    ),
-                  SetRow(
-                    key: const Key('forget'),
-                    label: l10n.settingsForget,
-                    labelColor: c.danger,
-                    chevron: false,
-                    onTap: () => _forget(context, ref, box),
-                  ),
-                ],
-              ),
-              SetFoot(l10n.settingsForgetLine),
-            ] else
-              SetFoot(l10n.settingsForgetNotHere, key: const Key('forget-not-here'), first: true),
-          ],
-          const FeedbackSection(),
-          const NotificationsSection(),
-          SetHead(l10n.settingsAboutSection),
+      listKey: const Key('settings'),
+      children: [
+        if (box != null)
           SetGroup(
             children: [
-              SetRow(label: l10n.settingsAppVersion, value: info.appVersion),
-              if (info.apiVersion != null) SetRow(label: l10n.settingsApiVersion, value: info.apiVersion),
-              if (info.boxVersion != null) SetRow(label: l10n.settingsBoxVersion, value: info.boxVersion),
+              SetRow(
+                key: const Key('to-hub'),
+                label: box,
+                detail: l10n.settingsHubRowDetail,
+                leading: const SbCubeMark(size: 30),
+                // The hub is the box's page: it opens as from home, so Back from it goes home, not here again.
+                onTap: () => context.go(Routes.box),
+              ),
             ],
           ),
+        AppearanceSection(first: box == null),
+        const LanguageSection(),
+        if (box != null) const SysopSection(),
+        const NotificationsSection(),
+        const FeedbackSection(),
+        const HelpSection(),
+        if (box != null) ...[
+          SetHead(l10n.settingsDeviceSection),
+          if (info.canForget) ...[
+            SetGroup(
+              children: [
+                if (info.deviceName != null) SetRow(label: l10n.settingsName, value: info.deviceName),
+                if (info.deviceId != null) SetRow(label: l10n.settingsDeviceId, value: info.deviceId),
+                if (info.pairedAt != null)
+                  SetRow(
+                    label: l10n.settingsPaired,
+                    value: DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
+                        .format(info.pairedAt!.toLocal()),
+                  ),
+                SetRow(
+                  key: const Key('forget'),
+                  label: l10n.settingsForget,
+                  labelColor: c.danger,
+                  chevron: false,
+                  onTap: () => _forget(context, ref, box),
+                ),
+              ],
+            ),
+            SetFoot(l10n.settingsForgetLine),
+          ] else
+            SetFoot(l10n.settingsForgetNotHere, key: const Key('forget-not-here'), first: true),
         ],
-      ),
+        SetHead(l10n.settingsAboutAppSection),
+        SetGroup(
+          children: [SetRow(label: l10n.settingsAppVersion, value: info.appVersion)],
+        ),
+      ],
     );
   }
 

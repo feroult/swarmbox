@@ -55,32 +55,51 @@ void main() {
   group('10 · Settings', () {
     testWidgets('the box, the theme, the sysop\'s autonomy and what it means, the versions', (tester) async {
       await _open(tester, Routes.settings);
-      expect(find.text('THIS BOX'), findsOneWidget);
-      expect(find.text('devbox'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('to-hub')), matching: find.text('devbox')), findsOneWidget);
       expect(find.text('Confirm risky'), findsOneWidget);
       expect(find.text('Low risk runs after a few seconds; medium and high risk ask you.'), findsOneWidget);
-      expect(find.text('The demo box lives in the app: there is nothing to forget.'), findsOneWidget);
+      final scrollable = find.byType(Scrollable).first;
+      final nothing = find.text('The demo box lives in the app: there is nothing to forget.');
+      await tester.scrollUntilVisible(nothing, 200, scrollable: scrollable);
+      expect(nothing, findsOneWidget);
       expect(find.byKey(const Key('forget')), findsNothing);
-      await tester.scrollUntilVisible(find.text('0.1.0'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('0.1.0'), 200, scrollable: scrollable);
       expect(find.text('0.1.0'), findsOneWidget);
     });
 
-    testWidgets('the theme is a choice of two: Latte, then Mocha again', (tester) async {
+    testWidgets('the mode is a choice: Light, then Dark again', (tester) async {
       await _open(tester, Routes.settings);
       expect(Theme.of(tester.element(find.byKey(const Key('settings')))).brightness, Brightness.dark);
-      await tester.tap(find.byKey(const Key('segment-Latte')));
+      await tester.tap(find.byKey(const Key('segment-Light')));
       await tester.pumpAndSettle();
       expect(Theme.of(tester.element(find.byKey(const Key('settings')))).brightness, Brightness.light);
-      await tester.tap(find.byKey(const Key('segment-Mocha')));
+      await tester.tap(find.byKey(const Key('segment-Dark')));
       await tester.pumpAndSettle();
       expect(Theme.of(tester.element(find.byKey(const Key('settings')))).brightness, Brightness.dark);
     });
 
-    testWidgets('Connection opens the diagnostics', (tester) async {
+    testWidgets('the box\'s row opens its hub, from which Back goes home', (tester) async {
       await _open(tester, Routes.settings);
-      await tester.tap(find.byKey(const Key('to-connection')));
+      await tester.tap(find.byKey(const Key('to-hub')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('connection-state')), findsOneWidget);
+      expect(find.byKey(const Key('box-hub')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('back')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('head-title')), findsOneWidget);
+    });
+
+    testWidgets('Settings holds only the app\'s rows: the box\'s are in its hub', (tester) async {
+      await _open(tester, Routes.settings);
+      final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      const boxRows = ['to-connection', 'hub-connection', 'hub-usage', 'hub-previews', 'box-settings', 'box-facts'];
+      while (true) {
+        for (final key in boxRows) {
+          expect(find.byKey(Key(key)), findsNothing);
+        }
+        if (position.pixels >= position.maxScrollExtent) break;
+        position.jumpTo((position.pixels + 300).clamp(0, position.maxScrollExtent));
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('Forget this box asks first; Cancel keeps it, Forget returns to Connect with the box gone', (
@@ -101,8 +120,8 @@ void main() {
       );
       ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.settings);
       await tester.pumpAndSettle();
-      expect(find.text('iOS phone'), findsOneWidget, reason: 'the name this device gave itself');
       await tester.scrollUntilVisible(find.byKey(const Key('forget')), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('iOS phone'), findsOneWidget, reason: 'the name this device gave itself');
       await tester.ensureVisible(find.byKey(const Key('forget')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('forget')));

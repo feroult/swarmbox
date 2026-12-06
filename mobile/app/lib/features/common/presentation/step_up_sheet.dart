@@ -48,12 +48,16 @@ Future<bool> confirmExactly(BuildContext context, {required String question, req
               Row(
                 children: [
                   Expanded(
-                    child: _SheetButton(
-                      key: const Key('step-up-confirm'),
-                      label: l10n.stepUpConfirm,
-                      background: c.accentStrong,
-                      foreground: c.onAccentStrong,
-                      onPressed: () => Navigator.of(sheet).pop(true),
+                    child: Semantics(
+                      container: true,
+                      identifier: 'step-up.confirm',
+                      child: _SheetButton(
+                        key: const Key('step-up-confirm'),
+                        label: l10n.stepUpConfirm,
+                        background: c.accentStrong,
+                        foreground: c.onAccentStrong,
+                        onPressed: () => Navigator.of(sheet).pop(true),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),

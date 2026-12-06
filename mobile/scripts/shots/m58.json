@@ -1,0 +1,21 @@
+[
+  ["platform", "ios"],
+  ["nav", "?demo#/settings"], ["wait", 1200], ["swipe", 195, 700, 195, 140], ["wait", 600],
+  ["nav", "?demo#/previews"], ["wait", 1500], ["shot", "ios-previews"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdata%2Forders.csv"], ["wait", 1500], ["shot", "ios-csv"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fopenapi.json"], ["wait", 1500], ["shot", "ios-json"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "ios-settings"],
+  ["nav", "?demo#/box"], ["wait", 1500], ["shot", "ios-hub"],
+  ["nav", "?demo#/previews"], ["wait", 1500], ["key", "Tab"], ["key", "Tab"], ["wait", 400], ["shot", "ios-previews-tab"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdata%2Forders.csv"], ["wait", 1500],
+  ["key", "Tab"], ["key", "Tab"], ["key", "Tab"], ["key", "Tab"], ["wait", 400], ["shot", "ios-csv-tab"],
+  ["platform", "android"],
+  ["nav", "?demo#/settings"], ["wait", 1200], ["swipe", 195, 700, 195, 140], ["wait", 600],
+  ["nav", "?demo#/previews"], ["wait", 1500], ["shot", "android-previews"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdata%2Forders.csv"], ["wait", 1500], ["shot", "android-csv"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fopenapi.json"], ["wait", 1500], ["shot", "android-json"],
+  ["nav", "?demo"], ["wait", 1500], ["hold", "Auth Retry Fix, claude"], ["wait", 900], ["shot", "android-context-sheet"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fopenapi.json"], ["wait", 1500],
+  ["key", "Tab"], ["key", "Tab"], ["key", "Tab"], ["key", "Tab"], ["key", "Tab"], ["wait", 400], ["shot", "android-json-tab"],
+  ["nav", "?demo#/previews"], ["wait", 1500], ["key", "Tab"], ["key", "Tab"], ["wait", 400], ["shot", "android-previews-tab"]
+]

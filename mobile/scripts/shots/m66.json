@@ -1,0 +1,19 @@
+[
+  ["size", 390, 844], ["theme", "mocha"],
+  ["platform", "ios"],
+  ["clear"], ["nav", "?demo"], ["wait", 1800], ["click", "=Inbox, 3"], ["wait", 900], ["shot", "ios-inbox"],
+  ["swipe", 195, 420, 195, 80], ["wait", 800], ["shot", "ios-inbox-full"],
+  ["nav", "?demo#/sysop"], ["wait", 1800], ["shot", "ios-chat-after-inbox"],
+  ["tap", 354, 30], ["wait", 800], ["shot", "ios-chat-menu"],
+  ["clear"], ["nav", "?demo&fresh=1#/sysop"], ["wait", 1800], ["shot", "ios-chat-tip"],
+  ["tap", 350, 409], ["wait", 600], ["shot", "ios-chat-tip-dismissed"],
+  ["nav", "?demo"], ["wait", 1800], ["click", "=Inbox, 3"], ["wait", 900], ["shot", "ios-inbox-after-dismiss"],
+  ["platform", "android"],
+  ["clear"], ["nav", "?demo"], ["wait", 1800], ["click", "=Inbox, 3"], ["wait", 900], ["shot", "android-inbox"],
+  ["swipe", 195, 420, 195, 80], ["wait", 800], ["shot", "android-inbox-full"],
+  ["nav", "?demo#/sysop"], ["wait", 1800], ["shot", "android-chat-after-inbox"],
+  ["tap", 354, 30], ["wait", 800], ["shot", "android-chat-menu"],
+  ["clear"], ["nav", "?demo&fresh=1#/sysop"], ["wait", 1800], ["shot", "android-chat-tip"],
+  ["tap", 350, 409], ["wait", 600],
+  ["nav", "?demo"], ["wait", 1800], ["click", "=Inbox, 3"], ["wait", 900], ["shot", "android-inbox-after-dismiss"]
+]

@@ -242,6 +242,10 @@ export function diffSnapshots(prev, next, { now = Date.now(), prevMeta = prev?.[
     });
   }
   out.push(...pendingChanges(prev.pending, next.pending, next.sysop?.goals, now, nextMeta?.approvalResolutions));
+  // The Studio's or the cockpit's theme family changed (1.12): one box.theme, never for the first look at it.
+  if (prevMeta?.theme && nextMeta?.theme && prevMeta.theme !== nextMeta.theme) {
+    out.push({ type: 'box.theme', subject: {}, data: { theme: nextMeta.theme }, origin: BOX });
+  }
 
   for (const id of before.keys()) {
     if (!after.has(id)) out.push({ type: 'agent.removed', subject: { agent_id: id }, data: { agent_id: id }, origin: BOX });

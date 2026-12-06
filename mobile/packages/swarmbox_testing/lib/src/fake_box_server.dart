@@ -124,6 +124,10 @@ class FakeBoxServer {
 
   /// Closes every open socket, as a network change would; with [code], as the box closes one (4401: token ended).
   Future<void> dropSockets({int? code, String? reason}) async {
+    for (final s in [..._terminals]) {
+      unawaited(s.close());
+    }
+    _terminals.clear();
     for (final s in [..._sockets]) {
       await s.close(code, reason);
     }
@@ -170,6 +174,13 @@ class FakeBoxServer {
         ..headers.contentType = ContentType.html
         ..write('<html><body>Sign in with Cloudflare Access</body></html>');
       await request.response.close();
+      return;
+    }
+    final terminal = _terminalRoute.firstMatch(path);
+    if (terminal != null && WebSocketTransformer.isUpgradeRequest(request)) {
+      if (auth && _deviceOf(request) == null) return _error(request, 401, 'token_expired');
+      if (!box.snapshot.agents.any((a) => a.agentId == terminal.group(1))) return _error(request, 404, 'no_such_agent');
+      await _terminalSocket(request, terminal.group(1)!);
       return;
     }
     if (path == '/m/v1/events/ws' && WebSocketTransformer.isUpgradeRequest(request)) {
@@ -397,7 +408,7 @@ class FakeBoxServer {
   // ---- The commands of 1.3 (contracts/README.md, "Signed commands") ----
 
   static final _commandRoute = RegExp(
-    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|parked/(?<ppin>[^/]+)|(?<prune>previews/prune)|previews/(?<pport>[^/]+)/share|previews/(?<rport>[^/]+)|worktrees/(?<wt>[^/]+)/(?<wtact>merge|push|sync|remove|commit|resolve|queued-merge)|repos/(?<repo>[^/]+)/(?<repoact>main|merge-all)|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<transcribe>voice/transcribe))$',
+    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|parked/(?<ppin>[^/]+)|(?<prune>previews/prune)|previews/(?<pport>[^/]+)/share|previews/(?<rport>[^/]+)|worktrees/(?<wt>[^/]+)/(?<wtact>merge|push|sync|remove|commit|resolve|queued-merge)|repos/(?<repo>[^/]+)/(?<repoact>main|merge-all)|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<boxsettings>box/settings)|(?<transcribe>voice/transcribe))$',
   );
   static final _screenRoute = RegExp(r'^/m/v1/agents/([^/]+)/screen$');
 
@@ -624,6 +635,18 @@ class FakeBoxServer {
       }
       return _Deterministic.refused(404, 'not_found');
     }
+    if (route.namedGroup('boxsettings') != null) {
+      if (method != 'PATCH') return _Deterministic.refused(404, 'not_found');
+      const fields = {'agent_language', 'ui_language', 'default_agent', 'worktree_mode'};
+      if (body.isEmpty || !body.keys.every(fields.contains)) return _Deterministic.refused(400, 'bad_body');
+      final UpdateBoxSettingsRequest request;
+      try {
+        request = UpdateBoxSettingsRequest.fromJson(body);
+      } on Object {
+        return _Deterministic.refused(400, 'bad_body');
+      }
+      return _Deterministic.answered(box.updateBoxSettings(request).toJson());
+    }
     if (route.namedGroup('prune') != null) {
       if (method != 'POST') return _Deterministic.refused(404, 'not_found');
       return _Deterministic.answered(box.prunePreviews().toJson());
@@ -825,7 +848,7 @@ class FakeBoxServer {
   // ---- The reads of 1.9 (04 §4.7) ----
 
   static final _readRoute = RegExp(
-    r'^/m/v1/(?:files/(?<file>stat|list|read|raw)|(?<previews>previews)|(?<usage>usage)|worktrees/(?<wt>[^/]+?)(?<diff>/diff)?)$',
+    r'^/m/v1/(?:files/(?<file>stat|list|read|raw)|(?<previews>previews)|(?<usage>usage)|(?<boxsettings>box/settings)|worktrees/(?<wt>[^/]+?)(?<diff>/diff)?)$',
   );
 
   /// The 1.9 reads asked for, in order.
@@ -862,6 +885,7 @@ class FakeBoxServer {
         return await request.response.close();
       }
       if (route.namedGroup('previews') != null) return await _json(request, 200, box.previews().toJson());
+      if (route.namedGroup('boxsettings') != null) return await _json(request, 200, box.boxSettings().toJson());
       if (route.namedGroup('usage') != null) {
         final period = switch (q['period']) {
           '24h' => UsagePeriod.day,
@@ -922,6 +946,47 @@ class FakeBoxServer {
     for (final e in missed) {
       socket.add(jsonEncode(e.toJson()));
     }
+  }
+
+  static final _terminalRoute = RegExp(r'^/m/v1/agents/([^/]+)/terminal/ws$');
+
+  /// The size the next terminal socket's replay says (the fake box holds no PTY).
+  (int, int) terminalSize = (80, 24);
+
+  /// The terminal sockets open now.
+  int get terminalSockets => _terminals.length;
+  final _terminals = <WebSocket>{};
+
+  /// `WS /agents/{id}/terminal/ws` (1.13): hello, a replay of the tab's [DemoTerminal] at [terminalSize], its updates as
+  /// the box changes, pong to a ping; closed 4404 when the tab is gone.
+  Future<void> _terminalSocket(HttpRequest request, String agentId) async {
+    final socket = await WebSocketTransformer.upgrade(request);
+    _terminals.add(socket);
+    final term = DemoTerminal(box, agentId);
+    final changes = box.events.listen((_) {
+      if (!box.snapshot.agents.any((a) => a.agentId == agentId)) {
+        unawaited(socket.close(4404, 'tab_closed'));
+        return;
+      }
+      final bytes = term.update(cols: terminalSize.$1);
+      if (bytes != null) socket.add(utf8.encode(bytes));
+    });
+    socket.listen(
+      (message) {
+        if (message is! String) return;
+        final frame = jsonDecode(message) as Map<String, Object?>;
+        received.add(frame);
+        if (frame['type'] == 'ping') socket.add(jsonEncode({'type': 'pong'}));
+      },
+      onDone: () {
+        unawaited(changes.cancel());
+        _terminals.remove(socket);
+      },
+    );
+    socket
+      ..add(jsonEncode({'type': 'hello', 'agent_id': agentId, 'heartbeat_s': heartbeatS}))
+      ..add(jsonEncode({'type': 'replay', 'cols': terminalSize.$1, 'rows': terminalSize.$2}))
+      ..add(utf8.encode(term.replay(cols: terminalSize.$1)));
   }
 
   void _broadcast(BoxEvent event) {
