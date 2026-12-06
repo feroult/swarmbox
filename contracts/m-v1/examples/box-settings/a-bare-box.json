@@ -1,0 +1,18 @@
+{
+  "server_time": "2026-12-06T14:05:00Z",
+  "seq": "a1:3",
+  "agent_language": "en-US",
+  "ui_language": "auto",
+  "default_agent": null,
+  "agents": [],
+  "worktree_mode": "ask",
+  "facts": {
+    "version": "dev",
+    "commit": null,
+    "image": null,
+    "voice_model": null,
+    "packages": null,
+    "local_models": null,
+    "addons": 0
+  }
+}
