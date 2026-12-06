@@ -30,6 +30,7 @@ abstract final class ScreenIds {
   static const adminStacks = 'admin-stacks';
   static const agentActionsSheet = 'agent-actions-sheet';
   static const autonomy = 'autonomy';
+  static const sysopSetting = 'sysop-setting';
   static const boxHub = 'box-hub';
   static const boxSetting = 'box-setting';
   static const browse = 'browse';
