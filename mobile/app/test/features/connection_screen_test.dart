@@ -88,9 +88,16 @@ void main() {
     expect(_rich('sign-in needed'), findsOneWidget);
   });
 
-  testWidgets('the head opens the Box hub, whose first row is the connection', (tester) async {
+  testWidgets('the head opens the Box hub, whose connection row opens the connection', (tester) async {
     await _pump(tester, LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
     await tester.tap(find.byKey(const Key('head-link')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('hub-connection')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
@@ -135,13 +142,20 @@ void main() {
     expect(find.byKey(const Key('connection-try')), findsNothing);
   });
 
-  testWidgets('Settings opens the connection', (tester) async {
+  testWidgets('the Box hub opens the connection', (tester) async {
     await _pump(
       tester,
       LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment),
-      at: Routes.settings,
+      at: Routes.box,
     );
-    await tester.tap(find.byKey(const Key('to-connection')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('hub-connection')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('hub-connection')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('connection-state')), findsOneWidget);
   });

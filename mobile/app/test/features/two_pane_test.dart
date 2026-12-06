@@ -92,7 +92,7 @@ void main() {
     await _tablet2(tester);
     _router(tester).go(Routes.settings);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('to-connection')), findsOneWidget);
+    expect(find.byKey(const Key('to-hub')), findsOneWidget);
     expect(_list, findsOneWidget);
   });
 

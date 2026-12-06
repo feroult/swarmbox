@@ -231,14 +231,14 @@ void main() {
     expect(felt, contains('HapticFeedbackType.lightImpact'));
   });
 
-  testWidgets('without the capability, Settings has no way in', (tester) async {
-    await _open(tester, link: _Link(capable: false), route: Routes.settings);
-    expect(find.byKey(const Key('to-previews')), findsNothing);
+  testWidgets('without the capability, the Box hub has no way in', (tester) async {
+    await _open(tester, link: _Link(capable: false), route: Routes.box);
+    expect(find.byKey(const Key('hub-previews')), findsNothing);
   });
 
-  testWidgets('with it, Settings › This box opens Previews', (tester) async {
-    await _open(tester, route: Routes.settings);
-    await tester.tap(find.byKey(const Key('to-previews')));
+  testWidgets('with it, the Box hub opens Previews', (tester) async {
+    await _open(tester, route: Routes.box);
+    await tester.tap(find.byKey(const Key('hub-previews')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('preview-5173-row')), findsOneWidget);
   });

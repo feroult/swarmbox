@@ -56,9 +56,28 @@ Future<DemoLink> _open(WidgetTester tester, String path, {DemoLink? link, _Actio
   return demo;
 }
 
+/// Scrolls the list until [target] is built and on screen (the hub's list builds its rows as they come in).
+Future<void> _reach(WidgetTester tester, Finder target) async {
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 200, scrollable: find.byType(Scrollable).first);
+  }
+  await tester.ensureVisible(target);
+}
+
+/// Whether [key] is ever built while the list is scrolled from top to bottom.
+Future<bool> _anywhere(WidgetTester tester, String key) async {
+  final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+  while (true) {
+    if (find.byKey(Key(key)).evaluate().isNotEmpty) return true;
+    if (position.pixels >= position.maxScrollExtent) return false;
+    position.jumpTo((position.pixels + 300).clamp(0, position.maxScrollExtent));
+    await tester.pumpAndSettle();
+  }
+}
+
 Future<void> _tap(WidgetTester tester, String key) async {
   final target = find.byKey(Key(key));
-  await tester.ensureVisible(target);
+  await _reach(tester, target);
   await tester.pumpAndSettle();
   await tester.tap(target);
   await tester.pumpAndSettle();
@@ -68,9 +87,10 @@ bool _checked(WidgetTester tester, String key) =>
     find.descendant(of: find.byKey(Key(key)), matching: find.byIcon(Icons.check_rounded)).evaluate().isNotEmpty;
 
 void main() {
-  group('Settings › This box', () {
+  group('Box hub › Box settings', () {
     testWidgets('each setting pushes its list, the box\'s choice checked', (tester) async {
-      await _open(tester, Routes.settings);
+      await _open(tester, Routes.box);
+      await _reach(tester, find.byKey(const Key('box-settings')));
       expect(find.byKey(const Key('box-settings')), findsOneWidget);
       await _tap(tester, 'box-setting-newSessions');
       expect(find.byKey(const Key('box-setting-list-newSessions')), findsOneWidget);
@@ -100,9 +120,9 @@ void main() {
 
     testWidgets('a long press on the commit copies it whole', (tester) async {
       final actions = _Actions();
-      await _open(tester, Routes.settings, actions: actions);
+      await _open(tester, Routes.box, actions: actions);
       final commit = find.byKey(const Key('box-fact-commit'));
-      await tester.ensureVisible(commit);
+      await _reach(tester, commit);
       await tester.pumpAndSettle();
       await tester.longPress(commit);
       await tester.pumpAndSettle();
@@ -110,20 +130,20 @@ void main() {
     });
 
     testWidgets('the demo box has no Studio row', (tester) async {
-      await _open(tester, Routes.settings);
-      expect(find.byKey(const Key('box-more-in-studio')), findsNothing);
+      await _open(tester, Routes.box);
+      expect(await _anywhere(tester, 'box-more-in-studio'), isFalse);
     });
 
     testWidgets('a paired box without box.admin opens its Studio in the browser view inside the app', (tester) async {
       final actions = _Actions();
-      await _open(tester, Routes.settings, actions: actions, studio: 'https://devbox.example.dev/');
+      await _open(tester, Routes.box, actions: actions, studio: 'https://devbox.example.dev/');
       await _tap(tester, 'box-more-in-studio');
       expect(actions.done, [('in-app', 'https://devbox.example.dev/')]);
     });
 
     testWidgets('a box before 1.12 shows no section', (tester) async {
-      await _open(tester, Routes.settings, link: _OlderDemo());
-      expect(find.byKey(const Key('box-settings')), findsNothing);
+      await _open(tester, Routes.box, link: _OlderDemo());
+      expect(await _anywhere(tester, 'box-settings'), isFalse);
     });
   });
 }

@@ -224,18 +224,20 @@ void main() {
     expect(find.byKey(const Key('usage-hero')), findsOneWidget);
   });
 
-  testWidgets('Settings opens Usage on a box that reports it, and offers nothing on one that does not', (tester) async {
+  testWidgets('the Box hub opens Usage on a box that reports it, and offers nothing on one that does not', (
+    tester,
+  ) async {
     await pumpDemoApp(tester);
-    _go(tester, Routes.settings);
+    _go(tester, Routes.box);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('to-usage')));
+    await tester.tap(find.byKey(const Key('hub-usage')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('usage-hero')), findsOneWidget);
 
     await pumpDemoApp(tester, link: _UsageLink(served: false));
-    _go(tester, Routes.settings);
+    _go(tester, Routes.box);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('to-usage')), findsNothing);
+    expect(find.byKey(const Key('hub-usage')), findsNothing);
   });
 
   for (final flavor in SbFlavor.values) {

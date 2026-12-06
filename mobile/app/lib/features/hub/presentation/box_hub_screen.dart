@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -5,18 +7,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../admin/application/admin_provider.dart';
 import '../../admin/presentation/admin_hub_group.dart';
-import '../../common/presentation/screen_frame.dart';
+import '../../common/presentation/large_title_frame.dart';
 import '../../common/presentation/set_list.dart';
 import '../../connection/domain/connection_info.dart';
 import '../../connection/presentation/health_words.dart';
+import '../../settings/application/box_settings.dart';
+import '../../settings/presentation/box_section.dart';
+import '../../worktrees/application/worktree_provider.dart';
 import '../application/box_hub_provider.dart';
+import 'hub_header.dart';
 
-/// The Box hub (a tap on home's head): one grouped list, as a phone's own settings root is, of what the box has —
-/// its connection, its previews (how many answer now), its usage (today's spend), its files — and Settings. A row the
-/// box does not serve, or whose screen this app does not have yet, is not shown. Pull down to read it again.
+/// The Box hub (a tap on home's head): the box's own page, as a phone's settings have one for a device. Its header
+/// (the mark, the name, the state in words, the release), then what is on the box (Previews with how many answer now,
+/// Usage with today's spend, Files, Worktrees with how many there are), its administration (M56), its settings and
+/// facts (M32's section), and the connection (state, address, API). The app's own Settings is the last row. A row the
+/// box does not serve, or whose screen this app does not have, is not shown. Pull down to read it again.
 class BoxHubScreen extends ConsumerWidget {
   const BoxHubScreen({super.key});
 
@@ -31,82 +40,115 @@ class BoxHubScreen extends ConsumerWidget {
     final previews = hub.previews && served(Routes.previews);
     final usage = hub.usage && served(Routes.usage);
     final files = hub.files && served(Routes.filesBrowse);
+    final worktrees = ref.watch(worktreeScreenAvailableProvider)
+        ? ref.watch(hubWorktreesProvider)
+        : const <HubWorktree>[];
     final live = previews ? ref.watch(livePreviewCountProvider).value : null;
     final spend = usage ? ref.watch(todaySpendProvider).value : null;
     final tag = Localizations.localeOf(context).toLanguageTag();
+    final address = hub.address ?? (hub.source == ConnectionSource.paired ? null : l10n.settingsInTheApp);
 
-    return ScreenFrame(
-      title: hub.boxName ?? l10n.hubTitle,
-      child: RefreshIndicator.adaptive(
-        onRefresh: () async {
-          ref.invalidate(livePreviewCountProvider);
-          ref.invalidate(todaySpendProvider);
-          refreshAdmin(ref);
-          if (usage) await ref.read(todaySpendProvider.future).catchError((Object _) => null);
-        },
-        child: ListView(
-          key: const Key('box-hub'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(top: 8, bottom: 32),
-          children: [
-            SetGroup(
-              children: [
+    return LargeTitleFrame(
+      title: l10n.hubTitle,
+      listKey: const Key('box-hub'),
+      onRefresh: () async {
+        ref.invalidate(livePreviewCountProvider);
+        ref.invalidate(todaySpendProvider);
+        ref.invalidate(boxSettingsProvider);
+        refreshAdmin(ref);
+        if (usage) await ref.read(todaySpendProvider.future).catchError((Object _) => null);
+      },
+      children: [
+        const HubHeader(),
+        if (previews || usage || files || worktrees.isNotEmpty) ...[
+          SetHead(l10n.hubOnTheBox, first: true),
+          SetGroup(
+            children: [
+              if (previews)
                 SetRow(
-                  key: const Key('hub-connection'),
-                  label: l10n.settingsConnection,
-                  leading: _Tile(Icons.sensors_rounded, _healthColor(c, hub.health)),
-                  value: healthWord(context, hub.health),
-                  onTap: () => context.push(Routes.connection),
+                  key: const Key('hub-previews'),
+                  label: l10n.hubPreviews,
+                  semanticsLabel: live == null ? null : '${l10n.hubPreviews}, ${l10n.previewsCount(live)}',
+                  leading: _Tile(Icons.web_rounded, c.accent),
+                  trailing: live == null || live == 0 ? null : _Badge(l10n.previewsCount(live)),
+                  onTap: () => context.push(Routes.previews),
                 ),
-              ],
-            ),
-            if (previews || usage || files) ...[
-              SetHead(l10n.hubOnTheBox),
-              SetGroup(
-                children: [
-                  if (previews)
-                    SetRow(
-                      key: const Key('hub-previews'),
-                      label: l10n.hubPreviews,
-                      semanticsLabel: live == null ? null : '${l10n.hubPreviews}, ${l10n.previewsCount(live)}',
-                      leading: _Tile(Icons.web_rounded, c.accent),
-                      trailing: live == null || live == 0 ? null : _Badge(l10n.previewsCount(live)),
-                      onTap: () => context.push(Routes.previews),
-                    ),
-                  if (usage)
-                    SetRow(
-                      key: const Key('hub-usage'),
-                      label: l10n.hubUsage,
-                      leading: _Tile(Icons.insights_rounded, c.success),
-                      value: spend == null ? null : l10n.hubUsageToday(_dollars(tag).format(spend)),
-                      onTap: () => context.push(Routes.usage),
-                    ),
-                  if (files)
-                    SetRow(
-                      key: const Key('hub-files'),
-                      label: l10n.hubFiles,
-                      leading: _Tile(Icons.folder_rounded, c.warning),
-                      onTap: () => context.push(Routes.filesBrowse),
-                    ),
-                ],
-              ),
+              if (usage)
+                SetRow(
+                  key: const Key('hub-usage'),
+                  label: l10n.hubUsage,
+                  leading: _Tile(Icons.insights_rounded, c.success),
+                  value: spend == null ? null : l10n.hubUsageToday(_dollars(tag).format(spend)),
+                  onTap: () => context.push(Routes.usage),
+                ),
+              if (files)
+                SetRow(
+                  key: const Key('hub-files'),
+                  label: l10n.hubFiles,
+                  leading: _Tile(Icons.folder_rounded, c.warning),
+                  onTap: () => context.push(Routes.filesBrowse),
+                ),
+              if (worktrees.isNotEmpty)
+                SetRow(
+                  key: const Key('hub-worktrees'),
+                  label: l10n.hubWorktrees,
+                  leading: _Tile(Icons.account_tree_rounded, c.attention),
+                  value: '${worktrees.length}',
+                  semanticsLabel: '${l10n.hubWorktrees}, ${worktrees.length}',
+                  onTap: () => unawaited(_pickWorktree(context, worktrees)),
+                ),
             ],
-            AdminHubGroup(served: served),
-            const SizedBox(height: 20),
-            SetGroup(
-              children: [
-                SetRow(
-                  key: const Key('hub-settings'),
-                  label: l10n.settingsTitle,
-                  leading: _Tile(Icons.settings_rounded, c.textMuted),
-                  onTap: () => context.push(Routes.settings),
-                ),
-              ],
+          ),
+        ],
+        AdminHubGroup(served: served),
+        const BoxSection(),
+        SetHead(l10n.hubConnectionHead),
+        SetGroup(
+          children: [
+            SetRow(
+              key: const Key('hub-connection'),
+              label: l10n.settingsConnection,
+              leading: _Tile(Icons.sensors_rounded, _healthColor(c, hub.health)),
+              value: healthWord(context, hub.health),
+              onTap: () => context.push(Routes.connection),
+            ),
+            if (address != null) SetRow(key: const Key('hub-address'), label: l10n.settingsAddress, value: address),
+            if (hub.apiVersion case final api?)
+              SetRow(key: const Key('hub-api'), label: l10n.settingsApiVersion, value: api),
+          ],
+        ),
+        const SizedBox(height: 28),
+        SetGroup(
+          children: [
+            SetRow(
+              key: const Key('hub-settings'),
+              label: l10n.settingsTitle,
+              leading: _Tile(Icons.settings_rounded, c.textMuted),
+              onTap: () => context.push(Routes.settings),
             ),
           ],
         ),
-      ),
+      ],
     );
+  }
+
+  /// The worktrees to choose from, as the platform's action sheet; the chosen one's screen is pushed.
+  static Future<void> _pickWorktree(BuildContext context, List<HubWorktree> worktrees) async {
+    final l10n = context.l10n;
+    final id = await showActionSheet<String>(
+      context,
+      title: l10n.hubWorktreesPick,
+      actions: [
+        for (final w in worktrees)
+          SbAction(
+            key: Key('hub-worktree-${w.worktreeId}'),
+            label: l10n.hubWorktreeAction(w.repo, w.branch, w.base),
+            value: w.worktreeId,
+            icon: 'branch-sm',
+          ),
+      ],
+    );
+    if (id != null && context.mounted) unawaited(context.push(Routes.worktree(id)));
   }
 
   /// US dollars as the language writes them: `$19.76` in English, `US$ 19,76` in Portuguese (where `$` alone reads
