@@ -3865,6 +3865,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap an agent, the sysop or the box on the left, and it opens here.'**
   String get twoPaneEmptyBody;
+
+  /// Settings › Help: the row that lists the hardware keyboard's shortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcuts'**
+  String get shortcutsRow;
+
+  /// Title of the sheet listing the hardware keyboard's shortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcuts'**
+  String get shortcutsTitle;
+
+  /// Keyboard shortcut: focus home's search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get shortcutsSearch;
+
+  /// Keyboard shortcut: open the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get shortcutsNewSession;
+
+  /// Keyboard shortcut: open the agent at that place on home (Cmd+1 … Cmd+9).
+  ///
+  /// In en, this message translates to:
+  /// **'Open agent 1 to 9'**
+  String get shortcutsAgent;
+
+  /// Keyboard shortcut: open Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get shortcutsSettings;
+
+  /// Keyboard shortcut (Esc): go back, or close the sheet on top.
+  ///
+  /// In en, this message translates to:
+  /// **'Back, or close the sheet'**
+  String get shortcutsBack;
+
+  /// Keyboard shortcut (arrow keys): move the selection in a list.
+  ///
+  /// In en, this message translates to:
+  /// **'Move through a list'**
+  String get shortcutsMove;
+
+  /// Keyboard shortcut (Return): open the selected row.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the selection'**
+  String get shortcutsOpen;
+
+  /// Keyboard shortcut: open this list of shortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Show these shortcuts'**
+  String get shortcutsHelp;
+
+  /// The Control key's name on a key cap, on Android and PC keyboards.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl'**
+  String get shortcutsCtrl;
+
+  /// The Meta (Windows or Search) key's name, on Android and PC keyboards.
+  ///
+  /// In en, this message translates to:
+  /// **'Meta'**
+  String get shortcutsMeta;
+
+  /// Under the shortcuts list: the terminal takes the keys; command is the key the app's shortcuts use there (⌘ or Meta).
+  ///
+  /// In en, this message translates to:
+  /// **'In the terminal every key goes to the program, Esc and Ctrl included. Shortcuts with {command} still work there.'**
+  String shortcutsTerminalNote(String command);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -8,6 +8,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
+import '../../../core/shortcuts/terminal_keys.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
@@ -366,6 +367,23 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     }
   }
 
+  /// The tab a hardware key goes to (null while nothing can be sent), and the keys sent so far, one after the other.
+  AgentCard? _keyTarget;
+  Future<void> _keys = Future.value();
+
+  KeyEventResult _hardwareKey(FocusNode node, KeyEvent event) {
+    final keys = terminalKeysFor(
+      event,
+      HardwareKeyboard.instance.logicalKeysPressed,
+      inField: _cmdFocus.hasFocus,
+      lineEmpty: _cmd.text.isEmpty,
+    );
+    if (keys == null) return KeyEventResult.ignored;
+    final card = _keyTarget;
+    if (card != null) _keys = _keys.then((_) => mounted ? _key(card, keys) : null);
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
     final lens = ref.watch(lensProvider(widget.agentId));
@@ -397,167 +415,175 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
               voiceLine ??
               _notice ??
               (unable != null ? context.unableWords(unable) : (_pending > 0 ? l10n.sending : null));
-          return Scaffold(
-            key: const Key('terminal-screen'),
-            backgroundColor: c.background,
-            resizeToAvoidBottomInset: true,
-            body: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!landscape)
-                    _Head(
-                      agentId: widget.agentId,
-                      card: card,
-                      cwd: lens?.cwd,
-                      onTapCwd: lens == null ? null : () => unawaited(_openCwdSheet(lens.cwd)),
-                    ),
-                  Expanded(
-                    // The line (sending, refused, offline) and the transient size badge sit over the screen, never
-                    // beside it: the terminal keeps its rows, and the program is not resized for a word.
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: card == null
-                              ? Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Text(
-                                    l10n.tabClosed,
-                                    style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+          _keyTarget = canSend ? card : null;
+          // A hardware keyboard types into the terminal (Esc, Tab, Ctrl chords, arrows; every key when the field is
+          // not focused): the program gets them, never the app's shortcuts. The screen holds the focus when nothing
+          // else does, so a keyboard works from the moment it opens.
+          return Focus(
+            autofocus: true,
+            onKeyEvent: _hardwareKey,
+            child: Scaffold(
+              key: const Key('terminal-screen'),
+              backgroundColor: c.background,
+              resizeToAvoidBottomInset: true,
+              body: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!landscape)
+                      _Head(
+                        agentId: widget.agentId,
+                        card: card,
+                        cwd: lens?.cwd,
+                        onTapCwd: lens == null ? null : () => unawaited(_openCwdSheet(lens.cwd)),
+                      ),
+                    Expanded(
+                      // The line (sending, refused, offline) and the transient size badge sit over the screen, never
+                      // beside it: the terminal keeps its rows, and the program is not resized for a word.
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: card == null
+                                ? Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      l10n.tabClosed,
+                                      style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+                                    ),
+                                  )
+                                : _Screen(
+                                    agentId: widget.agentId,
+                                    fontSize: fontSize,
+                                    onFit: _fit,
+                                    ready: _ready,
+                                    onTap: landscape ? () {} : _typeHere,
+                                    onLink: _tapLink,
+                                    onHoldLink: _holdLink,
+                                    onFontSize: _onFontSize,
+                                    onResetFontSize: _onResetFontSize,
+                                    onPaste: canSend ? () => unawaited(_paste(card)) : null,
+                                    onCopyScreen: (lines, cols) => unawaited(_copyScreen(lines, cols)),
                                   ),
-                                )
-                              : _Screen(
-                                  agentId: widget.agentId,
-                                  fontSize: fontSize,
-                                  onFit: _fit,
-                                  ready: _ready,
-                                  onTap: landscape ? () {} : _typeHere,
-                                  onLink: _tapLink,
-                                  onHoldLink: _holdLink,
-                                  onFontSize: _onFontSize,
-                                  onResetFontSize: _onResetFontSize,
-                                  onPaste: canSend ? () => unawaited(_paste(card)) : null,
-                                  onCopyScreen: (lines, cols) => unawaited(_copyScreen(lines, cols)),
+                          ),
+                          if (_sizeBadge != null)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: IgnorePointer(
+                                child: Container(
+                                  key: const Key('terminal-size-badge'),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: c.surfaceRaised.withValues(alpha: 0.94),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: c.separatorStrong),
+                                  ),
+                                  child: Text(
+                                    _sizeBadge!,
+                                    style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: c.text),
+                                  ),
                                 ),
-                        ),
-                        if (_sizeBadge != null)
-                          Positioned(
-                            top: 12,
-                            right: 12,
-                            child: IgnorePointer(
+                              ),
+                            ),
+                          if (line != null)
+                            Positioned(
+                              left: 8,
+                              right: 8,
+                              bottom: 6,
                               child: Container(
-                                key: const Key('terminal-size-badge'),
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: c.surfaceRaised.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(10),
+                                  color: c.surfaceRaised,
+                                  borderRadius: BorderRadius.circular(8),
                                   border: Border.all(color: c.separatorStrong),
                                 ),
                                 child: Text(
-                                  _sizeBadge!,
-                                  style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: c.text),
+                                  line,
+                                  key: const Key('shell-line'),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: SbTheme.mono(
+                                    fontSize: 11,
+                                    color: _error != null ? c.danger : (unable != null ? c.warning : c.textDim),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (line != null)
-                          Positioned(
-                            left: 8,
-                            right: 8,
-                            bottom: 6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: c.surfaceRaised,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: c.separatorStrong),
-                              ),
-                              child: Text(
-                                line,
-                                key: const Key('shell-line'),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: SbTheme.mono(
-                                  fontSize: 11,
-                                  color: _error != null ? c.danger : (unable != null ? c.warning : c.textDim),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  // Speaking (to the sysop, about this tab: it types for you) takes the keys' place while it listens.
-                  if (speech case SpeechRecording(:final elapsed, :final levels, :final discarding))
-                    SbInlineVoiceBar(
-                      label: discarding ? l10n.voiceDiscarding : l10n.voiceListening,
-                      time: l10n.voiceTime(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
-                      hint: l10n.voiceHint,
-                      discardLabel: l10n.voiceDiscard,
-                      sendLabel: l10n.voiceSendArrow,
-                      target: card == null ? null : SbTarget(sprite: card.sprite, name: card.title),
-                      levels: levels,
-                      discarding: discarding,
-                      onDiscard: () => speak.release(discard: true),
-                      onSend: speak.release,
-                    )
-                  else if (speech is SpeechSending)
-                    SbTranscribingBar(label: l10n.voiceTranscribing)
-                  else
-                    Container(
-                      key: const Key('terminal-accessory-bar'),
-                      padding: EdgeInsets.fromLTRB(8, 6, 8, landscape ? 4 : 8),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        border: Border(top: BorderSide(color: c.separator)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          LensKeyGrid(
-                            keyPrefix: 'shell-key-',
-                            paged: true,
-                            onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
-                            onPaste: canSend ? () => unawaited(_paste(card)) : null,
-                            leading: landscape ? const BackToSysop() : null,
-                          ),
-                          if (!landscape) ...[
-                            const SizedBox(height: 6),
-                            _Field(
-                              controller: _cmd,
-                              focusNode: _cmdFocus,
-                              // Never disabled while the tab is there: a disabled field drops its focus and the phone
-                              // its keyboard (a moment offline would close it); a line that cannot go says why.
-                              enabled: card != null,
-                              canSend: canSend,
-                              shell: shell,
-                              hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
-                              sendLabel: l10n.dockSend,
-                              speakLabel: l10n.speak,
-                              speakEnabled: speakUnable == null,
-                              onSpeak: () {
-                                if (speakUnable != null) {
-                                  setState(() => _error = context.unableWords(speakUnable));
-                                } else {
-                                  setState(() => _error = null);
-                                  speak.press(agentHint: widget.agentId);
-                                }
-                              },
-                              onSubmitted: (v) {
-                                if (unable != null) {
-                                  setState(() => _error = context.unableWords(unable));
-                                } else if (card != null) {
-                                  unawaited(_run(card, v.trim()));
-                                }
-                                // The focus (and the phone's keyboard) back in the field, for the next line.
-                                _cmdFocus.requestFocus();
-                              },
-                            ),
-                          ],
                         ],
                       ),
                     ),
-                ],
+                    // Speaking (to the sysop, about this tab: it types for you) takes the keys' place while it listens.
+                    if (speech case SpeechRecording(:final elapsed, :final levels, :final discarding))
+                      SbInlineVoiceBar(
+                        label: discarding ? l10n.voiceDiscarding : l10n.voiceListening,
+                        time: l10n.voiceTime(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
+                        hint: l10n.voiceHint,
+                        discardLabel: l10n.voiceDiscard,
+                        sendLabel: l10n.voiceSendArrow,
+                        target: card == null ? null : SbTarget(sprite: card.sprite, name: card.title),
+                        levels: levels,
+                        discarding: discarding,
+                        onDiscard: () => speak.release(discard: true),
+                        onSend: speak.release,
+                      )
+                    else if (speech is SpeechSending)
+                      SbTranscribingBar(label: l10n.voiceTranscribing)
+                    else
+                      Container(
+                        key: const Key('terminal-accessory-bar'),
+                        padding: EdgeInsets.fromLTRB(8, 6, 8, landscape ? 4 : 8),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          border: Border(top: BorderSide(color: c.separator)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            LensKeyGrid(
+                              keyPrefix: 'shell-key-',
+                              paged: true,
+                              onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
+                              onPaste: canSend ? () => unawaited(_paste(card)) : null,
+                              leading: landscape ? const BackToSysop() : null,
+                            ),
+                            if (!landscape) ...[
+                              const SizedBox(height: 6),
+                              _Field(
+                                controller: _cmd,
+                                focusNode: _cmdFocus,
+                                // Never disabled while the tab is there: a disabled field drops its focus and the phone
+                                // its keyboard (a moment offline would close it); a line that cannot go says why.
+                                enabled: card != null,
+                                canSend: canSend,
+                                shell: shell,
+                                hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
+                                sendLabel: l10n.dockSend,
+                                speakLabel: l10n.speak,
+                                speakEnabled: speakUnable == null,
+                                onSpeak: () {
+                                  if (speakUnable != null) {
+                                    setState(() => _error = context.unableWords(speakUnable));
+                                  } else {
+                                    setState(() => _error = null);
+                                    speak.press(agentHint: widget.agentId);
+                                  }
+                                },
+                                onSubmitted: (v) {
+                                  if (unable != null) {
+                                    setState(() => _error = context.unableWords(unable));
+                                  } else if (card != null) {
+                                    unawaited(_run(card, v.trim()));
+                                  }
+                                  // The focus (and the phone's keyboard) back in the field, for the next line.
+                                  _cmdFocus.requestFocus();
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           );

@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/shortcuts/shortcuts_sheet.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/set_list.dart';
 import '../../onboarding/application/onboarding_provider.dart';
 
-/// Settings › Help: the welcome again (a full-screen page), the tips again (each once more, where it helps), and, in
-/// the demo, the way out of it (to the paired box, or Connect).
+/// Settings › Help: the welcome again (a full-screen page), the hardware keyboard's shortcuts (a sheet), the tips again
+/// (each once more, where it helps), and, in the demo, the way out of it (to the paired box, or Connect).
 class HelpSection extends ConsumerWidget {
   const HelpSection({super.key});
 
@@ -26,6 +27,11 @@ class HelpSection extends ConsumerWidget {
               key: const Key('help-welcome'),
               label: l10n.onboardingShowWelcome,
               onTap: () => context.push(Routes.welcome),
+            ),
+            SetRow(
+              key: const Key('help-shortcuts'),
+              label: l10n.shortcutsRow,
+              onTap: () => showShortcutsSheet(context),
             ),
             SetRow(
               key: const Key('help-reset-tips'),
