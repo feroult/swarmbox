@@ -3085,6 +3085,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
+
+  /// Settings: the section for local notifications and the app icon badge.
+  ///
+  /// In en, this message translates to:
+  /// **'NOTIFICATIONS'**
+  String get notifSection;
+
+  /// Settings › Notifications: row that asks the system or browser for notification permission in context.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications'**
+  String get notifEnable;
+
+  /// Settings › Notifications: trailing state on the Allow notifications row before permission is granted.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get notifEnableValue;
+
+  /// Settings › Notifications: row that opens the OS notification settings when permission was denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification settings'**
+  String get notifOpenSystemSettings;
+
+  /// Settings › Notifications: trailing value when notifications are denied at the OS or browser level.
+  ///
+  /// In en, this message translates to:
+  /// **'Off in system'**
+  String get notifBlockedValue;
+
+  /// Settings › Notifications: per-kind switch for held actions waiting for approval.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get notifApprovals;
+
+  /// Settings › Notifications: per-kind switch for questions from the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions'**
+  String get notifQuestions;
+
+  /// Settings › Notifications: per-kind switch for agents waiting on their own permission dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked agents'**
+  String get notifBlockedAgents;
+
+  /// Settings › Notifications: per-kind switch for sysop goals that finish or fail.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished goals'**
+  String get notifFinishedGoals;
+
+  /// Settings › Notifications: per-kind switch for sysop.notify messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop notices'**
+  String get notifSysopNotices;
+
+  /// Settings › Notifications: footnote when permission is granted.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent while connected. The app icon badge matches the Inbox count.'**
+  String get notifFootGranted;
+
+  /// Settings › Notifications: footnote before permission is requested.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.'**
+  String get notifFootAsk;
+
+  /// Settings › Notifications: footnote on mobile when system notification permission is denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are turned off in system settings. Open them to allow SwarmBox.'**
+  String get notifFootDeniedSystem;
+
+  /// Settings › Notifications: footnote on web when browser notification permission is denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are blocked in this browser. Allow them from the address bar.'**
+  String get notifFootDeniedWeb;
+
+  /// Settings › Notifications: footnote when the platform has no notification API.
+  ///
+  /// In en, this message translates to:
+  /// **'This browser does not support notifications.'**
+  String get notifFootUnsupported;
+
+  /// Local notification title when an approval arrives without a specific agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed'**
+  String get notifApprovalTitle;
+
+  /// Local notification title when an approval arrives for a named agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed · {agent}'**
+  String notifApprovalForAgent(String agent);
+
+  /// Local notification title when the sysop asks a question.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop asks'**
+  String get notifQuestionTitle;
+
+  /// Local notification title when an agent enters the blocked state.
+  ///
+  /// In en, this message translates to:
+  /// **'{agent} needs you'**
+  String notifBlockedTitle(String agent);
+
+  /// Local notification body fallback when a blocked agent has no dialog text or message.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for permission'**
+  String get notifBlockedFallback;
+
+  /// Local notification title when a sysop goal finishes.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal finished'**
+  String get notifGoalFinishedTitle;
+
+  /// Local notification title when a sysop goal fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal failed'**
+  String get notifGoalFailedTitle;
+
+  /// Local notification title for a sysop.notify message from a box.
+  ///
+  /// In en, this message translates to:
+  /// **'{box} · Sysop'**
+  String notifSysopNoticeTitle(String box);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
