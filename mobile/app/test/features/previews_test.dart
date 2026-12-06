@@ -361,8 +361,8 @@ void main() {
 
   testWidgets('when the link is not live, writes explain why in the sheet and prune is disabled', (tester) async {
     await _open(tester, link: _Link(health: LinkHealth.degraded));
-    expect(find.byKey(const Key('previews-prune')), findsOneWidget);
-    expect(find.text('Waiting for the box connection'), findsOneWidget);
+    expect(tester.widget<TextButton>(find.byKey(const Key('previews-prune'))).onPressed, isNull);
+    expect(find.text('Waiting for the box connection'), findsNothing, reason: 'offline, the banner above says it');
     await tester.tap(find.byKey(const Key('preview-8080-row')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('preview-stop-sharing')), findsOneWidget);

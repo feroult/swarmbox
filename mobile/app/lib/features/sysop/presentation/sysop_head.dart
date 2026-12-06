@@ -104,29 +104,36 @@ class SysopHead extends StatelessWidget {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      home.boxName,
-                                      key: const Key('head-title'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: SbTheme.sans(
-                                        fontSize: 17,
-                                        height: 21 / 17,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.text,
-                                      ).copyWith(letterSpacing: -0.3),
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            home.boxName,
+                                            key: const Key('head-title'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: SbTheme.sans(
+                                              fontSize: 17,
+                                              height: 21 / 17,
+                                              fontWeight: FontWeight.w700,
+                                              color: c.text,
+                                            ).copyWith(letterSpacing: -0.3),
+                                          ),
+                                        ),
+                                        if (mark != null) ...[const SizedBox(width: 8), _MarkChip(mark)],
+                                      ],
                                     ),
                                     if (!compact) const SizedBox(height: 2),
                                     _StatusLine(
                                       dot: linkWord != null ? linkWord.$2 : c.success,
-                                      trying: home.link == ConnectionHealth.reconnecting,
                                       linkWord: linkWord,
                                       counts: [
                                         [agents, busy, ?shells],
                                         [agents, busy],
                                         [agents],
+                                        // Offline on a narrow phone: the link's word alone (M59).
+                                        if (linkWord != null) const [],
                                       ],
-                                      mark: mark,
                                     ),
                                   ],
                                 ),
@@ -209,25 +216,15 @@ class SysopHead extends StatelessWidget {
   }
 }
 
-/// The head's status line: the link's dot, its word when it is not live, the counts, the demo or read-only mark. Of
-/// [counts] (longest first) it shows the first that fits on one line; when even the last does not (a very large text),
-/// it wraps rather than cut a word.
+/// The head's status line: the link's dot, its word when it is not live, the counts. Of [counts] (longest first) it
+/// shows the first that fits on one line, and never wraps: the last is cut when even it does not fit (a very large
+/// text).
 class _StatusLine extends StatefulWidget {
-  const _StatusLine({
-    required this.dot,
-    required this.linkWord,
-    required this.counts,
-    required this.mark,
-    this.trying = false,
-  });
+  const _StatusLine({required this.dot, required this.linkWord, required this.counts});
 
   final Color dot;
-
-  /// The link is trying again: the dot turns into a small spinner (a still ring under reduced motion).
-  final bool trying;
   final (String, Color)? linkWord;
   final List<List<String>> counts;
-  final String? mark;
 
   @override
   State<_StatusLine> createState() => _StatusLineState();
@@ -262,16 +259,9 @@ class _StatusLineState extends State<_StatusLine> {
             text: word.$1,
             style: TextStyle(color: word.$2, fontWeight: FontWeight.w500),
           ),
-          const TextSpan(text: ' · '),
+          if (parts.isNotEmpty) const TextSpan(text: ' · '),
         ],
         TextSpan(text: parts.join(' · ')),
-        if (widget.mark case final mark?) ...[
-          const TextSpan(text: ' · '),
-          TextSpan(
-            text: mark,
-            style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w700, color: c.accent),
-          ),
-        ],
       ],
     );
   }
@@ -286,21 +276,12 @@ class _StatusLineState extends State<_StatusLine> {
       children: [
         Padding(
           padding: EdgeInsets.only(top: scaler.scale(4.5)),
-          child: widget.trying
-              ? SizedBox.square(
-                  key: const Key('head-trying'),
-                  dimension: 7,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 1.6,
-                    value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
-                    valueColor: AlwaysStoppedAnimation(widget.dot),
-                  ),
-                )
-              : Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: widget.dot, shape: BoxShape.circle),
-                ),
+          // A still dot, whatever the link does: the banner under the head says what it is trying (M59).
+          child: Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: widget.dot, shape: BoxShape.circle),
+          ),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -326,11 +307,33 @@ class _StatusLineState extends State<_StatusLine> {
                   break;
                 }
               }
-              return Text.rich(chosen, key: const Key('head-sub'));
+              return Text.rich(chosen, key: const Key('head-sub'), maxLines: 1, overflow: TextOverflow.ellipsis);
             },
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The demo or read-only mark: a small chip beside the box's name, never a word on the status line.
+class _MarkChip extends StatelessWidget {
+  const _MarkChip(this.mark);
+
+  final String mark;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return Container(
+      key: const Key('head-mark'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(6)),
+      child: Text(
+        mark,
+        maxLines: 1,
+        style: SbTheme.mono(fontSize: 10, height: 14 / 10, fontWeight: FontWeight.w700, color: c.accent),
+      ),
     );
   }
 }

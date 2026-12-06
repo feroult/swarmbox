@@ -10,6 +10,7 @@ import '../../admin/application/admin_provider.dart';
 import '../../admin/presentation/admin_hub_group.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../../connection/domain/connection_info.dart';
 import '../../connection/presentation/health_words.dart';
 import '../application/box_hub_provider.dart';
@@ -49,6 +50,7 @@ class BoxHubScreen extends ConsumerWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(top: 8, bottom: 32),
           children: [
+            const StaleBanner(top: 0), // lost: these values are the box's last word (M59)
             SetGroup(
               children: [
                 SetRow(
