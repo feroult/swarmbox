@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../common/application/link_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
@@ -105,7 +106,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
     return Scaffold(
       key: const Key('file-viewer'),
       backgroundColor: c.background,
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

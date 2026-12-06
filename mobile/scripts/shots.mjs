@@ -38,7 +38,8 @@
 //   ["eval","js"]               prints the value of a JavaScript expression
 //
 // `walk` is the built-in tour: scripts/shots/walk.json in Mocha and Latte, on a 390×844 phone and a 1024×768 tablet;
-// each shot is named <phone|tablet>-<mocha|latte>-<name>.
+// each shot is named <phone|tablet>-<mocha|latte>-<name>. SB_SHOTS_SIZES=844x390,1366x1024 walks those sizes
+// instead, each shot named <WxH>-<mocha|latte>-<name>.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -416,6 +417,23 @@ async function play(steps, prefix = '') {
   }
 }
 
+// The walk's viewports: a phone and a tablet, or the list in SB_SHOTS_SIZES (`844x390,1366x1024`, each named by its
+// size).
+function walkSizes() {
+  const list = process.env.SB_SHOTS_SIZES;
+  if (!list) {
+    return [
+      ['phone', 390, 844],
+      ['tablet', 1024, 768],
+    ];
+  }
+  return list.split(',').map((size) => {
+    const m = /^(\d+)x(\d+)$/.exec(size.trim());
+    if (!m) throw new Error(`SB_SHOTS_SIZES: ${size} is not WxH`);
+    return [m[0], Number(m[1]), Number(m[2])];
+  });
+}
+
 let status = 0;
 try {
   fs.mkdirSync(outDir, { recursive: true });
@@ -443,10 +461,7 @@ try {
   await metrics();
   if (!walk) await play(steps);
   else {
-    for (const [device, w, h] of [
-      ['phone', 390, 844],
-      ['tablet', 1024, 768],
-    ]) {
+    for (const [device, w, h] of walkSizes()) {
       for (const theme of ['mocha', 'latte']) {
         width = w;
         height = h;

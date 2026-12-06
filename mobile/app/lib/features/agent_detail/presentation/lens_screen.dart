@@ -7,6 +7,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
@@ -93,7 +94,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     final blocked = card.status == AgentStatus.blocked;
 
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

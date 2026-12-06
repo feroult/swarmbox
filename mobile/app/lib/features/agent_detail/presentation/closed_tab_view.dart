@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../sysop/application/commands.dart';
@@ -49,7 +50,7 @@ class _ClosedTabViewState extends ConsumerState<ClosedTabView> {
     final title = tab.title ?? l10n.closedTabUnknown;
 
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Column(
           key: const Key('lens-closed'),
           crossAxisAlignment: CrossAxisAlignment.stretch,

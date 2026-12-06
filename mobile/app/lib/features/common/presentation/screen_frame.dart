@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/layout/adaptive_scaffold.dart';
 import 'back_to_sysop.dart';
 
 /// The head of every screen opened from the sysop (design.css `.list-head`): Back, the title in mono 15/20 · 700, what
@@ -58,7 +59,8 @@ class ScreenHead extends StatelessWidget {
   }
 }
 
-/// A screen opened from the sysop: its head ([ScreenHead]) and its body.
+/// A screen opened from the sysop: its head ([ScreenHead]) and its body, capped and centred on wide windows and kept
+/// above the keyboard ([AdaptiveScaffold]).
 class ScreenFrame extends StatelessWidget {
   const ScreenFrame({super.key, required this.title, this.after = const [], this.child});
 
@@ -67,15 +69,13 @@ class ScreenFrame extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ScreenHead(title: title, after: after),
-          Expanded(child: child ?? const SizedBox.shrink()),
-        ],
-      ),
+  Widget build(BuildContext context) => AdaptiveScaffold(
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ScreenHead(title: title, after: after),
+        Expanded(child: child ?? const SizedBox.shrink()),
+      ],
     ),
   );
 }

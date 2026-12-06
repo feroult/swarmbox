@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/breakpoints.dart';
 import '../../../router/routes.dart';
 import '../../connection/domain/connection_info.dart';
 import '../domain/sysop_home.dart';
@@ -48,15 +49,18 @@ class SysopHead extends StatelessWidget {
     final shells = shellCount > 0 ? l10n.homeSubShells(shellCount) : null;
     final spoken = [home.boxName, ?linkWord?.$1, agents, busy, ?shells, ?mark].join(', ');
 
+    // A phone on its side: the head is one 48 px row (the cube smaller, no room around it), so the list keeps most of
+    // the short screen (mobile plan §2 flaw 4).
+    final compact = context.isPhoneLandscape;
     // Its own layer on the screen's colour (and its golden is the head alone).
     return RepaintBoundary(
       child: ColoredBox(
         color: c.background,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: BoxConstraints(minHeight: compact ? 48 : 56),
           child: Padding(
             // The buttons' 48 px tap targets take the padding they once had: the head and its icons stay where they were.
-            padding: const EdgeInsets.fromLTRB(8, 2, 10, 2),
+            padding: compact ? const EdgeInsets.fromLTRB(8, 0, 10, 0) : const EdgeInsets.fromLTRB(8, 2, 10, 2),
             child: Row(
               children: [
                 Expanded(
@@ -72,10 +76,10 @@ class SysopHead extends StatelessWidget {
                       child: ExcludeSemantics(
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: compact ? 2 : 4),
                           child: Row(
                             children: [
-                              const SbCubeMark(size: 28),
+                              SbCubeMark(size: compact ? 24 : 28),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -94,7 +98,7 @@ class SysopHead extends StatelessWidget {
                                         color: c.text,
                                       ).copyWith(letterSpacing: -0.3),
                                     ),
-                                    const SizedBox(height: 2),
+                                    if (!compact) const SizedBox(height: 2),
                                     _StatusLine(
                                       dot: linkWord != null ? linkWord.$2 : c.success,
                                       trying: home.link == ConnectionHealth.reconnecting,
