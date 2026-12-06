@@ -18,6 +18,7 @@ import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
 import '../../common/application/stale_provider.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/stale_banner.dart';
 import '../../sysop/application/refresh.dart';
 import '../../sysop/application/sysop_home_provider.dart';
@@ -105,10 +106,14 @@ class _LensScreenState extends ConsumerState<LensScreen> {
   @override
   Widget build(BuildContext context) {
     _presence = ref.watch(lensPresenceProvider);
-    final lens = ref.watch(lensProvider(widget.agentId));
     final c = SbColors.of(context);
     final l10n = context.l10n;
 
+    // Unknown is not absent (M70): until the box's state arrives the Lens shows its shape, and only a tab the box is
+    // known not to have is "closed".
+    final known = ref.watch(knownLensProvider(widget.agentId));
+    if (known.isUnknown) return const _LensSkeleton();
+    final lens = known.valueOrNull;
     if (lens == null) return ClosedTabView(agentId: widget.agentId);
 
     // A shell is its terminal: it opens straight into it, full screen.
@@ -184,6 +189,93 @@ class _LensScreenState extends ConsumerState<LensScreen> {
                   ? (text) => ref.read(sysopCommandsProvider).send(widget.agentId, input: false, text: text)
                   : null,
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The Lens before the box's state arrives (M70): the header's shape (its sprite and title still to come), then the
+/// timeline, the terminal card and the composer in quiet blocks; slow, it says so and offers Retry (M67's slot).
+class _LensSkeleton extends StatelessWidget {
+  const _LensSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    Widget line(double? width, {double height = 10}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SbSkeleton(width: width, height: height),
+      ),
+    );
+    return Scaffold(
+      key: const Key('lens-skeleton'),
+      body: AdaptiveSafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: c.separator)),
+                ),
+                child: const Row(
+                  children: [
+                    BackToSysop(),
+                    SbSkeleton(width: 32, height: 32, radius: 10),
+                    SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SbSkeleton(width: 140, height: 13),
+                        SizedBox(height: 6),
+                        SbSkeleton(width: 90, height: 9),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: LoadingSlot(
+                child: ListView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                  children: [
+                    line(220, height: 12),
+                    line(null),
+                    line(260),
+                    const SizedBox(height: 8),
+                    for (final w in const [180.0, 150.0, 200.0]) line(w, height: 9),
+                    const SizedBox(height: 14),
+                    Container(
+                      height: 168,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.surfaceRaised,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.separator),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          line(120, height: 9),
+                          line(null, height: 8),
+                          line(240, height: 8),
+                          line(200, height: 8),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 16), child: SbSkeleton(height: 44, radius: 22)),
           ],
         ),
       ),

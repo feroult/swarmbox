@@ -112,6 +112,9 @@ class PairedLink implements BoxLink {
   bool get live => _socket?.isOpen ?? false;
 
   @override
+  bool get metaKnown => _meta != null;
+
+  @override
   BoxMeta get meta {
     final known = _meta;
     if (known != null) return known;

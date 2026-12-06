@@ -9,6 +9,7 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import '../storage/local_cache.dart';
 import 'demo_mode.dart';
+import 'known.dart';
 import 'known_boxes.dart';
 import 'link_status.dart';
 import 'paired_link.dart';
@@ -61,6 +62,10 @@ abstract interface class BoxLink {
   LinkKind get kind;
 
   BoxMeta get meta;
+
+  /// Whether [meta] is the box's own answer: false until the box first answers (a paired link's [meta] is a stand-in
+  /// until then, and its [capabilities] are empty, which says nothing of what the box serves).
+  bool get metaKnown;
 
   /// The state now; null until the first one arrives.
   Snapshot? get snapshot;
@@ -457,4 +462,25 @@ final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) {
   }
 
   return controller.stream;
+});
+
+/// The linked box's state as the app knows it (mobile plan M70): unknown while the paired boxes load or before the
+/// first snapshot (live or the offline copy) arrives, absent without a box, else the snapshot.
+final knownSnapshotProvider = Provider<Known<Snapshot>>((ref) {
+  if (!ref.watch(boxLinkSettledProvider)) return const Known.unknown();
+  if (ref.watch(boxLinkProvider) == null) return const Known.absent();
+  final snapshot = ref.watch(boxSnapshotProvider).value;
+  return snapshot == null ? const Known.unknown() : Known.present(snapshot);
+});
+
+/// Whether the linked box serves [capability] (`meta.capabilities`), as the app knows it: unknown while the paired
+/// boxes load or before the box's meta arrives, absent without a box or when the box's meta lacks it, else present.
+/// A screen shows its skeleton while unknown, and says "not reported" only when absent.
+final boxCapabilityProvider = Provider.family<Known<String>, String>((ref, capability) {
+  if (!ref.watch(boxLinkSettledProvider)) return const Known.unknown();
+  ref.watch(boxLinkStatusProvider); // the meta arrives with the link's first answer, and again after a drop
+  final link = ref.watch(boxLinkProvider);
+  if (link == null) return const Known.absent();
+  if (!link.metaKnown) return const Known.unknown();
+  return link.capabilities.contains(capability) ? Known.present(capability) : const Known.absent();
 });

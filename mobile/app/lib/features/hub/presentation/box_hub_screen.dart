@@ -26,7 +26,8 @@ import 'hub_header.dart';
 /// (the mark, the name, the state in words, the release), then what is on the box (Previews with how many answer now,
 /// Usage with today's spend, Files, Worktrees with how many there are), its administration (M56), its settings and
 /// facts (M32's section), and the connection (state, address, API). The app's own Settings is the last row. A row the
-/// box does not serve, or whose screen this app does not have, is not shown. Pull down to read it again.
+/// box does not serve, or whose screen this app does not have, is not shown; one whose capability is not known yet
+/// shows with a placeholder value. Pull down to read it again.
 class BoxHubScreen extends ConsumerWidget {
   const BoxHubScreen({super.key});
 
@@ -38,14 +39,17 @@ class BoxHubScreen extends ConsumerWidget {
     final router = GoRouter.of(context);
     bool served(String path) => router.configuration.findMatch(Uri.parse(path)).isNotEmpty;
 
-    final previews = hub.previews && served(Routes.previews);
-    final usage = hub.usage && served(Routes.usage);
-    final files = hub.files && served(Routes.filesBrowse);
+    // A row shows unless the box is known not to serve it (M70): while its meta is on the way, the row is there with
+    // a placeholder for its value, so nothing pops in later.
+    final previews = !hub.previews.isAbsent && served(Routes.previews);
+    final usage = !hub.usage.isAbsent && served(Routes.usage);
+    final files = !hub.files.isAbsent && served(Routes.filesBrowse);
     final worktrees = ref.watch(worktreeScreenAvailableProvider)
         ? ref.watch(hubWorktreesProvider)
         : const <HubWorktree>[];
     final live = previews ? ref.watch(livePreviewCountProvider).value : null;
     final spend = usage ? ref.watch(todaySpendProvider).value : null;
+    const pending = SbSkeleton(key: Key('hub-pending'), width: 56, height: 11);
     final tag = Localizations.localeOf(context).toLanguageTag();
     final address = hub.address ?? (hub.source == ConnectionSource.paired ? null : l10n.settingsInTheApp);
 
@@ -57,7 +61,7 @@ class BoxHubScreen extends ConsumerWidget {
         ref.invalidate(todaySpendProvider);
         ref.invalidate(boxSettingsProvider);
         refreshAdmin(ref);
-        if (usage) await ref.read(todaySpendProvider.future).catchError((Object _) => null);
+        if (hub.usage.isPresent) await ref.read(todaySpendProvider.future).catchError((Object _) => null);
       },
       children: [
         const StaleBanner(top: 0), // lost: these values are the box's last word (M59)
@@ -72,7 +76,9 @@ class BoxHubScreen extends ConsumerWidget {
                   label: l10n.hubPreviews,
                   semanticsLabel: live == null ? null : '${l10n.hubPreviews}, ${l10n.previewsCount(live)}',
                   leading: _Tile(Icons.web_rounded, c.accent),
-                  trailing: live == null || live == 0 ? null : _Badge(l10n.previewsCount(live)),
+                  trailing: hub.previews.isUnknown
+                      ? pending
+                      : (live == null || live == 0 ? null : _Badge(l10n.previewsCount(live))),
                   onTap: () => context.push(Routes.previews),
                 ),
               if (usage)
@@ -81,6 +87,7 @@ class BoxHubScreen extends ConsumerWidget {
                   label: l10n.hubUsage,
                   leading: _Tile(Icons.insights_rounded, c.success),
                   value: spend == null ? null : l10n.hubUsageToday(_dollars(tag).format(spend)),
+                  trailing: hub.usage.isUnknown ? pending : null,
                   onTap: () => context.push(Routes.usage),
                 ),
               if (files)
