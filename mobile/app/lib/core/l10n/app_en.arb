@@ -2707,5 +2707,127 @@
   "feedbackHapticsNone": "This device has no haptics.",
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
+  },
+  "previewsDetectedNoteManage": "Servers listening in a repository of the box. Swipe right or tap one to share it.",
+  "@previewsDetectedNoteManage": {
+    "description": "Under the Detected section when the box supports managing previews: how to share a server."
+  },
+  "previewsShareServer": "Share as a preview",
+  "@previewsShareServer": {
+    "description": "Action on a detected server: shares its port as a preview with a public address."
+  },
+  "previewsStopSharing": "Stop sharing",
+  "@previewsStopSharing": {
+    "description": "Destructive action on a shared preview: stops sharing its port."
+  },
+  "previewsStopConfirmTitle": "Stop sharing {name}?",
+  "@previewsStopConfirmTitle": {
+    "description": "Title of the confirm dialog before stopping a live shared preview.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsStopConfirmBody": ":{port} stops being reachable at its public address. Its server keeps running.",
+  "@previewsStopConfirmBody": {
+    "description": "Body of the confirm dialog before stopping a live shared preview.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsSharedDone": "Port {port} is now shared.",
+  "@previewsSharedDone": {
+    "description": "Snackbar after sharing a detected port as a preview.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsStoppedDone": "Stopped sharing :{port}",
+  "@previewsStoppedDone": {
+    "description": "Snackbar after removing a down preview (paired with Undo).",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsUndo": "Undo",
+  "@previewsUndo": {
+    "description": "Snackbar action to re-share a down preview that was just removed."
+  },
+  "previewsRemoveDownButton": "{count, plural, =1{Remove 1 down preview} other{Remove {count} down previews}}",
+  "@previewsRemoveDownButton": {
+    "description": "Footer button under Shared previews when one or more shared previews are down.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneConfirmTitle": "{count, plural, =1{Remove 1 down preview?} other{Remove {count} down previews?}}",
+  "@previewsPruneConfirmTitle": {
+    "description": "Title of the confirm dialog before pruning down previews.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneConfirmBody": "Stop sharing ports nothing listens on anymore:\n\n{list}",
+  "@previewsPruneConfirmBody": {
+    "description": "Body of the prune confirm dialog listing the down previews' names and ports.",
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsPruneConfirmAction": "Remove",
+  "@previewsPruneConfirmAction": {
+    "description": "Destructive confirm button for pruning down previews."
+  },
+  "previewsPrunedDone": "{count, plural, =1{Removed 1 down preview} other{Removed {count} down previews}}",
+  "@previewsPrunedDone": {
+    "description": "Snackbar after pruning down previews.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsUnableNoCapability": "Update the box to manage previews here",
+  "@previewsUnableNoCapability": {
+    "description": "Reason under a disabled preview write when the box lacks previews.manage."
+  },
+  "previewsUnableNotLive": "Waiting for the box connection",
+  "@previewsUnableNotLive": {
+    "description": "Reason under a disabled preview write when the link to the box is not live."
+  },
+  "previewsShareFailed": "Could not share :{port}",
+  "@previewsShareFailed": {
+    "description": "Fallback error message when sharing a port fails without a box message.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsStopFailed": "Could not stop sharing :{port}",
+  "@previewsStopFailed": {
+    "description": "Fallback error message when stopping a preview fails without a box message.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneFailed": "Could not remove down previews",
+  "@previewsPruneFailed": {
+    "description": "Fallback error message when pruning down previews fails without a box message."
   }
 }
