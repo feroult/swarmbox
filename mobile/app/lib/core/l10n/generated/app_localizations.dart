@@ -3272,6 +3272,60 @@ abstract class AppLocalizations {
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
 
+  /// Screen reader label of home's skeleton while the app reads its paired boxes.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your box'**
+  String get homeStateLoading;
+
+  /// Home, on a box with no agents, shells or parked sessions: the empty state's title.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions yet'**
+  String get homeStateEmptyTitle;
+
+  /// Home's empty state: under the title, what to do next.
+  ///
+  /// In en, this message translates to:
+  /// **'Start an agent in one of your repositories, or tell the sysop what you want done.'**
+  String get homeStateEmptyBody;
+
+  /// Home's empty state: the second button, which opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get homeStateAskSysop;
+
+  /// Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline since {time} · showing what the box last said'**
+  String homeStateOfflineSince(DateTime time);
+
+  /// Home's banner while the link is lost, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · showing what the box last said'**
+  String get homeStateOffline;
+
+  /// Home's banner, under the offline line, once the link has been lost for 10 seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Still trying. Check the box is running (swarmbox on the host) or your tunnel.'**
+  String get homeStateStuck;
+
+  /// Home's offline banner: the button that makes the link try again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get homeStateRetry;
+
+  /// Home's banner for 2 seconds after the link to the box came back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get homeStateBack;
+
   /// Settings: the section for local notifications and the app icon badge.
   ///
   /// In en, this message translates to:
