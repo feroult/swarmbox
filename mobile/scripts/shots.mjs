@@ -40,9 +40,10 @@
 //   ["wait",ms]                 a pause
 //   ["eval","js"]               prints the value of a JavaScript expression
 //
-// `walk` is the built-in tour: scripts/shots/walk.json in Mocha and Latte, on a 390×844 phone and a 1024×768 tablet;
-// each shot is named <phone|tablet>-<mocha|latte>-<name>. SB_SHOTS_SIZES=844x390,1366x1024 walks those sizes
-// instead, each shot named <WxH>-<mocha|latte>-<name>.
+// `walk` is the built-in tour: scripts/shots/walk.json in Mocha and Latte, on a 390×844 phone and a 1024×768 tablet,
+// one theme as iOS and the other as Android (phone: Mocha iOS, Latte Android; tablet: the other way round); each shot
+// is named <phone|tablet>-<mocha|latte>-<ios|android>-<name>. SB_SHOTS_SIZES=844x390,1366x1024 walks those sizes
+// instead, each shot named <WxH>-<mocha|latte>-<ios|android>-<name>. A failed step names its screen: the next shot.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -205,7 +206,7 @@ async function open(url) {
   const loaded = once('Page.loadEventFired', 30000);
   const r = await send('Page.navigate', { url: href });
   if (r.errorText) throw new StepError(`cannot open ${href}: ${r.errorText}`);
-  if (!r.loaderId) return sleep(1200); // the same document (only the hash changed): the router follows it
+  if (!r.loaderId) return sleep(900); // the same document (only the hash changed): the router follows it
   await loaded;
   await flutterReady();
 }
@@ -260,7 +261,8 @@ const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, but
 async function tap(x, y) {
   await mouse('mousePressed', x, y);
   await mouse('mouseReleased', x, y);
-  await sleep(1200);
+  // Long enough for a push or a sheet to finish opening (Cupertino's 500 ms is the longest).
+  await sleep(900);
 }
 
 // A finger: touch events, so the app sees a touch (its slop, its drags), not a mouse.
@@ -444,13 +446,18 @@ async function step(s, prefix) {
   }
 }
 
+// The screen a step belongs to, for a failure: the name of the next shot (the one the step leads to).
+const screenOf = (steps, i) => steps.slice(i).find(([op]) => op === 'shot')?.[1];
+
 async function play(steps, prefix = '') {
   if (steps[0]?.[0] !== 'nav') await open('?demo');
   for (const [i, s] of steps.entries()) {
     try {
       await step(s, prefix);
     } catch (e) {
-      throw new StepError(`step ${i + 1} ${JSON.stringify(s)}${prefix ? ` (${prefix.replace(/-$/, '')})` : ''}: ${e.message}`);
+      const screen = screenOf(steps, i);
+      const where = [prefix.replace(/-$/, ''), screen && `screen ${screen}`].filter(Boolean).join(', ');
+      throw new StepError(`step ${i + 1} ${JSON.stringify(s)}${where ? ` (${where})` : ''}: ${e.message}`);
     }
   }
 }
@@ -499,14 +506,18 @@ try {
   await metrics();
   if (!walk) await play(steps);
   else {
-    for (const [device, w, h] of walkSizes()) {
-      for (const theme of ['mocha', 'latte']) {
+    // Each size in Mocha and in Latte, one of them as iOS and the other as Android (in turn from one size to the
+    // next), so both platforms' looks are walked on every size without walking everything four times.
+    for (const [n, [device, w, h]] of walkSizes().entries()) {
+      for (const [t, theme] of ['mocha', 'latte'].entries()) {
+        const platform = (n + t) % 2 === 0 ? 'ios' : 'android';
         width = w;
         height = h;
         await metrics();
         params.theme = theme;
+        params.platform = platform;
         await clearStorage();
-        await play(steps, `${device}-${theme}-`);
+        await play(steps, `${device}-${theme}-${platform}-`);
       }
     }
   }
