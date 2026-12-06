@@ -42,11 +42,25 @@ class FileSkeleton extends StatelessWidget {
   }
 }
 
-/// Why the file could not be shown, worded, and what to do: pull down (it sits in a scroll view) or Try again.
+/// Why the file could not be shown, worded, and what to do: pull down (it sits in a scroll view) or Try again. A file
+/// that is not there anymore offers its folder ([onOpenFolder]) and the sysop ([onAsk]) instead of a dead end.
 class FileProblemView extends StatelessWidget {
-  const FileProblemView({super.key, required this.problem, required this.onRetry, this.title});
+  const FileProblemView({
+    super.key,
+    required this.problem,
+    required this.onRetry,
+    this.title,
+    this.onOpenFolder,
+    this.onAsk,
+  });
 
   final FileProblem problem;
+
+  /// A missing file's "Open its folder" (the nearest one that exists): null where there is no file (a folder).
+  final VoidCallback? onOpenFolder;
+
+  /// A missing file's "Ask the sysop where it went".
+  final VoidCallback? onAsk;
 
   /// The words for [problem] when it is not about a file (a folder); the viewer's own otherwise.
   final String? title;
@@ -97,6 +111,31 @@ class FileProblemView extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: SbTheme.sans(fontSize: 14, height: 20 / 14, color: c.textMuted),
                   ),
+                  if (problem == FileProblem.notFound && onOpenFolder != null) ...[
+                    const SizedBox(height: 20),
+                    FilledButton.tonal(
+                      key: const Key('viewer-open-folder'),
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                      onPressed: onOpenFolder,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.folder_open_rounded, size: 20),
+                          const SizedBox(width: 8),
+                          Text(l10n.viewerMissingOpenFolder),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (problem == FileProblem.notFound && onAsk != null) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      key: const Key('viewer-ask-sysop'),
+                      style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+                      onPressed: onAsk,
+                      child: Text(l10n.viewerMissingAsk),
+                    ),
+                  ],
                   if (_canRetry) ...[
                     const SizedBox(height: 20),
                     FilledButton.tonal(

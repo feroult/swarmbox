@@ -135,22 +135,23 @@ Future<void> showLinkSheet(BuildContext context, TerminalLink link, {String? cwd
   );
 }
 
-/// Tell the sysop about a path: a compose sheet over the keyboard, the path already written, sent as a goal about the
-/// tab it came from.
-Future<void> tellSysopAbout(BuildContext context, String path, {String? agentId}) async {
+/// Tell the sysop about a path: a compose sheet over the keyboard, the path already written (or the whole [draft]),
+/// sent as a goal about the tab it came from.
+Future<void> tellSysopAbout(BuildContext context, String path, {String? agentId, String? draft}) async {
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final failed = await showSbSheet<CommandFailure?>(
     context,
-    builder: (sheet, _) => _TellSheet(path: path, agentId: agentId, messenger: messenger),
+    builder: (sheet, _) => _TellSheet(path: path, agentId: agentId, messenger: messenger, draft: draft),
   );
   if (failed != null && context.mounted) _say(messenger, context.failureWords(failed.kind));
 }
 
 class _TellSheet extends ConsumerStatefulWidget {
-  const _TellSheet({required this.path, required this.agentId, required this.messenger});
+  const _TellSheet({required this.path, required this.agentId, required this.messenger, this.draft});
 
   final String path;
+  final String? draft;
   final String? agentId;
   final ScaffoldMessengerState? messenger;
 
@@ -159,7 +160,7 @@ class _TellSheet extends ConsumerStatefulWidget {
 }
 
 class _TellSheetState extends ConsumerState<_TellSheet> {
-  late final _words = TextEditingController(text: '${widget.path} ');
+  late final _words = TextEditingController(text: widget.draft ?? '${widget.path} ');
 
   @override
   void dispose() {
