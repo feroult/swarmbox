@@ -1,7 +1,7 @@
 [
   ["nav", "?demo"], ["screen", "home"], ["route", "/"], ["shot", "01-home"],
   ["nav", "?demo#/agents/t1"], ["screen", "lens"], ["route", "/agents/t1"], ["shot", "02-lens-working"],
-  ["click", "#lens.actions"], ["expect", "#agent-action.copyPath"], ["shot", "02-lens-sheet"], ["tap", 200, 30],
+  ["click", "#lens.actions"], ["expect", "#agent-action.copyPath"], ["shot", "02-lens-sheet"], ["tap", 200, 30, "scrim: the sheet on a phone, the menu on a tablet (dismiss knows only sheets)"],
   ["nav", "?demo#/agents/t2"], ["screen", "lens"], ["route", "/agents/t2"], ["shot", "03-lens-blocked"],
   ["nav", "?demo#/agents/t1/terminal"], ["screen", "terminal"], ["route", "/agents/t1/terminal"], ["shot", "04-terminal"],
   ["nav", "?demo#/sysop"], ["screen", "sysop-chat"], ["route", "/sysop"], ["shot", "05-sysop-chat"],

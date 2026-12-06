@@ -51,7 +51,8 @@
  [
   "doubletap",
   195,
-  500
+  500,
+  "a finger on the diagram: a double tap zooms it"
  ],
  [
   "wait",
@@ -92,7 +93,8 @@
  [
   "tap",
   314,
-  28
+  28,
+  "the app bar's Source toggle (M77's layout)"
  ],
  [
   "wait",
@@ -105,7 +107,8 @@
  [
   "tap",
   314,
-  28
+  28,
+  "the app bar's Source toggle (M77's layout)"
  ],
  [
   "wait",
@@ -114,7 +117,8 @@
  [
   "tap",
   282,
-  121
+  121,
+  "a link inside the HTML page: no node in the app"
  ],
  [
   "wait",
@@ -176,7 +180,8 @@
  [
   "doubletap",
   195,
-  500
+  500,
+  "a finger on the diagram: a double tap zooms it"
  ],
  [
   "wait",
@@ -217,7 +222,8 @@
  [
   "tap",
   314,
-  28
+  28,
+  "the app bar's Source toggle (M77's layout)"
  ],
  [
   "wait",
@@ -291,7 +297,8 @@
  [
   "tap",
   314,
-  28
+  28,
+  "the app bar's Source toggle (M77's layout)"
  ],
  [
   "wait",
@@ -365,7 +372,8 @@
  [
   "tap",
   314,
-  28
+  28,
+  "the app bar's Source toggle (M77's layout)"
  ],
  [
   "wait",
