@@ -498,7 +498,20 @@ def isolated_child_env(tmp, base=None, **extra):
 
 def child_argvs(pid):
     """The argv of each live child of `pid` (from /proc), for a test that waits on what a process is doing: a supervisor idle in its
-    `sleep infinity`, a caller napping in a wait loop. [] when `pid` is gone."""
+    `sleep infinity`, a caller napping in a wait loop. [] when `pid` is gone. Without /proc (macOS) it asks `ps`, whose argv is
+    split on spaces: enough for a test that looks at a child's program and plain arguments."""
+    if not os.path.isdir("/proc/self"):
+        try:
+            out = subprocess.run(["ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "args="], capture_output=True, text=True,
+                                 timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        argvs = []
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1] == str(pid):
+                argvs.append(parts[2:])
+        return argvs
     kids = []
     try:
         for task in os.listdir("/proc/%d/task" % pid):
