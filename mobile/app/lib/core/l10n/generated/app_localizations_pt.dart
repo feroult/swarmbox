@@ -1369,4 +1369,65 @@ class AppLocalizationsPt extends AppLocalizations {
   String sysopConfigChange(String from, String to) {
     return 'Autonomia: $from → $to';
   }
+
+  @override
+  String get agentActionRename => 'Renomear';
+
+  @override
+  String get agentActionInterrupt => 'Interromper';
+
+  @override
+  String get agentActionCopyBranch => 'Copiar branch';
+
+  @override
+  String get agentActionClose => 'Fechar';
+
+  @override
+  String get agentActionMenu => 'Ações do agente';
+
+  @override
+  String get agentSwipePoint => 'Apontar';
+
+  @override
+  String get agentSwipeUnpoint => 'Soltar';
+
+  @override
+  String agentInterrupted(String name) {
+    return 'Interrupção enviada a $name';
+  }
+
+  @override
+  String agentCloseTitle(String name) {
+    return 'Fechar $name?';
+  }
+
+  @override
+  String get agentCloseWorking => 'Está trabalhando: fechar interrompe o que estiver fazendo.';
+
+  @override
+  String get agentCloseParked => 'A sessão fica pausada, para retomar depois com a conversa.';
+
+  @override
+  String agentCloseParkedWorktree(String branch) {
+    return 'A sessão fica pausada com a worktree $branch e os commits dela, para retomar depois.';
+  }
+
+  @override
+  String agentClosePending(String branch) {
+    return 'A worktree $branch e os commits dela ficam pendentes, para fazer merge ou remover.';
+  }
+
+  @override
+  String get agentCloseEnds => 'A aba fecha e nada fica para retomar.';
+
+  @override
+  String agentClosed(String name) {
+    return 'Aba $name fechada';
+  }
+
+  @override
+  String get agentRenameTitle => 'Renomear a aba';
+
+  @override
+  String get agentRenameHint => 'Nome da aba';
 }
