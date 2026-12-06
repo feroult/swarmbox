@@ -3270,7 +3270,7 @@
   "@cardStuckTitle": {
     "description": "Title of the sheet a tap on a card's 'stuck?' chip opens."
   },
-  "cardStuckBody": "It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.",
+  "cardStuckBody": "It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: choose below what to do.",
   "@cardStuckBody": {
     "description": "Body of the stuck sheet: why the card says 'stuck?'.",
     "placeholders": {
@@ -3278,10 +3278,6 @@
         "type": "int"
       }
     }
-  },
-  "cardStuckOpen": "Check on it",
-  "@cardStuckOpen": {
-    "description": "The stuck sheet's button: opens the agent."
   },
   "previewsDetectedNoteManage": "Servers listening in a repository of the box. Swipe right or tap one to share it.",
   "@previewsDetectedNoteManage": {
@@ -4229,6 +4225,36 @@
   "@lensDialogSayAnother": {"description": "Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead."},
   "lensDialogKeysTitle": "Keys for {agent}",
   "@lensDialogKeysTitle": {"description": "Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.", "placeholders": {"agent": {"type": "String"}}},
+  "lensLastSeenWorking": "Last seen working",
+  "@lensLastSeenWorking": {"description": "The Lens's status strip, offline, for an agent the box last showed working, with no progress known."},
+  "lensLastSeenWorkingAt": "Last seen working · {progress}%",
+  "@lensLastSeenWorkingAt": {"description": "The Lens's status strip, offline: the agent was last seen working, this far.", "placeholders": {"progress": {"type": "int"}}},
+  "lensLastSeenTime": "{what} at {time}",
+  "@lensLastSeenTime": {"description": "The Lens's status strip, offline: {what} (the 'Last seen working' words) and when the box was last seen live.", "placeholders": {"what": {"type": "String"}, "time": {"type": "DateTime", "format": "Hm"}}},
+  "stuckOpen": "Open terminal",
+  "@stuckOpen": {"description": "The stuck sheet: opens the agent's terminal full screen, to see what it does."},
+  "stuckOpenLine": "See what its screen shows now",
+  "@stuckOpenLine": {"description": "The stuck sheet: the line under Open terminal."},
+  "stuckNudge": "Nudge",
+  "@stuckNudge": {"description": "The stuck sheet: sends one Enter to the agent, in case it waits for one."},
+  "stuckNudgeLine": "Sends Enter, in case it waits for one",
+  "@stuckNudgeLine": {"description": "The stuck sheet: the line under Nudge."},
+  "stuckAsk": "Ask the sysop to look",
+  "@stuckAsk": {"description": "The stuck sheet: asks the sysop to look at this agent and say what it does."},
+  "stuckAskLine": "It reads the screen and tells you what it sees",
+  "@stuckAskLine": {"description": "The stuck sheet: the line under Ask the sysop to look."},
+  "stuckAskGoal": "{name} may be stuck: it has been silent for a while. Look at its screen and tell me what it is doing.",
+  "@stuckAskGoal": {"description": "What the stuck sheet's Ask the sysop to look sends to the sysop. {name} is the tab's title.", "placeholders": {"name": {"type": "String"}}},
+  "stuckAsked": "Asked the sysop to look at {name}",
+  "@stuckAsked": {"description": "Said after Ask the sysop to look was sent.", "placeholders": {"name": {"type": "String"}}},
+  "stuckNudged": "Sent Enter to {name}",
+  "@stuckNudged": {"description": "Said after Nudge sent an Enter to the agent.", "placeholders": {"name": {"type": "String"}}},
+  "stuckInterruptLine": "Stops what it is doing now; the session stays open",
+  "@stuckInterruptLine": {"description": "The stuck sheet: the line under Interrupt."},
+  "stuckInterruptTitle": "Interrupt {name}?",
+  "@stuckInterruptTitle": {"description": "The confirm before the stuck sheet's Interrupt. {name} is the tab's title.", "placeholders": {"name": {"type": "String"}}},
+  "stuckInterruptBody": "It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.",
+  "@stuckInterruptBody": {"description": "The body of the confirm before the stuck sheet's Interrupt."},
   "newSessionAgent": "Agent",
   "@newSessionAgent": {"description": "Row of the New session form that pushes the list of agents."},
   "newSessionWhere": "Where",

@@ -22,6 +22,7 @@ import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
 import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
+import '../../agents/presentation/stuck_sheet.dart';
 import '../../agents/presentation/worktree_row.dart';
 import '../../common/presentation/stale_banner.dart';
 import '../../common/presentation/two_pane.dart';
@@ -822,7 +823,7 @@ class _AgentHomeRow extends StatelessWidget {
         customSemanticsActions: {
           CustomSemanticsAction(label: l10n.pointAt): onPoint,
           if (next != null) CustomSemanticsAction(label: next): onTap,
-          if (stuck) CustomSemanticsAction(label: l10n.cardStuckTitle): () => showStuckSheet(context, a, onOpen: onTap),
+          if (stuck) CustomSemanticsAction(label: l10n.cardStuckTitle): () => showStuckSheet(context, a),
         },
         child: InkWell(
           key: Key('home-agent-${a.agentId}'),
@@ -1028,7 +1029,7 @@ class _AgentHomeRow extends StatelessWidget {
                     key: Key('home-next-${a.agentId}'),
                     text: l10n.cardStuckWhy,
                     tone: SbStateIcon.toneOf(c, SbState.stuck),
-                    onTap: () => showStuckSheet(context, a, onOpen: onTap),
+                    onTap: () => showStuckSheet(context, a),
                   ),
               ],
             ),

@@ -3341,14 +3341,8 @@ abstract class AppLocalizations {
   /// Body of the stuck sheet: why the card says 'stuck?'.
   ///
   /// In en, this message translates to:
-  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.'**
+  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: choose below what to do.'**
   String cardStuckBody(int minutes);
-
-  /// The stuck sheet's button: opens the agent.
-  ///
-  /// In en, this message translates to:
-  /// **'Check on it'**
-  String get cardStuckOpen;
 
   /// Under the Detected section when the box supports managing previews: how to share a server.
   ///
@@ -5599,6 +5593,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keys for {agent}'**
   String lensDialogKeysTitle(String agent);
+
+  /// The Lens's status strip, offline, for an agent the box last showed working, with no progress known.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working'**
+  String get lensLastSeenWorking;
+
+  /// The Lens's status strip, offline: the agent was last seen working, this far.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working · {progress}%'**
+  String lensLastSeenWorkingAt(int progress);
+
+  /// The Lens's status strip, offline: {what} (the 'Last seen working' words) and when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{what} at {time}'**
+  String lensLastSeenTime(String what, DateTime time);
+
+  /// The stuck sheet: opens the agent's terminal full screen, to see what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal'**
+  String get stuckOpen;
+
+  /// The stuck sheet: the line under Open terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'See what its screen shows now'**
+  String get stuckOpenLine;
+
+  /// The stuck sheet: sends one Enter to the agent, in case it waits for one.
+  ///
+  /// In en, this message translates to:
+  /// **'Nudge'**
+  String get stuckNudge;
+
+  /// The stuck sheet: the line under Nudge.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends Enter, in case it waits for one'**
+  String get stuckNudgeLine;
+
+  /// The stuck sheet: asks the sysop to look at this agent and say what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop to look'**
+  String get stuckAsk;
+
+  /// The stuck sheet: the line under Ask the sysop to look.
+  ///
+  /// In en, this message translates to:
+  /// **'It reads the screen and tells you what it sees'**
+  String get stuckAskLine;
+
+  /// What the stuck sheet's Ask the sysop to look sends to the sysop. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} may be stuck: it has been silent for a while. Look at its screen and tell me what it is doing.'**
+  String stuckAskGoal(String name);
+
+  /// Said after Ask the sysop to look was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked the sysop to look at {name}'**
+  String stuckAsked(String name);
+
+  /// Said after Nudge sent an Enter to the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent Enter to {name}'**
+  String stuckNudged(String name);
+
+  /// The stuck sheet: the line under Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops what it is doing now; the session stays open'**
+  String get stuckInterruptLine;
+
+  /// The confirm before the stuck sheet's Interrupt. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt {name}?'**
+  String stuckInterruptTitle(String name);
+
+  /// The body of the confirm before the stuck sheet's Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.'**
+  String get stuckInterruptBody;
 
   /// Row of the New session form that pushes the list of agents.
   ///
