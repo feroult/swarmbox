@@ -137,7 +137,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
               GoRoute(
                 path: Routes.worktreePattern.substring(1),
-                builder: (context, state) => WorktreeScreen(worktreeId: state.pathParameters['worktreeId']!),
+                builder: (context, state) => WorktreeScreen(
+                  worktreeId: state.pathParameters['worktreeId']!,
+                  openMerge: state.uri.queryParameters['then'] == 'merge',
+                ),
                 routes: [
                   GoRoute(
                     path: Routes.worktreeDiffPattern,

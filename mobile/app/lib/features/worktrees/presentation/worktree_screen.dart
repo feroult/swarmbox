@@ -26,9 +26,12 @@ import 'worktree_words.dart';
 /// action sits at the bottom, under the thumb: Merge into the base (a sheet of options), or Resolve with the Sysop
 /// when a merge would conflict. Sync, Push and Remove are also in the head's menu. Pull to read it again.
 class WorktreeScreen extends ConsumerStatefulWidget {
-  const WorktreeScreen({super.key, required this.worktreeId});
+  const WorktreeScreen({super.key, required this.worktreeId, this.openMerge = false});
 
   final String worktreeId;
+
+  /// Opens the merge sheet once the worktree is read, when Merge is what it offers (home's Merge, M71).
+  final bool openMerge;
 
   @override
   ConsumerState<WorktreeScreen> createState() => _WorktreeScreenState();
@@ -37,6 +40,7 @@ class WorktreeScreen extends ConsumerStatefulWidget {
 class _WorktreeScreenState extends ConsumerState<WorktreeScreen> {
   bool _busy = false;
   bool _pushSheetOpen = false;
+  bool _mergeOffered = false;
 
   String get _id => widget.worktreeId;
 
@@ -291,6 +295,14 @@ class _WorktreeScreenState extends ConsumerState<WorktreeScreen> {
       sayBriefly(context, ok ? l10n.wtPushStepDone(now.commits ?? 0) : l10n.wtPushFailed);
     });
     final view = detail.value;
+    if (widget.openMerge && !_mergeOffered && view != null) {
+      _mergeOffered = true;
+      if (view.primary == WorktreePrimary.merge) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_merge(view));
+        });
+      }
+    }
     final error = detail.hasError ? detail.error : null;
     final gone = error is WorktreeFailure && error.gone;
 
