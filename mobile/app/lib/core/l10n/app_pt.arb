@@ -893,5 +893,10 @@
   "adminRestartGoing": "Reiniciando a box…",
   "adminRestartWaiting": "Esperando a box responder de novo…",
   "adminRestartBack": "A box voltou",
-  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela."
+  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela.",
+  "inboxSysopAsks": "O Sysop pede",
+  "inboxAgentsAsk": "Agentes pedem",
+  "inboxProjectsAsk": "Projetos pedem",
+  "inboxOpenLens": "Abre a Lens dele, para responder lá",
+  "sysopChatMenu": "Mais"
 }

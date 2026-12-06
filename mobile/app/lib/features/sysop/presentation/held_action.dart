@@ -69,7 +69,13 @@ class _HeldActionBlockState extends ConsumerState<HeldActionBlock> {
     );
     // A countdown runs by itself (Run now is a tap): the hold tip is for an action held for you.
     if (held.countdown) return block;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const HoldToAllowTip(), block]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HoldToAllowTip(approvalId: held.approvalId),
+        block,
+      ],
+    );
   }
 
   Future<void> _decide({required bool allow}) async {

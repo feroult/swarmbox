@@ -4247,5 +4247,15 @@
   "adminRestartBack": "The box is back",
   "@adminRestartBack": {"description": "Restart screen: it answers again."},
   "adminRestartNote": "This comes back by itself: you can leave this screen.",
-  "@adminRestartNote": {"description": "Restart screen: under the state."}
+  "@adminRestartNote": {"description": "Restart screen: under the state."},
+  "inboxSysopAsks": "The sysop asks",
+  "@inboxSysopAsks": {"description": "Inbox: the section of what the Sysop holds for you or asks you, beside its sprite."},
+  "inboxAgentsAsk": "Agents ask",
+  "@inboxAgentsAsk": {"description": "Inbox: the section of agents blocked on their own dialog."},
+  "inboxProjectsAsk": "Projects ask",
+  "@inboxProjectsAsk": {"description": "Inbox: the section of projects waiting for their stack to be trusted."},
+  "inboxOpenLens": "Opens its Lens, to answer it there",
+  "@inboxOpenLens": {"description": "Inbox: what a tap on a blocked agent does, for screen readers."},
+  "sysopChatMenu": "More",
+  "@sysopChatMenu": {"description": "Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers."}
 }

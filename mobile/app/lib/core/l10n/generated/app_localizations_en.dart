@@ -3774,4 +3774,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminRestartNote => 'This comes back by itself: you can leave this screen.';
+
+  @override
+  String get inboxSysopAsks => 'The sysop asks';
+
+  @override
+  String get inboxAgentsAsk => 'Agents ask';
+
+  @override
+  String get inboxProjectsAsk => 'Projects ask';
+
+  @override
+  String get inboxOpenLens => 'Opens its Lens, to answer it there';
+
+  @override
+  String get sysopChatMenu => 'More';
 }

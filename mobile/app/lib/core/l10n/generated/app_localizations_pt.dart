@@ -3821,4 +3821,19 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get adminRestartNote => 'Isto volta sozinho: você pode sair desta tela.';
+
+  @override
+  String get inboxSysopAsks => 'O Sysop pede';
+
+  @override
+  String get inboxAgentsAsk => 'Agentes pedem';
+
+  @override
+  String get inboxProjectsAsk => 'Projetos pedem';
+
+  @override
+  String get inboxOpenLens => 'Abre a Lens dele, para responder lá';
+
+  @override
+  String get sysopChatMenu => 'Mais';
 }
