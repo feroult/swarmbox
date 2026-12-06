@@ -90,6 +90,7 @@ class SetRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.onTap,
+    this.onLongPress,
     this.labelColor,
     this.semanticsLabel,
     this.chevron,
@@ -107,6 +108,9 @@ class SetRow extends StatelessWidget {
   /// In place of the value.
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// A long press: the row's context action (copy its value), beside or instead of [onTap].
+  final VoidCallback? onLongPress;
   final Color? labelColor;
   final String? semanticsLabel;
 
@@ -171,16 +175,17 @@ class SetRow extends StatelessWidget {
         ),
       ),
     );
-    if (onTap == null) {
+    if (onTap == null && onLongPress == null) {
       return Semantics(container: true, label: semanticsLabel, child: row);
     }
     return Semantics(
       container: true,
-      button: true,
+      button: onTap != null,
       label: semanticsLabel,
       // The label stands for the row's words; the InkWell keeps its tap (excludeSemantics here would drop it).
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: semanticsLabel != null ? ExcludeSemantics(child: row) : row,
       ),
     );

@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../common/application/stale_provider.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../application/previews_provider.dart';
 import '../domain/preview_rows.dart';
 import 'preview_sheet.dart';
@@ -53,22 +55,37 @@ class _PreviewsScreenState extends ConsumerState<PreviewsScreen> {
     });
     final sections = state.sections;
     final up = sections?.shared.where((r) => r.alive).length;
+    // Lost, the count is the box's last word: said at when (M59).
+    final staleAt = ref.watch(staleProvider)?.lastLive;
     return ScreenFrame(
       title: l10n.previewsTitle,
-      after: [if (up != null && !sections!.isEmpty) TextSpan(text: l10n.previewsCount(up))],
-      child: switch (state) {
-        PreviewsState(unsupported: true) => _Message(icon: Icons.update_rounded, text: l10n.previewsUnsupported),
-        PreviewsState(loading: true) => const _Skeleton(),
-        _ => RefreshIndicator.adaptive(
-          key: const Key('previews-refresh'),
-          onRefresh: () async {
-            unawaited(HapticFeedback.mediumImpact());
-            await ref.read(previewsProvider.notifier).refresh();
-          },
-          child: _List(state: state),
-        ),
-      },
+      after: [
+        if (up != null && !sections!.isEmpty)
+          TextSpan(text: staleAt == null ? l10n.previewsCount(up) : l10n.stalePreviewsCount(up, staleAt)),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const StaleBanner(),
+          Expanded(child: _body(state)),
+        ],
+      ),
     );
+  }
+
+  Widget _body(PreviewsState state) {
+    final l10n = context.l10n;
+    return switch (state) {
+      PreviewsState(unsupported: true) => _Message(icon: Icons.update_rounded, text: l10n.previewsUnsupported),
+      PreviewsState(loading: true) => LoadingSlot(
+        onRetry: () => unawaited(ref.read(previewsProvider.notifier).refresh()),
+        child: const _Skeleton(),
+      ),
+      _ => RefreshSlot(
+        onRefresh: ref.read(previewsProvider.notifier).refresh,
+        child: _List(state: state),
+      ),
+    };
   }
 }
 
@@ -85,12 +102,13 @@ class _List extends ConsumerWidget {
     final manageUnable = ref.watch(previewsManageUnableProvider);
     final canManage = manageUnable == null;
     final down = sections.downShared;
-    // A readable column on a tablet: at most 680 wide, centred.
-    final side = ((MediaQuery.sizeOf(context).width - 680) / 2).clamp(0.0, double.infinity);
+    // Lost: the rows are dimmed and say no latency, the banner above says why nothing can be changed (M59).
+    final stale = ref.watch(staleProvider) != null;
+    Widget dim(Widget child) => stale ? Opacity(key: const Key('previews-stale'), opacity: 0.62, child: child) : child;
     return ListView(
       key: const Key('previews'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(side, 0, side, 32),
+      padding: const EdgeInsets.only(bottom: 32), // the frame keeps it a readable column on a tablet
       children: [
         if (state.failed) _Failed(l10n.previewsFailed),
         if (sections.isEmpty)
@@ -98,25 +116,35 @@ class _List extends ConsumerWidget {
         else ...[
           if (sections.shared.isNotEmpty) ...[
             SetHead(l10n.previewsShared, first: !state.failed),
-            SetGroup(
-              children: [
-                for (final r in sections.shared) _Row(r, arriving: state.fresh.contains(r.port), canManage: canManage),
-              ],
+            dim(
+              SetGroup(
+                children: [
+                  for (final r in sections.shared)
+                    _Row(r, arriving: state.fresh.contains(r.port), canManage: canManage, stale: stale),
+                ],
+              ),
             ),
             if (hasManageCap && down.isNotEmpty)
-              _PruneFooter(down: down, enabled: canManage, unable: manageUnableWords(context, manageUnable)),
+              _PruneFooter(
+                down: down,
+                enabled: canManage,
+                unable: stale ? null : manageUnableWords(context, manageUnable),
+              ),
           ],
           if (sections.detected.isNotEmpty) ...[
             SetHead(l10n.previewsDetected, first: !state.failed && sections.shared.isEmpty),
-            SetGroup(
-              children: [
-                for (final r in sections.detected)
-                  _Row(r, arriving: state.fresh.contains(r.port), canManage: canManage),
-              ],
+            dim(
+              SetGroup(
+                children: [
+                  for (final r in sections.detected)
+                    _Row(r, arriving: state.fresh.contains(r.port), canManage: canManage, stale: stale),
+                ],
+              ),
             ),
             _Note(hasManageCap ? l10n.previewsDetectedNoteManage : l10n.previewsDetectedNote),
           ],
         ],
+        const RefreshStamp(),
       ],
     );
   }
@@ -170,11 +198,15 @@ class _PruneFooter extends StatelessWidget {
 
 /// One dev server: its state's icon, its name and port, then its state's word and latency, then where it runs.
 class _Row extends StatelessWidget {
-  _Row(this.row, {required this.arriving, required this.canManage}) : super(key: ValueKey('preview-${row.port}'));
+  _Row(this.row, {required this.arriving, required this.canManage, this.stale = false})
+    : super(key: ValueKey('preview-${row.port}'));
 
   final PreviewRow row;
   final bool arriving;
   final bool canManage;
+
+  /// The box is lost: its last latency is no news, so it is not shown.
+  final bool stale;
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +276,7 @@ class _Row extends StatelessWidget {
           button: true,
           label: l10n.previewsRowLabel(previewName(row), row.port, word),
           value: [
-            if (row.latencyMs != null) l10n.previewsLatency(row.latencyMs!),
+            if (row.latencyMs != null && !stale) l10n.previewsLatency(row.latencyMs!),
             if (where.isNotEmpty) where,
           ].join(', '),
           excludeSemantics: true,
@@ -299,7 +331,7 @@ class _Row extends StatelessWidget {
                                   color: color,
                                 ),
                               ),
-                              if (row.latencyMs != null && row.health != PreviewHealth.down)
+                              if (row.latencyMs != null && row.health != PreviewHealth.down && !stale)
                                 TextSpan(
                                   text: ' · ${l10n.previewsLatency(row.latencyMs!)}',
                                   style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.textMuted),

@@ -2,11 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../application/refresh.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/unread_provider.dart';
 import 'command_words.dart';
@@ -89,7 +92,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
     final repoCount = sessions?.groups.length ?? 0;
 
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -134,21 +137,20 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      IconButton(
-                        key: const Key('sysop-reset-button'),
-                        tooltip: l10n.newConversationTooltip,
-                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                        padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          backgroundColor: c.surfaceRaised,
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(color: c.separator),
+                      // Less frequent actions in the platform's menu (an iOS pull-down, the Android overflow);
+                      // there is no refresh button: the feed is live, and a pull down reads the box afresh.
+                      AdaptiveMenuButton(
+                        buttonKey: const Key('sysop-chat-menu'),
+                        identifier: 'sysop-chat.more',
+                        label: l10n.sysopChatMenu,
+                        items: [
+                          SbMenuItem(
+                            key: const Key('sysop-reset-button'),
+                            label: l10n.newConversationTooltip,
+                            icon: 'plus',
+                            onSelected: () => _confirmReset(context),
                           ),
-                        ),
-                        onPressed: () => _confirmReset(context),
-                        icon: SbIcon('refresh-sm', size: 15, color: c.textMuted),
+                        ],
                       ),
                     ],
                   ),
@@ -156,7 +158,16 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
               ),
             ),
             Expanded(
-              child: Conversation(home: home, catchUp: catchUp, briefing: briefing),
+              // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
+              child: RefreshIndicator.adaptive(
+                key: const Key('sysop-chat-refresh'),
+                onRefresh: () {
+                  ref.read(hapticsProvider).medium();
+                  return ref.read(homeRefreshProvider)();
+                },
+                color: c.accent,
+                child: Conversation(home: home, catchUp: catchUp, briefing: briefing),
+              ),
             ),
             SysopDock(
               placeholder: home.goalLive ? l10n.dockSteer : l10n.sysopCoordinateHint,

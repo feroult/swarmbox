@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/addon-list.schema.json",
   "title": "GET /m/v1/addons",
-  "description": "Addons available on the box (1.11, capability box.admin, scope box.admin, step-up always; box-config.mjs listAddonsSnapshot).",
+  "description": "Addons available on the box (1.14, capability box.admin, scope box.admin, step-up always; box-config.mjs listAddonsSnapshot).",
   "type": "object",
   "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
   "required": ["addons"],

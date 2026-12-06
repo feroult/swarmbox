@@ -48,7 +48,8 @@
         "worktree.updated",
         "worktree.removed",
         "parked.updated",
-        "parked.removed"
+        "parked.removed",
+        "box.theme"
       ]
     },
     "subject": {
@@ -945,6 +946,35 @@
         }
       },
       "$comment": "a notification from the sysop routed by the attention engine (1.6)"
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "box.theme"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "theme"
+            ],
+            "properties": {
+              "theme": {
+                "$ref": "common.schema.json#/$defs/theme"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "$comment": "the box's theme family changed, in the Studio or the cockpit (1.12)"
     }
   ]
 }

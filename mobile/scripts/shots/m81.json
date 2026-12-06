@@ -1,0 +1,15 @@
+[
+  ["size", 390, 844],
+  ["theme", "mocha"],
+  ["platform", "ios"],
+  ["nav", "?demo"], ["screen", "home"], ["wait", 1200], ["shot", "ios-mocha-home"],
+  ["nav", "?demo#/usage"], ["screen", "usage"], ["wait", 1200], ["shot", "ios-mocha-usage"],
+  ["click", "Tokens"], ["wait", 800], ["shot", "ios-mocha-usage-tokens"],
+  ["platform", "android"],
+  ["nav", "?demo"], ["screen", "home"], ["wait", 1200], ["shot", "android-mocha-home"],
+  ["nav", "?demo#/usage"], ["screen", "usage"], ["wait", 1200], ["shot", "android-mocha-usage"],
+  ["theme", "latte"],
+  ["nav", "?demo#/usage"], ["screen", "usage"], ["wait", 1200], ["shot", "android-latte-usage"],
+  ["nav", "?demo&lang=pt"], ["screen", "home"], ["wait", 1200], ["shot", "android-latte-home-pt"],
+  ["nav", "?demo&lang=pt#/usage"], ["screen", "usage"], ["wait", 1200], ["click", "Tokens"], ["wait", 800], ["shot", "android-latte-usage-tokens-pt"]
+]

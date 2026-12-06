@@ -1,13 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../router/routes.dart';
 import '../../common/presentation/set_list.dart';
 import '../application/theme_flavor.dart';
 
-/// Settings' Appearance: System (the phone's dark or light mode), Mocha or Latte, applied at once and kept.
+/// Settings' Appearance: the mode (System, the phone's dark or light; Light; Dark) as a segmented control, applied at
+/// once, and the theme family as a row that pushes its list (the box's, or one of this device's own). Both are kept.
 class AppearanceSection extends ConsumerWidget {
   const AppearanceSection({super.key, this.first = false});
 
@@ -17,27 +20,43 @@ class AppearanceSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final choice = ref.watch(themeChoiceProvider);
+    final mode = ref.watch(themeModeProvider);
+    final chosen = ref.watch(themeFamilyChoiceProvider);
+    final shown = ref.watch(shownFamilyProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SetHead(l10n.settingsAppearance, first: first),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SbSegmented<ThemeChoice>(
-            key: const Key('theme'),
-            options: [for (final t in ThemeChoice.values) (t, t.flavor?.label ?? l10n.appearanceSystem)],
-            selected: choice,
-            onHaptic: ref.read(hapticsProvider).play,
-            onChanged: (t) => ref.read(themeChoiceProvider.notifier).set(t),
+          child: Semantics(
+            label: l10n.appearanceMode,
+            container: true,
+            child: SbSegmented<ThemeModeChoice>(
+              key: const Key('theme'),
+              options: [
+                (ThemeModeChoice.system, l10n.appearanceSystem),
+                (ThemeModeChoice.light, l10n.appearanceLight),
+                (ThemeModeChoice.dark, l10n.appearanceDark),
+              ],
+              selected: mode,
+              onHaptic: ref.read(hapticsProvider).play,
+              onChanged: (m) => ref.read(themeModeProvider.notifier).set(m),
+            ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(30, 8, 30, 0),
-          child: Text(
-            l10n.appearanceSystemLine,
-            style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: SbColors.of(context).textDim),
-          ),
+        SetFoot(l10n.appearanceModeLine),
+        const SizedBox(height: 12),
+        SetGroup(
+          children: [
+            SetRow(
+              key: const Key('theme-family'),
+              label: l10n.appearanceTheme,
+              leading: SbThemeSwatch(family: shown, brightness: Theme.of(context).brightness),
+              value: chosen == null ? l10n.appearanceThemeBox : chosen.label,
+              onTap: () => context.push(Routes.settingsTheme),
+            ),
+          ],
         ),
       ],
     );

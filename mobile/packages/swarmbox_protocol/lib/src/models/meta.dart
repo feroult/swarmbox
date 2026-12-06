@@ -35,6 +35,9 @@ abstract class BoxMeta with _$BoxMeta {
     /// The Studio's language (1.9), the default of the app's System choice; absent from an older box.
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
 
+    /// The Studio's and the cockpit's theme family (1.12), what "Same as the box" shows; absent from an older box.
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
+
     /// Absent when nothing is deprecated.
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   }) = _BoxMeta;

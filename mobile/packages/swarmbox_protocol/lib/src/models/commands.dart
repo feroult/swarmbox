@@ -73,7 +73,7 @@ abstract class AnswerRequest with _$AnswerRequest {
 }
 
 /// `POST /m/v1/agents/{id}/send`: `run` a line, or `input` keys (`{Enter}`, `{Esc}`) to answer the agent's dialog (1.3).
-/// 1.11 (capability `uploads`) adds optional [attachments] (box paths from `POST /uploads`) for `run` mode.
+/// 1.14 (capability `uploads`) adds optional [attachments] (box paths from `POST /uploads`) for `run` mode.
 @freezed
 abstract class SendRequest with _$SendRequest {
   const factory SendRequest({
@@ -242,7 +242,7 @@ abstract class MergeWorktreeResult with _$MergeWorktreeResult {
   factory MergeWorktreeResult.fromJson(Map<String, Object?> json) => _$MergeWorktreeResultFromJson(json);
 }
 
-/// `PATCH /m/v1/sysop/config` (1.7 `autonomy`; 1.11 adds brain, model, countdown, autoname, autocontext, summaries).
+/// `PATCH /m/v1/sysop/config` (1.7 `autonomy`; 1.14 adds brain, model, countdown, autoname, autocontext, summaries).
 /// Every field is optional, at least one must be sent.
 @freezed
 abstract class UpdateSysopConfigRequest with _$UpdateSysopConfigRequest {

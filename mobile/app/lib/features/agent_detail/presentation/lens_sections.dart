@@ -9,6 +9,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/link_sheet.dart';
 import '../../common/presentation/linked_text.dart';
@@ -104,6 +105,7 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
                   },
                   dimmed: s.stale,
                   pill: l10n.timelinePill(s.cause.name),
+                  pillIcon: _causeIcon(s.cause),
                   time: hm(s.at),
                   note: s.stale ? l10n.summaryStale : null,
                   noteKey: const Key('lens-summary-stale'),
@@ -114,6 +116,7 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
                   text: s.text,
                   color: c.textMuted,
                   pill: l10n.timelinePill(s.cause.name),
+                  pillIcon: _causeIcon(s.cause),
                   time: hm(s.at),
                   isSummary: true,
                   linked: true,
@@ -126,14 +129,24 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
             text: step.label,
             color: c.textMuted,
             pill: l10n.timelineStepPill(step.failed ? 'failed' : (step.done ? 'done' : 'running')),
+            pillIcon: step.failed
+                ? Icons.error_outline_rounded
+                : (step.done ? Icons.check_rounded : Icons.autorenew_rounded),
             pillColor: step.failed ? c.danger : (step.done ? null : c.attention),
             time: hm(step.at),
             isSummary: false,
           ),
         ),
-      // No summary yet: said now, after what the sysop did.
+      // No summary yet: said now, after what the sysop did. Stuck, it says where to look instead (M83).
       if (current == null)
-        (ref.watch(timelineNowProvider), _TimelineData(text: l10n.summaryNone, color: c.textMuted, isSummary: true)),
+        (
+          ref.watch(timelineNowProvider),
+          _TimelineData(
+            text: widget.lens.card.axis == AgentAxis.stuck ? l10n.summaryNoneStuck : l10n.summaryNone,
+            color: c.textMuted,
+            isSummary: true,
+          ),
+        ),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
     // .day-div before each day's entries: Today, Yesterday, or the date (the phone's days).
@@ -180,6 +193,7 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
           text: e.$2.text,
           color: e.$2.color,
           pill: e.$2.pill,
+          pillIcon: e.$2.pillIcon,
           pillColor: e.$2.pillColor,
           time: e.$2.time,
           note: e.$2.note,
@@ -220,6 +234,17 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
   }
 }
 
+/// Why the sysop wrote a summary, as an icon beside its word.
+IconData _causeIcon(SummaryCause cause) => switch (cause) {
+  SummaryCause.turn => Icons.keyboard_return_rounded,
+  SummaryCause.done => Icons.check_circle_outline_rounded,
+  SummaryCause.blocked => Icons.back_hand_outlined,
+  SummaryCause.cwd => Icons.folder_outlined,
+  SummaryCause.asked => Icons.person_outline_rounded,
+  SummaryCause.catchup => Icons.history_rounded,
+  SummaryCause.other => Icons.update_rounded,
+};
+
 final class _TimelineData {
   const _TimelineData({
     this.key,
@@ -227,6 +252,7 @@ final class _TimelineData {
     required this.text,
     required this.color,
     this.pill,
+    this.pillIcon,
     this.pillColor,
     this.time,
     this.note,
@@ -241,6 +267,7 @@ final class _TimelineData {
   final String text;
   final Color color;
   final String? pill;
+  final IconData? pillIcon;
   final Color? pillColor;
   final String? time;
   final String? note;
@@ -253,8 +280,8 @@ final class _TimelineData {
 }
 
 /// One entry of the timeline (`.sum-entry`): a connected vertical rail on the left (sysop sprite on summary entries,
-/// subtle node on intermediate steps), the words (sans 14 · 1.5), and under them a badge (`.trig-pill`), the time, and
-/// a note.
+/// subtle node on intermediate steps), the words (sans 14 · 1.5), and under them why in a quiet word with its icon (not
+/// a boxed badge), the time, and a note.
 class _TimelineEntry extends StatelessWidget {
   const _TimelineEntry({
     super.key,
@@ -262,6 +289,7 @@ class _TimelineEntry extends StatelessWidget {
     required this.color,
     this.textKey,
     this.pill,
+    this.pillIcon,
     this.pillColor,
     this.time,
     this.note,
@@ -276,6 +304,7 @@ class _TimelineEntry extends StatelessWidget {
   final Color color;
   final Key? textKey;
   final String? pill;
+  final IconData? pillIcon;
   final Color? pillColor;
   final String? time;
   final String? note;
@@ -353,21 +382,18 @@ class _TimelineEntry extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (pill != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: c.surfaceRaised,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: (pillColor ?? c.separator).withValues(alpha: 0.6)),
-                            ),
-                            child: Text(
-                              pill!,
-                              style: SbTheme.sans(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w600,
-                                color: pillColor ?? c.textMuted,
-                              ).copyWith(letterSpacing: 0.2),
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (pillIcon != null) ...[
+                                Icon(pillIcon, size: 13, color: pillColor ?? c.textDim),
+                                const SizedBox(width: 4),
+                              ],
+                              Text(
+                                pill!,
+                                style: SbTheme.sans(fontSize: 12, height: 16 / 12, color: c.textMuted),
+                              ),
+                            ],
                           ),
                         if (time != null) Text(time!, style: meta),
                         if (time != null && note != null) Text('·', style: meta),
@@ -837,9 +863,12 @@ class _LensKeyGridState extends State<LensKeyGrid> {
 /// Screen 07: a blocked agent's own dialog, answered from the Lens with your keys (the sysop never answers it).
 /// Each answer asks for the step-up first (the box needs it into a blocked agent); a cancelled one sends nothing.
 class LensDialog extends ConsumerStatefulWidget {
-  const LensDialog({super.key, required this.card});
+  const LensDialog({super.key, required this.card, this.onSayAnotherWay});
 
   final AgentCard card;
+
+  /// Once "Say another way…" has answered No: the screen opens its composer, straight to the agent, focused.
+  final VoidCallback? onSayAnotherWay;
 
   @override
   ConsumerState<LensDialog> createState() => _LensDialogState();
@@ -851,9 +880,6 @@ class _LensDialogState extends ConsumerState<LensDialog> {
   String? _line;
   bool _alarm = false;
 
-  /// The keys and the field shown under a permission dialog's two buttons.
-  bool _moreKeys = false;
-
   @override
   void dispose() {
     _words.dispose();
@@ -862,8 +888,8 @@ class _LensDialogState extends ConsumerState<LensDialog> {
 
   /// Sends [keys]; typed words go as their text, then an Enter of its own: the box refuses text and Enter together while a
   /// dialog is open (it would be a message, not an answer), so a typed answer is two sends under one step-up.
-  Future<void> _send(String keys, {bool words = false}) async {
-    if (_busy) return;
+  Future<bool> _send(String keys, {bool words = false}) async {
+    if (_busy || !mounted) return false;
     final l10n = context.l10n;
     final commands = ref.read(sysopCommandsProvider);
     final shown = words ? '$keys{Enter}' : keys;
@@ -872,13 +898,13 @@ class _LensDialogState extends ConsumerState<LensDialog> {
       reason: question,
       confirm: () async => mounted && await confirmExactly(context, question: question, action: shown),
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     if (!ok) {
       setState(() {
         _line = l10n.stepUpCancelled;
         _alarm = true;
       });
-      return;
+      return false;
     }
     setState(() {
       _busy = true;
@@ -892,33 +918,36 @@ class _LensDialogState extends ConsumerState<LensDialog> {
         _line = l10n.sentToTab;
         _alarm = false;
       }
+      return true;
     } on CommandFailure catch (f) {
       if (mounted) {
         _line = context.failureWords(f.kind);
         _alarm = true;
       }
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   /// Responds to a structured L2 [dialog] with [option] (1-gesture, atomic `dialog_id`), asking for step-up first.
-  Future<void> _respondDialog(AgentDialog dialog, AgentDialogOption option) async {
-    if (_busy) return;
+  Future<bool> _respondDialog(AgentDialog dialog, AgentDialogOption option, {String? shown}) async {
+    if (_busy || !mounted) return false;
     final l10n = context.l10n;
     final commands = ref.read(sysopCommandsProvider);
-    final question = l10n.stepUpSend(option.label, widget.card.title);
+    final label = shown ?? option.label;
+    final question = l10n.stepUpSend(label, widget.card.title);
     final ok = await commands.attest(
       reason: question,
-      confirm: () async => mounted && await confirmExactly(context, question: question, action: option.label),
+      confirm: () async => mounted && await confirmExactly(context, question: question, action: label),
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     if (!ok) {
       setState(() {
         _line = l10n.stepUpCancelled;
         _alarm = true;
       });
-      return;
+      return false;
     }
     setState(() {
       _busy = true;
@@ -930,18 +959,80 @@ class _LensDialogState extends ConsumerState<LensDialog> {
         _line = l10n.sentToTab;
         _alarm = false;
       }
+      return true;
     } on CommandFailure catch (f) {
       if (mounted) {
         _line = context.failureWords(f.kind);
         _alarm = true;
       }
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Its screen shows a permission dialog with a numbered Yes (Claude Code's `❯ 1. Yes`): Allow is `1`, Deny is Esc.
+  /// Its screen shows a permission dialog with a numbered Yes (Claude Code's `❯ 1. Yes`): Allow is `1`, No is Esc.
   static final _numberedYes = RegExp(r'^\s*(?:❯|>)?\s*1\.\s*Yes\b', multiLine: true);
+
+  /// And its second choice allows for the session (`2. Yes, and don't ask again this session`): `2`.
+  static final _sessionYes = RegExp(r'^\s*(?:❯|>)?\s*2\.\s*Yes\b.*\bsession\b', multiLine: true, caseSensitive: false);
+
+  /// "Say another way…": the dialog answered No, then the composer opens, straight to the agent, to say what instead.
+  Future<void> _sayAnotherWay(Future<bool> Function() no) async {
+    ref.read(hapticsProvider).light();
+    final onSay = widget.onSayAnotherWay;
+    if (await no()) onSay?.call();
+  }
+
+  /// "More keys": the terminal's paged keys bar in a sheet, over the screen it types into, with a field for words. It
+  /// closes by itself once the dialog is answered (the tab is no longer blocked).
+  Future<void> _openKeys() async {
+    ref.read(hapticsProvider).light();
+    final agentId = widget.card.agentId;
+    await showSbSheet<void>(
+      context,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Text(
+          context.l10n.lensDialogKeysTitle(widget.card.title),
+          style: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600, color: SbColors.of(context).text),
+        ),
+      ),
+      builder: (sheet, _) => Consumer(
+        builder: (sheet, ref, _) {
+          final card = ref.watch(lensProvider(agentId))?.card;
+          if (card == null || card.status != AgentStatus.blocked) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (sheet.mounted && (ModalRoute.of(sheet)?.isCurrent ?? false)) Navigator.of(sheet).pop();
+            });
+          }
+          final unable = ref.watch(unableProvider);
+          final can = unable == null && mounted;
+          return SingleChildScrollView(
+            key: const Key('dialog-keys-sheet'),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LensScreenText(agentId: agentId, height: 180, showHeader: false),
+                const SizedBox(height: 12),
+                LensKeyGrid(keyPrefix: 'key-', paged: true, onKey: can ? (k) => unawaited(_send(k)) : null),
+                const SizedBox(height: 8),
+                _InputBar(
+                  fieldKey: const Key('dialog-words'),
+                  controller: _words,
+                  hint: sheet.l10n.blockedAnswerHint,
+                  sendLabel: sheet.l10n.dockSend,
+                  enabled: can,
+                  onSubmitted: (text) => text.trim().isEmpty ? null : unawaited(_send(text.trim(), words: true)),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -953,89 +1044,50 @@ class _LensDialogState extends ConsumerState<LensDialog> {
     final dialog = card.dialog;
     final screen = ref.watch(screenProvider(card.agentId));
     final footer = _busy ? l10n.sending : (_line ?? (unable == null ? null : context.unableWords(unable)));
-    final keys = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LensKeyGrid(keyPrefix: 'key-', onKey: can ? _send : null),
-        const SizedBox(height: 8),
-        _InputBar(
-          fieldKey: const Key('dialog-words'),
-          controller: _words,
-          hint: l10n.blockedAnswerHint,
-          sendLabel: l10n.dockSend,
-          enabled: can,
-          onSubmitted: (text) => text.trim().isEmpty ? null : _send(text.trim(), words: true),
-        ),
-      ],
-    );
+    void tapHint(String hint) => ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(hint), duration: const Duration(seconds: 2)));
 
     if (dialog != null && dialog.isStructured) {
       final primary =
           dialog.options.where((o) => o.tone == DialogOptionTone.primary).firstOrNull ?? dialog.options.first;
-      final secondary =
-          dialog.options.where((o) => o.id != primary.id && o.tone == DialogOptionTone.danger).firstOrNull ??
-          dialog.options.where((o) => o.id != primary.id).lastOrNull;
+      final no = dialog.options.where((o) => o.id != primary.id && o.tone == DialogOptionTone.danger).firstOrNull;
+      final session = dialog.options
+          .where((o) => o.id != primary.id && o.id != no?.id && o.id.contains('session'))
+          .firstOrNull;
       final extras = [
         for (final o in dialog.options)
-          if (o.id != primary.id && o.id != secondary?.id) o,
+          if (o.id != primary.id && o.id != no?.id && o.id != session?.id) o,
       ];
       return SbDecisionBlock(
         key: const Key('lens-dialog'),
         warn: true,
         question: dialog.title,
         command: dialog.detail ?? card.message,
-        primaryLabel: primary.label,
-        primaryHoldHint: l10n.holdToAllow,
-        onPrimaryTapHint: () => ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(l10n.holdToAllow), duration: const Duration(seconds: 2))),
-        onPrimary: can ? () => unawaited(_respondDialog(dialog, primary)) : null,
-        secondaryLabel: secondary?.label,
-        onSecondary: can && secondary != null ? () => unawaited(_respondDialog(dialog, secondary)) : null,
-        after: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (extras.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final o in extras)
-                    OutlinedButton(
-                      key: Key('dialog-option-${o.id}'),
-                      onPressed: can ? () => unawaited(_respondDialog(dialog, o)) : null,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        foregroundColor: c.text,
-                        side: BorderSide(color: c.separatorStrong),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      child: Text(o.label, style: SbTheme.sans(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const Key('dialog-more-keys'),
-                onPressed: () => setState(() => _moreKeys = !_moreKeys),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 28),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                  foregroundColor: c.accentBright,
+        after: _Choices(
+          canAnswer: can,
+          onAllow: () => unawaited(_respondDialog(dialog, primary)),
+          onSession: session == null ? null : () => unawaited(_respondDialog(dialog, session)),
+          // No option to say No with: Esc, as the terminal's dialog takes it.
+          onSayAnother: () => unawaited(
+            _sayAnotherWay(() => no == null ? _send('{Esc}') : _respondDialog(dialog, no, shown: no.label)),
+          ),
+          onMoreKeys: _openKeys,
+          onTapHint: tapHint,
+          onHaptic: ref.read(hapticsProvider).play,
+          extras: [
+            for (final o in extras)
+              OutlinedButton(
+                key: Key('dialog-option-${o.id}'),
+                onPressed: can ? () => unawaited(_respondDialog(dialog, o)) : null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  foregroundColor: c.text,
+                  side: BorderSide(color: c.separatorStrong),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: Text(
-                  _moreKeys ? l10n.fewerKeys : l10n.moreKeys,
-                  style: SbTheme.mono(fontSize: 11, color: c.accentBright),
-                ),
+                child: Text(o.label, style: SbTheme.sans(fontSize: 14, fontWeight: FontWeight.w600)),
               ),
-            ),
-            if (_moreKeys) ...[const SizedBox(height: 8), keys],
           ],
         ),
         footer: footer,
@@ -1043,64 +1095,140 @@ class _LensDialogState extends ConsumerState<LensDialog> {
       );
     }
 
-    final permission = _numberedYes.hasMatch(screen.lines.join('\n'));
+    final text = screen.lines.join('\n');
+    final permission = _numberedYes.hasMatch(text);
     if (!permission) {
       return SbDecisionBlock(
         key: const Key('lens-dialog'),
         question: l10n.blockedAsks(card.title),
         detail: l10n.blockedHow,
         reasons: [?card.blockedKind],
-        body: keys,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LensKeyGrid(keyPrefix: 'key-', onKey: can ? (k) => unawaited(_send(k)) : null),
+            const SizedBox(height: 8),
+            _InputBar(
+              fieldKey: const Key('dialog-words'),
+              controller: _words,
+              hint: l10n.blockedAnswerHint,
+              sendLabel: l10n.dockSend,
+              enabled: can,
+              onSubmitted: (text) => text.trim().isEmpty ? null : unawaited(_send(text.trim(), words: true)),
+            ),
+          ],
+        ),
         footer: footer,
         footerAlarm: _alarm && !_busy && _line != null,
       );
     }
-    // The gold prototype's risk card: the command, Hold to allow, Deny; every key one tap away under them.
+    // The gold prototype's risk card: the command, then the dialog's own choices as the terminal numbers them.
     return SbDecisionBlock(
       key: const Key('lens-dialog'),
       warn: true,
       question: l10n.permissionInTerminal,
       command: card.message,
-      primaryLabel: l10n.holdToAllow,
-      primaryHoldHint: l10n.holdToAllow,
-      onPrimaryTapHint: () => ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.holdToAllow), duration: const Duration(seconds: 2))),
-      onPrimary: can ? () => unawaited(_send('1')) : null,
-      secondaryLabel: l10n.deny,
-      onSecondary: can
-          ? () {
-              ref.read(hapticsProvider).light();
-              unawaited(_send('{Esc}'));
-            }
-          : null,
-      onHaptic: ref.read(hapticsProvider).play,
-      after: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const Key('dialog-more-keys'),
-              onPressed: () => setState(() => _moreKeys = !_moreKeys),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 28),
-                tapTargetSize: MaterialTapTargetSize.padded,
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                foregroundColor: c.accentBright,
-              ),
-              child: Text(
-                _moreKeys ? l10n.fewerKeys : l10n.moreKeys,
-                style: SbTheme.mono(fontSize: 11, color: c.accentBright),
-              ),
-            ),
-          ),
-          if (_moreKeys) ...[const SizedBox(height: 8), keys],
-        ],
+      after: _Choices(
+        canAnswer: can,
+        onAllow: () => unawaited(_send('1')),
+        onSession: _sessionYes.hasMatch(text) ? () => unawaited(_send('2')) : null,
+        onSayAnother: () => unawaited(_sayAnotherWay(() => _send('{Esc}'))),
+        onMoreKeys: _openKeys,
+        onTapHint: tapHint,
+        onHaptic: ref.read(hapticsProvider).play,
       ),
       footer: footer,
       footerAlarm: _alarm && !_busy && _line != null,
+    );
+  }
+}
+
+/// A permission dialog's choices, one under the other at a thumb's 48: Hold to allow, Allow for this session (held too)
+/// when the dialog offers it, the dialog's other options, Say another way…, and More keys.
+class _Choices extends StatelessWidget {
+  const _Choices({
+    required this.canAnswer,
+    required this.onAllow,
+    required this.onSession,
+    required this.onSayAnother,
+    required this.onMoreKeys,
+    required this.onTapHint,
+    required this.onHaptic,
+    this.extras = const [],
+  });
+
+  final bool canAnswer;
+  final VoidCallback onAllow;
+  final VoidCallback? onSession;
+  final VoidCallback onSayAnother;
+  final VoidCallback onMoreKeys;
+  final ValueChanged<String> onTapHint;
+  final SbHapticCallback onHaptic;
+  final List<Widget> extras;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    Widget held(Key key, String label, String hint, VoidCallback onConfirmed, {required bool strong}) => SizedBox(
+      height: 48,
+      child: SbHoldButton(
+        key: key,
+        label: label,
+        hint: hint,
+        background: strong ? c.accentBg : c.surface,
+        foreground: c.text,
+        fillColor: c.accent.withValues(alpha: strong ? 0.65 : 0.45),
+        borderColor: c.accent.withValues(alpha: strong ? 0.45 : 0.25),
+        onConfirmed: canAnswer ? onConfirmed : null,
+        onTapHint: () => onTapHint(hint),
+        onHaptic: onHaptic,
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        held(const Key('decision-primary'), l10n.holdToAllow, l10n.holdToAllow, onAllow, strong: true),
+        if (onSession != null) ...[
+          const SizedBox(height: 8),
+          held(
+            const Key('dialog-allow-session'),
+            l10n.lensDialogAllowSession,
+            l10n.lensDialogHoldSession,
+            onSession!,
+            strong: false,
+          ),
+        ],
+        for (final e in extras) ...[const SizedBox(height: 8), e],
+        const SizedBox(height: 8),
+        FilledButton(
+          key: const Key('dialog-say-another'),
+          onPressed: canAnswer ? onSayAnother : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: c.surface,
+            foregroundColor: c.text,
+            disabledBackgroundColor: c.surface,
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
+            elevation: 0,
+          ),
+          child: Text(l10n.lensDialogSayAnother),
+        ),
+        const SizedBox(height: 4),
+        TextButton.icon(
+          key: const Key('dialog-more-keys'),
+          onPressed: onMoreKeys,
+          style: TextButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            foregroundColor: c.accentBright,
+            textStyle: SbTheme.sans(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          icon: const Icon(Icons.keyboard_outlined, size: 20),
+          label: Text(l10n.moreKeys),
+        ),
+      ],
     );
   }
 }

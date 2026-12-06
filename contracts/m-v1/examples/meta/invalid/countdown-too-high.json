@@ -1,7 +1,7 @@
 {
   "server_time": "2026-12-06T01:00:00Z",
   "seq": "e7:10500",
-  "api_version": "1.11",
+  "api_version": "1.14",
   "box_version": "0.14.0",
   "box_id": "bx_7f9a2c4e1b08",
   "name": "devbox",

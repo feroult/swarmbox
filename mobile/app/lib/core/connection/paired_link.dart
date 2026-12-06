@@ -75,6 +75,7 @@ class PairedLink implements BoxLink {
   final _statuses = StreamController<LinkStatus>.broadcast();
   final _readSynced = StreamController<ReadSyncedFrame>.broadcast();
   final _notifications = StreamController<SysopNotification>.broadcast();
+  final _boxThemes = StreamController<BoxTheme>.broadcast();
   final _pulses = StreamController<AgentPulseFrame>.broadcast();
   late LinkStatus _status;
   BoxMeta? _meta;
@@ -109,6 +110,9 @@ class PairedLink implements BoxLink {
 
   /// Whether the events socket is open now (the box is followed live).
   bool get live => _socket?.isOpen ?? false;
+
+  @override
+  bool get metaKnown => _meta != null;
 
   @override
   BoxMeta get meta {
@@ -196,6 +200,10 @@ class PairedLink implements BoxLink {
       case SocketEvent(:final event):
         if (event.data case SysopNotifyEvent(:final notify)) {
           _notifications.add(SysopNotification(notify: notify, at: event.ts, seq: event.seq));
+        }
+        if (event.data case BoxThemeEvent(:final changed)) {
+          _meta = _meta?.copyWith(theme: changed.theme); // meta says the family the box shows now
+          _boxThemes.add(changed.theme);
         }
         final now = _latest;
         if (now == null) return;
@@ -419,6 +427,27 @@ class PairedLink implements BoxLink {
   }
 
   @override
+  Stream<TerminalSignal>? terminal(String agentId) {
+    if (!capabilities.contains('terminal.stream')) return null;
+    TerminalSocket? socket;
+    StreamSubscription<TerminalSignal>? signals;
+    late final StreamController<TerminalSignal> out;
+    out = StreamController<TerminalSignal>(
+      onListen: () {
+        final s = socket = TerminalSocket(_pairing.base, agentId, headers: _headers);
+        signals = s.signals.listen(out.add);
+        s.start();
+      },
+      onCancel: () async {
+        await signals?.cancel();
+        await socket?.close();
+        await out.close();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
       _command(() => _session.screen(agentId, lines: lines, since: since));
 
@@ -498,6 +527,9 @@ class PairedLink implements BoxLink {
   Stream<SysopNotification> get notifications => _notifications.stream;
 
   @override
+  Stream<BoxTheme> get boxThemes => _boxThemes.stream;
+
+  @override
   Stream<AgentPulseFrame> get pulses => _pulses.stream;
 
   @override
@@ -558,6 +590,13 @@ class PairedLink implements BoxLink {
   @override
   Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false}) =>
       _needs(BoxCapability.previewsManage, () => _session.removePreview(port, confirm: confirm));
+
+  @override
+  Future<BoxSettings> boxSettings() => _needs(BoxCapability.boxSettings, _session.boxSettings);
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) =>
+      _needs(BoxCapability.boxSettings, () => _session.updateBoxSettings(request));
 
   @override
   Future<PreviewRemoveResult> prunePreviews() => _needs(BoxCapability.previewsManage, _session.prunePreviews);
@@ -635,6 +674,7 @@ class PairedLink implements BoxLink {
     await _statuses.close();
     await _readSynced.close();
     await _notifications.close();
+    await _boxThemes.close();
     await _pulses.close();
   }
 }

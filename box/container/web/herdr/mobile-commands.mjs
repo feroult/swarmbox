@@ -23,6 +23,7 @@ import {
 import { SECURITY_HEADERS } from './http-utils.mjs';
 import { AuthError } from './mobile-auth.mjs';
 import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
+import { handleMobileBoxSettings } from './mobile-box-settings.mjs';
 import { handleMobileManage } from './mobile-manage.mjs';
 import { handleMobileRepo } from './mobile-repos.mjs';
 import { handleMobileWorktree } from './mobile-worktrees.mjs';
@@ -675,6 +676,9 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
       throw new AuthError(409, (err && err.code) || 'merge_failed', (err && err.message) || 'merge failed');
     }
   }
+
+  // This box's settings (1.12): the languages, the default agent, the worktree mode, the facts (mobile-box-settings.mjs).
+  if (await handleMobileBoxSettings(req, method, pathname, { m, send, envelope, helpers: { signed, auditOrFail, jsonObject, only } })) return true;
 
   // Previews and parked sessions (1.10): share, stop sharing, prune, rename and forget (mobile-manage.mjs).
   if (await handleMobileManage(req, url, method, pathname, { m, ctx, send, envelope, helpers: { signed, auditOrFail, ack, jsonObject, only, text } })) return true;

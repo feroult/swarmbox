@@ -1,5 +1,5 @@
 """The reads of /m/v1 1.9 through the real gateway (mobile-reads.mjs): files (stat, list, read, raw) with the Studio's roots and
-refusals, previews from the real previews gallery, usage from the real swarmbox-usage, meta's ui_language, and every answer valid
+refusals, previews from the real previews gallery, usage from the real swarmbox-usage, meta's ui_language and theme, and every answer valid
 against the contract (contracts/m-v1).
 
 The real createGateway() on 127.0.0.1:0 with a fake HerdrClient, a hermetic HOME holding a small repository, a link out of the
@@ -86,9 +86,10 @@ try {
   // meta: 1.9, the reads' capabilities, the Studio's language choice.
   let r = await call('GET', '/meta');
   out('meta', r.data);
-  assert.equal(r.data.api_version, '1.11');
+  assert.equal(r.data.api_version, '1.14');
   for (const c of ['files', 'previews', 'usage']) assert.ok(r.data.capabilities.includes(c), c);
   assert.equal(r.data.ui_language, 'pt-BR');
+  assert.equal(r.data.theme, 'tokyo-night'); // the Studio's and the cockpit's family (1.12)
 
   // A paired device and its token.
   const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -235,6 +236,8 @@ class MobileReadsTests(unittest.TestCase):
         os.makedirs(os.path.join(home, ".config", "swarmbox"))
         with open(os.path.join(home, ".config", "swarmbox", "language.json"), "w") as f:
             json.dump({"ui": "pt-BR", "agent": "auto"}, f)
+        with open(os.path.join(home, ".config", "swarmbox", "herdr-web-theme"), "w") as f:
+            f.write("tokyo-night\n")
         # Transcripts: today, three days ago, twelve days ago (the 7 days before), forty days ago (all time).
         projects = os.path.join(home, ".claude", "projects", "p")
         os.makedirs(projects)

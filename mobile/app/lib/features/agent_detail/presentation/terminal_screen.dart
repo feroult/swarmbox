@@ -8,6 +8,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
+import '../../../core/shortcuts/terminal_keys.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
@@ -18,12 +19,14 @@ import '../../sysop/presentation/command_words.dart';
 import '../../voice/application/speak_controller.dart';
 import '../../voice/domain/speech.dart';
 import '../application/lens_provider.dart';
+import '../application/live_terminal.dart';
 import '../application/screen_poller.dart';
 import '../application/terminal_prefs.dart';
 import '../domain/lens.dart';
 import '../domain/terminal_links.dart';
 import '../domain/terminal_smart_copy.dart';
 import 'lens_sections.dart';
+import 'live_terminal_view.dart';
 import 'terminal_link_hits.dart';
 
 const _pad = EdgeInsets.fromLTRB(8, 6, 8, 6);
@@ -46,6 +49,7 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   final _cmdFocus = FocusNode();
   late final AppLifecycleListener _lifecycle;
   late final ScreenPoller _poller;
+  late final LiveTerminal _live;
   late final SysopCommands _commands;
   int _pending = 0;
   String? _error;
@@ -74,6 +78,9 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   void initState() {
     super.initState();
     _poller = ref.read(screenProvider(widget.agentId).notifier);
+    _live = ref.read(liveTerminalProvider(widget.agentId).notifier);
+    // Live (1.13), the stream is the screen: the poll stops until the stream does.
+    ref.listenManual(liveTerminalProvider(widget.agentId), (_, _) => _watch());
     _commands = ref.read(sysopCommandsProvider);
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _watch());
     _renew = Timer.periodic(const Duration(seconds: 25), (_) => _hold());
@@ -89,13 +96,16 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     final state = WidgetsBinding.instance.lifecycleState;
     final foreground = state == null || state == AppLifecycleState.resumed;
     final front = ModalRoute.of(context)?.isCurrent ?? true;
-    _poller.watch(this, on: front && foreground, fast: true);
+    _live.watch(this, on: front && foreground);
+    final live = ref.read(liveTerminalProvider(widget.agentId)) == LiveTerminalPhase.live;
+    _poller.watch(this, on: front && foreground && !live, fast: true);
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
     _poller.watch(this, on: false);
+    _live.watch(this, on: false);
     _sizeTimer?.cancel();
     _renew?.cancel();
     _settle?.cancel();
@@ -366,6 +376,23 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     }
   }
 
+  /// The tab a hardware key goes to (null while nothing can be sent), and the keys sent so far, one after the other.
+  AgentCard? _keyTarget;
+  Future<void> _keys = Future.value();
+
+  KeyEventResult _hardwareKey(FocusNode node, KeyEvent event) {
+    final keys = terminalKeysFor(
+      event,
+      HardwareKeyboard.instance.logicalKeysPressed,
+      inField: _cmdFocus.hasFocus,
+      lineEmpty: _cmd.text.isEmpty,
+    );
+    if (keys == null) return KeyEventResult.ignored;
+    final card = _keyTarget;
+    if (card != null) _keys = _keys.then((_) => mounted ? _key(card, keys) : null);
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
     final lens = ref.watch(lensProvider(widget.agentId));
@@ -397,167 +424,175 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
               voiceLine ??
               _notice ??
               (unable != null ? context.unableWords(unable) : (_pending > 0 ? l10n.sending : null));
-          return Scaffold(
-            key: const Key('terminal-screen'),
-            backgroundColor: c.background,
-            resizeToAvoidBottomInset: true,
-            body: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!landscape)
-                    _Head(
-                      agentId: widget.agentId,
-                      card: card,
-                      cwd: lens?.cwd,
-                      onTapCwd: lens == null ? null : () => unawaited(_openCwdSheet(lens.cwd)),
-                    ),
-                  Expanded(
-                    // The line (sending, refused, offline) and the transient size badge sit over the screen, never
-                    // beside it: the terminal keeps its rows, and the program is not resized for a word.
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: card == null
-                              ? Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Text(
-                                    l10n.tabClosed,
-                                    style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+          _keyTarget = canSend ? card : null;
+          // A hardware keyboard types into the terminal (Esc, Tab, Ctrl chords, arrows; every key when the field is
+          // not focused): the program gets them, never the app's shortcuts. The screen holds the focus when nothing
+          // else does, so a keyboard works from the moment it opens.
+          return Focus(
+            autofocus: true,
+            onKeyEvent: _hardwareKey,
+            child: Scaffold(
+              key: const Key('terminal-screen'),
+              backgroundColor: c.background,
+              resizeToAvoidBottomInset: true,
+              body: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!landscape)
+                      _Head(
+                        agentId: widget.agentId,
+                        card: card,
+                        cwd: lens?.cwd,
+                        onTapCwd: lens == null ? null : () => unawaited(_openCwdSheet(lens.cwd)),
+                      ),
+                    Expanded(
+                      // The line (sending, refused, offline) and the transient size badge sit over the screen, never
+                      // beside it: the terminal keeps its rows, and the program is not resized for a word.
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: card == null
+                                ? Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      l10n.tabClosed,
+                                      style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+                                    ),
+                                  )
+                                : _Screen(
+                                    agentId: widget.agentId,
+                                    fontSize: fontSize,
+                                    onFit: _fit,
+                                    ready: _ready,
+                                    onTap: landscape ? () {} : _typeHere,
+                                    onLink: _tapLink,
+                                    onHoldLink: _holdLink,
+                                    onFontSize: _onFontSize,
+                                    onResetFontSize: _onResetFontSize,
+                                    onPaste: canSend ? () => unawaited(_paste(card)) : null,
+                                    onCopyScreen: (lines, cols) => unawaited(_copyScreen(lines, cols)),
                                   ),
-                                )
-                              : _Screen(
-                                  agentId: widget.agentId,
-                                  fontSize: fontSize,
-                                  onFit: _fit,
-                                  ready: _ready,
-                                  onTap: landscape ? () {} : _typeHere,
-                                  onLink: _tapLink,
-                                  onHoldLink: _holdLink,
-                                  onFontSize: _onFontSize,
-                                  onResetFontSize: _onResetFontSize,
-                                  onPaste: canSend ? () => unawaited(_paste(card)) : null,
-                                  onCopyScreen: (lines, cols) => unawaited(_copyScreen(lines, cols)),
+                          ),
+                          if (_sizeBadge != null)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: IgnorePointer(
+                                child: Container(
+                                  key: const Key('terminal-size-badge'),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: c.surfaceRaised.withValues(alpha: 0.94),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: c.separatorStrong),
+                                  ),
+                                  child: Text(
+                                    _sizeBadge!,
+                                    style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: c.text),
+                                  ),
                                 ),
-                        ),
-                        if (_sizeBadge != null)
-                          Positioned(
-                            top: 12,
-                            right: 12,
-                            child: IgnorePointer(
+                              ),
+                            ),
+                          if (line != null)
+                            Positioned(
+                              left: 8,
+                              right: 8,
+                              bottom: 6,
                               child: Container(
-                                key: const Key('terminal-size-badge'),
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: c.surfaceRaised.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(10),
+                                  color: c.surfaceRaised,
+                                  borderRadius: BorderRadius.circular(8),
                                   border: Border.all(color: c.separatorStrong),
                                 ),
                                 child: Text(
-                                  _sizeBadge!,
-                                  style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: c.text),
+                                  line,
+                                  key: const Key('shell-line'),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: SbTheme.mono(
+                                    fontSize: 11,
+                                    color: _error != null ? c.danger : (unable != null ? c.warning : c.textDim),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (line != null)
-                          Positioned(
-                            left: 8,
-                            right: 8,
-                            bottom: 6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: c.surfaceRaised,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: c.separatorStrong),
-                              ),
-                              child: Text(
-                                line,
-                                key: const Key('shell-line'),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: SbTheme.mono(
-                                  fontSize: 11,
-                                  color: _error != null ? c.danger : (unable != null ? c.warning : c.textDim),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  // Speaking (to the sysop, about this tab: it types for you) takes the keys' place while it listens.
-                  if (speech case SpeechRecording(:final elapsed, :final levels, :final discarding))
-                    SbInlineVoiceBar(
-                      label: discarding ? l10n.voiceDiscarding : l10n.voiceListening,
-                      time: l10n.voiceTime(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
-                      hint: l10n.voiceHint,
-                      discardLabel: l10n.voiceDiscard,
-                      sendLabel: l10n.voiceSendArrow,
-                      target: card == null ? null : SbTarget(sprite: card.sprite, name: card.title),
-                      levels: levels,
-                      discarding: discarding,
-                      onDiscard: () => speak.release(discard: true),
-                      onSend: speak.release,
-                    )
-                  else if (speech is SpeechSending)
-                    SbTranscribingBar(label: l10n.voiceTranscribing)
-                  else
-                    Container(
-                      key: const Key('terminal-accessory-bar'),
-                      padding: EdgeInsets.fromLTRB(8, 6, 8, landscape ? 4 : 8),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        border: Border(top: BorderSide(color: c.separator)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          LensKeyGrid(
-                            keyPrefix: 'shell-key-',
-                            paged: true,
-                            onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
-                            onPaste: canSend ? () => unawaited(_paste(card)) : null,
-                            leading: landscape ? const BackToSysop() : null,
-                          ),
-                          if (!landscape) ...[
-                            const SizedBox(height: 6),
-                            _Field(
-                              controller: _cmd,
-                              focusNode: _cmdFocus,
-                              // Never disabled while the tab is there: a disabled field drops its focus and the phone
-                              // its keyboard (a moment offline would close it); a line that cannot go says why.
-                              enabled: card != null,
-                              canSend: canSend,
-                              shell: shell,
-                              hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
-                              sendLabel: l10n.dockSend,
-                              speakLabel: l10n.speak,
-                              speakEnabled: speakUnable == null,
-                              onSpeak: () {
-                                if (speakUnable != null) {
-                                  setState(() => _error = context.unableWords(speakUnable));
-                                } else {
-                                  setState(() => _error = null);
-                                  speak.press(agentHint: widget.agentId);
-                                }
-                              },
-                              onSubmitted: (v) {
-                                if (unable != null) {
-                                  setState(() => _error = context.unableWords(unable));
-                                } else if (card != null) {
-                                  unawaited(_run(card, v.trim()));
-                                }
-                                // The focus (and the phone's keyboard) back in the field, for the next line.
-                                _cmdFocus.requestFocus();
-                              },
-                            ),
-                          ],
                         ],
                       ),
                     ),
-                ],
+                    // Speaking (to the sysop, about this tab: it types for you) takes the keys' place while it listens.
+                    if (speech case SpeechRecording(:final elapsed, :final levels, :final discarding))
+                      SbInlineVoiceBar(
+                        label: discarding ? l10n.voiceDiscarding : l10n.voiceListening,
+                        time: l10n.voiceTime(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
+                        hint: l10n.voiceHint,
+                        discardLabel: l10n.voiceDiscard,
+                        sendLabel: l10n.voiceSendArrow,
+                        target: card == null ? null : SbTarget(sprite: card.sprite, name: card.title),
+                        levels: levels,
+                        discarding: discarding,
+                        onDiscard: () => speak.release(discard: true),
+                        onSend: speak.release,
+                      )
+                    else if (speech is SpeechSending)
+                      SbTranscribingBar(label: l10n.voiceTranscribing)
+                    else
+                      Container(
+                        key: const Key('terminal-accessory-bar'),
+                        padding: EdgeInsets.fromLTRB(8, 6, 8, landscape ? 4 : 8),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          border: Border(top: BorderSide(color: c.separator)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            LensKeyGrid(
+                              keyPrefix: 'shell-key-',
+                              paged: true,
+                              onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
+                              onPaste: canSend ? () => unawaited(_paste(card)) : null,
+                              leading: landscape ? const BackToSysop() : null,
+                            ),
+                            if (!landscape) ...[
+                              const SizedBox(height: 6),
+                              _Field(
+                                controller: _cmd,
+                                focusNode: _cmdFocus,
+                                // Never disabled while the tab is there: a disabled field drops its focus and the phone
+                                // its keyboard (a moment offline would close it); a line that cannot go says why.
+                                enabled: card != null,
+                                canSend: canSend,
+                                shell: shell,
+                                hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
+                                sendLabel: l10n.dockSend,
+                                speakLabel: l10n.speak,
+                                speakEnabled: speakUnable == null,
+                                onSpeak: () {
+                                  if (speakUnable != null) {
+                                    setState(() => _error = context.unableWords(speakUnable));
+                                  } else {
+                                    setState(() => _error = null);
+                                    speak.press(agentHint: widget.agentId);
+                                  }
+                                },
+                                onSubmitted: (v) {
+                                  if (unable != null) {
+                                    setState(() => _error = context.unableWords(unable));
+                                  } else if (card != null) {
+                                    unawaited(_run(card, v.trim()));
+                                  }
+                                  // The focus (and the phone's keyboard) back in the field, for the next line.
+                                  _cmdFocus.requestFocus();
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           );
@@ -819,6 +854,38 @@ class _ScreenState extends ConsumerState<_Screen> {
   /// The link a finger is down on: drawn pressed.
   TerminalLink? _pressed;
 
+  /// The scrollback: at 0 the newest lines (the view is reversed, as a terminal's).
+  final _scroll = ScrollController();
+
+  /// Scrolled back into the history, away from the newest lines: the pill that brings them back shows.
+  bool _back = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_scrolled);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scrolled() {
+    final back = _scroll.hasClients && _scroll.offset > 48;
+    if (back != _back) setState(() => _back = back);
+  }
+
+  void _toLive() {
+    if (!_scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic));
+    }
+  }
+
   /// The width of one character of the terminal's type.
   static double _cell(TextStyle style) {
     final p = TextPainter(
@@ -836,6 +903,7 @@ class _ScreenState extends ConsumerState<_Screen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final screen = ref.watch(screenProvider(widget.agentId));
+    final live = ref.watch(liveTerminalProvider(widget.agentId)) == LiveTerminalPhase.live;
     final scale = MediaQuery.textScalerOf(context);
     final palette = SbTermPalette.of(context);
     final fontSize = widget.fontSize;
@@ -850,11 +918,34 @@ class _ScreenState extends ConsumerState<_Screen> {
         final cols = ((box.maxWidth - _pad.horizontal) / cell).floor().clamp(21, 401) - 1;
         final rows = ((box.maxHeight - _pad.vertical) / line).floor().clamp(6, 200);
         WidgetsBinding.instance.addPostFrameCallback((_) => widget.onFit(cols, rows));
+        final well = Color.alphaBlend(c.sunken, c.background);
+        if (live) {
+          // The box's stream (1.13): the terminal itself, its history above, pinched like the polled one.
+          return ColoredBox(
+            key: const Key('lens-screen-well'),
+            color: well,
+            child: _PinchAndTaps(
+              fontSize: fontSize,
+              onFontSize: widget.onFontSize,
+              onResetFontSize: widget.onResetFontSize,
+              onTap: (_) {}, // the live view takes its own taps (a link, or type here)
+              child: LiveTerminalView(
+                agentId: widget.agentId,
+                fontSize: fontSize,
+                background: well,
+                padding: _pad,
+                onTap: widget.onTap,
+                onLink: widget.onLink,
+                onPaste: widget.onPaste,
+                onCopyScreen: widget.onCopyScreen,
+              ),
+            ),
+          );
+        }
         final shown = terminalRows(screen, cols);
         final lines = [for (final r in shown) r.$1];
         final links = findRowLinks(lines, width: cols);
         final ranges = linkRanges(lines, links);
-        final well = Color.alphaBlend(c.sunken, c.background);
         final loading = !screen.failed && (!screen.loaded || !widget.ready);
         final note = loading
             ? null
@@ -887,72 +978,168 @@ class _ScreenState extends ConsumerState<_Screen> {
                       widget.onTap();
                     }
                   },
-                  child: SingleChildScrollView(
-                    reverse: true, // the newest lines in view, at the bottom, as in a terminal
-                    child: SelectionArea(
-                      contextMenuBuilder: (menuContext, selectableRegionState) {
-                        final base = selectableRegionState.contextMenuButtonItems;
-                        final copyItem = base.where((i) => i.type == ContextMenuButtonType.copy).toList();
-                        final rest = base.where((i) => i.type != ContextMenuButtonType.copy).toList();
-                        final items = <ContextMenuButtonItem>[
-                          ...copyItem,
-                          if (widget.onPaste != null)
-                            ContextMenuButtonItem(
-                              label: l10n.terminalPaste,
-                              onPressed: () {
-                                selectableRegionState.hideToolbar();
-                                widget.onPaste!();
-                              },
-                            ),
-                          ContextMenuButtonItem(
-                            label: l10n.terminalCopyScreen,
-                            onPressed: () {
-                              selectableRegionState.hideToolbar();
-                              widget.onCopyScreen(lines, cols);
-                            },
-                          ),
-                          ...rest,
-                        ];
-                        return AdaptiveTextSelectionToolbar.buttonItems(
-                          anchors: selectableRegionState.contextMenuAnchors,
-                          buttonItems: items,
-                        );
-                      },
-                      child: LinkGestures(
-                        hit: (at) => linkAt(_text.currentContext, at, ranges),
-                        onLongPress: widget.onHoldLink,
-                        onPress: (link) {
-                          if (link != _pressed && mounted) setState(() => _pressed = link);
-                        },
-                        child: SizedBox(
-                          width: double.infinity,
-                          // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut);
-                          // wrapped while it is not (a box that cannot size it, the moment before it does), so nothing
-                          // is lost.
-                          child: KeyedSubtree(
-                            key: _text,
-                            child: Text.rich(
-                              terminalSpan(
-                                shown,
-                                palette,
-                                well,
-                                links: links,
-                                linkColor: palette.index(4),
-                                pressed: _pressed,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: SingleChildScrollView(
+                          key: const Key('terminal-scroll'),
+                          controller: _scroll,
+                          // The newest lines in view; above them the scrollback, a flick away (momentum, the
+                          // platform's own physics).
+                          reverse: true,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          // Fewer lines than the screen holds: they start at its top, as a terminal's do, instead of
+                          // sitting at its foot under an empty well (mobile plan §2 flaw 11).
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: box.maxHeight - _pad.vertical),
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: SelectionArea(
+                                contextMenuBuilder: (menuContext, selectableRegionState) {
+                                  final base = selectableRegionState.contextMenuButtonItems;
+                                  final copyItem = base.where((i) => i.type == ContextMenuButtonType.copy).toList();
+                                  final rest = base.where((i) => i.type != ContextMenuButtonType.copy).toList();
+                                  final items = <ContextMenuButtonItem>[
+                                    ...copyItem,
+                                    if (widget.onPaste != null)
+                                      ContextMenuButtonItem(
+                                        label: l10n.terminalPaste,
+                                        onPressed: () {
+                                          selectableRegionState.hideToolbar();
+                                          widget.onPaste!();
+                                        },
+                                      ),
+                                    ContextMenuButtonItem(
+                                      label: l10n.terminalCopyScreen,
+                                      onPressed: () {
+                                        selectableRegionState.hideToolbar();
+                                        widget.onCopyScreen(lines, cols);
+                                      },
+                                    ),
+                                    ...rest,
+                                  ];
+                                  return AdaptiveTextSelectionToolbar.buttonItems(
+                                    anchors: selectableRegionState.contextMenuAnchors,
+                                    buttonItems: items,
+                                  );
+                                },
+                                child: LinkGestures(
+                                  hit: (at) => linkAt(_text.currentContext, at, ranges),
+                                  onLongPress: widget.onHoldLink,
+                                  onPress: (link) {
+                                    if (link != _pressed && mounted) setState(() => _pressed = link);
+                                  },
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut);
+                                    // wrapped while it is not (a box that cannot size it, the moment before it does), so nothing
+                                    // is lost.
+                                    child: KeyedSubtree(
+                                      key: _text,
+                                      child: Text.rich(
+                                        terminalSpan(
+                                          shown,
+                                          palette,
+                                          well,
+                                          links: links,
+                                          linkColor: palette.index(4),
+                                          pressed: _pressed,
+                                        ),
+                                        key: const Key('lens-screen-text'),
+                                        softWrap: shown.any((r) => r.$1.length > cols + 2),
+                                        overflow: TextOverflow.clip,
+                                        style: style,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                              key: const Key('lens-screen-text'),
-                              softWrap: shown.any((r) => r.$1.length > cols + 2),
-                              overflow: TextOverflow.clip,
-                              style: style,
                             ),
                           ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 4,
+                        child: Center(
+                          child: _JumpToLive(shown: _back, onTap: _toLive),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// Scrolled back into a terminal's history: a pill at its foot that brings the newest lines back (a terminal's "jump
+/// to bottom"), 48 high for a thumb. Hidden, it takes no tap and says nothing.
+class _JumpToLive extends StatelessWidget {
+  const _JumpToLive({required this.shown, required this.onTap});
+
+  final bool shown;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180);
+    return IgnorePointer(
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: duration,
+          child: AnimatedSlide(
+            offset: shown ? Offset.zero : const Offset(0, 0.5),
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                key: const Key('terminal-jump-live'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: c.surfaceRaised,
+                        shape: StadiumBorder(side: BorderSide(color: c.accent.withValues(alpha: 0.45))),
+                        shadows: [BoxShadow(color: c.background.withValues(alpha: 0.6), blurRadius: 12)],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.arrow_downward_rounded, size: 16, color: c.accent),
+                            const SizedBox(width: 6),
+                            Text(
+                              context.l10n.shortSideJumpToLive,
+                              style: SbTheme.sans(
+                                fontSize: 13,
+                                height: 18 / 13,
+                                fontWeight: FontWeight.w600,
+                                color: c.text,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-        );
-      },
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

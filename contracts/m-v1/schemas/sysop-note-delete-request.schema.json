@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/sysop-note-delete-request.schema.json",
   "title": "DELETE /m/v1/sysop/notes/{name}",
-  "description": "Delete a note the sysop keeps (1.11, capability sysop.activity, scope goal, signed, no step-up; routes-system.mjs /api/sysop/note). Destructive: confirm: true is required (400 confirm_required otherwise). Answers an ack (ack.schema.json). Refused: 400 confirm_required, bad_body; 404 no_such_note.",
+  "description": "Delete a note the sysop keeps (1.14, capability sysop.activity, scope goal, signed, no step-up; routes-system.mjs /api/sysop/note). Destructive: confirm: true is required (400 confirm_required otherwise). Answers an ack (ack.schema.json). Refused: 400 confirm_required, bad_body; 404 no_such_note.",
   "type": "object",
   "required": ["confirm"],
   "properties": {

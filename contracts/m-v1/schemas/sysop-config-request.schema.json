@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/sysop-config-request.schema.json",
   "title": "PATCH /m/v1/sysop/config",
-  "description": "Change one or more sysop settings (1.7 autonomy; 1.11 adds brain, model, countdown, autoname, autocontext, summaries). Every field is optional, at least one is required. Signed (goal), no step-up; answers an ack (ack.schema.json). Refused: 400 bad_body (empty object, unknown field, countdown outside 0-30, unknown brain/model/summaries); 503 sysop_not_installed.",
+  "description": "Change one or more sysop settings (1.7 autonomy; 1.14 adds brain, model, countdown, autoname, autocontext, summaries). Every field is optional, at least one is required. Signed (goal), no step-up; answers an ack (ack.schema.json). Refused: 400 bad_body (empty object, unknown field, countdown outside 0-30, unknown brain/model/summaries); 503 sysop_not_installed.",
   "type": "object",
   "anyOf": [
     { "required": ["autonomy"] },

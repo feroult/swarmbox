@@ -16,7 +16,7 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 
 ## Rules (`scripts/check.sh` enforces them)
 - Dependencies as in `docs/implementation/02-project-structure.md`: a screen (`presentation/`) imports only `application/`,
-  `domain/`, other `presentation/` widgets, `core/l10n`, `core/platform`, `core/feedback` (haptics), `router/routes.dart` (the paths) and `swarmbox_ui`, never `data/`, the protocol or a client: state
+  `domain/`, other `presentation/` widgets, `core/l10n`, `core/platform`, `core/feedback` (haptics), `core/layout` (breakpoints, the adaptive frame), `core/shortcuts` (the hardware keyboard's keys), `router/routes.dart` (the paths) and `swarmbox_ui`, never `data/`, the protocol or a client: state
   reaches it through Riverpod providers in `application/`. `swarmbox_protocol` stays pure Dart.
 - Dialogs and sheets go through `app/lib/core/platform/adaptive.dart` (`showConfirm`, `showActionSheet`, `showSbSheet`,
   `adaptiveSwitch`), so each takes the platform's idiom (Cupertino on iOS, Material 3 on Android); a raw `AlertDialog`,
@@ -41,8 +41,12 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - Screenshots of the web app, for every change you can see: `sh scripts/shots.sh [--build] <steps.json|walk> [outDir]`
   builds the app if needed, serves it on a random 127.0.0.1 port, plays the steps in the box's headless Chromium over
   CDP (throw-away profile; stopped by PID) and writes PNGs; `walk` takes every main screen in Mocha and Latte, phone
-  and tablet. The steps (`nav`, `click`, `hold`, `expect`, `theme`, `textScale`, `size`, `shot`…) are listed at the top
-  of `scripts/shots.mjs`; step files in `scripts/shots/`. Exit 1 when a step fails. Open every PNG and look at it
+  and tablet, as iOS and as Android, in under 3 minutes; `scripts/shots/states.json` takes home, the Lens, Previews
+  and Usage in `?demo=empty|offline|loading|states`. The steps (`nav`, `click`, `screen`, `route`, `expect`, `theme`,
+  `size`, `shot`…) are in `scripts/shots/README.md`; step files in `scripts/shots/`. Exit 1 when a step fails. Open
+  every PNG and look at it. A walk checks a screen by its anchor (`ScreenAnchor`, `["screen","lens"]`) and the router's
+  location (`["route","/agents/t1"]`), never by words or counts; a new screen gets a `ScreenAnchor` and a line in the
+  walk. `SB_SHOTS=1 sh scripts/check.sh` plays both walks too: run it before a merge
 - The Android emulator with its screen in the browser: `sh scripts/emulator.sh up [PORT]` (needs `/dev/kvm` in the box)
   makes the AVD `swarmbox` on the first run, boots it as `emulator-5554` (so `flutter run -d emulator-5554` and `adb`
   reach it) and prints a preview address (noVNC, behind the box's login) to watch and use it; `sh scripts/emulator.sh

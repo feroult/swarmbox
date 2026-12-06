@@ -140,6 +140,9 @@ class BoxApi {
   Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) =>
       _get('usage', UsageReport.fromJson, query: {'period': usagePeriodWire(period)});
 
+  /// `GET /box/settings` (1.12, `box.settings`): the box's languages, default agent, worktree mode and facts.
+  Future<BoxSettings> boxSettings() => _get('box/settings', BoxSettings.fromJson);
+
   /// `GET /worktrees/{id}` (1.9, `worktrees.detail`): one worktree in full, with its main checkout's push job: polling
   /// it follows a push.
   Future<WorktreeDetail> worktree(String worktreeId) =>

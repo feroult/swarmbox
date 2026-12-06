@@ -152,6 +152,52 @@ const Map<String, String> contractExamples = {
   'box-restart-request/confirmed.json': r'''{
   "confirm": true
 }''',
+  'box-settings-request/agents-in-portuguese.json': r'''{ "agent_language": "pt-BR" }''',
+  'box-settings-request/everything.json': r'''{
+  "agent_language": "auto",
+  "ui_language": "en-US",
+  "default_agent": "codex",
+  "worktree_mode": "same"
+}''',
+  'box-settings/a-bare-box.json': r'''{
+  "server_time": "2026-12-06T14:05:00Z",
+  "seq": "a1:3",
+  "agent_language": "en-US",
+  "ui_language": "auto",
+  "default_agent": null,
+  "agents": [],
+  "worktree_mode": "ask",
+  "facts": {
+    "version": "dev",
+    "commit": null,
+    "image": null,
+    "voice_model": null,
+    "packages": null,
+    "local_models": null,
+    "addons": 0
+  }
+}''',
+  'box-settings/a-box-in-portuguese.json': r'''{
+  "server_time": "2026-12-06T14:02:11Z",
+  "seq": "e7:10453",
+  "agent_language": "auto",
+  "ui_language": "pt-BR",
+  "default_agent": "claude",
+  "agents": [
+    { "id": "claude", "name": "Claude Code" },
+    { "id": "codex", "name": "Codex" }
+  ],
+  "worktree_mode": "new",
+  "facts": {
+    "version": "0.42.0",
+    "commit": "8fbdc20d5374a1c2e3f4b5a6978877665544332",
+    "image": "localhost/swarmbox:0.42.0",
+    "voice_model": "small",
+    "packages": 12,
+    "local_models": 2,
+    "addons": 5
+  }
+}''',
   'briefing/design-box.json': r'''{
   "server_time": "2026-11-30T09:43:54Z",
   "seq": "e7:10460",
@@ -890,6 +936,21 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/28-box.theme.json': r'''{
+  "v": 1,
+  "seq": "e7:11343",
+  "ts": "2026-12-06T15:11:04Z",
+  "type": "box.theme",
+  "subject": {},
+  "data": {
+    "theme": "rose-pine"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'file-list/a-huge-folder.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
   "seq": "e7:10460",
@@ -1379,10 +1440,144 @@ const Map<String, String> contractExamples = {
     }
   ]
 }''',
-  'meta/box-1.11-with-admin.json': r'''{
+  'meta/box-1.12-with-settings.json': r'''{
+  "server_time": "2026-12-06T14:00:00Z",
+  "seq": "e7:11290",
+  "api_version": "1.12",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11290",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.12-with-theme.json': r'''{
+  "server_time": "2026-12-06T15:10:00Z",
+  "seq": "e7:11342",
+  "api_version": "1.12",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11342",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "theme": "nord",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.13-with-terminal-stream.json': r'''{
+  "server_time": "2026-12-06T18:20:00Z",
+  "seq": "e7:11342",
+  "api_version": "1.13",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11342",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.14-with-admin.json': r'''{
   "server_time": "2026-12-06T01:00:00Z",
   "seq": "e7:10500",
-  "api_version": "1.11",
+  "api_version": "1.14",
   "box_version": "0.14.0",
   "box_id": "bx_7f9a2c4e1b08",
   "name": "devbox",
@@ -1636,7 +1831,7 @@ const Map<String, String> contractExamples = {
     {
       "name": "ripgrep",
       "version": "14.1.1",
-      "description": "Fast line-oriented search tool"
+      "description": "Fast line-oriented search program"
     }
   ],
   "running_job": null
@@ -1650,13 +1845,13 @@ const Map<String, String> contractExamples = {
     {
       "name": "google-cloud-sdk",
       "version": "512.0.0",
-      "description": "Tools for the Google Cloud Platform",
+      "description": "CLI for the Google Cloud Platform",
       "installed": false
     },
     {
       "name": "google-cloud-sdk.components.gke-gcloud-auth-plugin",
       "version": "512.0.0",
-      "description": "GKE auth plugin",
+      "description": "GKE auth helper",
       "installed": false
     }
   ]
@@ -2447,7 +2642,7 @@ const Map<String, String> contractExamples = {
   "path": "~/shop/mobile",
   "action": "trust"
 }''',
-  'sysop-config-request/all-1.11-fields.json': r'''{
+  'sysop-config-request/all-1.14-fields.json': r'''{
   "autonomy": "auto",
   "brain": "claude",
   "model": "claude-sonnet-4-6",
@@ -2543,6 +2738,13 @@ const Map<String, String> contractExamples = {
     }
   ]
 }''',
+  'terminal-frame/hello.json': r'''{ "type": "hello", "agent_id": "t1k", "heartbeat_s": 25 }''',
+  'terminal-frame/ping.json': r'''{ "type": "ping" }''',
+  'terminal-frame/pong.json': r'''{ "type": "pong" }''',
+  'terminal-frame/replay-on-a-full-screen-program.json':
+      r'''{ "type": "replay", "cols": 52, "rows": 41, "alt_screen": true }''',
+  'terminal-frame/replay.json': r'''{ "type": "replay", "cols": 52, "rows": 41 }''',
+  'terminal-frame/size-a-studio-window-took-it.json': r'''{ "type": "size", "cols": 180, "rows": 50 }''',
   'upload-result/file.json': r'''{
   "server_time": "2026-12-06T01:00:00Z",
   "seq": "e7:10500",

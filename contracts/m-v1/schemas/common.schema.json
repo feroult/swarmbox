@@ -84,7 +84,7 @@
       "pattern": "^[A-Za-z0-9_-]{86}$"
     },
     "scopes": {
-      "description": "What a device may do (06 §6.4). Default at pairing: all but devices.manage and box.admin (1.11: pairing opt-in, always needs step-up).",
+      "description": "What a device may do (06 §6.4). Default at pairing: all but devices.manage and box.admin (1.14: pairing opt-in, always needs step-up).",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -101,6 +101,16 @@
           "box.admin"
         ]
       }
+    },
+    "theme": {
+      "description": "A theme family of the Studio and the cockpit (1.12; herdr-web-theme): what the box's people chose to look at. Each family has a dark and a light variant on the app, which follows the phone's dark or light mode.",
+      "enum": [
+        "catppuccin",
+        "purple-glow",
+        "tokyo-night",
+        "nord",
+        "rose-pine"
+      ]
     }
   }
 }

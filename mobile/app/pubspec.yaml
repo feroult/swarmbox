@@ -35,10 +35,13 @@ dependencies:
     path: ../packages/swarmbox_fake
   swarmbox_protocol:
     path: ../packages/swarmbox_protocol
+  swarmbox_terminal:
+    path: ../packages/swarmbox_terminal
   swarmbox_ui:
     path: ../packages/swarmbox_ui
   url_launcher: 6.3.3 # a link of the terminal opened in the in-app browser view or outside (link_actions.dart)
   web: 1.1.2 # browser Notification API and visibility on the web (features/notifications)
+  webview_flutter: 4.14.1 # the app's only WebView: Mermaid diagrams and .html files, sandboxed (files/presentation/web_render_view.dart)
 
 dev_dependencies:
   swarmbox_testing:
@@ -51,3 +54,6 @@ flutter:
   uses-material-design: true
   # gen-l10n (l10n.yaml) writes lib/core/l10n/generated/ from the ARB files of lib/core/l10n/.
   generate: true
+  assets:
+    # Mermaid 12.3.0 (MIT), the box's own pinned bundle: diagrams drawn offline in the sandboxed WebView (M77).
+    - assets/web_render/mermaid.min.js
