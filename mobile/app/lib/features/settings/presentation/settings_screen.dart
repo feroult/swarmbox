@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
@@ -126,54 +127,17 @@ class SettingsScreen extends ConsumerWidget {
   /// Asks first (the step back is a new pairing), then forgets the box here and returns to Connect.
   Future<void> _forget(BuildContext context, WidgetRef ref, String box) async {
     final l10n = context.l10n;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialog) {
-        final c = SbColors.of(dialog);
-        return AlertDialog(
-          key: const Key('forget-dialog'),
-          backgroundColor: c.surfaceRaised,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text(
-            l10n.forgetTitle(box), // sans 17/22 · 600
-            style: SbTheme.sans(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: c.text),
-          ),
-          content: Text(
-            l10n.forgetBody(box),
-            style: SbTheme.sans(fontSize: 14, height: 21 / 14, color: c.textMuted),
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          actions: [
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    key: const Key('forget-cancel'),
-                    style: FilledButton.styleFrom(backgroundColor: c.quiet, foregroundColor: c.text, elevation: 0),
-                    onPressed: () => Navigator.of(dialog).pop(false),
-                    child: Text(l10n.cancel),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton(
-                    key: const Key('forget-confirm'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c.danger,
-                      foregroundColor: c.background,
-                      elevation: 0,
-                    ),
-                    onPressed: () => Navigator.of(dialog).pop(true),
-                    child: Text(l10n.forgetConfirm),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
+    final sure = await showConfirm(
+      context,
+      key: const Key('forget-dialog'),
+      title: l10n.forgetTitle(box),
+      body: l10n.forgetBody(box),
+      confirmLabel: l10n.forgetConfirm,
+      destructive: true,
+      confirmKey: const Key('forget-confirm'),
+      cancelKey: const Key('forget-cancel'),
     );
-    if (sure != true || !context.mounted) return;
+    if (!sure || !context.mounted) return;
     await ref.read(settingsActionsProvider).forgetCurrentBox();
     if (context.mounted) context.go(Routes.sysop); // no box: home is Connect
   }

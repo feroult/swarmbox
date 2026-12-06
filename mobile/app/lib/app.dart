@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart' show PresenceState;
@@ -5,6 +6,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
+import 'core/platform/platform_look.dart';
 import 'features/agent_detail/application/summary_log.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'features/sysop/application/summary_notes.dart';
@@ -47,18 +49,24 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
     ref
       ..listen(summaryLogProvider, (_, _) {})
       ..listen(sysopNoticesProvider, (_, _) {});
+    final look = ref.watch(platformLookProvider);
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
       // Latte is the light theme and Mocha the dark one; the choice in Settings says which, or the system does.
       // MaterialApp animates the change.
-      theme: SbTheme.light(),
-      darkTheme: SbTheme.dark(),
+      theme: SbTheme.light().copyWith(platform: look),
+      darkTheme: SbTheme.dark().copyWith(platform: look),
       themeMode: ref.watch(themeChoiceProvider).mode,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const SbScrollBehavior(),
+      // The status-bar and navigation-bar icons follow the flavour on screen (dark icons on Latte).
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SbFlavor.of(Theme.of(context).brightness).systemOverlayStyle,
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

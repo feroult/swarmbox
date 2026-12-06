@@ -6,6 +6,7 @@ import 'app.dart';
 import 'core/connection/box_link.dart';
 import 'core/connection/demo_link.dart';
 import 'core/connection/studio_link.dart';
+import 'core/platform/platform_look.dart';
 import 'features/settings/application/theme_flavor.dart';
 
 /// The demo mode: the design's box in memory, alive. `--dart-define=SB_DEMO=true`, or `?demo` on the web.
@@ -20,10 +21,12 @@ void main() {
   final flavor = flavorFromQuery(query);
   final studio = studioEvents(query, Uri.base, define: _studioDefine);
   final demo = _demoDefine || query.containsKey('demo');
+  final platform = debugPlatform(query);
   runApp(
     ProviderScope(
       overrides: [
         if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
+        if (platform != null) platformLookProvider.overrideWithValue(platform),
         if (studio != null)
           boxLinkProvider.overrideWith((ref) {
             final link = StudioLink(studio, name: query['name'] ?? studio.host);
@@ -48,6 +51,18 @@ double? debugTextScale(Map<String, String> query) {
   if (!kIsWeb && !kDebugMode) return null;
   final scale = double.tryParse(query['textScale'] ?? '');
   return scale != null && scale > 0 ? scale : null;
+}
+
+/// The platform the app should look like, forced by `?platform=ios|android` (on the web and in debug builds only), so
+/// a screenshot taken in a desktop browser shows the iOS or the Android idioms (dialogs, sheets, transitions, scroll);
+/// null when absent or another value.
+TargetPlatform? debugPlatform(Map<String, String> query) {
+  if (!kIsWeb && !kDebugMode) return null;
+  return switch (query['platform']) {
+    'ios' => TargetPlatform.iOS,
+    'android' => TargetPlatform.android,
+    _ => null,
+  };
 }
 
 /// [app] with the platform's text scale replaced by [scale]. It reads the view's MediaQuery (which `runApp`'s View
