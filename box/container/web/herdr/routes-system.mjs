@@ -81,6 +81,15 @@ const USAGE_SINCE_AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d
 const USAGE_BY = new Set(['worktree', 'agent', 'model', 'session']);
 export const USAGE_SWEEP_MS = 3600e3;
 export { USAGE_BIN };
+
+// The run of `swarmbox-usage --json --timeline` behind /api/usage and the mobile API's /usage (mobile-reads.mjs), its arguments
+// already checked: the timeline per agent whatever the rows are grouped by (the panel draws its columns per agent and lists the
+// worktrees), and the whole report, however long (all time with its hourly timeline passes the 256 KiB tail of an ordinary command).
+// The result of runCommandEnv: code 127 when the box has no swarmbox-usage.
+export function usageReport({ since = '', by = 'worktree', days = '', worktree = '' } = {}) {
+  return runCommandEnv(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : []),
+    ...(days ? ['--compare-days', days] : []), ...(worktree ? ['--worktree', worktree] : [])], process.env, 60000, null, null, null, USAGE_OUTPUT_MAX);
+}
 // An install may download gigabytes (local-models: an engine and a model of several GB): it runs as a job, with this much time
 const ADDON_INSTALL_MS = 90 * 60000;
 const STACK_ACTION_MS = 60 * 60000;
@@ -439,10 +448,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 400, { error: 'bad_usage_query', message: 'since is 24h, 7d, 30d or a time with its offset; days 1-999 with a since; by is worktree, agent, model or session' });
       return true;
     }
-    // the timeline per agent whatever the rows are grouped by: the panel draws its columns per agent and lists the worktrees
-    // the whole report, however long: all time with its hourly timeline passes the 256 KiB tail of an ordinary command
-    const r = await runCommandEnv(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : []),
-      ...(days ? ['--compare-days', days] : []), ...(worktree ? ['--worktree', worktree] : [])], process.env, 60000, null, null, null, USAGE_OUTPUT_MAX);
+    const r = await usageReport({ since, by, days, worktree });
     if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
     try {
       sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
