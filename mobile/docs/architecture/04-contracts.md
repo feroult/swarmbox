@@ -44,7 +44,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 
 | Method & path | Maps to (today) | Notes |
 |---|---|---|
-| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push, previews.manage, agents.park, worktrees.commit, repos.main, box.settings, terminal.stream]`, `min_app_version`, sysop `autonomy` (read-only), `ui_language` (1.9) |
+| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push, previews.manage, agents.park, worktrees.commit, repos.main, box.settings, terminal.stream, sysop.activity, repos.context, uploads, box.admin]`, `min_app_version`, `sysop` (autonomy; 1.14 adds brain, model, countdown, autoname, autocontext, summaries, brains, models), `ui_language` (1.9) |
 | `POST /pair` | new | device public key, no code (1.8: through Access, or from the box's own host) → device record ([06](06-auth-and-security.md)) |
 | `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
@@ -82,6 +82,11 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `POST /worktrees/{id}/commit`, `/resolve`, `DELETE /worktrees/{id}/queued-merge` | `/api/worktrees/commit`, `/resolve-conflict`, `/queued-merge` | 1.10 (`worktrees.commit`), signed, §4.8 |
 | `POST /repos/{repo}/main`, `/merge-all` | `/api/worktrees/main/action`, `/merge-all` | 1.10 (`repos.main`), signed, §4.8; `undo_merge` and merge all need `confirm: true` |
 | `GET /box/settings`, `PATCH /box/settings` | `/api/language`, `/api/worktrees/prefs`, `/api/config` | 1.12 (`box.settings`): the languages, the default agent, the worktree mode, read-only facts; `PATCH` signed, §4.9 |
+| `PATCH /sysop/config` | `sysop/config.json` | 1.7 `autonomy`; 1.14 adds `brain`, `model`, `countdown`, `autoname`, `autocontext`, `summaries`, §4.11 |
+| `GET /sysop/events`, `/automations`, `POST /sysop/automations/{id}`, `GET /sysop/notes`, `DELETE /sysop/notes/{name}` | `sysop-store.mjs`, `/api/sysop/automation`, `/note` | 1.14 (`sysop.activity`), §4.11; cancel automation and delete note need `confirm: true` |
+| `GET /repos/{repo}/context`, `POST /repos/{repo}/context/rewrite` | `/api/sysop/context`, `/rewrite` | 1.14 (`repos.context`), §4.11 |
+| `POST /uploads` | `/api/paste-image` | 1.14 (`uploads`), signed, §4.11; returns box path for `POST /agents/{id}/send` `attachments` |
+| `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `POST /box/restart`, `GET /stacks`, `POST /stacks/project`, `/gc`, `GET /packages`, `/search`, `POST /packages/{name}`, `GET /addons`, `POST /addons/{name}`, `GET /models`, `/search`, `POST /models/{id}`, `/add`, `/engine` | `routes-system.mjs`, `routes-box.mjs`, `jobs.mjs` | 1.14 (`box.admin`), scope `box.admin`, step-up always, §4.11; long writes answer 202 `job` |
 
 ## 4.3 The event stream
 
@@ -316,7 +321,7 @@ same code there; each part has its capability in `/meta`. All are signed command
 ## 4.9 1.12: this box's settings (2026-12-06)
 
 The settings of the Studio's Settings that matter on a phone, as one read and one write (capability `box.settings`).
-Administration (jobs, stacks, packages, addons, local models) is 1.11's, not this. 1.12 also carries the box's theme
+Administration (jobs, stacks, packages, addons, local models) is 1.14's (§4.11), not this. 1.12 also carries the box's theme
 (`meta.theme`, a `box.theme` event).
 
 | Endpoint | Schema | What it does |
@@ -355,3 +360,65 @@ the capability or while the socket is down.
 - **Closes:** `4401` the token ended, `4403` the device was unpaired, `4404` the tab closed, `4408` the phone fell silent
   or reads too slowly (more than 1 MiB unsent): open it again, which brings a new replay. Refusals before it opens are
   the REST routes' (`401`, `403 scope_denied`, `404 no_such_agent`).
+
+## 4.11 1.14: sysop settings, activity, context, uploads and box administration (2026-12-06)
+
+The second half of the write audit: sysop settings beyond autonomy, sysop activity (events, automations, notes),
+repository context read and rewrite, file/image uploads for `send`, and box administration (jobs, restart, stacks,
+packages, addons, local models). Each mirrors the Studio's own route in `routes-system.mjs` and `routes-box.mjs` and
+shares its code path; each group ships behind its own capability in `/meta`.
+
+### Sysop settings, activity, context and uploads
+
+| Endpoint | Schema | Capability, scope | What it does |
+|---|---|---|---|
+| `PATCH /sysop/config` | `sysop-config-request` → `ack` | `sysop`, `goal`, signed | updates any subset of `autonomy`, `brain`, `model`, `countdown` (whole seconds, 0–30), `autoname`, `autocontext`, `summaries` (`auto`, `on`, `off`). `meta.sysop` reports them plus the `brains` and `models` the box offers |
+| `GET /sysop/events?repo=&since=` | `sysop-event-list` | `sysop.activity`, `read` | background sysop events (`autoname`, `autocontext`, `notify`, `automation`, `other`), capped at 200 |
+| `GET /sysop/automations` | `automation-list` | `sysop.activity`, `read` | active, paused and recently ended (6 h) schedules and triggers, capped at 50 |
+| `POST /sysop/automations/{id}` | `automation-action-request` → `ack` | `sysop.activity`, `goal`, signed | `pause`, `resume`, or `cancel` (destructive: requires `confirm: true`) |
+| `GET /sysop/notes` | `sysop-note-list` | `sysop.activity`, `read` | persistent sysop notes with previews, sorted by name, capped at 100 |
+| `DELETE /sysop/notes/{name}` | `sysop-note-delete-request` → `ack` | `sysop.activity`, `goal`, signed | deletes a note; destructive: requires `confirm: true` |
+| `GET /repos/{repo}/context` | `repo-context` | `repos.context`, `read` | the repository's orientation digest: `text` (capped at 256 KiB), `state`, `written_at`, `age_sec`, `base_commit`, `error` |
+| `POST /repos/{repo}/context/rewrite` | (`{}`) → `ack` (202) | `repos.context`, `goal`, signed | regenerates the repository's digest in the background |
+| `POST /uploads` | (bytes) → `upload-result` | `uploads`, `terminal.write`, signed | uploads an image or file (raw bytes, `Content-Type`, optional `X-SB-Filename`, 10 MiB cap); returns a box `path` ready to pass in `POST /agents/{id}/send` `attachments` (run mode only, 1–5 paths; `text` may be empty when `attachments` is set) |
+
+- **The sysop's settings are the Studio's** (`SWARMBOX_SYSOP_*`, `swarmbox_sysop/config.py`). The app picks `brain` and
+  `model` from `meta.sysop.brains` and `models`; a command template the Studio set reads as `brain: custom`, which the
+  app shows and never sends (`400 bad_body`). `meta.sysop.countdown` is what the box holds (0–60 s, maybe a fraction);
+  the app sets whole seconds 0–30.
+
+### Box administration (`capability: box.admin`, `scope: box.admin`, step-up always)
+
+The `box.admin` scope is opt-in at pairing (never granted by default) and **every** `box.admin` call requires a signed
+request with `step_up=1`. Long writes return `202 Accepted` with a `job` (`job.schema.json`), which carries `phases`
+and a `log_tail` (capped at 8 KiB) so the app can follow it in a dismissible progress sheet.
+
+| Endpoint | Schema | What it does |
+|---|---|---|
+| `GET /jobs` | `job-list` | running and recent box administration jobs (running first, capped at 50) |
+| `GET /jobs/{id}` | `job` | one job with its phases, progress line and `log_tail` |
+| `POST /jobs/{id}/cancel` | `job-cancel-request` → `job` | cancels a cancellable running job; requires `confirm: true` |
+| `POST /box/restart` | `box-restart-request` → `job` (202) | restarts the container through the host warden; requires `confirm: true`; answers 202 before the restart runs |
+| `GET /stacks` | `stack-list` | Nix/devenv state, store usage, `reclaimable_bytes`, known projects (`trusted`, `built`, `orphan`) and any running stack job |
+| `POST /stacks/project` | `stack-project-request` → `job` (202) | `{path, action: trust|build}` on a project from `GET /stacks` |
+| `POST /stacks/gc` | `stack-gc-request` → `job` (202) | Nix store garbage collection; requires `confirm: true` |
+| `GET /packages` | `package-list` | installed box-wide nixpkgs packages and any running package job |
+| `GET /packages/search?q=` | `package-search-result` | searches the nixpkgs package index (capped at 50 hits) |
+| `POST /packages/{name}` | `package-action-request` → `job` (202) | `{action: add|remove}`; `remove` requires `confirm: true` |
+| `GET /addons` | `addon-list` | available addons with install state, version, `can_remove`, `can_update` and `restarts_service` |
+| `POST /addons/{name}` | `addon-action-request` → `job` (202) | `{action: enable|disable}` |
+| `GET /models` | `model-list` | local models catalogue, GPU headroom (`gpu_free_mb`, `gpu_total_mb`), active/loaded model and any running model job |
+| `POST /models/{id}` | `model-action-request` → `job` (202) or `ack` | `{action: load|unload|default|remove}`; `remove` requires `confirm: true` |
+| `GET /models/search?q=` | `model-search-result` | searches Hugging Face GGUF repositories with size and `fits` headroom check |
+| `POST /models/add` | `model-add-request` → `job` (202) | adds and downloads a `.gguf` model by `ref` (optional `name`) |
+| `POST /models/engine` | `model-engine-request` → `job` (202) or `ack` | `{action: update|reset, backend?, version?}`; `reset` requires `confirm: true` |
+
+- **Confirms the box enforces.** Every destructive 1.14 write refuses a missing or false `confirm` with `400 confirm_required`:
+  cancelling an automation, deleting a sysop note, cancelling a job, restarting the box, `stacks/gc`, removing a package,
+  removing a local model, and resetting an inference engine.
+- **Errors.** `400 confirm_required`, `bad_body`, `bad_search`, `bad_packages`, `bad_model_ref`, `bad_model_name`,
+  `bad_model_search`, `bad_engine_backend`, `bad_engine_version`, `empty_upload`, `bad_filename`; `403 scope_denied`,
+  `step_up_required`; `404 no_such_automation`, `no_such_note`, `no_such_repo`, `no_context`, `job_lost`, `unknown_project`,
+  `unknown_addon`, `unknown_model`; `409 job_busy` (`details.job` carries the running job), `job_not_cancellable`,
+  `orphan_project`, `addon_remove_refused`, `models_not_installed`, `model_in_use`, `box_no_warden`, `box_busy`,
+  `automation_failed`; `413 too_large`; `415 unsupported_media_type`; `502 packages_search_failed`, `model_search_failed`.

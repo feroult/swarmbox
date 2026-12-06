@@ -1,0 +1,13 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_9e8d7c6b",
+  "name": "docs",
+  "state": "failed",
+  "text": null,
+  "truncated": false,
+  "written_at": null,
+  "age_sec": null,
+  "base_commit": null,
+  "error": "brain timed out after 180s"
+}

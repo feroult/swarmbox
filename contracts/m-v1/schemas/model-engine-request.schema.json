@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/model-engine-request.schema.json",
+  "title": "POST /m/v1/models/engine",
+  "description": "Update or reset a local inference engine (1.14, capability box.admin, scope box.admin, signed, step-up always; routes-system.mjs /api/models/engine/update|reset). update answers 202 with a job (job.schema.json); reset requires confirm: true and answers 200 ack (ack.schema.json). Refused: 400 bad_engine_backend, bad_engine_version, confirm_required; 409 models_not_installed, job_busy.",
+  "type": "object",
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["update", "reset"] },
+    "backend": { "enum": ["llamacpp", "basalt"] },
+    "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$" },
+    "confirm": { "description": "Required when action is reset.", "const": true }
+  },
+  "if": { "properties": { "action": { "const": "reset" } } },
+  "then": { "required": ["action", "confirm"] },
+  "additionalProperties": false
+}

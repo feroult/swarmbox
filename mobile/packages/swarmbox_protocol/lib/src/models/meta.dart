@@ -49,9 +49,21 @@ abstract class BoxMeta with _$BoxMeta {
   bool has(String capability) => capabilities.contains(capability);
 }
 
+/// The sysop in `meta`. Its `countdown` is what the box holds (0-60 s, maybe a fraction); the app sets whole seconds
+/// 0-30.
 @freezed
 abstract class MetaSysop with _$MetaSysop {
-  const factory MetaSysop({@JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy}) = _MetaSysop;
+  const factory MetaSysop({
+    @JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) num? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    @JsonKey(includeIfNull: false) List<String>? brains,
+    @JsonKey(includeIfNull: false) List<String>? models,
+  }) = _MetaSysop;
 
   factory MetaSysop.fromJson(Map<String, Object?> json) => _$MetaSysopFromJson(json);
 }

@@ -1,6 +1,7 @@
 // Screenshots of the web app, driven through headless Chromium over CDP (no node_modules: Node's global WebSocket).
 //
 //   node scripts/shots.mjs <base-url> <steps.json|walk> <outDir>
+//   node scripts/shots.mjs --lint <steps.json>...     (checks step files without playing them: exit 1 on a finding)
 //
 // Usually run through scripts/shots.sh, which builds and serves the app and passes <base-url>. Chromium runs on a
 // throw-away profile and is stopped by its PID at the end. Exit 1 when a step fails (the rest are skipped).
@@ -21,6 +22,8 @@
 //   ["size",w,h,dpr?]           the viewport in CSS pixels (a 2× phone screen; dpr 3 for a 3× one, as the store's
 //                               iPhone sizes)
 //   ["shot","name"]             <outDir>/<name>.png
+//   ["series","name",n,ms]      n shots ms apart (<name>-01.png …), timed from the first, not from each write: an
+//                               animation or a pulse over n×ms
 //   ["click","label",nth?]      a tap on the element whose semantics label contains "label" (case ignored; the
 //                               shortest match first, nth picks another; "=label" matches the whole label only;
 //                               "#home.inbox" the element whose Semantics identifier is home.inbox, which no change of
@@ -35,13 +38,15 @@
 //   ["route","/usage/agents"]   fails unless the router's location is that within 4 s (window.swarmboxRoute, which
 //                               the web build keeps; a push, which leaves the URL alone, included); the query is
 //                               compared only when the expected route has one
-//   ["tap",x,y]                 a tap at CSS pixels
-//   ["doubletap",x,y]           two quick finger taps there (a double tap: zoom a picture)
+//   ["tap",x,y,"why"]           a tap at CSS pixels. Coordinates hit whatever is there (a head instead of a chevron):
+//                               every step at coordinates (tap, doubletap, press, down) ends with a word that says why
+//                               no anchor does (a scrim, a drag's start, a span of text), or the lint refuses the file
+//   ["doubletap",x,y,"why"]           two quick finger taps there (a double tap: zoom a picture)
 //   ["swipe",x1,y1,x2,y2,"hold"?]  a finger drag from one point to the other over 400 ms; with "hold" it stays down
 //                               there (to take a gesture in progress, such as an edge-swipe back) until ["release"]
-//   ["press",x,y,ms?]           a touch held still at CSS pixels for ms (900): a long press, where `hold` (the mouse)
+//   ["press",x,y,ms?,"why"]         a touch held still at CSS pixels for ms (900): a long press, where `hold` (the mouse)
 //                               does not reach a row that screen readers can tap
-//   ["down",x,y]                a finger down at CSS pixels, and kept down (a touch, not the mouse)
+//   ["down",x,y,"why"]          a finger down at CSS pixels, and kept down (a touch, not the mouse)
 //   ["move",x,y]                that finger slides to x,y, in small steps (a scrub)
 //   ["release"]                 lifts the finger a down or a swipe with "hold" left down; a shot before it catches the
 //                               gesture in progress
@@ -61,17 +66,71 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const [base, stepsArg, outDir] = process.argv.slice(2);
-if (!base || !stepsArg || !outDir) {
-  console.error('usage: node scripts/shots.mjs <base-url> <steps.json|walk> <outDir>');
-  process.exit(2);
-}
 const here = path.dirname(new URL(import.meta.url).pathname);
 const readSteps = (file) => {
   const steps = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!Array.isArray(steps) || !steps.every(Array.isArray)) throw new Error(`${file}: not a JSON array of steps`);
   return steps;
 };
+
+// ---- The lint: what a steps file may say, checked before anything plays (shots.sh, check.sh and `--lint`).
+const knownSteps = new Set([
+  'nav', 'back', 'clear', 'theme', 'family', 'textScale', 'platform', 'size', 'shot', 'series', 'click', 'hold',
+  'expect', 'screen', 'dismiss', 'route', 'tap', 'doubletap', 'swipe', 'press', 'down', 'move', 'release', 'type',
+  'key', 'labels', 'wait', 'eval',
+]);
+// A step at coordinates, and where its reason goes: after x, y (and press's optional ms).
+const atCoordinates = { tap: 3, doubletap: 3, down: 3, press: 3 };
+const reasonOf = (s) => {
+  const tail = s.slice(atCoordinates[s[0]]);
+  if (s[0] === 'press' && typeof tail[0] === 'number') tail.shift();
+  return typeof tail[0] === 'string' && tail[0].trim() ? tail[0] : null;
+};
+
+/** What is wrong with [steps] (from [file]), one line each: an unknown step, a coordinate without a reason, a bad series. */
+function lint(steps, file) {
+  const findings = [];
+  for (const [i, s] of steps.entries()) {
+    const at = `${file}: step ${i + 1} ${JSON.stringify(s)}`;
+    const [op] = s;
+    if (!knownSteps.has(op)) findings.push(`${at}: unknown step`);
+    else if (op in atCoordinates && !reasonOf(s)) {
+      findings.push(
+        `${at}: a ${op} at coordinates hits whatever is drawn there; use an anchor (["click","#id"]), or say why ` +
+          `none fits as its last item (["${op}",x,y,"scrim"])`,
+      );
+    } else if (op === 'series' && !(typeof s[1] === 'string' && s[1] && s[2] >= 2 && s[3] > 0)) {
+      findings.push(`${at}: series is ["series","name",n,ms], with n of 2 or more`);
+    }
+  }
+  return findings;
+}
+
+const args = process.argv.slice(2);
+if (args[0] === '--lint') {
+  const files = args.slice(1);
+  if (!files.length) {
+    console.error('usage: node scripts/shots.mjs --lint <steps.json>...');
+    process.exit(2);
+  }
+  let findings = [];
+  for (const file of files) {
+    try {
+      const rel = path.relative(process.cwd(), file);
+      findings = findings.concat(lint(readSteps(file), rel && !rel.startsWith('..') ? rel : file));
+    } catch (e) {
+      findings.push(`${file}: ${e.message}`);
+    }
+  }
+  for (const f of findings) console.error(`shots lint: ${f}`);
+  if (!findings.length) console.log(`shots lint: ${files.length} file(s) clean`);
+  process.exit(findings.length ? 1 : 0);
+}
+const [base, stepsArg, outDir] = args;
+if (!base || !stepsArg || !outDir) {
+  console.error('usage: node scripts/shots.mjs <base-url> <steps.json|walk> <outDir>');
+  process.exit(2);
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class StepError extends Error {}
@@ -348,6 +407,13 @@ async function labels() {
 }
 
 let shots = 0;
+async function shoot(name, note) {
+  const file = path.join(outDir, `${name}.png`);
+  const r = await send('Page.captureScreenshot', { format: 'png' });
+  fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+  shots++;
+  console.log(`shot ${file}${note ? ` (${note})` : ''}`);
+}
 let held = null; // where a swipe with "hold" left the finger
 async function step(s, prefix) {
   const [op, a, b] = s;
@@ -406,7 +472,8 @@ async function step(s, prefix) {
       return sleep(1200);
     case 'press': {
       // A finger (a touch, not the mouse) held still on x, y: a long press where the semantics tree takes the mouse's.
-      const [x, y, ms = 900] = s.slice(1);
+      const [x, y] = s.slice(1);
+      const ms = typeof s[3] === 'number' ? s[3] : 900;
       const at = [{ x, y }];
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
       await sleep(ms);
@@ -420,12 +487,17 @@ async function step(s, prefix) {
       scale = s[3] > 0 ? s[3] : 2;
       await metrics();
       return sleep(800);
-    case 'shot': {
-      const file = path.join(outDir, `${prefix}${a}.png`);
-      const r = await send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
-      shots++;
-      return console.log(`shot ${file}`);
+    case 'shot':
+      return shoot(`${prefix}${a}`);
+    case 'series': {
+      // On a clock from the first shot, so a slow capture does not stretch the series.
+      const [n, ms] = [Number(b), Number(s[3])];
+      const start = Date.now();
+      for (let i = 0; i < n; i++) {
+        await sleep(start + i * ms - Date.now());
+        await shoot(`${prefix}${a}-${String(i + 1).padStart(2, '0')}`, `at ${((Date.now() - start) / 1000).toFixed(1)} s`);
+      }
+      return;
     }
     case 'click':
     case 'hold': {
@@ -539,7 +611,10 @@ let status = 0;
 try {
   fs.mkdirSync(outDir, { recursive: true });
   const walk = stepsArg === 'walk';
-  const steps = readSteps(walk ? path.join(here, 'shots', 'walk.json') : stepsArg);
+  const file = walk ? path.join(here, 'shots', 'walk.json') : stepsArg;
+  const steps = readSteps(file);
+  const findings = lint(steps, path.basename(file));
+  if (findings.length) throw new StepError(`the steps do not pass the lint:\n  ${findings.join('\n  ')}`);
   await connect();
   ws.addEventListener('message', onMessage);
   await send('Page.enable');

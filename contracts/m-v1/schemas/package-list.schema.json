@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/package-list.schema.json",
+  "title": "GET /m/v1/packages",
+  "description": "Box-wide nixpkgs packages installed via swarmbox-stack global (1.14, capability box.admin, scope box.admin, step-up always; routes-system.mjs /api/packages).",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["available", "set_up", "packages", "running_job"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "available": { "type": "boolean" },
+    "set_up": { "type": "boolean" },
+    "packages": {
+      "type": "array",
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/box_package" }
+    },
+    "running_job": { "anyOf": [{ "$ref": "job.schema.json#/$defs/job" }, { "type": "null" }] }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "package_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_+-]*(\\.[A-Za-z_][A-Za-z0-9_+-]*)*$",
+      "maxLength": 128
+    },
+    "box_package": {
+      "type": "object",
+      "required": ["name", "version", "description"],
+      "properties": {
+        "name": { "$ref": "#/$defs/package_name" },
+        "version": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "description": { "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

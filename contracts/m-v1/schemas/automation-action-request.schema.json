@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/automation-action-request.schema.json",
+  "title": "POST /m/v1/sysop/automations/{id}",
+  "description": "Pause, resume or cancel a sysop schedule or trigger (1.14, capability sysop.activity, scope goal, signed, no step-up; routes-system.mjs /api/sysop/automation). Cancelling is permanent and requires confirm: true (400 confirm_required otherwise). Answers an ack (ack.schema.json). Refused: 400 bad_body, confirm_required; 404 no_such_automation; 409 automation_failed.",
+  "type": "object",
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["pause", "resume", "cancel"] },
+    "confirm": { "description": "Required when action is cancel.", "const": true }
+  },
+  "if": { "properties": { "action": { "const": "cancel" } } },
+  "then": { "required": ["action", "confirm"] },
+  "additionalProperties": false
+}

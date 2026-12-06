@@ -102,6 +102,7 @@ _SendRequest _$SendRequestFromJson(Map<String, dynamic> json) =>
       final val = _SendRequest(
         mode: $checkedConvert('mode', (v) => v as String),
         text: $checkedConvert('text', (v) => v as String),
+        attachments: $checkedConvert('attachments', (v) => (v as List<dynamic>?)?.map((e) => e as String).toList()),
       );
       return val;
     });
@@ -109,6 +110,7 @@ _SendRequest _$SendRequestFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$SendRequestToJson(_SendRequest instance) => <String, dynamic>{
   'mode': instance.mode,
   'text': instance.text,
+  'attachments': ?instance.attachments,
 };
 
 _SizeRequest _$SizeRequestFromJson(Map<String, dynamic> json) =>
@@ -330,13 +332,31 @@ Map<String, dynamic> _$MergeWorktreeResultToJson(_MergeWorktreeResult instance) 
 _UpdateSysopConfigRequest _$UpdateSysopConfigRequestFromJson(Map<String, dynamic> json) =>
     $checkedCreate('_UpdateSysopConfigRequest', json, ($checkedConvert) {
       final val = _UpdateSysopConfigRequest(
-        autonomy: $checkedConvert('autonomy', (v) => $enumDecode(_$AutonomyEnumMap, v, unknownValue: Autonomy.unknown)),
+        autonomy: $checkedConvert(
+          'autonomy',
+          (v) => $enumDecodeNullable(_$AutonomyEnumMap, v, unknownValue: Autonomy.unknown),
+        ),
+        brain: $checkedConvert('brain', (v) => v as String?),
+        model: $checkedConvert('model', (v) => v as String?),
+        countdown: $checkedConvert('countdown', (v) => (v as num?)?.toInt()),
+        autoname: $checkedConvert('autoname', (v) => v as bool?),
+        autocontext: $checkedConvert('autocontext', (v) => v as bool?),
+        summaries: $checkedConvert(
+          'summaries',
+          (v) => $enumDecodeNullable(_$SummariesModeEnumMap, v, unknownValue: SummariesMode.unknown),
+        ),
       );
       return val;
     });
 
 Map<String, dynamic> _$UpdateSysopConfigRequestToJson(_UpdateSysopConfigRequest instance) => <String, dynamic>{
-  'autonomy': _$AutonomyEnumMap[instance.autonomy]!,
+  'autonomy': ?_$AutonomyEnumMap[instance.autonomy],
+  'brain': ?instance.brain,
+  'model': ?instance.model,
+  'countdown': ?instance.countdown,
+  'autoname': ?instance.autoname,
+  'autocontext': ?instance.autocontext,
+  'summaries': ?_$SummariesModeEnumMap[instance.summaries],
 };
 
 const _$AutonomyEnumMap = {
@@ -345,6 +365,13 @@ const _$AutonomyEnumMap = {
   Autonomy.auto: 'auto',
   Autonomy.fullAuto: 'full-auto',
   Autonomy.unknown: 'unknown',
+};
+
+const _$SummariesModeEnumMap = {
+  SummariesMode.auto: 'auto',
+  SummariesMode.on: 'on',
+  SummariesMode.off: 'off',
+  SummariesMode.unknown: 'unknown',
 };
 
 _VoiceTranscriptResult _$VoiceTranscriptResultFromJson(Map<String, dynamic> json) =>

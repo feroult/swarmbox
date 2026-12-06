@@ -1,0 +1,9 @@
+{
+  "autonomy": "auto",
+  "brain": "claude",
+  "model": "claude-sonnet-4-6",
+  "countdown": 8,
+  "autoname": true,
+  "autocontext": false,
+  "summaries": "on"
+}

@@ -1,0 +1,24 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "state": "ready",
+  "nix_version": "2.35.6",
+  "store_used_bytes": 100,
+  "store_free_bytes": 200,
+  "reclaimable_bytes": 0,
+  "projects": [
+    {
+      "path": "shop/mobile",
+      "repo": "shop",
+      "part": "mobile",
+      "worktree": null,
+      "recipe": "Flutter",
+      "trusted": false,
+      "built": false,
+      "agent_active": false,
+      "orphan": false
+    }
+  ],
+  "running_job": null
+}

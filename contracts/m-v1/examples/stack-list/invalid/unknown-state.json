@@ -1,0 +1,12 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "state": "installing",
+  "nix_version": null,
+  "store_used_bytes": null,
+  "store_free_bytes": null,
+  "reclaimable_bytes": null,
+  "projects": [],
+  "running_job": null
+}

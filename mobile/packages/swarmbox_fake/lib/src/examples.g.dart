@@ -15,6 +15,51 @@ const Map<String, String> contractExamples = {
   "ok": true,
   "goal_id": null
 }''',
+  'addon-action-request/disable.json': r'''{
+  "action": "disable"
+}''',
+  'addon-action-request/enable.json': r'''{
+  "action": "enable"
+}''',
+  'addon-list/mixed.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "addons": [
+    {
+      "name": "claude",
+      "description": "Claude Code CLI agent",
+      "installed": true,
+      "version": "2.1.332",
+      "is_agent": true,
+      "can_remove": true,
+      "can_update": true,
+      "update_available": false,
+      "restarts_service": false
+    },
+    {
+      "name": "voice",
+      "description": "Speech-to-text transcription",
+      "installed": true,
+      "version": "0.4.0",
+      "is_agent": false,
+      "can_remove": true,
+      "can_update": false,
+      "update_available": false,
+      "restarts_service": true
+    },
+    {
+      "name": "local-models",
+      "description": "Local GGUF inference server",
+      "installed": false,
+      "version": null,
+      "is_agent": false,
+      "can_remove": false,
+      "can_update": false,
+      "update_available": false,
+      "restarts_service": true
+    }
+  ]
+}''',
   'agent-close-request/forget-it.json': r'''{
   "drop_pin": true
 }''',
@@ -54,6 +99,58 @@ const Map<String, String> contractExamples = {
     "agents.manage",
     "files.read"
   ]
+}''',
+  'automation-action-request/cancel-confirmed.json': r'''{
+  "action": "cancel",
+  "confirm": true
+}''',
+  'automation-action-request/pause.json': r'''{
+  "action": "pause"
+}''',
+  'automation-action-request/resume.json': r'''{
+  "action": "resume"
+}''',
+  'automation-list/active-and-paused.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "automations": [
+    {
+      "id": "a1",
+      "kind": "schedule",
+      "state": "active",
+      "description": "Run test suite every 2 hours",
+      "prompt": "Run the fast test suite in ~/shop-api and report any failure.",
+      "runs": 6,
+      "next_at": "2026-12-06T02:00:00Z",
+      "last_at": "2026-12-06T00:00:00Z",
+      "expires_at": null,
+      "ended_at": null,
+      "agent_id": null,
+      "why": null
+    },
+    {
+      "id": "a2",
+      "kind": "trigger",
+      "state": "paused",
+      "description": "When t3 finishes, summarize diff",
+      "prompt": "Summarize the diff in t3 and ask if I want to merge.",
+      "runs": 1,
+      "next_at": null,
+      "last_at": "2026-12-05T23:15:00Z",
+      "expires_at": "2026-12-06T12:00:00Z",
+      "ended_at": null,
+      "agent_id": "t3",
+      "why": null
+    }
+  ]
+}''',
+  'automation-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "automations": []
+}''',
+  'box-restart-request/confirmed.json': r'''{
+  "confirm": true
 }''',
   'box-settings-request/agents-in-portuguese.json': r'''{ "agent_language": "pt-BR" }''',
   'box-settings-request/everything.json': r'''{
@@ -1070,6 +1167,164 @@ const Map<String, String> contractExamples = {
   "agent_hint": "t1",
   "client_id": "019ad4f2-6c1e-7a3b-9f20-5b8e1c0d7a44"
 }''',
+  'job-cancel-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'job-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "jobs": []
+}''',
+  'job-list/running-and-done.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "jobs": [
+    {
+      "id": "7f3c9b2a-4d1e-4a8c-9f2b-1e5d6a7c8b90",
+      "key": "stacks",
+      "action": "build",
+      "target": "~/shop/mobile",
+      "state": "running",
+      "cancellable": false,
+      "phase": "building",
+      "phases": [
+        {
+          "name": "trust",
+          "state": "ok"
+        },
+        {
+          "name": "building",
+          "state": "running"
+        },
+        {
+          "name": "ready",
+          "state": "pending"
+        }
+      ],
+      "progress": "copying path '/nix/store/...' from cache.nixos.org",
+      "log_tail": "evaluating devenv.nix...\ncopying path '/nix/store/...' from cache.nixos.org\n",
+      "message": null,
+      "error": null,
+      "started_at": "2026-12-06T00:59:10Z",
+      "ended_at": null
+    },
+    {
+      "id": "2a1b3c4d-5e6f-4789-8abc-def012345678",
+      "key": "models",
+      "action": "add",
+      "target": "qwen3-4b",
+      "state": "ok",
+      "cancellable": false,
+      "phase": "done",
+      "phases": [
+        {
+          "name": "verify",
+          "state": "ok"
+        },
+        {
+          "name": "download",
+          "state": "ok"
+        }
+      ],
+      "progress": "qwen3-4b is downloaded",
+      "log_tail": "swarmbox-models: qwen3-4b is downloaded\n",
+      "message": "qwen3-4b is downloaded",
+      "error": null,
+      "started_at": "2026-12-06T00:50:00Z",
+      "ended_at": "2026-12-06T00:54:12Z"
+    }
+  ]
+}''',
+  'job/cancelled.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "9c8b7a6d-5e4f-4321-8abc-def012345678",
+    "key": "models",
+    "action": "engine_update",
+    "target": "llamacpp",
+    "state": "cancelled",
+    "cancellable": false,
+    "phase": "downloading",
+    "phases": [
+      {
+        "name": "downloading",
+        "state": "failed"
+      }
+    ],
+    "progress": "cancelled",
+    "log_tail": "swarmbox-models: cancelled: nothing was changed\n",
+    "message": "cancelled: nothing was changed",
+    "error": "job_cancelled",
+    "started_at": "2026-12-06T00:40:00Z",
+    "ended_at": "2026-12-06T00:40:22Z"
+  }
+}''',
+  'job/done.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "2a1b3c4d-5e6f-4789-8abc-def012345678",
+    "key": "models",
+    "action": "add",
+    "target": "qwen3-4b",
+    "state": "ok",
+    "cancellable": false,
+    "phase": "done",
+    "phases": [
+      {
+        "name": "verify",
+        "state": "ok"
+      },
+      {
+        "name": "download",
+        "state": "ok"
+      }
+    ],
+    "progress": "qwen3-4b is downloaded",
+    "log_tail": "swarmbox-models: qwen3-4b is downloaded\n",
+    "message": "qwen3-4b is downloaded",
+    "error": null,
+    "started_at": "2026-12-06T00:50:00Z",
+    "ended_at": "2026-12-06T00:54:12Z"
+  }
+}''',
+  'job/running.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "7f3c9b2a-4d1e-4a8c-9f2b-1e5d6a7c8b90",
+    "key": "stacks",
+    "action": "build",
+    "target": "~/shop/mobile",
+    "state": "running",
+    "cancellable": false,
+    "phase": "building",
+    "phases": [
+      {
+        "name": "trust",
+        "state": "ok"
+      },
+      {
+        "name": "building",
+        "state": "running"
+      },
+      {
+        "name": "ready",
+        "state": "pending"
+      }
+    ],
+    "progress": "copying path '/nix/store/...' from cache.nixos.org",
+    "log_tail": "evaluating devenv.nix...\ncopying path '/nix/store/...' from cache.nixos.org\n",
+    "message": null,
+    "error": null,
+    "started_at": "2026-12-06T00:59:10Z",
+    "ended_at": null
+  }
+}''',
   'merge-all-request/confirmed.json': r'''{
   "confirm": true
 }''',
@@ -1319,6 +1574,126 @@ const Map<String, String> contractExamples = {
     }
   ]
 }''',
+  'meta/box-1.14-custom-brain.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "api_version": "1.14",
+  "box_version": "0.14.0",
+  "box_id": "bx_7f9a2c4e1b08",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:10500",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "voice.transcribe",
+    "terminal",
+    "automations",
+    "worktrees",
+    "summaries",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream",
+    "sysop.activity",
+    "repos.context",
+    "uploads"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "auto",
+    "brain": "custom",
+    "model": "auto",
+    "countdown": 2.5,
+    "autoname": false,
+    "autocontext": true,
+    "summaries": "off",
+    "brains": [
+      "auto",
+      "claude",
+      "custom"
+    ],
+    "models": [
+      "auto",
+      "haiku",
+      "sonnet",
+      "opus"
+    ]
+  },
+  "ui_language": "auto"
+}''',
+  'meta/box-1.14-with-admin.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "api_version": "1.14",
+  "box_version": "0.14.0",
+  "box_id": "bx_7f9a2c4e1b08",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:10500",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "voice.transcribe",
+    "terminal",
+    "automations",
+    "worktrees",
+    "summaries",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream",
+    "sysop.activity",
+    "repos.context",
+    "uploads",
+    "box.admin"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky",
+    "brain": "claude",
+    "model": "claude-sonnet-4-6",
+    "countdown": 4,
+    "autoname": true,
+    "autocontext": true,
+    "summaries": "auto",
+    "brains": [
+      "auto",
+      "claude",
+      "codex",
+      "local"
+    ],
+    "models": [
+      "auto",
+      "claude-sonnet-4-6",
+      "claude-opus-4-6",
+      "qwen3-8b"
+    ]
+  },
+  "ui_language": "auto"
+}''',
   'meta/box-1.9-in-portuguese.json': r'''{
   "server_time": "2026-12-05T14:02:11Z",
   "seq": "e7:11208",
@@ -1386,6 +1761,168 @@ const Map<String, String> contractExamples = {
   "capabilities": ["terminal", "worktrees"],
   "min_app_version": "0.1.0",
   "deprecations": []
+}''',
+  'model-action-request/default.json': r'''{
+  "action": "default"
+}''',
+  'model-action-request/load.json': r'''{
+  "action": "load"
+}''',
+  'model-action-request/remove-confirmed.json': r'''{
+  "action": "remove",
+  "confirm": true
+}''',
+  'model-action-request/unload.json': r'''{
+  "action": "unload"
+}''',
+  'model-add-request/ref-only.json': r'''{
+  "ref": "Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf"
+}''',
+  'model-add-request/with-name.json': r'''{
+  "ref": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/main/Qwen3-8B-Q4_K_M.gguf",
+  "name": "qwen3-8b"
+}''',
+  'model-engine-request/reset-confirmed.json': r'''{
+  "action": "reset",
+  "backend": "llamacpp",
+  "confirm": true
+}''',
+  'model-engine-request/update-pinned.json': r'''{
+  "action": "update",
+  "backend": "llamacpp",
+  "version": "b5120"
+}''',
+  'model-engine-request/update.json': r'''{
+  "action": "update"
+}''',
+  'model-list/two-models-one-loaded.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "active_model": "qwen3-8b",
+  "loaded_model": "qwen3-8b",
+  "device": "gpu",
+  "gpu_free_mb": 9000,
+  "gpu_total_mb": 16303,
+  "problem": null,
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "size_bytes": 2684354560,
+      "context": 32768,
+      "need_mb": 7689,
+      "downloaded": true,
+      "loaded": false,
+      "is_default": false
+    },
+    {
+      "id": "qwen3-8b",
+      "size_bytes": 5368709120,
+      "context": 32768,
+      "need_mb": 10102,
+      "downloaded": true,
+      "loaded": true,
+      "is_default": true
+    }
+  ],
+  "running_job": null
+}''',
+  'model-list/unavailable.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": false,
+  "active_model": null,
+  "loaded_model": null,
+  "device": null,
+  "gpu_free_mb": null,
+  "gpu_total_mb": null,
+  "problem": "the local-models addon is not installed",
+  "models": [],
+  "running_job": null
+}''',
+  'model-search-result/hits.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "qwen3",
+  "results": [
+    {
+      "repo": "Qwen/Qwen3-8B-GGUF",
+      "ref": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/main/Qwen3-8B-Q4_K_M.gguf",
+      "size_bytes": 5368709120,
+      "need_mb": 10102,
+      "fits": true,
+      "score": 96
+    },
+    {
+      "repo": "Qwen/Qwen3-32B-GGUF",
+      "ref": "https://huggingface.co/Qwen/Qwen3-32B-GGUF/blob/main/Qwen3-32B-Q4_K_M.gguf",
+      "size_bytes": 21474836480,
+      "need_mb": 24500,
+      "fits": false,
+      "score": 88
+    }
+  ]
+}''',
+  'package-action-request/add.json': r'''{
+  "action": "add"
+}''',
+  'package-action-request/remove-confirmed.json': r'''{
+  "action": "remove",
+  "confirm": true
+}''',
+  'package-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "set_up": true,
+  "packages": [],
+  "running_job": null
+}''',
+  'package-list/installed.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "set_up": true,
+  "packages": [
+    {
+      "name": "jq",
+      "version": "1.8.2",
+      "description": "Lightweight command-line JSON processor"
+    },
+    {
+      "name": "ripgrep",
+      "version": "14.1.1",
+      "description": "Fast line-oriented search program"
+    }
+  ],
+  "running_job": null
+}''',
+  'package-search-result/hits.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "gcloud",
+  "total": 2,
+  "results": [
+    {
+      "name": "google-cloud-sdk",
+      "version": "512.0.0",
+      "description": "CLI for the Google Cloud Platform",
+      "installed": false
+    },
+    {
+      "name": "google-cloud-sdk.components.gke-gcloud-auth-plugin",
+      "version": "512.0.0",
+      "description": "GKE auth helper",
+      "installed": false
+    }
+  ]
+}''',
+  'package-search-result/no-hits.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "no-such-pkg",
+  "total": 0,
+  "results": []
 }''',
   'pair-offer/lan-and-remote.json': r'''{
   "v": 1,
@@ -1622,6 +2159,45 @@ const Map<String, String> contractExamples = {
     "commits": null
   }
 }''',
+  'repo-context/failed.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_9e8d7c6b",
+  "name": "docs",
+  "state": "failed",
+  "text": null,
+  "truncated": false,
+  "written_at": null,
+  "age_sec": null,
+  "base_commit": null,
+  "error": "brain timed out after 180s"
+}''',
+  'repo-context/ready.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_1a2b3c4d",
+  "name": "shop-api",
+  "state": "ready",
+  "text": "# shop-api\n\nGo HTTP service with Postgres. Run `go test ./...`.\n",
+  "truncated": false,
+  "written_at": "2026-12-06T00:40:00Z",
+  "age_sec": 1200,
+  "base_commit": "02c1c5ce9ffb",
+  "error": null
+}''',
+  'repo-context/writing-first.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_9e8d7c6b",
+  "name": "docs",
+  "state": "writing",
+  "text": null,
+  "truncated": false,
+  "written_at": null,
+  "age_sec": null,
+  "base_commit": null,
+  "error": null
+}''',
   'repo-main-request/commit.json': r'''{
   "action": "commit"
 }''',
@@ -1710,9 +2286,23 @@ const Map<String, String> contractExamples = {
   "mode": "input",
   "text": "2{Enter}"
 }''',
+  'send-request/attachment-only.json': r'''{
+  "mode": "run",
+  "text": "",
+  "attachments": [
+    "/tmp/swarmbox-upload-01.png"
+  ]
+}''',
   'send-request/run-a-line.json': r'''{
   "mode": "run",
   "text": "git status"
+}''',
+  'send-request/with-attachment.json': r'''{
+  "mode": "run",
+  "text": "Fix the spacing shown in this screenshot.",
+  "attachments": [
+    "~/.local/run/swarmbox/paste/img-010203-ab12.png"
+  ]
 }''',
   'size-request/a-phone-full-screen.json': r'''{
   "cols": 52,
@@ -2055,6 +2645,160 @@ const Map<String, String> contractExamples = {
     "t1": "2026-11-30T09:04:30Z"
   }
 }''',
+  'stack-gc-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'stack-list/ready-with-untrusted.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "state": "ready",
+  "nix_version": "2.35.6",
+  "store_used_bytes": 4294967296,
+  "store_free_bytes": 18253611008,
+  "reclaimable_bytes": 1073741824,
+  "projects": [
+    {
+      "path": "~/shop/mobile",
+      "repo": "shop",
+      "part": "mobile",
+      "worktree": null,
+      "recipe": "Flutter",
+      "trusted": false,
+      "built": false,
+      "agent_active": false,
+      "orphan": false
+    },
+    {
+      "path": "~/shop-api",
+      "repo": "shop-api",
+      "part": null,
+      "worktree": null,
+      "recipe": "Go",
+      "trusted": true,
+      "built": true,
+      "agent_active": true,
+      "orphan": false
+    }
+  ],
+  "running_job": null
+}''',
+  'stack-list/unavailable.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": false,
+  "state": "unavailable",
+  "nix_version": null,
+  "store_used_bytes": null,
+  "store_free_bytes": null,
+  "reclaimable_bytes": null,
+  "projects": [],
+  "running_job": null
+}''',
+  'stack-project-request/build.json': r'''{
+  "path": "~/shop-api",
+  "action": "build"
+}''',
+  'stack-project-request/trust.json': r'''{
+  "path": "~/shop/mobile",
+  "action": "trust"
+}''',
+  'sysop-config-request/all-1.14-fields.json': r'''{
+  "autonomy": "auto",
+  "brain": "claude",
+  "model": "claude-sonnet-4-6",
+  "countdown": 8,
+  "autoname": true,
+  "autocontext": false,
+  "summaries": "on"
+}''',
+  'sysop-config-request/autonomy-only.json': r'''{
+  "autonomy": "confirm-risky"
+}''',
+  'sysop-config-request/toggle-autoname.json': r'''{
+  "autoname": false
+}''',
+  'sysop-event-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "events": [],
+  "truncated": false
+}''',
+  'sysop-event-list/mixed-events.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "events": [
+    {
+      "id": "ev-1765000001000",
+      "kind": "autoname",
+      "ts": "2026-12-06T00:45:00Z",
+      "text": "Renamed t3 to Auth middleware tests",
+      "agent_id": "t3",
+      "repo": "shop-api",
+      "phase": null,
+      "level": null,
+      "automation_id": null,
+      "error": null,
+      "took_ms": 420
+    },
+    {
+      "id": "ev-1765000002000",
+      "kind": "autocontext",
+      "ts": "2026-12-06T00:52:10Z",
+      "text": "Updated repository context for shop-api",
+      "agent_id": null,
+      "repo": "shop-api",
+      "phase": "made",
+      "level": null,
+      "automation_id": null,
+      "error": null,
+      "took_ms": 18400
+    },
+    {
+      "id": "ev-1765000003000",
+      "kind": "notify",
+      "ts": "2026-12-06T00:58:00Z",
+      "text": "Nightly test run passed on main.",
+      "agent_id": null,
+      "repo": "shop-api",
+      "phase": null,
+      "level": "ok",
+      "automation_id": "a1",
+      "error": null,
+      "took_ms": null
+    }
+  ],
+  "truncated": false
+}''',
+  'sysop-note-delete-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'sysop-note-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "notes": []
+}''',
+  'sysop-note-list/three-notes.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "notes": [
+    {
+      "name": "deploy-rules",
+      "preview": "Always run fast tests before pushing main / Never force push",
+      "updated_at": "2026-12-05T19:12:00Z"
+    },
+    {
+      "name": "shop-api",
+      "preview": "Postgres runs on 5433 in dev / migrations live in db/",
+      "updated_at": "2026-12-05T22:40:00Z"
+    },
+    {
+      "name": "style",
+      "preview": "Keep commits concise, no trailers",
+      "updated_at": "2026-12-06T00:10:00Z"
+    }
+  ]
+}''',
   'terminal-frame/hello.json': r'''{ "type": "hello", "agent_id": "t1k", "heartbeat_s": 25 }''',
   'terminal-frame/ping.json': r'''{ "type": "ping" }''',
   'terminal-frame/pong.json': r'''{ "type": "pong" }''',
@@ -2062,6 +2806,24 @@ const Map<String, String> contractExamples = {
       r'''{ "type": "replay", "cols": 52, "rows": 41, "alt_screen": true }''',
   'terminal-frame/replay.json': r'''{ "type": "replay", "cols": 52, "rows": 41 }''',
   'terminal-frame/size-a-studio-window-took-it.json': r'''{ "type": "size", "cols": 180, "rows": 50 }''',
+  'upload-result/file.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "path": "/tmp/swarmbox-uploads/crash-log.txt",
+  "name": "crash-log.txt",
+  "bytes": 4096,
+  "mime": "text/plain"
+}''',
+  'upload-result/image.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "path": "~/.local/run/swarmbox/paste/img-010203-ab12.png",
+  "name": "img-010203-ab12.png",
+  "bytes": 184320,
+  "mime": "image/png"
+}''',
   'usage-report/a-week.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
   "seq": "e7:10460",

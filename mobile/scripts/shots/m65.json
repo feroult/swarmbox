@@ -11,7 +11,7 @@
   ["click", "More keys"],
   ["wait", 1200],
   ["shot", "ios-mocha-390-more-keys"],
-  ["tap", 195, 100],
+  ["tap", 195, 100, "scrim: closes the keys sheet"],
   ["wait", 700],
   ["nav", "?demo#/agents/t1"],
   ["wait", 1800],

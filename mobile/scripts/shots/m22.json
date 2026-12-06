@@ -18,7 +18,7 @@
   ["click", "~/shop-api/.worktrees/auth-retry"],
   ["wait", 500],
   ["shot", "05-terminal-cwd-sheet-mocha"],
-  ["tap", 195, 120],
+  ["tap", 195, 120, "scrim: closes the folder sheet"],
   ["wait", 400],
   ["eval", "(() => { const orig = navigator.clipboard; Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'git fetch origin\\ngit rebase origin/main\\ncd mobile && sh scripts/check.sh', writeText: async () => {} }, configurable: true }); return 'clipboard-mocked'; })()"],
   ["click", "Paste"],
