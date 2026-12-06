@@ -9,6 +9,7 @@ import '../../agents/domain/agent_card.dart';
 import '../../voice/application/speak_controller.dart';
 import '../../voice/domain/speech.dart';
 import '../application/sysop_home_provider.dart';
+import '../domain/sysop_home.dart';
 import 'command_words.dart';
 
 /// The dock at the foot of Home, Agent, and Sysop screens.
@@ -160,9 +161,12 @@ class _SysopDockState extends ConsumerState<SysopDock> {
         ? (_failure, c.danger)
         : _why != null
         ? (_why, c.textDim)
-        : unable != null
+        // Offline, the disabled field's placeholder says it, and the screen's banner says since when (M59).
+        : unable != null && unable != Unable.offline
         ? (context.unableWords(unable), c.textDim)
         : (null, null);
+    final offline = unable == Unable.offline;
+    final placeholder = offline ? l10n.staleDockOffline : widget.placeholder;
 
     // A phone on its side: one short row, so the content keeps most of the height (mobile plan §2 flaw 4).
     final compact = context.isPhoneLandscape;
@@ -267,19 +271,21 @@ class _SysopDockState extends ConsumerState<SysopDock> {
           ],
           // The gold prototype's capsule (the field with the mic inside) whenever nothing else needs room: no agent
           // pointed at and no goal to stop.
-          if (widget.leading != null || (target == null && !widget.showStop))
+          // Offline, nothing can be sent or stopped: the plain capsule, its placeholder saying why (M59).
+          if (widget.leading != null || offline || (target == null && !widget.showStop))
             Offstage(
               offstage: isRecording || isTranscribing,
               child: Padding(
                 padding: compact ? SbDock.compactPadding : SbDock.padding,
                 child: Row(
                   children: [
-                    if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 8)],
+                    // Offline, a mode to send in means nothing: the field takes the row, its placeholder whole.
+                    if (widget.leading != null && !offline) ...[widget.leading!, const SizedBox(width: 8)],
                     Expanded(
                       child: _DirectOrSysopCapsule(
                         controller: _text,
                         focusNode: _focus,
-                        placeholder: widget.placeholder,
+                        placeholder: placeholder,
                         directStyle: widget.directStyle,
                         enabled: unable == null,
                         speakEnabled: speakUnable == null,
@@ -302,7 +308,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
             Offstage(
               offstage: isRecording || isTranscribing,
               child: SbDock(
-                placeholder: target == null ? widget.placeholder : (widget.targetPlaceholder ?? widget.placeholder),
+                placeholder: offline || target == null ? placeholder : (widget.targetPlaceholder ?? widget.placeholder),
                 target: target,
                 onClearTarget: widget.onClearTarget,
                 controller: _text,

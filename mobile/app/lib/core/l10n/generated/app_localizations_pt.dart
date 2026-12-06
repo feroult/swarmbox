@@ -386,7 +386,7 @@ class AppLocalizationsPt extends AppLocalizations {
     final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
     final String timeString = timeDateFormat.format(time);
 
-    return 'fora do ar desde $timeString';
+    return 'Fora do ar desde $timeString';
   }
 
   @override
@@ -3850,6 +3850,78 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String usageMeasureHint(String measure) {
     String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Contar em tokens', 'other': 'Contar em dólares'});
+    return '$_temp0';
+  }
+
+  @override
+  String get staleLost => 'A box saiu do ar. Mostrando o que ela disse por último.';
+
+  @override
+  String get staleShowing => 'Mostrando o que a box disse por último';
+
+  @override
+  String get staleDetails => 'Detalhes';
+
+  @override
+  String get staleDockOffline => 'Fora do ar: não dá para enviar';
+
+  @override
+  String staleLastSeen(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'TERMINAL · visto às $timeString';
+  }
+
+  @override
+  String get staleLastSeenUnknown => 'TERMINAL · visto antes';
+
+  @override
+  String stalePreviewsCount(int count, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count no ar às $timeString',
+      one: '1 no ar às $timeString',
+      zero: 'nenhuma no ar às $timeString',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerJsonCopyValue => 'Copiar valor';
+
+  @override
+  String get viewerJsonCopyPath => 'Copiar caminho';
+
+  @override
+  String get viewerJsonExpandAll => 'Expandir tudo';
+
+  @override
+  String get viewerJsonCollapseAll => 'Recolher tudo';
+
+  @override
+  String viewerTableRows(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count linhas', one: '1 linha');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerTableRowsCut(int count) {
+    return 'Primeiras $count linhas';
+  }
+
+  @override
+  String viewerTableMoreColumns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'mais $count colunas',
+      one: 'mais 1 coluna',
+    );
     return '$_temp0';
   }
 }

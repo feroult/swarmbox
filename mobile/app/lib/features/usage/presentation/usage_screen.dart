@@ -12,6 +12,7 @@ import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../common/presentation/set_list.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../application/usage_provider.dart';
 import '../domain/usage.dart';
 import 'usage_chart.dart';
@@ -54,6 +55,7 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
           children: [
             const Align(alignment: Alignment.centerLeft, child: BackToSysop()),
             _Capped(child: _LargeTitle(context.l10n.usageTitle)),
+            const StaleBanner(), // lost: these figures are the box's last word (M59)
             // A box where nothing ran yet has no period to choose.
             if (summary?.ever ?? true) const _Capped(child: _Controls()),
             SizedBox(

@@ -22,6 +22,7 @@ import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
 import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../../common/presentation/two_pane.dart';
 import '../../onboarding/application/onboarding_provider.dart';
 import '../../onboarding/presentation/context_tips.dart';
@@ -35,7 +36,6 @@ import '../application/summary_notes.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/tab_refs_provider.dart';
 import '../application/unread_provider.dart';
-import '../domain/link_banner.dart';
 import '../domain/sysop_home.dart';
 import 'command_words.dart';
 import 'new_session_sheet.dart';
@@ -104,7 +104,8 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SysopHead(home: home, shellCount: shells.length, alsoWaiting: ref.watch(trustRequestsProvider).length),
-            _LinkBannerView(banner: banner, lastLive: home.lastLive),
+            // Lost: one banner (the head says since when), Retry and Details; the list under it dimmed (M59).
+            const StaleBanner(showSince: false, top: 2),
             Expanded(
               // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
               child: RefreshIndicator.adaptive(
@@ -1408,120 +1409,6 @@ class _HomeSkeleton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Home's connection banner, under the head (the Studio's `lost → stuck → back`): lost, since when and that the list
-/// is the box's last word, with the link trying again (a spinner); after 10 s, what to check and Retry; back, a green
-/// "Back online" for 2 s. A screen reader hears each change.
-class _LinkBannerView extends ConsumerWidget {
-  const _LinkBannerView({required this.banner, required this.lastLive});
-
-  final LinkBanner banner;
-  final DateTime? lastLive;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = SbColors.of(context);
-    final l10n = context.l10n;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final Widget content = switch (banner) {
-      LinkBanner.none => const SizedBox(width: double.infinity),
-      LinkBanner.back => _bar(
-        c,
-        key: const Key('link-banner-back'),
-        tone: c.success,
-        icon: Icon(Icons.check_circle_rounded, size: 18, color: c.success),
-        text: l10n.homeStateBack,
-      ),
-      LinkBanner.lost || LinkBanner.stuck => _bar(
-        c,
-        key: Key('link-banner-${banner.name}'),
-        tone: c.warning,
-        icon: banner == LinkBanner.lost && !still
-            ? SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator.adaptive(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(c.warning),
-                ),
-              )
-            : Icon(Icons.cloud_off_rounded, size: 18, color: c.warning),
-        text: lastLive == null ? l10n.homeStateOffline : l10n.homeStateOfflineSince(lastLive!.toLocal()),
-        hint: banner == LinkBanner.stuck ? l10n.homeStateStuck : null,
-        action: banner == LinkBanner.stuck
-            ? TextButton(
-                key: const Key('link-retry'),
-                onPressed: () {
-                  ref.read(hapticsProvider).light();
-                  unawaited(ref.read(linkBannerProvider.notifier).retry());
-                },
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(64, 48),
-                  foregroundColor: c.warning,
-                  textStyle: SbTheme.sans(fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-                child: Text(l10n.homeStateRetry),
-              )
-            : null,
-      ),
-    };
-    final announced = Semantics(container: true, liveRegion: banner != LinkBanner.none, child: content);
-    if (still) return announced;
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: announced,
-    );
-  }
-
-  Widget _bar(
-    SbColors c, {
-    required Key key,
-    required Color tone,
-    required Widget icon,
-    required String text,
-    String? hint,
-    Widget? action,
-  }) => Padding(
-    key: key,
-    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: EdgeInsets.fromLTRB(12, 8, action == null ? 12 : 4, 8),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(tone.withValues(alpha: 0.12), c.background),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tone.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          icon,
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  text,
-                  style: SbTheme.sans(fontSize: 12.5, height: 17 / 12.5, fontWeight: FontWeight.w600, color: c.text),
-                ),
-                if (hint != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    hint,
-                    style: SbTheme.sans(fontSize: 11.5, height: 16 / 11.5, color: c.textMuted),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          ?action,
-        ],
-      ),
-    ),
-  );
 }
 
 /// A worktree row's tap: its screen (M18), where the box serves a worktree in full; nothing elsewhere (its Merge still
