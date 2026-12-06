@@ -65,8 +65,9 @@ abstract final class Routes {
   static const boxSettingPattern = '/box-settings/:kind';
 
   /// A worktree's screen: its commits and changed files, Merge (or Resolve with the sysop) at the bottom, Sync, Push
-  /// and Remove (M18).
-  static String worktree(String worktreeId) => '/worktrees/$worktreeId';
+  /// and Remove (M18). With [merge], the screen opens its merge sheet as it arrives (home's Merge, M71).
+  static String worktree(String worktreeId, {bool merge = false}) =>
+      merge ? '/worktrees/$worktreeId?then=merge' : '/worktrees/$worktreeId';
   static const worktreePattern = '/worktrees/:worktreeId';
 
   /// One changed file's diff in a worktree, swiped to the next or previous file.
