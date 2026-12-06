@@ -143,9 +143,10 @@ void main() {
     await tester.tap(find.byKey(const Key('to-new-session')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
-    expect(find.byKey(const Key('kind-claude')), findsOneWidget);
-    expect(find.byKey(const Key('kind-shell')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('kind-shell')));
+    await tester.tap(find.byKey(const Key('new-session-agent')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new-session-agent-claude')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('new-session-agent-shell')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new-session-submit')), findsOneWidget);
   });
