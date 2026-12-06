@@ -16,8 +16,9 @@ import 'question_block.dart';
 import 'sysop_prose.dart';
 
 /// The conversation of screen 04 (design.css `.feed`): each goal as your words and the sysop's turn, the newest at
-/// the bottom, above the dock.
-class Conversation extends StatelessWidget {
+/// the bottom, above the dock. It opens where reading starts: at "While you were away" when there is a catch-up (the
+/// first unread), else at the top of the latest turn; never past the bottom.
+class Conversation extends StatefulWidget {
   const Conversation({super.key, required this.home, this.catchUp = const [], this.briefing});
 
   final SysopHome home;
@@ -29,7 +30,51 @@ class Conversation extends StatelessWidget {
   /// Optional structured N4 briefing (`GET /m/v1/briefing`), enriching catch-up when capability `briefing` is present.
   final BriefingCatchUp? briefing;
 
+  @override
+  State<Conversation> createState() => _ConversationState();
+}
+
+class _ConversationState extends State<Conversation> {
+  final _scroll = ScrollController();
+  final _anchor = GlobalKey(debugLabel: 'conversation-anchor');
+  bool _placed = false;
+
+  SysopHome get home => widget.home;
+  List<AgentCard> get catchUp => widget.catchUp;
+  BriefingCatchUp? get briefing => widget.briefing;
   bool get _hasBriefingCatchUp => briefing != null;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Once, after the first layout: brings the anchor's top to the top of the view (as far as the bottom allows). The list is
+  /// reversed (offset 0 is the bottom), so a larger offset shows older lines. An anchor not built yet (far above) is
+  /// reached a screen at a time.
+  void _place([int tries = 8]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final anchor = _anchor.currentContext?.findRenderObject() as RenderBox?;
+      final view = context.findRenderObject() as RenderBox?;
+      if (view == null) return;
+      if (anchor == null || !anchor.attached) {
+        if (tries > 0 && position.pixels < position.maxScrollExtent) {
+          _scroll.jumpTo((position.pixels + position.viewportDimension * 0.8).clamp(0, position.maxScrollExtent));
+          _place(tries - 1);
+        }
+        return;
+      }
+      final above = _breathing - anchor.localToGlobal(Offset.zero, ancestor: view).dy;
+      final to = (position.pixels + above).clamp(0.0, position.maxScrollExtent);
+      if (to != position.pixels) _scroll.jumpTo(to);
+    });
+  }
+
+  /// Room left above the anchor once placed.
+  static const _breathing = 12.0;
 
   @override
   Widget build(BuildContext context) {
@@ -65,17 +110,28 @@ class Conversation extends StatelessWidget {
         (n.at, _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n)),
       for (final n in home.notices) (n.at, _SysopNoticeLine(key: Key('sysop-notify-${n.seq}'), notice: n)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
+    // Where reading starts: the latest turn (or the newest line, with no turn yet), unless a catch-up comes first.
+    var anchor = items.indexWhere((i) => i.$2 is _TurnView);
+    if (anchor < 0) anchor = 0;
     if (catchUp.isNotEmpty) {
       // The newest at the bottom: the catch-up, under its divider.
       items.insertAll(0, [(DateTime.now(), _CatchUp(agents: catchUp)), (DateTime.now(), const _AwayDivider())]);
+      anchor = 1;
     } else if (showBriefingCatchUp) {
       items.insertAll(0, [
         (DateTime.now(), _BriefingCatchUp(briefing: briefing!)),
         (DateTime.now(), const _AwayDivider()),
       ]);
+      anchor += 2; // the briefing is not unread: reading still starts at the latest turn
+    }
+    items[anchor] = (items[anchor].$1, KeyedSubtree(key: _anchor, child: items[anchor].$2));
+    if (!_placed) {
+      _placed = true;
+      _place();
     }
     return ListView.separated(
       key: const Key('conversation'),
+      controller: _scroll,
       reverse: true, // the newest at the bottom, as the design's feed is anchored there
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
