@@ -57,6 +57,10 @@ class StudioLink implements BoxLink {
   @override
   Stream<Snapshot> get changes => _feed.snapshots;
 
+  /// The Studio's view has no meta of its own: what it serves (nothing beyond the state) is known from the start.
+  @override
+  bool get metaKnown => true;
+
   @override
   BoxMeta get meta {
     final head = _feed.latest?.headSeq ?? const Seq('studio', 0);
@@ -104,6 +108,9 @@ class StudioLink implements BoxLink {
   Future<void> releaseSize(String agentId) async {}
 
   @override
+  Stream<TerminalSignal>? terminal(String agentId) => null;
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async => _readOnly();
 
   @override
@@ -119,7 +126,7 @@ class StudioLink implements BoxLink {
   }) async => _readOnly();
 
   @override
-  Future<void> closeAgent(String agentId, {bool? dropPin}) async => _readOnly();
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async => _readOnly();
 
   @override
   Future<void> renameAgent(String agentId, String title) async => _readOnly();
@@ -144,6 +151,9 @@ class StudioLink implements BoxLink {
   Future<void> updateSysopConfig(Autonomy autonomy) async => _readOnly();
 
   @override
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request) async => _readOnly();
+
+  @override
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async => _readOnly();
 
   @override
@@ -159,7 +169,96 @@ class StudioLink implements BoxLink {
   Stream<SysopNotification> get notifications => const Stream.empty();
 
   @override
+  Stream<BoxTheme> get boxThemes => const Stream.empty();
+
+  @override
+  Stream<AgentPulseFrame> get pulses => const Stream.empty();
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async => null;
+
+  // The Studio bridge reads only the state socket: none of 1.9's reads, and no commands.
+  static Never _unsupported() => throw const LinkRefusal('unsupported', 'the Studio bridge reads only the state');
+
+  @override
+  Future<FileStat> fileStat(String path, {String? cwd}) async => _unsupported();
+
+  @override
+  Future<FileList> fileList(String path) async => _unsupported();
+
+  @override
+  Future<FileText> fileRead(String path, {int? max}) async => _unsupported();
+
+  @override
+  Future<FileBytes> fileRaw(String path) async => _unsupported();
+
+  @override
+  Future<PreviewList> previews() async => _unsupported();
+
+  @override
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) async => _unsupported();
+
+  @override
+  Future<WorktreeDetail> worktreeDetail(String worktreeId) async => _unsupported();
+
+  @override
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) async => _unsupported();
+
+  @override
+  Future<PushStarted> pushWorktree(String worktreeId) async => _readOnly();
+
+  @override
+  Future<SyncWorktreeResult> syncWorktree(String worktreeId, {bool rebase = false}) async => _readOnly();
+
+  @override
+  Future<void> removeWorktree(String worktreeId, {bool force = false}) async => _readOnly();
+
+  @override
+  Future<PreviewShareResult> sharePreview(int port) async => _readOnly();
+
+  @override
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false}) async => _readOnly();
+
+  @override
+  Future<PreviewRemoveResult> prunePreviews() async => _readOnly();
+
+  @override
+  Future<BoxSettings> boxSettings() async => _unsupported();
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) async => _readOnly();
+
+  @override
+  Future<void> renameParked(String pinId, String title) async => _readOnly();
+
+  @override
+  Future<void> forgetParked(String pinId) async => _readOnly();
+
+  @override
+  Future<WorktreeAgentResult> commitWorktree(
+    String worktreeId, {
+    bool thenMerge = false,
+    bool? squash,
+    bool? clean,
+  }) async => _readOnly();
+
+  @override
+  Future<WorktreeAgentResult> resolveWorktree(String worktreeId) async => _readOnly();
+
+  @override
+  Future<WorktreeAgentResult> cancelQueuedMerge(String worktreeId) async => _readOnly();
+
+  @override
+  Future<PushJob?> repoMainAction(String repoId, RepoMainAction action) async => _readOnly();
+
+  @override
+  Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) async => _readOnly();
+
+  @override
+  Future<RepoContextDetail> repoContext(String repoId) async => _unsupported();
+
+  @override
+  Future<void> rewriteRepoContext(String repoId) async => _readOnly();
 
   @override
   Future<void> close() async {

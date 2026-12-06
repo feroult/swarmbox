@@ -1,0 +1,13 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": false,
+  "active_model": null,
+  "loaded_model": null,
+  "device": null,
+  "gpu_free_mb": null,
+  "gpu_total_mb": null,
+  "problem": "the local-models addon is not installed",
+  "models": [],
+  "running_job": null
+}

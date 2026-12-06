@@ -15,6 +15,58 @@ const Map<String, String> contractExamples = {
   "ok": true,
   "goal_id": null
 }''',
+  'addon-action-request/disable.json': r'''{
+  "action": "disable"
+}''',
+  'addon-action-request/enable.json': r'''{
+  "action": "enable"
+}''',
+  'addon-list/mixed.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "addons": [
+    {
+      "name": "claude",
+      "description": "Claude Code CLI agent",
+      "installed": true,
+      "version": "2.1.332",
+      "is_agent": true,
+      "can_remove": true,
+      "can_update": true,
+      "update_available": false,
+      "restarts_service": false
+    },
+    {
+      "name": "voice",
+      "description": "Speech-to-text transcription",
+      "installed": true,
+      "version": "0.4.0",
+      "is_agent": false,
+      "can_remove": true,
+      "can_update": false,
+      "update_available": false,
+      "restarts_service": true
+    },
+    {
+      "name": "local-models",
+      "description": "Local GGUF inference server",
+      "installed": false,
+      "version": null,
+      "is_agent": false,
+      "can_remove": false,
+      "can_update": false,
+      "update_available": false,
+      "restarts_service": true
+    }
+  ]
+}''',
+  'agent-close-request/forget-it.json': r'''{
+  "drop_pin": true
+}''',
+  'agent-close-request/keep-it.json': r'''{}''',
+  'agent-close-request/park-it.json': r'''{
+  "park": true
+}''',
   'answer-request/an-option.json': r'''{
   "answer": "t5 · shop-api"
 }''',
@@ -47,6 +99,104 @@ const Map<String, String> contractExamples = {
     "agents.manage",
     "files.read"
   ]
+}''',
+  'automation-action-request/cancel-confirmed.json': r'''{
+  "action": "cancel",
+  "confirm": true
+}''',
+  'automation-action-request/pause.json': r'''{
+  "action": "pause"
+}''',
+  'automation-action-request/resume.json': r'''{
+  "action": "resume"
+}''',
+  'automation-list/active-and-paused.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "automations": [
+    {
+      "id": "a1",
+      "kind": "schedule",
+      "state": "active",
+      "description": "Run test suite every 2 hours",
+      "prompt": "Run the fast test suite in ~/shop-api and report any failure.",
+      "runs": 6,
+      "next_at": "2026-12-06T02:00:00Z",
+      "last_at": "2026-12-06T00:00:00Z",
+      "expires_at": null,
+      "ended_at": null,
+      "agent_id": null,
+      "why": null
+    },
+    {
+      "id": "a2",
+      "kind": "trigger",
+      "state": "paused",
+      "description": "When t3 finishes, summarize diff",
+      "prompt": "Summarize the diff in t3 and ask if I want to merge.",
+      "runs": 1,
+      "next_at": null,
+      "last_at": "2026-12-05T23:15:00Z",
+      "expires_at": "2026-12-06T12:00:00Z",
+      "ended_at": null,
+      "agent_id": "t3",
+      "why": null
+    }
+  ]
+}''',
+  'automation-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "automations": []
+}''',
+  'box-restart-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'box-settings-request/agents-in-portuguese.json': r'''{ "agent_language": "pt-BR" }''',
+  'box-settings-request/everything.json': r'''{
+  "agent_language": "auto",
+  "ui_language": "en-US",
+  "default_agent": "codex",
+  "worktree_mode": "same"
+}''',
+  'box-settings/a-bare-box.json': r'''{
+  "server_time": "2026-12-06T14:05:00Z",
+  "seq": "a1:3",
+  "agent_language": "en-US",
+  "ui_language": "auto",
+  "default_agent": null,
+  "agents": [],
+  "worktree_mode": "ask",
+  "facts": {
+    "version": "dev",
+    "commit": null,
+    "image": null,
+    "voice_model": null,
+    "packages": null,
+    "local_models": null,
+    "addons": 0
+  }
+}''',
+  'box-settings/a-box-in-portuguese.json': r'''{
+  "server_time": "2026-12-06T14:02:11Z",
+  "seq": "e7:10453",
+  "agent_language": "auto",
+  "ui_language": "pt-BR",
+  "default_agent": "claude",
+  "agents": [
+    { "id": "claude", "name": "Claude Code" },
+    { "id": "codex", "name": "Codex" }
+  ],
+  "worktree_mode": "new",
+  "facts": {
+    "version": "0.42.0",
+    "commit": "8fbdc20d5374a1c2e3f4b5a6978877665544332",
+    "image": "localhost/swarmbox:0.42.0",
+    "voice_model": "small",
+    "packages": 12,
+    "local_models": 2,
+    "addons": 5
+  }
 }''',
   'briefing/design-box.json': r'''{
   "server_time": "2026-11-30T09:43:54Z",
@@ -115,6 +265,36 @@ const Map<String, String> contractExamples = {
 }''',
   'decision-request/allow.json': r'''{
   "decision": "allow"
+}''',
+  'diff/nothing-changed.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "base": "main",
+  "branch": null,
+  "file": null,
+  "text": "",
+  "truncated": false
+}''',
+  'diff/one-file.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "base": "main",
+  "branch": "retry-jitter",
+  "file": "src/payments/retry.py",
+  "text": "diff --git a/src/payments/retry.py b/src/payments/retry.py\nindex 1c2d3e4..5f6a7b8 100644\n--- a/src/payments/retry.py\n+++ b/src/payments/retry.py\n@@ -10,7 +10,9 @@ def backoff(attempt):\n-    return 2 ** attempt\n+    cap = 30.0\n+    delay = min(cap, 0.5 * 2 ** attempt)\n+    return random.uniform(0, delay)\n",
+  "truncated": false
+}''',
+  'diff/whole-and-cut.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "base": "main",
+  "branch": "retry-jitter",
+  "file": null,
+  "text": "diff --git a/src/payments/retry.py b/src/payments/retry.py\nindex 1c2d3e4..5f6a7b8 100644\n--- a/src/payments/retry.py\n+++ b/src/payments/retry.py\n@@ -10,7 +10,9 @@ def backoff(attempt):\n-    return 2 ** attempt\n+    cap = 30.0\n+    delay = min(cap, 0.5 * 2 ** attempt)\n+    return random.uniform(0, delay)\n",
+  "truncated": true
 }''',
   'error/approval-expired.json': r'''{
   "error": {
@@ -756,6 +936,193 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/28-box.theme.json': r'''{
+  "v": 1,
+  "seq": "e7:11343",
+  "ts": "2026-12-06T15:11:04Z",
+  "type": "box.theme",
+  "subject": {},
+  "data": {
+    "theme": "rose-pine"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'file-list/a-huge-folder.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "/tmp/frames",
+  "entries": [
+    {
+      "name": "frame-00001.png",
+      "path": "/tmp/frames/frame-00001.png",
+      "kind": "file",
+      "category": "image",
+      "size": 40960,
+      "mtime": "2026-11-30T09:00:01Z"
+    },
+    {
+      "name": "frame-00002.png",
+      "path": "/tmp/frames/frame-00002.png",
+      "kind": "file",
+      "category": "image",
+      "size": 40960,
+      "mtime": "2026-11-30T09:00:02Z"
+    }
+  ],
+  "truncated": true,
+  "omitted": 19998,
+  "omitted_at_least": true
+}''',
+  'file-list/a-repository.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api",
+  "entries": [
+    {
+      "name": "docs",
+      "path": "~/shop-api/docs",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:12:40Z"
+    },
+    {
+      "name": "src",
+      "path": "~/shop-api/src",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:30:05Z"
+    },
+    {
+      "name": "tests",
+      "path": "~/shop-api/tests",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:31:47Z"
+    },
+    {
+      "name": "logo.png",
+      "path": "~/shop-api/logo.png",
+      "kind": "file",
+      "category": "image",
+      "size": 20480,
+      "mtime": "2026-11-12T16:00:00Z"
+    },
+    {
+      "name": "openapi.json",
+      "path": "~/shop-api/openapi.json",
+      "kind": "file",
+      "category": "json",
+      "size": 31877,
+      "mtime": "2026-11-28T11:20:00Z"
+    },
+    {
+      "name": "pyproject.toml",
+      "path": "~/shop-api/pyproject.toml",
+      "kind": "file",
+      "category": "code",
+      "size": 1203,
+      "mtime": "2026-11-20T10:00:00Z"
+    },
+    {
+      "name": "README.md",
+      "path": "~/shop-api/README.md",
+      "kind": "file",
+      "category": "markdown",
+      "size": 2210,
+      "mtime": "2026-11-29T18:05:00Z"
+    }
+  ],
+  "truncated": false,
+  "omitted": 0,
+  "omitted_at_least": false
+}''',
+  'file-list/an-empty-folder.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api/build",
+  "entries": [],
+  "truncated": false,
+  "omitted": 0,
+  "omitted_at_least": false
+}''',
+  'file-stat/a-folder.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api",
+  "name": "shop-api",
+  "dir": "~/shop-api",
+  "kind": "dir",
+  "category": "dir",
+  "mime": "inode/directory",
+  "size": 0,
+  "mtime": "2026-11-30T08:02:11.250Z",
+  "line": null,
+  "end_line": null,
+  "col": null
+}''',
+  'file-stat/a-markdown-file-at-a-line.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api/docs/retry.md",
+  "name": "retry.md",
+  "dir": "~/shop-api/docs",
+  "kind": "file",
+  "category": "markdown",
+  "mime": "text/markdown; charset=utf-8",
+  "size": 4182,
+  "mtime": "2026-11-30T09:12:40Z",
+  "line": 12,
+  "end_line": 30,
+  "col": null
+}''',
+  'file-stat/a-screenshot-in-tmp.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "/tmp/shots/checkout.png",
+  "name": "checkout.png",
+  "dir": "/tmp/shots",
+  "kind": "file",
+  "category": "image",
+  "mime": "image/png",
+  "size": 182344,
+  "mtime": "2026-11-30T09:40:02Z",
+  "line": null,
+  "end_line": null,
+  "col": null
+}''',
+  'file-text/a-long-log-cut.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "/tmp/shop-api/server.log",
+  "name": "server.log",
+  "category": "code",
+  "mime": "text/plain; charset=utf-8",
+  "size": 9437184,
+  "mtime": "2026-11-30T09:44:01Z",
+  "text": "2026-11-30T09:01:02Z INFO checkout: payment ok order=8812\n2026-11-30T09:01:05Z WARN checkout: retry 1/5 after 412 ms\n",
+  "truncated": true,
+  "encoding": "utf-8"
+}''',
+  'file-text/a-readme.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api/README.md",
+  "name": "README.md",
+  "category": "markdown",
+  "mime": "text/markdown; charset=utf-8",
+  "size": 137,
+  "mtime": "2026-11-29T18:05:00Z",
+  "text": "# shop-api\n\nThe checkout service.\n\n## Retries\n\nPayments retry with jittered backoff, capped at 30 s.\nSee [docs/retry.md](docs/retry.md).\n",
+  "truncated": false,
+  "encoding": "utf-8"
+}''',
   'frame/ack.json': r'''{ "type": "ack", "seq": "e7:10460" }''',
   'frame/agent-pulse-progress.json': r'''{
   "type": "agent.pulse",
@@ -800,6 +1167,572 @@ const Map<String, String> contractExamples = {
   "agent_hint": "t1",
   "client_id": "019ad4f2-6c1e-7a3b-9f20-5b8e1c0d7a44"
 }''',
+  'job-cancel-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'job-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "jobs": []
+}''',
+  'job-list/running-and-done.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "jobs": [
+    {
+      "id": "7f3c9b2a-4d1e-4a8c-9f2b-1e5d6a7c8b90",
+      "key": "stacks",
+      "action": "build",
+      "target": "~/shop/mobile",
+      "state": "running",
+      "cancellable": false,
+      "phase": "building",
+      "phases": [
+        {
+          "name": "trust",
+          "state": "ok"
+        },
+        {
+          "name": "building",
+          "state": "running"
+        },
+        {
+          "name": "ready",
+          "state": "pending"
+        }
+      ],
+      "progress": "copying path '/nix/store/...' from cache.nixos.org",
+      "log_tail": "evaluating devenv.nix...\ncopying path '/nix/store/...' from cache.nixos.org\n",
+      "message": null,
+      "error": null,
+      "started_at": "2026-12-06T00:59:10Z",
+      "ended_at": null
+    },
+    {
+      "id": "2a1b3c4d-5e6f-4789-8abc-def012345678",
+      "key": "models",
+      "action": "add",
+      "target": "qwen3-4b",
+      "state": "ok",
+      "cancellable": false,
+      "phase": "done",
+      "phases": [
+        {
+          "name": "verify",
+          "state": "ok"
+        },
+        {
+          "name": "download",
+          "state": "ok"
+        }
+      ],
+      "progress": "qwen3-4b is downloaded",
+      "log_tail": "swarmbox-models: qwen3-4b is downloaded\n",
+      "message": "qwen3-4b is downloaded",
+      "error": null,
+      "started_at": "2026-12-06T00:50:00Z",
+      "ended_at": "2026-12-06T00:54:12Z"
+    }
+  ]
+}''',
+  'job/cancelled.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "9c8b7a6d-5e4f-4321-8abc-def012345678",
+    "key": "models",
+    "action": "engine_update",
+    "target": "llamacpp",
+    "state": "cancelled",
+    "cancellable": false,
+    "phase": "downloading",
+    "phases": [
+      {
+        "name": "downloading",
+        "state": "failed"
+      }
+    ],
+    "progress": "cancelled",
+    "log_tail": "swarmbox-models: cancelled: nothing was changed\n",
+    "message": "cancelled: nothing was changed",
+    "error": "job_cancelled",
+    "started_at": "2026-12-06T00:40:00Z",
+    "ended_at": "2026-12-06T00:40:22Z"
+  }
+}''',
+  'job/done.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "2a1b3c4d-5e6f-4789-8abc-def012345678",
+    "key": "models",
+    "action": "add",
+    "target": "qwen3-4b",
+    "state": "ok",
+    "cancellable": false,
+    "phase": "done",
+    "phases": [
+      {
+        "name": "verify",
+        "state": "ok"
+      },
+      {
+        "name": "download",
+        "state": "ok"
+      }
+    ],
+    "progress": "qwen3-4b is downloaded",
+    "log_tail": "swarmbox-models: qwen3-4b is downloaded\n",
+    "message": "qwen3-4b is downloaded",
+    "error": null,
+    "started_at": "2026-12-06T00:50:00Z",
+    "ended_at": "2026-12-06T00:54:12Z"
+  }
+}''',
+  'job/running.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "7f3c9b2a-4d1e-4a8c-9f2b-1e5d6a7c8b90",
+    "key": "stacks",
+    "action": "build",
+    "target": "~/shop/mobile",
+    "state": "running",
+    "cancellable": false,
+    "phase": "building",
+    "phases": [
+      {
+        "name": "trust",
+        "state": "ok"
+      },
+      {
+        "name": "building",
+        "state": "running"
+      },
+      {
+        "name": "ready",
+        "state": "pending"
+      }
+    ],
+    "progress": "copying path '/nix/store/...' from cache.nixos.org",
+    "log_tail": "evaluating devenv.nix...\ncopying path '/nix/store/...' from cache.nixos.org\n",
+    "message": null,
+    "error": null,
+    "started_at": "2026-12-06T00:59:10Z",
+    "ended_at": null
+  }
+}''',
+  'merge-all-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'merge-all-request/squash-and-clean.json': r'''{
+  "confirm": true,
+  "squash": true,
+  "clean": true
+}''',
+  'merge-all-result/nothing-to-merge.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "merged": [],
+  "queued": [],
+  "refused": []
+}''',
+  'merge-all-result/stopped-at-a-conflict.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "merged": [],
+  "queued": [],
+  "refused": [
+    {
+      "worktree_id": "wt_retry-jitter",
+      "branch": "retry-jitter",
+      "reason": "conflict",
+      "message": "CONFLICT in src/retry.ts"
+    },
+    {
+      "worktree_id": "wt_backoff-cap",
+      "branch": "backoff-cap",
+      "reason": "not_tried",
+      "message": null
+    }
+  ]
+}''',
+  'merge-all-result/two-merged-one-refused.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "merged": [
+    {
+      "worktree_id": "wt_retry-jitter",
+      "branch": "retry-jitter",
+      "reason": null,
+      "message": null
+    },
+    {
+      "worktree_id": "wt_backoff-cap",
+      "branch": "backoff-cap",
+      "reason": null,
+      "message": null
+    }
+  ],
+  "queued": [
+    {
+      "worktree_id": "wt_auth-retry",
+      "branch": "auth-retry",
+      "reason": "waits_for_commit",
+      "message": null
+    }
+  ],
+  "refused": [
+    {
+      "worktree_id": "wt_wt-0340",
+      "branch": "wt-0340",
+      "reason": "uncommitted",
+      "message": "3 uncommitted files"
+    }
+  ]
+}''',
+  'meta/box-1.10-with-writes.json': r'''{
+  "server_time": "2026-12-05T15:20:00Z",
+  "seq": "e7:11290",
+  "api_version": "1.10",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11290",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.12-with-settings.json': r'''{
+  "server_time": "2026-12-06T14:00:00Z",
+  "seq": "e7:11290",
+  "api_version": "1.12",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11290",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.12-with-theme.json': r'''{
+  "server_time": "2026-12-06T15:10:00Z",
+  "seq": "e7:11342",
+  "api_version": "1.12",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11342",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "theme": "nord",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.13-with-terminal-stream.json': r'''{
+  "server_time": "2026-12-06T18:20:00Z",
+  "seq": "e7:11342",
+  "api_version": "1.13",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11342",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.14-custom-brain.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "api_version": "1.14",
+  "box_version": "0.14.0",
+  "box_id": "bx_7f9a2c4e1b08",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:10500",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "voice.transcribe",
+    "terminal",
+    "automations",
+    "worktrees",
+    "summaries",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream",
+    "sysop.activity",
+    "repos.context",
+    "uploads"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "auto",
+    "brain": "custom",
+    "model": "auto",
+    "countdown": 2.5,
+    "autoname": false,
+    "autocontext": true,
+    "summaries": "off",
+    "brains": [
+      "auto",
+      "claude",
+      "custom"
+    ],
+    "models": [
+      "auto",
+      "haiku",
+      "sonnet",
+      "opus"
+    ]
+  },
+  "ui_language": "auto"
+}''',
+  'meta/box-1.14-with-admin.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "api_version": "1.14",
+  "box_version": "0.14.0",
+  "box_id": "bx_7f9a2c4e1b08",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:10500",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "voice.transcribe",
+    "terminal",
+    "automations",
+    "worktrees",
+    "summaries",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream",
+    "sysop.activity",
+    "repos.context",
+    "uploads",
+    "box.admin"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky",
+    "brain": "claude",
+    "model": "claude-sonnet-4-6",
+    "countdown": 4,
+    "autoname": true,
+    "autocontext": true,
+    "summaries": "auto",
+    "brains": [
+      "auto",
+      "claude",
+      "codex",
+      "local"
+    ],
+    "models": [
+      "auto",
+      "claude-sonnet-4-6",
+      "claude-opus-4-6",
+      "qwen3-8b"
+    ]
+  },
+  "ui_language": "auto"
+}''',
+  'meta/box-1.9-in-portuguese.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11208",
+  "api_version": "1.9",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11208",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "pt-BR",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
   'meta/box-with-sysop.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",
@@ -828,6 +1761,168 @@ const Map<String, String> contractExamples = {
   "capabilities": ["terminal", "worktrees"],
   "min_app_version": "0.1.0",
   "deprecations": []
+}''',
+  'model-action-request/default.json': r'''{
+  "action": "default"
+}''',
+  'model-action-request/load.json': r'''{
+  "action": "load"
+}''',
+  'model-action-request/remove-confirmed.json': r'''{
+  "action": "remove",
+  "confirm": true
+}''',
+  'model-action-request/unload.json': r'''{
+  "action": "unload"
+}''',
+  'model-add-request/ref-only.json': r'''{
+  "ref": "Qwen/Qwen3-4B-GGUF/Qwen3-4B-Q4_K_M.gguf"
+}''',
+  'model-add-request/with-name.json': r'''{
+  "ref": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/main/Qwen3-8B-Q4_K_M.gguf",
+  "name": "qwen3-8b"
+}''',
+  'model-engine-request/reset-confirmed.json': r'''{
+  "action": "reset",
+  "backend": "llamacpp",
+  "confirm": true
+}''',
+  'model-engine-request/update-pinned.json': r'''{
+  "action": "update",
+  "backend": "llamacpp",
+  "version": "b5120"
+}''',
+  'model-engine-request/update.json': r'''{
+  "action": "update"
+}''',
+  'model-list/two-models-one-loaded.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "active_model": "qwen3-8b",
+  "loaded_model": "qwen3-8b",
+  "device": "gpu",
+  "gpu_free_mb": 9000,
+  "gpu_total_mb": 16303,
+  "problem": null,
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "size_bytes": 2684354560,
+      "context": 32768,
+      "need_mb": 7689,
+      "downloaded": true,
+      "loaded": false,
+      "is_default": false
+    },
+    {
+      "id": "qwen3-8b",
+      "size_bytes": 5368709120,
+      "context": 32768,
+      "need_mb": 10102,
+      "downloaded": true,
+      "loaded": true,
+      "is_default": true
+    }
+  ],
+  "running_job": null
+}''',
+  'model-list/unavailable.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": false,
+  "active_model": null,
+  "loaded_model": null,
+  "device": null,
+  "gpu_free_mb": null,
+  "gpu_total_mb": null,
+  "problem": "the local-models addon is not installed",
+  "models": [],
+  "running_job": null
+}''',
+  'model-search-result/hits.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "qwen3",
+  "results": [
+    {
+      "repo": "Qwen/Qwen3-8B-GGUF",
+      "ref": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/main/Qwen3-8B-Q4_K_M.gguf",
+      "size_bytes": 5368709120,
+      "need_mb": 10102,
+      "fits": true,
+      "score": 96
+    },
+    {
+      "repo": "Qwen/Qwen3-32B-GGUF",
+      "ref": "https://huggingface.co/Qwen/Qwen3-32B-GGUF/blob/main/Qwen3-32B-Q4_K_M.gguf",
+      "size_bytes": 21474836480,
+      "need_mb": 24500,
+      "fits": false,
+      "score": 88
+    }
+  ]
+}''',
+  'package-action-request/add.json': r'''{
+  "action": "add"
+}''',
+  'package-action-request/remove-confirmed.json': r'''{
+  "action": "remove",
+  "confirm": true
+}''',
+  'package-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "set_up": true,
+  "packages": [],
+  "running_job": null
+}''',
+  'package-list/installed.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "set_up": true,
+  "packages": [
+    {
+      "name": "jq",
+      "version": "1.8.2",
+      "description": "Lightweight command-line JSON processor"
+    },
+    {
+      "name": "ripgrep",
+      "version": "14.1.1",
+      "description": "Fast line-oriented search program"
+    }
+  ],
+  "running_job": null
+}''',
+  'package-search-result/hits.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "gcloud",
+  "total": 2,
+  "results": [
+    {
+      "name": "google-cloud-sdk",
+      "version": "512.0.0",
+      "description": "CLI for the Google Cloud Platform",
+      "installed": false
+    },
+    {
+      "name": "google-cloud-sdk.components.gke-gcloud-auth-plugin",
+      "version": "512.0.0",
+      "description": "GKE auth helper",
+      "installed": false
+    }
+  ]
+}''',
+  'package-search-result/no-hits.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "no-such-pkg",
+  "total": 0,
+  "results": []
 }''',
   'pair-offer/lan-and-remote.json': r'''{
   "v": 1,
@@ -866,6 +1961,255 @@ const Map<String, String> contractExamples = {
     "agents.manage",
     "files.read"
   ]
+}''',
+  'parked-forget-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'parked-rename-request/a-title.json': r'''{
+  "title": "auth retry, second try"
+}''',
+  'preview-list/none.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "previews": []
+}''',
+  'preview-list/shared-and-detected.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "previews": [
+    {
+      "port": 5173,
+      "name": "shop-web",
+      "shared": true,
+      "state": "up",
+      "latency_ms": 4,
+      "http_status": 200,
+      "title": "Shop · checkout",
+      "urls": {
+        "public": [
+          "https://5173-devbox.example.dev/"
+        ],
+        "local": [
+          "http://127.0.0.1:5173/"
+        ]
+      },
+      "repo": {
+        "name": "shop-api",
+        "path": "~/shop-api",
+        "branch": "main",
+        "is_worktree": false
+      },
+      "command": "vite",
+      "added_at": "2026-11-30T08:15:00Z"
+    },
+    {
+      "port": 8080,
+      "name": "api-docs",
+      "shared": true,
+      "state": "down",
+      "latency_ms": null,
+      "http_status": null,
+      "title": null,
+      "urls": {
+        "public": [
+          "https://api-docs-devbox.example.dev/"
+        ],
+        "local": [
+          "http://127.0.0.1:8080/"
+        ]
+      },
+      "repo": null,
+      "command": null,
+      "added_at": "2026-11-28T17:02:00Z"
+    },
+    {
+      "port": 8000,
+      "name": null,
+      "shared": false,
+      "state": "listening",
+      "latency_ms": 1500,
+      "http_status": null,
+      "title": null,
+      "urls": {
+        "public": [],
+        "local": [
+          "http://127.0.0.1:8000/"
+        ]
+      },
+      "repo": {
+        "name": "shop-api",
+        "path": "~/shop-api/.worktrees/retry-jitter",
+        "branch": "retry-jitter",
+        "is_worktree": true
+      },
+      "command": "python3",
+      "added_at": null
+    }
+  ]
+}''',
+  'preview-remove-request/a-down-one.json': r'''{}''',
+  'preview-remove-request/a-live-one-confirmed.json': r'''{
+  "confirm": true
+}''',
+  'preview-remove-result/one-port.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "removed": [
+    8080
+  ]
+}''',
+  'preview-remove-result/pruned-none.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "removed": []
+}''',
+  'preview-remove-result/pruned-two.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "removed": [
+    8080,
+    4321
+  ]
+}''',
+  'preview-share-result/a-detected-port-shared.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "port": 8000,
+  "name": null,
+  "urls": {
+    "public": [
+      "https://8000-devbox.example.dev/"
+    ],
+    "local": [
+      "http://127.0.0.1:8000/"
+    ]
+  }
+}''',
+  'preview-share-result/a-named-one-without-a-domain.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "port": 5173,
+  "name": "shop-web",
+  "urls": {
+    "public": [],
+    "local": [
+      "http://127.0.0.1:5173/"
+    ]
+  }
+}''',
+  'push-job/pushed.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "job": {
+    "job_id": "push_shop-api_1764495790",
+    "state": "pushed",
+    "phase": "send",
+    "hook": "pre-push",
+    "branch": "main",
+    "upstream": "origin/main",
+    "started_at": "2026-11-30T09:43:10Z",
+    "finished_at": "2026-11-30T09:43:31Z",
+    "elapsed_ms": 21400,
+    "output": "To github.com:example/shop-api.git\n   1a2b3c4..9f2c4e1  main -> main\n",
+    "error": null,
+    "commits": 2
+  }
+}''',
+  'push-job/refused-by-the-hook.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "job": {
+    "job_id": "push_shop-api_1764495790",
+    "state": "push_failed",
+    "phase": "hook",
+    "hook": "pre-push",
+    "branch": "main",
+    "upstream": "origin/main",
+    "started_at": "2026-11-30T09:43:10Z",
+    "finished_at": "2026-11-30T09:43:52Z",
+    "elapsed_ms": 42050,
+    "output": "FAILED tests/test_retry.py::test_jitter\n1 failed, 141 passed in 12.31s\nerror: failed to push some refs\n",
+    "error": "the pre-push hook failed",
+    "commits": null
+  }
+}''',
+  'push-job/started.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "job": {
+    "job_id": "push_shop-api_1764495790",
+    "state": "pushing",
+    "phase": "send",
+    "hook": null,
+    "branch": "main",
+    "upstream": "origin/main",
+    "started_at": "2026-11-30T09:44:10Z",
+    "finished_at": null,
+    "elapsed_ms": 0,
+    "output": "",
+    "error": null,
+    "commits": null
+  }
+}''',
+  'repo-context/failed.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_9e8d7c6b",
+  "name": "docs",
+  "state": "failed",
+  "text": null,
+  "truncated": false,
+  "written_at": null,
+  "age_sec": null,
+  "base_commit": null,
+  "error": "brain timed out after 180s"
+}''',
+  'repo-context/ready.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_1a2b3c4d",
+  "name": "shop-api",
+  "state": "ready",
+  "text": "# shop-api\n\nGo HTTP service with Postgres. Run `go test ./...`.\n",
+  "truncated": false,
+  "written_at": "2026-12-06T00:40:00Z",
+  "age_sec": 1200,
+  "base_commit": "02c1c5ce9ffb",
+  "error": null
+}''',
+  'repo-context/writing-first.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_9e8d7c6b",
+  "name": "docs",
+  "state": "writing",
+  "text": null,
+  "truncated": false,
+  "written_at": null,
+  "age_sec": null,
+  "base_commit": null,
+  "error": null
+}''',
+  'repo-main-request/commit.json': r'''{
+  "action": "commit"
+}''',
+  'repo-main-request/push.json': r'''{
+  "action": "push"
+}''',
+  'repo-main-request/undo-merge-confirmed.json': r'''{
+  "action": "undo_merge",
+  "confirm": true
+}''',
+  'repo-main-request/verify-and-push.json': r'''{
+  "action": "verify_and_push"
 }''',
   'screen/a-shell-in-colour.json': r'''{
   "server_time": "2026-12-01T13:40:02Z",
@@ -942,9 +2286,23 @@ const Map<String, String> contractExamples = {
   "mode": "input",
   "text": "2{Enter}"
 }''',
+  'send-request/attachment-only.json': r'''{
+  "mode": "run",
+  "text": "",
+  "attachments": [
+    "/tmp/swarmbox-upload-01.png"
+  ]
+}''',
   'send-request/run-a-line.json': r'''{
   "mode": "run",
   "text": "git status"
+}''',
+  'send-request/with-attachment.json': r'''{
+  "mode": "run",
+  "text": "Fix the spacing shown in this screenshot.",
+  "attachments": [
+    "~/.local/run/swarmbox/paste/img-010203-ab12.png"
+  ]
 }''',
   'size-request/a-phone-full-screen.json': r'''{
   "cols": 52,
@@ -1287,6 +2645,667 @@ const Map<String, String> contractExamples = {
     "t1": "2026-11-30T09:04:30Z"
   }
 }''',
+  'stack-gc-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'stack-list/ready-with-untrusted.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "state": "ready",
+  "nix_version": "2.35.6",
+  "store_used_bytes": 4294967296,
+  "store_free_bytes": 18253611008,
+  "reclaimable_bytes": 1073741824,
+  "projects": [
+    {
+      "path": "~/shop/mobile",
+      "repo": "shop",
+      "part": "mobile",
+      "worktree": null,
+      "recipe": "Flutter",
+      "trusted": false,
+      "built": false,
+      "agent_active": false,
+      "orphan": false
+    },
+    {
+      "path": "~/shop-api",
+      "repo": "shop-api",
+      "part": null,
+      "worktree": null,
+      "recipe": "Go",
+      "trusted": true,
+      "built": true,
+      "agent_active": true,
+      "orphan": false
+    }
+  ],
+  "running_job": null
+}''',
+  'stack-list/unavailable.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": false,
+  "state": "unavailable",
+  "nix_version": null,
+  "store_used_bytes": null,
+  "store_free_bytes": null,
+  "reclaimable_bytes": null,
+  "projects": [],
+  "running_job": null
+}''',
+  'stack-project-request/build.json': r'''{
+  "path": "~/shop-api",
+  "action": "build"
+}''',
+  'stack-project-request/trust.json': r'''{
+  "path": "~/shop/mobile",
+  "action": "trust"
+}''',
+  'sysop-config-request/all-1.14-fields.json': r'''{
+  "autonomy": "auto",
+  "brain": "claude",
+  "model": "claude-sonnet-4-6",
+  "countdown": 8,
+  "autoname": true,
+  "autocontext": false,
+  "summaries": "on"
+}''',
+  'sysop-config-request/autonomy-only.json': r'''{
+  "autonomy": "confirm-risky"
+}''',
+  'sysop-config-request/toggle-autoname.json': r'''{
+  "autoname": false
+}''',
+  'sysop-event-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "events": [],
+  "truncated": false
+}''',
+  'sysop-event-list/mixed-events.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "events": [
+    {
+      "id": "ev-1765000001000",
+      "kind": "autoname",
+      "ts": "2026-12-06T00:45:00Z",
+      "text": "Renamed t3 to Auth middleware tests",
+      "agent_id": "t3",
+      "repo": "shop-api",
+      "phase": null,
+      "level": null,
+      "automation_id": null,
+      "error": null,
+      "took_ms": 420
+    },
+    {
+      "id": "ev-1765000002000",
+      "kind": "autocontext",
+      "ts": "2026-12-06T00:52:10Z",
+      "text": "Updated repository context for shop-api",
+      "agent_id": null,
+      "repo": "shop-api",
+      "phase": "made",
+      "level": null,
+      "automation_id": null,
+      "error": null,
+      "took_ms": 18400
+    },
+    {
+      "id": "ev-1765000003000",
+      "kind": "notify",
+      "ts": "2026-12-06T00:58:00Z",
+      "text": "Nightly test run passed on main.",
+      "agent_id": null,
+      "repo": "shop-api",
+      "phase": null,
+      "level": "ok",
+      "automation_id": "a1",
+      "error": null,
+      "took_ms": null
+    }
+  ],
+  "truncated": false
+}''',
+  'sysop-note-delete-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'sysop-note-list/empty.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "notes": []
+}''',
+  'sysop-note-list/three-notes.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "notes": [
+    {
+      "name": "deploy-rules",
+      "preview": "Always run fast tests before pushing main / Never force push",
+      "updated_at": "2026-12-05T19:12:00Z"
+    },
+    {
+      "name": "shop-api",
+      "preview": "Postgres runs on 5433 in dev / migrations live in db/",
+      "updated_at": "2026-12-05T22:40:00Z"
+    },
+    {
+      "name": "style",
+      "preview": "Keep commits concise, no trailers",
+      "updated_at": "2026-12-06T00:10:00Z"
+    }
+  ]
+}''',
+  'terminal-frame/hello.json': r'''{ "type": "hello", "agent_id": "t1k", "heartbeat_s": 25 }''',
+  'terminal-frame/ping.json': r'''{ "type": "ping" }''',
+  'terminal-frame/pong.json': r'''{ "type": "pong" }''',
+  'terminal-frame/replay-on-a-full-screen-program.json':
+      r'''{ "type": "replay", "cols": 52, "rows": 41, "alt_screen": true }''',
+  'terminal-frame/replay.json': r'''{ "type": "replay", "cols": 52, "rows": 41 }''',
+  'terminal-frame/size-a-studio-window-took-it.json': r'''{ "type": "size", "cols": 180, "rows": 50 }''',
+  'upload-result/file.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "path": "/tmp/swarmbox-uploads/crash-log.txt",
+  "name": "crash-log.txt",
+  "bytes": 4096,
+  "mime": "text/plain"
+}''',
+  'upload-result/image.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "path": "~/.local/run/swarmbox/paste/img-010203-ab12.png",
+  "name": "img-010203-ab12.png",
+  "bytes": 184320,
+  "mime": "image/png"
+}''',
+  'usage-report/a-week.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "7d",
+  "since": "2026-11-23T09:44:10Z",
+  "first_record": "2026-09-02T14:10:00Z",
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 41.287314,
+    "total_tokens": 61234500,
+    "tokens": {
+      "input": 1203400,
+      "output": 812300,
+      "cache_read": 55101200,
+      "cache_write": 4117600
+    },
+    "unpriced_tokens": 182000,
+    "cost_kinds": {
+      "input": 3.6102,
+      "output": 12.1845,
+      "cache_read": 16.53036,
+      "cache_write": 8.902254,
+      "web_search": 0.06
+    },
+    "cache_hit": 0.9134,
+    "cache_saved": 148.77324,
+    "sessions": 23,
+    "messages": 1874
+  },
+  "previous": {
+    "start": "2026-11-16T09:44:10Z",
+    "end": "2026-11-23T09:44:10Z",
+    "cost": 35.104221,
+    "total_tokens": 52018800,
+    "tokens": {
+      "input": 1100200,
+      "output": 702100,
+      "cache_read": 46211000,
+      "cache_write": 4005500
+    },
+    "unpriced_tokens": 0,
+    "cache_hit": 0.8988,
+    "sessions": 19
+  },
+  "bucket": "day",
+  "series": [
+    {
+      "start": "2026-11-24T00:00:00Z",
+      "cost": 4.9833,
+      "total_tokens": 7142300,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 4.1021,
+          "total_tokens": 6120300
+        },
+        {
+          "agent": "codex",
+          "cost": 0.8812,
+          "total_tokens": 1022000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-25T00:00:00Z",
+      "cost": 7.1248,
+      "total_tokens": 10343100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 6.0203,
+          "total_tokens": 8840100
+        },
+        {
+          "agent": "codex",
+          "cost": 1.1045,
+          "total_tokens": 1503000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-26T00:00:00Z",
+      "cost": 5.7115,
+      "total_tokens": 8321400,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 5.5011,
+          "total_tokens": 7920400
+        },
+        {
+          "agent": "codex",
+          "cost": 0.2104,
+          "total_tokens": 401000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-27T00:00:00Z",
+      "cost": 8.3604,
+      "total_tokens": 11012500,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 7.8102,
+          "total_tokens": 10110200
+        },
+        {
+          "agent": "codex",
+          "cost": 0.5502,
+          "total_tokens": 902300
+        }
+      ]
+    },
+    {
+      "start": "2026-11-29T00:00:00Z",
+      "cost": 3.3117,
+      "total_tokens": 4520100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 3.2205,
+          "total_tokens": 4400100
+        },
+        {
+          "agent": "codex",
+          "cost": 0.0912,
+          "total_tokens": 120000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-30T00:00:00Z",
+      "cost": 11.7957,
+      "total_tokens": 17895100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 9.3302,
+          "total_tokens": 13000500
+        },
+        {
+          "agent": "codex",
+          "cost": 2.4655,
+          "total_tokens": 4894600
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "agent": "claude",
+      "label": "Claude Code",
+      "cost": 35.9844,
+      "total_tokens": 50391600,
+      "tokens": {
+        "input": 902100,
+        "output": 701200,
+        "cache_read": 45800300,
+        "cache_write": 2988000
+      },
+      "cache_hit": 0.9283,
+      "sessions": 17,
+      "messages": 1502,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "agent": "codex",
+      "label": "Codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "sessions": 6,
+      "messages": 372,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "cost": 33.1021,
+      "total_tokens": 45100200,
+      "tokens": {
+        "input": 800100,
+        "output": 650100,
+        "cache_read": 41000000,
+        "cache_write": 2650000
+      },
+      "cache_hit": 0.9285,
+      "messages": 1300,
+      "price": {
+        "input": 5.0,
+        "output": 25.0,
+        "cache_read": 0.5
+      }
+    },
+    {
+      "model": "gpt-5.3-codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "messages": 372,
+      "price": {
+        "input": 1.25,
+        "output": 10.0,
+        "cache_read": 0.125
+      }
+    },
+    {
+      "model": "local-qwen3-coder",
+      "cost": 0.0,
+      "total_tokens": 182000,
+      "tokens": {
+        "input": 120000,
+        "output": 62000,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "cache_hit": 0.0,
+      "messages": 40,
+      "price": null
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree": "shop-api · retry-jitter",
+      "path": "~/shop-api/.worktrees/retry-jitter",
+      "branch": "retry-jitter",
+      "agent": "claude",
+      "cost": 18.2201,
+      "total_tokens": 25100300,
+      "sessions": 6,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "worktree": "shop-api",
+      "path": "~/shop-api",
+      "branch": "main",
+      "agent": "codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "sessions": 6,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "truncated": false
+}''',
+  'usage-report/all-time-by-week.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "all",
+  "since": null,
+  "first_record": "2026-09-02T14:10:00Z",
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 41.287314,
+    "total_tokens": 61234500,
+    "tokens": {
+      "input": 1203400,
+      "output": 812300,
+      "cache_read": 55101200,
+      "cache_write": 4117600
+    },
+    "unpriced_tokens": 182000,
+    "cost_kinds": {
+      "input": 3.6102,
+      "output": 12.1845,
+      "cache_read": 16.53036,
+      "cache_write": 8.902254,
+      "web_search": 0.06
+    },
+    "cache_hit": 0.9134,
+    "cache_saved": 148.77324,
+    "sessions": 23,
+    "messages": 1874
+  },
+  "previous": null,
+  "bucket": "week",
+  "series": [
+    {
+      "start": "2026-11-17T00:00:00Z",
+      "cost": 35.104221,
+      "total_tokens": 52018800,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 35.104221,
+          "total_tokens": 52018800
+        }
+      ]
+    },
+    {
+      "start": "2026-11-24T00:00:00Z",
+      "cost": 41.287314,
+      "total_tokens": 61234500,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 35.9844,
+          "total_tokens": 50391600
+        },
+        {
+          "agent": "codex",
+          "cost": 5.302914,
+          "total_tokens": 10842900
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "agent": "claude",
+      "label": "Claude Code",
+      "cost": 35.9844,
+      "total_tokens": 50391600,
+      "tokens": {
+        "input": 902100,
+        "output": 701200,
+        "cache_read": 45800300,
+        "cache_write": 2988000
+      },
+      "cache_hit": 0.9283,
+      "sessions": 17,
+      "messages": 1502,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "agent": "codex",
+      "label": "Codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "sessions": 6,
+      "messages": 372,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "cost": 33.1021,
+      "total_tokens": 45100200,
+      "tokens": {
+        "input": 800100,
+        "output": 650100,
+        "cache_read": 41000000,
+        "cache_write": 2650000
+      },
+      "cache_hit": 0.9285,
+      "messages": 1300,
+      "price": {
+        "input": 5.0,
+        "output": 25.0,
+        "cache_read": 0.5
+      }
+    },
+    {
+      "model": "gpt-5.3-codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "messages": 372,
+      "price": {
+        "input": 1.25,
+        "output": 10.0,
+        "cache_read": 0.125
+      }
+    },
+    {
+      "model": "local-qwen3-coder",
+      "cost": 0.0,
+      "total_tokens": 182000,
+      "tokens": {
+        "input": 120000,
+        "output": 62000,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "cache_hit": 0.0,
+      "messages": 40,
+      "price": null
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree": "shop-api · retry-jitter",
+      "path": "~/shop-api/.worktrees/retry-jitter",
+      "branch": "retry-jitter",
+      "agent": "claude",
+      "cost": 18.2201,
+      "total_tokens": 25100300,
+      "sessions": 6,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "worktree": "shop-api",
+      "path": "~/shop-api",
+      "branch": "main",
+      "agent": "codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "sessions": 6,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "truncated": true
+}''',
+  'usage-report/an-empty-day.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "24h",
+  "since": "2026-11-29T09:44:10Z",
+  "first_record": null,
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 0,
+    "total_tokens": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "unpriced_tokens": 0,
+    "cost_kinds": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "web_search": 0
+    },
+    "cache_hit": null,
+    "cache_saved": 0,
+    "sessions": 0,
+    "messages": 0
+  },
+  "previous": {
+    "start": "2026-11-28T09:44:10Z",
+    "end": "2026-11-29T09:44:10Z",
+    "cost": 0,
+    "total_tokens": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "unpriced_tokens": 0,
+    "cache_hit": null,
+    "sessions": 0
+  },
+  "bucket": "hour",
+  "series": [],
+  "agents": [],
+  "models": [],
+  "worktrees": [],
+  "truncated": false
+}''',
   'voice-result/nothing-heard.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",
@@ -1299,6 +3318,266 @@ const Map<String, String> contractExamples = {
   "seq": "e7:10452",
   "ok": true,
   "state": "sent",
+  "message": null
+}''',
+  'worktree-agent-result/commit-and-merge-queued.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "agent_id": "t3",
+  "queued": true,
+  "goal_id": null
+}''',
+  'worktree-agent-result/queued-merge-cancelled.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "agent_id": null,
+  "queued": false,
+  "goal_id": null
+}''',
+  'worktree-agent-result/resolve-asked.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "agent_id": "t1k",
+  "queued": false,
+  "goal_id": null
+}''',
+  'worktree-commit-request/commit-only.json': r'''{}''',
+  'worktree-commit-request/commit-then-merge.json': r'''{
+  "then_merge": {}
+}''',
+  'worktree-commit-request/commit-then-squash-and-clean.json': r'''{
+  "then_merge": {
+    "squash": true,
+    "clean": true
+  }
+}''',
+  'worktree-detail/a-conflict.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_backoff-cap",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/backoff-cap",
+  "branch": "backoff-cap",
+  "base": "main",
+  "head": "c41a9e2",
+  "ahead": 1,
+  "behind": 3,
+  "uncommitted": 2,
+  "can_merge": false,
+  "merge_block": null,
+  "landed": false,
+  "conflict_files": [
+    "src/payments/retry.py"
+  ],
+  "commits": [
+    {
+      "sha": "c41a9e2",
+      "subject": "backoff: read the cap from settings",
+      "author": "Lin Example",
+      "time": "2026-11-30T08:10:44Z"
+    }
+  ],
+  "diffstat": {
+    "files": 1,
+    "insertions": 6,
+    "deletions": 2
+  },
+  "files": [
+    {
+      "path": "src/payments/retry.py",
+      "status": "modified",
+      "added": 6,
+      "deleted": 2
+    }
+  ],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}''',
+  'worktree-detail/blocked-detached.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/retry-jitter",
+  "branch": null,
+  "base": "main",
+  "head": "9f2c4e1",
+  "ahead": 0,
+  "behind": 0,
+  "uncommitted": 0,
+  "can_merge": false,
+  "merge_block": "detached_head",
+  "landed": false,
+  "conflict_files": [],
+  "commits": [],
+  "diffstat": {
+    "files": 0,
+    "insertions": 0,
+    "deletions": 0
+  },
+  "files": [],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}''',
+  'worktree-detail/pushing-after-merge.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/retry-jitter",
+  "branch": "retry-jitter",
+  "base": "main",
+  "head": "9f2c4e1",
+  "ahead": 0,
+  "behind": 0,
+  "uncommitted": 0,
+  "can_merge": true,
+  "merge_block": null,
+  "landed": true,
+  "conflict_files": [],
+  "commits": [],
+  "diffstat": {
+    "files": 0,
+    "insertions": 0,
+    "deletions": 0
+  },
+  "files": [],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": {
+      "job_id": "push_shop-api_1764495790",
+      "state": "pushing",
+      "phase": "hook",
+      "hook": "pre-push",
+      "branch": "main",
+      "upstream": "origin/main",
+      "started_at": "2026-11-30T09:43:10Z",
+      "finished_at": null,
+      "elapsed_ms": 60200,
+      "output": "swarmbox: running the pre-push hook pre-push\n============ 141 passed in 12.31s ============\n",
+      "error": null,
+      "commits": null
+    }
+  }
+}''',
+  'worktree-detail/ready-to-merge.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/retry-jitter",
+  "branch": "retry-jitter",
+  "base": "main",
+  "head": "9f2c4e1",
+  "ahead": 2,
+  "behind": 1,
+  "uncommitted": 0,
+  "can_merge": true,
+  "merge_block": null,
+  "landed": false,
+  "conflict_files": [],
+  "commits": [
+    {
+      "sha": "9f2c4e1",
+      "subject": "retry: cap the backoff at 30 s",
+      "author": "Ada Example",
+      "time": "2026-11-30T09:20:11Z"
+    },
+    {
+      "sha": "3b71d0a",
+      "subject": "retry: add full jitter to the payment client",
+      "author": "Ada Example",
+      "time": "2026-11-29T18:42:03Z"
+    }
+  ],
+  "diffstat": {
+    "files": 3,
+    "insertions": 48,
+    "deletions": 9
+  },
+  "files": [
+    {
+      "path": "src/payments/retry.py",
+      "status": "modified",
+      "added": 31,
+      "deleted": 9
+    },
+    {
+      "path": "tests/test_retry.py",
+      "status": "added",
+      "added": 17,
+      "deleted": 0
+    },
+    {
+      "path": "docs/img/backoff.png",
+      "status": "added",
+      "added": 0,
+      "deleted": 0
+    }
+  ],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}''',
+  'worktree-remove-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'worktree-remove-request/forced.json': r'''{
+  "confirm": true,
+  "force": true
+}''',
+  'worktree-sync-request/merge.json': r'''{}''',
+  'worktree-sync-request/rebase.json': r'''{
+  "rebase": true
+}''',
+  'worktree-sync-result/a-conflict-aborted.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": false,
+  "synced": false,
+  "conflict": true,
+  "mode": "rebase",
+  "files": [
+    "src/payments/retry.py"
+  ],
+  "ahead": 1,
+  "behind": 3,
+  "message": "sync (rebase) conflict with main in: src/payments/retry.py"
+}''',
+  'worktree-sync-result/synced.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "synced": true,
+  "conflict": false,
+  "mode": "merge",
+  "files": [],
+  "ahead": 3,
+  "behind": 0,
   "message": null
 }''',
 };

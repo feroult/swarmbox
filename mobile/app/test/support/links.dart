@@ -12,7 +12,7 @@ import 'app_harness.dart';
 /// The demo box with what a test needs: a link not live, refusals by command, the screen reads counted, the step-ups
 /// seen, a box without voice.
 class TestLink extends DemoLink {
-  TestLink({this.health = LinkHealth.live, this.only, FakeBox? box})
+  TestLink({this.health = LinkHealth.live, this.only, this.stream = false, FakeBox? box})
     : super(box: box ?? FakeBox.design(clock: () => designMoment));
 
   /// The link's health now.
@@ -47,6 +47,12 @@ class TestLink extends DemoLink {
     );
   }
 
+  /// How many times the link was asked to try again now ([wake]).
+  int wakes = 0;
+
+  @override
+  void wake() => wakes++;
+
   @override
   void sendPresence(PresenceState state, {String? agentId}) => presences.add((state, agentId));
 
@@ -79,6 +85,10 @@ class TestLink extends DemoLink {
   /// The box's capabilities instead of the demo's.
   final Set<String>? only;
 
+  /// Whether the box streams its terminals (1.13, `terminal.stream`). Off unless asked: most tests read the polled
+  /// screen, which stays the fallback.
+  final bool stream;
+
   /// The next command of this name is refused with this code.
   final Map<String, String> refuse = {};
 
@@ -98,7 +108,10 @@ class TestLink extends DemoLink {
   LinkStatus get status => LinkStatus(health, since: designMoment, lastLive: designMoment);
 
   @override
-  Set<String> get capabilities => only ?? super.capabilities;
+  Set<String> get capabilities {
+    final all = only ?? super.capabilities;
+    return stream ? all : all.difference(FakeBox.streamOf113);
+  }
 
   void _maybe(String command) {
     final code = refuse.remove(command);
@@ -199,10 +212,16 @@ class TestLink extends DemoLink {
   final List<(String, int, int)?> sizes = [];
 
   @override
-  Future<void> holdSize(String agentId, int cols, int rows) async => sizes.add((agentId, cols, rows));
+  Future<void> holdSize(String agentId, int cols, int rows) async {
+    sizes.add((agentId, cols, rows));
+    await super.holdSize(agentId, cols, rows);
+  }
 
   @override
-  Future<void> releaseSize(String agentId) async => sizes.add(null);
+  Future<void> releaseSize(String agentId) async {
+    sizes.add(null);
+    await super.releaseSize(agentId);
+  }
 
   /// While set, the screen has these lines and styles (the box's colours, 1.5), not the demo's.
   (List<String>, List<List<ScreenRun>>?)? screenAs;

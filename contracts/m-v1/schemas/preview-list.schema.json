@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/preview-list.schema.json",
+  "title": "GET /m/v1/previews",
+  "description": "The box's dev servers (1.9, capability previews, scope read), as the Studio's previews gallery sees them (previews-gallery.mjs): the ports shared with swarmbox-preview, then the ports a program of a repository listens on that are not shared yet (detected; the agents' and the box's own servers are never listed). Each was probed when asked (at most 1.5 s each), so the app refetches rather than caches. At most 100.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["previews"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "previews": {
+      "type": "array",
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/preview" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "preview": {
+      "type": "object",
+      "required": ["port", "name", "shared", "state", "latency_ms", "http_status", "title", "urls", "repo", "command", "added_at"],
+      "properties": {
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "name": { "description": "The name it was shared with (swarmbox-preview --name), else null.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 63 }, { "type": "null" }] },
+        "shared": { "description": "Shared with swarmbox-preview (true), or only detected (false): a detected port has no public address until it is shared.", "type": "boolean" },
+        "state": { "description": "up: it answered HTTP; listening: it accepts but answered no HTTP in time; down: nothing accepts.", "enum": ["up", "listening", "down"] },
+        "latency_ms": { "description": "How long the probe took, while up or listening; null when down.", "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "http_status": { "description": "The probe's HTTP status, while up; else null.", "anyOf": [{ "type": "integer", "minimum": 100, "maximum": 599 }, { "type": "null" }] },
+        "title": { "description": "The page's <title>, when it answered HTML with one; else null.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }] },
+        "urls": { "$ref": "#/$defs/urls" },
+        "repo": {
+          "description": "The repository of the program that listens, when the box knows it; else null.",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["name", "path", "branch", "is_worktree"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "path": { "description": "Its root, with the home as ~.", "type": "string", "minLength": 1 },
+                "branch": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+                "is_worktree": { "type": "boolean" }
+              },
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
+        "command": { "description": "The program that listens (its name, such as vite or python3), when the box can read it; else null. Never its arguments.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] },
+        "added_at": { "description": "When it was shared; null for a detected port.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    "urls": {
+      "type": "object",
+      "required": ["public", "local"],
+      "properties": {
+        "public": { "description": "The addresses through the box's domains (the tunnel): what the app opens. Empty when not shared or the box has no domain.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^https?://" } },
+        "local": { "description": "The addresses on the box itself (http://127.0.0.1:<port>/): for a person at the box, shown and copied, never opened by the app.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^https?://" } }
+      },
+      "additionalProperties": false
+    }
+  }
+}

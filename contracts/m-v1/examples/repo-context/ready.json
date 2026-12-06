@@ -1,0 +1,13 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "f_1a2b3c4d",
+  "name": "shop-api",
+  "state": "ready",
+  "text": "# shop-api\n\nGo HTTP service with Postgres. Run `go test ./...`.\n",
+  "truncated": false,
+  "written_at": "2026-12-06T00:40:00Z",
+  "age_sec": 1200,
+  "base_commit": "02c1c5ce9ffb",
+  "error": null
+}

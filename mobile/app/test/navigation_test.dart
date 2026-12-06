@@ -5,12 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/app.dart';
 import 'package:swarmbox/core/connection/known_boxes.dart';
+import 'package:swarmbox/features/onboarding/application/onboarding_provider.dart';
+import 'package:swarmbox/features/onboarding/domain/onboarding.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 
-/// The app without a box (home is Connect), with its router at hand.
+/// The app without a box (home is Connect, the welcome seen), with its router at hand.
 Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
-  final container = ProviderContainer(overrides: [pairingStoreProvider.overrideWithValue(MemoryPairingStore())]);
+  final container = ProviderContainer(
+    overrides: [
+      pairingStoreProvider.overrideWithValue(MemoryPairingStore()),
+      initialOnboardingProvider.overrideWithValue(OnboardingState.done),
+    ],
+  );
   addTearDown(container.dispose);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const SwarmBoxApp()));
   return container;
@@ -24,7 +31,7 @@ Finder get _home => find.byWidgetPredicate(
 void main() {
   const screens = {Routes.settings: 'Settings', Routes.connect: 'Your sysop and its agents'};
 
-  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This tab is closed.'}.entries) {
+  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'closed on the box'}.entries) {
     testWidgets('$path opens from the sysop, and Back returns to it', (tester) async {
       final container = await _pumpApp(tester);
       unawaited(container.read(routerProvider).push(path));
@@ -45,7 +52,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Settings', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('settings')), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);
@@ -55,20 +62,36 @@ void main() {
     final router = (await _pumpApp(tester)).read(routerProvider);
     router.go(Routes.lens('t3'));
     await tester.pumpAndSettle();
-    expect(find.text('t3', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('lens-closed')), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);
   });
 
-  testWidgets('a path the app does not know says so, and Back returns to the sysop', (tester) async {
+  testWidgets('a path the app does not know says so, its path behind Details, and Back to home', (tester) async {
     final router = (await _pumpApp(tester)).read(routerProvider);
     router.go('/hologram/7');
     await tester.pumpAndSettle();
-    expect(find.text('Nothing here'), findsOneWidget);
+    expect(find.text("This page isn't in the app"), findsOneWidget);
+    expect(find.text('/hologram/7'), findsNothing);
+    await tester.tap(find.byKey(const Key('not-found-details')));
+    await tester.pumpAndSettle();
     expect(find.text('/hologram/7'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('back')));
+    await tester.tap(find.byKey(const Key('not-found-home')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);
+  });
+
+  testWidgets('Ask the sysop only when the unknown link came from outside the app', (tester) async {
+    final router = (await _pumpApp(tester)).read(routerProvider);
+    router.go('/hologram/7');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('not-found-ask')), findsOneWidget);
+    router.go(Routes.sysop);
+    await tester.pumpAndSettle();
+    unawaited(router.push('/settings/hologram'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('not-found')), findsOneWidget);
+    expect(find.byKey(const Key('not-found-ask')), findsNothing);
   });
 }

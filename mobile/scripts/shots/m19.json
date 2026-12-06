@@ -1,0 +1,11 @@
+[
+  ["size", 390, 844], ["nav", "?demo"], ["expect", "shop-api"], ["shot", "home-390"],
+  ["click", "shop-api: 3 agents"], ["expect", "Merge all"], ["shot", "sheet-390"],
+  ["click", "Merge all"], ["expect", "Ask the sysop"], ["shot", "merge-all-confirm-390"],
+  ["nav", "?demo"], ["expect", "shop-api"], ["click", "Agents of shop-api"], ["shot", "folded-390"],
+  ["size", 320, 700], ["nav", "?demo"], ["expect", "shop-api"], ["shot", "home-320"],
+  ["click", "shop-api: 3 agents"], ["expect", "Merge all"], ["shot", "sheet-320"],
+  ["platform", "ios"], ["size", 390, 844], ["nav", "?demo"], ["click", "shop-api: 3 agents"], ["expect", "Merge all"], ["shot", "sheet-ios-390"],
+  ["platform", "android"], ["theme", "latte"], ["nav", "?demo"], ["click", "shop-api: 3 agents"], ["expect", "Merge all"], ["shot", "sheet-android-latte-390"],
+  ["nav", "?demo"], ["click", "swarmbox: 1 agent"], ["expect", "New agent here"], ["shot", "sheet-swarmbox-latte-390"]
+]

@@ -1,0 +1,259 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "7d",
+  "since": "2026-11-23T09:44:10Z",
+  "first_record": "2026-09-02T14:10:00Z",
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 41.287314,
+    "total_tokens": 61234500,
+    "tokens": {
+      "input": 1203400,
+      "output": 812300,
+      "cache_read": 55101200,
+      "cache_write": 4117600
+    },
+    "unpriced_tokens": 182000,
+    "cost_kinds": {
+      "input": 3.6102,
+      "output": 12.1845,
+      "cache_read": 16.53036,
+      "cache_write": 8.902254,
+      "web_search": 0.06
+    },
+    "cache_hit": 0.9134,
+    "cache_saved": 148.77324,
+    "sessions": 23,
+    "messages": 1874
+  },
+  "previous": {
+    "start": "2026-11-16T09:44:10Z",
+    "end": "2026-11-23T09:44:10Z",
+    "cost": 35.104221,
+    "total_tokens": 52018800,
+    "tokens": {
+      "input": 1100200,
+      "output": 702100,
+      "cache_read": 46211000,
+      "cache_write": 4005500
+    },
+    "unpriced_tokens": 0,
+    "cache_hit": 0.8988,
+    "sessions": 19
+  },
+  "bucket": "day",
+  "series": [
+    {
+      "start": "2026-11-24T00:00:00Z",
+      "cost": 4.9833,
+      "total_tokens": 7142300,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 4.1021,
+          "total_tokens": 6120300
+        },
+        {
+          "agent": "codex",
+          "cost": 0.8812,
+          "total_tokens": 1022000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-25T00:00:00Z",
+      "cost": 7.1248,
+      "total_tokens": 10343100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 6.0203,
+          "total_tokens": 8840100
+        },
+        {
+          "agent": "codex",
+          "cost": 1.1045,
+          "total_tokens": 1503000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-26T00:00:00Z",
+      "cost": 5.7115,
+      "total_tokens": 8321400,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 5.5011,
+          "total_tokens": 7920400
+        },
+        {
+          "agent": "codex",
+          "cost": 0.2104,
+          "total_tokens": 401000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-27T00:00:00Z",
+      "cost": 8.3604,
+      "total_tokens": 11012500,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 7.8102,
+          "total_tokens": 10110200
+        },
+        {
+          "agent": "codex",
+          "cost": 0.5502,
+          "total_tokens": 902300
+        }
+      ]
+    },
+    {
+      "start": "2026-11-29T00:00:00Z",
+      "cost": 3.3117,
+      "total_tokens": 4520100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 3.2205,
+          "total_tokens": 4400100
+        },
+        {
+          "agent": "codex",
+          "cost": 0.0912,
+          "total_tokens": 120000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-30T00:00:00Z",
+      "cost": 11.7957,
+      "total_tokens": 17895100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 9.3302,
+          "total_tokens": 13000500
+        },
+        {
+          "agent": "codex",
+          "cost": 2.4655,
+          "total_tokens": 4894600
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "agent": "claude",
+      "label": "Claude Code",
+      "cost": 35.9844,
+      "total_tokens": 50391600,
+      "tokens": {
+        "input": 902100,
+        "output": 701200,
+        "cache_read": 45800300,
+        "cache_write": 2988000
+      },
+      "cache_hit": 0.9283,
+      "sessions": 17,
+      "messages": 1502,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "agent": "codex",
+      "label": "Codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "sessions": 6,
+      "messages": 372,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "cost": 33.1021,
+      "total_tokens": 45100200,
+      "tokens": {
+        "input": 800100,
+        "output": 650100,
+        "cache_read": 41000000,
+        "cache_write": 2650000
+      },
+      "cache_hit": 0.9285,
+      "messages": 1300,
+      "price": {
+        "input": 5.0,
+        "output": 25.0,
+        "cache_read": 0.5
+      }
+    },
+    {
+      "model": "gpt-5.3-codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "messages": 372,
+      "price": {
+        "input": 1.25,
+        "output": 10.0,
+        "cache_read": 0.125
+      }
+    },
+    {
+      "model": "local-qwen3-coder",
+      "cost": 0.0,
+      "total_tokens": 182000,
+      "tokens": {
+        "input": 120000,
+        "output": 62000,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "cache_hit": 0.0,
+      "messages": 40,
+      "price": null
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree": "shop-api · retry-jitter",
+      "path": "~/shop-api/.worktrees/retry-jitter",
+      "branch": "retry-jitter",
+      "agent": "claude",
+      "cost": 18.2201,
+      "total_tokens": 25100300,
+      "sessions": 6,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "worktree": "shop-api",
+      "path": "~/shop-api",
+      "branch": "main",
+      "agent": "codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "sessions": 6,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "truncated": false
+}

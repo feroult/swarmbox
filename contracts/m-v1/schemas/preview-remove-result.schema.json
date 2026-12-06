@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/preview-remove-result.schema.json",
+  "title": "DELETE /m/v1/previews/{port} and POST /m/v1/previews/prune's answer",
+  "description": "The ports no longer shared (1.10, capability previews.manage). DELETE removes the one named; prune (no body, no confirm: only ports nothing listens on go, as the Studio's 'remove every down one') removes every shared port that is down and answers an empty list when there is none. Signed (agents.manage), no step-up.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "removed"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "const": true },
+    "removed": {
+      "type": "array",
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 1, "maximum": 65535 }
+    }
+  },
+  "additionalProperties": false
+}

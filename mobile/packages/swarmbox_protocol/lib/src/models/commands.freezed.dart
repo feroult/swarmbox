@@ -1946,6 +1946,8 @@ class __$AnswerRequestCopyWithImpl<$Res> implements _$AnswerRequestCopyWith<$Res
 mixin _$SendRequest {
   String get mode;
   String get text;
+  @JsonKey(includeIfNull: false)
+  List<String>? get attachments;
 
   /// Create a copy of SendRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -1964,20 +1966,21 @@ mixin _$SendRequest {
         (other.runtimeType == runtimeType &&
             other is SendRequest &&
             (identical(other.mode, _this.mode) || other.mode == _this.mode) &&
-            (identical(other.text, _this.text) || other.text == _this.text));
+            (identical(other.text, _this.text) || other.text == _this.text) &&
+            const DeepCollectionEquality().equals(other.attachments, _this.attachments));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as SendRequest;
-    return Object.hash(runtimeType, _this.mode, _this.text);
+    return Object.hash(runtimeType, _this.mode, _this.text, const DeepCollectionEquality().hash(_this.attachments));
   }
 
   @override
   String toString() {
     final _this = this as SendRequest;
-    return 'SendRequest(mode: ${_this.mode}, text: ${_this.text})';
+    return 'SendRequest(mode: ${_this.mode}, text: ${_this.text}, attachments: ${_this.attachments})';
   }
 }
 
@@ -1985,7 +1988,7 @@ mixin _$SendRequest {
 abstract mixin class $SendRequestCopyWith<$Res> {
   factory $SendRequestCopyWith(SendRequest value, $Res Function(SendRequest) _then) = _$SendRequestCopyWithImpl;
   @useResult
-  $Res call({String mode, String text});
+  $Res call({String mode, String text, @JsonKey(includeIfNull: false) List<String>? attachments});
 }
 
 /// @nodoc
@@ -1999,7 +2002,7 @@ class _$SendRequestCopyWithImpl<$Res> implements $SendRequestCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? mode = null, Object? text = null}) {
+  $Res call({Object? mode = null, Object? text = null, Object? attachments = freezed}) {
     return _then(
       SendRequest(
         mode: null == mode
@@ -2010,6 +2013,10 @@ class _$SendRequestCopyWithImpl<$Res> implements $SendRequestCopyWith<$Res> {
             ? _self.text
             : text // ignore: cast_nullable_to_non_nullable
                   as String,
+        attachments: freezed == attachments
+            ? _self.attachments
+            : attachments // ignore: cast_nullable_to_non_nullable
+                  as List<String>?,
       ),
     );
   }
@@ -2104,13 +2111,13 @@ extension SendRequestPatterns on SendRequest {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(String mode, String text)? $default, {
+    TResult Function(String mode, String text, @JsonKey(includeIfNull: false) List<String>? attachments)? $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _SendRequest() when $default != null:
-        return $default(_that.mode, _that.text);
+        return $default(_that.mode, _that.text, _that.attachments);
       case _:
         return orElse();
     }
@@ -2130,11 +2137,13 @@ extension SendRequestPatterns on SendRequest {
   /// ```
 
   @optionalTypeArgs
-  TResult when<TResult extends Object?>(TResult Function(String mode, String text) $default) {
+  TResult when<TResult extends Object?>(
+    TResult Function(String mode, String text, @JsonKey(includeIfNull: false) List<String>? attachments) $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _SendRequest():
-        return $default(_that.mode, _that.text);
+        return $default(_that.mode, _that.text, _that.attachments);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -2153,11 +2162,13 @@ extension SendRequestPatterns on SendRequest {
   /// ```
 
   @optionalTypeArgs
-  TResult? whenOrNull<TResult extends Object?>(TResult? Function(String mode, String text)? $default) {
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(String mode, String text, @JsonKey(includeIfNull: false) List<String>? attachments)? $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _SendRequest() when $default != null:
-        return $default(_that.mode, _that.text);
+        return $default(_that.mode, _that.text, _that.attachments);
       case _:
         return null;
     }
@@ -2167,13 +2178,24 @@ extension SendRequestPatterns on SendRequest {
 /// @nodoc
 @JsonSerializable()
 class _SendRequest implements SendRequest {
-  const _SendRequest({required this.mode, required this.text});
+  const _SendRequest({required this.mode, required this.text, @JsonKey(includeIfNull: false) List<String>? attachments})
+    : _attachments = attachments;
   factory _SendRequest.fromJson(Map<String, dynamic> json) => _$SendRequestFromJson(json);
 
   @override
   final String mode;
   @override
   final String text;
+  final List<String>? _attachments;
+  @override
+  @JsonKey(includeIfNull: false)
+  List<String>? get attachments {
+    final value = _attachments;
+    if (value == null) return null;
+    if (_attachments is EqualUnmodifiableListView) return _attachments;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(value);
+  }
 
   /// Create a copy of SendRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -2193,18 +2215,19 @@ class _SendRequest implements SendRequest {
         (other.runtimeType == runtimeType &&
             other is _SendRequest &&
             (identical(other.mode, mode) || other.mode == mode) &&
-            (identical(other.text, text) || other.text == text));
+            (identical(other.text, text) || other.text == text) &&
+            const DeepCollectionEquality().equals(other.attachments, _attachments));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, mode, text);
+    return Object.hash(runtimeType, mode, text, const DeepCollectionEquality().hash(_attachments));
   }
 
   @override
   String toString() {
-    return 'SendRequest(mode: $mode, text: $text)';
+    return 'SendRequest(mode: $mode, text: $text, attachments: $attachments)';
   }
 }
 
@@ -2213,7 +2236,7 @@ abstract mixin class _$SendRequestCopyWith<$Res> implements $SendRequestCopyWith
   factory _$SendRequestCopyWith(_SendRequest value, $Res Function(_SendRequest) _then) = __$SendRequestCopyWithImpl;
   @override
   @useResult
-  $Res call({String mode, String text});
+  $Res call({String mode, String text, @JsonKey(includeIfNull: false) List<String>? attachments});
 }
 
 /// @nodoc
@@ -2227,7 +2250,7 @@ class __$SendRequestCopyWithImpl<$Res> implements _$SendRequestCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? mode = null, Object? text = null}) {
+  $Res call({Object? mode = null, Object? text = null, Object? attachments = freezed}) {
     return _then(
       _SendRequest(
         mode: null == mode
@@ -2238,6 +2261,10 @@ class __$SendRequestCopyWithImpl<$Res> implements _$SendRequestCopyWith<$Res> {
             ? _self.text
             : text // ignore: cast_nullable_to_non_nullable
                   as String,
+        attachments: freezed == attachments
+            ? _self._attachments
+            : attachments // ignore: cast_nullable_to_non_nullable
+                  as List<String>?,
       ),
     );
   }
@@ -4099,6 +4126,8 @@ class __$CreateAgentResultCopyWithImpl<$Res> implements _$CreateAgentResultCopyW
 mixin _$CloseAgentRequest {
   @JsonKey(includeIfNull: false)
   bool? get dropPin;
+  @JsonKey(includeIfNull: false)
+  bool? get park;
 
   /// Create a copy of CloseAgentRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -4116,20 +4145,21 @@ mixin _$CloseAgentRequest {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is CloseAgentRequest &&
-            (identical(other.dropPin, _this.dropPin) || other.dropPin == _this.dropPin));
+            (identical(other.dropPin, _this.dropPin) || other.dropPin == _this.dropPin) &&
+            (identical(other.park, _this.park) || other.park == _this.park));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as CloseAgentRequest;
-    return Object.hash(runtimeType, _this.dropPin);
+    return Object.hash(runtimeType, _this.dropPin, _this.park);
   }
 
   @override
   String toString() {
     final _this = this as CloseAgentRequest;
-    return 'CloseAgentRequest(dropPin: ${_this.dropPin})';
+    return 'CloseAgentRequest(dropPin: ${_this.dropPin}, park: ${_this.park})';
   }
 }
 
@@ -4138,7 +4168,7 @@ abstract mixin class $CloseAgentRequestCopyWith<$Res> {
   factory $CloseAgentRequestCopyWith(CloseAgentRequest value, $Res Function(CloseAgentRequest) _then) =
       _$CloseAgentRequestCopyWithImpl;
   @useResult
-  $Res call({@JsonKey(includeIfNull: false) bool? dropPin});
+  $Res call({@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park});
 }
 
 /// @nodoc
@@ -4152,12 +4182,16 @@ class _$CloseAgentRequestCopyWithImpl<$Res> implements $CloseAgentRequestCopyWit
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? dropPin = freezed}) {
+  $Res call({Object? dropPin = freezed, Object? park = freezed}) {
     return _then(
       CloseAgentRequest(
         dropPin: freezed == dropPin
             ? _self.dropPin
             : dropPin // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        park: freezed == park
+            ? _self.park
+            : park // ignore: cast_nullable_to_non_nullable
                   as bool?,
       ),
     );
@@ -4253,13 +4287,14 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(@JsonKey(includeIfNull: false) bool? dropPin)? $default, {
+    TResult Function(@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park)?
+    $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _CloseAgentRequest() when $default != null:
-        return $default(_that.dropPin);
+        return $default(_that.dropPin, _that.park);
       case _:
         return orElse();
     }
@@ -4279,11 +4314,13 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
   /// ```
 
   @optionalTypeArgs
-  TResult when<TResult extends Object?>(TResult Function(@JsonKey(includeIfNull: false) bool? dropPin) $default) {
+  TResult when<TResult extends Object?>(
+    TResult Function(@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park) $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _CloseAgentRequest():
-        return $default(_that.dropPin);
+        return $default(_that.dropPin, _that.park);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -4303,12 +4340,13 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(@JsonKey(includeIfNull: false) bool? dropPin)? $default,
+    TResult? Function(@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park)?
+    $default,
   ) {
     final _that = this;
     switch (_that) {
       case _CloseAgentRequest() when $default != null:
-        return $default(_that.dropPin);
+        return $default(_that.dropPin, _that.park);
       case _:
         return null;
     }
@@ -4318,12 +4356,16 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
 /// @nodoc
 @JsonSerializable()
 class _CloseAgentRequest implements CloseAgentRequest {
-  const _CloseAgentRequest({@JsonKey(includeIfNull: false) this.dropPin});
+  const _CloseAgentRequest({@JsonKey(includeIfNull: false) this.dropPin, @JsonKey(includeIfNull: false) this.park})
+    : assert(dropPin == null || park == null, 'park and drop_pin say opposite things');
   factory _CloseAgentRequest.fromJson(Map<String, dynamic> json) => _$CloseAgentRequestFromJson(json);
 
   @override
   @JsonKey(includeIfNull: false)
   final bool? dropPin;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? park;
 
   /// Create a copy of CloseAgentRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -4343,18 +4385,19 @@ class _CloseAgentRequest implements CloseAgentRequest {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is _CloseAgentRequest &&
-            (identical(other.dropPin, dropPin) || other.dropPin == dropPin));
+            (identical(other.dropPin, dropPin) || other.dropPin == dropPin) &&
+            (identical(other.park, park) || other.park == park));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, dropPin);
+    return Object.hash(runtimeType, dropPin, park);
   }
 
   @override
   String toString() {
-    return 'CloseAgentRequest(dropPin: $dropPin)';
+    return 'CloseAgentRequest(dropPin: $dropPin, park: $park)';
   }
 }
 
@@ -4364,7 +4407,7 @@ abstract mixin class _$CloseAgentRequestCopyWith<$Res> implements $CloseAgentReq
       __$CloseAgentRequestCopyWithImpl;
   @override
   @useResult
-  $Res call({@JsonKey(includeIfNull: false) bool? dropPin});
+  $Res call({@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park});
 }
 
 /// @nodoc
@@ -4378,12 +4421,16 @@ class __$CloseAgentRequestCopyWithImpl<$Res> implements _$CloseAgentRequestCopyW
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? dropPin = freezed}) {
+  $Res call({Object? dropPin = freezed, Object? park = freezed}) {
     return _then(
       _CloseAgentRequest(
         dropPin: freezed == dropPin
             ? _self.dropPin
             : dropPin // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        park: freezed == park
+            ? _self.park
+            : park // ignore: cast_nullable_to_non_nullable
                   as bool?,
       ),
     );
@@ -6503,8 +6550,20 @@ class __$MergeWorktreeResultCopyWithImpl<$Res> implements _$MergeWorktreeResultC
 
 /// @nodoc
 mixin _$UpdateSysopConfigRequest {
-  @JsonKey(unknownEnumValue: Autonomy.unknown)
-  Autonomy get autonomy;
+  @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown)
+  Autonomy? get autonomy;
+  @JsonKey(includeIfNull: false)
+  String? get brain;
+  @JsonKey(includeIfNull: false)
+  String? get model;
+  @JsonKey(includeIfNull: false)
+  int? get countdown;
+  @JsonKey(includeIfNull: false)
+  bool? get autoname;
+  @JsonKey(includeIfNull: false)
+  bool? get autocontext;
+  @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown)
+  SummariesMode? get summaries;
 
   /// Create a copy of UpdateSysopConfigRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -6522,20 +6581,35 @@ mixin _$UpdateSysopConfigRequest {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is UpdateSysopConfigRequest &&
-            (identical(other.autonomy, _this.autonomy) || other.autonomy == _this.autonomy));
+            (identical(other.autonomy, _this.autonomy) || other.autonomy == _this.autonomy) &&
+            (identical(other.brain, _this.brain) || other.brain == _this.brain) &&
+            (identical(other.model, _this.model) || other.model == _this.model) &&
+            (identical(other.countdown, _this.countdown) || other.countdown == _this.countdown) &&
+            (identical(other.autoname, _this.autoname) || other.autoname == _this.autoname) &&
+            (identical(other.autocontext, _this.autocontext) || other.autocontext == _this.autocontext) &&
+            (identical(other.summaries, _this.summaries) || other.summaries == _this.summaries));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as UpdateSysopConfigRequest;
-    return Object.hash(runtimeType, _this.autonomy);
+    return Object.hash(
+      runtimeType,
+      _this.autonomy,
+      _this.brain,
+      _this.model,
+      _this.countdown,
+      _this.autoname,
+      _this.autocontext,
+      _this.summaries,
+    );
   }
 
   @override
   String toString() {
     final _this = this as UpdateSysopConfigRequest;
-    return 'UpdateSysopConfigRequest(autonomy: ${_this.autonomy})';
+    return 'UpdateSysopConfigRequest(autonomy: ${_this.autonomy}, brain: ${_this.brain}, model: ${_this.model}, countdown: ${_this.countdown}, autoname: ${_this.autoname}, autocontext: ${_this.autocontext}, summaries: ${_this.summaries})';
   }
 }
 
@@ -6546,7 +6620,15 @@ abstract mixin class $UpdateSysopConfigRequestCopyWith<$Res> {
     $Res Function(UpdateSysopConfigRequest) _then,
   ) = _$UpdateSysopConfigRequestCopyWithImpl;
   @useResult
-  $Res call({@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy});
+  $Res call({
+    @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown) Autonomy? autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) int? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+  });
 }
 
 /// @nodoc
@@ -6560,13 +6642,45 @@ class _$UpdateSysopConfigRequestCopyWithImpl<$Res> implements $UpdateSysopConfig
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? autonomy = null}) {
+  $Res call({
+    Object? autonomy = freezed,
+    Object? brain = freezed,
+    Object? model = freezed,
+    Object? countdown = freezed,
+    Object? autoname = freezed,
+    Object? autocontext = freezed,
+    Object? summaries = freezed,
+  }) {
     return _then(
       UpdateSysopConfigRequest(
-        autonomy: null == autonomy
+        autonomy: freezed == autonomy
             ? _self.autonomy
             : autonomy // ignore: cast_nullable_to_non_nullable
-                  as Autonomy,
+                  as Autonomy?,
+        brain: freezed == brain
+            ? _self.brain
+            : brain // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        model: freezed == model
+            ? _self.model
+            : model // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        countdown: freezed == countdown
+            ? _self.countdown
+            : countdown // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        autoname: freezed == autoname
+            ? _self.autoname
+            : autoname // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        autocontext: freezed == autocontext
+            ? _self.autocontext
+            : autocontext // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        summaries: freezed == summaries
+            ? _self.summaries
+            : summaries // ignore: cast_nullable_to_non_nullable
+                  as SummariesMode?,
       ),
     );
   }
@@ -6661,13 +6775,30 @@ extension UpdateSysopConfigRequestPatterns on UpdateSysopConfigRequest {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy)? $default, {
+    TResult Function(
+      @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown) Autonomy? autonomy,
+      @JsonKey(includeIfNull: false) String? brain,
+      @JsonKey(includeIfNull: false) String? model,
+      @JsonKey(includeIfNull: false) int? countdown,
+      @JsonKey(includeIfNull: false) bool? autoname,
+      @JsonKey(includeIfNull: false) bool? autocontext,
+      @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    )?
+    $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _UpdateSysopConfigRequest() when $default != null:
-        return $default(_that.autonomy);
+        return $default(
+          _that.autonomy,
+          _that.brain,
+          _that.model,
+          _that.countdown,
+          _that.autoname,
+          _that.autocontext,
+          _that.summaries,
+        );
       case _:
         return orElse();
     }
@@ -6688,12 +6819,29 @@ extension UpdateSysopConfigRequestPatterns on UpdateSysopConfigRequest {
 
   @optionalTypeArgs
   TResult when<TResult extends Object?>(
-    TResult Function(@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy) $default,
+    TResult Function(
+      @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown) Autonomy? autonomy,
+      @JsonKey(includeIfNull: false) String? brain,
+      @JsonKey(includeIfNull: false) String? model,
+      @JsonKey(includeIfNull: false) int? countdown,
+      @JsonKey(includeIfNull: false) bool? autoname,
+      @JsonKey(includeIfNull: false) bool? autocontext,
+      @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    )
+    $default,
   ) {
     final _that = this;
     switch (_that) {
       case _UpdateSysopConfigRequest():
-        return $default(_that.autonomy);
+        return $default(
+          _that.autonomy,
+          _that.brain,
+          _that.model,
+          _that.countdown,
+          _that.autoname,
+          _that.autocontext,
+          _that.summaries,
+        );
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -6713,12 +6861,29 @@ extension UpdateSysopConfigRequestPatterns on UpdateSysopConfigRequest {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy)? $default,
+    TResult? Function(
+      @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown) Autonomy? autonomy,
+      @JsonKey(includeIfNull: false) String? brain,
+      @JsonKey(includeIfNull: false) String? model,
+      @JsonKey(includeIfNull: false) int? countdown,
+      @JsonKey(includeIfNull: false) bool? autoname,
+      @JsonKey(includeIfNull: false) bool? autocontext,
+      @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    )?
+    $default,
   ) {
     final _that = this;
     switch (_that) {
       case _UpdateSysopConfigRequest() when $default != null:
-        return $default(_that.autonomy);
+        return $default(
+          _that.autonomy,
+          _that.brain,
+          _that.model,
+          _that.countdown,
+          _that.autoname,
+          _that.autocontext,
+          _that.summaries,
+        );
       case _:
         return null;
     }
@@ -6728,12 +6893,38 @@ extension UpdateSysopConfigRequestPatterns on UpdateSysopConfigRequest {
 /// @nodoc
 @JsonSerializable()
 class _UpdateSysopConfigRequest implements UpdateSysopConfigRequest {
-  const _UpdateSysopConfigRequest({@JsonKey(unknownEnumValue: Autonomy.unknown) required this.autonomy});
+  const _UpdateSysopConfigRequest({
+    @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown) this.autonomy,
+    @JsonKey(includeIfNull: false) this.brain,
+    @JsonKey(includeIfNull: false) this.model,
+    @JsonKey(includeIfNull: false) this.countdown,
+    @JsonKey(includeIfNull: false) this.autoname,
+    @JsonKey(includeIfNull: false) this.autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) this.summaries,
+  });
   factory _UpdateSysopConfigRequest.fromJson(Map<String, dynamic> json) => _$UpdateSysopConfigRequestFromJson(json);
 
   @override
-  @JsonKey(unknownEnumValue: Autonomy.unknown)
-  final Autonomy autonomy;
+  @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown)
+  final Autonomy? autonomy;
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? brain;
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? model;
+  @override
+  @JsonKey(includeIfNull: false)
+  final int? countdown;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? autoname;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? autocontext;
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown)
+  final SummariesMode? summaries;
 
   /// Create a copy of UpdateSysopConfigRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -6753,18 +6944,24 @@ class _UpdateSysopConfigRequest implements UpdateSysopConfigRequest {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is _UpdateSysopConfigRequest &&
-            (identical(other.autonomy, autonomy) || other.autonomy == autonomy));
+            (identical(other.autonomy, autonomy) || other.autonomy == autonomy) &&
+            (identical(other.brain, brain) || other.brain == brain) &&
+            (identical(other.model, model) || other.model == model) &&
+            (identical(other.countdown, countdown) || other.countdown == countdown) &&
+            (identical(other.autoname, autoname) || other.autoname == autoname) &&
+            (identical(other.autocontext, autocontext) || other.autocontext == autocontext) &&
+            (identical(other.summaries, summaries) || other.summaries == summaries));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, autonomy);
+    return Object.hash(runtimeType, autonomy, brain, model, countdown, autoname, autocontext, summaries);
   }
 
   @override
   String toString() {
-    return 'UpdateSysopConfigRequest(autonomy: $autonomy)';
+    return 'UpdateSysopConfigRequest(autonomy: $autonomy, brain: $brain, model: $model, countdown: $countdown, autoname: $autoname, autocontext: $autocontext, summaries: $summaries)';
   }
 }
 
@@ -6776,7 +6973,15 @@ abstract mixin class _$UpdateSysopConfigRequestCopyWith<$Res> implements $Update
   ) = __$UpdateSysopConfigRequestCopyWithImpl;
   @override
   @useResult
-  $Res call({@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy});
+  $Res call({
+    @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown) Autonomy? autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) int? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+  });
 }
 
 /// @nodoc
@@ -6790,13 +6995,45 @@ class __$UpdateSysopConfigRequestCopyWithImpl<$Res> implements _$UpdateSysopConf
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? autonomy = null}) {
+  $Res call({
+    Object? autonomy = freezed,
+    Object? brain = freezed,
+    Object? model = freezed,
+    Object? countdown = freezed,
+    Object? autoname = freezed,
+    Object? autocontext = freezed,
+    Object? summaries = freezed,
+  }) {
     return _then(
       _UpdateSysopConfigRequest(
-        autonomy: null == autonomy
+        autonomy: freezed == autonomy
             ? _self.autonomy
             : autonomy // ignore: cast_nullable_to_non_nullable
-                  as Autonomy,
+                  as Autonomy?,
+        brain: freezed == brain
+            ? _self.brain
+            : brain // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        model: freezed == model
+            ? _self.model
+            : model // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        countdown: freezed == countdown
+            ? _self.countdown
+            : countdown // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        autoname: freezed == autoname
+            ? _self.autoname
+            : autoname // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        autocontext: freezed == autocontext
+            ? _self.autocontext
+            : autocontext // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        summaries: freezed == summaries
+            ? _self.summaries
+            : summaries // ignore: cast_nullable_to_non_nullable
+                  as SummariesMode?,
       ),
     );
   }

@@ -2,10 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../sysop_activity/application/sysop_activity_provider.dart';
+import '../../sysop_activity/presentation/sysop_activity_view.dart';
+import '../application/refresh.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/unread_provider.dart';
 import 'command_words.dart';
@@ -15,8 +21,14 @@ import 'sysop_screen.dart';
 
 /// Full-screen multi-agent Sysop conversation: no banner wasting vertical space; the animated cube appears only when
 /// the conversation is empty.
+///
+/// Where the box serves the sysop's activity (m-v1 1.14), a segmented control under the header switches between the
+/// conversation and the Activity view ([SysopActivityView]); [activity] opens on it (`/sysop?view=activity`).
 class SysopChatScreen extends ConsumerStatefulWidget {
-  const SysopChatScreen({super.key});
+  const SysopChatScreen({super.key, this.activity = false});
+
+  /// Opens on the Activity view.
+  final bool activity;
 
   @override
   ConsumerState<SysopChatScreen> createState() => _SysopChatScreenState();
@@ -25,6 +37,16 @@ class SysopChatScreen extends ConsumerStatefulWidget {
 class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
   /// The agents with an unseen summary when the chat opened: its catch-up. Seen from then on (Home's "new" goes).
   late final List<AgentCard> _freshCatchUp;
+
+  /// The Activity view is showing (else the conversation).
+  late bool _activity = widget.activity;
+
+  @override
+  void didUpdateWidget(SysopChatScreen old) {
+    super.didUpdateWidget(old);
+    // A link to the other view while this screen shows (`/sysop` ⇄ `/sysop?view=activity`) switches to it.
+    if (widget.activity != old.activity) _activity = widget.activity;
+  }
 
   @override
   void initState() {
@@ -47,35 +69,17 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
   }
 
   Future<void> _confirmReset(BuildContext context) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialog) {
-        final c = SbColors.of(dialog);
-        return AlertDialog(
-          key: const Key('sysop-reset-dialog'),
-          backgroundColor: c.surfaceRaised,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text(
-            dialog.l10n.sysopResetTitle,
-            style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
-          ),
-          content: Text(dialog.l10n.sysopResetBody, style: SbTheme.sans(fontSize: 14, color: c.textMuted)),
-          actions: [
-            TextButton(
-              key: const Key('sysop-reset-cancel'),
-              onPressed: () => Navigator.of(dialog).pop(false),
-              child: Text(dialog.l10n.cancel),
-            ),
-            FilledButton(
-              key: const Key('sysop-reset-confirm'),
-              onPressed: () => Navigator.of(dialog).pop(true),
-              child: Text(dialog.l10n.sysopResetConfirm),
-            ),
-          ],
-        );
-      },
+    final sure = await showConfirm(
+      context,
+      key: const Key('sysop-reset-dialog'),
+      title: context.l10n.sysopResetTitle,
+      body: context.l10n.sysopResetBody,
+      confirmLabel: context.l10n.sysopResetConfirm,
+      destructive: true,
+      confirmKey: const Key('sysop-reset-confirm'),
+      cancelKey: const Key('sysop-reset-cancel'),
     );
-    if (sure != true || !context.mounted) return;
+    if (!sure || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(sysopCommandsProvider).resetSysop();
@@ -104,9 +108,11 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final repoCount = sessions?.groups.length ?? 0;
+    final served = ref.watch(sysopActivityServedProvider);
+    final activity = served && _activity;
 
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -151,38 +157,68 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      IconButton(
-                        key: const Key('sysop-reset-button'),
-                        tooltip: l10n.newConversationTooltip,
-                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                        padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          backgroundColor: c.surfaceRaised,
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: BorderSide(color: c.separator),
+                      // Less frequent actions in the platform's menu (an iOS pull-down, the Android overflow);
+                      // there is no refresh button: the feed is live, and a pull down reads the box afresh.
+                      AdaptiveMenuButton(
+                        buttonKey: const Key('sysop-chat-menu'),
+                        identifier: 'sysop-chat.more',
+                        label: l10n.sysopChatMenu,
+                        items: [
+                          SbMenuItem(
+                            key: const Key('sysop-reset-button'),
+                            label: l10n.newConversationTooltip,
+                            icon: 'plus',
+                            onSelected: () => _confirmReset(context),
                           ),
-                        ),
-                        onPressed: () => _confirmReset(context),
-                        icon: SbIcon('refresh-sm', size: 15, color: c.textMuted),
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-            Expanded(
-              child: Conversation(home: home, catchUp: catchUp, briefing: briefing),
-            ),
-            SysopDock(
-              placeholder: home.goalLive ? l10n.dockSteer : l10n.sysopCoordinateHint,
-              targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
-              target: home.pointed,
-              onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
-              showStop: home.goalLive,
-              speakWithLabel: !home.goalLive,
-            ),
+            if (served)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: SbSegmented<bool>(
+                  key: const Key('sysop-chat-view'),
+                  options: [(false, l10n.sysopActSegConversation), (true, l10n.sysopActSegActivity)],
+                  selected: activity,
+                  onHaptic: (k) => ref.read(hapticsProvider).play(k),
+                  onChanged: (v) => setState(() => _activity = v),
+                ),
+              ),
+            if (activity)
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  identifier: 'sysop-activity',
+                  explicitChildNodes: true,
+                  child: const SysopActivityView(),
+                ),
+              )
+            else ...[
+              Expanded(
+                // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
+                child: RefreshIndicator.adaptive(
+                  key: const Key('sysop-chat-refresh'),
+                  onRefresh: () {
+                    ref.read(hapticsProvider).medium();
+                    return ref.read(homeRefreshProvider)();
+                  },
+                  color: c.accent,
+                  child: Conversation(home: home, catchUp: catchUp, briefing: briefing),
+                ),
+              ),
+              SysopDock(
+                placeholder: home.goalLive ? l10n.dockSteer : l10n.sysopCoordinateHint,
+                targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
+                target: home.pointed,
+                onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
+                showStop: home.goalLive,
+                speakWithLabel: !home.goalLive,
+              ),
+            ],
           ],
         ),
       ),

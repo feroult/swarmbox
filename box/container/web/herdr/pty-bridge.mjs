@@ -181,6 +181,58 @@ const WS_DRAIN_POLL_MS = 50;
 // Input a socket sends while its attach is in flight is replayed after it, up to the page's own cap (terminal.js pendingInput).
 const ATTACH_INPUT_MAX = 64;
 
+/**
+ * One line of a headless xterm buffer as text with SGR sequences only (colours, bold, dim, italic, underline, reverse; no
+ * cursor move). With `trim`, the default-style spaces at its end are dropped and it ends reset.
+ */
+export function sgrLine(line, cell, { trim = false } = {}) {
+  let row = '';
+  let last = '\x1b[0m';
+  let keep = 0; // the length of `row` up to its last cell that shows something
+  let keepSgr = last; // the style in force there
+  if (line) {
+    for (let x = 0; x < line.length; x++) {
+      line.getCell(x, cell);
+      if (cell.getWidth() === 0) continue;
+      let ch = cell.getChars() || ' ';
+      if (cell.isInvisible() || ch.charCodeAt(0) < 0x20) ch = ' ';
+      const sgr = cellSgr(cell);
+      if (sgr !== last) {
+        row += sgr;
+        last = sgr;
+      }
+      row += ch;
+      if (ch !== ' ' || sgr !== '\x1b[0m') {
+        keep = row.length;
+        keepSgr = sgr;
+      }
+    }
+  }
+  if (!trim) return row;
+  row = row.slice(0, keep);
+  return keepSgr === '\x1b[0m' ? row : `${row}\x1b[0m`;
+}
+
+/**
+ * A headless xterm as one repaint for a fresh terminal of its size: the normal buffer's history and screen, then (a
+ * full-screen program on) the alternate screen, then the cursor where it is. What the app's live terminal starts from.
+ */
+export function replayOf(xterm) {
+  const normal = xterm.buffer.normal;
+  const active = xterm.buffer.active;
+  const cell = normal.getNullCell();
+  const rowsOf = (buf, from, to) => {
+    const out = [];
+    for (let y = from; y < to; y++) out.push(sgrLine(buf.getLine(y), cell, { trim: true }));
+    return out.join('\r\n');
+  };
+  let text = `\x1b[0m${rowsOf(normal, 0, normal.baseY + xterm.rows)}`;
+  const alt = active.type === 'alternate';
+  if (alt) text += `\x1b[?1049h\x1b[H\x1b[2J${rowsOf(active, 0, xterm.rows)}`;
+  text += `\x1b[0m\x1b[${active.cursorY + 1};${active.cursorX + 1}H`;
+  return { text, alt };
+}
+
 export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = () => {} }) {
   // Per-terminal viewport ownership + global last-active client tracking so only the last
   // channel with real user activity (keyboard/pointer/wheel/explicit tab action) sizes the PTY.
@@ -376,9 +428,14 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         const Term = await loadHeadless();
         if (Term) rec.xterm = new Term({ cols: rec.wantCols, rows: rec.wantRows, scrollback: HELD_HISTORY, allowProposedApi: true });
         const onData = (buf) => {
-          if (!rec.xterm) return;
-          rec.xterm.write(buf);
-          rec.painted = true;
+          if (rec.xterm) {
+            rec.xterm.write(buf);
+            rec.painted = true;
+          }
+          for (const w of watchersOf(id)) {
+            if (w.live) w.onData(buf);
+            else if (w.pending) w.pending.push(buf);
+          }
         };
         rec.stream = await hc.attach(termId, rec.wantCols, rec.wantRows, { onData }, rec.xterm ? HELD_HISTORY : 0);
       } catch (err) {
@@ -396,6 +453,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       }
       rec.streamCols = rec.wantCols;
       rec.streamRows = rec.wantRows;
+      for (const w of watchersOf(id)) startWatcher(rec, room, w);
     }
     const wasOwner = room.owner === rec;
     claimPtyOwnership(room, rec, { cols, rows, reason: 'mobile-hold' });
@@ -426,16 +484,79 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       rec.stream = null;
     }
     disposeHeadless(rec);
+    // its watchers wait for the next hold, which starts them again with a replay
+    for (const w of watchersOf(id)) {
+      w.live = false;
+      w.pending = null;
+    }
     return true;
   }
 
   function fitHeadless(rec, room) {
-    if (!rec.xterm) return;
     const cols = room.ptyCols || rec.wantCols;
     const rows = room.ptyRows || rec.wantRows;
-    if (rec.xterm.cols !== cols || rec.xterm.rows !== rows) {
+    if (rec.xterm && (rec.xterm.cols !== cols || rec.xterm.rows !== rows)) {
       try { rec.xterm.resize(cols, rows); } catch (_) {}
     }
+    if (rec.holder && (rec.shownCols !== cols || rec.shownRows !== rows)) {
+      rec.shownCols = cols;
+      rec.shownRows = rows;
+      for (const w of watchersOf(`${rec.termId}\n${rec.holder}`)) if (w.live) w.onSize(cols, rows);
+    }
+  }
+
+  // The app's live terminal (mobile WS /m/v1/agents/{id}/terminal/ws, m-v1 1.13): a watcher of what a holder's stream
+  // paints. It attaches nothing (the hold's stream is the one), so it never sizes the PTY; each hold starts it with a
+  // replay (the headless xterm's history and screen as one repaint) and then the live bytes, in order.
+  const watchers = new Map(); // `${termId}\n${holder}` -> Set of { onReplay, onData, onSize, live, pending }
+  function watchersOf(id) {
+    return watchers.get(id) || [];
+  }
+  function startWatcher(rec, room, w) {
+    if (w.live || w.pending) return;
+    const cols = room.ptyCols || rec.wantCols;
+    const rows = room.ptyRows || rec.wantRows;
+    rec.shownCols = cols;
+    rec.shownRows = rows;
+    if (!rec.xterm) { // no picture of the tab here: the live bytes alone
+      w.live = true;
+      w.onReplay({ cols, rows, alt: false, bytes: null });
+      return;
+    }
+    // What the stream gave before now is in the replay once the headless xterm has parsed it (its write callback); what
+    // it gives meanwhile waits in `pending` and follows the replay.
+    w.pending = [];
+    const xterm = rec.xterm;
+    xterm.write('', () => {
+      if (!w.pending || rec.xterm !== xterm) return; // released or unwatched meanwhile
+      const pending = w.pending;
+      w.pending = null;
+      w.live = true;
+      const r = replayOf(xterm);
+      w.onReplay({ cols: xterm.cols, rows: xterm.rows, alt: r.alt, bytes: Buffer.from(r.text, 'utf8') });
+      for (const buf of pending) w.onData(buf);
+    });
+  }
+  /**
+   * Watches what `holder`'s stream of the tab paints: `onReplay({cols, rows, alt, bytes})` at each hold (bytes: the
+   * repaint, or null when there is no picture of the tab here), then `onData(buf)` live, `onSize(cols, rows)` when the
+   * PTY takes another size. Quiet while the holder holds nothing. Returns the function that stops it.
+   */
+  function watchHeld(termId, holder, { onReplay, onData, onSize }) {
+    const id = `${termId}\n${holder}`;
+    const w = { onReplay, onData, onSize, live: false, pending: null };
+    let set = watchers.get(id);
+    if (!set) watchers.set(id, (set = new Set()));
+    set.add(w);
+    const rec = holders.get(id);
+    const room = ptyRooms.get(termId);
+    if (rec && rec.stream && room) startWatcher(rec, room, w);
+    return () => {
+      w.live = false;
+      w.pending = null;
+      set.delete(w);
+      if (set.size === 0 && watchers.get(id) === set) watchers.delete(id);
+    };
   }
 
   function disposeHeadless(rec) {
@@ -456,26 +577,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     const end = buf.baseY + rec.xterm.rows;
     const cell = buf.getNullCell();
     const out = [];
-    for (let y = Math.max(0, end - n); y < end; y++) {
-      const line = buf.getLine(y);
-      let row = '';
-      let last = '\x1b[0m';
-      if (line) {
-        for (let x = 0; x < line.length; x++) {
-          line.getCell(x, cell);
-          if (cell.getWidth() === 0) continue;
-          let ch = cell.getChars() || ' ';
-          if (cell.isInvisible() || ch.charCodeAt(0) < 0x20) ch = ' ';
-          const sgr = cellSgr(cell);
-          if (sgr !== last) {
-            row += sgr;
-            last = sgr;
-          }
-          row += ch;
-        }
-      }
-      out.push(row);
-    }
+    for (let y = Math.max(0, end - n); y < end; y++) out.push(sgrLine(buf.getLine(y), cell));
     return { text: out.join('\n'), alt: buf.type === 'alternate' };
   }
 
@@ -999,6 +1101,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     holdSize,
     releaseSize,
     heldScreen,
+    watchHeld,
     onSizeEvent,
     handlePtyConnection,
     termModeCount: () => termModes.size,

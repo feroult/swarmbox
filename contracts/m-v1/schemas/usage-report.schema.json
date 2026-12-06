@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/usage-report.schema.json",
+  "title": "GET /m/v1/usage?period=24h|7d|30d|all",
+  "description": "What the agents spent (1.9, capability usage, scope read): the part of the Studio's /api/usage (swarmbox-usage --json --timeline) a phone shows. period is 24h, 7d (the default), 30d or all; anything else is 400 bad_request. Money is US dollars at list prices (prices_as_of), rounded to 6 decimals; tokens that have no price count in unpriced_tokens and in no cost. A box without swarmbox-usage answers 503 unavailable. Times that swarmbox-usage writes with +00:00 are sent with a Z.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["period", "since", "first_record", "prices_as_of", "total", "previous", "bucket", "series", "agents", "models", "worktrees", "truncated"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "period": { "enum": ["24h", "7d", "30d", "all"] },
+    "since": { "description": "Where the period starts (server_time minus the period); null for all.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "first_record": { "description": "The oldest record of the box's usage ledger, which all starts from; null when it is empty.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "prices_as_of": { "description": "The date of the list prices the costs use.", "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "total": { "$ref": "#/$defs/total" },
+    "previous": {
+      "description": "The span of the same length just before since, to compare with (for 7d: the 7 days before); null for all.",
+      "anyOf": [{ "$ref": "#/$defs/previous" }, { "type": "null" }]
+    },
+    "bucket": { "description": "What one point of series covers: an hour for 24h, a day (UTC) for 7d and 30d, a day for all up to 92 days of records, then a week (from Monday, UTC).", "enum": ["hour", "day", "week"] },
+    "series": {
+      "description": "The cost and tokens per bucket, oldest first, each split by agent: the bar chart. A bucket with no usage is left out. At most 400 (all: the most recent).",
+      "type": "array",
+      "maxItems": 400,
+      "items": { "$ref": "#/$defs/point" }
+    },
+    "agents": { "description": "Per agent, most expensive first (then most tokens).", "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/agent_row" } },
+    "models": { "description": "Per model, most expensive first, at most 50.", "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/model_row" } },
+    "worktrees": { "description": "Per folder and agent (the Studio's 'by worktree'), most expensive first, at most 50.", "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/worktree_row" } },
+    "truncated": { "description": "A list or series was cut to its maximum; total still counts everything.", "type": "boolean" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "money": { "description": "US dollars.", "type": "number", "minimum": 0 },
+    "count": { "type": "integer", "minimum": 0 },
+    "share": { "description": "Cache reads over the prompt (input + cache reads + cache writes), 0 to 1; null when there was no prompt.", "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] },
+    "agent": { "description": "An agent id of the box (claude, codex, opencode, agy, or another addon's).", "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,40}$" },
+    "tokens": {
+      "description": "Tokens per kind; cache_write counts the 5-minute and the 1-hour writes.",
+      "type": "object",
+      "required": ["input", "output", "cache_read", "cache_write"],
+      "properties": {
+        "input": { "$ref": "#/$defs/count" },
+        "output": { "$ref": "#/$defs/count" },
+        "cache_read": { "$ref": "#/$defs/count" },
+        "cache_write": { "$ref": "#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "total": {
+      "type": "object",
+      "required": ["cost", "total_tokens", "tokens", "unpriced_tokens", "cost_kinds", "cache_hit", "cache_saved", "sessions", "messages"],
+      "properties": {
+        "cost": { "$ref": "#/$defs/money" },
+        "total_tokens": { "$ref": "#/$defs/count" },
+        "tokens": { "$ref": "#/$defs/tokens" },
+        "unpriced_tokens": { "$ref": "#/$defs/count" },
+        "cost_kinds": {
+          "description": "The breakdown: cost per kind of token, and of web searches.",
+          "type": "object",
+          "required": ["input", "output", "cache_read", "cache_write", "web_search"],
+          "properties": {
+            "input": { "$ref": "#/$defs/money" },
+            "output": { "$ref": "#/$defs/money" },
+            "cache_read": { "$ref": "#/$defs/money" },
+            "cache_write": { "$ref": "#/$defs/money" },
+            "web_search": { "$ref": "#/$defs/money" }
+          },
+          "additionalProperties": false
+        },
+        "cache_hit": { "$ref": "#/$defs/share" },
+        "cache_saved": { "description": "What reading from the cache saved against paying the input price.", "$ref": "#/$defs/money" },
+        "sessions": { "$ref": "#/$defs/count" },
+        "messages": { "$ref": "#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "previous": {
+      "type": "object",
+      "required": ["start", "end", "cost", "total_tokens", "tokens", "unpriced_tokens", "cache_hit", "sessions"],
+      "properties": {
+        "start": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "end": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "cost": { "$ref": "#/$defs/money" },
+        "total_tokens": { "$ref": "#/$defs/count" },
+        "tokens": { "$ref": "#/$defs/tokens" },
+        "unpriced_tokens": { "$ref": "#/$defs/count" },
+        "cache_hit": { "$ref": "#/$defs/share" },
+        "sessions": { "$ref": "#/$defs/count" }
+      },
+      "additionalProperties": false
+    },
+    "point": {
+      "type": "object",
+      "required": ["start", "cost", "total_tokens", "agents"],
+      "properties": {
+        "start": { "description": "Where the bucket starts, UTC.", "$ref": "common.schema.json#/$defs/timestamp" },
+        "cost": { "$ref": "#/$defs/money" },
+        "total_tokens": { "$ref": "#/$defs/count" },
+        "agents": {
+          "description": "The bucket split by agent, most expensive first.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["agent", "cost", "total_tokens"],
+            "properties": {
+              "agent": { "$ref": "#/$defs/agent" },
+              "cost": { "$ref": "#/$defs/money" },
+              "total_tokens": { "$ref": "#/$defs/count" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "agent_row": {
+      "type": "object",
+      "required": ["agent", "label", "cost", "total_tokens", "tokens", "cache_hit", "sessions", "messages", "last"],
+      "properties": {
+        "agent": { "$ref": "#/$defs/agent" },
+        "label": { "description": "The agent's name as the Studio shows it (Claude Code).", "type": "string", "minLength": 1 },
+        "cost": { "$ref": "#/$defs/money" },
+        "total_tokens": { "$ref": "#/$defs/count" },
+        "tokens": { "$ref": "#/$defs/tokens" },
+        "cache_hit": { "$ref": "#/$defs/share" },
+        "sessions": { "$ref": "#/$defs/count" },
+        "messages": { "$ref": "#/$defs/count" },
+        "last": { "description": "Its last record in the period, or null.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    "model_row": {
+      "type": "object",
+      "required": ["model", "cost", "total_tokens", "tokens", "cache_hit", "messages", "price"],
+      "properties": {
+        "model": { "description": "The model id the agent recorded.", "type": "string", "minLength": 1, "maxLength": 128 },
+        "cost": { "$ref": "#/$defs/money" },
+        "total_tokens": { "$ref": "#/$defs/count" },
+        "tokens": { "$ref": "#/$defs/tokens" },
+        "cache_hit": { "$ref": "#/$defs/share" },
+        "messages": { "$ref": "#/$defs/count" },
+        "price": {
+          "description": "Its list price, dollars per million tokens; null when the box has none (its tokens are unpriced).",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["input", "output", "cache_read"],
+              "properties": {
+                "input": { "$ref": "#/$defs/money" },
+                "output": { "$ref": "#/$defs/money" },
+                "cache_read": { "$ref": "#/$defs/money" }
+              },
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "worktree_row": {
+      "type": "object",
+      "required": ["worktree", "path", "branch", "agent", "cost", "total_tokens", "sessions", "last"],
+      "properties": {
+        "worktree": { "description": "Its short name, as the Studio labels it (demo, demo · retry-jitter).", "type": "string", "minLength": 1 },
+        "path": { "description": "The folder, with the home as ~.", "type": "string", "minLength": 1 },
+        "branch": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "agent": { "$ref": "#/$defs/agent" },
+        "cost": { "$ref": "#/$defs/money" },
+        "total_tokens": { "$ref": "#/$defs/count" },
+        "sessions": { "$ref": "#/$defs/count" },
+        "last": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

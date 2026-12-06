@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/core/l10n/generated/app_localizations_en.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart'
     show AgentState, AgentSummary, SummaryAttention, SummaryTrigger;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
@@ -16,7 +17,6 @@ void main() {
     expect(find.byKey(const Key('head-sub')), findsOneWidget);
     expect(find.byKey(const Key('to-inbox')), findsOneWidget);
     expect(find.byKey(const Key('to-new-session')), findsOneWidget);
-    expect(find.byKey(const Key('to-settings')), findsOneWidget);
   });
 
   testWidgets('Inbox pill counts what needs you and updates live', (tester) async {
@@ -24,27 +24,17 @@ void main() {
     Text badge() => tester.widget<Text>(
       find.descendant(of: find.byKey(const Key('to-inbox')), matching: find.byKey(const Key('needs-you'))),
     );
-    expect(badge().data, '2');
+    expect(badge().data, '3');
     link.box.setStatus('t2', AgentState.working);
     await tester.pumpAndSettle();
-    expect(badge().data, '1');
-  });
-
-  testWidgets('the gear opens Settings and Back returns to Home', (tester) async {
-    await pumpDemoApp(tester);
-    await tester.tap(find.byKey(const Key('to-settings')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('back')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('head-title')), findsOneWidget);
+    expect(badge().data, '2');
   });
 
   testWidgets('Home shows pinned Sysop card, grouped agents, and expandable Shells/Parked row', (tester) async {
     await pumpDemoApp(tester);
     expect(find.byKey(const Key('sysop-pinned-card')), findsOneWidget);
     for (final id in ['t1', 't2', 't3', 't4']) {
-      expect(find.byKey(Key('home-agent-$id')), findsOneWidget);
+      expect(find.byKey(Key('home-agent-$id'), skipOffstage: false), findsOneWidget);
     }
     // Plain shell t5 starts folded under Shells · Parked
     expect(find.byKey(const Key('home-shell-t5')), findsNothing);
@@ -55,6 +45,40 @@ void main() {
     await tester.drag(find.byKey(const Key('home-list')), const Offset(0, -400));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-shell-t5')), findsOneWidget);
+  });
+
+  testWidgets('the Sysop card\'s header is a sentence that counts the agents it watches, as a screen reader hears it', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpDemoApp(tester);
+    final words = AppLocalizationsEn().operatorWatching(4);
+    expect(tester.widget<Text>(find.byKey(const Key('sysop-card-watching'))).data, words);
+    expect(find.semantics.byLabel(RegExp(RegExp.escape(words))), findsOne);
+    handle.dispose();
+  });
+
+  testWidgets('the Shells/Parked row is one button with its state, opened by the semantics tap and by its far edge', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpDemoApp(tester);
+    await tester.drag(find.byKey(const Key('home-list')), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const Key('toggle-shells-semantics'));
+    expect(
+      tester.getSemantics(row),
+      isSemantics(isButton: true, hasExpandedState: true, isExpanded: false, hasTapAction: true),
+    );
+    tester.semantics.tap(find.semantics.byLabel(RegExp(r'^Shells')));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(row), isSemantics(isButton: true, hasExpandedState: true, isExpanded: true));
+    // Folded again from the chevron's end of the row, far from the words.
+    final box = tester.getRect(find.byKey(const Key('toggle-shells')));
+    await tester.tapAt(Offset(box.right - 6, box.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(row), isSemantics(isButton: true, hasExpandedState: true, isExpanded: false));
+    handle.dispose();
   });
 
   testWidgets('tapping pinned Sysop card opens full-screen Sysop conversation with held action', (tester) async {
@@ -92,18 +116,18 @@ void main() {
     await tester.longPress(find.byKey(const Key('home-agent-t2')));
     await tester.pumpAndSettle();
     expect(find.text('Point the sysop at it'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('quick-point')));
+    await tester.tap(find.byKey(const Key('agent-action-point')));
     await tester.pumpAndSettle();
     expect(target('Backoff Cap'), findsOneWidget);
     await tester.longPress(find.byKey(const Key('home-agent-t2')));
     await tester.pumpAndSettle();
     expect(find.text('Stop pointing at it'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('quick-point')));
+    await tester.tap(find.byKey(const Key('agent-action-point')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('dock-target')), findsNothing);
     await tester.longPress(find.byKey(const Key('home-agent-t1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('quick-point')));
+    await tester.tap(find.byKey(const Key('agent-action-point')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('dock-target')));
     await tester.pumpAndSettle();
@@ -131,9 +155,10 @@ void main() {
     await tester.tap(find.byKey(const Key('to-new-session')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
-    expect(find.byKey(const Key('kind-claude')), findsOneWidget);
-    expect(find.byKey(const Key('kind-shell')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('kind-shell')));
+    await tester.tap(find.byKey(const Key('new-session-agent')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new-session-agent-claude')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('new-session-agent-shell')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new-session-submit')), findsOneWidget);
   });

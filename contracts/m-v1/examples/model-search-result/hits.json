@@ -1,0 +1,23 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "qwen3",
+  "results": [
+    {
+      "repo": "Qwen/Qwen3-8B-GGUF",
+      "ref": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/main/Qwen3-8B-Q4_K_M.gguf",
+      "size_bytes": 5368709120,
+      "need_mb": 10102,
+      "fits": true,
+      "score": 96
+    },
+    {
+      "repo": "Qwen/Qwen3-32B-GGUF",
+      "ref": "https://huggingface.co/Qwen/Qwen3-32B-GGUF/blob/main/Qwen3-32B-Q4_K_M.gguf",
+      "size_bytes": 21474836480,
+      "need_mb": 24500,
+      "fits": false,
+      "score": 88
+    }
+  ]
+}

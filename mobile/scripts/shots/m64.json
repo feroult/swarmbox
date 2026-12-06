@@ -1,0 +1,17 @@
+[
+  ["size", 390, 844],
+  ["platform", "ios"], ["theme", "latte"],
+  ["nav", "?demo#/usage"], ["wait", 1800], ["shot", "ios-latte-usage"],
+  ["down", 352, 400, "scrub: the chart has no node per day"], ["wait", 300], ["shot", "ios-latte-scrub-today"], ["release"], ["wait", 300],
+  ["down", 120, 400, "scrub: the chart has no node per day"], ["move", 260, 400], ["wait", 300], ["shot", "ios-latte-scrub-day"], ["release"], ["wait", 300],
+  ["tap", 75, 195, "the chart's Tokens toggle (M64's layout)"], ["wait", 800], ["shot", "ios-latte-tokens"],
+  ["nav", "?demo=empty#/usage"], ["wait", 1800], ["shot", "ios-latte-empty"],
+  ["platform", "android"], ["theme", "mocha"],
+  ["nav", "?demo#/usage"], ["wait", 1800], ["shot", "android-mocha-usage"],
+  ["down", 352, 400, "scrub: the chart has no node per day"], ["wait", 300], ["shot", "android-mocha-scrub-today"], ["release"], ["wait", 300],
+  ["tap", 75, 195, "the chart's Tokens toggle (M64's layout)"], ["wait", 800], ["shot", "android-mocha-tokens"],
+  ["nav", "?demo#/usage"], ["wait", 1500], ["click", "=24 h"], ["wait", 1200], ["shot", "android-mocha-24h"],
+  ["nav", "?demo=empty#/usage"], ["wait", 1800], ["shot", "android-mocha-empty"],
+  ["size", 1024, 768],
+  ["nav", "?demo#/usage"], ["wait", 1800], ["shot", "tablet-mocha-usage"]
+]

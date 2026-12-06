@@ -7,7 +7,7 @@ import { WebSocketServer } from 'ws';
 
 import { SECURITY_HEADERS } from './http-utils.mjs';
 import { AuthError } from './mobile-auth.mjs';
-import { isoTime } from './mobile-dto.mjs';
+import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
 import { fromBrowser } from './routes-mobile.mjs';
 
 // Close codes of the events socket (4000-4999 are the application's): the token ended (log in again), the device was
@@ -15,6 +15,8 @@ import { fromBrowser } from './routes-mobile.mjs';
 export const CLOSE_TOKEN_ENDED = 4401;
 export const CLOSE_REVOKED = 4403;
 export const CLOSE_SILENT = 4408;
+/** The terminal socket's tab closed (1.13). */
+export const CLOSE_TAB_GONE = 4404;
 /**
  * A socket whose unsent frames pass this many bytes (a slow phone on the tunnel) is closed with CLOSE_SILENT, as a phone
  * that fell silent: the app reconnects from its last seq and the journal sends the rest, so the box never holds more.
@@ -112,14 +114,16 @@ export function refuseUpgrade(socket, m, { status, code, message, retryable = fa
  * heartbeat. The socket ends when the token does (log in again), when the device is unpaired, or when the phone is silent
  * for two and a half heartbeats.
  */
-export function handleMobileUpgrade(req, socket, head, m) {
+export function handleMobileUpgrade(req, socket, head, m, ctx = {}) {
   const notThere = () => {
     socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
     socket.destroy();
   };
   if (!m || !m.enabled || !m.journal) return notThere();
   const url = new URL(req.url, 'http://box');
-  if (req.method !== 'GET' || url.pathname !== '/m/v1/events/ws' || /%|\\/.test(url.pathname)) return notThere();
+  if (req.method !== 'GET' || /%|\\/.test(url.pathname)) return notThere();
+  const term = /^\/m\/v1\/agents\/(t[0-9a-z]+)\/terminal\/ws$/.exec(url.pathname);
+  if (url.pathname !== '/m/v1/events/ws' && !(term && ctx.ptyBridge)) return notThere();
   if (fromBrowser(req)) {
     return refuseUpgrade(socket, m, { status: 403, code: 'bad_origin', message: 'the mobile API is for the app, not for pages' });
   }
@@ -128,7 +132,10 @@ export function handleMobileUpgrade(req, socket, head, m) {
   const authorization = req.headers.authorization || (bearer ? `Bearer ${bearer.slice(7)}` : '');
   let who;
   try {
-    who = m.auth.authenticate({ headers: { authorization } }, 'read');
+    who = m.auth.authenticate({ headers: { authorization } }, term ? 'terminal.read' : 'read');
+    if (term && !agentThere(ctx, m, term[1])) {
+      return refuseUpgrade(socket, m, { status: 404, code: 'no_such_agent', message: `no agent ${term[1]}` });
+    }
   } catch (err) {
     if (err instanceof AuthError) return refuseUpgrade(socket, m, err);
     // Never the inside of a failure on the wire, as the REST routes: the gateway's log has it.
@@ -140,7 +147,66 @@ export function handleMobileUpgrade(req, socket, head, m) {
     maxPayload: 4 * 1024,
     handleProtocols: (offered) => (offered.has('swarmbox.v1') ? 'swarmbox.v1' : false),
   });
-  mobileWss.handleUpgrade(req, socket, head, (ws) => followJournal(ws, m, who, url.searchParams.get('since')));
+  mobileWss.handleUpgrade(req, socket, head, (ws) => {
+    if (term) followTerminal(ws, m, ctx, who, term[1]);
+    else followJournal(ws, m, who, url.searchParams.get('since'));
+  });
+}
+
+/** Whether the box has the tab `agentId` now (the contract's snapshot of the hub). */
+function agentThere(ctx, m, agentId) {
+  if (!ctx.hub) return true;
+  const snap = mobileSnapshot(ctx.hub.buildSnapshot(), { seq: m.head(), now: m.now(), home: process.env.HOME });
+  return snap.agents.some((a) => a.agent_id === agentId);
+}
+
+/**
+ * WS /m/v1/agents/{id}/terminal/ws (1.13, terminal-frame.schema.json): hello, then for each hold of this device's stream
+ * of the tab (PUT /agents/{id}/size) a replay frame and the repaint as binary, then the live bytes; size when the PTY
+ * takes another size; a ping every heartbeat. Nothing typed is read here. It ends as the events socket does (the token,
+ * the device unpaired, silence, too slow) and when the tab closes.
+ */
+function followTerminal(ws, m, ctx, who, agentId) {
+  const sendText = (frame) => sendOrShed(ws, JSON.stringify(frame));
+  const sendBytes = (buf) => sendOrShed(ws, buf);
+  const end = (code, why) => {
+    try {
+      ws.close(code, why);
+    } catch (_) {}
+  };
+  sendText({ type: 'hello', agent_id: agentId, heartbeat_s: m.heartbeatS });
+  const unwatch = ctx.ptyBridge.watchHeld(agentId, `mobile:${who.deviceId}`, {
+    onReplay({ cols, rows, alt, bytes }) {
+      if (sendText({ type: 'replay', cols, rows, ...(alt ? { alt_screen: true } : {}) }) && bytes && bytes.length) sendBytes(bytes);
+    },
+    onData: sendBytes,
+    onSize: (cols, rows) => sendText({ type: 'size', cols, rows }),
+  });
+  let heard = Date.now();
+  const beat = setInterval(() => {
+    if (!m.store.device(who.deviceId)) return end(CLOSE_REVOKED, 'device_revoked');
+    if (m.now() >= who.expires) return end(CLOSE_TOKEN_ENDED, 'token_expired');
+    if (Date.now() - heard > m.beatMs * 2.5) return end(CLOSE_SILENT, 'silent');
+    if (!agentThere(ctx, m, agentId)) return end(CLOSE_TAB_GONE, 'tab_closed');
+    sendText({ type: 'ping' });
+  }, m.beatMs);
+  if (beat.unref) beat.unref();
+  ws.on('message', (raw, isBinary) => {
+    heard = Date.now();
+    if (isBinary) return;
+    let frame = null;
+    try {
+      frame = JSON.parse(String(raw));
+    } catch (_) {
+      return;
+    }
+    if (frame && frame.type === 'ping') sendText({ type: 'pong' });
+  });
+  ws.on('close', () => {
+    clearInterval(beat);
+    unwatch();
+  });
+  ws.on('error', () => {});
 }
 
 function followJournal(ws, m, who, since) {

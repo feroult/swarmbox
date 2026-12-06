@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:swarmbox/core/feedback/haptics.dart';
 import 'package:swarmbox/core/security/step_up.dart';
 import 'package:swarmbox/features/voice/data/microphone.dart';
 
@@ -27,9 +28,12 @@ class FakeStepUp implements StepUp {
 
 /// A microphone that gives what a test feeds it: [allowed] or not, and the chunks of [feed] while recording.
 class FakeMicrophone implements Microphone {
-  FakeMicrophone({this.allowed = true});
+  FakeMicrophone({this.allowed = true, this.device = true});
 
   bool allowed;
+
+  /// Whether the device has a microphone; without one, it is refused.
+  bool device;
 
   /// The asks for permission.
   int asked = 0;
@@ -39,8 +43,11 @@ class FakeMicrophone implements Microphone {
   @override
   Future<bool> permission({bool ask = true}) async {
     if (ask) asked++;
-    return allowed;
+    return allowed && device;
   }
+
+  @override
+  Future<bool> hasDevice() async => device;
 
   @override
   Future<Stream<Uint8List>> start() async {
@@ -68,4 +75,17 @@ class FakeMicrophone implements Microphone {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// The haptics a test felt, in order; [available] false is a device without them (the web).
+final class RecordingHaptics implements HapticEngine {
+  RecordingHaptics({this.available = true});
+
+  @override
+  final bool available;
+
+  final List<SbHaptic> played = [];
+
+  @override
+  void play(SbHaptic kind) => played.add(kind);
 }

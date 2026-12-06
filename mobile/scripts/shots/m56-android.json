@@ -1,0 +1,22 @@
+[
+  ["size", 390, 844], ["theme", "latte"], ["platform", "android"],
+  ["nav", "?demo#/box"], ["wait", 1200], ["shot", "android-hub"],
+  ["nav", "?demo"], ["wait", 1200], ["click", "Inbox"], ["wait", 900],
+  ["swipe", 195, 760, 195, 300], ["wait", 700], ["swipe", 195, 760, 195, 300], ["wait", 700], ["shot", "android-inbox-trust"],
+  ["tap", 195, 576, "the Inbox item's Trust (M56's layout)"], ["wait", 700], ["shot", "android-trust-confirm"],
+  ["click", "=Trust and build"], ["wait", 4000], ["shot", "android-job-sheet"],
+  ["click", "Cancel job"], ["wait", 700], ["shot", "android-job-cancel-confirm"],
+  ["click", "=Keep running"], ["wait", 400], ["click", "=Hide"], ["wait", 400],
+  ["nav", "?demo#/box/admin/stacks"], ["wait", 1200], ["swipe", 350, 315, 130, 315], ["wait", 700], ["shot", "android-stacks-swipe"],
+  ["nav", "?demo#/box/admin/packages"], ["wait", 1200], ["swipe", 350, 183, 130, 183], ["wait", 700], ["shot", "android-packages-swipe"],
+  ["nav", "?demo#/box/admin/packages"], ["wait", 1500], ["tap", 195, 80, "focus: the search field"], ["wait", 500], ["tap", 195, 80, "focus: the search field"], ["wait", 400],
+  ["type", "data"], ["wait", 1200], ["shot", "android-packages-search"],
+  ["nav", "?demo#/box/admin/models"], ["wait", 1200], ["click", "qwen3-8b"], ["wait", 900], ["shot", "android-model-sheet"],
+  ["click", "=Remove"], ["wait", 700], ["shot", "android-model-remove-confirm"],
+  ["nav", "?demo#/box/admin/models/add"], ["wait", 1500], ["tap", 195, 80, "focus: the search field"], ["wait", 500], ["tap", 195, 80, "focus: the search field"], ["wait", 400],
+  ["type", "gemma"], ["wait", 1200], ["click", "gemma-3-12b"], ["wait", 900], ["shot", "android-model-hit-fits"],
+  ["nav", "?demo#/box/admin/addons"], ["wait", 1200], ["shot", "android-addons"],
+  ["nav", "?demo#/box"], ["wait", 1200], ["click", "Restart the box"], ["wait", 700], ["shot", "android-restart-confirm"],
+  ["click", "=Restart"], ["wait", 1200], ["shot", "android-restart-reconnecting"],
+  ["theme", "mocha"], ["nav", "?demo#/box"], ["wait", 1200], ["shot", "android-hub-mocha"]
+]

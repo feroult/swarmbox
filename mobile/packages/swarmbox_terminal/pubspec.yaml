@@ -1,0 +1,23 @@
+name: swarmbox_terminal
+description: "The SwarmBox app's live terminal: an emulator fed by the box's stream, drawn natively (xterm, behind our own surface)."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  swarmbox_ui:
+    path: ../swarmbox_ui
+  xterm: 4.0.0 # the emulator (TerminalStudio, a VT parser and a CustomPainter view): 07-terminal §7.3, implementation/04
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

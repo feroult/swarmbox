@@ -1,0 +1,1 @@
+- Added: the app follows the box's theme: Catppuccin, Purple Glow, Tokyo Night, Nord or Rosé Pine, each in a dark and a light variant so the phone's dark or light mode always wins, or a family of its own chosen in Appearance (Mobile API 1.12, `meta.theme` and a `box.theme` event when the Studio or the cockpit changes it).

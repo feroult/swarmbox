@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 
 import '../../../core/connection/box_link.dart';
+import '../../../core/feedback/haptics.dart';
 import '../data/microphone.dart';
 import '../domain/speech.dart';
 import '../domain/wav.dart';
@@ -19,8 +20,8 @@ const speechMinimum = Duration(milliseconds: 400);
 const speechShown = Duration(seconds: 4);
 const speechDeniedShown = Duration(seconds: 10);
 
-/// How many levels the wave keeps.
-const speechLevels = 13;
+/// How many levels the wave keeps: one bar each, the newest on the right.
+const speechLevels = 24;
 
 /// How long the high-confidence Undo bar stays before auto-sending.
 const speechUndoWindow = Duration(seconds: 2);
@@ -34,6 +35,10 @@ const speechHighConfidence = 0.85;
 /// Retained WAV bytes stay in memory until confirmed by the box, so failures offer a Retry action (each retry generates
 /// a fresh signed request via [BoxLink]). When the box advertises `voice.transcribe`, high-confidence non-risky
 /// transcripts show a 2 s Undo bar before sending, while low-confidence or risky ones populate the dock for review.
+///
+/// Spoken **direct** (the Lens's long press on its mic, or its Direct mode), the words go straight to that agent's
+/// terminal: the box writes them down (`voice.transcribe`), and they are typed into the tab after the same Undo bar.
+/// The recording starts and stops with a haptic tick.
 final speakProvider = NotifierProvider<SpeakController, Speech>(SpeakController.new);
 
 class SpeakController extends Notifier<Speech> {
@@ -49,6 +54,9 @@ class SpeakController extends Notifier<Speech> {
   Timer? _undoTimer;
   int _ticks = 0;
   bool _discarding = false;
+  bool _heldDown = false;
+  bool _direct = false;
+  bool _pendingDirect = false;
 
   /// Whether a failed recording's WAV buffer is retained in memory for retry.
   bool get hasPendingAudio => _pendingWav != null;
@@ -60,22 +68,33 @@ class SpeakController extends Notifier<Speech> {
       _clear?.cancel();
       _undoTimer?.cancel();
       unawaited(_audio?.cancel());
-      if (_held) unawaited(_mic.stop());
+      if (_held) unawaited(_used?.stop()); // the microphone kept: no Ref while disposing
     });
     return const SpeechIdle();
   }
 
-  Microphone get _mic => ref.read(microphoneProvider);
+  /// The microphone, read when Speak is first used (never just because the dock is shown).
+  Microphone get _mic {
+    final mic = ref.read(microphoneProvider);
+    _used = mic;
+    return mic;
+  }
 
-  /// Speak is pressed: ask for the microphone the first time, then record. [agentHint]: the pointed agent.
-  Future<void> press({String? agentHint}) async {
+  Microphone? _used;
+
+  /// Speak is pressed: ask for the microphone the first time, then record. [agentHint]: the pointed agent. [held]: a
+  /// long press, which sends when it is let go ([release]); a tap records until Send. [direct]: the words go straight
+  /// to [agentHint]'s terminal, not through the sysop.
+  Future<void> press({String? agentHint, bool held = false, bool direct = false}) async {
     if (state is SpeechRecording || state is SpeechSending || state is SpeechAsking) return;
     _clear?.cancel();
     _undoTimer?.cancel();
     _pendingWav = null;
     _pendingHint = null;
     _held = true;
+    _heldDown = held;
     _hint = agentHint;
+    _direct = direct && agentHint != null;
     state = const SpeechAsking();
     var prompted = false;
     try {
@@ -83,12 +102,12 @@ class SpeakController extends Notifier<Speech> {
         prompted = true; // the platform asks the person now (the first hold)
         if (!await _mic.permission()) {
           _held = false;
-          return _done(SpeechOutcome.denied);
+          return _done(await _mic.hasDevice() ? SpeechOutcome.denied : SpeechOutcome.noMicrophone);
         }
       }
     } on Object {
       _held = false;
-      return _done(SpeechOutcome.micError);
+      return _done(await _noDevice() ? SpeechOutcome.noMicrophone : SpeechOutcome.micError);
     }
     if (!_held) {
       // Let go while the platform asked: that was the question, not a recording. Without a question, it was a tap.
@@ -104,8 +123,9 @@ class SpeakController extends Notifier<Speech> {
       audio = await _mic.start();
     } on Object {
       _held = false;
-      return _done(SpeechOutcome.micError);
+      return _done(await _noDevice() ? SpeechOutcome.noMicrophone : SpeechOutcome.micError);
     }
+    ref.read(hapticsProvider).medium(); // the tick of the start: it listens now
     _pcm = BytesBuilder(copy: false);
     _levels.clear();
     _ticks = 0;
@@ -127,9 +147,23 @@ class SpeakController extends Notifier<Speech> {
     _show();
   }
 
+  Future<bool> _noDevice() async {
+    try {
+      return !await _mic.hasDevice();
+    } on Object {
+      return false;
+    }
+  }
+
   Duration get _elapsed => speechTick * _ticks;
 
-  void _show() => state = SpeechRecording(elapsed: _elapsed, levels: List.of(_levels), discarding: _discarding);
+  void _show() => state = SpeechRecording(
+    elapsed: _elapsed,
+    levels: List.of(_levels),
+    discarding: _discarding,
+    held: _heldDown,
+    direct: _direct,
+  );
 
   /// The finger slid past the discard distance (or came back).
   void slide({required bool discarding}) {
@@ -147,11 +181,13 @@ class SpeakController extends Notifier<Speech> {
     _audio = null;
     unawaited(audio?.cancel()); // the stream ends with the microphone; its last instant is not missed
     await _mic.stop();
+    ref.read(hapticsProvider).light(); // the tick of the stop
     if (discard || _discarding) return _done(SpeechOutcome.discarded);
     if (elapsed < speechMinimum) return _done(SpeechOutcome.tooShort);
     // Retain WAV bytes in memory until confirmed by the box so failures offer Retry.
     _pendingWav = wavOf(_pcm.takeBytes());
     _pendingHint = _hint;
+    _pendingDirect = _direct;
     await _dispatchPending();
   }
 
@@ -167,7 +203,7 @@ class SpeakController extends Notifier<Speech> {
     if (current is! SpeechUndo) return;
     _undoTimer?.cancel();
     _undoTimer = null;
-    state = SpeechReview(text: current.text, agentHint: current.agentHint);
+    state = SpeechReview(text: current.text, agentHint: current.agentHint, direct: current.direct);
   }
 
   /// Called by [SysopDock] once it has populated the text field from [SpeechReview].
@@ -188,15 +224,21 @@ class SpeakController extends Notifier<Speech> {
     if (wav == null) return;
     final link = ref.read(boxLinkProvider);
     if (link == null) return _done(SpeechOutcome.failed, canRetry: true);
+    final transcribes = link.capabilities.contains('voice.transcribe');
+    if (_pendingDirect && !transcribes) {
+      _pendingWav = null;
+      _pendingHint = null;
+      return _done(SpeechOutcome.noDirect);
+    }
     state = const SpeechSending();
-    if (link.capabilities.contains('voice.transcribe')) {
-      await _transcribePreview(link, wav, agentHint: _pendingHint);
+    if (transcribes) {
+      await _transcribePreview(link, wav, agentHint: _pendingHint, direct: _pendingDirect);
     } else {
       await _sendDirect(link, wav, agentHint: _pendingHint);
     }
   }
 
-  Future<void> _transcribePreview(BoxLink link, Uint8List wav, {String? agentHint}) async {
+  Future<void> _transcribePreview(BoxLink link, Uint8List wav, {String? agentHint, bool direct = false}) async {
     try {
       final result = await link.transcribeVoice(wav, agentHint: agentHint);
       if (result.state == wire.VoiceTranscribeState.nothingHeard || !result.ok || result.text.trim().isEmpty) {
@@ -209,11 +251,11 @@ class SpeakController extends Notifier<Speech> {
       _pendingWav = null;
       _pendingHint = null;
       if (result.confidence >= speechHighConfidence && !result.riskyHint) {
-        state = SpeechUndo(text: text, agentHint: agentHint);
+        state = SpeechUndo(text: text, agentHint: agentHint, direct: direct);
         _undoTimer?.cancel();
-        _undoTimer = Timer(speechUndoWindow, () => unawaited(_commitUndo(text, agentHint: agentHint)));
+        _undoTimer = Timer(speechUndoWindow, () => unawaited(_commitUndo(text, agentHint: agentHint, direct: direct)));
       } else {
-        state = SpeechReview(text: text, agentHint: agentHint);
+        state = SpeechReview(text: text, agentHint: agentHint, direct: direct);
       }
     } on LinkRefusal catch (r) {
       final outcome = _outcomeForCode(r.code);
@@ -226,20 +268,25 @@ class SpeakController extends Notifier<Speech> {
     }
   }
 
-  Future<void> _commitUndo(String text, {String? agentHint}) async {
+  Future<void> _commitUndo(String text, {String? agentHint, bool direct = false}) async {
     if (state is! SpeechUndo) return;
     final link = ref.read(boxLinkProvider);
     if (link == null) {
-      state = SpeechReview(text: text, agentHint: agentHint);
+      state = SpeechReview(text: text, agentHint: agentHint, direct: direct);
       return;
     }
     state = const SpeechSending();
     try {
-      await link.sendGoal(text, agentHint: agentHint);
-      _done(SpeechOutcome.sent);
+      if (direct && agentHint != null) {
+        await link.send(agentHint, input: false, text: text);
+        _done(SpeechOutcome.sentToAgent);
+      } else {
+        await link.sendGoal(text, agentHint: agentHint);
+        _done(SpeechOutcome.sent);
+      }
     } on LinkRefusal {
-      // Keep the transcribed words in the dock field if sending the goal failed.
-      state = SpeechReview(text: text, agentHint: agentHint);
+      // Keep the transcribed words in the dock field if sending them failed.
+      state = SpeechReview(text: text, agentHint: agentHint, direct: direct);
     }
   }
 

@@ -1,0 +1,34 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "7f3c9b2a-4d1e-4a8c-9f2b-1e5d6a7c8b90",
+    "key": "stacks",
+    "action": "build",
+    "target": "~/shop/mobile",
+    "state": "running",
+    "cancellable": false,
+    "phase": "building",
+    "phases": [
+      {
+        "name": "trust",
+        "state": "ok"
+      },
+      {
+        "name": "building",
+        "state": "running"
+      },
+      {
+        "name": "ready",
+        "state": "pending"
+      }
+    ],
+    "progress": "copying path '/nix/store/...' from cache.nixos.org",
+    "log_tail": "evaluating devenv.nix...\ncopying path '/nix/store/...' from cache.nixos.org\n",
+    "message": null,
+    "error": null,
+    "started_at": "2026-12-06T00:59:10Z",
+    "ended_at": null
+  }
+}

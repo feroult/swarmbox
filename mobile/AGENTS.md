@@ -16,14 +16,17 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 
 ## Rules (`scripts/check.sh` enforces them)
 - Dependencies as in `docs/implementation/02-project-structure.md`: a screen (`presentation/`) imports only `application/`,
-  `domain/`, other `presentation/` widgets, `core/l10n`, `router/routes.dart` (the paths) and `swarmbox_ui`, never `data/`, the protocol or a client: state
+  `domain/`, other `presentation/` widgets, `core/l10n`, `core/platform`, `core/feedback` (haptics), `core/layout` (breakpoints, the adaptive frame), `core/shortcuts` (the hardware keyboard's keys), `router/routes.dart` (the paths) and `swarmbox_ui`, never `data/`, the protocol or a client: state
   reaches it through Riverpod providers in `application/`. `swarmbox_protocol` stays pure Dart.
+- Dialogs and sheets go through `app/lib/core/platform/adaptive.dart` (`showConfirm`, `showActionSheet`, `showSbSheet`,
+  `adaptiveSwitch`), so each takes the platform's idiom (Cupertino on iOS, Material 3 on Android); a raw `AlertDialog`,
+  `showDialog` or `showModalBottomSheet` elsewhere fails the check. `?platform=ios|android` on the web shows either look.
 - Colours, type and spacing come from `swarmbox_ui` (`SbColors.of(context)`, `SbTheme.sans` / `SbTheme.mono`), never raw
   values in a widget; sizes follow the design's TYPE table (`docs/design/index.html`).
 - The wire models live in `packages/swarmbox_protocol` (freezed + json_serializable) and follow `../contracts/m-v1`: a
   change to the contract comes first, then the model, and every contract example must read and write back unchanged.
 - Generated code (models, strings) is committed: after changing a model or an ARB file, run `sh scripts/gen.sh`.
-- Every string a person reads is in `app/lib/core/l10n/app_en.arb` (English only for now; Portuguese is planned, see
+- Every string a person reads is in `app/lib/core/l10n/app_en.arb` and, translated, in `app_pt.arb` (see
   `app/lib/core/l10n/README.md`) and is read with `context.l10n`. The generated code is committed.
 - Analysis is strict (`analysis_options.yaml`: strict casts, inference and raw types, no `print`, no dynamic calls) and must
   be clean with infos; format at 120 columns (`dart format .`).
@@ -35,6 +38,15 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - The app live with hot reload: `sh scripts/dev-web.sh` (port 9898, published by the box), `http://localhost:9898/phone.html`
   in a phone frame, `?demo` for the demo box (the design's box in memory, alive), `?theme=latte`;
   `flutter build apk --debug` for Android
+- Screenshots of the web app, for every change you can see: `sh scripts/shots.sh [--build] <steps.json|walk> [outDir]`
+  builds the app if needed, serves it on a random 127.0.0.1 port, plays the steps in the box's headless Chromium over
+  CDP (throw-away profile; stopped by PID) and writes PNGs; `walk` takes every main screen in Mocha and Latte, phone
+  and tablet, as iOS and as Android, in under 3 minutes; `scripts/shots/states.json` takes home, the Lens, Previews
+  and Usage in `?demo=empty|offline|loading|states`. The steps (`nav`, `click`, `screen`, `route`, `expect`, `theme`,
+  `size`, `shot`…) are in `scripts/shots/README.md`; step files in `scripts/shots/`. Exit 1 when a step fails. Open
+  every PNG and look at it. A walk checks a screen by its anchor (`ScreenAnchor`, `["screen","lens"]`) and the router's
+  location (`["route","/agents/t1"]`), never by words or counts; a new screen gets a `ScreenAnchor` and a line in the
+  walk. `SB_SHOTS=1 sh scripts/check.sh` plays both walks too: run it before a merge
 - The Android emulator with its screen in the browser: `sh scripts/emulator.sh up [PORT]` (needs `/dev/kvm` in the box)
   makes the AVD `swarmbox` on the first run, boots it as `emulator-5554` (so `flutter run -d emulator-5554` and `adb`
   reach it) and prints a preview address (noVNC, behind the box's login) to watch and use it; `sh scripts/emulator.sh
