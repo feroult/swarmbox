@@ -189,9 +189,12 @@ void main() {
     });
 
     test('a box that never answered yet is tried again until it does', () async {
-      server.loginWall = false;
-      final address = server.base;
-      await server.close();
+      // A port this test keeps, where every connection is dropped unanswered. Not a closed port: the link retries until
+      // teardown, and a freed port can go to the test runner's own socket, which then fails another file's load.
+      final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(silent.close);
+      silent.listen((socket) => socket.destroy());
+      final address = server.base.replace(port: silent.port);
       final link = PairedLink(
         Pairing(base: address, boxId: pairing.boxId, deviceId: pairing.deviceId, key: pairing.key, name: 'devbox'),
         firstRetry: const Duration(milliseconds: 50),
