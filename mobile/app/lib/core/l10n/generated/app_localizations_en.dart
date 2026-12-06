@@ -2769,4 +2769,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get boxSettingsOpenFailed => 'Couldn\'t open the Web Studio';
+
+  @override
+  String get shortcutsRow => 'Keyboard shortcuts';
+
+  @override
+  String get shortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get shortcutsSearch => 'Search';
+
+  @override
+  String get shortcutsNewSession => 'New session';
+
+  @override
+  String get shortcutsAgent => 'Open agent 1 to 9';
+
+  @override
+  String get shortcutsSettings => 'Settings';
+
+  @override
+  String get shortcutsBack => 'Back, or close the sheet';
+
+  @override
+  String get shortcutsMove => 'Move through a list';
+
+  @override
+  String get shortcutsOpen => 'Open the selection';
+
+  @override
+  String get shortcutsHelp => 'Show these shortcuts';
+
+  @override
+  String get shortcutsCtrl => 'Ctrl';
+
+  @override
+  String get shortcutsMeta => 'Meta';
+
+  @override
+  String shortcutsTerminalNote(String command) {
+    return 'In the terminal every key goes to the program, Esc and Ctrl included. Shortcuts with $command still work there.';
+  }
 }
