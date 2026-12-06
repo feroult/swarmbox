@@ -80,6 +80,21 @@ class MobileCliTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.state).st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.state, "devices.json")).st_mode), 0o600)
 
+    def test_admin_allow_opens_the_admin_pairing_for_some_minutes(self):
+        r = self.run_cli("admin", "allow", "5")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        until = self.read("admin-pairing.json")["until"]
+        self.assertRegex(until, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        self.assertEqual(self.run_cli("admin", "allow", "61").returncode, 2)
+
+    def test_admin_gives_a_paired_phone_the_box_administration_and_takes_it_back(self):
+        self.write_devices([{"device_id": "d_1a2b3c4d", "name": "Phone", "platform": "ios", "public_key": "k", "scopes": ["read", "goal"]}])
+        self.assertEqual(self.run_cli("admin", "d_1a2b3c4d", "on").returncode, 0)
+        self.assertEqual(self.read("devices.json")["devices"][0]["scopes"], ["read", "goal", "box.admin"])
+        self.assertEqual(self.run_cli("admin", "d_1a2b3c4d", "off").returncode, 0)
+        self.assertEqual(self.read("devices.json")["devices"][0]["scopes"], ["read", "goal"])
+        self.assertEqual(self.run_cli("admin", "d_99999999", "on").returncode, 1)
+
     def test_devices_shows_a_name_s_control_characters_escaped(self):
         os.makedirs(self.state, mode=0o700)
         with open(os.path.join(self.state, "devices.json"), "w", encoding="utf-8") as f:

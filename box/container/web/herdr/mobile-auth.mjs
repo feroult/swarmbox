@@ -11,6 +11,9 @@ export const TOKEN_SECONDS = 15 * 60;
 export const MAX_CHALLENGES = 1000;
 export const TOKENS_PER_DEVICE = 8;
 export const DEFAULT_SCOPES = ['read', 'goal', 'approve', 'approve.high', 'terminal.read', 'terminal.write', 'agents.manage', 'files.read'];
+// The box's administration (m-v1 1.14): never a default. A phone gets it when the owner opened the admin pairing on the box
+// (`swarmbox-mobile admin allow`) or gave it to that phone (`swarmbox-mobile admin DEVICE on`); every call with it needs step-up.
+export const ADMIN_SCOPE = 'box.admin';
 
 const B64U = /^[A-Za-z0-9_-]+$/;
 
@@ -180,7 +183,7 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
       const through = person ? { pairedBy: 'access', email: person.email || person.sub } : { pairedBy: 'local' };
       let device;
       try {
-        device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, ...through });
+        device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, adminScope: ADMIN_SCOPE, ...through });
       } catch (err) {
         if (err.code !== 'device_cap') throw err;
         // 04 §4.1's 422 (show, never retry): waiting does not help, revoking an old phone does.
@@ -247,12 +250,15 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
         if (known.length === candidate.length && timingSafeEqual(known, candidate)) found = value;
       }
       if (!found) throw new AuthError(401, 'token_expired', 'the access token is unknown or ended: log in again');
-      if (!store.device(found.deviceId)) {
+      const device = store.device(found.deviceId);
+      if (!device) {
         for (const [token, value] of tokens) if (value.deviceId === found.deviceId) tokens.delete(token);
         dropDeviceLeases(found.deviceId);
         throw new AuthError(403, 'device_revoked', 'this device was unpaired');
       }
-      if (!found.scopes.includes(scope)) throw new AuthError(403, 'scope_denied', `this device may not ${scope}`);
+      // box.admin is the device's as the box holds it now (given or taken back with swarmbox-mobile admin), not as at its login
+      const has = scope === ADMIN_SCOPE ? Array.isArray(device.scopes) && device.scopes.includes(scope) : found.scopes.includes(scope);
+      if (!has) throw new AuthError(403, 'scope_denied', `this device may not ${scope}`);
       return { deviceId: found.deviceId, scopes: found.scopes, expires: found.expires };
     },
 

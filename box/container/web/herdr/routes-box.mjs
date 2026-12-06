@@ -25,6 +25,17 @@ function tail(r) {
   return String(r.stderr || r.stdout || '').trim().split('\n').filter(Boolean).slice(-6).join('\n');
 }
 
+// startBoxJob(verb, args): `swarmbox-box ARGS` as the job of the box (the Studio's Settings > System > Box and the mobile API's
+// POST /box/restart): it starts at once and answers before the warden acts, so the page or the app sees the drop and comes back.
+export function startBoxJob(verb, args = [verb]) {
+  return startJob(BOX_JOB, verb, async (progress) => {
+    const r = await runCommand(BOX_BIN, args, null, verb === 'rebuild' ? REBUILD_MS : VERB_MS, progress);
+    // 0: done, or the box is going down for the switch; 3 no warden; 4 busy
+    const error = r.ok ? null : ({ 3: 'box_no_warden', 4: 'box_busy' }[r.code] || `box_${verb}_failed`);
+    return { ok: r.ok, error, message: tail(r) || (r.ok ? `${verb}: done` : `swarmbox-box ${verb} failed`), result: { verb, instance: INSTANCE } };
+  });
+}
+
 export async function handleBoxRoutes(req, res, url, pathname) {
   if (pathname === '/api/box' && req.method === 'GET') {
     const fresh = url.searchParams.get('fresh') === '1';
@@ -56,12 +67,7 @@ export async function handleBoxRoutes(req, res, url, pathname) {
       if (from) args.push('--from', from);
       if (body.noCache === true) args.push('--no-cache');
     }
-    sendJob(res, sendJson, startJob(BOX_JOB, verb, async (progress) => {
-      const r = await runCommand(BOX_BIN, args, null, verb === 'rebuild' ? REBUILD_MS : VERB_MS, progress);
-      // 0: done, or the box is going down for the switch; 3 no warden; 4 busy
-      const error = r.ok ? null : ({ 3: 'box_no_warden', 4: 'box_busy' }[r.code] || `box_${verb}_failed`);
-      return { ok: r.ok, error, message: tail(r) || (r.ok ? `${verb}: done` : `swarmbox-box ${verb} failed`), result: { verb, instance: INSTANCE } };
-    }));
+    sendJob(res, sendJson, startBoxJob(verb, args));
     return true;
   }
   return false;

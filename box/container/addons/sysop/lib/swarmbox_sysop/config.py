@@ -15,6 +15,10 @@ in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only
   SWARMBOX_SYSOP_MODEL             model name for the brain (default auto: the MODEL of the brain's agent, sonnet for Claude Code)
   SWARMBOX_SYSOP_AUTONOMY          full-auto (default) | auto | confirm-risky | confirm-all, see policy.py. The default only: the `autonomy` of
                                    <state>/sysop/config.json (the phone's setting), when valid, wins at each goal (file_autonomy)
+
+<state>/sysop/config.json (the Web Studio's writeSysopConfig: the phone's PATCH /m/v1/sysop/config) also holds brain, model, countdown,
+autoname, autocontext and summaries the app chose; each valid one wins over its variable (file_settings, with_file): brain, model and
+countdown from the next goal, autoname, autocontext and summaries as soon as the service sees the file change.
   SWARMBOX_SYSOP_AUTONAME          1 (default): name the tabs from what is asked in them (autoname.py, with `serve --dock`) | 0: leave them
                                    [load() also takes true and false]
   SWARMBOX_SYSOP_AUTOCONTEXT       1 (default): a digest of each repository an agent works in (digest.py) | 0: none, and the digests are
@@ -127,6 +131,55 @@ def load(env):
     v["max_seconds"] = 0 if raw["max_seconds"].strip() == "0" else _number(ENV["max_seconds"], raw["max_seconds"], 5, 86400, True)
     v["max_goals"] = _number(ENV["max_goals"], raw["max_goals"], 1, 100, True)
     return Config(**v)
+
+
+# The keys of config.json that win over their variables (file_settings): the app's sysop settings (m-v1 1.14)
+FILE_KEYS = ("autonomy", "brain", "model", "countdown", "autoname", "autocontext", "summaries")
+BRAIN_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
+
+
+def file_settings(path):
+    """The settings of <state>/sysop/config.json that win over SWARMBOX_SYSOP_*: ({key: value}, why). Each key of FILE_KEYS is taken when it is
+    valid (brain auto or an agent's name, never a command template; countdown a number from 0 to 60; autoname and autocontext booleans) and
+    left out otherwise, with why naming the first one left out; no file is ({}, None), a damaged one ({}, why)."""
+    import json
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read(65536)
+    except FileNotFoundError:
+        return {}, None
+    except OSError as e:
+        return {}, "%s: cannot be read (%s)" % (path, e.strerror or e)
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return {}, "%s: not valid JSON" % path
+    if not isinstance(d, dict):
+        return {}, "%s: not a JSON object" % path
+    out, why = {}, None
+    checks = {
+        "autonomy": lambda v: v in AUTONOMY,
+        "brain": lambda v: isinstance(v, str) and BRAIN_NAME_RE.fullmatch(v) is not None and v != "custom",
+        "model": lambda v: isinstance(v, str) and MODEL_RE.fullmatch(v) is not None,
+        "countdown": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and 0 <= v <= 60,
+        "autoname": lambda v: isinstance(v, bool),
+        "autocontext": lambda v: isinstance(v, bool),
+        "summaries": lambda v: v in SUMMARIES,
+    }
+    for key in FILE_KEYS:
+        if key not in d or d[key] is None:
+            continue
+        if checks[key](d[key]):
+            out[key] = d[key]
+        elif why is None:
+            why = "%s: %s is not a valid value, got %r" % (path, key, d[key])
+    return out, why
+
+
+def with_file(cfg, settings):
+    """cfg with the valid settings of config.json (file_settings) over it."""
+    return cfg._replace(**{k: v for k, v in settings.items() if k in FILE_KEYS})
 
 
 def file_autonomy(path):

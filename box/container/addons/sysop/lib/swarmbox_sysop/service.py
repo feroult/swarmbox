@@ -140,6 +140,9 @@ class Service:
     def __init__(self, cfg, paths, bus=None, clock=time.time, log=None, backoff=BACKOFF, popen=None, event_driven=False):
         self.cfg, self.paths, self.clock = cfg, paths, clock
         self.env_autonomy, self._config_error = cfg.autonomy, None    # the default level; config.json's wins (refresh_autonomy)
+        self.env_cfg, self._settings_error = cfg, None                 # the variables' settings; config.json's valid ones win (refresh_autonomy)
+        self._settings_seen = False                                    # (mtime_ns, size) of config.json when last read, None: none (watch_settings)
+        self.on_settings = None    # a callable given the new config when config.json changed between goals (cli.py: autoname, autocontext, summaries)
         self.bus = bus or busclient.Bus(paths.socket)
         self.log = log or self.stderr_log
         if backoff is BACKOFF and os.environ.get("SWARMBOX_TEST_BUS_BACKOFF"):
@@ -234,6 +237,7 @@ class Service:
             self.watcher = threading.Thread(target=self.watch_automations, name="sysop-automations", daemon=True)
             self.watcher.start()
             self.refresh_autonomy()
+            self.watch_settings()
             self.status()
             self._ready.set()
             self.log("serving: autonomy %s, brain %s, topic %s, group %s, bus %s" % (self.cfg.autonomy, self.cfg.brain.split()[0], self.cfg.topic, self.cfg.group, self.paths.socket))
@@ -244,6 +248,7 @@ class Service:
                         tidied = self.clock()
                         self.housekeeping()
                     self.retry_writes()
+                    self.watch_settings()
                     self.poll_stop()
                     goal = self.next_goal(0.2)
                     if goal is not None:
@@ -479,8 +484,39 @@ class Service:
             self.log("ignored, autonomy stays %s: %s" % (self.env_autonomy, err))
         self._config_error = err
         want = level or self.env_autonomy
-        if want != self.cfg.autonomy:
-            self.cfg = self.cfg._replace(autonomy=want)
+        settings, serr = config.file_settings(os.path.join(self.paths.state, "config.json"))
+        if serr and serr != err and serr != self._settings_error:
+            self.log("ignored: %s" % serr)
+        self._settings_error = serr
+        # the app's other settings (m-v1 1.14): each valid one of the file, else the variable's
+        keep = {k: getattr(self.env_cfg, k) for k in config.FILE_KEYS if k != "autonomy"}
+        new = self.cfg._replace(**dict(keep, **{k: v for k, v in settings.items() if k != "autonomy"}), autonomy=want)
+        if new != self.cfg:
+            self.cfg = new
+
+    def watch_settings(self):
+        """Between two goals: when config.json changed since it was last read, its settings are taken now (status.json says them) and
+        on_settings gets the new config. True when it changed."""
+        try:
+            st = os.stat(os.path.join(self.paths.state, "config.json"))
+            seen = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            seen = None
+        if seen == self._settings_seen:
+            return False
+        first = self._settings_seen is False
+        self._settings_seen = seen
+        before = self.cfg
+        self.refresh_autonomy()
+        if first or self.cfg == before:
+            return False
+        self.status()
+        if self.on_settings is not None:
+            try:
+                self.on_settings(self.cfg)
+            except Exception as e:
+                self.log("cannot apply the new settings: %r" % e)
+        return True
 
     def status(self, final=False):
         """Write status.json. The state is read AND written under one lock: two threads call this (the reader when a goal arrives, the main thread when
@@ -494,7 +530,7 @@ class Service:
                   "rejected": self.rejected,
                   "settings": {"topic": self.cfg.topic, "group": self.cfg.group, "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain.split()[0], "model": self.cfg.model,
                                "max_steps": self.cfg.max_steps, "max_seconds": self.cfg.max_seconds, "max_goals": self.cfg.max_goals,
-                               "autocontext": bool(getattr(self.cfg, "autocontext", True)),
+                               "autoname": bool(getattr(self.cfg, "autoname", True)), "autocontext": bool(getattr(self.cfg, "autocontext", True)),
                                "summaries": getattr(self.cfg, "summaries", "auto"), "sandbox": self.sandbox_state}}
             key = json.dumps({k: v for k, v in st.items() if k != "updated"}, sort_keys=True)
             if key == self._last_status and not final:

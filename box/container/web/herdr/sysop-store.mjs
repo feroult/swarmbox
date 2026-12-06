@@ -803,11 +803,8 @@ export function readSysopSnapshot(terminals) {
     blocked,
     settings: (() => {
       const base = up && status.settings && typeof status.settings === 'object' ? { ...status.settings } : {};
-      const cfg = readJsonSafe(path.join(stateSysop, 'config.json'));
-      if (cfg && typeof cfg.autonomy === 'string' && AUTONOMY_LEVELS.has(cfg.autonomy)) {
-        base.autonomy = cfg.autonomy;
-      }
-      return base;
+      // config.json's choices win (as in the service), also while the sysop is down
+      return { ...base, ...readSysopFileSettings(path.join(stateSysop, 'config.json')) };
     })(),
   };
 }
@@ -882,22 +879,51 @@ export function requireAudit(event, fields = {}, {
   });
 }
 
+// The keys of <state>/sysop/config.json that win over SWARMBOX_SYSOP_* (swarmbox_sysop/config.py FILE_KEYS, file_settings): the
+// app's sysop settings (m-v1 1.7 autonomy; 1.14 the others), each with the check the sysop makes of it.
+const SYSOP_BRAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const SYSOP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
+export const SYSOP_SUMMARIES = new Set(['auto', 'on', 'off']);
+export const SYSOP_FILE_CHECKS = {
+  autonomy: (v) => AUTONOMY_LEVELS.has(v),
+  brain: (v) => typeof v === 'string' && SYSOP_BRAIN_RE.test(v) && v !== 'custom',
+  model: (v) => typeof v === 'string' && SYSOP_MODEL_RE.test(v),
+  countdown: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 60,
+  autoname: (v) => typeof v === 'boolean',
+  autocontext: (v) => typeof v === 'boolean',
+  summaries: (v) => SYSOP_SUMMARIES.has(v),
+};
+
+/** The valid settings of <state>/sysop/config.json, as the sysop takes them (an invalid or missing key is left out). */
+export function readSysopFileSettings(file = path.join(SB_STATE_DIR, 'sysop', 'config.json')) {
+  const cfg = readJsonSafe(file);
+  const out = {};
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return out;
+  for (const [key, ok] of Object.entries(SYSOP_FILE_CHECKS)) if (cfg[key] !== undefined && cfg[key] !== null && ok(cfg[key])) out[key] = cfg[key];
+  return out;
+}
+
 /**
- * Persist the sysop's settings from the phone (autonomy) in <state>/sysop/config.json, atomically, keeping the keys it does not know.
- * The sysop service reads the file at the start of each goal (swarmbox_sysop/config.py file_autonomy) and reports the level it then
- * uses in its status.json, which only the service writes. A config.json that is not JSON is never replaced: this throws.
+ * Persist the sysop's settings from the phone in <state>/sysop/config.json, atomically, keeping the keys it does not know: any of
+ * autonomy (1.7), brain, model, countdown, autoname, autocontext, summaries (1.14). The sysop service lays them over its variables
+ * (swarmbox_sysop/config.py file_settings): brain, model, countdown and autonomy from its next goal, the others as soon as it sees
+ * the file change; it reports what it uses in its status.json, which only the service writes. A config.json that is not JSON is
+ * never replaced: this throws, as does a value the sysop would not take.
  */
-export function writeSysopConfig({ autonomy }, {
+export function writeSysopConfig(patch, {
   by = 'mobile',
   file = path.join(SB_STATE_DIR, 'sysop', 'config.json'),
   now = () => Date.now(),
 } = {}) {
-  if (!AUTONOMY_LEVELS.has(autonomy)) {
-    throw new Error(`invalid autonomy: ${autonomy}`);
+  const keys = Object.keys(patch || {});
+  if (keys.length === 0) throw new Error('nothing to write');
+  for (const key of keys) {
+    const ok = SYSOP_FILE_CHECKS[key];
+    if (!ok || !ok(patch[key])) throw new Error(`invalid ${key}: ${patch[key]}`);
   }
   const payload = {
     ...readForWrite(file),
-    autonomy,
+    ...patch,
     updated_at: Math.floor(now() / 1000),
     updated_by: String(by || 'mobile'),
   };
