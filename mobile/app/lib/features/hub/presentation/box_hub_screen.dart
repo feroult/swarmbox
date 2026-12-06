@@ -6,6 +6,8 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../router/routes.dart';
+import '../../admin/application/admin_provider.dart';
+import '../../admin/presentation/admin_hub_group.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
 import '../../connection/domain/connection_info.dart';
@@ -39,6 +41,7 @@ class BoxHubScreen extends ConsumerWidget {
         onRefresh: () async {
           ref.invalidate(livePreviewCountProvider);
           ref.invalidate(todaySpendProvider);
+          refreshAdmin(ref);
           if (usage) await ref.read(todaySpendProvider.future).catchError((Object _) => null);
         },
         child: ListView(
@@ -88,6 +91,7 @@ class BoxHubScreen extends ConsumerWidget {
                 ],
               ),
             ],
+            AdminHubGroup(served: served),
             const SizedBox(height: 20),
             SetGroup(
               children: [

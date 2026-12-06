@@ -4855,6 +4855,606 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect your own box'**
   String get connectionDemoConnect;
+
+  /// Box hub: the head over the administration rows. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'ADMINISTRATION'**
+  String get adminHead;
+
+  /// Box hub › Administration: the stacks row, and the Stacks screen's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Stacks'**
+  String get adminStacks;
+
+  /// Box hub › Administration: the packages row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get adminPackages;
+
+  /// Box hub › Administration: the addons row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons'**
+  String get adminAddons;
+
+  /// Box hub › Administration: the local models row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Local models'**
+  String get adminModels;
+
+  /// Box hub › Administration: the row that restarts the box (red).
+  ///
+  /// In en, this message translates to:
+  /// **'Restart the box'**
+  String get adminRestart;
+
+  /// The Stacks row's value: projects waiting for the person to trust them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 to trust} other{{count} to trust}}'**
+  String adminStacksWaiting(int count);
+
+  /// The Stacks row's value: how many projects have a stack.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No projects} =1{1 project} other{{count} projects}}'**
+  String adminProjectsCount(int count);
+
+  /// The Packages row's value.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None} =1{1 installed} other{{count} installed}}'**
+  String adminPackagesCount(int count);
+
+  /// The Addons row's value: how many addons are on.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 on} other{{count} on}}'**
+  String adminAddonsOn(int count);
+
+  /// The Local models row's value: the model loaded now.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} loaded'**
+  String adminModelLoadedValue(String model);
+
+  /// The Local models row's value when no model is loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'None loaded'**
+  String get adminNoModelLoaded;
+
+  /// Under the hub's administration rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes here apply to the whole box, and each asks you to confirm it is you.'**
+  String get adminFoot;
+
+  /// Box hub: the one row shown when this phone may not administer the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Administration'**
+  String get adminNotAllowedRow;
+
+  /// That row's value.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed'**
+  String get adminNotAllowedValue;
+
+  /// Under that row: how to allow administration at pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone was paired without administration. To manage stacks, packages, addons and models from here, pair it again and allow Administration on the box\'s pairing screen.'**
+  String get adminNotAllowedFoot;
+
+  /// A job's title (sheet, hub row): what it does; target is a path, package, addon or model.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, stackTrust{Trust and build {target}} stackBuild{Build {target}} stackGc{Free space} packageAdd{Add {target}} packageRemove{Remove {target}} addonEnable{Turn on {target}} addonDisable{Turn off {target}} modelLoad{Load {target}} modelUnload{Unload {target}} modelDefault{Make {target} the default} modelRemove{Remove {target}} modelAdd{Download {target}} restart{Restart the box} other{A job on the box}}'**
+  String adminJobTitle(String kind, String target);
+
+  /// A job's state, under its title.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, running{Running} ok{Done} failed{Failed} cancelled{Cancelled} other{}}'**
+  String adminJobState(String state);
+
+  /// Job sheet: the head over its phases. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'STEPS'**
+  String get adminJobPhases;
+
+  /// Job sheet: the head over the end of its log. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LOG'**
+  String get adminJobLog;
+
+  /// Job sheet: closes the sheet while the job keeps running.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get adminJobBackground;
+
+  /// Job sheet: closes the sheet of a job that ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get adminJobClose;
+
+  /// Job sheet, under the log while it runs.
+  ///
+  /// In en, this message translates to:
+  /// **'You can close this: the job keeps running on the box, and the Box screen shows it.'**
+  String get adminJobBackgroundNote;
+
+  /// Job sheet: the destructive button that cancels the job, and its confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel job'**
+  String get adminJobCancel;
+
+  /// The cancel confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this job?'**
+  String get adminJobCancelTitle;
+
+  /// The cancel confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'The box stops it where it is; what it finished stays.'**
+  String get adminJobCancelBody;
+
+  /// The cancel confirm's way out.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep running'**
+  String get adminJobKeepRunning;
+
+  /// Snackbar after a quick change that needed no progress sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{title}: done'**
+  String adminJobDoneSnack(String title);
+
+  /// Local notification title when a box job ends well while the app is in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Box job finished'**
+  String get adminNotifJobDone;
+
+  /// Local notification title when a box job fails while the app is in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Box job failed'**
+  String get adminNotifJobFailed;
+
+  /// The biometric prompt's reason before an administration change.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it is you to change the box'**
+  String get adminStepUpReason;
+
+  /// An administration screen whose read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this from the box'**
+  String get adminLoadFailed;
+
+  /// Under that line: read it again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get adminTryAgain;
+
+  /// Stacks: the box's free disk space.
+  ///
+  /// In en, this message translates to:
+  /// **'Free on disk'**
+  String get adminStoreFree;
+
+  /// Stacks: the store space no stack uses (what Free space gives back).
+  ///
+  /// In en, this message translates to:
+  /// **'Unused by any stack'**
+  String get adminStoreReclaimable;
+
+  /// Stacks: the row that frees the unused store space (gc).
+  ///
+  /// In en, this message translates to:
+  /// **'Free space'**
+  String get adminFreeSpace;
+
+  /// The free-space confirm's title; size like 1.0 GB.
+  ///
+  /// In en, this message translates to:
+  /// **'Free {size}?'**
+  String adminFreeSpaceTitle(String size);
+
+  /// The free-space confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes from the Nix store what no stack uses. A project that needs it again downloads it again.'**
+  String get adminFreeSpaceBody;
+
+  /// Stacks: the free-space row's value when nothing is unused.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to free'**
+  String get adminFreeSpaceNothing;
+
+  /// Stacks: the head over the projects. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'PROJECTS'**
+  String get adminProjectsHead;
+
+  /// A stack project's state.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, waiting{Waits for trust} ready{Ready} notBuilt{Not built} building{Building} orphan{Folder gone} other{}}'**
+  String adminProjectState(String state);
+
+  /// Under the projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe a project to build it again. A project you have not trusted yet asks in the Inbox.'**
+  String get adminProjectsFoot;
+
+  /// The swipe action on a stack project.
+  ///
+  /// In en, this message translates to:
+  /// **'Build again'**
+  String get adminBuildAgain;
+
+  /// Stacks on a box without Nix.
+  ///
+  /// In en, this message translates to:
+  /// **'This box has no stacks.'**
+  String get adminStacksUnavailable;
+
+  /// A project's second line when an agent works in it.
+  ///
+  /// In en, this message translates to:
+  /// **'an agent works here'**
+  String get adminAgentHere;
+
+  /// Inbox item: a project waiting for trust.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} wants to load its devenv'**
+  String adminTrustTitle(String path);
+
+  /// Under that title.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading it runs the project\'s code on the box.'**
+  String get adminTrustBody;
+
+  /// The Inbox item's button, and its confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust and build'**
+  String get adminTrustAction;
+
+  /// The trust confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust {path}?'**
+  String adminTrustConfirmTitle(String path);
+
+  /// The trust confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Its devenv runs as you on the box, with your files and keys. Trust only a project you know.'**
+  String get adminTrustConfirmBody;
+
+  /// Packages: the search field's placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search nixpkgs'**
+  String get adminPackagesSearch;
+
+  /// Packages: the head over the installed ones. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'INSTALLED ON THE BOX'**
+  String get adminPackagesInstalledHead;
+
+  /// A search's head over what it found. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'RESULTS'**
+  String get adminResultsHead;
+
+  /// A search that found nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches “{query}”'**
+  String adminNoResults(String query);
+
+  /// Packages with none installed.
+  ///
+  /// In en, this message translates to:
+  /// **'No packages installed yet. Search to add one.'**
+  String get adminPackagesNone;
+
+  /// Under the installed packages.
+  ///
+  /// In en, this message translates to:
+  /// **'For the whole box: every shell and agent has them. Swipe one to remove it.'**
+  String get adminPackagesFoot;
+
+  /// Package sheet: adds it.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to the box'**
+  String get adminPackageAdd;
+
+  /// A destructive remove action (package, model) and its confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get adminRemove;
+
+  /// A remove confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String adminRemoveTitle(String name);
+
+  /// The package remove confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Shells and agents on the box stop finding it. A project\'s own stack keeps its copy.'**
+  String get adminPackageRemoveBody;
+
+  /// Package sheet and results: it is on the box already.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get adminPackageInstalled;
+
+  /// Package sheet: its version row.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get adminVersion;
+
+  /// A search waiting for the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching…'**
+  String get adminSearching;
+
+  /// Addons: the head over the agents. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'AGENTS'**
+  String get adminAddonsAgentsHead;
+
+  /// Addons: the head over the services. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SERVICES'**
+  String get adminAddonsServicesHead;
+
+  /// Under the agents.
+  ///
+  /// In en, this message translates to:
+  /// **'An agent turned off leaves New session; its open tabs keep running.'**
+  String get adminAddonsAgentsFoot;
+
+  /// Under the services; names lists the addons that restart it.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning {names} on or off restarts the box\'s web service for a moment: this app reconnects by itself.'**
+  String adminAddonsRestartFoot(String names);
+
+  /// Local models: where models run (GPU or CPU).
+  ///
+  /// In en, this message translates to:
+  /// **'Runs on'**
+  String get adminModelsRunsOn;
+
+  /// Local models: the memory free for a model.
+  ///
+  /// In en, this message translates to:
+  /// **'Free memory'**
+  String get adminModelsHeadroom;
+
+  /// Its value, like 8.8 GB of 15.9 GB.
+  ///
+  /// In en, this message translates to:
+  /// **'{free} of {total}'**
+  String adminModelsHeadroomValue(String free, String total);
+
+  /// Local models: the head over the catalogue. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'MODELS'**
+  String get adminModelsHead;
+
+  /// A local model's state.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, loaded{Loaded} downloaded{Downloaded} missing{Not downloaded} other{}}'**
+  String adminModelState(String state);
+
+  /// A local model's mark when it is the default.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get adminModelDefault;
+
+  /// Under the models.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a model to load, unload or remove it.'**
+  String get adminModelsFoot;
+
+  /// Local models: the row that opens the model search, and its title.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a model'**
+  String get adminModelAdd;
+
+  /// Model sheet: load it.
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get adminModelLoad;
+
+  /// Model sheet: unload it.
+  ///
+  /// In en, this message translates to:
+  /// **'Unload'**
+  String get adminModelUnload;
+
+  /// Model sheet: make it the default.
+  ///
+  /// In en, this message translates to:
+  /// **'Make default'**
+  String get adminModelMakeDefault;
+
+  /// The model remove confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes its {size} file from the box. Downloading it again takes a while.'**
+  String adminModelRemoveBody(String size);
+
+  /// Model sheet's message.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} · needs {need} of memory'**
+  String adminModelSheetMessage(String size, String need);
+
+  /// Local models on a box without the addon.
+  ///
+  /// In en, this message translates to:
+  /// **'Local models are off. Turn on the local-models addon to use them.'**
+  String get adminModelsUnavailable;
+
+  /// Add a model: the search field's placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Hugging Face'**
+  String get adminModelSearch;
+
+  /// Add a model before a search.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a model\'s name: qwen3, gemma, llama.'**
+  String get adminModelSearchHint;
+
+  /// A found model fits in the box's memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Fits'**
+  String get adminModelFits;
+
+  /// A found model does not fit.
+  ///
+  /// In en, this message translates to:
+  /// **'Too big'**
+  String get adminModelTooBig;
+
+  /// Found model sheet: its file row.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get adminModelFile;
+
+  /// Found model sheet: its download size.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get adminModelSize;
+
+  /// Found model sheet: the memory it needs.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs'**
+  String get adminModelNeeds;
+
+  /// Found model sheet: the memory the box has for models (GPU or RAM).
+  ///
+  /// In en, this message translates to:
+  /// **'Box memory'**
+  String get adminModelFreeNow;
+
+  /// The headroom check, when it fits.
+  ///
+  /// In en, this message translates to:
+  /// **'It fits: it needs {need} of the box\'s {total}.'**
+  String adminModelHeadroomOk(String need, String total);
+
+  /// The headroom check, when it does not fit.
+  ///
+  /// In en, this message translates to:
+  /// **'It does not fit: it needs {need} and the box has {total}. It would run slowly, if at all.'**
+  String adminModelHeadroomNo(String need, String total);
+
+  /// Found model sheet: starts the download job.
+  ///
+  /// In en, this message translates to:
+  /// **'Download {size}'**
+  String adminModelDownload(String size);
+
+  /// Found model sheet: download a model that does not fit.
+  ///
+  /// In en, this message translates to:
+  /// **'Download anyway'**
+  String get adminModelDownloadAnyway;
+
+  /// The restart confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart the box?'**
+  String get adminRestartTitle;
+
+  /// The restart confirm's body (the Studio's own note).
+  ///
+  /// In en, this message translates to:
+  /// **'Running sessions end; the pinned tabs come back. This app reconnects by itself.'**
+  String get adminRestartBody;
+
+  /// The restart confirm's destructive button.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get adminRestartConfirm;
+
+  /// Restart screen: asked, before the box drops.
+  ///
+  /// In en, this message translates to:
+  /// **'Restarting the box…'**
+  String get adminRestartGoing;
+
+  /// Restart screen: the box is down, the app reconnects.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the box to answer again…'**
+  String get adminRestartWaiting;
+
+  /// Restart screen: it answers again.
+  ///
+  /// In en, this message translates to:
+  /// **'The box is back'**
+  String get adminRestartBack;
+
+  /// Restart screen: under the state.
+  ///
+  /// In en, this message translates to:
+  /// **'This comes back by itself: you can leave this screen.'**
+  String get adminRestartNote;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
