@@ -27,7 +27,8 @@
  [
   "doubletap",
   195,
-  420
+  420,
+  "a finger on the picture: a double tap zooms it"
  ],
  [
   "wait",
@@ -88,7 +89,8 @@
  [
   "tap",
   257,
-  82
+  82,
+  "the menu's Info (M75's layout)"
  ],
  [
   "wait",
@@ -161,7 +163,8 @@
  [
   "doubletap",
   195,
-  420
+  420,
+  "a finger on the picture: a double tap zooms it"
  ],
  [
   "wait",
@@ -222,7 +225,8 @@
  [
   "tap",
   300,
-  80
+  80,
+  "the menu's Info (M75's layout)"
  ],
  [
   "wait",
@@ -294,7 +298,8 @@
  [
   "tap",
   257,
-  82
+  82,
+  "the menu's Info (M75's layout)"
  ],
  [
   "wait",

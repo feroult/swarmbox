@@ -3,6 +3,6 @@
   ["nav", "?demo&lang=pt#/box"], ["wait", 1300], ["shot", "pt-ios-hub"],
   ["nav", "?demo&lang=pt#/box/admin/addons"], ["wait", 1200], ["shot", "pt-ios-addons"],
   ["nav", "?demo&lang=pt#/box/admin/stacks"], ["wait", 1200], ["shot", "pt-ios-stacks"],
-  ["nav", "?demo&lang=pt#/box/admin/models/add"], ["wait", 1500], ["tap", 195, 80], ["wait", 500], ["tap", 195, 80],
+  ["nav", "?demo&lang=pt#/box/admin/models/add"], ["wait", 1500], ["tap", 195, 80, "focus: the search field"], ["wait", 500], ["tap", 195, 80, "focus: the search field"],
   ["wait", 400], ["type", "qwen3"], ["wait", 1200], ["click", "Qwen/Qwen3-32B-GGUF"], ["wait", 900], ["shot", "pt-ios-model-hit"]
 ]
