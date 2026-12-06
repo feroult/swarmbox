@@ -5641,6 +5641,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
   String viewerTableMoreColumns(int count);
+
+  /// What a screen reader hears, once, for a screen's skeleton while it waits for the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get loadingLabel;
+
+  /// Under a loading screen's skeleton after 8 s: the wait is longer than it should be.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking longer than usual'**
+  String get loadingSlow;
+
+  /// Beside 'Taking longer than usual': opens the Connection screen, what the link to the box is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection details'**
+  String get loadingDetails;
+
+  /// At the bottom of a loading screen after 30 s: reads again (the link tries again now).
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get loadingRetry;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

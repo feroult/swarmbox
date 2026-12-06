@@ -77,7 +77,10 @@ class _PreviewsScreenState extends ConsumerState<PreviewsScreen> {
     final l10n = context.l10n;
     return switch (state) {
       PreviewsState(unsupported: true) => _Message(icon: Icons.update_rounded, text: l10n.previewsUnsupported),
-      PreviewsState(loading: true) => const _Skeleton(),
+      PreviewsState(loading: true) => LoadingSlot(
+        onRetry: () => unawaited(ref.read(previewsProvider.notifier).refresh()),
+        child: const _Skeleton(),
+      ),
       _ => RefreshIndicator.adaptive(
         key: const Key('previews-refresh'),
         onRefresh: () async {
