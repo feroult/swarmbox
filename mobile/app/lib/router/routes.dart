@@ -23,4 +23,7 @@ abstract final class Routes {
   /// A tab's terminal, full screen (an agent's `>_`, its preview; a shell opens straight into it).
   static String terminal(String agentId) => '/agents/$agentId/terminal';
   static const terminalPattern = 'terminal';
+
+  /// Settings › Language's list, where the system has no per-app language (the web, Android before 13).
+  static const language = '/language';
 }

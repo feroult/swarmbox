@@ -171,7 +171,7 @@ class _Facts extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           SelectableText(
-            info.problem!, // the client's words: mono 12, as a log line
+            _problemWords(context, info.problem!), // mono 12, as a log line
             key: const Key('connection-problem'),
             style: SbTheme.mono(fontSize: 12, height: 18 / 12, color: c.textDim),
           ),
@@ -180,3 +180,7 @@ class _Facts extends StatelessWidget {
     );
   }
 }
+
+/// The link's last problem in the app's language, with the client's technical words as they are.
+String _problemWords(BuildContext context, ConnectionProblem p) =>
+    context.l10n.linkProblem(p.kind.name, p.detail ?? '', p.boxApi ?? '', p.minApp ?? '', p.thisApp ?? '');

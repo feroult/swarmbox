@@ -1646,5 +1646,75 @@
     "placeholders": {
       "box": { "type": "String", "example": "devbox" }
     }
+  },
+  "languageSection": "LANGUAGE",
+  "@languageSection": {
+    "description": "Settings' section head of the app's language, after Appearance. Upper case, mono."
+  },
+  "languageTitle": "Language",
+  "@languageTitle": {
+    "description": "The title of the in-app language list (the web and Android before 13, where the system has no per-app language)."
+  },
+  "languageAppLanguage": "App language",
+  "@languageAppLanguage": {
+    "description": "Settings › Language's row: the app's language now; a tap opens the system's per-app language (iOS, Android 13+) or the in-app list."
+  },
+  "languageSystem": "System",
+  "@languageSystem": {
+    "description": "The in-app list: follow the phone's language (its second line names the language that gives)."
+  },
+  "languageSystemNamed": "System ({language})",
+  "@languageSystemNamed": {
+    "description": "Settings › Language's value when the in-app choice is System: the language that gives.",
+    "placeholders": {
+      "language": { "type": "String", "example": "English" }
+    }
+  },
+  "languageEnglish": "English",
+  "@languageEnglish": {
+    "description": "English. Always written in English, whatever the app's language."
+  },
+  "languagePortuguese": "Português (Brasil)",
+  "@languagePortuguese": {
+    "description": "Brazilian Portuguese. Always written in Portuguese, whatever the app's language."
+  },
+  "languageNote": "{picker, select, ios{Chosen in the iPhone's Settings, as for any app.} android{Chosen in Android's App languages, as for any app.} other{On this device only.}} The box's own language is chosen in the Studio.",
+  "@languageNote": {
+    "description": "Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.",
+    "placeholders": {
+      "picker": { "type": "String" }
+    }
+  },
+  "linkProblem": "{kind, select, boxSaid{The box answered {detail}} signInAgain{Cloudflare Access: sign in again ({detail})} accessRequired{The box is behind Cloudflare Access: sign in} accessRefused{Cloudflare Access refused the sign-in} unexpected{Unexpected answer: {detail}} unreachable{Unreachable: {detail}} socketClosed{The connection closed} noAnswer{No answer in time: {detail}} otherApi{The box speaks /m/v{boxApi}, this app /m/v1} appTooOld{The box asks for the app {minApp} or newer; this is {thisApp}} other{{detail}}}",
+  "@linkProblem": {
+    "description": "Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.",
+    "placeholders": {
+      "kind": { "type": "String" },
+      "detail": { "type": "String", "example": "403 forbidden: device unknown" },
+      "boxApi": { "type": "String", "example": "2" },
+      "minApp": { "type": "String", "example": "9.0.0" },
+      "thisApp": { "type": "String", "example": "0.1.0" }
+    }
+  },
+  "mergeConflictGoal": "Resolve the merge conflict of {branch} into {base}",
+  "@mergeConflictGoal": {
+    "description": "The goal sent to the sysop by Resolve with Sysop, after a merge with conflicts (in the app's language: the sysop answers in it).",
+    "placeholders": {
+      "branch": { "type": "String", "example": "retry-jitter" },
+      "base": { "type": "String", "example": "main" }
+    }
+  },
+  "mergeConflictGoalFiles": "Resolve the merge conflict of {branch} into {base} (conflicts: {files})",
+  "@mergeConflictGoalFiles": {
+    "description": "As mergeConflictGoal, with the files in conflict, comma-separated.",
+    "placeholders": {
+      "branch": { "type": "String", "example": "retry-jitter" },
+      "base": { "type": "String", "example": "main" },
+      "files": { "type": "String", "example": "lib/retry.dart, test/retry_test.dart" }
+    }
+  },
+  "newSessionShell": "Shell",
+  "@newSessionShell": {
+    "description": "The New session sheet's kind for a plain shell, beside the agents' names (Claude, Codex…)."
   }
 }

@@ -11,6 +11,7 @@ import '../../common/presentation/set_list.dart';
 import '../../connection/domain/connection_info.dart';
 import '../application/settings_provider.dart';
 import '../application/theme_flavor.dart';
+import 'language_section.dart';
 
 /// 10 · Settings (design.css `.set-h`, `.set`, `.set-row`): this box (its name, where it is, the connection's
 /// diagnostics), the appearance (Mocha or Latte), the sysop's autonomy (shown, with what it means; it is changed on
@@ -60,6 +61,7 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: (f) => ref.read(themeFlavorProvider.notifier).set(f),
             ),
           ),
+          const LanguageSection(),
           if (box != null) ...[
             SetHead(l10n.settingsSysopSection),
             SetGroup(

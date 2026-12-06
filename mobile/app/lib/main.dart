@@ -5,6 +5,7 @@ import 'app.dart';
 import 'core/connection/box_link.dart';
 import 'core/connection/demo_link.dart';
 import 'core/connection/studio_link.dart';
+import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 
 /// The demo mode: the design's box in memory, alive. `--dart-define=SB_DEMO=true`, or `?demo` on the web.
@@ -17,12 +18,21 @@ const _studioDefine = String.fromEnvironment('SB_STUDIO');
 void main() {
   final query = Uri.base.queryParameters;
   final flavor = flavorFromQuery(query);
+  final language = languageFromName(query['lang']); // `?lang=pt` on the web: a preview in that language
+  // `?platform=ios|android` on the web: a preview of where that system chooses the language (Settings › Language).
+  final picker = switch (query['platform']) {
+    'ios' => LanguagePicker.ios,
+    'android' => LanguagePicker.android,
+    _ => null,
+  };
   final studio = studioEvents(query, Uri.base, define: _studioDefine);
   final demo = _demoDefine || query.containsKey('demo');
   runApp(
     ProviderScope(
       overrides: [
         if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
+        if (language != null) initialLanguageProvider.overrideWithValue(language),
+        if (picker != null) languagePickerProvider.overrideWith((ref) => picker),
         if (studio != null)
           boxLinkProvider.overrideWith((ref) {
             final link = StudioLink(studio, name: query['name'] ?? studio.host);
