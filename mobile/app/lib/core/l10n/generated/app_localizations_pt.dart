@@ -2382,11 +2382,8 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String cardStuckBody(int minutes) {
-    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: abra para ver o que está fazendo.';
+    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: escolha abaixo o que fazer.';
   }
-
-  @override
-  String get cardStuckOpen => 'Dar uma olhada';
 
   @override
   String get previewsDetectedNoteManage =>
@@ -3937,6 +3934,67 @@ class AppLocalizationsPt extends AppLocalizations {
   String lensDialogKeysTitle(String agent) {
     return 'Teclas de $agent';
   }
+
+  @override
+  String get lensLastSeenWorking => 'Visto trabalhando por último';
+
+  @override
+  String lensLastSeenWorkingAt(int progress) {
+    return 'Visto trabalhando por último · $progress%';
+  }
+
+  @override
+  String lensLastSeenTime(String what, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return '$what às $timeString';
+  }
+
+  @override
+  String get stuckOpen => 'Abrir terminal';
+
+  @override
+  String get stuckOpenLine => 'Veja o que a tela mostra agora';
+
+  @override
+  String get stuckNudge => 'Cutucar';
+
+  @override
+  String get stuckNudgeLine => 'Envia Enter, caso esteja esperando um';
+
+  @override
+  String get stuckAsk => 'Pedir ao Sysop que olhe';
+
+  @override
+  String get stuckAskLine => 'Ele lê a tela e conta o que vê';
+
+  @override
+  String stuckAskGoal(String name) {
+    return '$name pode estar travado: está em silêncio há um tempo. Olhe a tela e me diga o que está fazendo.';
+  }
+
+  @override
+  String stuckAsked(String name) {
+    return 'Pedido ao Sysop que olhe $name';
+  }
+
+  @override
+  String stuckNudged(String name) {
+    return 'Enter enviado a $name';
+  }
+
+  @override
+  String get stuckInterruptLine => 'Para o que está fazendo agora; a sessão continua aberta';
+
+  @override
+  String stuckInterruptTitle(String name) {
+    return 'Interromper $name?';
+  }
+
+  @override
+  String get stuckInterruptBody =>
+      'Para o que está fazendo agora, como o Escape faria. A sessão continua aberta e você pode dizer o que fazer em seguida.';
 
   @override
   String get newSessionAgent => 'Agente';
