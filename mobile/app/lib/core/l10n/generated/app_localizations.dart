@@ -5455,6 +5455,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This comes back by itself: you can leave this screen.'**
   String get adminRestartNote;
+
+  /// Inbox: the section of what the Sysop holds for you or asks you, beside its sprite.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop asks'**
+  String get inboxSysopAsks;
+
+  /// Inbox: the section of agents blocked on their own dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents ask'**
+  String get inboxAgentsAsk;
+
+  /// Inbox: the section of projects waiting for their stack to be trusted.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects ask'**
+  String get inboxProjectsAsk;
+
+  /// Inbox: what a tap on a blocked agent does, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens its Lens, to answer it there'**
+  String get inboxOpenLens;
+
+  /// Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get sysopChatMenu;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
