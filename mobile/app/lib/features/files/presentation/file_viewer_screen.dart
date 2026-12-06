@@ -25,17 +25,21 @@ import 'json_view.dart';
 import 'markdown_view.dart';
 import 'other_file_view.dart';
 import 'table_view.dart';
+import 'web_render_view.dart';
 
 /// A file of the box, pushed over where its path was tapped: the file's name as the title and its folder under it (a
 /// tap on them gives the whole path, to copy), the platform's Share (the file itself, through the system's sheet), and
 /// the renderer's own toggle (source or formatted, wrap). Pull down to read it again. A picture takes the whole screen
 /// instead ([ImageViewer]).
 class FileViewerScreen extends ConsumerStatefulWidget {
-  const FileViewerScreen({super.key, required this.path, this.cwd});
+  const FileViewerScreen({super.key, required this.path, this.cwd, this.siblings});
 
   /// As tapped (`~/…`, `/tmp/…`, a `:12` or `#L12-L30` kept), relative to [cwd] when relative.
   final String path;
   final String? cwd;
+
+  /// A picture's others to swipe between when they are not its folder's: the pictures of the page it was tapped in.
+  final List<String>? siblings;
 
   @override
   ConsumerState<FileViewerScreen> createState() => _FileViewerScreenState();
@@ -125,7 +129,12 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
 
     // A picture: the whole screen, on black, as Photos shows one.
     if (loaded != null && loaded.kind == FileViewKind.image && !doc.isLoading) {
-      return ImageViewer(doc: loaded, onShare: (d, anchor) => unawaited(_share(d, anchor)));
+      return ImageViewer(
+        doc: loaded,
+        siblings: widget.siblings,
+        requested: widget.path,
+        onShare: (d, anchor) => unawaited(_share(d, anchor)),
+      );
     }
 
     // A picture still loading: the black stage already, so the screen does not flash the theme first.
@@ -222,7 +231,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       ),
     );
     final hasSource = switch (doc.kind) {
-      FileViewKind.markdown || FileViewKind.json || FileViewKind.table => true,
+      FileViewKind.markdown || FileViewKind.json || FileViewKind.table || FileViewKind.html => true,
       _ => false,
     };
     return [
@@ -249,7 +258,9 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       if (hasSource)
         button(
           const Key('viewer-source'),
-          _source ? l10n.viewerShowFormatted : l10n.viewerShowSource,
+          _source
+              ? (doc.kind == FileViewKind.html ? l10n.viewerHtmlShowPage : l10n.viewerShowFormatted)
+              : l10n.viewerShowSource,
           _source ? _formattedIcon(doc.kind) : Icons.code_rounded,
           () => setState(() => _source = !_source),
         ),
@@ -259,6 +270,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
   static IconData _formattedIcon(FileViewKind kind) => switch (kind) {
     FileViewKind.json => Icons.account_tree_outlined,
     FileViewKind.table => Icons.table_chart_outlined,
+    FileViewKind.html => Icons.language_rounded,
     _ => Icons.article_outlined,
   };
 
@@ -275,6 +287,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       FileViewKind.markdown when !_source => MarkdownView(doc: doc, onLoadMore: more),
       FileViewKind.json when !_source => JsonView(doc: doc, fallback: source, controller: _folds),
       FileViewKind.table when !_source => TableView(table: _tableOf(doc)),
+      FileViewKind.html when !_source => HtmlFileView(doc: doc),
       FileViewKind.other => OtherFileView(doc: doc, onOpenIn: (anchor) => unawaited(_share(doc, anchor))),
       _ => source,
     };

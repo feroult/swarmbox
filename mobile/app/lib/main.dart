@@ -8,6 +8,7 @@ import 'core/connection/demo_link.dart';
 import 'core/connection/demo_mode.dart';
 import 'core/connection/studio_link.dart';
 import 'core/platform/platform_look.dart';
+import 'features/notifications/application/notification_prefs_provider.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 
@@ -33,12 +34,15 @@ void main() {
   final studio = studioEvents(query, Uri.base, define: _studioDefine);
   final demo = _demoDefine || query.containsKey('demo');
   final platform = debugPlatform(query);
+  // `?notif=ask|denied|granted` on the web (and in debug builds): Settings › Notifications in that permission state.
+  final notif = kIsWeb || kDebugMode ? notificationPreviewFromName(query['notif']) : null;
   runApp(
     ProviderScope(
       overrides: [
         if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
         if (family != null) initialFamilyProvider.overrideWithValue(family),
         if (platform != null) platformLookProvider.overrideWithValue(platform),
+        if (notif != null) notificationPreviewProvider.overrideWithValue(notif),
         if (language != null) initialLanguageProvider.overrideWithValue(language),
         if (picker != null) languagePickerProvider.overrideWith((ref) => picker),
         if (studio != null)

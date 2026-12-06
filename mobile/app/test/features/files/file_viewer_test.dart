@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/features/common/application/link_actions.dart';
 import 'package:swarmbox/features/files/application/folder_browser.dart';
+import 'package:swarmbox/features/files/presentation/markdown_view.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
@@ -42,6 +43,23 @@ Future<(_Actions, GoRouter)> _open(WidgetTester tester, String path, {SbFlavor f
   router.go(Routes.fileView(path));
   await tester.pumpAndSettle();
   return (actions, router);
+}
+
+/// Lets the picture on screen decode (real async work), then settles.
+Future<void> _decoded(WidgetTester tester) async {
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+  await tester.pumpAndSettle();
+}
+
+RenderImage _render(WidgetTester tester) => tester.renderObject<RenderImage>(
+  find.descendant(of: find.byKey(const Key('image-picture')), matching: find.byType(RawImage)),
+);
+
+Future<void> _doubleTap(WidgetTester tester, Offset at) async {
+  await tester.tapAt(at);
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.tapAt(at);
+  await tester.pumpAndSettle();
 }
 
 String _title(WidgetTester tester) => tester
@@ -209,23 +227,86 @@ void main() {
   });
 
   group('image', () {
-    testWidgets('a picture smaller than the screen starts at 1:1; a double tap fits it', (tester) async {
+    testWidgets('a small picture fits the screen, its pixels kept sharp; a double tap shows it at 1:1', (tester) async {
       await _open(tester, '~/shop-api/docs/img/backoff.png');
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-      await tester.pumpAndSettle();
+      await _decoded(tester);
       final picture = find.byKey(const Key('image-picture'));
-      final render = tester.renderObject<RenderImage>(find.descendant(of: picture, matching: find.byType(RawImage)));
-      expect((render.image?.width, render.image?.height), (160, 96));
-      expect(render.fit, BoxFit.scaleDown);
-      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
-      final center = tester.getCenter(picture);
-      await tester.tapAt(center);
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tapAt(center);
-      await tester.pumpAndSettle();
-      final scale = viewer.transformationController!.value.getMaxScaleOnAxis();
-      expect(scale, moreOrLessEquals(390 / 160, epsilon: 0.01));
+      // 160 × 96 on a 390 px wide screen: fitted to its width, 2.4×.
+      expect(tester.getSize(picture).width, moreOrLessEquals(390, epsilon: 0.5));
+      expect(_render(tester).filterQuality, FilterQuality.none);
+      await _doubleTap(tester, tester.getCenter(picture));
+      expect(tester.getSize(picture), const Size(160, 96));
+      expect(_render(tester).filterQuality, FilterQuality.high);
     });
+
+    testWidgets('a small picture is enlarged at most 4×', (tester) async {
+      await _open(tester, '~/shop-api/docs/img/backoff.png');
+      tester.view
+        ..physicalSize = const Size(1600, 1200)
+        ..devicePixelRatio = 1;
+      await _decoded(tester);
+      expect(tester.getSize(find.byKey(const Key('image-picture'))), const Size(640, 384));
+    });
+
+    testWidgets('a large picture fits the screen, smoothed; a double tap zooms it to 1:1', (tester) async {
+      await _open(tester, '~/shop-api/docs/img/sunset.png');
+      await _decoded(tester);
+      final picture = find.byKey(const Key('image-picture'));
+      expect(tester.getSize(picture).width, moreOrLessEquals(390, epsilon: 0.5));
+      expect(_render(tester).filterQuality, FilterQuality.medium);
+      await _doubleTap(tester, tester.getCenter(picture));
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+      expect(viewer.transformationController!.value.getMaxScaleOnAxis(), moreOrLessEquals(960 / 390, epsilon: 0.01));
+    });
+
+    testWidgets('Info in the menu tells the dimensions, the size and when it changed', (tester) async {
+      await _open(tester, '~/shop-api/docs/img/sunset.png');
+      await _decoded(tester);
+      await tester.tap(find.byKey(const Key('image-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('image-info')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('image-info-sheet')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const Key('image-info-dimensions')), matching: find.text('960 × 640 px')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('image-info-size')), findsOneWidget);
+      expect(find.byKey(const Key('image-info-modified')), findsOneWidget);
+    });
+
+    testWidgets('a picture tapped in Markdown opens full screen, swiping to the page\'s other pictures', (
+      tester,
+    ) async {
+      await _open(tester, _readme);
+      final image = find.byKey(const Key('md-image-docs/img/backoff.png'));
+      await tester.scrollUntilVisible(image, 300, scrollable: find.byType(Scrollable).first);
+      await Scrollable.ensureVisible(tester.element(image), alignment: 0.5);
+      await _decoded(tester);
+      await tester.tap(find.descendant(of: image, matching: find.byType(Image)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+      // The README's two pictures, not the folder's three.
+      expect(find.text('1 of 2'), findsOneWidget);
+      await tester.fling(find.byKey(const Key('image-pages')), const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(find.text('jitter.png'), findsOneWidget);
+    });
+
+    test("a Markdown page's pictures of the box, in order, each once", () {
+      final nodes = parseMarkdown(
+        '![a](img/a.png) text ![w](https://x.dev/w.png)\n\n![b](/tmp/b.jpg)\n\n![a again](img/a.png) [doc](x.md)',
+      );
+      expect(markdownPictures(nodes, dir: '~/p'), ['~/p/img/a.png', '/tmp/b.jpg']);
+    });
+
+    for (final flavor in SbFlavor.values) {
+      testWidgets('golden: a small picture fitted (${flavor.label})', (tester) async {
+        await _open(tester, '~/shop-api/docs/img/backoff.png', flavor: flavor);
+        await _decoded(tester);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/viewer_image.${flavor.name}.png'));
+      });
+    }
 
     testWidgets('a swipe goes to the next picture in the folder', (tester) async {
       await _open(tester, '~/shop-api/docs/img/backoff.png');
@@ -248,11 +329,11 @@ void main() {
   });
 
   testWidgets('a file the phone does not draw offers Open in…, which shares the file itself', (tester) async {
-    final (actions, _) = await _open(tester, '/tmp/coverage/index.html');
+    final (actions, _) = await _open(tester, '/tmp/coverage/coverage.pdf');
     await tester.tap(find.byKey(const Key('viewer-open-in')));
     await tester.pumpAndSettle();
     expect(actions.done.single.$1, 'share-file');
-    expect(actions.done.single.$2, startsWith('index.html text/html'));
+    expect(actions.done.single.$2, startsWith('coverage.pdf application/pdf'));
   });
 
   testWidgets('a restricted file and a missing one are told apart', (tester) async {

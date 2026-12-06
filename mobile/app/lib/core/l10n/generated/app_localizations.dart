@@ -98,10 +98,10 @@ abstract class AppLocalizations {
   /// **'SwarmBox'**
   String get appTitle;
 
-  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'DEMO'**
+  /// **'Demo'**
   String get demoBadge;
 
   /// The Back button's label for screen readers (an arrow, top left).
@@ -308,10 +308,10 @@ abstract class AppLocalizations {
   /// **'This box has no sysop: install it in the box with swarmbox-addon install sysop.'**
   String get feedNoSysop;
 
-  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'READ-ONLY'**
+  /// **'Read-only'**
   String get readOnlyBadge;
 
   /// Said when Allow or Cancel is used on the read-only view of a real box.
@@ -1562,10 +1562,10 @@ abstract class AppLocalizations {
   /// **'Type to {agent}…'**
   String terminalTypeAgent(String agent);
 
-  /// Kicker above the Sysop operator deck on Home.
+  /// Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.
   ///
   /// In en, this message translates to:
-  /// **'OPERATOR · WATCHING {count}'**
+  /// **'{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}'**
   String operatorWatching(int count);
 
   /// Section divider between the Sysop operator deck and repositories on Home.
@@ -3176,12 +3176,6 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get notifEnableValue;
 
-  /// Settings › Notifications: row that opens the OS notification settings when permission was denied.
-  ///
-  /// In en, this message translates to:
-  /// **'Notification settings'**
-  String get notifOpenSystemSettings;
-
   /// Settings › Notifications: trailing value when notifications are denied at the OS or browser level.
   ///
   /// In en, this message translates to:
@@ -3227,19 +3221,19 @@ abstract class AppLocalizations {
   /// Settings › Notifications: footnote before permission is requested.
   ///
   /// In en, this message translates to:
-  /// **'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.'**
+  /// **'Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.'**
   String get notifFootAsk;
 
   /// Settings › Notifications: footnote on mobile when system notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are turned off in system settings. Open them to allow SwarmBox.'**
+  /// **'Notifications are off for SwarmBox in the system\'s settings, so none of these is sent.'**
   String get notifFootDeniedSystem;
 
   /// Settings › Notifications: footnote on web when browser notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are blocked in this browser. Allow them from the address bar.'**
+  /// **'Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.'**
   String get notifFootDeniedWeb;
 
   /// Settings › Notifications: footnote when the platform has no notification API.
@@ -3341,14 +3335,8 @@ abstract class AppLocalizations {
   /// Body of the stuck sheet: why the card says 'stuck?'.
   ///
   /// In en, this message translates to:
-  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.'**
+  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: choose below what to do.'**
   String cardStuckBody(int minutes);
-
-  /// The stuck sheet's button: opens the agent.
-  ///
-  /// In en, this message translates to:
-  /// **'Check on it'**
-  String get cardStuckOpen;
 
   /// Under the Detected section when the box supports managing previews: how to share a server.
   ///
@@ -5384,12 +5372,6 @@ abstract class AppLocalizations {
   /// **'Top line, {value}'**
   String usageChartScale(String value);
 
-  /// Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.
-  ///
-  /// In en, this message translates to:
-  /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
-  String usageMeasureHint(String measure);
-
   /// Box hub: the row that offers the box's worktrees.
   ///
   /// In en, this message translates to:
@@ -5599,6 +5581,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keys for {agent}'**
   String lensDialogKeysTitle(String agent);
+
+  /// The Lens's status strip, offline, for an agent the box last showed working, with no progress known.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working'**
+  String get lensLastSeenWorking;
+
+  /// The Lens's status strip, offline: the agent was last seen working, this far.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working · {progress}%'**
+  String lensLastSeenWorkingAt(int progress);
+
+  /// The Lens's status strip, offline: {what} (the 'Last seen working' words) and when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{what} at {time}'**
+  String lensLastSeenTime(String what, DateTime time);
+
+  /// The stuck sheet: opens the agent's terminal full screen, to see what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal'**
+  String get stuckOpen;
+
+  /// The stuck sheet: the line under Open terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'See what its screen shows now'**
+  String get stuckOpenLine;
+
+  /// The stuck sheet: sends one Enter to the agent, in case it waits for one.
+  ///
+  /// In en, this message translates to:
+  /// **'Nudge'**
+  String get stuckNudge;
+
+  /// The stuck sheet: the line under Nudge.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends Enter, in case it waits for one'**
+  String get stuckNudgeLine;
+
+  /// The stuck sheet: asks the sysop to look at this agent and say what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop to look'**
+  String get stuckAsk;
+
+  /// The stuck sheet: the line under Ask the sysop to look.
+  ///
+  /// In en, this message translates to:
+  /// **'It reads the screen and tells you what it sees'**
+  String get stuckAskLine;
+
+  /// What the stuck sheet's Ask the sysop to look sends to the sysop. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} may be stuck: it has been silent for a while. Look at its screen and tell me what it is doing.'**
+  String stuckAskGoal(String name);
+
+  /// Said after Ask the sysop to look was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked the sysop to look at {name}'**
+  String stuckAsked(String name);
+
+  /// Said after Nudge sent an Enter to the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent Enter to {name}'**
+  String stuckNudged(String name);
+
+  /// The stuck sheet: the line under Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops what it is doing now; the session stays open'**
+  String get stuckInterruptLine;
+
+  /// The confirm before the stuck sheet's Interrupt. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt {name}?'**
+  String stuckInterruptTitle(String name);
+
+  /// The body of the confirm before the stuck sheet's Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.'**
+  String get stuckInterruptBody;
 
   /// Row of the New session form that pushes the list of agents.
   ///
@@ -5810,6 +5882,42 @@ abstract class AppLocalizations {
   /// **'Sysop'**
   String get folderSwipeSysop;
 
+  /// Read by screen readers for the image viewer's menu button (Info).
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get viewerImageMenu;
+
+  /// The image viewer's menu item that opens a sheet with the picture's dimensions, size and modified time.
+  ///
+  /// In en, this message translates to:
+  /// **'Info'**
+  String get viewerImageInfo;
+
+  /// A row label in a picture's Info sheet: its width and height in pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Dimensions'**
+  String get viewerImageDimensions;
+
+  /// A picture's width and height in pixels, in its Info sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{width} × {height} px'**
+  String viewerImagePixels(int width, int height);
+
+  /// A row label in a picture's Info sheet: the file's size (12.4 KB).
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get viewerImageSize;
+
+  /// A row label in a picture's Info sheet: when the file last changed.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified'**
+  String get viewerImageModified;
+
   /// Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base.
   ///
   /// In en, this message translates to:
@@ -5899,6 +6007,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hold to speak straight to {agent}'**
   String voiceSpeakDirectHint(String agent);
+
+  /// Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnIos;
+
+  /// The same row on Android, where the system app is also called Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnAndroid;
+
+  /// Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a test notification'**
+  String get notifSendTest;
+
+  /// Title of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Test notification'**
+  String get notifTestTitle;
+
+  /// Body of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are on. This is how the box will reach you.'**
+  String get notifTestBody;
+
+  /// The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String refreshUpdated(DateTime time);
+
+  /// Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'\$'**
+  String get usageUnitDollars;
+
+  /// Usage: the unit toggle's name for a screen reader (dollars or tokens).
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get usageUnitLabel;
+
+  /// Button under a Mermaid block's source: draws it as a diagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Show diagram'**
+  String get viewerDiagramShow;
+
+  /// Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get viewerDiagramFullScreen;
+
+  /// Share button of a diagram: the diagram as a PNG, through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as image'**
+  String get viewerDiagramShare;
+
+  /// What a screen reader says while the diagram is being drawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing the diagram…'**
+  String get viewerDiagramDrawing;
+
+  /// Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not draw this diagram: {error}'**
+  String viewerDiagramFailed(String error);
+
+  /// File name (without .png) of a diagram shared as an image.
+  ///
+  /// In en, this message translates to:
+  /// **'diagram'**
+  String get viewerDiagramFileName;
+
+  /// What a screen reader says of an .html file drawn as its page.
+  ///
+  /// In en, this message translates to:
+  /// **'Web page {name}'**
+  String viewerHtmlPage(String name);
+
+  /// Toggle of the viewer's bar on an .html file showing its source: back to the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Show page'**
+  String get viewerHtmlShowPage;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -4,9 +4,9 @@
   "@appTitle": {
     "description": "The app's name: the window and task switcher title. A brand: keep it as is."
   },
-  "demoBadge": "DEMO",
+  "demoBadge": "Demo",
   "@demoBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono."
   },
   "back": "Back",
   "@back": {
@@ -214,9 +214,9 @@
   "@feedNoSysop": {
     "description": "Screen 04 on a box without the sysop addon."
   },
-  "readOnlyBadge": "READ-ONLY",
+  "readOnlyBadge": "Read-only",
   "@readOnlyBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono."
   },
   "failureReadOnly": "This view only reads the box: decide in the Studio",
   "@failureReadOnly": {
@@ -1524,9 +1524,9 @@
       }
     }
   },
-  "operatorWatching": "OPERATOR · WATCHING {count}",
+  "operatorWatching": "{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}",
   "@operatorWatching": {
-    "description": "Kicker above the Sysop operator deck on Home.",
+    "description": "Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3111,10 +3111,6 @@
   "@notifEnableValue": {
     "description": "Settings › Notifications: trailing state on the Allow notifications row before permission is granted."
   },
-  "notifOpenSystemSettings": "Notification settings",
-  "@notifOpenSystemSettings": {
-    "description": "Settings › Notifications: row that opens the OS notification settings when permission was denied."
-  },
   "notifBlockedValue": "Off in system",
   "@notifBlockedValue": {
     "description": "Settings › Notifications: trailing value when notifications are denied at the OS or browser level."
@@ -3143,15 +3139,15 @@
   "@notifFootGranted": {
     "description": "Settings › Notifications: footnote when permission is granted."
   },
-  "notifFootAsk": "Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.",
+  "notifFootAsk": "Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.",
   "@notifFootAsk": {
     "description": "Settings › Notifications: footnote before permission is requested."
   },
-  "notifFootDeniedSystem": "Notifications are turned off in system settings. Open them to allow SwarmBox.",
+  "notifFootDeniedSystem": "Notifications are off for SwarmBox in the system's settings, so none of these is sent.",
   "@notifFootDeniedSystem": {
     "description": "Settings › Notifications: footnote on mobile when system notification permission is denied."
   },
-  "notifFootDeniedWeb": "Notifications are blocked in this browser. Allow them from the address bar.",
+  "notifFootDeniedWeb": "Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.",
   "@notifFootDeniedWeb": {
     "description": "Settings › Notifications: footnote on web when browser notification permission is denied."
   },
@@ -3270,7 +3266,7 @@
   "@cardStuckTitle": {
     "description": "Title of the sheet a tap on a card's 'stuck?' chip opens."
   },
-  "cardStuckBody": "It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.",
+  "cardStuckBody": "It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: choose below what to do.",
   "@cardStuckBody": {
     "description": "Body of the stuck sheet: why the card says 'stuck?'.",
     "placeholders": {
@@ -3278,10 +3274,6 @@
         "type": "int"
       }
     }
-  },
-  "cardStuckOpen": "Check on it",
-  "@cardStuckOpen": {
-    "description": "The stuck sheet's button: opens the agent."
   },
   "previewsDetectedNoteManage": "Servers listening in a repository of the box. Swipe right or tap one to share it.",
   "@previewsDetectedNoteManage": {
@@ -4157,8 +4149,6 @@
   "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
   "usageChartScale": "Top line, {value}",
   "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
-  "usageMeasureHint": "{measure, select, tokens{Count in tokens} other{Count in dollars}}",
-  "@usageMeasureHint": {"description": "Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.", "placeholders": {"measure": {"type": "String"}}},
   "hubWorktrees": "Worktrees",
   "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
   "hubWorktreesPick": "Open a worktree",
@@ -4229,6 +4219,36 @@
   "@lensDialogSayAnother": {"description": "Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead."},
   "lensDialogKeysTitle": "Keys for {agent}",
   "@lensDialogKeysTitle": {"description": "Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.", "placeholders": {"agent": {"type": "String"}}},
+  "lensLastSeenWorking": "Last seen working",
+  "@lensLastSeenWorking": {"description": "The Lens's status strip, offline, for an agent the box last showed working, with no progress known."},
+  "lensLastSeenWorkingAt": "Last seen working · {progress}%",
+  "@lensLastSeenWorkingAt": {"description": "The Lens's status strip, offline: the agent was last seen working, this far.", "placeholders": {"progress": {"type": "int"}}},
+  "lensLastSeenTime": "{what} at {time}",
+  "@lensLastSeenTime": {"description": "The Lens's status strip, offline: {what} (the 'Last seen working' words) and when the box was last seen live.", "placeholders": {"what": {"type": "String"}, "time": {"type": "DateTime", "format": "Hm"}}},
+  "stuckOpen": "Open terminal",
+  "@stuckOpen": {"description": "The stuck sheet: opens the agent's terminal full screen, to see what it does."},
+  "stuckOpenLine": "See what its screen shows now",
+  "@stuckOpenLine": {"description": "The stuck sheet: the line under Open terminal."},
+  "stuckNudge": "Nudge",
+  "@stuckNudge": {"description": "The stuck sheet: sends one Enter to the agent, in case it waits for one."},
+  "stuckNudgeLine": "Sends Enter, in case it waits for one",
+  "@stuckNudgeLine": {"description": "The stuck sheet: the line under Nudge."},
+  "stuckAsk": "Ask the sysop to look",
+  "@stuckAsk": {"description": "The stuck sheet: asks the sysop to look at this agent and say what it does."},
+  "stuckAskLine": "It reads the screen and tells you what it sees",
+  "@stuckAskLine": {"description": "The stuck sheet: the line under Ask the sysop to look."},
+  "stuckAskGoal": "{name} may be stuck: it has been silent for a while. Look at its screen and tell me what it is doing.",
+  "@stuckAskGoal": {"description": "What the stuck sheet's Ask the sysop to look sends to the sysop. {name} is the tab's title.", "placeholders": {"name": {"type": "String"}}},
+  "stuckAsked": "Asked the sysop to look at {name}",
+  "@stuckAsked": {"description": "Said after Ask the sysop to look was sent.", "placeholders": {"name": {"type": "String"}}},
+  "stuckNudged": "Sent Enter to {name}",
+  "@stuckNudged": {"description": "Said after Nudge sent an Enter to the agent.", "placeholders": {"name": {"type": "String"}}},
+  "stuckInterruptLine": "Stops what it is doing now; the session stays open",
+  "@stuckInterruptLine": {"description": "The stuck sheet: the line under Interrupt."},
+  "stuckInterruptTitle": "Interrupt {name}?",
+  "@stuckInterruptTitle": {"description": "The confirm before the stuck sheet's Interrupt. {name} is the tab's title.", "placeholders": {"name": {"type": "String"}}},
+  "stuckInterruptBody": "It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.",
+  "@stuckInterruptBody": {"description": "The body of the confirm before the stuck sheet's Interrupt."},
   "newSessionAgent": "Agent",
   "@newSessionAgent": {"description": "Row of the New session form that pushes the list of agents."},
   "newSessionWhere": "Where",
@@ -4299,6 +4319,18 @@
   "@folderSwipeCopy": {"description": "The short word on a folder row's swipe action that copies its path."},
   "folderSwipeSysop": "Sysop",
   "@folderSwipeSysop": {"description": "The short word on a folder row's swipe action that tells the sysop about the entry."},
+  "viewerImageMenu": "More",
+  "@viewerImageMenu": {"description": "Read by screen readers for the image viewer's menu button (Info)."},
+  "viewerImageInfo": "Info",
+  "@viewerImageInfo": {"description": "The image viewer's menu item that opens a sheet with the picture's dimensions, size and modified time."},
+  "viewerImageDimensions": "Dimensions",
+  "@viewerImageDimensions": {"description": "A row label in a picture's Info sheet: its width and height in pixels."},
+  "viewerImagePixels": "{width} × {height} px",
+  "@viewerImagePixels": {"description": "A picture's width and height in pixels, in its Info sheet.", "placeholders": {"width": {"type": "int"}, "height": {"type": "int"}}},
+  "viewerImageSize": "Size",
+  "@viewerImageSize": {"description": "A row label in a picture's Info sheet: the file's size (12.4 KB)."},
+  "viewerImageModified": "Modified",
+  "@viewerImageModified": {"description": "A row label in a picture's Info sheet: when the file last changed."},
   "worktreeRowMerge": "Merge",
   "@worktreeRowMerge": {"description": "Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base."},
   "worktreeRowResolve": "Resolve",
@@ -4328,5 +4360,37 @@
   "voiceDeniedWeb": "Allow it in the browser's site settings, then tap the mic again.",
   "@voiceDeniedWeb": {"description": "On the web, after the microphone was refused: how to allow it."},
   "voiceSpeakDirectHint": "Hold to speak straight to {agent}",
-  "@voiceSpeakDirectHint": {"description": "Screen reader hint of the Lens's mic: a long press records straight to the agent.", "placeholders": {"agent": {"type": "String", "example": "Auth Retry Fix"}}}
+  "@voiceSpeakDirectHint": {"description": "Screen reader hint of the Lens's mic: a long press records straight to the agent.", "placeholders": {"agent": {"type": "String", "example": "Auth Retry Fix"}}},
+  "notifTurnOnIos": "Turn on in Settings",
+  "@notifTurnOnIos": {"description": "Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox."},
+  "notifTurnOnAndroid": "Turn on in Settings",
+  "@notifTurnOnAndroid": {"description": "The same row on Android, where the system app is also called Settings."},
+  "notifSendTest": "Send a test notification",
+  "@notifSendTest": {"description": "Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look."},
+  "notifTestTitle": "Test notification",
+  "@notifTestTitle": {"description": "Title of that test notification."},
+  "notifTestBody": "Notifications are on. This is how the box will reach you.",
+  "@notifTestBody": {"description": "Body of that test notification."},
+  "refreshUpdated": "Updated {time}",
+  "@refreshUpdated": {"description": "The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
+  "usageUnitDollars": "$",
+  "@usageUnitDollars": {"description": "Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens."},
+  "usageUnitLabel": "Unit",
+  "@usageUnitLabel": {"description": "Usage: the unit toggle's name for a screen reader (dollars or tokens)."},
+  "viewerDiagramShow": "Show diagram",
+  "@viewerDiagramShow": {"description": "Button under a Mermaid block's source: draws it as a diagram."},
+  "viewerDiagramFullScreen": "Full screen",
+  "@viewerDiagramFullScreen": {"description": "Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan."},
+  "viewerDiagramShare": "Share as image",
+  "@viewerDiagramShare": {"description": "Share button of a diagram: the diagram as a PNG, through the system's share sheet."},
+  "viewerDiagramDrawing": "Drawing the diagram…",
+  "@viewerDiagramDrawing": {"description": "What a screen reader says while the diagram is being drawn."},
+  "viewerDiagramFailed": "Could not draw this diagram: {error}",
+  "@viewerDiagramFailed": {"description": "Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.", "placeholders": {"error": {"type": "String"}}},
+  "viewerDiagramFileName": "diagram",
+  "@viewerDiagramFileName": {"description": "File name (without .png) of a diagram shared as an image."},
+  "viewerHtmlPage": "Web page {name}",
+  "@viewerHtmlPage": {"description": "What a screen reader says of an .html file drawn as its page.", "placeholders": {"name": {"type": "String"}}},
+  "viewerHtmlShowPage": "Show page",
+  "@viewerHtmlShowPage": {"description": "Toggle of the viewer's bar on an .html file showing its source: back to the page."}
 }

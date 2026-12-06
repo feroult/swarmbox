@@ -11,6 +11,7 @@ import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/sessions.dart';
+import '../../common/presentation/screen_anchor.dart';
 import '../../common/presentation/set_list.dart';
 import '../../settings/domain/box_settings_info.dart';
 import '../application/commands.dart';
@@ -28,7 +29,10 @@ import 'new_session/where_list.dart';
 Future<void> showNewSessionSheet(BuildContext context, {String? initialRepo, String? initialKind}) => showSbSheet<void>(
   context,
   detents: const [0.62, 1.0],
-  builder: (_, scroll) => _NewSessionSheet(scroll: scroll, initialRepo: initialRepo, initialKind: initialKind),
+  builder: (_, scroll) => ScreenAnchor(
+    ScreenIds.newSessionSheet,
+    child: _NewSessionSheet(scroll: scroll, initialRepo: initialRepo, initialKind: initialKind),
+  ),
 );
 
 class _NewSessionSheet extends ConsumerStatefulWidget {
