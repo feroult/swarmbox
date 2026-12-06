@@ -185,4 +185,33 @@ void main() {
     expect(debugPlatform({'platform': 'android'}), TargetPlatform.android);
     expect(debugPlatform({'platform': 'beos'}), isNull);
   });
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('a menu checks only the chosen item of a set (${platform.name})', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SbTheme.dark(),
+          home: Scaffold(
+            body: Center(
+              child: AdaptiveMenuButton(
+                label: 'View',
+                buttonKey: const Key('menu'),
+                items: [
+                  SbMenuItem(key: const Key('a'), label: 'Name', checked: true, onSelected: () {}),
+                  SbMenuItem(key: const Key('b'), label: 'Date', checked: false, onSelected: () {}),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('menu')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const Key('a')), matching: find.byIcon(Icons.check_rounded)),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: find.byKey(const Key('b')), matching: find.byIcon(Icons.check_rounded)), findsNothing);
+    }, variant: TargetPlatformVariant.only(platform));
+  }
 }
