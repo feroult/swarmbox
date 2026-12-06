@@ -1,8 +1,8 @@
 import '../domain/admin.dart';
 
-/// The box's administration (m-v1 1.11, `box.admin`): what the screens read and the long writes they start. A write
+/// The box's administration (m-v1 1.14, `box.admin`): what the screens read and the long writes they start. A write
 /// answers the job it started (already ended when it was quick). The demo box acts it out ([DemoAdminSource]); a paired
-/// box's client takes the same shape once `swarmbox_client` serves 1.11 (mobile plan M54).
+/// box serves it through its client ([BoxAdminSource]).
 ///
 /// A refusal is thrown as the link's own `LinkRefusal` (`job_busy`, `unknown_project`, …).
 abstract interface class AdminSource {

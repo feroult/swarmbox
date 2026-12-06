@@ -17,8 +17,9 @@ class FakeBoxServer {
     _events = box.events.listen(_broadcast);
   }
 
-  static Future<FakeBoxServer> start(FakeBox box, {int heartbeatS = 25}) async =>
-      FakeBoxServer._(box, await HttpServer.bind(InternetAddress.loopbackIPv4, 0), heartbeatS);
+  /// On [port] of 127.0.0.1; 0, the default, lets the system pick one.
+  static Future<FakeBoxServer> start(FakeBox box, {int heartbeatS = 25, int port = 0}) async =>
+      FakeBoxServer._(box, await HttpServer.bind(InternetAddress.loopbackIPv4, port), heartbeatS);
 
   final FakeBox box;
   final HttpServer _server;
@@ -150,6 +151,14 @@ class FakeBoxServer {
   Future<void> _handle(HttpRequest request) async {
     requestHeaders.add(request.headers);
     final path = request.uri.path;
+    if (cors) {
+      _corsHeaders(request);
+      if (request.method == 'OPTIONS') {
+        request.response.statusCode = 204;
+        return request.response.close();
+      }
+    }
+    if (box.restarting) return _down(request);
     if (access) {
       if (path.startsWith('/as/') || path.startsWith('/.well-known/')) return _accessRoute(request, path);
       if (path.startsWith('/m/') && !accessTokens.contains(request.headers.value(accessTokenHeader))) {
@@ -203,6 +212,7 @@ class FakeBoxServer {
         'seq': box.snapshot.headSeq.toString(),
       });
     }
+    if (_route114.firstMatch(path) case final route?) return _v114(request, route);
     final command = _commandRoute.firstMatch(path);
     if (command != null && (request.method == 'POST' || request.method == 'PATCH' || request.method == 'DELETE')) {
       return _command(request, command);
@@ -438,15 +448,13 @@ class FakeBoxServer {
     final bytes = await request
         .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
         .then((b) => b.takeBytes());
-    final pathAndQuery = request.uri.hasQuery ? '${request.uri.path}?${request.uri.query}' : request.uri.path;
-    final signature = CommandSignature.parse(request.headers.value(signatureHeader));
     final record = FakeCommand(
       method: request.method,
       path: request.uri.path,
       query: request.uri.queryParameters,
       body: bytes,
       contentType: request.headers.contentType?.mimeType,
-      signature: signature,
+      signature: CommandSignature.parse(request.headers.value(signatureHeader)),
     );
     commands.add(record);
     Future<void> refuse(
@@ -460,27 +468,9 @@ class FakeBoxServer {
       return _error(request, status, code, message: message ?? 'refused', retryable: retryable, details: details);
     }
 
-    final device = _deviceOf(request);
-    if (device == null) return await refuse(401, 'token_expired');
-    final key = devices[device];
-    if (key == null) return await refuse(403, 'device_revoked');
-    if (signature == null) return await refuse(403, 'bad_signature', message: 'no X-SB-Signature');
-    final now = box.meta.serverTime.millisecondsSinceEpoch ~/ 1000;
-    if ((signature.ts - now).abs() > 60) {
-      return await refuse(401, 'stale_signature', message: 'ts too far from the box clock');
-    }
-    final text = CommandSigner.signedText(
-      method: request.method,
-      pathAndQuery: pathAndQuery,
-      body: bytes,
-      key: signature.key,
-      ts: signature.ts,
-      deviceId: device,
-      boxId: box.meta.boxId,
-    );
-    if (!verifyDeviceSignature(key, text, signature.signature)) return await refuse(403, 'bad_signature');
-    if (!_seenKeys.add(signature.key)) return await refuse(409, 'idempotency_conflict');
-    record.deviceId = device;
+    final device = await _verify(request, record, bytes, refuse);
+    if (device == null) return;
+    final signature = record.signature!;
 
     final Map<String, Object?> body;
     if (route.group(1) == 'voice/audio' ||
@@ -539,6 +529,16 @@ class FakeBoxServer {
             final mode = body['mode'];
             final text = body['text'];
             if ((mode != 'run' && mode != 'input') || text is! String) return await refuse(400, 'bad_body');
+            // 1.14: box paths of uploads, for a line to run
+            final attachments = body['attachments'];
+            if (attachments != null &&
+                (mode != 'run' ||
+                    attachments is! List<Object?> ||
+                    attachments.isEmpty ||
+                    attachments.length > 5 ||
+                    !attachments.every(box.uploads.contains))) {
+              return await refuse(400, 'bad_body');
+            }
             if (box.agent(agentId).state == AgentState.blocked && !signature.stepUp) {
               return await refuse(403, 'step_up_required');
             }
@@ -561,6 +561,42 @@ class FakeBoxServer {
       'goal_id': goalId,
     });
   }
+
+  /// The device that signed [record], its token, signature, time and key checked as the box checks them; null when it
+  /// was refused (by [refuse]).
+  Future<String?> _verify(
+    HttpRequest request,
+    FakeCommand record,
+    Uint8List bytes,
+    Future<void> Function(int status, String code, {String? message}) refuse,
+  ) async {
+    final signature = record.signature;
+    final pathAndQuery = request.uri.hasQuery ? '${request.uri.path}?${request.uri.query}' : request.uri.path;
+    final device = _deviceOf(request);
+    if (device == null) return _refused(refuse(401, 'token_expired'));
+    final key = devices[device];
+    if (key == null) return _refused(refuse(403, 'device_revoked'));
+    if (signature == null) return _refused(refuse(403, 'bad_signature', message: 'no X-SB-Signature'));
+    final now = box.meta.serverTime.millisecondsSinceEpoch ~/ 1000;
+    if ((signature.ts - now).abs() > 60) {
+      return _refused(refuse(401, 'stale_signature', message: 'ts too far from the box clock'));
+    }
+    final text = CommandSigner.signedText(
+      method: request.method,
+      pathAndQuery: pathAndQuery,
+      body: bytes,
+      key: signature.key,
+      ts: signature.ts,
+      deviceId: device,
+      boxId: box.meta.boxId,
+    );
+    if (!verifyDeviceSignature(key, text, signature.signature)) return _refused(refuse(403, 'bad_signature'));
+    if (!_seenKeys.add(signature.key)) return _refused(refuse(409, 'idempotency_conflict'));
+    record.deviceId = device;
+    return device;
+  }
+
+  static Future<String?> _refused(Future<void> answered) => answered.then((_) => null);
 
   /// The commands of 1.7, 1.9 and 1.10: null when [route] is not one of them.
   _Deterministic? _deterministic(
@@ -745,6 +781,19 @@ class FakeBoxServer {
       return _Deterministic.answered(ack());
     }
     if (route.namedGroup('config') != null) {
+      const fields = {'autonomy', 'brain', 'model', 'countdown', 'autoname', 'autocontext', 'summaries'};
+      if (body.isEmpty || !body.keys.every(fields.contains)) return _Deterministic.refused(400, 'bad_body');
+      if (body.keys.any((k) => k != 'autonomy')) {
+        final UpdateSysopConfigRequest request;
+        try {
+          request = UpdateSysopConfigRequest.fromJson(body);
+        } on Object {
+          return _Deterministic.refused(400, 'bad_body');
+        }
+        if (body.containsKey('autonomy') && request.autonomy == null) return _Deterministic.refused(400, 'bad_body');
+        box.updateSysopSettings(request);
+        return _Deterministic.answered(ack());
+      }
       final autonomy = Autonomy.values.where((a) => a != Autonomy.unknown).where((a) {
         final wire = switch (a) {
           Autonomy.confirmAll => 'confirm-all',
@@ -813,6 +862,12 @@ class FakeBoxServer {
     'nothing_to_commit' ||
     'nothing_to_resolve' ||
     'nothing_to_undo' => 409,
+    'job_busy' || 'job_not_cancellable' || 'orphan_project' || 'addon_remove_refused' => 409,
+    'models_not_installed' || 'model_in_use' || 'box_no_warden' || 'box_busy' || 'automation_failed' => 409,
+    'job_lost' || 'unknown_project' || 'unknown_addon' || 'unknown_model' || 'no_context' => 404,
+    'scope_denied' || 'step_up_required' => 403,
+    'unsupported_media_type' => 415,
+    'packages_search_failed' || 'model_search_failed' => 502,
     'outside_root' || 'restricted_path' || 'permission_denied' => 403,
     'not_found' || 'not_shared' => 404,
     'not_text' || 'too_large' => 422,
@@ -910,7 +965,7 @@ class FakeBoxServer {
   Future<void> _socket(HttpRequest request, {DateTime? ends}) async {
     final since = request.uri.queryParameters['since'];
     socketSince.add(since);
-    final socket = await WebSocketTransformer.upgrade(request);
+    final socket = await WebSocketTransformer.upgrade(request, protocolSelector: _protocolOf);
     _sockets.add(socket);
     final ending = ends == null
         ? null
@@ -948,6 +1003,227 @@ class FakeBoxServer {
     }
   }
 
+  // ---- 1.14 (04 §4.11): the sysop's settings and activity, the repositories' context, uploads, box administration ----
+
+  static final _route114 = RegExp(
+    r'^/m/v1/(?:sysop/(?<events>events)|sysop/automations(?:/(?<auto>[^/]+))?|sysop/notes(?:/(?<note>[^/]+))?|repos/(?<crepo>[^/]+)/context(?<rewrite>/rewrite)?|(?<uploads>uploads)|jobs(?:/(?<job>[^/]+)(?<cancel>/cancel)?)?|box/(?<restart>restart)|stacks(?:/(?<stackact>project|gc))?|packages(?:/(?<pkg>[^/]+))?|addons(?:/(?<addon>[^/]+))?|models(?:/(?<model>[^/]+))?)$',
+  );
+
+  /// Whether this device was given `box.admin` at pairing (the person allowed it): without it, every administration
+  /// call is `403 scope_denied`.
+  bool adminScope = true;
+
+  /// The 1.14 routes: reads with the token, writes signed, the administration's with `box.admin` and step-up always,
+  /// and every destructive one refused without `confirm: true`, as the box refuses it.
+  Future<void> _v114(HttpRequest request, RegExpMatch route) async {
+    String? id(String name) => route.namedGroup(name) == null ? null : Uri.decodeComponent(route.namedGroup(name)!);
+    final admin =
+        route.namedGroup('job') != null ||
+        route.namedGroup('restart') != null ||
+        route.namedGroup('addon') != null ||
+        _isAdminList(request.uri.path) ||
+        route.namedGroup('stackact') != null ||
+        route.namedGroup('pkg') != null ||
+        route.namedGroup('model') != null;
+    if (request.method == 'GET') return _read114(request, route, id, admin: admin);
+
+    final bytes = await request
+        .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
+        .then((b) => b.takeBytes());
+    final signature = CommandSignature.parse(request.headers.value(signatureHeader));
+    final record = FakeCommand(
+      method: request.method,
+      path: request.uri.path,
+      query: request.uri.queryParameters,
+      body: bytes,
+      contentType: request.headers.contentType?.mimeType,
+      signature: signature,
+    );
+    commands.add(record);
+    Future<void> refuse(int status, String code, {String? message, Map<String, Object?>? details}) {
+      record.refused = code;
+      return _error(request, status, code, message: message ?? 'refused', details: details);
+    }
+
+    final device = await _verify(request, record, bytes, refuse);
+    if (device == null) return;
+    if (admin && !adminScope) return refuse(403, 'scope_denied', message: 'box.admin was not allowed at pairing');
+    if (admin && !record.signature!.stepUp) return refuse(403, 'step_up_required');
+    Map<String, Object?> envelope() => {'server_time': _now, 'seq': box.snapshot.headSeq.toString()};
+    Map<String, Object?> ack() => {...envelope(), 'ok': true, 'goal_id': null};
+    try {
+      if (route.namedGroup('uploads') != null) {
+        if (request.method != 'POST') return await refuse(404, 'not_found');
+        return await _json(
+          request,
+          200,
+          box
+              .upload(bytes, mime: record.contentType ?? '', filename: request.headers.value(uploadFilenameHeader))
+              .toJson(),
+        );
+      }
+      final Map<String, Object?> body;
+      try {
+        body = bytes.isEmpty ? const {} : jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+      } on Object {
+        return await refuse(400, 'bad_body');
+      }
+      final confirm = body['confirm'] == true;
+      if (body.containsKey('confirm') && body['confirm'] is! bool) return await refuse(400, 'bad_body');
+      T? parse<T>(T Function(Map<String, Object?>) read) {
+        try {
+          return read(body);
+        } on Object {
+          return null;
+        }
+      }
+
+      Future<void> job(JobResponse? r, {int status = 202}) =>
+          _json(request, r == null ? 200 : status, r == null ? ack() : r.toJson());
+
+      if (id('auto') case final automation?) {
+        final r = parse(AutomationActionRequest.fromJson);
+        if (r == null || r.action == AutomationAction.unknown) return await refuse(400, 'bad_body');
+        box.automationAction(automation, r.action, confirm: confirm);
+        return await _json(request, 200, ack());
+      }
+      if (id('note') case final note?) {
+        if (request.method != 'DELETE') return await refuse(404, 'not_found');
+        box.deleteSysopNote(note, confirm: confirm);
+        return await _json(request, 200, ack());
+      }
+      if (id('crepo') case final repo?) {
+        if (route.namedGroup('rewrite') == null) return await refuse(404, 'not_found');
+        box.rewriteRepoContext(repo);
+        return await _json(request, 202, ack());
+      }
+      if (id('job') case final job?) {
+        if (route.namedGroup('cancel') == null) return await refuse(404, 'not_found');
+        return await _json(request, 200, box.cancelJob(job, confirm: confirm).toJson());
+      }
+      if (route.namedGroup('restart') != null) {
+        final r = box.restartBox(confirm: confirm);
+        // It answers first, then goes: the sockets drop when the box does.
+        Timer(box.restartDelay, () => unawaited(dropSockets()));
+        return await job(r);
+      }
+      switch (route.namedGroup('stackact')) {
+        case 'project':
+          final r = parse(StackProjectRequest.fromJson);
+          if (r == null || r.action == StackProjectAction.unknown) return await refuse(400, 'bad_body');
+          return await job(box.stackProject(r.path, r.action));
+        case 'gc':
+          return await job(box.stackGc(confirm: confirm));
+      }
+      if (id('pkg') case final name?) {
+        final r = parse(PackageActionRequest.fromJson);
+        if (r == null || r.action == PackageAction.unknown) return await refuse(400, 'bad_body');
+        return await job(box.packageAction(name, r.action, confirm: confirm));
+      }
+      if (id('addon') case final name?) {
+        final r = parse(AddonActionRequest.fromJson);
+        if (r == null || r.action == AddonAction.unknown) return await refuse(400, 'bad_body');
+        return await job(box.addonAction(name, r.action));
+      }
+      switch (id('model')) {
+        case 'add':
+          final r = parse(ModelAddRequest.fromJson);
+          if (r == null) return await refuse(400, 'bad_model_ref');
+          return await job(box.addModel(r.ref, name: r.name));
+        case 'engine':
+          final r = parse(ModelEngineRequest.fromJson);
+          if (r == null || r.action == ModelEngineAction.unknown) return await refuse(400, 'bad_body');
+          return await job(box.modelEngine(r.action, backend: r.backend, confirm: confirm));
+        case final model?:
+          final r = parse(ModelActionRequest.fromJson);
+          if (r == null || r.action == ModelAction.unknown) return await refuse(400, 'bad_body');
+          return await job(box.modelAction(model, r.action, confirm: confirm));
+      }
+      return await refuse(404, 'not_found');
+    } on FakeBoxRefusal catch (r) {
+      final code = r.error.code;
+      final status = code == 'too_large' ? 413 : _statusOf(code);
+      return refuse(status, code, message: r.error.message, details: r.error.details);
+    }
+  }
+
+  /// `GET /stacks`, `/packages`, `/addons`, `/models` (and their searches): the administration's lists.
+  static bool _isAdminList(String path) =>
+      RegExp(r'^/m/v1/(stacks|packages|packages/search|addons|models|models/search|jobs)$').hasMatch(path);
+
+  Future<void> _read114(
+    HttpRequest request,
+    RegExpMatch route,
+    String? Function(String) id, {
+    required bool admin,
+  }) async {
+    readRequests.add(request.uri);
+    final device = _deviceOf(request);
+    if (auth && device == null) return _error(request, 401, 'token_expired');
+    if (auth && !devices.containsKey(device)) return _error(request, 403, 'device_revoked');
+    if (admin && !adminScope) return _error(request, 403, 'scope_denied', message: 'box.admin was not allowed');
+    final q = request.uri.queryParameters;
+    try {
+      final Object answer;
+      if (route.namedGroup('events') != null) {
+        final since = q['since'] == null ? null : DateTime.tryParse(q['since']!);
+        answer = box.sysopEvents(repo: q['repo'], since: since).toJson();
+      } else if (route.namedGroup('auto') == null && request.uri.path.endsWith('/automations')) {
+        answer = box.automations().toJson();
+      } else if (route.namedGroup('note') == null && request.uri.path.endsWith('/notes')) {
+        answer = box.sysopNotes().toJson();
+      } else if (id('crepo') case final repo? when route.namedGroup('rewrite') == null) {
+        answer = box.repoContext(repo).toJson();
+      } else if (id('job') case final job? when route.namedGroup('cancel') == null) {
+        answer = box.job(job).toJson();
+      } else {
+        answer = switch (request.uri.path.substring('/m/v1/'.length)) {
+          'jobs' => box.jobs().toJson(),
+          'stacks' => box.stacks().toJson(),
+          'packages' => box.packages().toJson(),
+          'packages/search' => box.searchPackages(q['q'] ?? '').toJson(),
+          'addons' => box.addons().toJson(),
+          'models' => box.models().toJson(),
+          'models/search' => box.searchModels(q['q'] ?? '').toJson(),
+          _ => throw FakeBoxRefusal('not_found', 'no route ${request.uri.path}'),
+        };
+      }
+      return await _json(request, 200, answer);
+    } on FakeBoxRefusal catch (r) {
+      return _error(request, _statusOf(r.error.code), r.error.code, message: r.error.message);
+    }
+  }
+
+  /// Answer the web app's requests from another origin (the shots: the web build on its own port).
+  bool cors = false;
+
+  void _corsHeaders(HttpRequest request) {
+    final h = request.response.headers
+      ..set('access-control-allow-origin', request.headers.value('origin') ?? '*')
+      ..set('access-control-allow-methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS')
+      ..set(
+        'access-control-expose-headers',
+        'content-security-policy, content-type, retry-after, www-authenticate, x-content-type-options',
+      )
+      ..set('access-control-max-age', '600');
+    final asked = request.headers.value('access-control-request-headers');
+    if (asked != null) h.set('access-control-allow-headers', asked);
+  }
+
+  /// The box is restarting: whatever is in front of it answers, not the box (a 502 page, no JSON), and no socket opens.
+  Future<void> _down(HttpRequest request) async {
+    request.response
+      ..statusCode = 502
+      ..headers.contentType = ContentType.html
+      ..write('<html><body>502 Bad Gateway: the origin is restarting</body></html>');
+    await request.response.close();
+  }
+
+  /// The subprotocol the box chooses, as `mobile-events.mjs` does: `swarmbox.v1` when offered (a browser refuses an
+  /// upgrade that names none of those it offered).
+  static String _protocolOf(List<String> offered) =>
+      offered.contains('swarmbox.v1') ? 'swarmbox.v1' : (throw const WebSocketException('no swarmbox.v1'));
+
   static final _terminalRoute = RegExp(r'^/m/v1/agents/([^/]+)/terminal/ws$');
 
   /// The size the next terminal socket's replay says (the fake box holds no PTY).
@@ -960,7 +1236,7 @@ class FakeBoxServer {
   /// `WS /agents/{id}/terminal/ws` (1.13): hello, a replay of the tab's [DemoTerminal] at [terminalSize], its updates as
   /// the box changes, pong to a ping; closed 4404 when the tab is gone.
   Future<void> _terminalSocket(HttpRequest request, String agentId) async {
-    final socket = await WebSocketTransformer.upgrade(request);
+    final socket = await WebSocketTransformer.upgrade(request, protocolSelector: _protocolOf);
     _terminals.add(socket);
     final term = DemoTerminal(box, agentId);
     final changes = box.events.listen((_) {
