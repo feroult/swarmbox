@@ -1,0 +1,10 @@
+[
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2FREADME.md"], ["wait", 1500], ["shot", "md-top"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdocs%2Farchitecture.md"], ["wait", 1500], ["shot", "md-mermaid-alert"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fsrc%2Fpayments%2Fretry.py%23L10-L12"], ["wait", 1500], ["shot", "code-range"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fopenapi.json"], ["wait", 1500], ["shot", "json-tree"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdata%2Forders.csv"], ["wait", 1500], ["shot", "csv-table"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdocs%2Fimg%2Fbackoff.png"], ["wait", 1500], ["shot", "image"],
+  ["nav", "?demo#/files/view?path=%2Ftmp%2Fcoverage%2Findex.html"], ["wait", 1500], ["shot", "other-html"],
+  ["nav", "?demo#/files/view?path=%7E%2F.ssh%2Fid_ed25519"], ["wait", 1500], ["shot", "error-restricted"]
+]
