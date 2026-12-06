@@ -4298,5 +4298,17 @@
   "folderSwipeCopy": "Copy",
   "@folderSwipeCopy": {"description": "The short word on a folder row's swipe action that copies its path."},
   "folderSwipeSysop": "Sysop",
-  "@folderSwipeSysop": {"description": "The short word on a folder row's swipe action that tells the sysop about the entry."}
+  "@folderSwipeSysop": {"description": "The short word on a folder row's swipe action that tells the sysop about the entry."},
+  "worktreeRowMerge": "Merge",
+  "@worktreeRowMerge": {"description": "Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base."},
+  "worktreeRowResolve": "Resolve",
+  "@worktreeRowResolve": {"description": "Button on a worktree's row on home when merging it would conflict, and its swipe action: hands the conflict to the Sysop."},
+  "worktreeRowCommits": "{count, plural, =0{nothing to merge} =1{1 commit} other{{count} commits}}",
+  "@worktreeRowCommits": {"description": "Under a worktree's branch on home, when the box does not say where its work stands: its commits not in the base.", "placeholders": {"count": {"type": "int"}}},
+  "worktreeRowMergeTitle": "Merge {branch} into {base}?",
+  "@worktreeRowMergeTitle": {"description": "Title of the confirm before home's Merge, where the box does not serve the worktree's own screen and its merge sheet.", "placeholders": {"branch": {"type": "String"}, "base": {"type": "String"}}},
+  "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
+  "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
+  "worktreeRowMergeOk": "Merge",
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."}
 }

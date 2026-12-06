@@ -4015,4 +4015,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get folderSwipeSysop => 'Sysop';
+
+  @override
+  String get worktreeRowMerge => 'Merge';
+
+  @override
+  String get worktreeRowResolve => 'Resolve';
+
+  @override
+  String worktreeRowCommits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits',
+      one: '1 commit',
+      zero: 'nothing to merge',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String worktreeRowMergeTitle(String branch, String base) {
+    return 'Merge $branch into $base?';
+  }
+
+  @override
+  String worktreeRowMergeBody(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Its $count commits go',
+      one: 'Its commit goes',
+    );
+    return '$_temp0 into $base. The worktree stays.';
+  }
+
+  @override
+  String get worktreeRowMergeOk => 'Merge';
 }
