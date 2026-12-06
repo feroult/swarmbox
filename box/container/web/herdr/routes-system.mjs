@@ -123,10 +123,11 @@ function sendOpError(res, e) {
 }
 
 /** A goal for the sysop, as the Studio sends it (also the mobile API's): `terminal` first becomes the active tab. */
-export function runSysopGoal(text, source, terminal = '', clientId = '') {
+export function runSysopGoal(text, source, terminal = '', clientId = '', session = '') {
   if (terminal) writeActiveTab(terminal);
   const args = ['goal', '--source', source];
   if (clientId) args.push('--client-id', clientId);
+  if (session && session !== 'default' && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(session)) args.push('--session', session);
   args.push('--', '-');
   return runCommand(SYSOP_BIN, args, text + '\n');
 }
@@ -144,9 +145,10 @@ export function sysopFailureReason(r) {
 }
 
 /** The answer to the sysop's question `qid` (q<N>; another id answers the open question), as the Studio sends it. */
-export function runSysopAnswer(answer, qid) {
+export function runSysopAnswer(answer, qid, session = '') {
   const args = ['answer'];
   if (/^q\d{1,6}$/.test(qid)) args.push('--id', qid);
+  if (session && session !== 'default' && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(session)) args.push('--session', session);
   args.push('--', answer);
   return runCommand(SYSOP_BIN, args);
 }
@@ -613,7 +615,9 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req);
     const { goal, source, text } = formatSysopGoalPayload(body, resolveAgentLocale());
     if (!goal) { sendJson(res, 400, { error: 'empty_goal', message: 'goal cannot be empty' }); return true; }
-    const r = await runSysopGoal(text, source, body.terminal ? String(body.terminal) : '');
+    const rawSess = typeof (body && body.session) === 'string' ? body.session.trim().toLowerCase() : '';
+    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
+    const r = await runSysopGoal(text, source, body.terminal ? String(body.terminal) : '', '', session);
     if (!r.ok) {
       if (r.code === 127) sendJson(res, 503, { error: 'sysop_not_installed', message: 'the Sysop is not installed' });
       else sendJson(res, 502, { error: 'sysop_goal_failed', message: `the Sysop could not take the goal: ${sysopFailureReason(r)}` });
@@ -628,9 +632,12 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req).catch(() => ({}));
     const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
     const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
+    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
+    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
     const pendingId = approvalId || hub.buildSnapshot()?.sysop?.pending?.id || '';
     const args = ['approve'];
     if (approvalId) args.push('--id', approvalId);
+    if (session && session !== 'default') args.push('--session', session);
     args.push('--by', 'web');
     const r = await runCommand(SYSOP_BIN, args);
     if (r.ok && pendingId) {
@@ -651,9 +658,12 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req).catch(() => ({}));
     const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
     const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
+    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
+    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
     const pendingId = approvalId || hub.buildSnapshot()?.sysop?.pending?.id || '';
     const args = ['veto'];
     if (approvalId) args.push('--id', approvalId);
+    if (session && session !== 'default') args.push('--session', session);
     args.push('--by', 'web');
     const r = await runCommand(SYSOP_BIN, args);
     if (r.ok && pendingId) {
@@ -714,8 +724,10 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req).catch(() => ({}));
     const answer = String((body && body.answer) || '').trim().slice(0, 1000);
     const qid = String((body && body.id) || '');
+    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
+    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
     if (!answer) { sendJson(res, 400, { error: 'empty_answer', message: 'the answer is empty' }); return true; }
-    const r = await runSysopAnswer(answer, qid);
+    const r = await runSysopAnswer(answer, qid, session);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) { sendJson(res, 409, { error: 'answer_failed', message: r.stderr || r.stdout || 'no question is waiting' }); return true; }
     sendJson(res, 200, { ok: true });
@@ -754,9 +766,53 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   }
 
   if (pathname === '/api/sysop/new' && req.method === 'POST') {
-    startNewConversation();
+    const body = await readBody(req).catch(() => ({}));
+    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
+    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : 'default';
+    startNewConversation(Date.now() / 1000, session);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    sendJson(res, 200, { ok: true });
+    sendJson(res, 200, { ok: true, session });
+    return true;
+  }
+
+  // Parallel sysop sessions CRUD (swarmbox-sysop sessions ...)
+  if (pathname === '/api/sysop/sessions' && req.method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const name = String((body && body.name) || '').trim().slice(0, 40);
+    if (!name) { sendJson(res, 400, { error: 'bad_arg', message: 'session name is required' }); return true; }
+    const scope = typeof (body && body.scope) === 'string' && body.scope.trim() ? body.scope.trim().slice(0, 240) : 'all';
+    const autonomy = typeof (body && body.autonomy) === 'string' && body.autonomy.trim() ? body.autonomy.trim() : '';
+    const args = ['sessions', 'new', name, '--scope', scope, '--json'];
+    if (autonomy && autonomy !== 'inherit') args.push('--autonomy', autonomy);
+    const r = await runCommand(SYSOP_BIN, args);
+    if (!r.ok) { sendJson(res, 400, { error: 'session_create_failed', message: sysopFailureReason(r) }); return true; }
+    let entry = null;
+    try { entry = JSON.parse(r.stdout); } catch (_) {}
+    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
+    sendJson(res, 200, { ok: true, session: entry, sysop: readSysopSnapshot(hc.listSnapshot()) });
+    return true;
+  }
+
+  const sessActMatch = pathname.match(/^\/api\/sysop\/sessions\/([a-z0-9][a-z0-9_-]{0,31})\/(archive|update)$/);
+  if (sessActMatch && req.method === 'POST') {
+    const [, sid, act] = sessActMatch;
+    const body = await readBody(req).catch(() => ({}));
+    let args;
+    if (act === 'archive') {
+      const archived = body && body.archived === false ? false : true;
+      args = ['sessions', archived ? 'archive' : 'unarchive', sid, '--json'];
+    } else {
+      args = ['sessions', 'update', sid, '--json'];
+      if (typeof (body && body.name) === 'string' && body.name.trim()) args.push('--name', body.name.trim().slice(0, 40));
+      if (typeof (body && body.scope) === 'string') args.push('--scope', body.scope.trim().slice(0, 240) || 'all');
+      if (body && body.autonomy !== undefined) args.push('--autonomy', body.autonomy ? String(body.autonomy) : 'inherit');
+    }
+    const r = await runCommand(SYSOP_BIN, args);
+    if (!r.ok) { sendJson(res, 400, { error: 'session_update_failed', message: sysopFailureReason(r) }); return true; }
+    let entry = null;
+    try { entry = JSON.parse(r.stdout); } catch (_) {}
+    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
+    sendJson(res, 200, { ok: true, session: entry, sysop: readSysopSnapshot(hc.listSnapshot()) });
     return true;
   }
 
@@ -764,7 +820,12 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req).catch(() => ({}));
     const rawId = body && body.goal_id ? String(body.goal_id).trim() : '';
     const goalId = /^[A-Za-z0-9._-]{1,64}$/.test(rawId) ? rawId : '';
-    const r = await runCommand(SYSOP_BIN, goalId ? ['stop', goalId] : ['stop']);
+    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
+    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
+    const args = ['stop'];
+    if (session && session !== 'default') args.push('--session', session);
+    if (goalId) args.push(goalId);
+    const r = await runCommand(SYSOP_BIN, args);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) { sendJson(res, 409, { error: 'stop_failed', message: r.stderr || r.stdout || 'nothing to stop' }); return true; }
     sendJson(res, 200, { ok: true, message: r.stdout || 'stopped' });

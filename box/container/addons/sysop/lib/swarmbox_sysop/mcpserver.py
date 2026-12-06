@@ -132,6 +132,8 @@ class Context:
     def __init__(self, d):
         self.goal = str(d.get("goal") or "manual")
         self.source = str(d.get("source") or "unknown")
+        self.session = str(d.get("session") or "default")
+        self.scope = str(d.get("scope") or "all")
         self.goal_dir = d["goal_dir"]
         self.audit_path = d.get("audit") or os.path.join(os.path.dirname(os.path.dirname(self.goal_dir)), "events.jsonl")
         self.autonomy = d.get("autonomy", "full-auto")
@@ -468,9 +470,46 @@ class Server:
         a.append("decision", decision={"veto": "vetoed", "deny": "denied", "timeout": "timed_out"}.get(outcome, outcome), id=pid, kind=kind, tab=tab["tab"], text=text)
         raise ToolError("error: %s. Nothing was typed. Do not retry the same action or look for another way: say what happened and call done." % words)
 
+    def _tab_write_lock(self, tab_id):
+        """Lightweight non-blocking per-tab write lock across concurrent sysop sessions."""
+        import contextlib
+        import fcntl
+        import hashlib
+
+        @contextlib.contextmanager
+        def _cm():
+            lroot = os.path.join(os.path.dirname(self.ctx.audit_path), "tab-locks")
+            try:
+                paths.private_dir(lroot)
+                lpath = os.path.join(lroot, "tab-%s.lock" % hashlib.sha1(str(tab_id).encode("utf-8", "replace")).hexdigest()[:12])
+                fd = os.open(lpath, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            except OSError:
+                yield
+                return
+            try:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    holder = ipc.read_json(lpath) or {}
+                    other = holder.get("session") or "another session"
+                    raise ToolError("error: tab %s is currently busy (being operated by session '%s'). Wait a moment or ask the user." % (tab_id, other))
+                os.ftruncate(fd, 0)
+                os.write(fd, json.dumps({"session": self.ctx.session, "goal": self.ctx.goal}).encode("ascii"))
+                yield
+            finally:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
+        return _cm()
+
     def act(self, kind, args, textname):
         text = self.arg(args, textname, "string", True)
         tab = self.resolve(self.arg(args, "tab", "string"))
+        with self._tab_write_lock(tab["tab"]):
+            return self._act_locked(kind, args, textname, text, tab)
+
+    def _act_locked(self, kind, args, textname, text, tab):
         try:
             if kind == "run":
                 prefill = ""

@@ -74,6 +74,8 @@ export const dom = {
   sysopEventsBadgeEl: byId('sysop-events-badge'),
   btnSysopStop: byId('btn-sysop-stop'),
   btnSysopNew: byId('btn-sysop-new'),
+  sysopSessionBarEl: byId('sysop-session-bar'),
+  sysopFocusRailEl: byId('sysop-focus-rail'),
   sysopModelPillEl: byId('sysop-model-pill'),
   sysopQueueBarEl: byId('sysop-queue-bar'),
   sysopLiveStripEl: byId('sysop-live-strip'),

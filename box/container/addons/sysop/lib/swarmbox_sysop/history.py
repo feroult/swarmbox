@@ -69,9 +69,10 @@ def _entry(goal, now):
     return "\n".join(lines)
 
 
-def conversation(goals, current_id, now, limit=HISTORY_GOALS, max_age=HISTORY_AGE, max_chars=MAX_CHARS, since=0.0):
+def conversation(goals, current_id, now, limit=HISTORY_GOALS, max_age=HISTORY_AGE, max_chars=MAX_CHARS, since=0.0, session=None):
     """The block for the front of the goal, or "" when there is nothing before it. `goals` is a list of the state.json dicts (any order)."""
     done = [g for g in goals if isinstance(g, dict) and g.get("id") != current_id and g.get("state") in TERMINAL
+            and (session is None or (g.get("session") or "default") == session)
             and now - float(g.get("ended") or g.get("created") or 0) <= max_age and float(g.get("created") or 0) >= since]
     done.sort(key=lambda g: float(g.get("created") or 0))
     entries = [_entry(g, now) for g in done[-limit:]]
@@ -83,10 +84,17 @@ def conversation(goals, current_id, now, limit=HISTORY_GOALS, max_age=HISTORY_AG
             "Tabs may have changed since: look at them again.]\n" + "\n".join(entries) + "\n[end of the conversation so far]")
 
 
-def since(paths):
-    """When the user started a new conversation (conversation.json, written by the web studio), or 0.0: the goals before it are forgotten."""
+def _conv_path(paths, session="default"):
     import os
-    d = ipc.read_json(os.path.join(paths.state, "conversation.json"))
+    sid = str(session or "default").strip().lower() or "default"
+    if sid == "default":
+        return os.path.join(paths.state, "conversation.json")
+    return os.path.join(paths.state, "sessions", sid, "conversation.json")
+
+
+def since(paths, session="default"):
+    """When the user started a new conversation (conversation.json, written by the web studio), or 0.0: the goals before it are forgotten."""
+    d = ipc.read_json(_conv_path(paths, session))
     try:
         return float(d.get("since") or 0) if isinstance(d, dict) else 0.0
     except (TypeError, ValueError):
@@ -101,19 +109,21 @@ _SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 SESSION_HOME = "hermetic-1"
 
 
-def session_id(paths):
+def session_id(paths, session="default"):
     """Active persistent brain session_id for the current conversation (conversation.json), or ''."""
-    import os
-    d = ipc.read_json(os.path.join(paths.state, "conversation.json"))
+    d = ipc.read_json(_conv_path(paths, session))
     if not isinstance(d, dict) or d.get("session_home") != SESSION_HOME:
         return ""
     sid = str(d.get("session_id") or "").strip()
     return sid if _SESSION_RE.match(sid) else ""
 
 
-def _update(paths, fn):
+def _update(paths, fn, session="default"):
     import os
-    p = os.path.join(paths.state, "conversation.json")
+    p = _conv_path(paths, session)
+    parent = os.path.dirname(p)
+    if parent and not os.path.isdir(parent):
+        os.makedirs(parent, mode=0o700, exist_ok=True)
     d = ipc.read_json(p)
     data = dict(d) if isinstance(d, dict) else {}
     fn(data)
@@ -123,7 +133,7 @@ def _update(paths, fn):
         pass
 
 
-def save_session_id(paths, sid):
+def save_session_id(paths, sid, session="default"):
     """Persist (or clear) the active conversation's brain session_id while preserving `since`."""
     sid = str(sid or "").strip()
 
@@ -133,10 +143,10 @@ def save_session_id(paths, sid):
         else:
             data.pop("session_id", None)
             data.pop("session_home", None)
-    _update(paths, f)
+    _update(paths, f, session=session)
 
 
-def save_stop_note(paths, note):
+def save_stop_note(paths, note, session="default"):
     """After a Stop (docs/sysop-brain-design.md 7): the calls that DID run, for the next goal of the session to start with. A stopped CLI can
     record a call that ran as refused; the note is the host's word against it. "" clears it."""
     def f(data):
@@ -144,12 +154,11 @@ def save_stop_note(paths, note):
             data["stop_note"] = str(note)[:4000]
         else:
             data.pop("stop_note", None)
-    _update(paths, f)
+    _update(paths, f, session=session)
 
 
-def stop_note(paths):
-    import os
-    d = ipc.read_json(os.path.join(paths.state, "conversation.json"))
+def stop_note(paths, session="default"):
+    d = ipc.read_json(_conv_path(paths, session))
     return str(d.get("stop_note") or "") if isinstance(d, dict) else ""
 
 

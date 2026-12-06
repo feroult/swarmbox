@@ -55,7 +55,7 @@ import signal
 import sys
 import time
 
-from . import actions, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, sentinel, service, state, summary, ui_host, watch
+from . import actions, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -159,7 +159,7 @@ def cmd_serve(args):
     def apply_features(eff, first=False):
         want_namer = args.dock and getattr(eff, "autoname", True) and os.environ.get("SWARMBOX_SYSOP_NO_AUTONAME") != "1"
         if want_namer and running["namer"] is None:
-            running["namer"] = autoname.AutoNamer(svc.bus, pth, audit=svc.audit, is_busy=lambda: svc.current is not None, log=svc.log)
+            running["namer"] = autoname.AutoNamer(svc.bus, pth, audit=svc.audit, is_busy=svc.any_busy, log=svc.log)
             running["namer"].start()
         elif not want_namer and running["namer"] is not None:
             running["namer"].stop()
@@ -253,8 +253,15 @@ def cmd_goal(args):
     if client_id is not None and not actions.CLIENT_ID_RE.fullmatch(client_id.strip()):
         print("swarmbox-sysop: goal: --client-id must be 1..128 characters of [A-Za-z0-9._:-]", file=sys.stderr)
         return 2
+    sess = getattr(args, "session", None)
+    if sess is not None:
+        try:
+            sess = sessions.normalize_id(sess)
+        except sessions.SessionError as e:
+            print("swarmbox-sysop: goal: %s" % e, file=sys.stderr)
+            return 2
     try:
-        gid, _ = actions.publish_goal(busclient.Bus(), text, source=args.source, client_id=client_id)
+        gid, _ = actions.publish_goal(busclient.Bus(), text, source=args.source, client_id=client_id, session=sess)
     except config.ConfigError as e:
         print("swarmbox-sysop: %s" % e, file=sys.stderr)
         return 2
@@ -314,7 +321,14 @@ def cmd_status(args):
 
 
 def cmd_stop(args):
-    res = actions.stop(paths.Paths(), goal_id=args.goal)
+    sess = getattr(args, "session", None)
+    if sess is not None:
+        try:
+            sess = sessions.normalize_id(sess)
+        except sessions.SessionError as e:
+            print("swarmbox-sysop: stop: %s" % e, file=sys.stderr)
+            return 2
+    res = actions.stop(paths.Paths(), goal_id=args.goal, session=sess)
     if res.ok:
         print("swarmbox-sysop: " + res.message)
     else:
@@ -329,13 +343,14 @@ def cmd_veto(args):
         print("swarmbox-sysop: veto: --by must be 1..64 characters of [A-Za-z0-9._:@-]", file=sys.stderr)
         return 2
     aid = getattr(args, "id", None)
+    sess = getattr(args, "session", None)
     pth = paths.Paths()
     if aid is None:
-        gid, p = actions.pending_of(pth)
+        gid, p = actions.pending_of(pth, session=sess)
         if gid and not (p and actions.is_live(p)):
             args.goal = None
             return cmd_stop(args)
-    res = actions.veto(pth, by=by, approval_id=aid)
+    res = actions.veto(pth, by=by, approval_id=aid, session=sess)
     ui_host.notify(res.message)
     return res.rc
 
@@ -345,15 +360,73 @@ def cmd_approve(args):
     if not actions.ACTOR_RE.fullmatch(by):
         print("swarmbox-sysop: approve: --by must be 1..64 characters of [A-Za-z0-9._:@-]", file=sys.stderr)
         return 2
-    res = actions.approve(paths.Paths(), by=by, approval_id=getattr(args, "id", None))
+    res = actions.approve(paths.Paths(), by=by, approval_id=getattr(args, "id", None), session=getattr(args, "session", None))
     ui_host.notify(res.message)
     return res.rc
 
 
 def cmd_answer(args):
-    res = actions.answer(paths.Paths(), " ".join(args.text), qid=args.id, by="cli")
+    res = actions.answer(paths.Paths(), " ".join(args.text), qid=args.id, by="cli", session=getattr(args, "session", None))
     print("swarmbox-sysop: " + res.message, file=sys.stdout if res.ok else sys.stderr)
     return res.rc
+
+
+def cmd_sessions(args):
+    pth = paths.Paths()
+    act = args.action or "list"
+    try:
+        if act == "list":
+            items = sessions.list_sessions(pth, include_archived=bool(args.all))
+            if args.json:
+                print(json.dumps(items, indent=2))
+            else:
+                for x in items:
+                    flags = []
+                    if x.get("scope") and x["scope"] != "all":
+                        flags.append("scope=" + x["scope"])
+                    if x.get("autonomy"):
+                        flags.append("autonomy=" + x["autonomy"])
+                    if x.get("archived"):
+                        flags.append("archived")
+                    print("%-18s %-20s %s" % (x["id"], x["name"], " ".join(flags)))
+            return 0
+        if act == "new":
+            if not args.target:
+                print("swarmbox-sysop: sessions new requires a name", file=sys.stderr)
+                return 2
+            entry = sessions.create(pth, args.target, scope=args.scope or "all", autonomy=args.autonomy)
+            print(json.dumps(entry) if args.json else entry["id"])
+            return 0
+        if act == "update":
+            if not args.target:
+                print("swarmbox-sysop: sessions update requires a session id", file=sys.stderr)
+                return 2
+            kw = {}
+            if args.name is not None:
+                kw["name"] = args.name
+            if args.scope is not None:
+                kw["scope"] = args.scope
+            if args.autonomy is not None:
+                kw["autonomy"] = args.autonomy
+            entry = sessions.update(pth, args.target, **kw)
+            print(json.dumps(entry) if args.json else entry["id"])
+            return 0
+        if act in ("archive", "unarchive"):
+            if not args.target:
+                print("swarmbox-sysop: sessions %s requires a session id" % act, file=sys.stderr)
+                return 2
+            entry = sessions.archive(pth, args.target, archived=(act == "archive"))
+            print(json.dumps(entry) if args.json else entry["id"])
+            return 0
+        if act == "clear":
+            sid = args.target or sessions.DEFAULT_SESSION
+            sessions.clear_conversation(pth, sid)
+            print(json.dumps({"ok": True, "id": sessions.normalize_id(sid)}) if args.json else ("cleared " + sid))
+            return 0
+    except sessions.SessionError as e:
+        print("swarmbox-sysop: %s" % e, file=sys.stderr)
+        return 1
+    return 2
 
 
 def cmd_automations(args):
@@ -494,7 +567,7 @@ def _seconds(raw):
     return v
 
 
-VISIBLE = ("serve", "goal", "status", "stop", "veto", "approve", "answer", "automations", "automation", "notes", "context", "summarize",
+VISIBLE = ("serve", "goal", "status", "stop", "veto", "approve", "answer", "sessions", "automations", "automation", "notes", "context", "summarize",
            "mcp", "agent")
 
 
@@ -512,6 +585,7 @@ def parser():
     g = sub.add_parser("goal", help="publish a goal for the sysop and print its id")
     g.add_argument("--source", default="cli", help="a short lowercase label of who asks: cli (default), panel, voice")
     g.add_argument("--client-id", default=None, help="the sender's own id of the goal (1..128 characters of [A-Za-z0-9._:-])")
+    g.add_argument("--session", default=None, help="target sysop session id (default: default)")
     g.add_argument("--wait", action="store_true", help="follow the goal to its end: exit 0 done, 1 failed, stopped or past --timeout")
     g.add_argument("--timeout", type=_seconds, default=600, help="seconds --wait follows the goal (default 600)")
     g.add_argument("text", nargs="*", metavar="TEXT", help="the goal; - reads it from stdin; none, on a terminal, asks for it")
@@ -521,17 +595,29 @@ def parser():
     t.add_argument("-q", "--quiet", action="store_true", help="print only the recent goals; the exit code says whether it runs")
     t.set_defaults(fn=cmd_status)
     p = sub.add_parser("stop", help="end the running goal and drop the queue, or end GOAL_ID only")
+    p.add_argument("--session", default=None, help="stop only this sysop session")
     p.add_argument("goal", nargs="?", default=None, metavar="GOAL_ID")
     p.set_defaults(fn=cmd_stop)
     for name, fn, what in (("veto", cmd_veto, "refuse what waits (with nothing waiting: stop the running goal)"), ("approve", cmd_approve, "allow what waits")):
         k = sub.add_parser(name, help=what)
         k.add_argument("--id", default=None, help="the approval it is for (default: the one that waits)")
         k.add_argument("--by", default="key", help="who decides, for the audit file (default key)")
+        k.add_argument("--session", default=None, help="sysop session id (default: default)")
         k.set_defaults(fn=fn)
     an = sub.add_parser("answer", help="answer the question the running goal asks")
     an.add_argument("--id", default=None, help="the question it answers (default: the one that waits)")
+    an.add_argument("--session", default=None, help="sysop session id (default: default)")
     an.add_argument("text", nargs="+", metavar="TEXT")
     an.set_defaults(fn=cmd_answer)
+    se = sub.add_parser("sessions", help="manage parallel sysop sessions: list, new, update, archive, unarchive, clear")
+    se.add_argument("action", nargs="?", choices=("list", "new", "update", "archive", "unarchive", "clear"), default="list")
+    se.add_argument("target", nargs="?", default=None, help="session name (for new) or session id")
+    se.add_argument("--name", default=None, help="new display name (for update)")
+    se.add_argument("--scope", default=None, help="session scope: all or repo/path")
+    se.add_argument("--autonomy", default=None, help="autonomy override (or inherit)")
+    se.add_argument("--all", action="store_true", help="include archived sessions in list")
+    se.add_argument("--json", action="store_true", help="print JSON output")
+    se.set_defaults(fn=cmd_sessions)
     au = sub.add_parser("automations", help="list the schedules and triggers")
     au.add_argument("--all", action="store_true", help="the ended ones too")
     au.add_argument("--json", action="store_true", help="print them as JSON")

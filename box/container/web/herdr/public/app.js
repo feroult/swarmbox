@@ -1,6 +1,7 @@
 // Web Studio composition root: wires all ES modules under ./app/, layout controls, shortcuts, gestures, and events WebSocket.
 
 import { t, errorText } from './app/i18n.js';
+import { getActiveSessionId, initActiveSessionId, cycleSysopSession } from './app/sysop-sessions.js';
 import {
   STUDIO_CLIENT_ID,
   dom,
@@ -451,6 +452,8 @@ async function sendGoal(text, opts = {}) {
       : (payload.source === 'ui' ? (agentLocale() || (typeof navigator !== 'undefined' ? navigator.language || '' : '')) : '');
     if (lang) payload.lang = String(lang);
   }
+  const sid = getActiveSessionId();
+  if (sid && sid !== 'default') payload.session = sid;
   let r;
   try {
     r = await fetch('/api/sysop/goal', {
@@ -474,6 +477,8 @@ async function handleApproval(decision) {
   if (!state.currentApproval) return;
   const route = decision === 'allow' ? '/api/sysop/approve' : '/api/sysop/veto';
   const payload = state.currentApproval.id ? { id: state.currentApproval.id } : {};
+  const sid = getActiveSessionId();
+  if (sid && sid !== 'default') payload.session = sid;
   await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 }
 
@@ -1193,9 +1198,16 @@ if (sysopPanelEl && sheetHandleEl) {
   });
 }
 
+initActiveSessionId();
 btnSysopNew.addEventListener('click', async () => {
   clearOpenTurnActions();
-  await fetch('/api/sysop/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+  await fetch('/api/sysop/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: getActiveSessionId() }) }).catch(() => {});
+});
+window.addEventListener('keydown', (e) => {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === '[' || e.key === ']')) {
+    e.preventDefault();
+    cycleSysopSession(e.key === ']' ? 1 : -1);
+  }
 });
 
 if (btnSysopStop) btnSysopStop.addEventListener('click', () => stopSysop());

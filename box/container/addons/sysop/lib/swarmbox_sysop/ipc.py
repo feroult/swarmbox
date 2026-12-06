@@ -104,9 +104,12 @@ def read_jsonl(path, last=None):
     return out[-last:] if last else out
 
 
-def request_stop(paths, goal=None):
-    """The stop key: ask the service to end the running goal (goal=None: it and the whole queue)."""
-    write_json(paths.stop_request, {"goal": goal, "time": time.time()})
+def request_stop(paths, goal=None, session=None):
+    """The stop key: ask the service to end the running goal (goal=None, session=None: everything; session!=None: only that session)."""
+    payload = {"goal": goal, "time": time.time()}
+    if session:
+        payload["session"] = str(session)
+    write_json(paths.stop_request, payload)
 
 
 def take_stop(paths):
