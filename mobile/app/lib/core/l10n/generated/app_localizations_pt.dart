@@ -1349,4 +1349,145 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get closedTabUnknown => 'Uma sessão fechada';
+
+  @override
+  String get viewerShare => 'Compartilhar';
+
+  @override
+  String get viewerShowSource => 'Mostrar código-fonte';
+
+  @override
+  String get viewerShowFormatted => 'Mostrar formatado';
+
+  @override
+  String get viewerWrapLines => 'Quebrar linhas';
+
+  @override
+  String get viewerFullPath => 'Caminho completo';
+
+  @override
+  String get viewerCopyPath => 'Copiar caminho';
+
+  @override
+  String get viewerCopied => 'Copiado';
+
+  @override
+  String get viewerCopyCode => 'Copiar código';
+
+  @override
+  String get viewerDiagram => 'Diagrama Mermaid';
+
+  @override
+  String viewerTruncated(String shown, String size) {
+    return 'Mostrando os primeiros $shown de $size';
+  }
+
+  @override
+  String get viewerLoadMore => 'Carregar mais';
+
+  @override
+  String viewerRowsCut(int count) {
+    return 'As primeiras $count linhas';
+  }
+
+  @override
+  String viewerRowTitle(int number) {
+    return 'Linha $number';
+  }
+
+  @override
+  String viewerJsonKeys(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count chaves', one: '1 chave');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerJsonItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count itens', one: '1 item');
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerNotJson => 'Não foi possível ler este JSON: o código-fonte é mostrado';
+
+  @override
+  String viewerImageCount(int index, int count) {
+    return '$index de $count';
+  }
+
+  @override
+  String get viewerOpenIn => 'Abrir em…';
+
+  @override
+  String get viewerOtherHint => 'Outro app do aparelho abre este arquivo.';
+
+  @override
+  String viewerKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'pdf': 'Documento PDF',
+      'video': 'Vídeo',
+      'audio': 'Áudio',
+      'html': 'Página web',
+      'other': 'Arquivo',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'Este arquivo não existe mais',
+      'outsideRoot': 'Este arquivo está fora das pastas que a box compartilha',
+      'restricted': 'A box nunca mostra este arquivo',
+      'tooLarge': 'Este arquivo é grande demais para o celular',
+      'folder': 'Isto é uma pasta',
+      'notText': 'Este arquivo não é texto',
+      'unsupported': 'Esta box ainda não mostra arquivos',
+      'unreachable': 'Não foi possível alcançar a box',
+      'other': 'Não foi possível ler o arquivo',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblemHint(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'restricted': 'Chaves, logins e as configurações da própria box ficam na box.',
+      'unsupported': 'Atualize a box para abrir arquivos pelo app.',
+      'unreachable': 'Puxe para baixo para tentar de novo.',
+      'other': 'Puxe para baixo para tentar de novo.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerRetry => 'Tentar de novo';
+
+  @override
+  String get viewerShareFailed => 'Não foi possível compartilhar este arquivo';
+
+  @override
+  String get viewerImageFailed => 'Não foi possível mostrar esta imagem';
+
+  @override
+  String get viewerChecked => 'feito';
+
+  @override
+  String get viewerUnchecked => 'a fazer';
+
+  @override
+  String viewerAlert(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'note': 'Nota',
+      'tip': 'Dica',
+      'important': 'Importante',
+      'warning': 'Atenção',
+      'caution': 'Cuidado',
+      'other': 'Nota',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerLoading => 'Carregando o arquivo';
 }

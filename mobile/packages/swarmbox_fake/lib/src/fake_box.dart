@@ -583,7 +583,7 @@ class FakeBox {
       '> ${a.title.toLowerCase()}',
       '',
       if (a.message != null) '● ${a.message}',
-      '  ⎿ ~/NOTES.md · https://swarmbox.dev/docs', // a path and a URL, to show the links
+      '  ⎿ ~/shop-api/README.md · https://swarmbox.dev/docs', // a path of the demo tree and a URL, to show the links
       '',
       '> ',
     ],
