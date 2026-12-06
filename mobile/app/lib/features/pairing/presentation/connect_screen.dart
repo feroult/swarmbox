@@ -33,7 +33,8 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     if (!widget.home && mounted) context.go(Routes.sysop);
   }
 
-  /// The demo box, in the app: home shows it at once (a pushed Connect goes home to it).
+  /// The demo box, in the app: home shows it at once (a pushed Connect goes home to it). It is the demo's story, the
+  /// one a store reviewer can follow (M80; demoLinkFactoryProvider).
   void _tryDemo() {
     ref.read(hapticsProvider).selection();
     ref.read(demoActionsProvider).enter();
@@ -125,7 +126,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               ),
                               onPressed: _tryDemo,
-                              child: Text(l10n.onboardingTryDemo),
+                              child: Semantics(identifier: 'connect.try-demo', child: Text(l10n.onboardingTryDemo)),
                             ),
                           ],
                           if (boxes.isNotEmpty) ...[

@@ -4177,4 +4177,17 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Fazer merge';
+
+  @override
+  String get demoStoryEndTitle => 'Você comandou uma box pelo telefone';
+
+  @override
+  String get demoStoryEndBody =>
+      'Você deu um objetivo, permitiu um comando arriscado segurando o botão e fez o merge do trabalho. A sua box funciona do mesmo jeito.';
+
+  @override
+  String get demoStoryEndConnect => 'Conectar a sua box';
+
+  @override
+  String get demoStoryEndStay => 'Continuar explorando';
 }

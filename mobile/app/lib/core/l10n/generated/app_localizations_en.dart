@@ -4130,4 +4130,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Merge';
+
+  @override
+  String get demoStoryEndTitle => 'You ran a box from your phone';
+
+  @override
+  String get demoStoryEndBody =>
+      'You gave a goal, allowed a risky command with a hold, and merged the work. Your own box works the same way.';
+
+  @override
+  String get demoStoryEndConnect => 'Connect your own box';
+
+  @override
+  String get demoStoryEndStay => 'Keep exploring';
 }

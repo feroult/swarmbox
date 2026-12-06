@@ -5965,6 +5965,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Merge'**
   String get worktreeRowMergeOk;
+
+  /// Title of the sheet at the end of the demo's story.
+  ///
+  /// In en, this message translates to:
+  /// **'You ran a box from your phone'**
+  String get demoStoryEndTitle;
+
+  /// Body of that sheet: what the person just did.
+  ///
+  /// In en, this message translates to:
+  /// **'You gave a goal, allowed a risky command with a hold, and merged the work. Your own box works the same way.'**
+  String get demoStoryEndBody;
+
+  /// Primary button of that sheet: opens Connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your own box'**
+  String get demoStoryEndConnect;
+
+  /// Secondary button of that sheet: closes it, the demo stays.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep exploring'**
+  String get demoStoryEndStay;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

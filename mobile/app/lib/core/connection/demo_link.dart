@@ -9,12 +9,15 @@ import 'box_link.dart';
 import 'link_status.dart';
 
 /// What `?demo=<mode>` shows on the web (mobile plan M23), so every state of home can be seen: the design's box alive,
-/// a box with nothing in it, a box that was lost (Retry brings it back), or the app still reading its paired boxes.
+/// a box with nothing in it, a box that was lost (Retry brings it back), or the app still reading its paired boxes;
+/// and the story a store reviewer can follow (M80: a goal, an approval, a merge), which Connect's "Try the demo box"
+/// opens.
 enum DemoMode {
   live,
   empty,
   offline,
-  loading;
+  loading,
+  story;
 
   /// The mode `?demo=<value>` names; the live box for `?demo` alone or a value it does not know.
   static DemoMode of(String? value) => values.where((m) => m.name == value).firstOrNull ?? live;
@@ -22,7 +25,7 @@ enum DemoMode {
 
 /// The demo mode's box: the design's fake box, kept alive by a [DemoScript] beat (no beat in tests, which drive [box]).
 class DemoLink implements BoxLink {
-  DemoLink({FakeBox? box, Duration? beat}) : box = box ?? FakeBox.design() {
+  DemoLink({FakeBox? box, Duration? beat}) : box = box ?? FakeBox.design(), story = null {
     if (beat != null) {
       final script = DemoScript(this.box);
       // Lost, the box's last word stays as it was.
@@ -32,9 +35,21 @@ class DemoLink implements BoxLink {
     }
   }
 
+  /// The demo as a story (`?demo=story`, Connect's "Try the demo box"): [story] plays on each beat (none in tests,
+  /// which call its `beat` themselves).
+  factory DemoLink.story({Duration? beat, DateTime Function()? clock}) {
+    final box = DemoStory.newBox(clock: clock);
+    return DemoLink._story(box, DemoStory(box), beat);
+  }
+
+  DemoLink._story(this.box, DemoStory script, Duration? beat) : story = script {
+    if (beat != null) _timer = Timer.periodic(beat, (_) => script.beat());
+  }
+
   /// The demo box for [mode]: [DemoMode.empty] has no tabs, no worktrees, nothing parked, no previews and no usage;
   /// [DemoMode.offline] starts lost.
   factory DemoLink.mode(DemoMode mode, {Duration? beat, DateTime Function()? clock}) {
+    if (mode == DemoMode.story) return DemoLink.story(beat: beat, clock: clock);
     final design = FakeBox.design(clock: clock);
     if (mode != DemoMode.empty) return DemoLink(box: design, beat: beat)..offline = mode == DemoMode.offline;
     final empty = design.snapshot.copyWith(
@@ -57,6 +72,9 @@ class DemoLink implements BoxLink {
 
   /// The fake box behind the link: tests script it directly.
   final FakeBox box;
+
+  /// The story it plays, in [DemoMode.story]; null in the other modes.
+  final DemoStory? story;
   Timer? _timer;
 
   @override
@@ -393,6 +411,7 @@ class DemoLink implements BoxLink {
   Future<void> close() async {
     _timer?.cancel();
     _back?.cancel();
+    story?.close();
     await _statuses.close();
     box.close();
   }

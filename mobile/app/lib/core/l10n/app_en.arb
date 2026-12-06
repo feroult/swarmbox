@@ -4348,5 +4348,13 @@
   "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
   "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
   "worktreeRowMergeOk": "Merge",
-  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."}
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "demoStoryEndTitle": "You ran a box from your phone",
+  "@demoStoryEndTitle": {"description": "Title of the sheet at the end of the demo's story."},
+  "demoStoryEndBody": "You gave a goal, allowed a risky command with a hold, and merged the work. Your own box works the same way.",
+  "@demoStoryEndBody": {"description": "Body of that sheet: what the person just did."},
+  "demoStoryEndConnect": "Connect your own box",
+  "@demoStoryEndConnect": {"description": "Primary button of that sheet: opens Connect."},
+  "demoStoryEndStay": "Keep exploring",
+  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."}
 }

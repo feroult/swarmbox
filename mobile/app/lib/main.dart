@@ -8,6 +8,7 @@ import 'core/connection/demo_link.dart';
 import 'core/connection/demo_mode.dart';
 import 'core/connection/studio_link.dart';
 import 'core/platform/platform_look.dart';
+import 'features/onboarding/application/onboarding_provider.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 
@@ -41,6 +42,8 @@ void main() {
         if (platform != null) platformLookProvider.overrideWithValue(platform),
         if (language != null) initialLanguageProvider.overrideWithValue(language),
         if (picker != null) languagePickerProvider.overrideWith((ref) => picker),
+        // `?store`: the store's screenshots, as with a box of one's own (no demo capsule; scripts/shots/store.json).
+        if (query.containsKey('store')) storeShotsProvider.overrideWithValue(true),
         if (studio != null)
           boxLinkProvider.overrideWith((ref) {
             final link = StudioLink(studio, name: query['name'] ?? studio.host);
@@ -50,7 +53,7 @@ void main() {
         // `?demo=loading`: the paired boxes never finish loading, so home shows its skeleton.
         else if (demo && DemoMode.of(query['demo']) == DemoMode.loading)
           boxLinkSettledProvider.overrideWithValue(false)
-        // `?demo`, `?demo=empty`, `?demo=offline`: the demo on from the start, with that box (DemoMode).
+        // `?demo`, `?demo=empty`, `?demo=offline`, `?demo=story`: the demo on from the start, with that box (DemoMode).
         else if (demo) ...[
           initialDemoProvider.overrideWithValue(true),
           demoLinkFactoryProvider.overrideWithValue(() {

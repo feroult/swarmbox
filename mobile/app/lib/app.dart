@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,12 +7,15 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart' show PresenceState;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import 'core/connection/box_link.dart';
+import 'core/feedback/haptics.dart';
 import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
 import 'core/shortcuts/app_shortcuts.dart';
 import 'features/agent_detail/application/summary_log.dart';
 import 'features/agents/application/needs_you_haptics.dart';
 import 'features/notifications/application/notifications_controller.dart';
+import 'features/onboarding/application/onboarding_provider.dart';
+import 'features/onboarding/presentation/demo_story_end.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'features/sysop/application/approval_haptics.dart';
@@ -57,7 +62,12 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       ..listen(approvalHapticsProvider, (_, _) {}) // an approval arriving while the app is in front is felt
       ..listen(needsYouHapticsProvider, (_, _) {}) // so is a tab that comes to need you (blocked, failed)
       ..listen(notificationsRuntimeProvider, (_, _) {}) // local notifications without asking permission on launch
-      ..listen(appBadgeProvider, (_, _) {}); // app icon badge equals the Inbox count
+      ..listen(appBadgeProvider, (_, _) {}) // app icon badge equals the Inbox count
+      // The demo's story played to its end: its end card, over whatever screen is open, offers a box of one's own.
+      ..listen(demoStoryEndedProvider, (was, ended) {
+        final context = ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+        if (ended && was != true && context != null) unawaited(showDemoStoryEnd(context, ref.read(hapticsProvider)));
+      });
     final look = ref.watch(platformLookProvider);
     final boxLanguage = ref.watch(boxLanguageProvider);
     final family = ref.watch(shownFamilyProvider);

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swarmbox_fake/swarmbox_fake.dart' show DemoStoryStage;
 
 import '../../../core/connection/box_link.dart';
+import '../../../core/connection/demo_link.dart';
 import '../../../core/connection/demo_mode.dart';
 import '../../../core/storage/local_cache.dart';
 import '../domain/onboarding.dart';
@@ -91,6 +93,24 @@ final class TipPlaces {
 
 /// Whether the app shows the demo box now.
 final inDemoProvider = Provider<bool>((ref) => ref.watch(boxLinkProvider)?.kind == LinkKind.demo);
+
+/// The web app is taking the store's screenshots (`?store`, main.dart): the screens as with a box of one's own, so no
+/// demo capsule.
+final storeShotsProvider = Provider<bool>((_) => false);
+
+/// Whether home shows the demo's capsule (Demo · Connect your box): in the demo, unless for the store's screenshots.
+final demoCapsuleProvider = Provider<bool>((ref) => ref.watch(inDemoProvider) && !ref.watch(storeShotsProvider));
+
+/// Whether the demo's story (M80) has just played to its end (the worktree merged): the app then offers to connect a
+/// box of one's own. False outside the story.
+final demoStoryEndedProvider = Provider<bool>((ref) {
+  final link = ref.watch(boxLinkProvider);
+  final story = link is DemoLink ? link.story : null;
+  if (story == null) return false;
+  final sub = story.stages.listen((_) => ref.invalidateSelf());
+  ref.onDispose(sub.cancel);
+  return story.stage == DemoStoryStage.ended;
+});
 
 /// Into and out of the demo box: Connect's "Try the demo box", Settings › Help's "Leave the demo"; pairing or choosing
 /// a real box leaves it too (connect_controller.dart).

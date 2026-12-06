@@ -55,4 +55,96 @@ void main() {
     final box = FakeBox.design()..closeTab('t1');
     expect(DemoScript(box).beat(), isEmpty);
   });
+
+  group('the story', () {
+    /// Beats until the story reaches [stage] (at most [max]).
+    void until(DemoStory story, DemoStoryStage stage, {int max = 60}) {
+      for (var i = 0; i < max && story.stage != stage; i++) {
+        story.beat();
+      }
+      expect(story.stage, stage);
+    }
+
+    test('gives its goal, works, then holds a high-risk command and waits there for you', () {
+      final box = DemoStory.newBox();
+      final story = DemoStory(box);
+      expect(box.snapshot.agents, isEmpty);
+      until(story, DemoStoryStage.approval);
+      expect(box.snapshot.sysop!.goals.single.text, DemoStory.goalText);
+      final held = box.snapshot.pending.approvals.single;
+      expect((held.risk, held.text, held.deadline), (Risk.high, DemoStory.command, null));
+      final seq = box.snapshot.headSeq;
+      for (var i = 0; i < 10; i++) {
+        expect(story.beat(), isEmpty);
+      }
+      expect((story.stage, story.waiting, box.snapshot.headSeq), (DemoStoryStage.approval, true, seq));
+    });
+
+    test('allowed, the agent finishes and its worktree waits to be merged; merged, the story ends', () async {
+      final box = DemoStory.newBox();
+      final story = DemoStory(box);
+      final stages = <DemoStoryStage>[];
+      story.stages.listen(stages.add);
+      until(story, DemoStoryStage.approval);
+      box.decide(box.snapshot.pending.approvals.single.approvalId, allow: true);
+      until(story, DemoStoryStage.merge);
+      final agent = box.agent(DemoStory.agentId);
+      expect((agent.state, agent.summary!.attention), (AgentState.done, SummaryAttention.review));
+      expect(box.snapshot.worktrees.single.canMerge, isTrue);
+      expect(box.snapshot.sysop!.goals.single.state, GoalState.done);
+      expect(story.beat(), isEmpty, reason: 'it waits for the merge');
+      box.mergeWorktree(DemoStory.worktreeId, clean: true);
+      story.beat();
+      expect(story.stage, DemoStoryStage.ended);
+      expect(box.snapshot.agents, isEmpty, reason: 'clean: its tab closed with its worktree');
+      await pumpEventQueue();
+      expect(stages, [
+        DemoStoryStage.working,
+        DemoStoryStage.approval,
+        DemoStoryStage.finishing,
+        DemoStoryStage.merge,
+        DemoStoryStage.ended,
+      ]);
+    });
+
+    test('cancelled, the agent asks again', () {
+      final box = DemoStory.newBox();
+      final story = DemoStory(box);
+      until(story, DemoStoryStage.approval);
+      final first = box.snapshot.pending.approvals.single.approvalId;
+      box.decide(first, allow: false);
+      story.beat();
+      expect(story.stage, DemoStoryStage.working);
+      until(story, DemoStoryStage.approval);
+      expect(box.snapshot.pending.approvals.single.approvalId, isNot(first));
+    });
+
+    test('what it makes the box say is valid against the contract', () {
+      final box = DemoStory.newBox();
+      final story = DemoStory(box);
+      final events = <BoxEvent>[];
+      for (var i = 0; i < 40 && story.stage != DemoStoryStage.ended; i++) {
+        events.addAll(story.beat());
+        if (story.stage == DemoStoryStage.approval) {
+          box.decide(box.snapshot.pending.approvals.single.approvalId, allow: true);
+        }
+        if (story.stage == DemoStoryStage.merge) box.mergeWorktree(DemoStory.worktreeId);
+      }
+      expect(story.stage, DemoStoryStage.ended);
+      for (final e in events) {
+        expect(contractErrors('event', e.toJson()), isEmpty);
+      }
+    });
+
+    test('a goal you send meanwhile is answered with where the story stands', () {
+      final box = DemoStory.newBox();
+      final story = DemoStory(box);
+      until(story, DemoStoryStage.approval);
+      final goal = box.sendGoal('how is it going?');
+      story.beat();
+      final answered = box.snapshot.sysop!.goals.singleWhere((g) => g.goalId == goal.goalId);
+      expect(answered.state, GoalState.done);
+      expect(answered.reply, contains(DemoStory.command));
+    });
+  });
 }

@@ -108,7 +108,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     // leaves it room so it never covers the last card.
     final twoPane = isTwoPane(context);
     final capsuleFloats = !landscape && !twoPane;
-    final capsuleRoom = capsuleFloats && ref.watch(inDemoProvider) ? DemoCapsule.height : 0.0;
+    final capsuleRoom = capsuleFloats && ref.watch(demoCapsuleProvider) ? DemoCapsule.height : 0.0;
 
     return ScreenAnchor(
       ScreenIds.home,

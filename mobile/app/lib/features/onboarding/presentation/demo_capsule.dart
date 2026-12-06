@@ -19,7 +19,7 @@ class DemoCapsule extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(inDemoProvider)) return const SizedBox.shrink();
+    if (!ref.watch(demoCapsuleProvider)) return const SizedBox.shrink();
     final c = SbColors.of(context);
     final l10n = context.l10n;
     // The pill is 36 high; what a thumb can hit is 48 (the space around it takes the tap too).
@@ -102,7 +102,7 @@ class _DemoCapsuleOverlayState extends ConsumerState<DemoCapsuleOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled || !ref.watch(inDemoProvider)) return widget.child;
+    if (!widget.enabled || !ref.watch(demoCapsuleProvider)) return widget.child;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final bg = SbColors.of(context).background;
     final duration = reduce ? Duration.zero : const Duration(milliseconds: 200);
