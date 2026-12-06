@@ -168,9 +168,11 @@ class _SbDockState extends State<SbDock> {
                   },
                   onEditingComplete: () {}, // Enter keeps the focus and the keyboard
                   cursorColor: c.accent,
+                  textAlignVertical: TextAlignVertical.center,
                   style: SbTheme.sans(fontSize: 15, color: c.text),
                   decoration: InputDecoration(
-                    isCollapsed: true,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     border: InputBorder.none,
                     hintText: widget.placeholder,
                     hintMaxLines: 1,
@@ -301,27 +303,39 @@ class _TargetChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return GestureDetector(
-      key: const Key('dock-target'),
-      onTap: onClear,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
-        decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(9)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SbSprite(target.sprite, size: 16),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                target.name, // mono 12 · 700, the bright accent
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w700, color: c.accentBright),
+    return Semantics(
+      button: true,
+      label: target.name,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const Key('dock-target'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onClear,
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              height: 32,
+              padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
+              decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(9)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SbSprite(target.sprite, size: 16),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      target.name, // mono 12 · 700, the bright accent
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w700, color: c.accentBright),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

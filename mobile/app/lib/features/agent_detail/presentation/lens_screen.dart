@@ -199,12 +199,20 @@ class _AgentHeader extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    card?.title ?? agentId,
-                    key: const Key('lens-title'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: SbTheme.sans(fontSize: 15.5, height: 20 / 15.5, fontWeight: FontWeight.w700, color: c.text),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      card?.title ?? agentId,
+                      key: const Key('lens-title'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbTheme.sans(
+                        fontSize: 15.5,
+                        height: 20 / 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.text,
+                      ),
+                    ),
                   ),
                   if (sub != null)
                     Row(
@@ -231,9 +239,11 @@ class _AgentHeader extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
                 onPressed: onOpenTerminal,
-                icon: Text(
-                  '>_',
-                  style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.textMuted),
+                icon: ExcludeSemantics(
+                  child: Text(
+                    '>_',
+                    style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.textMuted),
+                  ),
                 ),
               ),
             if (onActions != null)
@@ -326,42 +336,48 @@ class _AgentTerminalPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    return InkWell(
-      key: const Key('agent-terminal-preview'),
-      borderRadius: BorderRadius.circular(16),
-      onTap: onOpen,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: c.separatorStrong),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              color: c.surfaceRaised,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(l10n.agentTerminalLabel, style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
-                  ),
-                  Text(
-                    l10n.openTerminal,
-                    style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.accent),
-                  ),
-                ],
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${l10n.agentTerminalLabel}, ${l10n.openTerminal}',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const Key('agent-terminal-preview'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: onOpen,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: c.separatorStrong),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                color: c.surfaceRaised,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(l10n.agentTerminalLabel, style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
+                    ),
+                    Text(
+                      l10n.openTerminal,
+                      style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.accent),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            LensScreenText(
-              agentId: agentId,
-              height: 188,
-              showHeader: false,
-              borderRadius: BorderRadius.zero,
-              onTap: onOpen,
-            ),
-          ],
+              LensScreenText(
+                agentId: agentId,
+                height: 188,
+                showHeader: false,
+                borderRadius: BorderRadius.zero,
+                onTap: onOpen,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -380,7 +396,7 @@ class _ModeToggle extends StatelessWidget {
     final l10n = context.l10n;
     return Container(
       height: 48,
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: c.surfaceRaised,
         borderRadius: BorderRadius.circular(14),
@@ -430,19 +446,30 @@ class _ModeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: double.infinity,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: active ? bg : const Color(0x00000000),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          label,
-          style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w700, color: active ? fg : c.textDim),
+    return Semantics(
+      button: true,
+      selected: active,
+      inMutuallyExclusiveGroup: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Container(
+            height: double.infinity,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: active ? bg : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              label,
+              style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w700, color: active ? fg : c.textDim),
+            ),
+          ),
         ),
       ),
     );

@@ -62,6 +62,10 @@ class _SwipeRowState extends State<SwipeRow> with SingleTickerProviderStateMixin
 
   void _to(bool open) {
     if (open && _open.value < 1) HapticFeedback.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _open.value = open ? 1 : 0;
+      return;
+    }
     if (open) {
       _open.forward();
     } else {

@@ -12,6 +12,7 @@ import 'features/notifications/application/notifications_controller.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'features/sysop/application/approval_haptics.dart';
+import 'features/sysop/application/status_announcer.dart';
 import 'features/sysop/application/summary_notes.dart';
 import 'router/router.dart';
 
@@ -76,8 +77,30 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       // The status-bar and navigation-bar icons follow the flavour on screen (dark icons on Latte).
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SbFlavor.of(Theme.of(context).brightness).systemOverlayStyle,
-        child: child ?? const SizedBox.shrink(),
+        child: _StatusAnnouncerHost(child: child ?? const SizedBox.shrink()),
       ),
     );
+  }
+}
+
+/// Speaks status changes (blocked/finished agents, new approvals) to screen readers using the active locale and view.
+class _StatusAnnouncerHost extends ConsumerWidget {
+  const _StatusAnnouncerHost({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen<List<StatusAnnouncement>>(statusAnnouncementBatchProvider, (_, batch) {
+      if (batch.isEmpty) return;
+      final l10n = AppLocalizations.of(context);
+      final sink = ref.read(announceSinkProvider);
+      final view = View.of(context);
+      final dir = Directionality.of(context);
+      for (final item in batch) {
+        sink(view, item.speak(l10n), dir);
+      }
+    });
+    return child;
   }
 }

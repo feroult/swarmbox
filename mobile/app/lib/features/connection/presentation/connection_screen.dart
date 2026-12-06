@@ -135,26 +135,32 @@ class _Facts extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 14),
                       child: Container(height: 1, color: c.separator),
                     ),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            label,
-                            style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: c.text),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: SelectableText(
-                              value, // .set-row .v: mono 12, dim; selectable for a bug report
-                              textAlign: TextAlign.end,
-                              style: SbTheme.mono(fontSize: 12, height: 20 / 12, color: c.textDim),
+                  Semantics(
+                    container: true,
+                    label: '$label: $value',
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: c.text),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: SelectionArea(
+                                child: Text(
+                                  value, // .set-row .v: mono 12, dim; selectable for a bug report
+                                  textAlign: TextAlign.end,
+                                  style: SbTheme.mono(fontSize: 12, height: 20 / 12, color: c.textDim),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

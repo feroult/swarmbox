@@ -185,45 +185,51 @@ Future<T?> showActionSheet<T>(
     showDragHandle: true,
     builder: (sheet) {
       final c = SbColors.of(sheet);
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (title != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
-                  child: Text(
-                    title,
-                    style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.text),
+      return FocusScope(
+        autofocus: true,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (title != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.text),
+                      ),
+                    ),
                   ),
-                ),
-              if (message != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                  child: Text(
-                    message,
-                    style: SbTheme.sans(fontSize: 13.5, height: 19 / 13.5, color: c.textMuted),
+                if (message != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                    child: Text(
+                      message,
+                      style: SbTheme.sans(fontSize: 13.5, height: 19 / 13.5, color: c.textMuted),
+                    ),
                   ),
-                ),
-              for (final a in actions)
-                ListTile(
-                  key: a.key,
-                  minTileHeight: 56,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                  leading: a.icon == null
-                      ? null
-                      : SbIcon(a.icon!, size: 18, color: a.destructive ? c.danger : c.accent),
-                  title: Text(
-                    a.label,
-                    style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: a.destructive ? c.danger : c.text),
+                for (final a in actions)
+                  ListTile(
+                    key: a.key,
+                    minTileHeight: 56,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                    leading: a.icon == null
+                        ? null
+                        : SbIcon(a.icon!, size: 18, color: a.destructive ? c.danger : c.accent),
+                    title: Text(
+                      a.label,
+                      style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: a.destructive ? c.danger : c.text),
+                    ),
+                    onTap: () => Navigator.of(sheet).pop(a.value),
                   ),
-                  onTap: () => Navigator.of(sheet).pop(a.value),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -300,6 +306,8 @@ class _SbSheetState extends State<_SbSheet> {
     }
     if (target == 0) {
       Navigator.of(context).pop();
+    } else if (MediaQuery.disableAnimationsOf(context)) {
+      _sheet.jumpTo(target);
     } else {
       _sheet.animateTo(target, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic);
     }
@@ -310,52 +318,58 @@ class _SbSheetState extends State<_SbSheet> {
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     final detents = widget.detents;
     if (detents == null) {
-      return Padding(
-        padding: EdgeInsets.only(bottom: insets),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _Handle(),
-            ?widget.header,
-            Flexible(child: widget.builder(context, null)),
-          ],
+      return FocusScope(
+        autofocus: true,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: insets),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _Handle(),
+              ?widget.header,
+              Flexible(child: widget.builder(context, null)),
+            ],
+          ),
         ),
       );
     }
-    return Padding(
-      padding: EdgeInsets.only(bottom: insets),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          _height = box.maxHeight;
-          return DraggableScrollableSheet(
-            controller: _sheet,
-            expand: false,
-            initialChildSize: detents.first,
-            minChildSize: 0,
-            maxChildSize: detents.last,
-            snap: true,
-            snapSizes: detents,
-            builder: (context, scroll) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Out of the semantics tree: its drag would read as a scroll action there (which the web turns into a
-                // scrolling element that takes the pointer); the handle's own Semantics dismisses.
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onVerticalDragUpdate: _drag,
-                  onVerticalDragEnd: _settle,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [const _Handle(), ?widget.header],
+    return FocusScope(
+      autofocus: true,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: insets),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            _height = box.maxHeight;
+            return DraggableScrollableSheet(
+              controller: _sheet,
+              expand: false,
+              initialChildSize: detents.first,
+              minChildSize: 0,
+              maxChildSize: detents.last,
+              snap: true,
+              snapSizes: detents,
+              builder: (context, scroll) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Out of the semantics tree: its drag would read as a scroll action there (which the web turns into a
+                  // scrolling element that takes the pointer); the handle's own Semantics dismisses.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onVerticalDragUpdate: _drag,
+                    onVerticalDragEnd: _settle,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [const _Handle(), ?widget.header],
+                    ),
                   ),
-                ),
-                Expanded(child: widget.builder(context, scroll)),
-              ],
-            ),
-          );
-        },
+                  Expanded(child: widget.builder(context, scroll)),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }

@@ -120,31 +120,39 @@ class _SbHoldButtonState extends State<SbHoldButton> with SingleTickerProviderSt
         onPointerCancel: (_) => _cancel(),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            height: 44,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
             child: Stack(
-              fit: StackFit.expand,
+              alignment: Alignment.center,
               children: [
                 // The design's button as it is; the hold darkens it from the left.
-                ColoredBox(color: _enabled ? widget.background : widget.background.withValues(alpha: 0.4)),
-                AnimatedBuilder(
-                  animation: _fill,
-                  builder: (context, _) => FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: _fill.value,
-                    child: ColoredBox(color: widget.fillColor ?? const Color(0x40000000)),
+                Positioned.fill(
+                  child: ColoredBox(color: _enabled ? widget.background : widget.background.withValues(alpha: 0.4)),
+                ),
+                Positioned.fill(
+                  child: AnimatedBuilder(
+                    animation: _fill,
+                    builder: (context, _) => FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: _fill.value,
+                      child: ColoredBox(color: widget.fillColor ?? const Color(0x40000000)),
+                    ),
                   ),
                 ),
                 if (widget.borderColor != null)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: widget.borderColor!),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: widget.borderColor!),
+                      ),
                     ),
                   ),
-                Center(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   child: Text(
                     widget.label, // sans 15 · 600, as the design's .btn
+                    textAlign: TextAlign.center,
                     style: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600, color: fg),
                   ),
                 ),

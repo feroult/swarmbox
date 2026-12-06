@@ -382,7 +382,7 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
     final border = widget.directStyle ? c.warning.withValues(alpha: 0.45) : c.separatorStrong;
     final bg = widget.directStyle ? c.warning.withValues(alpha: 0.08) : c.surfaceRaised;
     return Container(
-      height: 48,
+      constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.fromLTRB(14, 0, 5, 0),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
       // The hairline drawn over, not inset: the mic and Send keep the capsule's whole 48 px as their tap target.
@@ -401,11 +401,13 @@ class _DirectOrSysopCapsuleState extends State<_DirectOrSysopCapsule> {
               textInputAction: TextInputAction.send,
               onSubmitted: widget.enabled ? widget.onSubmit : null,
               onEditingComplete: () {}, // Enter keeps the focus and the keyboard
+              textAlignVertical: TextAlignVertical.center,
               style: widget.directStyle
                   ? SbTheme.mono(fontSize: 12.5, color: c.text)
                   : SbTheme.sans(fontSize: 14.5, color: c.text),
               decoration: InputDecoration(
                 isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
                 border: InputBorder.none,
                 hintText: widget.placeholder,
                 hintMaxLines: 1,
