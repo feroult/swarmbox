@@ -2665,6 +2665,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Loading the file'**
   String get viewerLoading;
+
+  /// Screen reader label of a tab chip in the sysop's words or a summary; a tap opens the tab's Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, open its tab'**
+  String tabRefOpen(String name);
+
+  /// Screen reader label of a dimmed chip of a tab the box has closed; a tap still opens its Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, closed'**
+  String tabRefClosed(String name);
+
+  /// Screen reader label of a dimmed chip of a tab the app never saw (closed before); not tappable.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, a tab no longer open'**
+  String tabRefGone(String name);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

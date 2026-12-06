@@ -18,6 +18,7 @@ import '../../agents/presentation/agent_words.dart';
 import '../../pairing/presentation/connect_screen.dart';
 import '../application/summary_notes.dart';
 import '../application/sysop_home_provider.dart';
+import '../application/tab_refs_provider.dart';
 import '../application/unread_provider.dart';
 import '../domain/sysop_home.dart';
 import 'command_words.dart';
@@ -41,6 +42,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.read(refTabsProvider); // from home on, the app remembers the tabs it shows: a reply may name one once closed
     ref.listen<List<SysopNotice>>(sysopNoticesProvider, (prev, next) {
       if (next.length > (prev?.length ?? 0) && context.mounted) {
         final notice = next.last;

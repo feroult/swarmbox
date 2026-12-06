@@ -7,6 +7,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
+import '../../common/presentation/linked_text.dart';
 import '../application/sysop_home_provider.dart';
 import '../domain/briefing_catch_up.dart';
 import '../domain/sysop_home.dart';
@@ -481,7 +482,7 @@ class _CatchUp extends StatelessWidget {
                   children: [
                     _AgentPill(agent: a),
                     const SizedBox(height: 6),
-                    Text(a.summary!.firstSentence, style: body),
+                    LinkedText(a.summary!.firstSentence, style: body, agentId: a.agentId, self: a.agentId),
                   ],
                 ),
               ],

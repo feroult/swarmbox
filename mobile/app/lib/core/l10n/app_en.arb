@@ -2261,5 +2261,32 @@
   "viewerLoading": "Loading the file",
   "@viewerLoading": {
     "description": "Read by screen readers while the viewer's placeholder shows."
+  },
+  "tabRefOpen": "{name}, open its tab",
+  "@tabRefOpen": {
+    "description": "Screen reader label of a tab chip in the sysop's words or a summary; a tap opens the tab's Lens.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tabRefClosed": "{name}, closed",
+  "@tabRefClosed": {
+    "description": "Screen reader label of a dimmed chip of a tab the box has closed; a tap still opens its Lens.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tabRefGone": "{name}, a tab no longer open",
+  "@tabRefGone": {
+    "description": "Screen reader label of a dimmed chip of a tab the app never saw (closed before); not tappable.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

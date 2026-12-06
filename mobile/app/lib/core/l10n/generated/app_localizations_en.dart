@@ -1813,4 +1813,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get viewerLoading => 'Loading the file';
+
+  @override
+  String tabRefOpen(String name) {
+    return '$name, open its tab';
+  }
+
+  @override
+  String tabRefClosed(String name) {
+    return '$name, closed';
+  }
+
+  @override
+  String tabRefGone(String name) {
+    return '$name, a tab no longer open';
+  }
 }

@@ -1839,4 +1839,19 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get viewerLoading => 'Carregando o arquivo';
+
+  @override
+  String tabRefOpen(String name) {
+    return '$name, abrir a aba';
+  }
+
+  @override
+  String tabRefClosed(String name) {
+    return '$name, fechada';
+  }
+
+  @override
+  String tabRefGone(String name) {
+    return '$name, uma aba que não está mais aberta';
+  }
 }

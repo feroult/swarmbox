@@ -1,15 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../common/presentation/linked_text.dart';
+
 /// The sysop's words, which come as light Markdown: paragraphs, `- ` lists, `#` heads, ``` blocks, and inline
-/// **bold** and `code`. Shown as prose (the gold prototype's `.sum-txt`, bold as `strong`), never as raw marks.
+/// **bold** and `code`. Shown as prose (the gold prototype's `.sum-txt`, bold as `strong`), never as raw marks; what
+/// it names is usable ([LinkedText]): tabs as chips that open their Lens, paths and web addresses as links.
 class SysopProse extends StatelessWidget {
   const SysopProse(this.text, {super.key, required this.style});
 
   final String text;
   final TextStyle style;
 
-  static final _inline = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
   static final _bullet = RegExp(r'^\s*[-*•]\s+');
   static final _numbered = RegExp(r'^\s*(\d+)[.)]\s+');
   static final _head = RegExp(r'^\s*#{1,6}\s+');
@@ -55,8 +57,8 @@ class SysopProse extends StatelessWidget {
       if (_head.hasMatch(line)) {
         if (blocks.isNotEmpty && blocks.last is! SizedBox) blocks.add(const SizedBox(height: 10));
         blocks.add(
-          Text.rich(
-            _spans(line.replaceFirst(_head, ''), c),
+          LinkedText(
+            line.replaceFirst(_head, ''),
             style: style.copyWith(fontSize: (style.fontSize ?? 15) + 1, fontWeight: FontWeight.w700, color: c.text),
           ),
         );
@@ -77,7 +79,7 @@ class SysopProse extends StatelessWidget {
                   width: 18,
                   child: Text(mark, style: style.copyWith(color: c.textDim)),
                 ),
-                Expanded(child: Text.rich(_spans(rest, c), style: style)),
+                Expanded(child: LinkedText(rest, style: style)),
               ],
             ),
           ),
@@ -85,40 +87,11 @@ class SysopProse extends StatelessWidget {
         continue;
       }
       if (blocks.isNotEmpty && blocks.last is! SizedBox) blocks.add(const SizedBox(height: 4));
-      blocks.add(Text.rich(_spans(line, c), style: style));
+      blocks.add(LinkedText(line, style: style));
     }
     while (blocks.isNotEmpty && blocks.last is SizedBox) {
       blocks.removeLast();
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: blocks);
-  }
-
-  TextSpan _spans(String s, SbColors c) {
-    final out = <InlineSpan>[];
-    var at = 0;
-    for (final m in _inline.allMatches(s)) {
-      if (m.start > at) out.add(TextSpan(text: s.substring(at, m.start)));
-      if (m.group(1) != null) {
-        out.add(
-          TextSpan(
-            text: m.group(1),
-            style: TextStyle(fontWeight: FontWeight.w700, color: c.text),
-          ),
-        );
-      } else {
-        out.add(
-          TextSpan(
-            text: m.group(2),
-            style: SbTheme.mono(
-              fontSize: (style.fontSize ?? 14) - 1.5,
-              color: c.text,
-            ).copyWith(backgroundColor: c.surfaceRaised),
-          ),
-        );
-      }
-      at = m.end;
-    }
-    if (at < s.length) out.add(TextSpan(text: s.substring(at)));
-    return TextSpan(children: out);
   }
 }
