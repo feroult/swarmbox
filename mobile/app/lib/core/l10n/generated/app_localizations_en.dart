@@ -4075,6 +4075,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get folderSwipeSysop => 'Sysop';
 
   @override
+  String get viewerImageMenu => 'More';
+
+  @override
+  String get viewerImageInfo => 'Info';
+
+  @override
+  String get viewerImageDimensions => 'Dimensions';
+
+  @override
+  String viewerImagePixels(int width, int height) {
+    return '$width × $height px';
+  }
+
+  @override
+  String get viewerImageSize => 'Size';
+
+  @override
+  String get viewerImageModified => 'Modified';
+
+  @override
   String get worktreeRowMerge => 'Merge';
 
   @override
