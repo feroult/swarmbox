@@ -50,6 +50,7 @@ final class _FakeNotificationDriver implements NotificationDriver {
   int requestCalls = 0;
   int openSettingsCalls = 0;
   final List<NotificationItem> shown = [];
+  final List<String> tests = [];
   final List<int> cancelled = [];
 
   @override
@@ -77,6 +78,9 @@ final class _FakeNotificationDriver implements NotificationDriver {
   Future<void> show(NotificationItem item, {required String denyLabel, required String allowLabel}) async {
     shown.add(item);
   }
+
+  @override
+  Future<void> showTest({required String title, required String body}) async => tests.add(title);
 
   @override
   Future<void> cancel(int id) async {
@@ -345,6 +349,70 @@ void main() {
       await tester.tap(find.byKey(const Key('notif-denied')));
       await tester.pumpAndSettle();
       expect(driver.openSettingsCalls, 1);
+    });
+    Future<_FakeNotificationDriver> openNotifications(
+      WidgetTester tester,
+      NotificationPermission permission, {
+      Finder? until,
+    }) async {
+      final driver = _FakeNotificationDriver(permission: permission);
+      await pumpDemoApp(
+        tester,
+        overrides: [
+          hapticEngineProvider.overrideWithValue(RecordingHaptics()),
+          notificationDriverProvider.overrideWithValue(driver),
+          badgeDriverProvider.overrideWithValue(_FakeBadgeDriver()),
+        ],
+      );
+      _go(tester, Routes.settings);
+      await tester.pumpAndSettle();
+      final target = until ?? find.byKey(const Key('notif-switch-sysopNotice'));
+      await tester.scrollUntilVisible(target, 200);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      return driver;
+    }
+
+    bool switchEnabled(WidgetTester tester) =>
+        tester
+            .widget<Switch>(
+              find.descendant(of: find.byKey(const Key('notif-switch-approval')), matching: find.byType(Switch)),
+            )
+            .onChanged !=
+        null;
+
+    testWidgets('Settings › Notifications keeps the kind switches off and disabled until permission is granted', (
+      tester,
+    ) async {
+      await openNotifications(tester, NotificationPermission.notDetermined);
+      expect(switchEnabled(tester), isFalse);
+      expect(find.byKey(const Key('notif-test')), findsNothing);
+    });
+
+    testWidgets('Settings › Notifications reads the permission again when the app returns to the foreground', (
+      tester,
+    ) async {
+      final driver = await openNotifications(tester, NotificationPermission.denied);
+      expect(find.byKey(const Key('notif-denied')), findsOneWidget);
+      driver.permission = NotificationPermission.granted;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('notif-denied')), findsNothing);
+      expect(switchEnabled(tester), isTrue);
+    });
+
+    testWidgets('Settings › Notifications sends a test notification once allowed', (tester) async {
+      final driver = await openNotifications(
+        tester,
+        NotificationPermission.granted,
+        until: find.byKey(const Key('notif-test')),
+      );
+      await tester.tap(find.byKey(const Key('notif-test')));
+      await tester.pumpAndSettle();
+      expect(driver.tests, hasLength(1));
     });
   });
 }
