@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -109,8 +110,27 @@ abstract final class SbTheme {
         systemNavigationBarContrastEnforced: false,
       );
 
-  /// The theme of [f]'s variant in [brightness]: its colours, its terminal, its system bars.
-  static ThemeData family(SbFamily f, Brightness brightness) {
+  /// Whether [platform] is held in the hand: a finger, no pointer resting over the screen.
+  static bool isTouch(TargetPlatform platform) =>
+      platform == TargetPlatform.iOS || platform == TargetPlatform.android || platform == TargetPlatform.fuchsia;
+
+  /// A button's overlay on a touch platform: nothing while only hovered (a mouse parked over a phone's screen is not a
+  /// selection), the button's own for everything else (pressed, focused by a key).
+  static final WidgetStateProperty<Color?> _noHoverOverlay = WidgetStateProperty.resolveWith(
+    (states) =>
+        states.contains(WidgetState.hovered) &&
+            !states.contains(WidgetState.pressed) &&
+            !states.contains(WidgetState.focused)
+        ? const Color(0x00000000)
+        : null,
+  );
+
+  /// The theme of [f]'s variant in [brightness]: its colours, its terminal, its system bars; its pressed, hovered and
+  /// focused states those of [platform] (the running one when null).
+  static ThemeData family(SbFamily f, Brightness brightness, {TargetPlatform? platform}) {
+    final look = platform ?? defaultTargetPlatform;
+    final touch = isTouch(look);
+    final ios = look == TargetPlatform.iOS;
     final p = f.palette(brightness);
     final colors = SbColors.fromPalette(p);
     final other = brightness == Brightness.dark ? Brightness.light : Brightness.dark;
@@ -136,9 +156,20 @@ abstract final class SbTheme {
       // for that background.
       inversePrimary: f.palette(other).accent,
     );
+    // Touch: no hover colour anywhere (rows and buttons). A press is the platform's: iOS dims the row at once (no ink);
+    // Android ripples (the default splash, no extra highlight). The focus colour stays: rows show it only once a
+    // hardware key moved the focus (traditional highlight mode), with core/shortcuts' ring.
+    final noHover = touch ? ButtonStyle(overlayColor: _noHoverOverlay) : null;
     return ThemeData(
       useMaterial3: true,
+      platform: look,
       brightness: brightness,
+      hoverColor: touch ? const Color(0x00000000) : null,
+      splashFactory: ios ? NoSplash.splashFactory : null,
+      highlightColor: ios ? p.text.withValues(alpha: 0.10) : (touch ? const Color(0x00000000) : null),
+      iconButtonTheme: IconButtonThemeData(style: noHover),
+      textButtonTheme: TextButtonThemeData(style: noHover),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: noHover),
       // A package font is named `packages/<package>/<family>` outside a TextStyle.
       fontFamily: 'packages/$fontPackage/$sansFamily',
       colorScheme: scheme,
@@ -170,7 +201,7 @@ abstract final class SbTheme {
           minimumSize: const Size(0, 44),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: sans(fontSize: 15, fontWeight: FontWeight.w600), // a button's own style names its family
-        ),
+        ).copyWith(overlayColor: touch ? _noHoverOverlay : null),
       ),
     );
   }
