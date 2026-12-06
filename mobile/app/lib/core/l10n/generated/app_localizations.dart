@@ -6769,6 +6769,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The box offers no choices.'**
   String get sysopSettingsNone;
+
+  /// Repository context viewer: the screen's title; the repository's name follows it.
+  ///
+  /// In en, this message translates to:
+  /// **'Context'**
+  String get repoContextTitle;
+
+  /// Repository context viewer, under the title: how long ago the sysop wrote the context.
+  ///
+  /// In en, this message translates to:
+  /// **'Written {age} ago'**
+  String repoContextWritten(String age);
+
+  /// Repository context viewer, under the title: the context was written less than a minute ago.
+  ///
+  /// In en, this message translates to:
+  /// **'Written just now'**
+  String get repoContextWrittenNow;
+
+  /// Repository context viewer, under the title after 'Written … ago': the commit it was written from.
+  ///
+  /// In en, this message translates to:
+  /// **'from {commit}'**
+  String repoContextFrom(String commit);
+
+  /// Repository context viewer, under the title: what the context is.
+  ///
+  /// In en, this message translates to:
+  /// **'New agents here start with this orientation, written by the sysop.'**
+  String get repoContextAbout;
+
+  /// Repository context viewer: the context is longer than the box sends.
+  ///
+  /// In en, this message translates to:
+  /// **'Only its first 256 KB is shown.'**
+  String get repoContextCut;
+
+  /// Repository context viewer: the sysop has written none for this repository.
+  ///
+  /// In en, this message translates to:
+  /// **'No context yet'**
+  String get repoContextNoneTitle;
+
+  /// Repository context viewer: what to do when there is none.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop writes one when an agent starts here. Write it now and every agent that starts later reads it first.'**
+  String get repoContextNoneBody;
+
+  /// Repository context viewer: the empty state while the first context is being written.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop is writing the first one; it shows here when it is ready.'**
+  String get repoContextFirstWriting;
+
+  /// Repository context viewer: the card when the sysop could not write the context; its error follows.
+  ///
+  /// In en, this message translates to:
+  /// **'The last write failed'**
+  String get repoContextFailedTitle;
+
+  /// Repository context viewer: the read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the context'**
+  String get repoContextLoadFailed;
+
+  /// Repository context viewer: the box lacks the capability.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not show repository context yet: update it.'**
+  String get repoContextUnsupported;
+
+  /// Repository context viewer: retry a failed read.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get repoContextRetry;
+
+  /// Repository context viewer: the bottom button that asks the sysop to write the context again.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewrite'**
+  String get repoContextRewrite;
+
+  /// Repository context viewer: the bottom button when there is no context yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the context'**
+  String get repoContextWrite;
+
+  /// Repository context viewer: the confirm before a rewrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewrite the context of {name}?'**
+  String repoContextConfirmTitle(String name);
+
+  /// Repository context viewer: the confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop reads the repository again and writes a new orientation. It takes a minute or two; agents that start after it read the new one, running ones keep theirs.'**
+  String get repoContextConfirmBody;
+
+  /// Repository context viewer: the confirm's button.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewrite'**
+  String get repoContextConfirm;
+
+  /// Repository context viewer: the progress row while the sysop writes it.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop is writing it… {elapsed}'**
+  String repoContextWriting(String elapsed);
+
+  /// Repository context viewer: what a screen reader says of the progress row.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop is writing the context'**
+  String get repoContextWritingSpoken;
+
+  /// Repository context viewer: said when the new context is ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Context rewritten'**
+  String get repoContextDone;
+
+  /// Repository context viewer: said when the rewrite failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop could not write it'**
+  String get repoContextFailed;
+
+  /// Repository context viewer: said when the rewrite takes longer than the app waits.
+  ///
+  /// In en, this message translates to:
+  /// **'Still writing: pull down later to see the new one'**
+  String get repoContextSlow;
+
+  /// Repo sheet: the Repository context row's value when the sysop has written none.
+  ///
+  /// In en, this message translates to:
+  /// **'none'**
+  String get repoContextNone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

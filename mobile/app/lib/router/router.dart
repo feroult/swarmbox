@@ -12,6 +12,7 @@ import '../features/admin/presentation/restart_screen.dart';
 import '../features/admin/presentation/stacks_screen.dart';
 import '../features/agent_detail/presentation/lens_screen.dart';
 import '../features/agent_detail/presentation/terminal_screen.dart';
+import '../features/agents/presentation/repo_context_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
 import '../features/common/presentation/screen_anchor.dart';
 import '../features/common/presentation/two_pane.dart';
@@ -268,6 +269,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => ScreenAnchor(
                   ScreenIds.diagram,
                   child: DiagramScreen(source: state.uri.queryParameters['source'] ?? ''),
+                ),
+              ),
+              GoRoute(
+                path: Routes.repoContextPattern.substring(1),
+                builder: (context, state) => ScreenAnchor(
+                  ScreenIds.repoContext,
+                  child: RepoContextScreen(repoId: state.pathParameters['repoId']!),
                 ),
               ),
             ],
