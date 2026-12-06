@@ -147,3 +147,18 @@ FileDoc _with(FileDoc d, {String? text, bool truncated = false, Uint8List? bytes
   truncated: truncated,
   bytes: bytes,
 );
+
+/// What a picture's Info says of its file: its size in bytes and when it last changed.
+typedef FileFacts = ({int size, DateTime mtime});
+
+/// [path]'s [FileFacts] (its `/files/stat`), null when the box cannot say.
+final fileFactsProvider = FutureProvider.autoDispose.family<FileFacts?, String>((ref, path) async {
+  final link = ref.watch(boxLinkProvider);
+  if (link == null) return null;
+  try {
+    final stat = await link.fileStat(path);
+    return (size: stat.size, mtime: stat.mtime);
+  } on Object {
+    return null;
+  }
+}, retry: _noRetry);

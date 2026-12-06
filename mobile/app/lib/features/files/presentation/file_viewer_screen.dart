@@ -31,11 +31,14 @@ import 'table_view.dart';
 /// the renderer's own toggle (source or formatted, wrap). Pull down to read it again. A picture takes the whole screen
 /// instead ([ImageViewer]).
 class FileViewerScreen extends ConsumerStatefulWidget {
-  const FileViewerScreen({super.key, required this.path, this.cwd});
+  const FileViewerScreen({super.key, required this.path, this.cwd, this.siblings});
 
   /// As tapped (`~/…`, `/tmp/…`, a `:12` or `#L12-L30` kept), relative to [cwd] when relative.
   final String path;
   final String? cwd;
+
+  /// A picture's others to swipe between when they are not its folder's: the pictures of the page it was tapped in.
+  final List<String>? siblings;
 
   @override
   ConsumerState<FileViewerScreen> createState() => _FileViewerScreenState();
@@ -125,7 +128,12 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
 
     // A picture: the whole screen, on black, as Photos shows one.
     if (loaded != null && loaded.kind == FileViewKind.image && !doc.isLoading) {
-      return ImageViewer(doc: loaded, onShare: (d, anchor) => unawaited(_share(d, anchor)));
+      return ImageViewer(
+        doc: loaded,
+        siblings: widget.siblings,
+        requested: widget.path,
+        onShare: (d, anchor) => unawaited(_share(d, anchor)),
+      );
     }
 
     // A picture still loading: the black stage already, so the screen does not flash the theme first.
