@@ -174,7 +174,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.worktreePattern.substring(1),
                 builder: (context, state) => ScreenAnchor(
                   ScreenIds.worktree,
-                  child: WorktreeScreen(worktreeId: state.pathParameters['worktreeId']!),
+                  child: WorktreeScreen(
+                    worktreeId: state.pathParameters['worktreeId']!,
+                    openMerge: state.uri.queryParameters['then'] == 'merge',
+                  ),
                 ),
                 routes: [
                   GoRoute(

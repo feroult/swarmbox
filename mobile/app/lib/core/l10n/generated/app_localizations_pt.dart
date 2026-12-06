@@ -949,31 +949,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get newShellTitle => 'Novo shell';
 
   @override
-  String get newSessionKind => 'Tipo';
-
-  @override
-  String get newSessionPlace => 'Repositório / Pasta';
-
-  @override
-  String get newSessionStartIn => 'Começar em (subpasta e stack)';
-
-  @override
-  String get newSessionOther => 'Outra…';
-
-  @override
-  String get newSessionOtherHint => '~/repo/subpasta';
-
-  @override
-  String get newSessionWorkspace => 'Workspace';
-
-  @override
-  String get newSessionNewWorktree => 'Nova worktree';
-
-  @override
-  String get newSessionSameFolder => 'Mesma pasta';
-
-  @override
-  String get newSessionFirstTask => 'Primeira tarefa (opcional)';
+  String get newSessionFirstTask => 'Primeira tarefa';
 
   @override
   String get newSessionFirstTaskHint => 'ex.: escrever testes de retry do webhook…';
@@ -987,9 +963,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String newSessionOpenShellInPlace(String place) {
     return 'Abrir shell em $place';
   }
-
-  @override
-  String get newSessionHomeFolder => '~ (pasta pessoal)';
 
   @override
   String get agentTerminalLabel => 'TERMINAL DO AGENTE · ao vivo';
@@ -1044,11 +1017,6 @@ class AppLocalizationsPt extends AppLocalizations {
       one: '1 item precisa de você na Caixa de entrada.',
     );
     return '$_temp0';
-  }
-
-  @override
-  String newSessionRequested(String kind, String place) {
-    return 'Pedido ao sysop: abrir $kind em $place';
   }
 
   @override
@@ -2054,22 +2022,10 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get folderShowGrid => 'Mostrar em grade';
-
-  @override
-  String get folderShowList => 'Mostrar em lista';
-
-  @override
-  String get folderSortBy => 'Ordenar por';
-
-  @override
   String get folderSortName => 'Nome';
 
   @override
   String get folderSortDate => 'Data';
-
-  @override
-  String get folderHidden => 'Arquivos ocultos';
 
   @override
   String get folderShowHidden => 'Mostrar arquivos ocultos';
@@ -2426,11 +2382,8 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String cardStuckBody(int minutes) {
-    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: abra para ver o que está fazendo.';
+    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: escolha abaixo o que fazer.';
   }
-
-  @override
-  String get cardStuckOpen => 'Dar uma olhada';
 
   @override
   String get previewsDetectedNoteManage =>
@@ -3981,4 +3934,227 @@ class AppLocalizationsPt extends AppLocalizations {
   String lensDialogKeysTitle(String agent) {
     return 'Teclas de $agent';
   }
+
+  @override
+  String get lensLastSeenWorking => 'Visto trabalhando por último';
+
+  @override
+  String lensLastSeenWorkingAt(int progress) {
+    return 'Visto trabalhando por último · $progress%';
+  }
+
+  @override
+  String lensLastSeenTime(String what, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return '$what às $timeString';
+  }
+
+  @override
+  String get stuckOpen => 'Abrir terminal';
+
+  @override
+  String get stuckOpenLine => 'Veja o que a tela mostra agora';
+
+  @override
+  String get stuckNudge => 'Cutucar';
+
+  @override
+  String get stuckNudgeLine => 'Envia Enter, caso esteja esperando um';
+
+  @override
+  String get stuckAsk => 'Pedir ao Sysop que olhe';
+
+  @override
+  String get stuckAskLine => 'Ele lê a tela e conta o que vê';
+
+  @override
+  String stuckAskGoal(String name) {
+    return '$name pode estar travado: está em silêncio há um tempo. Olhe a tela e me diga o que está fazendo.';
+  }
+
+  @override
+  String stuckAsked(String name) {
+    return 'Pedido ao Sysop que olhe $name';
+  }
+
+  @override
+  String stuckNudged(String name) {
+    return 'Enter enviado a $name';
+  }
+
+  @override
+  String get stuckInterruptLine => 'Para o que está fazendo agora; a sessão continua aberta';
+
+  @override
+  String stuckInterruptTitle(String name) {
+    return 'Interromper $name?';
+  }
+
+  @override
+  String get stuckInterruptBody =>
+      'Para o que está fazendo agora, como o Escape faria. A sessão continua aberta e você pode dizer o que fazer em seguida.';
+
+  @override
+  String get newSessionAgent => 'Agente';
+
+  @override
+  String get newSessionWhere => 'Onde';
+
+  @override
+  String get newSessionWorktreeSwitch => 'Trabalhar em uma nova worktree';
+
+  @override
+  String get newSessionWorktreeFootOn =>
+      'Uma branch e uma pasta só dela, ao lado do checkout principal: nada do que fizer toca o checkout até você fazer merge.';
+
+  @override
+  String get newSessionWorktreeFootOff => 'Trabalha na própria pasta, na branch atual.';
+
+  @override
+  String get newSessionWorktreeFootAsk =>
+      'Trabalha na própria pasta; se um agente já trabalha ali, a box pergunta antes.';
+
+  @override
+  String get newSessionDefault => 'Padrão';
+
+  @override
+  String get newSessionRecent => 'Recentes';
+
+  @override
+  String get newSessionRepositories => 'Repositórios';
+
+  @override
+  String get newSessionFolders => 'Outros lugares';
+
+  @override
+  String get newSessionHome => 'Pasta pessoal';
+
+  @override
+  String get newSessionAnotherFolder => 'Outra pasta…';
+
+  @override
+  String newSessionWhole(String repo) {
+    return 'Todo o $repo';
+  }
+
+  @override
+  String get newSessionParts => 'Partes';
+
+  @override
+  String newSessionPartsOf(String repo) {
+    return 'Partes de $repo';
+  }
+
+  @override
+  String get newSessionPartsFoot => 'Comece em uma parte do repositório, com a pasta e a stack dela.';
+
+  @override
+  String get newSessionNoFolders => 'Nenhuma pasta dentro';
+
+  @override
+  String get newSessionUseFolder => 'Usar esta pasta';
+
+  @override
+  String get newSessionPickTitle => 'Escolha uma pasta';
+
+  @override
+  String get newSessionRefused => 'A box não iniciou';
+
+  @override
+  String get newSessionOpenExisting => 'Abrir o que já existe';
+
+  @override
+  String get newSessionUseWorktree => 'Iniciar em uma nova worktree';
+
+  @override
+  String newSessionStarted(String kind, String place) {
+    return '$kind iniciado em $place';
+  }
+
+  @override
+  String newSessionAgentLine(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'claude': 'O agente de código da Anthropic',
+      'codex': 'O agente de código da OpenAI',
+      'agy': 'O agente Antigravity do Google',
+      'opencode': 'Código aberto, qualquer modelo',
+      'shell': 'Um terminal, sem agente',
+      'other': 'Um agente desta box',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get folderSortSize => 'Tamanho';
+
+  @override
+  String get folderViewOptions => 'Opções de exibição';
+
+  @override
+  String get folderViewList => 'Lista';
+
+  @override
+  String get folderViewGrid => 'Ícones';
+
+  @override
+  String get folderSearch => 'Buscar nesta pasta';
+
+  @override
+  String get folderSearchClose => 'Fechar a busca';
+
+  @override
+  String folderNoMatch(String query) {
+    return 'Nenhum resultado para “$query”';
+  }
+
+  @override
+  String get folderNoMatchHint => 'A busca olha só os nomes desta pasta.';
+
+  @override
+  String get folderPathHint => 'Mostrar o caminho';
+
+  @override
+  String get folderSwipeCopy => 'Copiar';
+
+  @override
+  String get folderSwipeSysop => 'Sysop';
+
+  @override
+  String get worktreeRowMerge => 'Merge';
+
+  @override
+  String get worktreeRowResolve => 'Resolver';
+
+  @override
+  String worktreeRowCommits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits',
+      one: '1 commit',
+      zero: 'nada para merge',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String worktreeRowMergeTitle(String branch, String base) {
+    return 'Fazer merge de $branch em $base?';
+  }
+
+  @override
+  String worktreeRowMergeBody(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Os $count commits vão',
+      one: 'O commit vai',
+    );
+    return '$_temp0 para $base. A worktree continua.';
+  }
+
+  @override
+  String get worktreeRowMergeOk => 'Fazer merge';
 }

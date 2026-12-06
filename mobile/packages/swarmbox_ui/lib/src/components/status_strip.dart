@@ -45,6 +45,12 @@ class SbStatusStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
+    Widget labelText({bool ellipsis = false}) => Text(
+      label,
+      maxLines: ellipsis ? 1 : null,
+      overflow: ellipsis ? TextOverflow.ellipsis : null,
+      style: SbTheme.sans(fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w600, color: tone),
+    );
     final strip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
@@ -64,10 +70,8 @@ class SbStatusStrip extends StatelessWidget {
                 SbStateDot(dot!),
                 const SizedBox(width: 7),
               ],
-              Text(
-                label,
-                style: SbTheme.sans(fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w600, color: tone),
-              ),
+              // Alone on its line (no bar, nothing on its right) the label takes the row, and a long one is cut.
+              if (progress == null && trailing == null) Expanded(child: labelText(ellipsis: true)) else labelText(),
               if (progress != null) ...[
                 const SizedBox(width: 10),
                 Expanded(
@@ -89,7 +93,7 @@ class SbStatusStrip extends StatelessWidget {
                     ),
                   ),
                 ),
-              ] else
+              ] else if (trailing != null)
                 const Spacer(),
               if (trailing != null) ...[
                 const SizedBox(width: 10),

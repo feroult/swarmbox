@@ -4,18 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 
 import '../../../core/connection/box_link.dart';
+import '../../../core/connection/known.dart';
 import '../../../core/connection/link_status.dart';
 import '../domain/preview_rows.dart';
 
 /// How often the list is read again while the Previews screen is in front: the box probes each server when asked.
 const previewsEvery = Duration(seconds: 10);
 
-/// Whether the box serves its dev servers (`meta.capabilities` has `previews`): without it the way in is hidden.
-final previewsAvailableProvider = Provider<bool>((ref) {
-  ref.watch(boxLinkStatusProvider); // the capabilities arrive with the box's meta, after the link
-  final link = ref.watch(boxLinkProvider);
-  return link != null && link.capabilities.contains(BoxCapability.previews);
-});
+/// Whether the box serves its dev servers (`meta.capabilities` has `previews`), as the app knows it: unknown until the
+/// box's meta arrives (the screen shows its skeleton), absent when the box says it does not (M70).
+final previewsAvailableProvider = Provider<Known<String>>(
+  (ref) => ref.watch(boxCapabilityProvider(BoxCapability.previews)),
+);
 
 /// Why preview writes (share, stop sharing, prune) cannot run now; null when they can.
 enum PreviewsManageUnable {
@@ -100,6 +100,10 @@ class PreviewsNotifier extends Notifier<PreviewsState> {
   @override
   PreviewsState build() {
     ref.onDispose(() => _timer?.cancel());
+    // The gate known at last (the box's meta arrived, or the box changed): read now rather than at the next beat.
+    ref.listen(previewsAvailableProvider, (before, now) {
+      if (before != now) unawaited(refresh());
+    });
     visible(true);
     return const PreviewsState();
   }
@@ -171,6 +175,16 @@ class PreviewsNotifier extends Notifier<PreviewsState> {
   }
 
   Future<void> _read() async {
+    // Unknown is not absent (M70): until the box's meta says, the list stays loading; only a known absence is
+    // "not served".
+    switch (ref.read(previewsAvailableProvider)) {
+      case Unknown():
+        return;
+      case Absent():
+        state = const PreviewsState(unsupported: true);
+        return;
+      case Present():
+    }
     final link = ref.read(boxLinkProvider);
     if (link == null) return;
     try {

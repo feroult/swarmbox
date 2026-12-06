@@ -1364,58 +1364,10 @@ abstract class AppLocalizations {
   /// **'New shell'**
   String get newShellTitle;
 
-  /// Label above the agent/shell picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Kind'**
-  String get newSessionKind;
-
-  /// Label above the repo/folder picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Repository / Folder'**
-  String get newSessionPlace;
-
-  /// Label above the subfolder picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Start in (subfolder & stack)'**
-  String get newSessionStartIn;
-
-  /// Chip that opens a custom subfolder path input.
-  ///
-  /// In en, this message translates to:
-  /// **'Other…'**
-  String get newSessionOther;
-
-  /// Placeholder for the custom subfolder path input.
-  ///
-  /// In en, this message translates to:
-  /// **'~/repo/subfolder'**
-  String get newSessionOtherHint;
-
-  /// Label above New worktree / Same folder in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Workspace'**
-  String get newSessionWorkspace;
-
-  /// Choice to isolate a new agent in its own git worktree.
-  ///
-  /// In en, this message translates to:
-  /// **'New worktree'**
-  String get newSessionNewWorktree;
-
-  /// Choice to open a new agent in the repository's main folder.
-  ///
-  /// In en, this message translates to:
-  /// **'Same folder'**
-  String get newSessionSameFolder;
-
   /// Label above the optional first prompt input in the New session sheet.
   ///
   /// In en, this message translates to:
-  /// **'First task (optional)'**
+  /// **'First task'**
   String get newSessionFirstTask;
 
   /// Placeholder for the optional first prompt input.
@@ -1433,14 +1385,8 @@ abstract class AppLocalizations {
   /// Primary CTA of the New session sheet for a shell.
   ///
   /// In en, this message translates to:
-  /// **'Open Shell in {place}'**
+  /// **'Open a shell in {place}'**
   String newSessionOpenShellInPlace(String place);
-
-  /// Option to start a session in the box user's home directory.
-  ///
-  /// In en, this message translates to:
-  /// **'~ (home)'**
-  String get newSessionHomeFolder;
 
   /// Header of the live terminal preview card inside an agent screen.
   ///
@@ -1519,12 +1465,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}'**
   String sysopNeedsAttention(int count);
-
-  /// Feedback shown when a new session request is sent through the sysop.
-  ///
-  /// In en, this message translates to:
-  /// **'Asked the sysop to open {kind} in {place}'**
-  String newSessionRequested(String kind, String place);
 
   /// Short mono tag for a plain shell row.
   ///
@@ -2864,24 +2804,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{empty} =1{1 item} other{{count} items}}'**
   String folderItems(int count);
 
-  /// The folder browser's layout button, while it shows rows.
-  ///
-  /// In en, this message translates to:
-  /// **'Show as grid'**
-  String get folderShowGrid;
-
-  /// The folder browser's layout button, while it shows tiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Show as list'**
-  String get folderShowList;
-
-  /// Read by screen readers for the folder browser's order control.
-  ///
-  /// In en, this message translates to:
-  /// **'Sort by'**
-  String get folderSortBy;
-
   /// A folder's entries ordered by name.
   ///
   /// In en, this message translates to:
@@ -2893,12 +2815,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Date'**
   String get folderSortDate;
-
-  /// The toggle that shows or hides dot files (.env, .github) in the folder browser.
-  ///
-  /// In en, this message translates to:
-  /// **'Hidden files'**
-  String get folderHidden;
 
   /// The button of a folder that holds only hidden files.
   ///
@@ -3425,14 +3341,8 @@ abstract class AppLocalizations {
   /// Body of the stuck sheet: why the card says 'stuck?'.
   ///
   /// In en, this message translates to:
-  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.'**
+  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: choose below what to do.'**
   String cardStuckBody(int minutes);
-
-  /// The stuck sheet's button: opens the agent.
-  ///
-  /// In en, this message translates to:
-  /// **'Check on it'**
-  String get cardStuckOpen;
 
   /// Under the Detected section when the box supports managing previews: how to share a server.
   ///
@@ -5683,6 +5593,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keys for {agent}'**
   String lensDialogKeysTitle(String agent);
+
+  /// The Lens's status strip, offline, for an agent the box last showed working, with no progress known.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working'**
+  String get lensLastSeenWorking;
+
+  /// The Lens's status strip, offline: the agent was last seen working, this far.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working · {progress}%'**
+  String lensLastSeenWorkingAt(int progress);
+
+  /// The Lens's status strip, offline: {what} (the 'Last seen working' words) and when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{what} at {time}'**
+  String lensLastSeenTime(String what, DateTime time);
+
+  /// The stuck sheet: opens the agent's terminal full screen, to see what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal'**
+  String get stuckOpen;
+
+  /// The stuck sheet: the line under Open terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'See what its screen shows now'**
+  String get stuckOpenLine;
+
+  /// The stuck sheet: sends one Enter to the agent, in case it waits for one.
+  ///
+  /// In en, this message translates to:
+  /// **'Nudge'**
+  String get stuckNudge;
+
+  /// The stuck sheet: the line under Nudge.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends Enter, in case it waits for one'**
+  String get stuckNudgeLine;
+
+  /// The stuck sheet: asks the sysop to look at this agent and say what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop to look'**
+  String get stuckAsk;
+
+  /// The stuck sheet: the line under Ask the sysop to look.
+  ///
+  /// In en, this message translates to:
+  /// **'It reads the screen and tells you what it sees'**
+  String get stuckAskLine;
+
+  /// What the stuck sheet's Ask the sysop to look sends to the sysop. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} may be stuck: it has been silent for a while. Look at its screen and tell me what it is doing.'**
+  String stuckAskGoal(String name);
+
+  /// Said after Ask the sysop to look was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked the sysop to look at {name}'**
+  String stuckAsked(String name);
+
+  /// Said after Nudge sent an Enter to the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent Enter to {name}'**
+  String stuckNudged(String name);
+
+  /// The stuck sheet: the line under Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops what it is doing now; the session stays open'**
+  String get stuckInterruptLine;
+
+  /// The confirm before the stuck sheet's Interrupt. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt {name}?'**
+  String stuckInterruptTitle(String name);
+
+  /// The body of the confirm before the stuck sheet's Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.'**
+  String get stuckInterruptBody;
+
+  /// Row of the New session form that pushes the list of agents.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get newSessionAgent;
+
+  /// Row of the New session form that pushes the list of places (recent, repositories, another folder).
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get newSessionWhere;
+
+  /// Switch of the New session form: the agent gets its own git worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Work in a new worktree'**
+  String get newSessionWorktreeSwitch;
+
+  /// Footer under the worktree switch when it is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Its own branch and folder beside the main checkout: nothing it does touches the checkout until you merge it.'**
+  String get newSessionWorktreeFootOn;
+
+  /// Footer under the worktree switch when it is off.
+  ///
+  /// In en, this message translates to:
+  /// **'It works in the folder itself, on its current branch.'**
+  String get newSessionWorktreeFootOff;
+
+  /// Footer under the worktree switch when it is off and the box is set to ask.
+  ///
+  /// In en, this message translates to:
+  /// **'It works in the folder itself; if an agent already works there, the box asks first.'**
+  String get newSessionWorktreeFootAsk;
+
+  /// Mark beside the box's default agent in the New session Agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get newSessionDefault;
+
+  /// Section of the New session Where list: the last places used from this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get newSessionRecent;
+
+  /// Section of the New session Where list: the box's repositories and folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Repositories'**
+  String get newSessionRepositories;
+
+  /// Section of the New session Where list: the home folder and Another folder…
+  ///
+  /// In en, this message translates to:
+  /// **'Other places'**
+  String get newSessionFolders;
+
+  /// Row of the New session Where list: the box user's home folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Home folder'**
+  String get newSessionHome;
+
+  /// Row of the New session Where list: browse the box's folders to pick one.
+  ///
+  /// In en, this message translates to:
+  /// **'Another folder…'**
+  String get newSessionAnotherFolder;
+
+  /// First row of a repository's parts: start at the repository's root.
+  ///
+  /// In en, this message translates to:
+  /// **'All of {repo}'**
+  String newSessionWhole(String repo);
+
+  /// Section of a repository's parts list in the New session sheet: its folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts'**
+  String get newSessionParts;
+
+  /// Screen reader label of the button that pushes a repository's parts; also that list's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts of {repo}'**
+  String newSessionPartsOf(String repo);
+
+  /// Footer under a repository's parts in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Start in one part of the repository, with its own folder and stack.'**
+  String get newSessionPartsFoot;
+
+  /// A folder of the New session pick list that holds no folders.
+  ///
+  /// In en, this message translates to:
+  /// **'No folders inside'**
+  String get newSessionNoFolders;
+
+  /// Bottom button of the New session folder pick list: start the session in the folder shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this folder'**
+  String get newSessionUseFolder;
+
+  /// Title of the folder pick list of the New session sheet, at the home folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get newSessionPickTitle;
+
+  /// Title above the box's own words when it refused to start a session.
+  ///
+  /// In en, this message translates to:
+  /// **'The box did not start it'**
+  String get newSessionRefused;
+
+  /// Action when the box says an agent already works there: open that agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the existing one'**
+  String get newSessionOpenExisting;
+
+  /// Action when the box says an agent already works there: start this one in a new worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Start in a new worktree'**
+  String get newSessionUseWorktree;
+
+  /// Shown after a New session started.
+  ///
+  /// In en, this message translates to:
+  /// **'Started {kind} in {place}'**
+  String newSessionStarted(String kind, String place);
+
+  /// One line under each agent of the New session Agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, claude{Anthropic\'s coding agent} codex{OpenAI\'s coding agent} agy{Google\'s Antigravity agent} opencode{Open source, any model} shell{A terminal, no agent} other{An agent of this box}}'**
+  String newSessionAgentLine(String kind);
+
+  /// A folder's entries ordered by size, largest first (in the folder browser's menu).
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get folderSortSize;
+
+  /// Read by screen readers for the folder browser's menu (sort, hidden files, list or grid).
+  ///
+  /// In en, this message translates to:
+  /// **'View options'**
+  String get folderViewOptions;
+
+  /// The folder browser's menu choice that shows entries as rows.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get folderViewList;
+
+  /// The folder browser's menu choice that shows entries as tiles with thumbnails.
+  ///
+  /// In en, this message translates to:
+  /// **'Icons'**
+  String get folderViewGrid;
+
+  /// The folder browser's search field (placeholder), and its search button on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Search this folder'**
+  String get folderSearch;
+
+  /// Read by screen readers for the button that closes the folder browser's search on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get folderSearchClose;
+
+  /// In place of a folder's entries when none matches what the person searched.
+  ///
+  /// In en, this message translates to:
+  /// **'No results for “{query}”'**
+  String folderNoMatch(String query);
+
+  /// Under folderNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the names in this folder are searched.'**
+  String get folderNoMatchHint;
+
+  /// Read by screen readers: what a tap on the folder's title (or a long press on Back) does.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the path'**
+  String get folderPathHint;
+
+  /// The short word on a folder row's swipe action that copies its path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get folderSwipeCopy;
+
+  /// The short word on a folder row's swipe action that tells the sysop about the entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop'**
+  String get folderSwipeSysop;
+
+  /// Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get worktreeRowMerge;
+
+  /// Button on a worktree's row on home when merging it would conflict, and its swipe action: hands the conflict to the Sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve'**
+  String get worktreeRowResolve;
+
+  /// Under a worktree's branch on home, when the box does not say where its work stands: its commits not in the base.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{nothing to merge} =1{1 commit} other{{count} commits}}'**
+  String worktreeRowCommits(int count);
+
+  /// Title of the confirm before home's Merge, where the box does not serve the worktree's own screen and its merge sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge {branch} into {base}?'**
+  String worktreeRowMergeTitle(String branch, String base);
+
+  /// Body of that confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.'**
+  String worktreeRowMergeBody(int count, String base);
+
+  /// Confirm button of that dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get worktreeRowMergeOk;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import '../../../core/connection/box_link.dart';
+import '../../../core/connection/known.dart';
 import '../domain/usage.dart';
 
 /// The range Usage shows: 7 days until the person picks another; kept while the app runs, so the drill-downs follow.
@@ -35,11 +38,14 @@ class UsageAgentFilter extends Notifier<String?> {
 }
 
 /// The report of the chosen range, read from the box; a new range keeps the last report on screen while it loads.
-/// Fails with a [UsageProblem]; never retried by itself (pull to refresh tries again).
+/// Fails with a [UsageProblem]; never retried by itself (pull to refresh tries again). While the box's meta is not known
+/// it waits (still loading), so a capability not known yet is never read as not reported (M70).
 final usageProvider = FutureProvider.autoDispose<UsageSummary>((ref) async {
   final range = ref.watch(usageRangeProvider);
+  final served = ref.watch(usageServedProvider);
+  if (served.isUnknown) return Completer<UsageSummary>().future;
   final link = ref.watch(boxLinkProvider);
-  if (link == null) throw const UsageProblem(UsageProblemKind.unsupported);
+  if (served.isAbsent || link == null) throw const UsageProblem(UsageProblemKind.unsupported);
   try {
     return usageSummaryOf(await link.usage(period: _periodOf(range)), range);
   } on LinkRefusal catch (e) {
@@ -166,7 +172,6 @@ String _labelOf(UsageReport report, String agent) {
   return agent;
 }
 
-/// Whether the linked box reports usage (m-v1 1.9 `usage`): where Usage is offered.
-final usageServedProvider = Provider<bool>(
-  (ref) => ref.watch(boxLinkProvider)?.capabilities.contains(BoxCapability.usage) ?? false,
-);
+/// Whether the linked box reports usage (m-v1 1.9 `usage`), as the app knows it: unknown until the box's meta arrives,
+/// absent when it says it does not (only then is "not reported" true).
+final usageServedProvider = Provider<Known<String>>((ref) => ref.watch(boxCapabilityProvider(BoxCapability.usage)));

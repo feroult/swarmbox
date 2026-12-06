@@ -698,6 +698,19 @@ class FakeBox {
     final folder = cwd == null
         ? _snapshot.folders.firstOrNull
         : _snapshot.folders.where((f) => f.path == cwd).firstOrNull ?? _snapshot.folders.firstOrNull;
+    // As the box: with no choice made and the box set to ask, an agent where one already works in the main checkout
+    // is refused, for the person to choose.
+    if (agentKind != AgentKind.shell &&
+        worktreeChoice == null &&
+        folder != null &&
+        folder.git &&
+        boxSettings().worktreeMode == WorktreeMode.ask &&
+        _snapshot.agents.any((a) => a.folderId == folder.folderId && a.kind != AgentKind.shell && a.worktree == null)) {
+      throw FakeBoxRefusal(
+        'worktree_collision',
+        '${folder.name} already has an active agent on ${folder.branch ?? 'main'}',
+      );
+    }
     final highest = _snapshot.agents.fold<int>(0, (m, a) {
       final n = int.tryParse(a.agentId.substring(1), radix: 36) ?? 0;
       return n > m ? n : m;
@@ -1305,8 +1318,18 @@ class FakeBox {
 
   /// The box's settings (`GET /box/settings`, 1.12): the contract's example box, its interface left to each device.
   BoxSettings boxSettings() {
-    final s = _boxSettings ??= BoxSettings.fromJson(example('box-settings/a-box-in-portuguese.json'))
-        .copyWith(uiLanguage: UiLanguage.auto);
+    // The demo's agents are all installed (its cards show each of them), the example's two first.
+    final s = _boxSettings ??= () {
+      final ex = BoxSettings.fromJson(example('box-settings/a-box-in-portuguese.json'));
+      return ex.copyWith(
+        uiLanguage: UiLanguage.auto,
+        agents: [
+          ...ex.agents,
+          for (final (id, name) in const [('agy', 'Antigravity'), ('opencode', 'OpenCode')])
+            if (!ex.agents.any((a) => a.id == id)) BoxAgent(id: id, name: name),
+        ],
+      );
+    }();
     // the facts say the version the box's meta does
     return s.copyWith(
       serverTime: _clock(),
