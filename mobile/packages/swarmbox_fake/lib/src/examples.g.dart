@@ -1274,6 +1274,51 @@ const Map<String, String> contractExamples = {
     }
   ]
 }''',
+  'meta/box-1.13-with-terminal-stream.json': r'''{
+  "server_time": "2026-12-06T18:20:00Z",
+  "seq": "e7:11342",
+  "api_version": "1.13",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11342",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
   'meta/box-1.9-in-portuguese.json': r'''{
   "server_time": "2026-12-05T14:02:11Z",
   "seq": "e7:11208",
@@ -2010,6 +2055,13 @@ const Map<String, String> contractExamples = {
     "t1": "2026-11-30T09:04:30Z"
   }
 }''',
+  'terminal-frame/hello.json': r'''{ "type": "hello", "agent_id": "t1k", "heartbeat_s": 25 }''',
+  'terminal-frame/ping.json': r'''{ "type": "ping" }''',
+  'terminal-frame/pong.json': r'''{ "type": "pong" }''',
+  'terminal-frame/replay-on-a-full-screen-program.json':
+      r'''{ "type": "replay", "cols": 52, "rows": 41, "alt_screen": true }''',
+  'terminal-frame/replay.json': r'''{ "type": "replay", "cols": 52, "rows": 41 }''',
+  'terminal-frame/size-a-studio-window-took-it.json': r'''{ "type": "size", "cols": 180, "rows": 50 }''',
   'usage-report/a-week.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
   "seq": "e7:10460",
