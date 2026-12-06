@@ -571,7 +571,7 @@
   "@linkReconnecting": {
     "description": "Screen 04's head, after the box's name, while the link tries again after it was lost. Lower case, mono."
   },
-  "linkOfflineSince": "offline since {time}",
+  "linkOfflineSince": "Offline since {time}",
   "@linkOfflineSince": {
     "description": "Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.",
     "placeholders": {
@@ -2131,10 +2131,6 @@
         "type": "String"
       }
     }
-  },
-  "usageMeasureCost": "$",
-  "@usageMeasureCost": {
-    "description": "Segment of Usage's switch: count in US dollars."
   },
   "usageMeasureTokens": "Tokens",
   "@usageMeasureTokens": {
@@ -4257,5 +4253,59 @@
   "inboxOpenLens": "Opens its Lens, to answer it there",
   "@inboxOpenLens": {"description": "Inbox: what a tap on a blocked agent does, for screen readers."},
   "sysopChatMenu": "More",
-  "@sysopChatMenu": {"description": "Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers."}
+  "@sysopChatMenu": {"description": "Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers."},
+  "usageNeverTitle": "No usage yet",
+  "@usageNeverTitle": {"description": "Usage on a box where no agent has used a model yet: title."},
+  "usageNeverBody": "Every request an agent makes to a model counts here, in tokens and in dollars at list prices.",
+  "@usageNeverBody": {"description": "Usage on a box where no agent has used a model yet: what counts, under the title."},
+  "usageSoFar": "{size, select, hour{This hour so far} week{This week so far} other{Today so far}}",
+  "@usageSoFar": {"description": "Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageTickNow": "{size, select, hour{Now} week{This week} other{Today}}",
+  "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageChartScale": "Top line, {value}",
+  "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
+  "usageMeasureHint": "{measure, select, tokens{Count in tokens} other{Count in dollars}}",
+  "@usageMeasureHint": {"description": "Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.", "placeholders": {"measure": {"type": "String"}}},
+  "hubWorktrees": "Worktrees",
+  "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
+  "hubWorktreesPick": "Open a worktree",
+  "@hubWorktreesPick": {"description": "Box hub: the title of the sheet that lists the worktrees to open."},
+  "hubWorktreeAction": "{repo} · {branch} → {base}",
+  "@hubWorktreeAction": {"description": "Box hub's worktree sheet: one worktree (its repository, its branch and the branch it merges into).", "placeholders": {"repo": {"type": "String"}, "branch": {"type": "String"}, "base": {"type": "String"}}},
+  "hubConnectionHead": "CONNECTION",
+  "@hubConnectionHead": {"description": "Box hub: the section with the link to the box, its address and API."},
+  "hubHeaderVersion": "SwarmBox {version}",
+  "@hubHeaderVersion": {"description": "Box hub's header: the box's release.", "placeholders": {"version": {"type": "String"}}},
+  "settingsHubRowDetail": "Its connection, previews, usage and settings",
+  "@settingsHubRowDetail": {"description": "Settings: under the box's name in the top row that opens the Box hub."},
+  "settingsAboutAppSection": "ABOUT THE APP",
+  "@settingsAboutAppSection": {"description": "Settings: the section with this app's version."},
+  "staleLost": "Lost the box. Showing what it last said.",
+  "@staleLost": {"description": "Said once by a screen reader when the link to the box is lost (mobile plan M59)."},
+  "staleShowing": "Showing what the box last said",
+  "@staleShowing": {"description": "Home's offline banner, whose head already says since when the box is offline."},
+  "staleDetails": "Details",
+  "@staleDetails": {"description": "Offline banner: the button that opens Connection, what the link is doing."},
+  "staleDockOffline": "Offline: can't send",
+  "@staleDockOffline": {"description": "The dock's field, disabled while the box is offline: its placeholder says why. Short: it sits beside a switch or an agent's chip."},
+  "staleLastSeen": "TERMINAL · last seen {time}",
+  "@staleLastSeen": {"description": "The Lens's terminal card, offline: its header instead of 'live'. {time} is when the box was last seen live.", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
+  "staleLastSeenUnknown": "TERMINAL · last seen earlier",
+  "@staleLastSeenUnknown": {"description": "The Lens's terminal card, offline, when the app never saw the box live."},
+  "stalePreviewsCount": "{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}",
+  "@stalePreviewsCount": {"description": "Previews' head, offline: how many shared previews answered when the box was last seen live.", "placeholders": {"count": {"type": "int"}, "time": {"type": "DateTime", "format": "Hm"}}},
+  "viewerJsonCopyValue": "Copy value",
+  "@viewerJsonCopyValue": {"description": "In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON)."},
+  "viewerJsonCopyPath": "Copy path",
+  "@viewerJsonCopyPath": {"description": "In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders."},
+  "viewerJsonExpandAll": "Expand all",
+  "@viewerJsonExpandAll": {"description": "App bar button of the JSON tree: opens every object and array."},
+  "viewerJsonCollapseAll": "Collapse all",
+  "@viewerJsonCollapseAll": {"description": "App bar button of the JSON tree when everything is open: back to the first level."},
+  "viewerTableRows": "{count, plural, =1{1 row} other{{count} rows}}",
+  "@viewerTableRows": {"description": "The table viewer's subtitle, before the file's folder: how many rows the CSV has.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableRowsCut": "First {count} rows",
+  "@viewerTableRowsCut": {"description": "The table viewer's subtitle when the CSV has more rows than the viewer reads.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
+  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}}
 }

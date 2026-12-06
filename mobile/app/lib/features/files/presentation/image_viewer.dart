@@ -242,7 +242,9 @@ class _ImageViewerState extends ConsumerState<ImageViewer> with SingleTickerProv
   }
 }
 
-/// One picture: pinch to zoom (to 5×), double tap to zoom in where tapped or back out; when zoomed, a drag pans it.
+/// One picture: at its own size (1:1) when it is smaller than the screen, fitted to the screen when larger, never
+/// blurred by stretching. A double tap toggles between fitted and 1:1 (where tapped); a pinch zooms to 5× (or further,
+/// for a picture far larger than the screen); when zoomed, a drag pans it.
 class _ZoomPage extends ConsumerStatefulWidget {
   const _ZoomPage({
     super.key,
@@ -271,6 +273,16 @@ class _ZoomPageState extends ConsumerState<_ZoomPage> with SingleTickerProviderS
   Animation<Matrix4>? _to;
   Offset _doubleTapAt = Offset.zero;
 
+  /// The picture decoded from these bytes, and its size in pixels once known.
+  Uint8List? _bytes;
+  MemoryImage? _image;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  Size? _pixels;
+
+  /// The size of the page it is drawn in, at the last layout.
+  Size _box = Size.zero;
+
   @override
   void initState() {
     super.initState();
@@ -293,6 +305,7 @@ class _ZoomPageState extends ConsumerState<_ZoomPage> with SingleTickerProviderS
 
   @override
   void dispose() {
+    _unlisten();
     _transform
       ..removeListener(_reportZoom)
       ..dispose();
@@ -300,13 +313,60 @@ class _ZoomPageState extends ConsumerState<_ZoomPage> with SingleTickerProviderS
     super.dispose();
   }
 
+  void _unlisten() {
+    final listener = _listener;
+    if (listener != null) _stream?.removeListener(listener);
+    _stream = null;
+    _listener = null;
+  }
+
+  /// The image of [bytes] (the same one while they are the same), its size read once decoded.
+  MemoryImage _imageOf(Uint8List bytes) {
+    if (identical(bytes, _bytes) && _image != null) return _image!;
+    _unlisten();
+    _bytes = bytes;
+    _pixels = null;
+    final image = _image = MemoryImage(bytes);
+    final stream = _stream = image.resolve(ImageConfiguration.empty);
+    final listener = _listener = ImageStreamListener((info, _) {
+      final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
+      info.dispose();
+      if (mounted && size != _pixels) setState(() => _pixels = size);
+    }, onError: (_, _) {});
+    stream.addListener(listener);
+    return image;
+  }
+
+  /// How much the fitted picture is scaled from 1:1: below 1 when it is larger than the screen.
+  double? get _fitScale {
+    final px = _pixels;
+    if (px == null || px.isEmpty || _box.isEmpty) return null;
+    final w = _box.width / px.width;
+    final h = _box.height / px.height;
+    return w < h ? w : h;
+  }
+
+  /// The zoom, from how it starts, that shows the other of fitted and 1:1.
+  double get _toggleFactor {
+    final fit = _fitScale;
+    if (fit == null) return 2.5;
+    // Smaller than the screen: it starts at 1:1, and the toggle fits it. Larger: it starts fitted, and the toggle
+    // shows it at 1:1, or zooms in a little when 1:1 is hardly bigger.
+    final factor = fit >= 1 ? fit : 1 / fit;
+    return factor < 1.25 ? 2.5 : factor;
+  }
+
   void _doubleTap() {
+    unawaited(HapticFeedback.selectionClick());
     final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
-    const factor = 2.5;
+    final factor = _toggleFactor;
+    final fit = _fitScale;
+    // Fitting a small picture centres it; 1:1 of a large one keeps the tapped point under the finger.
+    final at = fit != null && fit >= 1 ? _box.center(Offset.zero) : _doubleTapAt;
     final target = zoomed
         ? Matrix4.identity()
         : (Matrix4.identity()
-            ..translateByDouble(-_doubleTapAt.dx * (factor - 1), -_doubleTapAt.dy * (factor - 1), 0, 1)
+            ..translateByDouble(-at.dx * (factor - 1), -at.dy * (factor - 1), 0, 1)
             ..scaleByDouble(factor, factor, 1, 1));
     _to = Matrix4Tween(
       begin: _transform.value,
@@ -319,33 +379,43 @@ class _ZoomPageState extends ConsumerState<_ZoomPage> with SingleTickerProviderS
   Widget build(BuildContext context) {
     final bytes = widget.bytes;
     final loaded = bytes != null ? AsyncValue<Uint8List>.data(bytes) : ref.watch(fileBytesProvider(widget.path));
-    return GestureDetector(
-      onTap: widget.onTap,
-      onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
-      onDoubleTap: _doubleTap,
-      child: InteractiveViewer(
-        transformationController: _transform,
-        maxScale: 5,
-        panEnabled: _wasZoomed,
-        child: SizedBox.expand(
-          child: Semantics(
-            image: true,
-            label: widget.label,
-            child: loaded.when(
-              data: (b) => Image.memory(
-                b,
-                key: const Key('image-picture'),
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (context, _, _) => _Failed(text: context.l10n.viewerImageFailed),
+    final fit = _fitScale;
+    final factor = _toggleFactor;
+    return LayoutBuilder(
+      builder: (context, box) {
+        _box = box.biggest;
+        return GestureDetector(
+          onTap: widget.onTap,
+          onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
+          onDoubleTap: _doubleTap,
+          child: InteractiveViewer(
+            transformationController: _transform,
+            maxScale: factor * 2 > 5 ? factor * 2 : 5,
+            panEnabled: _wasZoomed,
+            child: SizedBox.expand(
+              child: Semantics(
+                image: true,
+                label: widget.label,
+                child: loaded.when(
+                  data: (b) => Image(
+                    key: const Key('image-picture'),
+                    image: _imageOf(b),
+                    // At its own size when smaller than the screen, fitted when larger: never stretched.
+                    fit: BoxFit.scaleDown,
+                    gaplessPlayback: true,
+                    // Stretching a small picture (a zoom, or fitting it) takes the smooth filter; shrinking a large
+                    // one, the mipmapped one.
+                    filterQuality: fit != null && fit >= 1 ? FilterQuality.high : FilterQuality.medium,
+                    errorBuilder: (context, _, _) => _Failed(text: context.l10n.viewerImageFailed),
+                  ),
+                  error: (_, _) => _Failed(text: context.l10n.viewerImageFailed),
+                  loading: () => const Center(child: CircularProgressIndicator.adaptive()),
+                ),
               ),
-              error: (_, _) => _Failed(text: context.l10n.viewerImageFailed),
-              loading: () => const Center(child: CircularProgressIndicator.adaptive()),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

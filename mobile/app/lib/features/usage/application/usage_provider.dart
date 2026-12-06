@@ -92,6 +92,7 @@ UsageSummary usageSummaryOf(UsageReport report, UsageRange range) {
           cost: p?.cost ?? 0,
           tokens: p?.totalTokens ?? 0,
           byAgent: {for (final a in p?.agents ?? const <UsageAgentShare>[]) a.agent: (a.cost, a.totalTokens)},
+          partial: !t.isAfter(now) && t.add(step).isAfter(now),
         ),
       );
       t = t.add(step);
@@ -154,6 +155,7 @@ UsageSummary usageSummaryOf(UsageReport report, UsageRange range) {
     ),
     pricesAsOf: report.pricesAsOf,
     truncated: report.truncated,
+    ever: report.firstRecord != null || report.series.isNotEmpty,
   );
 }
 
