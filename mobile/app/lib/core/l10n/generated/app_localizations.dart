@@ -5486,6 +5486,48 @@ abstract class AppLocalizations {
   /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
   String usageMeasureHint(String measure);
 
+  /// Box hub: the row that offers the box's worktrees.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktrees'**
+  String get hubWorktrees;
+
+  /// Box hub: the title of the sheet that lists the worktrees to open.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a worktree'**
+  String get hubWorktreesPick;
+
+  /// Box hub's worktree sheet: one worktree (its repository, its branch and the branch it merges into).
+  ///
+  /// In en, this message translates to:
+  /// **'{repo} · {branch} → {base}'**
+  String hubWorktreeAction(String repo, String branch, String base);
+
+  /// Box hub: the section with the link to the box, its address and API.
+  ///
+  /// In en, this message translates to:
+  /// **'CONNECTION'**
+  String get hubConnectionHead;
+
+  /// Box hub's header: the box's release.
+  ///
+  /// In en, this message translates to:
+  /// **'SwarmBox {version}'**
+  String hubHeaderVersion(String version);
+
+  /// Settings: under the box's name in the top row that opens the Box hub.
+  ///
+  /// In en, this message translates to:
+  /// **'Its connection, previews, usage and settings'**
+  String get settingsHubRowDetail;
+
+  /// Settings: the section with this app's version.
+  ///
+  /// In en, this message translates to:
+  /// **'ABOUT THE APP'**
+  String get settingsAboutAppSection;
+
   /// Said once by a screen reader when the link to the box is lost (mobile plan M59).
   ///
   /// In en, this message translates to:
