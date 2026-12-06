@@ -30,7 +30,15 @@ Future<void> _visitAll(WidgetTester tester, {required String why, List<String> r
     router.go(r);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: '$why: $r');
-    if (r.startsWith('/agents/')) expect(find.byKey(const Key('lens-title')), findsOneWidget, reason: '$why: $r');
+    if (r.startsWith('/agents/')) {
+      final fullLandscapeTerm =
+          why.contains('landscape') && find.byKey(const Key('terminal-screen')).evaluate().isNotEmpty;
+      expect(
+        find.byKey(fullLandscapeTerm ? const Key('terminal-accessory-bar') : const Key('lens-title')),
+        findsOneWidget,
+        reason: '$why: $r',
+      );
+    }
   }
 }
 

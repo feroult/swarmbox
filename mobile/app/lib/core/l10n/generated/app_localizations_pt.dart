@@ -2166,6 +2166,113 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get terminalKeyCtrlD => 'Ctrl+D';
+
+  @override
+  String get terminalKeyCtrlZ => 'Ctrl+Z';
+
+  @override
+  String get terminalKeyCtrlL => 'Ctrl+L';
+
+  @override
+  String get terminalKeyCtrlR => 'Ctrl+R';
+
+  @override
+  String get terminalKeyCtrlA => 'Ctrl+A';
+
+  @override
+  String get terminalKeyCtrlE => 'Ctrl+E';
+
+  @override
+  String get terminalKeyShiftTab => 'Shift+Tab';
+
+  @override
+  String get terminalKeyHome => 'Home';
+
+  @override
+  String get terminalKeyEnd => 'End';
+
+  @override
+  String get terminalKeyPgUp => 'Page Up';
+
+  @override
+  String get terminalKeyPgDn => 'Page Down';
+
+  @override
+  String get terminalKeyPipe => 'Barra vertical';
+
+  @override
+  String get terminalKeyTilde => 'Til';
+
+  @override
+  String get terminalKeySlash => 'Barra';
+
+  @override
+  String get terminalKeyHyphen => 'Hífen';
+
+  @override
+  String get terminalKeyUnderscore => 'Sublinhado';
+
+  @override
+  String get terminalKeyBacktick => 'Crase';
+
+  @override
+  String terminalKeyPage(int page, int total) {
+    return 'Página de teclas $page de $total';
+  }
+
+  @override
+  String get terminalPaste => 'Colar';
+
+  @override
+  String get terminalCopyScreen => 'Copiar tela';
+
+  @override
+  String get terminalScreenCopied => 'Tela copiada';
+
+  @override
+  String get terminalClipboardEmpty => 'Área de transferência vazia';
+
+  @override
+  String terminalPasteTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Colar $count linhas?',
+      one: 'Colar 1 linha?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get terminalPasteNote => 'Cada linha é enviada como se você apertasse Enter neste terminal.';
+
+  @override
+  String get terminalPasteConfirm => 'Colar';
+
+  @override
+  String terminalFontSize(int size) {
+    return '$size pt';
+  }
+
+  @override
+  String terminalFontSizeReset(int size) {
+    return 'Padrão · $size pt';
+  }
+
+  @override
+  String get terminalCwdTitle => 'Pasta atual';
+
+  @override
+  String get terminalCwdCopy => 'Copiar caminho';
+
+  @override
+  String get terminalCwdCopied => 'Caminho copiado';
+
+  @override
+  String get terminalCwdBrowse => 'Navegar nos arquivos';
+
+  @override
   String get feedbackSection => 'TOQUE';
 
   @override
@@ -2177,6 +2284,84 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'Este dispositivo não vibra.';
+
+  @override
+  String get notifSection => 'NOTIFICAÇÕES';
+
+  @override
+  String get notifEnable => 'Permitir notificações';
+
+  @override
+  String get notifEnableValue => 'Desativadas';
+
+  @override
+  String get notifOpenSystemSettings => 'Configurações de notificação';
+
+  @override
+  String get notifBlockedValue => 'Desativadas no sistema';
+
+  @override
+  String get notifApprovals => 'Aprovações';
+
+  @override
+  String get notifQuestions => 'Perguntas';
+
+  @override
+  String get notifBlockedAgents => 'Agentes bloqueados';
+
+  @override
+  String get notifFinishedGoals => 'Objetivos concluídos';
+
+  @override
+  String get notifSysopNotices => 'Avisos do Sysop';
+
+  @override
+  String get notifFootGranted =>
+      'Enviadas enquanto houver conexão. O selo no ícone do app acompanha a Caixa de entrada.';
+
+  @override
+  String get notifFootAsk =>
+      'Ative as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar.';
+
+  @override
+  String get notifFootDeniedSystem =>
+      'As notificações estão desativadas nas configurações do sistema. Abra para permitir o SwarmBox.';
+
+  @override
+  String get notifFootDeniedWeb => 'As notificações estão bloqueadas neste navegador. Permita na barra de endereço.';
+
+  @override
+  String get notifFootUnsupported => 'Este navegador não oferece suporte a notificações.';
+
+  @override
+  String get notifApprovalTitle => 'Aprovação pendente';
+
+  @override
+  String notifApprovalForAgent(String agent) {
+    return 'Aprovação pendente · $agent';
+  }
+
+  @override
+  String get notifQuestionTitle => 'O Sysop perguntou';
+
+  @override
+  String notifBlockedTitle(String agent) {
+    return '$agent precisa de você';
+  }
+
+  @override
+  String get notifBlockedFallback => 'Aguardando permissão';
+
+  @override
+  String get notifGoalFinishedTitle => 'Objetivo concluído';
+
+  @override
+  String get notifGoalFailedTitle => 'Objetivo falhou';
+
+  @override
+  String notifSysopNoticeTitle(String box) {
+    return '$box · Sysop';
+  }
 
   @override
   String get previewsDetectedNoteManage =>

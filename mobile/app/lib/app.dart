@@ -8,6 +8,7 @@ import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
 import 'features/agent_detail/application/summary_log.dart';
+import 'features/notifications/application/notifications_controller.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'features/sysop/application/approval_haptics.dart';
@@ -47,11 +48,13 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
 
   @override
   Widget build(BuildContext context) {
-    // The summaries of each tab and live sysop.notify notices are kept from the start.
+    // The summaries of each tab, live sysop.notify notices, local notifications and the app badge run from the start.
     ref
       ..listen(summaryLogProvider, (_, _) {})
       ..listen(sysopNoticesProvider, (_, _) {})
-      ..listen(approvalHapticsProvider, (_, _) {}); // an approval arriving while the app is in front is felt
+      ..listen(approvalHapticsProvider, (_, _) {}) // an approval arriving while the app is in front is felt
+      ..listen(notificationsRuntimeProvider, (_, _) {}) // local notifications without asking permission on launch
+      ..listen(appBadgeProvider, (_, _) {}); // app icon badge equals the Inbox count
     final look = ref.watch(platformLookProvider);
     final boxLanguage = ref.watch(boxLanguageProvider);
     return MaterialApp.router(
