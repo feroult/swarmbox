@@ -1,6 +1,9 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../tokens/palettes.dart';
+import '../tokens/term_palette.dart';
 import 'sb_colors.dart';
 
 /// The two flavours of the Studio's Catppuccin theme.
@@ -23,6 +26,30 @@ enum SbFlavor {
     SbFlavor.mocha => 'Mocha',
     SbFlavor.latte => 'Latte',
   };
+
+  /// The terminal's colours in this flavour.
+  SbTermPalette get termPalette => switch (this) {
+    SbFlavor.mocha => mochaTermPalette,
+    SbFlavor.latte => latteTermPalette,
+  };
+
+  /// The system bars over this flavour: light icons on Mocha, dark icons on Latte, so the clock and battery stay
+  /// readable; transparent, so the app draws behind them (edge to edge).
+  SystemUiOverlayStyle get systemOverlayStyle => switch (this) {
+    SbFlavor.mocha => SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: const Color(0x00000000),
+      systemNavigationBarColor: const Color(0x00000000),
+      systemNavigationBarContrastEnforced: false,
+    ),
+    SbFlavor.latte => SystemUiOverlayStyle.dark.copyWith(
+      statusBarColor: const Color(0x00000000),
+      systemNavigationBarColor: const Color(0x00000000),
+      systemNavigationBarContrastEnforced: false,
+    ),
+  };
+
+  /// The flavour whose brightness is [brightness].
+  static SbFlavor of(Brightness brightness) => brightness == Brightness.dark ? SbFlavor.mocha : SbFlavor.latte;
 
   SbFlavor get other => switch (this) {
     SbFlavor.mocha => SbFlavor.latte,
@@ -64,6 +91,19 @@ abstract final class SbTheme {
     color: color,
   );
 
+  /// The page transitions of each platform: Cupertino's slide (with the edge swipe back) on iOS and macOS, predictive
+  /// back on Android, Material's zoom elsewhere.
+  static const PageTransitionsTheme pageTransitions = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+      TargetPlatform.fuchsia: ZoomPageTransitionsBuilder(),
+      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
+      TargetPlatform.windows: ZoomPageTransitionsBuilder(),
+    },
+  );
+
   static ThemeData dark() => of(SbFlavor.mocha);
 
   static ThemeData light() => of(SbFlavor.latte);
@@ -98,7 +138,25 @@ abstract final class SbTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: p.bg,
       dividerColor: p.border,
-      extensions: [colors],
+      extensions: [colors, flavor.termPalette],
+      // A pushed screen moves as the platform's do: on iOS it slides and follows the edge swipe back; on Android it
+      // follows the predictive back gesture (with enableOnBackInvokedCallback in the manifest).
+      pageTransitionsTheme: pageTransitions,
+      appBarTheme: AppBarTheme(systemOverlayStyle: flavor.systemOverlayStyle),
+      // The sheets of core/platform/adaptive.dart: the surface, the design's 24 top radius, a handle on the dim text.
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.surface,
+        modalBackgroundColor: p.surface,
+        surfaceTintColor: const Color(0x00000000),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        dragHandleColor: p.textDim.withValues(alpha: 0.35),
+        dragHandleSize: const Size(36, 4),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: p.surface2,
+        surfaceTintColor: const Color(0x00000000),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: p.btn,

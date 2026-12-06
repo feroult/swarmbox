@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/worktree-remove-request.schema.json",
+  "title": "POST /m/v1/worktrees/{id}/remove",
+  "description": "Delete the worktree's folder and its branch (1.9, capability worktrees.detail). Signed (agents.manage), no step-up; confirm must be true, so a body the app did not mean is refused (400 bad_body). Without force the box refuses a worktree with uncommitted changes or commits not on its base (409 dirty_worktree, unmerged_commits, base_missing); force: true loses them. A live tab in it is closed and its session record dropped. The answer is an ack (ack.schema.json) with goal_id null; worktree.removed follows in the journal.",
+  "type": "object",
+  "required": ["confirm"],
+  "properties": {
+    "confirm": { "const": true },
+    "force": { "description": "Remove it even with uncommitted changes or unmerged commits; false when absent.", "type": "boolean" }
+  },
+  "additionalProperties": false
+}

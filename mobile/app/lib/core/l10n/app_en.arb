@@ -1309,15 +1309,6 @@
   "@inboxAllClearSub": {
     "description": "Subtext under All clear in the Inbox sheet."
   },
-  "homeSubCount": "{agents} agents · {busy} busy · {shells} shells",
-  "@homeSubCount": {
-    "description": "Under the box's name in Home's head: active agent, busy and shell counts.",
-    "placeholders": {
-      "agents": { "type": "int" },
-      "busy": { "type": "int" },
-      "shells": { "type": "int" }
-    }
-  },
   "newUpdatesCount": "{count} new",
   "@newUpdatesCount": {
     "description": "Badge on the pinned Sysop card when there are unread agent summaries.",
@@ -1646,5 +1637,727 @@
     "placeholders": {
       "box": { "type": "String", "example": "devbox" }
     }
+  },
+  "languageSection": "LANGUAGE",
+  "@languageSection": {
+    "description": "Settings' section head of the app's language, after Appearance. Upper case, mono."
+  },
+  "languageTitle": "Language",
+  "@languageTitle": {
+    "description": "The title of the in-app language list (the web and Android before 13, where the system has no per-app language)."
+  },
+  "languageAppLanguage": "App language",
+  "@languageAppLanguage": {
+    "description": "Settings › Language's row: the app's language now; a tap opens the system's per-app language (iOS, Android 13+) or the in-app list."
+  },
+  "languageSystem": "System",
+  "@languageSystem": {
+    "description": "The in-app list: follow the phone's language (its second line names the language that gives)."
+  },
+  "languageSystemNamed": "System ({language})",
+  "@languageSystemNamed": {
+    "description": "Settings › Language's value when the in-app choice is System: the language that gives.",
+    "placeholders": {
+      "language": { "type": "String", "example": "English" }
+    }
+  },
+  "languageEnglish": "English",
+  "@languageEnglish": {
+    "description": "English. Always written in English, whatever the app's language."
+  },
+  "languagePortuguese": "Português (Brasil)",
+  "@languagePortuguese": {
+    "description": "Brazilian Portuguese. Always written in Portuguese, whatever the app's language."
+  },
+  "languageNote": "{picker, select, ios{Chosen in the iPhone's Settings, as for any app.} android{Chosen in Android's App languages, as for any app.} other{On this device only.}} The box's own language is chosen in the Studio.",
+  "@languageNote": {
+    "description": "Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.",
+    "placeholders": {
+      "picker": { "type": "String" }
+    }
+  },
+  "linkProblem": "{kind, select, boxSaid{The box answered {detail}} signInAgain{Cloudflare Access: sign in again ({detail})} accessRequired{The box is behind Cloudflare Access: sign in} accessRefused{Cloudflare Access refused the sign-in} unexpected{Unexpected answer: {detail}} unreachable{Unreachable: {detail}} socketClosed{The connection closed} noAnswer{No answer in time: {detail}} otherApi{The box speaks /m/v{boxApi}, this app /m/v1} appTooOld{The box asks for the app {minApp} or newer; this is {thisApp}} other{{detail}}}",
+  "@linkProblem": {
+    "description": "Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.",
+    "placeholders": {
+      "kind": { "type": "String" },
+      "detail": { "type": "String", "example": "403 forbidden: device unknown" },
+      "boxApi": { "type": "String", "example": "2" },
+      "minApp": { "type": "String", "example": "9.0.0" },
+      "thisApp": { "type": "String", "example": "0.1.0" }
+    }
+  },
+  "mergeConflictGoal": "Resolve the merge conflict of {branch} into {base}",
+  "@mergeConflictGoal": {
+    "description": "The goal sent to the sysop by Resolve with Sysop, after a merge with conflicts (in the app's language: the sysop answers in it).",
+    "placeholders": {
+      "branch": { "type": "String", "example": "retry-jitter" },
+      "base": { "type": "String", "example": "main" }
+    }
+  },
+  "mergeConflictGoalFiles": "Resolve the merge conflict of {branch} into {base} (conflicts: {files})",
+  "@mergeConflictGoalFiles": {
+    "description": "As mergeConflictGoal, with the files in conflict, comma-separated.",
+    "placeholders": {
+      "branch": { "type": "String", "example": "retry-jitter" },
+      "base": { "type": "String", "example": "main" },
+      "files": { "type": "String", "example": "lib/retry.dart, test/retry_test.dart" }
+    }
+  },
+  "newSessionShell": "Shell",
+  "@newSessionShell": {
+    "description": "The New session sheet's kind for a plain shell, beside the agents' names (Claude, Codex…)."
+  },
+  "appearanceSystem": "System",
+  "@appearanceSystem": {
+    "description": "Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema."
+  },
+  "appearanceSystemLine": "System follows this device's dark or light mode.",
+  "@appearanceSystemLine": {
+    "description": "The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho."
+  },
+  "linkOpen": "Open",
+  "@linkOpen": {
+    "description": "In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app."
+  },
+  "linkOpenInAnotherApp": "Open in another app",
+  "@linkOpenInAnotherApp": {
+    "description": "In a web address's action sheet: opens it in the phone's own browser, outside this app."
+  },
+  "linkCopy": "Copy",
+  "@linkCopy": {
+    "description": "In a web address's action sheet: copies the address."
+  },
+  "linkShare": "Share",
+  "@linkShare": {
+    "description": "In a web address's action sheet: opens the phone's share sheet with the address."
+  },
+  "linkOpenInViewer": "Open in viewer",
+  "@linkOpenInViewer": {
+    "description": "In a path's action sheet (a long press on it in the terminal): opens the file of the box in the app's file viewer."
+  },
+  "linkCopyPath": "Copy path",
+  "@linkCopyPath": {
+    "description": "In a path's action sheet: copies the path."
+  },
+  "linkSharePath": "Share path",
+  "@linkSharePath": {
+    "description": "In a path's action sheet: opens the phone's share sheet with the path."
+  },
+  "linkTellSysop": "Tell the sysop about this",
+  "@linkTellSysop": {
+    "description": "In a path's action sheet: writes a message to the sysop that starts with the path; also the title of that message's sheet."
+  },
+  "linkTellSysopHint": "What should the sysop do with it?",
+  "@linkTellSysopHint": {
+    "description": "The hint in the message to the sysop about a path from the terminal."
+  },
+  "linkToldSysop": "Sent to the sysop",
+  "@linkToldSysop": {
+    "description": "Said briefly after a message about a path was sent to the sysop."
+  },
+  "linkCopied": "Copied",
+  "@linkCopied": {
+    "description": "Said briefly after a link or path from the terminal was copied."
+  },
+  "linkOpenFailed": "Could not open this link",
+  "@linkOpenFailed": {
+    "description": "Said briefly when the phone could not open a web address from the terminal."
+  },
+  "closedTabEnded": "This session has ended",
+  "@closedTabEnded": {
+    "description": "The Lens of a tab the box no longer has: under its last known name."
+  },
+  "closedTabParked": "It is parked: wake it to pick up where it left off.",
+  "@closedTabParked": {
+    "description": "Under 'This session has ended' when the box keeps the session parked, to wake."
+  },
+  "closedTabGone": "Its tab closed on the box.",
+  "@closedTabGone": {
+    "description": "Under 'This session has ended' when there is nothing to wake."
+  },
+  "closedTabWake": "Wake",
+  "@closedTabWake": {
+    "description": "Button: wakes the parked session of a closed tab and opens it."
+  },
+  "closedTabHome": "Back to home",
+  "@closedTabHome": {
+    "description": "Button: leaves a closed tab's Lens for the home screen."
+  },
+  "closedTabUnknown": "A closed session",
+  "@closedTabUnknown": {
+    "description": "Title of a closed tab this app never saw, so has no name for."
+  },
+  "sysopConfigTitle": "Sysop autonomy",
+  "@sysopConfigTitle": {
+    "description": "Title of Settings › Autonomy: the list of the sysop's autonomy levels."
+  },
+  "sysopConfigNote": "Kept on the box, for every device; the sysop follows it from its next goal. More autonomy asks for Face ID, a fingerprint or your confirmation first.",
+  "@sysopConfigNote": {
+    "description": "Footer under the list of autonomy levels: where the choice lives, when it applies, and that raising it is checked."
+  },
+  "sysopConfigRaiseTitle": "Change the sysop to {level}?",
+  "@sysopConfigRaiseTitle": {
+    "description": "The confirm (and the biometric prompt's reason) before giving the sysop more autonomy.",
+    "placeholders": {
+      "level": {
+        "type": "String",
+        "example": "Full auto"
+      }
+    }
+  },
+  "sysopConfigRaise": "Change",
+  "@sysopConfigRaise": {
+    "description": "The button that confirms more autonomy for the sysop."
+  },
+  "sysopConfigChange": "Autonomy: {from} → {to}",
+  "@sysopConfigChange": {
+    "description": "The exact change, in the step-up sheet before more autonomy.",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "Confirm risky"
+      },
+      "to": {
+        "type": "String",
+        "example": "Full auto"
+      }
+    }
+  },
+  "homeSubAgents": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "@homeSubAgents": {
+    "description": "Home's head, under the box's name: how many agents (the part always shown).",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "homeSubBusy": "{count} busy",
+  "@homeSubBusy": {
+    "description": "Home's head: how many agents are working (dropped second when the line is narrow).",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "homeSubShells": "{count, plural, =1{1 shell} other{{count} shells}}",
+  "@homeSubShells": {
+    "description": "Home's head: how many plain shells (dropped first when the line is narrow).",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "homeHeadHint": "Opens the box",
+  "@homeHeadHint": {
+    "description": "Screen reader hint on Home's head (box name and status): a tap opens the Box hub."
+  },
+  "hubTitle": "Box",
+  "@hubTitle": {
+    "description": "The Box hub's title when the box has no name yet."
+  },
+  "hubOnTheBox": "ON THE BOX",
+  "@hubOnTheBox": {
+    "description": "Box hub section head, over Previews, Usage and Files (uppercase like the other section heads)."
+  },
+  "hubPreviews": "Previews",
+  "@hubPreviews": {
+    "description": "Box hub row: the box's dev servers."
+  },
+  "hubUsage": "Usage",
+  "@hubUsage": {
+    "description": "Box hub row: what the agents spent."
+  },
+  "hubUsageToday": "{amount} today",
+  "@hubUsageToday": {
+    "description": "Value of the Box hub's Usage row: the spend of the last 24 hours, already formatted as money.",
+    "placeholders": { "amount": { "type": "String", "example": "$3.20" } }
+  },
+  "hubFiles": "Files",
+  "@hubFiles": {
+    "description": "Box hub row: browse the box's folders."
+  },
+  "previewsTitle": "Previews",
+  "@previewsTitle": {
+    "description": "Title of the Previews screen: the box's dev servers (web pages a program serves on a port)."
+  },
+  "previewsShared": "SHARED",
+  "@previewsShared": {
+    "description": "Section of the Previews list: the dev servers shared with swarmbox-preview, which the phone can open."
+  },
+  "previewsDetected": "DETECTED, NOT SHARED",
+  "@previewsDetected": {
+    "description": "Section of the Previews list: servers listening in a repository of the box, not shared yet."
+  },
+  "previewsDetectedNote": "Servers listening in a repository of the box. Share one from the box to open it here.",
+  "@previewsDetectedNote": {
+    "description": "Under the Detected section: what these rows are and how to reach one."
+  },
+  "previewsState": "{state, select, up{Up} listening{Listening} down{Down} other{Unknown}}",
+  "@previewsState": {
+    "description": "A dev server's state, one word beside its icon: up answers HTTP, listening has no HTTP answer, down has nothing listening.",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsLatency": "{ms} ms",
+  "@previewsLatency": {
+    "description": "How long the dev server took to answer, in milliseconds.",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsWorktree": "worktree",
+  "@previewsWorktree": {
+    "description": "Beside a repository's name: the server runs in a worktree."
+  },
+  "previewsRowLabel": "{name}, port {port}, {state}",
+  "@previewsRowLabel": {
+    "description": "What a screen reader says for a preview row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "port": {
+        "type": "int"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsOpen": "Open",
+  "@previewsOpen": {
+    "description": "Action: opens the preview in the browser view inside the app."
+  },
+  "previewsOpenInAnotherApp": "Open in another app",
+  "@previewsOpenInAnotherApp": {
+    "description": "Action: opens the preview in the phone's browser, outside the app."
+  },
+  "previewsCopyLink": "Copy link",
+  "@previewsCopyLink": {
+    "description": "Action: copies the preview's address."
+  },
+  "previewsCopy": "Copy",
+  "@previewsCopy": {
+    "description": "Swipe action on a preview row: copies its address."
+  },
+  "previewsShare": "Share",
+  "@previewsShare": {
+    "description": "Action: shares the preview's address through the system's share sheet."
+  },
+  "previewsCopyCommand": "Copy command",
+  "@previewsCopyCommand": {
+    "description": "Action: copies the command that shares a dev server from the box (swarmbox-preview <port>)."
+  },
+  "previewsCopied": "Copied",
+  "@previewsCopied": {
+    "description": "Said briefly after something was copied."
+  },
+  "previewsOpenFailed": "Could not open this preview",
+  "@previewsOpenFailed": {
+    "description": "Said briefly when the phone could not open a preview's address."
+  },
+  "previewsDownLine": "Nothing answers on this port now. Start its server in the box again.",
+  "@previewsDownLine": {
+    "description": "In a down preview's sheet: why it does not open."
+  },
+  "previewsDetectedLine": "Not shared yet: run this in the box to open it here and through the tunnel.",
+  "@previewsDetectedLine": {
+    "description": "In a detected server's sheet, above the command that shares it."
+  },
+  "previewsEmptyTitle": "No previews yet",
+  "@previewsEmptyTitle": {
+    "description": "Title of the empty Previews screen."
+  },
+  "previewsEmptyLine": "Start a dev server in the box on 127.0.0.1, then share it with swarmbox-preview <port>. It shows up here.",
+  "@previewsEmptyLine": {
+    "description": "The empty Previews screen: how a dev server gets here. Keep swarmbox-preview; translate <port>."
+  },
+  "previewsEmptyCommand": "swarmbox-preview <port>",
+  "@previewsEmptyCommand": {
+    "description": "The command shown and copied on the empty Previews screen; translate only <port>."
+  },
+  "previewsFailed": "The box did not answer: the list tries again in a few seconds.",
+  "@previewsFailed": {
+    "description": "A line over the Previews list when the last read failed."
+  },
+  "previewsUnsupported": "This box does not serve its previews to the app. Update the box to see them here.",
+  "@previewsUnsupported": {
+    "description": "The Previews screen when the box is too old to list them."
+  },
+  "previewsSettingsRow": "Previews",
+  "@previewsSettingsRow": {
+    "description": "Settings › This box: the row that opens the Previews screen."
+  },
+  "previewsCount": "{count, plural, =0{none up} =1{1 up} other{{count} up}}",
+  "@previewsCount": {
+    "description": "Beside the Previews row: how many shared previews answer now.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "usageTitle": "Usage",
+  "@usageTitle": {"description": "Title of the Usage screen (what the agents spent), and its row in Settings."},
+  "usageRange24h": "24 h",
+  "@usageRange24h": {"description": "Segment of Usage's period control: the last 24 hours. Short."},
+  "usageRange7d": "7 d",
+  "@usageRange7d": {"description": "Segment of Usage's period control: the last 7 days. Short."},
+  "usageRange30d": "30 d",
+  "@usageRange30d": {"description": "Segment of Usage's period control: the last 30 days. Short."},
+  "usageRangeAll": "All",
+  "@usageRangeAll": {"description": "Segment of Usage's period control: all the history."},
+  "usageRangeLong": "{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}",
+  "@usageRangeLong": {"description": "The chosen period in words, under a drill-down's title and in the chart's spoken summary.", "placeholders": {"range": {"type": "String"}}},
+  "usageMeasureCost": "$",
+  "@usageMeasureCost": {"description": "Segment of Usage's switch: count in US dollars."},
+  "usageMeasureTokens": "Tokens",
+  "@usageMeasureTokens": {"description": "Segment of Usage's switch: count in tokens."},
+  "usageChangeUp": "{pct} more than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
+  "@usageChangeUp": {"description": "Under the hero number: the spend went up against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "usageChangeDown": "{pct} less than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
+  "@usageChangeDown": {"description": "Under the hero number: the spend went down against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "usageChangeSame": "Same as the {range, select, day{24 hours} week{7 days} other{30 days}} before",
+  "@usageChangeSame": {"description": "Under the hero number: no change against the previous period.", "placeholders": {"range": {"type": "String"}}},
+  "usagePaceMonth": "≈ {amount} / 30 days at this pace",
+  "@usagePaceMonth": {"description": "The pace of spend: what 30 days would cost at the period's rate.", "placeholders": {"amount": {"type": "String", "example": "$41"}}},
+  "usagePaceDay": "≈ {amount} a day",
+  "@usagePaceDay": {"description": "The pace of spend: the period's average per day.", "placeholders": {"amount": {"type": "String", "example": "$1.37"}}},
+  "usageShareOfRange": "{pct} of the period",
+  "@usageShareOfRange": {"description": "While a finger is on a bar: that bar's share of the whole period.", "placeholders": {"pct": {"type": "String", "example": "14%"}}},
+  "usageWeekOf": "Week of {date}",
+  "@usageWeekOf": {"description": "The label of a bar that covers a week.", "placeholders": {"date": {"type": "String", "example": "Nov 24"}}},
+  "usageTokenCount": "{count} tokens",
+  "@usageTokenCount": {"description": "A number of tokens, already shortened (12.4M).", "placeholders": {"count": {"type": "String", "example": "12.4M"}}},
+  "usageShowAll": "Show every agent",
+  "@usageShowAll": {"description": "What tapping the agent chip over the chart does (a screen reader's hint): drop the filter."},
+  "usageChartSummary": "{range}, {total}. Highest {when}, {peak}.",
+  "@usageChartSummary": {"description": "What a screen reader says for the bar chart.", "placeholders": {"range": {"type": "String", "example": "Last 7 days"}, "total": {"type": "String", "example": "$12.40"}, "when": {"type": "String", "example": "Tue, Nov 24"}, "peak": {"type": "String", "example": "$3.10"}}},
+  "usageChartHint": "Touch and drag across the bars to read each one.",
+  "@usageChartHint": {"description": "A screen reader's hint for the bar chart."},
+  "usageBreakdown": "WHERE IT WENT",
+  "@usageBreakdown": {"description": "Section head over the drill-downs (by agent, model, worktree, cache)."},
+  "usageByAgent": "By agent",
+  "@usageByAgent": {"description": "Drill-down row and screen title: spend per agent."},
+  "usageByModel": "By model",
+  "@usageByModel": {"description": "Drill-down row and screen title: spend per model."},
+  "usageByWorktree": "By worktree",
+  "@usageByWorktree": {"description": "Drill-down row and screen title: spend per worktree (folder) and agent."},
+  "usageCache": "Cache",
+  "@usageCache": {"description": "Drill-down row and screen title: what the prompt cache did."},
+  "usageCacheHit": "{pct} cache hit",
+  "@usageCacheHit": {"description": "The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.", "placeholders": {"pct": {"type": "String", "example": "62%"}}},
+  "usageCacheHitRate": "Cache hit",
+  "@usageCacheHitRate": {"description": "Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR)."},
+  "usageSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
+  "@usageSessions": {"description": "How many agent sessions.", "placeholders": {"count": {"type": "int"}}},
+  "usageMessages": "{count, plural, =1{1 request} other{{count} requests}}",
+  "@usageMessages": {"description": "How many requests to the model.", "placeholders": {"count": {"type": "int"}}},
+  "usageNoPrice": "no list price",
+  "@usageNoPrice": {"description": "A model the box has no price for: its tokens are in no cost."},
+  "usageByAgentHint": "Tap an agent to show only it on the chart.",
+  "@usageByAgentHint": {"description": "Under the list of agents in By agent."},
+  "usageByWorktreeNote": "A session counts for the folder it started in.",
+  "@usageByWorktreeNote": {"description": "Under the list of By worktree."},
+  "usageCacheSaved": "Saved ≈ {amount} against the input price",
+  "@usageCacheSaved": {"description": "Under the cache hit rate: what the cache saved.", "placeholders": {"amount": {"type": "String", "example": "$8.20"}}},
+  "usageCacheReads": "Cache read",
+  "@usageCacheReads": {"description": "Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR)."},
+  "usageCacheWrites": "Cache write",
+  "@usageCacheWrites": {"description": "Row: tokens written to the cache (the vendors' word, kept in English in pt-BR)."},
+  "usageCacheInput": "Uncached input",
+  "@usageCacheInput": {"description": "Row: input tokens that did not come from the cache."},
+  "usageCacheByModel": "CACHE HIT BY MODEL",
+  "@usageCacheByModel": {"description": "Section head of the Cache screen: the cache hit of each model."},
+  "usageCacheDefinition": "Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.",
+  "@usageCacheDefinition": {"description": "Note at the foot of the Cache screen."},
+  "usagePricesAsOf": "An estimate at list prices of {date}, not a bill.",
+  "@usagePricesAsOf": {"description": "Foot note of Usage.", "placeholders": {"date": {"type": "String", "example": "Nov 15, 2026"}}},
+  "usageTruncated": "Some rows were left out; the totals count everything.",
+  "@usageTruncated": {"description": "Foot note when the box cut a list."},
+  "usageEmptyTitle": "Nothing spent",
+  "@usageEmptyTitle": {"description": "Usage with no usage in the period: title."},
+  "usageEmptyBody": "No agent used a model in this period. Try a longer one.",
+  "@usageEmptyBody": {"description": "Usage with no usage in the period: the line under the title."},
+  "usageUnsupportedTitle": "This box does not report usage",
+  "@usageUnsupportedTitle": {"description": "Usage on a box too old to serve it: title."},
+  "usageUnsupportedBody": "Update SwarmBox on the box to see what the agents spend.",
+  "@usageUnsupportedBody": {"description": "Usage on a box too old to serve it: what to do."},
+  "usageUnavailableTitle": "No usage to read yet",
+  "@usageUnavailableTitle": {"description": "Usage when the box has no ledger: title."},
+  "usageUnavailableBody": "The box has no usage report: update its image.",
+  "@usageUnavailableBody": {"description": "Usage when the box has no ledger: what to do."},
+  "usageFailedTitle": "Could not read the usage",
+  "@usageFailedTitle": {"description": "Usage when the read failed: title."},
+  "usageFailedBody": "Pull down to try again.",
+  "@usageFailedBody": {"description": "Usage when the read failed: what to do."},
+  "usageRetry": "Try again",
+  "@usageRetry": {"description": "Button: read the usage again."},
+  "viewerShare": "Share",
+  "@viewerShare": {
+    "description": "App bar button of the file viewer: shares the file itself through the system's share sheet."
+  },
+  "viewerShowSource": "Show source",
+  "@viewerShowSource": {
+    "description": "App bar button of the file viewer: shows a Markdown, JSON or table file as its plain text."
+  },
+  "viewerShowFormatted": "Show formatted",
+  "@viewerShowFormatted": {
+    "description": "App bar button of the file viewer: back from the plain text to the formatted page, tree or table."
+  },
+  "viewerWrapLines": "Wrap lines",
+  "@viewerWrapLines": {
+    "description": "App bar toggle of the code viewer: long lines wrap onto the next line instead of scrolling sideways."
+  },
+  "viewerFullPath": "Full path",
+  "@viewerFullPath": {
+    "description": "Title of the sheet a tap on the file viewer's title opens: the file's whole path, to copy."
+  },
+  "viewerCopyPath": "Copy path",
+  "@viewerCopyPath": {
+    "description": "Button of the full-path sheet: copies the file's path."
+  },
+  "viewerCopied": "Copied",
+  "@viewerCopied": {
+    "description": "Said briefly after something of a file (its path, a code block, a value) was copied."
+  },
+  "viewerCopyCode": "Copy code",
+  "@viewerCopyCode": {
+    "description": "Button on a code block of a Markdown file: copies the code."
+  },
+  "viewerDiagram": "Mermaid diagram",
+  "@viewerDiagram": {
+    "description": "Chip over a Mermaid block of a Markdown file, whose source is shown (the diagram is not drawn yet)."
+  },
+  "viewerTruncated": "Showing the first {shown} of {size}",
+  "@viewerTruncated": {
+    "description": "Under a long file the viewer shows only the start of. shown and size are sizes such as '256 KB' and '1.2 MB'.",
+    "placeholders": {
+      "shown": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerLoadMore": "Load more",
+  "@viewerLoadMore": {
+    "description": "Button under a truncated file: reads more of it."
+  },
+  "viewerRowsCut": "The first {count} rows",
+  "@viewerRowsCut": {
+    "description": "Under a table of separated values when the file has more rows than shown.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerRowTitle": "Row {number}",
+  "@viewerRowTitle": {
+    "description": "Title of the sheet that shows one row of a table, field by field.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerJsonKeys": "{count, plural, =1{1 key} other{{count} keys}}",
+  "@viewerJsonKeys": {
+    "description": "What a folded JSON object holds.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerJsonItems": "{count, plural, =1{1 item} other{{count} items}}",
+  "@viewerJsonItems": {
+    "description": "What a folded JSON array holds.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerNotJson": "This JSON could not be read: its source is shown",
+  "@viewerNotJson": {
+    "description": "Above the plain text of a .json file that does not parse."
+  },
+  "viewerImageCount": "{index} of {count}",
+  "@viewerImageCount": {
+    "description": "Under a picture's name in the full-screen viewer: which picture of the folder it is.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerOpenIn": "Open in…",
+  "@viewerOpenIn": {
+    "description": "The main button for a file the phone does not show itself: the share sheet, to open it in another app."
+  },
+  "viewerOtherHint": "Another app on this device opens it.",
+  "@viewerOtherHint": {
+    "description": "Under the name and size of a PDF, video, web page or binary file in the viewer."
+  },
+  "viewerKind": "{kind, select, pdf{PDF document} video{Video} audio{Audio} html{Web page} other{File}}",
+  "@viewerKind": {
+    "description": "What a file the viewer does not draw is, before its size.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerProblem": "{problem, select, notFound{This file is not there anymore} outsideRoot{This file is outside the folders the box shares} restricted{The box never shows this file} tooLarge{This file is too large for the phone} folder{This is a folder} notText{This file is not text} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The file could not be read}}",
+  "@viewerProblem": {
+    "description": "Title of the viewer's error state, by why the file could not be read.",
+    "placeholders": {
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerProblemHint": "{problem, select, restricted{Keys, logins and the box's own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}",
+  "@viewerProblemHint": {
+    "description": "Under the viewer's error title: what the person can do.",
+    "placeholders": {
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerRetry": "Try again",
+  "@viewerRetry": {
+    "description": "Button of the viewer's error state."
+  },
+  "viewerShareFailed": "Could not share this file",
+  "@viewerShareFailed": {
+    "description": "Said briefly when the file could not be downloaded for the share sheet."
+  },
+  "viewerImageFailed": "This picture could not be shown",
+  "@viewerImageFailed": {
+    "description": "In place of a picture that did not load."
+  },
+  "viewerChecked": "done",
+  "@viewerChecked": {
+    "description": "Read by screen readers for a ticked item of a Markdown task list."
+  },
+  "viewerUnchecked": "to do",
+  "@viewerUnchecked": {
+    "description": "Read by screen readers for an unticked item of a Markdown task list."
+  },
+  "viewerAlert": "{kind, select, note{Note} tip{Tip} important{Important} warning{Warning} caution{Caution} other{Note}}",
+  "@viewerAlert": {
+    "description": "Title of a GitHub alert block in a Markdown file.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerLoading": "Loading the file",
+  "@viewerLoading": {
+    "description": "Read by screen readers while the viewer's placeholder shows."
+  },
+  "agentActionRename": "Rename",
+  "@agentActionRename": {
+    "description": "An action on an agent's tab: rename it (context sheet, rename sheet's button)."
+  },
+  "agentActionInterrupt": "Interrupt",
+  "@agentActionInterrupt": {
+    "description": "An action on an agent's tab: interrupt what it is doing (swipe button, context sheet)."
+  },
+  "agentActionCopyBranch": "Copy branch",
+  "@agentActionCopyBranch": {
+    "description": "An action on an agent: copy the name of its git branch."
+  },
+  "agentActionClose": "Close",
+  "@agentActionClose": {
+    "description": "An action on an agent's tab: close it (swipe button, context sheet, the confirm's button)."
+  },
+  "agentActionMenu": "Agent actions",
+  "@agentActionMenu": {
+    "description": "The Lens header's button that opens the agent's actions (screen readers)."
+  },
+  "agentSwipePoint": "Point",
+  "@agentSwipePoint": {
+    "description": "The short word on the swipe button that points the sysop at this agent."
+  },
+  "agentSwipeUnpoint": "Unpoint",
+  "@agentSwipeUnpoint": {
+    "description": "The short word on the swipe button that stops pointing the sysop at this agent."
+  },
+  "agentInterrupted": "Interrupted {name}",
+  "@agentInterrupted": {
+    "description": "Said after an interrupt was sent to an agent.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "fix-tests"
+      }
+    }
+  },
+  "agentCloseTitle": "Close {name}?",
+  "@agentCloseTitle": {
+    "description": "The destructive confirm's title before closing an agent's tab.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "fix-tests"
+      }
+    }
+  },
+  "agentCloseWorking": "It is working: closing stops what it is doing.",
+  "@agentCloseWorking": {
+    "description": "In the close confirm, when the agent is working or blocked."
+  },
+  "agentCloseParked": "Its session is parked, to wake later with its conversation.",
+  "@agentCloseParked": {
+    "description": "In the close confirm: what happens to a pinned session."
+  },
+  "agentCloseParkedWorktree": "Its session is parked with its worktree {branch} and the commits in it, to wake later.",
+  "@agentCloseParkedWorktree": {
+    "description": "In the close confirm: a pinned session in a worktree.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      }
+    }
+  },
+  "agentClosePending": "Its worktree {branch} and the commits in it are kept as pending, to merge or remove.",
+  "@agentClosePending": {
+    "description": "In the close confirm: an unpinned session in a worktree; the worktree waits on home.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      }
+    }
+  },
+  "agentCloseEnds": "The tab closes, and nothing is kept to wake.",
+  "@agentCloseEnds": {
+    "description": "In the close confirm: neither a pin nor a worktree."
+  },
+  "agentClosed": "Closed {name}",
+  "@agentClosed": {
+    "description": "Said after an agent's tab was closed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "fix-tests"
+      }
+    }
+  },
+  "agentRenameTitle": "Rename the tab",
+  "@agentRenameTitle": {
+    "description": "The rename sheet's title."
+  },
+  "agentRenameHint": "Tab name",
+  "@agentRenameHint": {
+    "description": "The rename field's hint when empty."
   }
 }

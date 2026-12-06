@@ -120,3 +120,84 @@ enum AttentionSeverity { p0, p1, p2, unknown }
 
 /// Item kind in `GET /m/v1/briefing` (briefing.schema.json, 1.6).
 enum BriefingItemKind { approval, question, dialog, blocked, stalled, error, done, working, unknown }
+
+/// What a path is (file.schema.json `kind`, 1.9): a FIFO, a socket or a device is `other`.
+enum FileKind { dir, file, other, unknown }
+
+/// How the viewer shows a file, by its extension (file.schema.json `category`, 1.9).
+enum FileCategory { dir, image, markdown, html, pdf, video, audio, json, code, binary, unknown }
+
+/// How a text file's bytes were read (file-text.schema.json `encoding`, 1.9).
+enum TextEncoding {
+  @JsonValue('utf-8')
+  utf8,
+  unknown,
+}
+
+/// A dev server's health when the box probed it (preview-list.schema.json `state`, 1.9): `listening` accepts but
+/// answered no HTTP in time.
+enum PreviewState { up, listening, down, unknown }
+
+/// The span of a usage report (usage-report.schema.json `period`, 1.9).
+enum UsagePeriod {
+  @JsonValue('24h')
+  day,
+  @JsonValue('7d')
+  week,
+  @JsonValue('30d')
+  month,
+  all,
+  unknown,
+}
+
+/// What one point of a usage report's series covers (1.9).
+enum UsageBucket { hour, day, week, unknown }
+
+/// Why a worktree's Merge is not offered, besides conflicts (worktree-detail.schema.json `merge_block`, 1.9).
+enum MergeBlock {
+  @JsonValue('base_missing')
+  baseMissing,
+  @JsonValue('detached_head')
+  detachedHead,
+  @JsonValue('base_checked_out_elsewhere')
+  baseCheckedOutElsewhere,
+  unknown,
+}
+
+/// How a file changed against the base (worktree-detail.schema.json `files[].status`, 1.9).
+enum FileChange {
+  added,
+  modified,
+  deleted,
+  renamed,
+  copied,
+  @JsonValue('type_changed')
+  typeChanged,
+  unknown,
+}
+
+/// The state of a repository's push (push-job.schema.json, 1.9).
+enum PushState {
+  pushing,
+  pushed,
+  @JsonValue('push_failed')
+  pushFailed,
+  unknown,
+}
+
+/// What a running push does: the pre-push hook runs, or git sends (1.9).
+enum PushPhase { hook, send, unknown }
+
+/// How a worktree took its base's new commits (worktree-sync-result.schema.json `mode`, 1.9).
+enum SyncMode { merge, rebase, unknown }
+
+/// The language the box's people chose for the Studio (meta.schema.json `ui_language`, 1.9): `auto` lets each
+/// device show its own.
+enum UiLanguage {
+  auto,
+  @JsonValue('en-US')
+  enUs,
+  @JsonValue('pt-BR')
+  ptBr,
+  unknown,
+}

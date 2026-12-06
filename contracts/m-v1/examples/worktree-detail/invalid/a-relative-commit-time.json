@@ -1,0 +1,58 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/retry-jitter",
+  "branch": "retry-jitter",
+  "base": "main",
+  "head": "9f2c4e1",
+  "ahead": 2,
+  "behind": 1,
+  "uncommitted": 0,
+  "can_merge": true,
+  "merge_block": null,
+  "landed": false,
+  "conflict_files": [],
+  "commits": [
+    {
+      "sha": "9f2c4e1",
+      "subject": "retry: cap",
+      "author": "Ada Example",
+      "time": "14 minutes ago"
+    }
+  ],
+  "diffstat": {
+    "files": 3,
+    "insertions": 48,
+    "deletions": 9
+  },
+  "files": [
+    {
+      "path": "src/payments/retry.py",
+      "status": "modified",
+      "added": 31,
+      "deleted": 9
+    },
+    {
+      "path": "tests/test_retry.py",
+      "status": "added",
+      "added": 17,
+      "deleted": 0
+    },
+    {
+      "path": "docs/img/backoff.png",
+      "status": "added",
+      "added": 0,
+      "deleted": 0
+    }
+  ],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}

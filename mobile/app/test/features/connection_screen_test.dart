@@ -77,13 +77,22 @@ void main() {
   });
 
   testWidgets('stopped, the head says what is needed', (tester) async {
-    await _pump(tester, LinkStatus(LinkHealth.needsLogin, since: designMoment, problem: 'HTTP 403'));
+    await _pump(
+      tester,
+      LinkStatus(
+        LinkHealth.needsLogin,
+        since: designMoment,
+        problem: const LinkProblem(LinkProblemKind.unexpected, detail: 'HTTP 403'),
+      ),
+    );
     expect(_rich('sign-in needed'), findsOneWidget);
   });
 
-  testWidgets('a tap on the head\'s line opens the connection', (tester) async {
+  testWidgets('the head opens the Box hub, whose first row is the connection', (tester) async {
     await _pump(tester, LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
     await tester.tap(find.byKey(const Key('head-link')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
     expect(find.text('Connection'), findsOneWidget);
     expect(find.byKey(const Key('connection-state')), findsOneWidget);
@@ -105,11 +114,15 @@ void main() {
   testWidgets('sign-in needed: what to do, the problem as the client said it, "Try again" retries', (tester) async {
     final link = await _pump(
       tester,
-      LinkStatus(LinkHealth.needsLogin, since: designMoment, problem: 'HTTP 403 without a JSON object body'),
+      LinkStatus(
+        LinkHealth.needsLogin,
+        since: designMoment,
+        problem: const LinkProblem(LinkProblemKind.unexpected, detail: 'HTTP 403 without a JSON object body'),
+      ),
       at: Routes.connection,
     );
     expect(find.textContaining('Cloudflare Access'), findsOneWidget);
-    expect(find.text('HTTP 403 without a JSON object body'), findsOneWidget);
+    expect(find.text('Unexpected answer: HTTP 403 without a JSON object body'), findsOneWidget);
     await tester.tap(find.byKey(const Key('connection-try')));
     expect(link.tries, 1);
   });
@@ -142,7 +155,10 @@ void main() {
           since: designMoment,
           lastLive: _lastLive,
           retryIn: const Duration(seconds: 8),
-          problem: 'WebSocketChannelException: Connection refused (127.0.0.1:7681)',
+          problem: const LinkProblem(
+            LinkProblemKind.unreachable,
+            detail: 'WebSocketChannelException: Connection refused (127.0.0.1:7681)',
+          ),
         ),
         flavor: flavor,
         at: Routes.connection,

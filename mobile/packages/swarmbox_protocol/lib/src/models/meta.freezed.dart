@@ -38,6 +38,10 @@ mixin _$BoxMeta {
   @JsonKey(includeIfNull: false)
   MetaSysop? get sysop;
 
+  /// The Studio's language (1.9), the default of the app's System choice; absent from an older box.
+  @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown)
+  UiLanguage? get uiLanguage;
+
   /// Absent when nothing is deprecated.
   @JsonKey(includeIfNull: false)
   List<Deprecation>? get deprecations;
@@ -68,6 +72,7 @@ mixin _$BoxMeta {
             const DeepCollectionEquality().equals(other.capabilities, _this.capabilities) &&
             (identical(other.minAppVersion, _this.minAppVersion) || other.minAppVersion == _this.minAppVersion) &&
             (identical(other.sysop, _this.sysop) || other.sysop == _this.sysop) &&
+            (identical(other.uiLanguage, _this.uiLanguage) || other.uiLanguage == _this.uiLanguage) &&
             const DeepCollectionEquality().equals(other.deprecations, _this.deprecations));
   }
 
@@ -88,6 +93,7 @@ mixin _$BoxMeta {
       const DeepCollectionEquality().hash(_this.capabilities),
       _this.minAppVersion,
       _this.sysop,
+      _this.uiLanguage,
       const DeepCollectionEquality().hash(_this.deprecations),
     );
   }
@@ -95,7 +101,7 @@ mixin _$BoxMeta {
   @override
   String toString() {
     final _this = this as BoxMeta;
-    return 'BoxMeta(serverTime: ${_this.serverTime}, seq: ${_this.seq}, apiVersion: ${_this.apiVersion}, boxVersion: ${_this.boxVersion}, boxId: ${_this.boxId}, name: ${_this.name}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, capabilities: ${_this.capabilities}, minAppVersion: ${_this.minAppVersion}, sysop: ${_this.sysop}, deprecations: ${_this.deprecations})';
+    return 'BoxMeta(serverTime: ${_this.serverTime}, seq: ${_this.seq}, apiVersion: ${_this.apiVersion}, boxVersion: ${_this.boxVersion}, boxId: ${_this.boxId}, name: ${_this.name}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, capabilities: ${_this.capabilities}, minAppVersion: ${_this.minAppVersion}, sysop: ${_this.sysop}, uiLanguage: ${_this.uiLanguage}, deprecations: ${_this.deprecations})';
   }
 }
 
@@ -115,6 +121,7 @@ abstract mixin class $BoxMetaCopyWith<$Res> {
     Set<String> capabilities,
     String minAppVersion,
     @JsonKey(includeIfNull: false) MetaSysop? sysop,
+    @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   });
 
@@ -144,6 +151,7 @@ class _$BoxMetaCopyWithImpl<$Res> implements $BoxMetaCopyWith<$Res> {
     Object? capabilities = null,
     Object? minAppVersion = null,
     Object? sysop = freezed,
+    Object? uiLanguage = freezed,
     Object? deprecations = freezed,
   }) {
     return _then(
@@ -192,6 +200,10 @@ class _$BoxMetaCopyWithImpl<$Res> implements $BoxMetaCopyWith<$Res> {
             ? _self.sysop
             : sysop // ignore: cast_nullable_to_non_nullable
                   as MetaSysop?,
+        uiLanguage: freezed == uiLanguage
+            ? _self.uiLanguage
+            : uiLanguage // ignore: cast_nullable_to_non_nullable
+                  as UiLanguage?,
         deprecations: freezed == deprecations
             ? _self.deprecations
             : deprecations // ignore: cast_nullable_to_non_nullable
@@ -313,6 +325,7 @@ extension BoxMetaPatterns on BoxMeta {
       Set<String> capabilities,
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
+      @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )?
     $default, {
@@ -333,6 +346,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.capabilities,
           _that.minAppVersion,
           _that.sysop,
+          _that.uiLanguage,
           _that.deprecations,
         );
       case _:
@@ -367,6 +381,7 @@ extension BoxMetaPatterns on BoxMeta {
       Set<String> capabilities,
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
+      @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )
     $default,
@@ -386,6 +401,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.capabilities,
           _that.minAppVersion,
           _that.sysop,
+          _that.uiLanguage,
           _that.deprecations,
         );
       case _:
@@ -419,6 +435,7 @@ extension BoxMetaPatterns on BoxMeta {
       Set<String> capabilities,
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
+      @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )?
     $default,
@@ -438,6 +455,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.capabilities,
           _that.minAppVersion,
           _that.sysop,
+          _that.uiLanguage,
           _that.deprecations,
         );
       case _:
@@ -461,6 +479,7 @@ class _BoxMeta extends BoxMeta {
     Set<String> capabilities = const <String>{},
     required this.minAppVersion,
     @JsonKey(includeIfNull: false) this.sysop,
+    @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) this.uiLanguage,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   }) : _capabilities = capabilities,
        _deprecations = deprecations,
@@ -511,6 +530,11 @@ class _BoxMeta extends BoxMeta {
   @JsonKey(includeIfNull: false)
   final MetaSysop? sysop;
 
+  /// The Studio's language (1.9), the default of the app's System choice; absent from an older box.
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown)
+  final UiLanguage? uiLanguage;
+
   /// Absent when nothing is deprecated.
   final List<Deprecation>? _deprecations;
 
@@ -553,6 +577,7 @@ class _BoxMeta extends BoxMeta {
             const DeepCollectionEquality().equals(other.capabilities, _capabilities) &&
             (identical(other.minAppVersion, minAppVersion) || other.minAppVersion == minAppVersion) &&
             (identical(other.sysop, sysop) || other.sysop == sysop) &&
+            (identical(other.uiLanguage, uiLanguage) || other.uiLanguage == uiLanguage) &&
             const DeepCollectionEquality().equals(other.deprecations, _deprecations));
   }
 
@@ -572,13 +597,14 @@ class _BoxMeta extends BoxMeta {
       const DeepCollectionEquality().hash(_capabilities),
       minAppVersion,
       sysop,
+      uiLanguage,
       const DeepCollectionEquality().hash(_deprecations),
     );
   }
 
   @override
   String toString() {
-    return 'BoxMeta(serverTime: $serverTime, seq: $seq, apiVersion: $apiVersion, boxVersion: $boxVersion, boxId: $boxId, name: $name, epoch: $epoch, headSeq: $headSeq, capabilities: $capabilities, minAppVersion: $minAppVersion, sysop: $sysop, deprecations: $deprecations)';
+    return 'BoxMeta(serverTime: $serverTime, seq: $seq, apiVersion: $apiVersion, boxVersion: $boxVersion, boxId: $boxId, name: $name, epoch: $epoch, headSeq: $headSeq, capabilities: $capabilities, minAppVersion: $minAppVersion, sysop: $sysop, uiLanguage: $uiLanguage, deprecations: $deprecations)';
   }
 }
 
@@ -599,6 +625,7 @@ abstract mixin class _$BoxMetaCopyWith<$Res> implements $BoxMetaCopyWith<$Res> {
     Set<String> capabilities,
     String minAppVersion,
     @JsonKey(includeIfNull: false) MetaSysop? sysop,
+    @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   });
 
@@ -629,6 +656,7 @@ class __$BoxMetaCopyWithImpl<$Res> implements _$BoxMetaCopyWith<$Res> {
     Object? capabilities = null,
     Object? minAppVersion = null,
     Object? sysop = freezed,
+    Object? uiLanguage = freezed,
     Object? deprecations = freezed,
   }) {
     return _then(
@@ -677,6 +705,10 @@ class __$BoxMetaCopyWithImpl<$Res> implements _$BoxMetaCopyWith<$Res> {
             ? _self.sysop
             : sysop // ignore: cast_nullable_to_non_nullable
                   as MetaSysop?,
+        uiLanguage: freezed == uiLanguage
+            ? _self.uiLanguage
+            : uiLanguage // ignore: cast_nullable_to_non_nullable
+                  as UiLanguage?,
         deprecations: freezed == deprecations
             ? _self._deprecations
             : deprecations // ignore: cast_nullable_to_non_nullable

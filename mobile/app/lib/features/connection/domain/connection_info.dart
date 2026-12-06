@@ -61,8 +61,8 @@ final class ConnectionInfo {
   /// When the box was last followed live.
   final DateTime? lastLive;
 
-  /// What went wrong last, as the client said it (technical, in English).
-  final String? problem;
+  /// What went wrong last: a reason the screen words, with the client's technical words.
+  final ConnectionProblem? problem;
 
   /// When the next try is, while reconnecting.
   final Duration? retryIn;
@@ -72,4 +72,32 @@ final class ConnectionInfo {
 
   /// Stopped until the person tries again.
   bool get halted => health == ConnectionHealth.needsLogin || health == ConnectionHealth.incompatible;
+}
+
+/// Why the link is not live (core's `LinkProblemKind`, named for the screens; `linkProblem` in the ARB words each).
+enum ConnectionProblemKind {
+  boxSaid,
+  signInAgain,
+  accessRequired,
+  accessRefused,
+  unexpected,
+  unreachable,
+  socketClosed,
+  noAnswer,
+  otherApi,
+  appTooOld,
+}
+
+/// The last problem of the link: its [kind], and the technical words and versions that go with it.
+@immutable
+final class ConnectionProblem {
+  const ConnectionProblem(this.kind, {this.detail, this.boxApi, this.minApp, this.thisApp});
+
+  final ConnectionProblemKind kind;
+
+  /// The client's or the box's own words (`403 forbidden: …`, a socket error): shown as they are.
+  final String? detail;
+  final String? boxApi;
+  final String? minApp;
+  final String? thisApp;
 }

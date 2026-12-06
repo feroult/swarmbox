@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
-import '../tokens/palettes.dart';
+import '../tokens/term_palette.dart';
 import 'hold_button.dart';
 
 /// One block for every decision that is yours (design.css `.decision`; ux §1): an action of the sysop held for you
@@ -78,8 +78,8 @@ class SbDecisionBlock extends StatelessWidget {
     final c = SbColors.of(context);
     // In the warning card the risk is a tag on the command, not a word of the why.
     final why = [if (!warn) ?risk, ...reasons];
-    // The terminal's well and text stay Mocha in both themes.
-    final term = SbColors.fromPalette(mochaPalette);
+    // The terminal's well and text, in the theme's flavour as the terminal is.
+    final term = SbTermPalette.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -129,7 +129,7 @@ class SbDecisionBlock extends StatelessWidget {
               margin: const EdgeInsets.only(top: 10, bottom: 8),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: Color.alphaBlend(term.sunken, term.background),
+                color: Color.alphaBlend(c.sunken, c.background),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
@@ -138,7 +138,7 @@ class SbDecisionBlock extends StatelessWidget {
                     child: Text(
                       command!,
                       key: const Key('decision-command'),
-                      style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: term.text),
+                      style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: term.fg),
                     ),
                   ),
                   if (risk != null) ...[

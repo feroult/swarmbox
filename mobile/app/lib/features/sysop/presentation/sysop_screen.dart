@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agent_detail/application/lens_provider.dart';
 import '../../agents/application/sessions_provider.dart';
@@ -148,41 +149,23 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
       final result = await ref.read(sysopCommandsProvider).mergeWorktree(w.worktreeId);
       if (!context.mounted) return;
       if (result.conflict) {
-        final escalate = await showDialog<bool>(
-          context: context,
-          builder: (dialog) {
-            final c = SbColors.of(dialog);
-            final fileList = result.files.isEmpty ? '' : '\n\n${result.files.join('\n')}';
-            return AlertDialog(
-              key: const Key('merge-conflict-dialog'),
-              backgroundColor: c.surfaceRaised,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              title: Text(
-                dialog.l10n.mergeConflictTitle,
-                style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
-              ),
-              content: Text(
-                '${dialog.l10n.mergeConflictBody(w.branch, w.base)}$fileList',
-                style: SbTheme.sans(fontSize: 14, color: c.textMuted),
-              ),
-              actions: [
-                TextButton(
-                  key: const Key('merge-conflict-cancel'),
-                  onPressed: () => Navigator.of(dialog).pop(false),
-                  child: Text(dialog.l10n.cancel),
-                ),
-                FilledButton(
-                  key: const Key('merge-conflict-escalate'),
-                  onPressed: () => Navigator.of(dialog).pop(true),
-                  child: Text(dialog.l10n.mergeConflictEscalate),
-                ),
-              ],
-            );
-          },
+        final fileList = result.files.isEmpty ? '' : '\n\n${result.files.join('\n')}';
+        final escalate = await showConfirm(
+          context,
+          key: const Key('merge-conflict-dialog'),
+          title: context.l10n.mergeConflictTitle,
+          body: '${context.l10n.mergeConflictBody(w.branch, w.base)}$fileList',
+          confirmLabel: context.l10n.mergeConflictEscalate,
+          confirmKey: const Key('merge-conflict-escalate'),
+          cancelKey: const Key('merge-conflict-cancel'),
         );
-        if (escalate == true && context.mounted) {
-          final filesHint = result.files.isEmpty ? '' : ' (conflicts: ${result.files.join(', ')})';
-          await _askSysop(context, 'Resolve merge conflict for ${w.branch} into ${w.base}$filesHint');
+        if (escalate && context.mounted) {
+          // A goal for the sysop, in the app's language: the sysop answers in it.
+          final l10n = context.l10n;
+          final goal = result.files.isEmpty
+              ? l10n.mergeConflictGoal(w.branch, w.base)
+              : l10n.mergeConflictGoalFiles(w.branch, w.base, result.files.join(', '));
+          await _askSysop(context, goal);
         }
         return;
       }
@@ -216,35 +199,17 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
   }
 
   Future<void> _confirmResetSysop(BuildContext context) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialog) {
-        final c = SbColors.of(dialog);
-        return AlertDialog(
-          key: const Key('sysop-reset-dialog'),
-          backgroundColor: c.surfaceRaised,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text(
-            dialog.l10n.sysopResetTitle,
-            style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
-          ),
-          content: Text(dialog.l10n.sysopResetBody, style: SbTheme.sans(fontSize: 14, color: c.textMuted)),
-          actions: [
-            TextButton(
-              key: const Key('sysop-reset-cancel'),
-              onPressed: () => Navigator.of(dialog).pop(false),
-              child: Text(dialog.l10n.cancel),
-            ),
-            FilledButton(
-              key: const Key('sysop-reset-confirm'),
-              onPressed: () => Navigator.of(dialog).pop(true),
-              child: Text(dialog.l10n.sysopResetConfirm),
-            ),
-          ],
-        );
-      },
+    final sure = await showConfirm(
+      context,
+      key: const Key('sysop-reset-dialog'),
+      title: context.l10n.sysopResetTitle,
+      body: context.l10n.sysopResetBody,
+      confirmLabel: context.l10n.sysopResetConfirm,
+      destructive: true,
+      confirmKey: const Key('sysop-reset-confirm'),
+      cancelKey: const Key('sysop-reset-cancel'),
     );
-    if (sure != true || !context.mounted) return;
+    if (!sure || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(sysopCommandsProvider).resetSysop();
@@ -423,13 +388,11 @@ class _SysopPinnedCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      l10n.openConversation,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
-                    ),
+                  // The link as wide as its words; the autonomy line takes the rest (longer in Portuguese).
+                  Text(
+                    l10n.openConversation,
+                    maxLines: 1,
+                    style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
                   ),
                 ],
               ),
@@ -576,13 +539,17 @@ class _RepoGroupSection extends ConsumerWidget {
         ),
         if (!collapsed) ...[
           for (final row in group.rows) ...[
-            _AgentHomeRow(
-              row: row,
-              unread: unreadIds.contains(row.card.agentId),
-              pointed: pointedId == row.card.agentId,
-              onTap: () => onOpenAgent(row.card),
-              onPoint: () => togglePoint(ref, row.card, pointedId: pointedId),
-              onLongPress: () => showAgentActions(context, ref, row.card, pointedId: pointedId),
+            AgentSwipeActions(
+              agent: row.card,
+              pointedId: pointedId,
+              child: _AgentHomeRow(
+                row: row,
+                unread: unreadIds.contains(row.card.agentId),
+                pointed: pointedId == row.card.agentId,
+                onTap: () => onOpenAgent(row.card),
+                onPoint: () => togglePoint(ref, row.card, pointedId: pointedId),
+                onLongPress: () => showAgentActions(context, ref, row.card, pointedId: pointedId),
+              ),
             ),
             const SizedBox(height: 8),
           ],
@@ -861,27 +828,41 @@ class _SecondaryRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: InkWell(
-            key: const Key('toggle-shells'),
-            borderRadius: BorderRadius.circular(12),
+          // One button for the whole row, with its state: a tap anywhere on it, or a screen reader's activate, opens it.
+          child: Semantics(
+            key: const Key('toggle-shells-semantics'),
+            container: true,
+            button: true,
+            expanded: expanded,
+            label: l10n.shellsAndParked(shellCount, parkedCount),
             onTap: onToggle,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: c.separator),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.shellsAndParked(shellCount, parkedCount),
-                      style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted),
+            excludeSemantics: true,
+            child: InkWell(
+              key: const Key('toggle-shells'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: onToggle,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.separator),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.shellsAndParked(shellCount, parkedCount),
+                        style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted),
+                      ),
                     ),
-                  ),
-                  Text(expanded ? '⌃' : '⌄', style: SbTheme.mono(fontSize: 12, color: c.textDim)),
-                ],
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: SbIcon('chev-down', size: 16, color: c.textDim),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -1,0 +1,467 @@
+// Screenshots of the web app, driven through headless Chromium over CDP (no node_modules: Node's global WebSocket).
+//
+//   node scripts/shots.mjs <base-url> <steps.json|walk> <outDir>
+//
+// Usually run through scripts/shots.sh, which builds and serves the app and passes <base-url>. Chromium runs on a
+// throw-away profile and is stopped by its PID at the end. Exit 1 when a step fails (the rest are skipped).
+//
+// A steps file is a JSON array of steps. When the first step is not a `nav`, the page opens at `?demo` first.
+//   ["nav","?demo#/agents/t1"]  open a URL, relative to the served app (the theme and textScale set below are added)
+//   ["back"]                    history.back()
+//   ["clear"]                   forgets what the app kept in the browser (storage of the served origin); the next
+//                               `nav` starts it fresh
+//   ["theme","latte"]           Latte (or "mocha") from now on: reloads the page with ?theme=
+//   ["textScale",2]             text at 2× from now on: reloads the page with ?textScale= (1 for the platform's)
+//   ["platform","ios"]          iOS (or "android", or null for the browser's) from now on: reloads with ?platform=, so
+//                               the app's adaptive pieces (dialogs, sheets, page transitions, scroll) take that look
+//                               Each of these reloads the page's URL, and a screen opened by a tap is often not in it (the
+//                               router's push): set them first, or `nav` to a deep link after them.
+//   ["size",w,h]                the viewport in CSS pixels (a 2× phone screen)
+//   ["shot","name"]             <outDir>/<name>.png
+//   ["click","label",nth?]      a tap on the element whose semantics label contains "label" (case ignored; the
+//                               shortest match first, nth picks another; "=label" matches the whole label only)
+//   ["hold","label",nth?]       a long press (900 ms) on it
+//   ["expect","label"]          fails unless such a label is on screen
+//   ["tap",x,y]                 a tap at CSS pixels
+//   ["swipe",x1,y1,x2,y2,"hold"?]  a finger drag from one point to the other over 400 ms; with "hold" it stays down
+//                               there (to take a gesture in progress, such as an edge-swipe back) until ["release"]
+//   ["press",x,y,ms?]           a touch held still at CSS pixels for ms (900): a long press, where `hold` (the mouse)
+//                               does not reach a row that screen readers can tap
+//   ["down",x,y]                a finger down at CSS pixels, and kept down (a touch, not the mouse)
+//   ["move",x,y]                that finger slides to x,y, in small steps (a scrub)
+//   ["release"]                 lifts the finger a down or a swipe with "hold" left down; a shot before it catches the
+//                               gesture in progress
+//   ["type","text"]             text into the focused field
+//   ["key","Enter"]             a key (Enter, Escape, Tab, Backspace, ArrowUp/Down/Left/Right)
+//   ["labels"]                  prints the semantics labels (to find what to click)
+//   ["wait",ms]                 a pause
+//   ["eval","js"]               prints the value of a JavaScript expression
+//
+// `walk` is the built-in tour: scripts/shots/walk.json in Mocha and Latte, on a 390×844 phone and a 1024×768 tablet;
+// each shot is named <phone|tablet>-<mocha|latte>-<name>.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const [base, stepsArg, outDir] = process.argv.slice(2);
+if (!base || !stepsArg || !outDir) {
+  console.error('usage: node scripts/shots.mjs <base-url> <steps.json|walk> <outDir>');
+  process.exit(2);
+}
+const here = path.dirname(new URL(import.meta.url).pathname);
+const readSteps = (file) => {
+  const steps = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!Array.isArray(steps) || !steps.every(Array.isArray)) throw new Error(`${file}: not a JSON array of steps`);
+  return steps;
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+class StepError extends Error {}
+
+// ---- Chromium, on its own profile, with the DevTools port it picks itself.
+const profile = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'swarmbox-shots-'));
+const chromium = process.env.SB_CHROMIUM || 'chromium';
+const browser = spawn(
+  chromium,
+  [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--hide-scrollbars',
+    '--remote-debugging-address=127.0.0.1',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+);
+let browserExited = false;
+browser.on('exit', () => (browserExited = true));
+browser.on('error', (e) => {
+  browserExited = true;
+  console.error(`shots: cannot start ${chromium}: ${e.message}`);
+});
+
+let ws;
+async function cleanup() {
+  try {
+    ws?.close();
+  } catch {}
+  if (!browserExited && browser.pid) {
+    browser.kill('SIGTERM');
+    for (let i = 0; i < 50 && !browserExited; i++) await sleep(100);
+    if (!browserExited) browser.kill('SIGKILL');
+    for (let i = 0; i < 20 && !browserExited; i++) await sleep(100);
+  }
+  fs.rmSync(profile, { recursive: true, force: true });
+}
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, async () => {
+    await cleanup();
+    process.exit(130);
+  });
+}
+
+async function connect() {
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  let port;
+  for (let i = 0; i < 150 && !port; i++) {
+    if (browserExited) throw new Error(`${chromium} exited before it listened`);
+    try {
+      port = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
+    } catch {}
+    if (!port) await sleep(100);
+  }
+  if (!port) throw new Error(`${chromium} did not open its DevTools port`);
+  let target;
+  for (let i = 0; i < 50 && !target; i++) {
+    try {
+      target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
+    } catch {}
+    if (!target) await sleep(100);
+  }
+  if (!target) throw new Error('no page target in Chromium');
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve);
+    ws.addEventListener('error', () => reject(new Error('cannot reach Chromium over CDP')));
+  });
+}
+
+// ---- CDP plumbing.
+let nextId = 0;
+const pending = new Map();
+const listeners = new Map();
+function onMessage(e) {
+  const m = JSON.parse(e.data);
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  } else if (m.method) {
+    for (const f of listeners.get(m.method) ?? []) f(m.params);
+  }
+}
+const send = (method, params = {}) =>
+  new Promise((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, (m) => (m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+const once = (method, timeout) =>
+  new Promise((resolve) => {
+    const list = listeners.get(method) ?? [];
+    const f = (p) => {
+      clearTimeout(timer);
+      listeners.set(method, (listeners.get(method) ?? []).filter((g) => g !== f));
+      resolve(p);
+    };
+    const timer = setTimeout(() => f(null), timeout);
+    listeners.set(method, [...list, f]);
+  });
+async function evaluate(expression) {
+  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new StepError(`eval: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+  return r.result?.value;
+}
+
+// ---- The page.
+let width = 390;
+let height = 844;
+const params = {}; // theme, textScale, platform: added to every URL opened
+const metrics = () =>
+  send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: width < 900 });
+
+function withParams(url) {
+  const u = new URL(url, base);
+  for (const [k, v] of Object.entries(params)) {
+    if (v == null) u.searchParams.delete(k);
+    else u.searchParams.set(k, String(v));
+  }
+  // `?demo` is a flag: keep it bare rather than `demo=`.
+  return u.href.replace(/([?&]demo)=(?=&|#|$)/, '$1');
+}
+
+// Flutter has drawn its first frames: its view is in the page and its semantics placeholder (or tree) is there.
+async function flutterReady() {
+  for (let i = 0; i < 150; i++) {
+    const ready = await evaluate(
+      `!!document.querySelector('flutter-view, flt-glass-pane') && !!document.querySelector('flt-semantics-placeholder, flt-semantics-host')`,
+    ).catch(() => false);
+    if (ready) return sleep(1500);
+    await sleep(100);
+  }
+  throw new StepError('the app did not start within 15 s');
+}
+
+async function open(url) {
+  const href = withParams(url);
+  const loaded = once('Page.loadEventFired', 30000);
+  const r = await send('Page.navigate', { url: href });
+  if (r.errorText) throw new StepError(`cannot open ${href}: ${r.errorText}`);
+  if (!r.loaderId) return sleep(1200); // the same document (only the hash changed): the router follows it
+  await loaded;
+  await flutterReady();
+}
+
+// What the app keeps (summaries, the chosen theme, a pairing) would leak from one run of steps into the next.
+const clearStorage = () => send('Storage.clearDataForOrigin', { origin: new URL(base).origin, storageTypes: 'all' });
+
+async function reloadWithParams() {
+  await open(await evaluate('location.href'));
+}
+
+// Flutter's semantics tree, which the steps find labels in, exists only once its placeholder is clicked.
+async function semantics() {
+  const clicked = await evaluate(
+    `(()=>{const p=document.querySelector('flt-semantics-placeholder'); if(p){p.click(); return true} return false})()`,
+  );
+  if (clicked) await sleep(500);
+}
+
+async function find(label, nth = 0) {
+  await semantics();
+  return evaluate(`(()=>{
+    const q = ${JSON.stringify(String(label).toLowerCase())};
+    const exact = q.startsWith('=');
+    const text = (e) => (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
+    const hits = (e) => exact
+      ? [e.getAttribute('aria-label') || '', e.textContent || ''].some((t) => t.trim().toLowerCase() === q.slice(1))
+      : text(e).toLowerCase().includes(q);
+    const els = [...document.querySelectorAll('flt-semantics')]
+      .filter(hits)
+      .map((e) => [e, e.getBoundingClientRect()])
+      .filter(([, r]) => r.width > 0 && r.height > 0);
+    els.sort(([x], [y]) => (x.textContent || '').length - (y.textContent || '').length);
+    const hit = els[${Number(nth) || 0}];
+    if (!hit) return null;
+    const r = hit[1];
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  })()`);
+}
+
+// A label can take a moment to appear (an animation, a fetch): look for up to 4 s.
+async function findOrFail(label, nth) {
+  for (let i = 0; i < 20; i++) {
+    const pos = await find(label, nth);
+    if (pos) return pos;
+    await sleep(200);
+  }
+  throw new StepError(`no element labelled "${label}"${nth ? ` (#${nth})` : ''} on screen`);
+}
+
+const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+async function tap(x, y) {
+  await mouse('mousePressed', x, y);
+  await mouse('mouseReleased', x, y);
+  await sleep(1200);
+}
+
+// A finger: touch events, so the app sees a touch (its slop, its drags), not a mouse.
+let finger = null;
+const touch = (type, points) => send('Input.dispatchTouchEvent', { type, touchPoints: points });
+async function down(x, y) {
+  finger = { x, y };
+  await touch('touchStart', [{ x, y }]);
+  await sleep(150);
+}
+async function move(x, y) {
+  if (!finger) throw new StepError('move: no finger down (a down step first)');
+  const steps = 10;
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: finger.x + ((x - finger.x) * i) / steps, y: finger.y + ((y - finger.y) * i) / steps };
+    await touch('touchMove', [p]);
+    await sleep(16);
+  }
+  finger = { x, y };
+  await sleep(300);
+}
+async function release() {
+  finger = null;
+  await touch('touchEnd', []);
+  await sleep(500);
+}
+
+const keyCodes = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+
+async function labels() {
+  await semantics();
+  return evaluate(`[...document.querySelectorAll('flt-semantics')]
+    .map((e) => (e.getAttribute('role') || '') + ':' + (e.getAttribute('aria-label') || e.textContent || '').slice(0, 70))
+    .filter((x) => x.length > 1)
+    .filter((v, i, a) => a.indexOf(v) === i)
+    .join('\\n')`);
+}
+
+let shots = 0;
+let held = null; // where a swipe with "hold" left the finger
+async function step(s, prefix) {
+  const [op, a, b] = s;
+  switch (op) {
+    case 'nav':
+      return open(a);
+    case 'clear':
+      return clearStorage();
+    case 'back':
+      await evaluate('history.back()');
+      return sleep(1200);
+    case 'theme':
+      if (a !== 'latte' && a !== 'mocha') throw new StepError(`theme: "latte" or "mocha", not ${JSON.stringify(a)}`);
+      params.theme = a;
+      return reloadWithParams();
+    case 'textScale':
+      if (!(Number(a) > 0)) throw new StepError(`textScale: a positive number, not ${JSON.stringify(a)}`);
+      params.textScale = Number(a) === 1 ? null : Number(a);
+      return reloadWithParams();
+    case 'platform':
+      if (a !== 'ios' && a !== 'android' && a !== null) throw new StepError(`platform: "ios", "android" or null, not ${JSON.stringify(a)}`);
+      params.platform = a;
+      return reloadWithParams();
+    case 'swipe': {
+      const [x1, y1, x2, y2, hold] = s.slice(1);
+      if (![x1, y1, x2, y2].every((v) => typeof v === 'number')) throw new StepError('swipe: [x1, y1, x2, y2, "hold"?]');
+      // The pointer first goes there unpressed: without it, a press just after a semantics tap sometimes never reaches
+      // the app (the drag does not start).
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 });
+      await sleep(150);
+      await mouse('mousePressed', x1, y1);
+      await sleep(50);
+      for (let i = 1; i <= 20; i++) {
+        held = [x1 + ((x2 - x1) * i) / 20, y1 + ((y2 - y1) * i) / 20];
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: held[0], y: held[1], button: 'left', buttons: 1 });
+        await sleep(20);
+      }
+      if (hold === 'hold') return sleep(300);
+      await mouse('mouseReleased', x2, y2);
+      held = null;
+      return sleep(1200);
+    }
+    case 'release':
+      if (finger) return release();
+      if (!held) throw new StepError('release: no finger is down (a down, or a swipe with "hold", first)');
+      await mouse('mouseReleased', held[0], held[1]);
+      held = null;
+      return sleep(1200);
+    case 'press': {
+      // A finger (a touch, not the mouse) held still on x, y: a long press where the semantics tree takes the mouse's.
+      const [x, y, ms = 900] = s.slice(1);
+      const at = [{ x, y }];
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
+      await sleep(ms);
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return sleep(1200);
+    }
+    case 'size':
+      if (!(a > 0 && b > 0)) throw new StepError('size: [w, h] in CSS pixels');
+      width = a;
+      height = b;
+      await metrics();
+      return sleep(800);
+    case 'shot': {
+      const file = path.join(outDir, `${prefix}${a}.png`);
+      const r = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+      shots++;
+      return console.log(`shot ${file}`);
+    }
+    case 'click':
+    case 'hold': {
+      const [x, y] = await findOrFail(a, b);
+      if (op === 'click') return tap(x, y);
+      await mouse('mousePressed', x, y);
+      await sleep(900);
+      await mouse('mouseReleased', x, y);
+      return sleep(1200);
+    }
+    case 'expect':
+      await findOrFail(a);
+      return;
+    case 'tap':
+      return tap(a, b);
+    case 'down':
+      return down(Number(a), Number(b));
+    case 'move':
+      return move(Number(a), Number(b));
+    case 'type':
+      await send('Input.insertText', { text: String(a) });
+      return sleep(300);
+    case 'key': {
+      const code = keyCodes[a] ?? 0;
+      for (const type of ['keyDown', 'keyUp']) {
+        await send('Input.dispatchKeyEvent', { type, key: a, code: a, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
+      }
+      return sleep(500);
+    }
+    case 'labels':
+      return console.log(await labels());
+    case 'wait':
+      return sleep(Number(a) || 0);
+    case 'eval':
+      return console.log(await evaluate(String(a)));
+    default:
+      throw new StepError(`unknown step ${JSON.stringify(op)}`);
+  }
+}
+
+async function play(steps, prefix = '') {
+  if (steps[0]?.[0] !== 'nav') await open('?demo');
+  for (const [i, s] of steps.entries()) {
+    try {
+      await step(s, prefix);
+    } catch (e) {
+      throw new StepError(`step ${i + 1} ${JSON.stringify(s)}${prefix ? ` (${prefix.replace(/-$/, '')})` : ''}: ${e.message}`);
+    }
+  }
+}
+
+let status = 0;
+try {
+  fs.mkdirSync(outDir, { recursive: true });
+  const walk = stepsArg === 'walk';
+  const steps = readSteps(walk ? path.join(here, 'shots', 'walk.json') : stepsArg);
+  await connect();
+  ws.addEventListener('message', onMessage);
+  await send('Page.enable');
+  await send('Runtime.enable');
+  listeners.set('Runtime.exceptionThrown', [
+    (p) => console.error(`page: uncaught ${p.exceptionDetails?.exception?.description ?? p.exceptionDetails?.text}`),
+  ]);
+  // The app's own errors (a layout overflow, a failed build) go to the console: show each once, not as a failure.
+  const seen = new Set();
+  listeners.set('Runtime.consoleAPICalled', [
+    (p) => {
+      if (p.type !== 'error') return;
+      const text = p.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 400);
+      if (seen.has(text)) return;
+      seen.add(text);
+      console.error(`page: ${text}`);
+    },
+  ]);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await metrics();
+  if (!walk) await play(steps);
+  else {
+    for (const [device, w, h] of [
+      ['phone', 390, 844],
+      ['tablet', 1024, 768],
+    ]) {
+      for (const theme of ['mocha', 'latte']) {
+        width = w;
+        height = h;
+        await metrics();
+        params.theme = theme;
+        await clearStorage();
+        await play(steps, `${device}-${theme}-`);
+      }
+    }
+  }
+  console.log(`shots: ${shots} screenshot(s) in ${outDir}`);
+} catch (e) {
+  console.error(`shots: ${e instanceof StepError ? '' : 'error: '}${e.message}`);
+  status = 1;
+} finally {
+  await cleanup();
+}
+process.exit(status);

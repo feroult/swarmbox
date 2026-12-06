@@ -73,8 +73,12 @@ void main() {
   });
 
   test('a box that is not there is unreachable', () async {
-    final address = server.base;
-    await server.close();
+    // A port this test keeps, where every connection is dropped unanswered: a freed port could meanwhile go to the test
+    // runner's own socket, and the retry would then fail another file's load.
+    final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(silent.close);
+    silent.listen((socket) => socket.destroy());
+    final address = server.base.replace(port: silent.port);
     final gone = BoxApi(address, backoff: _quick(), retries: 1);
     addTearDown(gone.close);
     await expectLater(gone.meta(), throwsA(isA<BoxUnreachable>()));

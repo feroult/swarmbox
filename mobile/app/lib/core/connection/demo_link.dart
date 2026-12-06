@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:swarmbox_client/swarmbox_client.dart' show FileBytes;
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
@@ -186,6 +187,58 @@ class DemoLink implements BoxLink {
   @override
   Future<Briefing?> getBriefing({Seq? since}) async =>
       capabilities.contains('briefing') ? _refusals(() => box.briefing(since: since)) : null;
+
+  // ---- 1.9 (04 §4.7): the demo box's file tree, previews, a ledger of usage, its worktrees ----
+
+  @override
+  Future<FileStat> fileStat(String path, {String? cwd}) async =>
+      _needs(BoxCapability.files, () => box.fileStat(path, cwd: cwd));
+
+  @override
+  Future<FileList> fileList(String path) async => _needs(BoxCapability.files, () => box.fileList(path));
+
+  @override
+  Future<FileText> fileRead(String path, {int? max}) async =>
+      _needs(BoxCapability.files, () => box.fileRead(path, max: max));
+
+  @override
+  Future<FileBytes> fileRaw(String path) async => _needs(BoxCapability.files, () {
+    final raw = box.fileRaw(path);
+    return FileBytes(raw.bytes, mime: raw.mime);
+  });
+
+  @override
+  Future<PreviewList> previews() async => _needs(BoxCapability.previews, box.previews);
+
+  @override
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) async =>
+      _needs(BoxCapability.usage, () => box.usage(period: period));
+
+  @override
+  Future<WorktreeDetail> worktreeDetail(String worktreeId) async =>
+      _needs(BoxCapability.worktreesDetail, () => box.worktreeDetail(worktreeId));
+
+  @override
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) async =>
+      _needs(BoxCapability.worktreesDetail, () => box.worktreeDiff(worktreeId, file: file));
+
+  @override
+  Future<PushStarted> pushWorktree(String worktreeId) async =>
+      _needs(BoxCapability.worktreesPush, () => box.pushWorktree(worktreeId));
+
+  @override
+  Future<SyncWorktreeResult> syncWorktree(String worktreeId, {bool rebase = false}) async =>
+      _needs(BoxCapability.worktreesDetail, () => box.syncWorktree(worktreeId, rebase: rebase));
+
+  @override
+  Future<void> removeWorktree(String worktreeId, {bool force = false}) async =>
+      _needs(BoxCapability.worktreesDetail, () => box.removeWorktree(worktreeId, force: force));
+
+  /// [read] when the demo box serves [capability] (a test may give it a meta without), else refused `unsupported`.
+  T _needs<T>(String capability, T Function() read) {
+    requireCapability(this, capability);
+    return _refusals(read);
+  }
 
   /// The fake box's refusals as every link reports them.
   static T _refusals<T>(T Function() command) {

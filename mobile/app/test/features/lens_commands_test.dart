@@ -45,7 +45,7 @@ void main() {
   group('the summary on top', () {
     testWidgets('its text, its age and why, in the colour of what it asks', (tester) async {
       await _openLens(tester, 't2');
-      expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run sudo apt-get install libpq-dev'));
+      expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run rm -rf dist'));
       expect(find.text('BLOCKED'), findsOneWidget, reason: 'why the sysop wrote it, as a badge');
       expect(find.text('09:40'), findsOneWidget, reason: 'and when');
     });
@@ -84,10 +84,7 @@ void main() {
       tester,
     ) async {
       final link = await _openLens(tester, 't2');
-      expect(
-        tester.widget<SelectableText>(find.byKey(const Key('lens-screen-text'))).data,
-        contains('Do you want to proceed?'),
-      );
+      expect(_plain(tester, const Key('lens-screen-text')), contains('Do you want to proceed?'));
       final first = link.screenReads;
       await tester.pump(const Duration(seconds: 2));
       expect(link.screenReads, first + 1);
@@ -265,7 +262,8 @@ void main() {
         find.descendant(of: find.byKey(const Key('shell-input')), matching: find.byType(EditableText)),
       );
       expect(field().focusNode.hasFocus, isFalse);
-      await tester.tap(find.byKey(const Key('lens-screen-text')));
+      // On the first line's prompt, not on a link of the screen.
+      await tester.tapAt(tester.getTopLeft(find.byKey(const Key('lens-screen-text'))) + const Offset(4, 8));
       await tester.pump();
       expect(field().focusNode.hasFocus, isTrue);
       expect(tester.testTextInput.isVisible, isTrue);

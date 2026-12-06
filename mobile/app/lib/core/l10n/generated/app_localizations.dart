@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
+import 'app_localizations_pt.dart';
 
 // ignore_for_file: type=lint
 
@@ -89,7 +90,7 @@ abstract class AppLocalizations {
   ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en')];
+  static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('pt')];
 
   /// The app's name: the window and task switcher title. A brand: keep it as is.
   ///
@@ -1357,12 +1358,6 @@ abstract class AppLocalizations {
   /// **'No agents waiting and no pending approvals.'**
   String get inboxAllClearSub;
 
-  /// Under the box's name in Home's head: active agent, busy and shell counts.
-  ///
-  /// In en, this message translates to:
-  /// **'{agents} agents · {busy} busy · {shells} shells'**
-  String homeSubCount(int agents, int busy, int shells);
-
   /// Badge on the pinned Sysop card when there are unread agent summaries.
   ///
   /// In en, this message translates to:
@@ -1776,6 +1771,1002 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Forget {box}'**
   String connectForgetBox(String box);
+
+  /// Settings' section head of the app's language, after Appearance. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LANGUAGE'**
+  String get languageSection;
+
+  /// The title of the in-app language list (the web and Android before 13, where the system has no per-app language).
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get languageTitle;
+
+  /// Settings › Language's row: the app's language now; a tap opens the system's per-app language (iOS, Android 13+) or the in-app list.
+  ///
+  /// In en, this message translates to:
+  /// **'App language'**
+  String get languageAppLanguage;
+
+  /// The in-app list: follow the phone's language (its second line names the language that gives).
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get languageSystem;
+
+  /// Settings › Language's value when the in-app choice is System: the language that gives.
+  ///
+  /// In en, this message translates to:
+  /// **'System ({language})'**
+  String languageSystemNamed(String language);
+
+  /// English. Always written in English, whatever the app's language.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageEnglish;
+
+  /// Brazilian Portuguese. Always written in Portuguese, whatever the app's language.
+  ///
+  /// In en, this message translates to:
+  /// **'Português (Brasil)'**
+  String get languagePortuguese;
+
+  /// Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.
+  ///
+  /// In en, this message translates to:
+  /// **'{picker, select, ios{Chosen in the iPhone\'s Settings, as for any app.} android{Chosen in Android\'s App languages, as for any app.} other{On this device only.}} The box\'s own language is chosen in the Studio.'**
+  String languageNote(String picker);
+
+  /// Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, boxSaid{The box answered {detail}} signInAgain{Cloudflare Access: sign in again ({detail})} accessRequired{The box is behind Cloudflare Access: sign in} accessRefused{Cloudflare Access refused the sign-in} unexpected{Unexpected answer: {detail}} unreachable{Unreachable: {detail}} socketClosed{The connection closed} noAnswer{No answer in time: {detail}} otherApi{The box speaks /m/v{boxApi}, this app /m/v1} appTooOld{The box asks for the app {minApp} or newer; this is {thisApp}} other{{detail}}}'**
+  String linkProblem(String kind, String detail, String boxApi, String minApp, String thisApp);
+
+  /// The goal sent to the sysop by Resolve with Sysop, after a merge with conflicts (in the app's language: the sysop answers in it).
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the merge conflict of {branch} into {base}'**
+  String mergeConflictGoal(String branch, String base);
+
+  /// As mergeConflictGoal, with the files in conflict, comma-separated.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the merge conflict of {branch} into {base} (conflicts: {files})'**
+  String mergeConflictGoalFiles(String branch, String base, String files);
+
+  /// The New session sheet's kind for a plain shell, beside the agents' names (Claude, Codex…).
+  ///
+  /// In en, this message translates to:
+  /// **'Shell'**
+  String get newSessionShell;
+
+  /// Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get appearanceSystem;
+
+  /// The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho.
+  ///
+  /// In en, this message translates to:
+  /// **'System follows this device\'s dark or light mode.'**
+  String get appearanceSystemLine;
+
+  /// In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get linkOpen;
+
+  /// In a web address's action sheet: opens it in the phone's own browser, outside this app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in another app'**
+  String get linkOpenInAnotherApp;
+
+  /// In a web address's action sheet: copies the address.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get linkCopy;
+
+  /// In a web address's action sheet: opens the phone's share sheet with the address.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get linkShare;
+
+  /// In a path's action sheet (a long press on it in the terminal): opens the file of the box in the app's file viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in viewer'**
+  String get linkOpenInViewer;
+
+  /// In a path's action sheet: copies the path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get linkCopyPath;
+
+  /// In a path's action sheet: opens the phone's share sheet with the path.
+  ///
+  /// In en, this message translates to:
+  /// **'Share path'**
+  String get linkSharePath;
+
+  /// In a path's action sheet: writes a message to the sysop that starts with the path; also the title of that message's sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop about this'**
+  String get linkTellSysop;
+
+  /// The hint in the message to the sysop about a path from the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'What should the sysop do with it?'**
+  String get linkTellSysopHint;
+
+  /// Said briefly after a message about a path was sent to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to the sysop'**
+  String get linkToldSysop;
+
+  /// Said briefly after a link or path from the terminal was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get linkCopied;
+
+  /// Said briefly when the phone could not open a web address from the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this link'**
+  String get linkOpenFailed;
+
+  /// The Lens of a tab the box no longer has: under its last known name.
+  ///
+  /// In en, this message translates to:
+  /// **'This session has ended'**
+  String get closedTabEnded;
+
+  /// Under 'This session has ended' when the box keeps the session parked, to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'It is parked: wake it to pick up where it left off.'**
+  String get closedTabParked;
+
+  /// Under 'This session has ended' when there is nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Its tab closed on the box.'**
+  String get closedTabGone;
+
+  /// Button: wakes the parked session of a closed tab and opens it.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake'**
+  String get closedTabWake;
+
+  /// Button: leaves a closed tab's Lens for the home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to home'**
+  String get closedTabHome;
+
+  /// Title of a closed tab this app never saw, so has no name for.
+  ///
+  /// In en, this message translates to:
+  /// **'A closed session'**
+  String get closedTabUnknown;
+
+  /// Title of Settings › Autonomy: the list of the sysop's autonomy levels.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop autonomy'**
+  String get sysopConfigTitle;
+
+  /// Footer under the list of autonomy levels: where the choice lives, when it applies, and that raising it is checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept on the box, for every device; the sysop follows it from its next goal. More autonomy asks for Face ID, a fingerprint or your confirmation first.'**
+  String get sysopConfigNote;
+
+  /// The confirm (and the biometric prompt's reason) before giving the sysop more autonomy.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the sysop to {level}?'**
+  String sysopConfigRaiseTitle(String level);
+
+  /// The button that confirms more autonomy for the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get sysopConfigRaise;
+
+  /// The exact change, in the step-up sheet before more autonomy.
+  ///
+  /// In en, this message translates to:
+  /// **'Autonomy: {from} → {to}'**
+  String sysopConfigChange(String from, String to);
+
+  /// Home's head, under the box's name: how many agents (the part always shown).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 agent} other{{count} agents}}'**
+  String homeSubAgents(int count);
+
+  /// Home's head: how many agents are working (dropped second when the line is narrow).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} busy'**
+  String homeSubBusy(int count);
+
+  /// Home's head: how many plain shells (dropped first when the line is narrow).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 shell} other{{count} shells}}'**
+  String homeSubShells(int count);
+
+  /// Screen reader hint on Home's head (box name and status): a tap opens the Box hub.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the box'**
+  String get homeHeadHint;
+
+  /// The Box hub's title when the box has no name yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Box'**
+  String get hubTitle;
+
+  /// Box hub section head, over Previews, Usage and Files (uppercase like the other section heads).
+  ///
+  /// In en, this message translates to:
+  /// **'ON THE BOX'**
+  String get hubOnTheBox;
+
+  /// Box hub row: the box's dev servers.
+  ///
+  /// In en, this message translates to:
+  /// **'Previews'**
+  String get hubPreviews;
+
+  /// Box hub row: what the agents spent.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get hubUsage;
+
+  /// Value of the Box hub's Usage row: the spend of the last 24 hours, already formatted as money.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} today'**
+  String hubUsageToday(String amount);
+
+  /// Box hub row: browse the box's folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get hubFiles;
+
+  /// Title of the Previews screen: the box's dev servers (web pages a program serves on a port).
+  ///
+  /// In en, this message translates to:
+  /// **'Previews'**
+  String get previewsTitle;
+
+  /// Section of the Previews list: the dev servers shared with swarmbox-preview, which the phone can open.
+  ///
+  /// In en, this message translates to:
+  /// **'SHARED'**
+  String get previewsShared;
+
+  /// Section of the Previews list: servers listening in a repository of the box, not shared yet.
+  ///
+  /// In en, this message translates to:
+  /// **'DETECTED, NOT SHARED'**
+  String get previewsDetected;
+
+  /// Under the Detected section: what these rows are and how to reach one.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers listening in a repository of the box. Share one from the box to open it here.'**
+  String get previewsDetectedNote;
+
+  /// A dev server's state, one word beside its icon: up answers HTTP, listening has no HTTP answer, down has nothing listening.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, up{Up} listening{Listening} down{Down} other{Unknown}}'**
+  String previewsState(String state);
+
+  /// How long the dev server took to answer, in milliseconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{ms} ms'**
+  String previewsLatency(int ms);
+
+  /// Beside a repository's name: the server runs in a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'worktree'**
+  String get previewsWorktree;
+
+  /// What a screen reader says for a preview row.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, port {port}, {state}'**
+  String previewsRowLabel(String name, int port, String state);
+
+  /// Action: opens the preview in the browser view inside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get previewsOpen;
+
+  /// Action: opens the preview in the phone's browser, outside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in another app'**
+  String get previewsOpenInAnotherApp;
+
+  /// Action: copies the preview's address.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get previewsCopyLink;
+
+  /// Swipe action on a preview row: copies its address.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get previewsCopy;
+
+  /// Action: shares the preview's address through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get previewsShare;
+
+  /// Action: copies the command that shares a dev server from the box (swarmbox-preview <port>).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy command'**
+  String get previewsCopyCommand;
+
+  /// Said briefly after something was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get previewsCopied;
+
+  /// Said briefly when the phone could not open a preview's address.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this preview'**
+  String get previewsOpenFailed;
+
+  /// In a down preview's sheet: why it does not open.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing answers on this port now. Start its server in the box again.'**
+  String get previewsDownLine;
+
+  /// In a detected server's sheet, above the command that shares it.
+  ///
+  /// In en, this message translates to:
+  /// **'Not shared yet: run this in the box to open it here and through the tunnel.'**
+  String get previewsDetectedLine;
+
+  /// Title of the empty Previews screen.
+  ///
+  /// In en, this message translates to:
+  /// **'No previews yet'**
+  String get previewsEmptyTitle;
+
+  /// The empty Previews screen: how a dev server gets here. Keep swarmbox-preview; translate <port>.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a dev server in the box on 127.0.0.1, then share it with swarmbox-preview <port>. It shows up here.'**
+  String get previewsEmptyLine;
+
+  /// The command shown and copied on the empty Previews screen; translate only <port>.
+  ///
+  /// In en, this message translates to:
+  /// **'swarmbox-preview <port>'**
+  String get previewsEmptyCommand;
+
+  /// A line over the Previews list when the last read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The box did not answer: the list tries again in a few seconds.'**
+  String get previewsFailed;
+
+  /// The Previews screen when the box is too old to list them.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not serve its previews to the app. Update the box to see them here.'**
+  String get previewsUnsupported;
+
+  /// Settings › This box: the row that opens the Previews screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Previews'**
+  String get previewsSettingsRow;
+
+  /// Beside the Previews row: how many shared previews answer now.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{none up} =1{1 up} other{{count} up}}'**
+  String previewsCount(int count);
+
+  /// Title of the Usage screen (what the agents spent), and its row in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get usageTitle;
+
+  /// Segment of Usage's period control: the last 24 hours. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'24 h'**
+  String get usageRange24h;
+
+  /// Segment of Usage's period control: the last 7 days. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'7 d'**
+  String get usageRange7d;
+
+  /// Segment of Usage's period control: the last 30 days. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'30 d'**
+  String get usageRange30d;
+
+  /// Segment of Usage's period control: all the history.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get usageRangeAll;
+
+  /// The chosen period in words, under a drill-down's title and in the chart's spoken summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
+  String usageRangeLong(String range);
+
+  /// Segment of Usage's switch: count in US dollars.
+  ///
+  /// In en, this message translates to:
+  /// **'\$'**
+  String get usageMeasureCost;
+
+  /// Segment of Usage's switch: count in tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens'**
+  String get usageMeasureTokens;
+
+  /// Under the hero number: the spend went up against the previous period of the same length.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} more than the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeUp(String pct, String range);
+
+  /// Under the hero number: the spend went down against the previous period of the same length.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} less than the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeDown(String pct, String range);
+
+  /// Under the hero number: no change against the previous period.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeSame(String range);
+
+  /// The pace of spend: what 30 days would cost at the period's rate.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} / 30 days at this pace'**
+  String usagePaceMonth(String amount);
+
+  /// The pace of spend: the period's average per day.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} a day'**
+  String usagePaceDay(String amount);
+
+  /// While a finger is on a bar: that bar's share of the whole period.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} of the period'**
+  String usageShareOfRange(String pct);
+
+  /// The label of a bar that covers a week.
+  ///
+  /// In en, this message translates to:
+  /// **'Week of {date}'**
+  String usageWeekOf(String date);
+
+  /// A number of tokens, already shortened (12.4M).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tokens'**
+  String usageTokenCount(String count);
+
+  /// What tapping the agent chip over the chart does (a screen reader's hint): drop the filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Show every agent'**
+  String get usageShowAll;
+
+  /// What a screen reader says for the bar chart.
+  ///
+  /// In en, this message translates to:
+  /// **'{range}, {total}. Highest {when}, {peak}.'**
+  String usageChartSummary(String range, String total, String when, String peak);
+
+  /// A screen reader's hint for the bar chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and drag across the bars to read each one.'**
+  String get usageChartHint;
+
+  /// Section head over the drill-downs (by agent, model, worktree, cache).
+  ///
+  /// In en, this message translates to:
+  /// **'WHERE IT WENT'**
+  String get usageBreakdown;
+
+  /// Drill-down row and screen title: spend per agent.
+  ///
+  /// In en, this message translates to:
+  /// **'By agent'**
+  String get usageByAgent;
+
+  /// Drill-down row and screen title: spend per model.
+  ///
+  /// In en, this message translates to:
+  /// **'By model'**
+  String get usageByModel;
+
+  /// Drill-down row and screen title: spend per worktree (folder) and agent.
+  ///
+  /// In en, this message translates to:
+  /// **'By worktree'**
+  String get usageByWorktree;
+
+  /// Drill-down row and screen title: what the prompt cache did.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache'**
+  String get usageCache;
+
+  /// The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} cache hit'**
+  String usageCacheHit(String pct);
+
+  /// Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit'**
+  String get usageCacheHitRate;
+
+  /// How many agent sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 session} other{{count} sessions}}'**
+  String usageSessions(int count);
+
+  /// How many requests to the model.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 request} other{{count} requests}}'**
+  String usageMessages(int count);
+
+  /// A model the box has no price for: its tokens are in no cost.
+  ///
+  /// In en, this message translates to:
+  /// **'no list price'**
+  String get usageNoPrice;
+
+  /// Under the list of agents in By agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an agent to show only it on the chart.'**
+  String get usageByAgentHint;
+
+  /// Under the list of By worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'A session counts for the folder it started in.'**
+  String get usageByWorktreeNote;
+
+  /// Under the cache hit rate: what the cache saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved ≈ {amount} against the input price'**
+  String usageCacheSaved(String amount);
+
+  /// Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache read'**
+  String get usageCacheReads;
+
+  /// Row: tokens written to the cache (the vendors' word, kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache write'**
+  String get usageCacheWrites;
+
+  /// Row: input tokens that did not come from the cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncached input'**
+  String get usageCacheInput;
+
+  /// Section head of the Cache screen: the cache hit of each model.
+  ///
+  /// In en, this message translates to:
+  /// **'CACHE HIT BY MODEL'**
+  String get usageCacheByModel;
+
+  /// Note at the foot of the Cache screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.'**
+  String get usageCacheDefinition;
+
+  /// Foot note of Usage.
+  ///
+  /// In en, this message translates to:
+  /// **'An estimate at list prices of {date}, not a bill.'**
+  String usagePricesAsOf(String date);
+
+  /// Foot note when the box cut a list.
+  ///
+  /// In en, this message translates to:
+  /// **'Some rows were left out; the totals count everything.'**
+  String get usageTruncated;
+
+  /// Usage with no usage in the period: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing spent'**
+  String get usageEmptyTitle;
+
+  /// Usage with no usage in the period: the line under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'No agent used a model in this period. Try a longer one.'**
+  String get usageEmptyBody;
+
+  /// Usage on a box too old to serve it: title.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not report usage'**
+  String get usageUnsupportedTitle;
+
+  /// Usage on a box too old to serve it: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Update SwarmBox on the box to see what the agents spend.'**
+  String get usageUnsupportedBody;
+
+  /// Usage when the box has no ledger: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage to read yet'**
+  String get usageUnavailableTitle;
+
+  /// Usage when the box has no ledger: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'The box has no usage report: update its image.'**
+  String get usageUnavailableBody;
+
+  /// Usage when the read failed: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the usage'**
+  String get usageFailedTitle;
+
+  /// Usage when the read failed: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Pull down to try again.'**
+  String get usageFailedBody;
+
+  /// Button: read the usage again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get usageRetry;
+
+  /// App bar button of the file viewer: shares the file itself through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get viewerShare;
+
+  /// App bar button of the file viewer: shows a Markdown, JSON or table file as its plain text.
+  ///
+  /// In en, this message translates to:
+  /// **'Show source'**
+  String get viewerShowSource;
+
+  /// App bar button of the file viewer: back from the plain text to the formatted page, tree or table.
+  ///
+  /// In en, this message translates to:
+  /// **'Show formatted'**
+  String get viewerShowFormatted;
+
+  /// App bar toggle of the code viewer: long lines wrap onto the next line instead of scrolling sideways.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrap lines'**
+  String get viewerWrapLines;
+
+  /// Title of the sheet a tap on the file viewer's title opens: the file's whole path, to copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Full path'**
+  String get viewerFullPath;
+
+  /// Button of the full-path sheet: copies the file's path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get viewerCopyPath;
+
+  /// Said briefly after something of a file (its path, a code block, a value) was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get viewerCopied;
+
+  /// Button on a code block of a Markdown file: copies the code.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get viewerCopyCode;
+
+  /// Chip over a Mermaid block of a Markdown file, whose source is shown (the diagram is not drawn yet).
+  ///
+  /// In en, this message translates to:
+  /// **'Mermaid diagram'**
+  String get viewerDiagram;
+
+  /// Under a long file the viewer shows only the start of. shown and size are sizes such as '256 KB' and '1.2 MB'.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {shown} of {size}'**
+  String viewerTruncated(String shown, String size);
+
+  /// Button under a truncated file: reads more of it.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get viewerLoadMore;
+
+  /// Under a table of separated values when the file has more rows than shown.
+  ///
+  /// In en, this message translates to:
+  /// **'The first {count} rows'**
+  String viewerRowsCut(int count);
+
+  /// Title of the sheet that shows one row of a table, field by field.
+  ///
+  /// In en, this message translates to:
+  /// **'Row {number}'**
+  String viewerRowTitle(int number);
+
+  /// What a folded JSON object holds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 key} other{{count} keys}}'**
+  String viewerJsonKeys(int count);
+
+  /// What a folded JSON array holds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item} other{{count} items}}'**
+  String viewerJsonItems(int count);
+
+  /// Above the plain text of a .json file that does not parse.
+  ///
+  /// In en, this message translates to:
+  /// **'This JSON could not be read: its source is shown'**
+  String get viewerNotJson;
+
+  /// Under a picture's name in the full-screen viewer: which picture of the folder it is.
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {count}'**
+  String viewerImageCount(int index, int count);
+
+  /// The main button for a file the phone does not show itself: the share sheet, to open it in another app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in…'**
+  String get viewerOpenIn;
+
+  /// Under the name and size of a PDF, video, web page or binary file in the viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Another app on this device opens it.'**
+  String get viewerOtherHint;
+
+  /// What a file the viewer does not draw is, before its size.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, pdf{PDF document} video{Video} audio{Audio} html{Web page} other{File}}'**
+  String viewerKind(String kind);
+
+  /// Title of the viewer's error state, by why the file could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, notFound{This file is not there anymore} outsideRoot{This file is outside the folders the box shares} restricted{The box never shows this file} tooLarge{This file is too large for the phone} folder{This is a folder} notText{This file is not text} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The file could not be read}}'**
+  String viewerProblem(String problem);
+
+  /// Under the viewer's error title: what the person can do.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
+  String viewerProblemHint(String problem);
+
+  /// Button of the viewer's error state.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get viewerRetry;
+
+  /// Said briefly when the file could not be downloaded for the share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share this file'**
+  String get viewerShareFailed;
+
+  /// In place of a picture that did not load.
+  ///
+  /// In en, this message translates to:
+  /// **'This picture could not be shown'**
+  String get viewerImageFailed;
+
+  /// Read by screen readers for a ticked item of a Markdown task list.
+  ///
+  /// In en, this message translates to:
+  /// **'done'**
+  String get viewerChecked;
+
+  /// Read by screen readers for an unticked item of a Markdown task list.
+  ///
+  /// In en, this message translates to:
+  /// **'to do'**
+  String get viewerUnchecked;
+
+  /// Title of a GitHub alert block in a Markdown file.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, note{Note} tip{Tip} important{Important} warning{Warning} caution{Caution} other{Note}}'**
+  String viewerAlert(String kind);
+
+  /// Read by screen readers while the viewer's placeholder shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the file'**
+  String get viewerLoading;
+
+  /// An action on an agent's tab: rename it (context sheet, rename sheet's button).
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get agentActionRename;
+
+  /// An action on an agent's tab: interrupt what it is doing (swipe button, context sheet).
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt'**
+  String get agentActionInterrupt;
+
+  /// An action on an agent: copy the name of its git branch.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy branch'**
+  String get agentActionCopyBranch;
+
+  /// An action on an agent's tab: close it (swipe button, context sheet, the confirm's button).
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get agentActionClose;
+
+  /// The Lens header's button that opens the agent's actions (screen readers).
+  ///
+  /// In en, this message translates to:
+  /// **'Agent actions'**
+  String get agentActionMenu;
+
+  /// The short word on the swipe button that points the sysop at this agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Point'**
+  String get agentSwipePoint;
+
+  /// The short word on the swipe button that stops pointing the sysop at this agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpoint'**
+  String get agentSwipeUnpoint;
+
+  /// Said after an interrupt was sent to an agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted {name}'**
+  String agentInterrupted(String name);
+
+  /// The destructive confirm's title before closing an agent's tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Close {name}?'**
+  String agentCloseTitle(String name);
+
+  /// In the close confirm, when the agent is working or blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working: closing stops what it is doing.'**
+  String get agentCloseWorking;
+
+  /// In the close confirm: what happens to a pinned session.
+  ///
+  /// In en, this message translates to:
+  /// **'Its session is parked, to wake later with its conversation.'**
+  String get agentCloseParked;
+
+  /// In the close confirm: a pinned session in a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Its session is parked with its worktree {branch} and the commits in it, to wake later.'**
+  String agentCloseParkedWorktree(String branch);
+
+  /// In the close confirm: an unpinned session in a worktree; the worktree waits on home.
+  ///
+  /// In en, this message translates to:
+  /// **'Its worktree {branch} and the commits in it are kept as pending, to merge or remove.'**
+  String agentClosePending(String branch);
+
+  /// In the close confirm: neither a pin nor a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'The tab closes, and nothing is kept to wake.'**
+  String get agentCloseEnds;
+
+  /// Said after an agent's tab was closed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed {name}'**
+  String agentClosed(String name);
+
+  /// The rename sheet's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename the tab'**
+  String get agentRenameTitle;
+
+  /// The rename field's hint when empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab name'**
+  String get agentRenameHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
@@ -1787,7 +2778,7 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['en'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>['en', 'pt'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -1798,6 +2789,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'en':
       return AppLocalizationsEn();
+    case 'pt':
+      return AppLocalizationsPt();
   }
 
   throw FlutterError(

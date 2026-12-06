@@ -6,14 +6,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
+import '../../agents/presentation/agent_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/sysop_dock.dart';
+import '../application/closed_tab.dart';
 import '../application/lens_presence.dart';
 import '../application/lens_provider.dart';
 import '../domain/lens.dart';
+import 'closed_tab_view.dart';
 import 'lens_sections.dart';
 import 'terminal_screen.dart';
 
@@ -41,6 +45,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     super.initState();
     _presence = ref.read(lensPresenceProvider);
     _presence.show(widget.agentId);
+    ref.read(seenTabsProvider); // remembers this tab's name, should it close while open
   }
 
   @override
@@ -64,25 +69,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
 
-    if (lens == null) {
-      return Scaffold(
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _AgentHeader(lens: null, agentId: widget.agentId),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  l10n.tabClosed,
-                  style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    if (lens == null) return ClosedTabView(agentId: widget.agentId);
 
     // A shell is its terminal: it opens straight into it, full screen.
     if (lens.card.isShell) {
@@ -101,6 +88,16 @@ class _LensScreenState extends ConsumerState<LensScreen> {
               lens: lens,
               agentId: widget.agentId,
               onOpenTerminal: () => unawaited(context.push(Routes.terminal(widget.agentId))),
+              onActions: (anchor) => unawaited(
+                showAgentActions(
+                  context,
+                  ref,
+                  card,
+                  pointedId: ref.read(sysopHomeProvider)?.pointed?.agentId,
+                  inLens: true,
+                  anchor: anchor,
+                ),
+              ),
             ),
             _AgentStatusStrip(lens: lens),
             Expanded(
@@ -144,11 +141,14 @@ class _LensScreenState extends ConsumerState<LensScreen> {
 }
 
 class _AgentHeader extends StatelessWidget {
-  const _AgentHeader({required this.lens, required this.agentId, this.onOpenTerminal});
+  const _AgentHeader({required this.lens, required this.agentId, this.onOpenTerminal, this.onActions});
 
   final Lens? lens;
   final String agentId;
   final VoidCallback? onOpenTerminal;
+
+  /// Opens the agent's actions, anchored at the button (where a tablet's menu points).
+  final ValueChanged<Rect>? onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +216,25 @@ class _AgentHeader extends StatelessWidget {
                 icon: Text(
                   '>_',
                   style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.textMuted),
+                ),
+              ),
+            if (onActions != null)
+              Builder(
+                builder: (button) => IconButton(
+                  key: const Key('lens-actions'),
+                  tooltip: l10n.agentActionMenu,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
+                  onPressed: () {
+                    final box = button.findRenderObject()! as RenderBox;
+                    onActions!(box.localToGlobal(Offset.zero) & box.size);
+                  },
+                  icon: Icon(
+                    isCupertino(context) ? Icons.more_horiz_rounded : Icons.more_vert_rounded,
+                    size: 22,
+                    color: c.textMuted,
+                  ),
                 ),
               ),
           ],
@@ -317,8 +336,12 @@ class _AgentTerminalPreview extends StatelessWidget {
                 ],
               ),
             ),
-            IgnorePointer(
-              child: LensScreenText(agentId: agentId, height: 188, showHeader: false, borderRadius: BorderRadius.zero),
+            LensScreenText(
+              agentId: agentId,
+              height: 188,
+              showHeader: false,
+              borderRadius: BorderRadius.zero,
+              onTap: onOpen,
             ),
           ],
         ),
