@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/stack-gc-request.schema.json",
+  "title": "POST /m/v1/stacks/gc",
+  "description": "Run Nix store garbage collection to free unused space (1.11, capability box.admin, scope box.admin, signed, step-up always; routes-system.mjs /api/stacks/gc). confirm: true is required (400 confirm_required otherwise). Answers 202 with a job (job.schema.json). Refused: 400 confirm_required; 409 job_busy.",
+  "type": "object",
+  "required": ["confirm"],
+  "properties": {
+    "confirm": { "const": true }
+  },
+  "additionalProperties": false
+}

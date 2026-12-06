@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/package-action-request.schema.json",
+  "title": "POST /m/v1/packages/{name}",
+  "description": "Add or remove a box-wide nixpkgs package (1.11, capability box.admin, scope box.admin, signed, step-up always; routes-system.mjs /api/packages/add|remove). Removing requires confirm: true (400 confirm_required otherwise). Answers 202 with a job (job.schema.json). Refused: 400 bad_packages, confirm_required; 409 job_busy.",
+  "type": "object",
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["add", "remove"] },
+    "confirm": { "description": "Required when action is remove.", "const": true }
+  },
+  "if": { "properties": { "action": { "const": "remove" } } },
+  "then": { "required": ["action", "confirm"] },
+  "additionalProperties": false
+}

@@ -20,7 +20,7 @@ import { handleMobileReads } from './mobile-reads.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 import { readLanguagePrefs } from './agent-language.mjs';
 
-export const API_VERSION = '1.10';
+export const API_VERSION = '1.11';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 

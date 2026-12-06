@@ -1,0 +1,9 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "path": "paste/a.png",
+  "name": "a.png",
+  "bytes": 120,
+  "mime": "image/png"
+}

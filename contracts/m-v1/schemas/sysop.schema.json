@@ -73,6 +73,14 @@
         "auto",
         "full-auto"
       ]
+    },
+    "summaries_mode": {
+      "description": "Whether the sysop writes per-turn summaries (1.11): auto, on, off.",
+      "enum": [
+        "auto",
+        "on",
+        "off"
+      ]
     }
   }
 }
