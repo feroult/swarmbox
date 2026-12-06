@@ -1313,15 +1313,21 @@
   "@newUpdatesCount": {
     "description": "Badge on the pinned Sysop card when there are unread agent summaries.",
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "shellsAndParked": "Shells ({shells}) · Parked ({parked})",
   "@shellsAndParked": {
     "description": "Collapsible secondary row on Home for plain shells and parked sessions.",
     "placeholders": {
-      "shells": { "type": "int" },
-      "parked": { "type": "int" }
+      "shells": {
+        "type": "int"
+      },
+      "parked": {
+        "type": "int"
+      }
     }
   },
   "newSessionTitle": "New session",
@@ -1376,15 +1382,21 @@
   "@newSessionStartInPlace": {
     "description": "Primary CTA of the New session sheet for an agent.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "place": { "type": "String" }
+      "kind": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
     }
   },
   "newSessionOpenShellInPlace": "Open Shell in {place}",
   "@newSessionOpenShellInPlace": {
     "description": "Primary CTA of the New session sheet for a shell.",
     "placeholders": {
-      "place": { "type": "String" }
+      "place": {
+        "type": "String"
+      }
     }
   },
   "newSessionHomeFolder": "~ (home)",
@@ -1415,21 +1427,27 @@
   "@directModeWarn": {
     "description": "Amber warning above the agent dock when DIRECT mode is selected.",
     "placeholders": {
-      "agent": { "type": "String" }
+      "agent": {
+        "type": "String"
+      }
     }
   },
   "typeIntoTerminal": "Type into {agent}'s terminal…",
   "@typeIntoTerminal": {
     "description": "Placeholder in the agent dock when DIRECT mode is selected.",
     "placeholders": {
-      "agent": { "type": "String" }
+      "agent": {
+        "type": "String"
+      }
     }
   },
   "tellSysopAbout": "Tell the sysop about {agent}…",
   "@tellSysopAbout": {
     "description": "Placeholder in the agent dock when SYSOP mode is selected.",
     "placeholders": {
-      "agent": { "type": "String" }
+      "agent": {
+        "type": "String"
+      }
     }
   },
   "todayLabel": "TODAY",
@@ -1460,9 +1478,15 @@
   "@sysopChatSub": {
     "description": "Subtitle in the Sysop multi-agent screen header.",
     "placeholders": {
-      "box": { "type": "String" },
-      "repos": { "type": "int" },
-      "agents": { "type": "int" }
+      "box": {
+        "type": "String"
+      },
+      "repos": {
+        "type": "int"
+      },
+      "agents": {
+        "type": "int"
+      }
     }
   },
   "sysopCoordinateHint": "Coordinate agents or worktrees…",
@@ -1473,23 +1497,33 @@
   "@sysopMultiAgentSummary": {
     "description": "Fallback one-line summary on the pinned Sysop card on Home.",
     "placeholders": {
-      "busy": { "type": "int" },
-      "done": { "type": "int" }
+      "busy": {
+        "type": "int"
+      },
+      "done": {
+        "type": "int"
+      }
     }
   },
   "sysopNeedsAttention": "{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}",
   "@sysopNeedsAttention": {
     "description": "One-line summary on the pinned Sysop card on Home when items are waiting.",
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "newSessionRequested": "Asked the sysop to open {kind} in {place}",
   "@newSessionRequested": {
     "description": "Feedback shown when a new session request is sent through the sysop.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "place": { "type": "String" }
+      "kind": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
     }
   },
   "shellLabel": "shell",
@@ -1500,14 +1534,18 @@
   "@timelinePill": {
     "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.",
     "placeholders": {
-      "cause": { "type": "String" }
+      "cause": {
+        "type": "String"
+      }
     }
   },
   "timelineStepPill": "{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}",
   "@timelineStepPill": {
     "description": "The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.",
     "placeholders": {
-      "state": { "type": "String" }
+      "state": {
+        "type": "String"
+      }
     }
   },
   "permissionInTerminal": "Permission dialog in terminal",
@@ -1530,15 +1568,21 @@
   "@catchUpSince": {
     "description": "The sysop's catch-up in its chat, above the list of agents with a new summary.",
     "placeholders": {
-      "count": { "type": "int" },
-      "time": { "type": "String" }
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
     }
   },
   "catchUpMeta": "{time} · catch-up",
   "@catchUpMeta": {
     "description": "Under the sysop's catch-up: the newest summary's time.",
     "placeholders": {
-      "time": { "type": "String" }
+      "time": {
+        "type": "String"
+      }
     }
   },
   "yesterdayLabel": "YESTERDAY",
@@ -1546,23 +1590,47 @@
     "description": "Day divider in an agent's timeline, for what happened yesterday."
   },
   "keyTab": "Tab",
-  "@keyTab": {"description": "The terminal key bar's Tab key."},
+  "@keyTab": {
+    "description": "The terminal key bar's Tab key."
+  },
   "keyCtrlC": "Ctrl+C",
-  "@keyCtrlC": {"description": "What the terminal key bar's ^C key is called for a screen reader: it interrupts the program."},
+  "@keyCtrlC": {
+    "description": "What the terminal key bar's ^C key is called for a screen reader: it interrupts the program."
+  },
   "keyLeft": "Left",
-  "@keyLeft": {"description": "The terminal key bar's left arrow, for a screen reader."},
+  "@keyLeft": {
+    "description": "The terminal key bar's left arrow, for a screen reader."
+  },
   "keyUp": "Up",
-  "@keyUp": {"description": "The terminal key bar's up arrow, for a screen reader."},
+  "@keyUp": {
+    "description": "The terminal key bar's up arrow, for a screen reader."
+  },
   "keyDown": "Down",
-  "@keyDown": {"description": "The terminal key bar's down arrow, for a screen reader."},
+  "@keyDown": {
+    "description": "The terminal key bar's down arrow, for a screen reader."
+  },
   "keyRight": "Right",
-  "@keyRight": {"description": "The terminal key bar's right arrow, for a screen reader."},
+  "@keyRight": {
+    "description": "The terminal key bar's right arrow, for a screen reader."
+  },
   "terminalTypeAgent": "Type to {agent}…",
-  "@terminalTypeAgent": {"description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.", "placeholders": {"agent": {"type": "String", "example": "Backoff Cap"}}},
+  "@terminalTypeAgent": {
+    "description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
+    }
+  },
   "operatorWatching": "OPERATOR · WATCHING {count}",
   "@operatorWatching": {
     "description": "Kicker above the Sysop operator deck on Home.",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "workspacesLabel": "WORKSPACES",
   "@workspacesLabel": {
@@ -1600,8 +1668,14 @@
   "@mergeConflictBody": {
     "description": "Body of the merge-conflict dialog; the conflicting files follow it, one per line.",
     "placeholders": {
-      "branch": { "type": "String", "example": "sb/backoff-cap" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "sb/backoff-cap"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "mergeConflictEscalate": "Resolve with Sysop",
@@ -1612,15 +1686,24 @@
   "@mergedInto": {
     "description": "Said briefly after a worktree was merged into its base.",
     "placeholders": {
-      "branch": { "type": "String", "example": "sb/backoff-cap" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "sb/backoff-cap"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "wokeParked": "Woke {title}",
   "@wokeParked": {
     "description": "Said briefly after a parked session was woken.",
     "placeholders": {
-      "title": { "type": "String", "example": "Backoff Cap" }
+      "title": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
     }
   },
   "voiceUndo": "Undo",
@@ -1635,7 +1718,10 @@
   "@connectForgetBox": {
     "description": "What a screen reader says for Forget on a known box's line of screen 01 (one that unpaired this phone).",
     "placeholders": {
-      "box": { "type": "String", "example": "devbox" }
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
     }
   },
   "languageSection": "LANGUAGE",
@@ -1658,7 +1744,10 @@
   "@languageSystemNamed": {
     "description": "Settings › Language's value when the in-app choice is System: the language that gives.",
     "placeholders": {
-      "language": { "type": "String", "example": "English" }
+      "language": {
+        "type": "String",
+        "example": "English"
+      }
     }
   },
   "languageEnglish": "English",
@@ -1673,35 +1762,66 @@
   "@languageNote": {
     "description": "Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.",
     "placeholders": {
-      "picker": { "type": "String" }
+      "picker": {
+        "type": "String"
+      }
     }
   },
   "linkProblem": "{kind, select, boxSaid{The box answered {detail}} signInAgain{Cloudflare Access: sign in again ({detail})} accessRequired{The box is behind Cloudflare Access: sign in} accessRefused{Cloudflare Access refused the sign-in} unexpected{Unexpected answer: {detail}} unreachable{Unreachable: {detail}} socketClosed{The connection closed} noAnswer{No answer in time: {detail}} otherApi{The box speaks /m/v{boxApi}, this app /m/v1} appTooOld{The box asks for the app {minApp} or newer; this is {thisApp}} other{{detail}}}",
   "@linkProblem": {
     "description": "Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "detail": { "type": "String", "example": "403 forbidden: device unknown" },
-      "boxApi": { "type": "String", "example": "2" },
-      "minApp": { "type": "String", "example": "9.0.0" },
-      "thisApp": { "type": "String", "example": "0.1.0" }
+      "kind": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String",
+        "example": "403 forbidden: device unknown"
+      },
+      "boxApi": {
+        "type": "String",
+        "example": "2"
+      },
+      "minApp": {
+        "type": "String",
+        "example": "9.0.0"
+      },
+      "thisApp": {
+        "type": "String",
+        "example": "0.1.0"
+      }
     }
   },
   "mergeConflictGoal": "Resolve the merge conflict of {branch} into {base}",
   "@mergeConflictGoal": {
     "description": "The goal sent to the sysop by Resolve with Sysop, after a merge with conflicts (in the app's language: the sysop answers in it).",
     "placeholders": {
-      "branch": { "type": "String", "example": "retry-jitter" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "mergeConflictGoalFiles": "Resolve the merge conflict of {branch} into {base} (conflicts: {files})",
   "@mergeConflictGoalFiles": {
     "description": "As mergeConflictGoal, with the files in conflict, comma-separated.",
     "placeholders": {
-      "branch": { "type": "String", "example": "retry-jitter" },
-      "base": { "type": "String", "example": "main" },
-      "files": { "type": "String", "example": "lib/retry.dart, test/retry_test.dart" }
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      },
+      "files": {
+        "type": "String",
+        "example": "lib/retry.dart, test/retry_test.dart"
+      }
     }
   },
   "newSessionShell": "Shell",
@@ -1827,17 +1947,29 @@
   "homeSubAgents": "{count, plural, =1{1 agent} other{{count} agents}}",
   "@homeSubAgents": {
     "description": "Home's head, under the box's name: how many agents (the part always shown).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeSubBusy": "{count} busy",
   "@homeSubBusy": {
     "description": "Home's head: how many agents are working (dropped second when the line is narrow).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeSubShells": "{count, plural, =1{1 shell} other{{count} shells}}",
   "@homeSubShells": {
     "description": "Home's head: how many plain shells (dropped first when the line is narrow).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeHeadHint": "Opens the box",
   "@homeHeadHint": {
@@ -1862,7 +1994,12 @@
   "hubUsageToday": "{amount} today",
   "@hubUsageToday": {
     "description": "Value of the Box hub's Usage row: the spend of the last 24 hours, already formatted as money.",
-    "placeholders": { "amount": { "type": "String", "example": "$3.20" } }
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$3.20"
+      }
+    }
   },
   "hubFiles": "Files",
   "@hubFiles": {
@@ -1995,101 +2132,301 @@
     }
   },
   "usageTitle": "Usage",
-  "@usageTitle": {"description": "Title of the Usage screen (what the agents spent), and its row in Settings."},
+  "@usageTitle": {
+    "description": "Title of the Usage screen (what the agents spent), and its row in Settings."
+  },
   "usageRange24h": "24 h",
-  "@usageRange24h": {"description": "Segment of Usage's period control: the last 24 hours. Short."},
+  "@usageRange24h": {
+    "description": "Segment of Usage's period control: the last 24 hours. Short."
+  },
   "usageRange7d": "7 d",
-  "@usageRange7d": {"description": "Segment of Usage's period control: the last 7 days. Short."},
+  "@usageRange7d": {
+    "description": "Segment of Usage's period control: the last 7 days. Short."
+  },
   "usageRange30d": "30 d",
-  "@usageRange30d": {"description": "Segment of Usage's period control: the last 30 days. Short."},
+  "@usageRange30d": {
+    "description": "Segment of Usage's period control: the last 30 days. Short."
+  },
   "usageRangeAll": "All",
-  "@usageRangeAll": {"description": "Segment of Usage's period control: all the history."},
+  "@usageRangeAll": {
+    "description": "Segment of Usage's period control: all the history."
+  },
   "usageRangeLong": "{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}",
-  "@usageRangeLong": {"description": "The chosen period in words, under a drill-down's title and in the chart's spoken summary.", "placeholders": {"range": {"type": "String"}}},
+  "@usageRangeLong": {
+    "description": "The chosen period in words, under a drill-down's title and in the chart's spoken summary.",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageMeasureCost": "$",
-  "@usageMeasureCost": {"description": "Segment of Usage's switch: count in US dollars."},
+  "@usageMeasureCost": {
+    "description": "Segment of Usage's switch: count in US dollars."
+  },
   "usageMeasureTokens": "Tokens",
-  "@usageMeasureTokens": {"description": "Segment of Usage's switch: count in tokens."},
+  "@usageMeasureTokens": {
+    "description": "Segment of Usage's switch: count in tokens."
+  },
   "usageChangeUp": "{pct} more than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeUp": {"description": "Under the hero number: the spend went up against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "@usageChangeUp": {
+    "description": "Under the hero number: the spend went up against the previous period of the same length.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "12%"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageChangeDown": "{pct} less than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeDown": {"description": "Under the hero number: the spend went down against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "@usageChangeDown": {
+    "description": "Under the hero number: the spend went down against the previous period of the same length.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "12%"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageChangeSame": "Same as the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeSame": {"description": "Under the hero number: no change against the previous period.", "placeholders": {"range": {"type": "String"}}},
+  "@usageChangeSame": {
+    "description": "Under the hero number: no change against the previous period.",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usagePaceMonth": "≈ {amount} / 30 days at this pace",
-  "@usagePaceMonth": {"description": "The pace of spend: what 30 days would cost at the period's rate.", "placeholders": {"amount": {"type": "String", "example": "$41"}}},
+  "@usagePaceMonth": {
+    "description": "The pace of spend: what 30 days would cost at the period's rate.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$41"
+      }
+    }
+  },
   "usagePaceDay": "≈ {amount} a day",
-  "@usagePaceDay": {"description": "The pace of spend: the period's average per day.", "placeholders": {"amount": {"type": "String", "example": "$1.37"}}},
+  "@usagePaceDay": {
+    "description": "The pace of spend: the period's average per day.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$1.37"
+      }
+    }
+  },
   "usageShareOfRange": "{pct} of the period",
-  "@usageShareOfRange": {"description": "While a finger is on a bar: that bar's share of the whole period.", "placeholders": {"pct": {"type": "String", "example": "14%"}}},
+  "@usageShareOfRange": {
+    "description": "While a finger is on a bar: that bar's share of the whole period.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "14%"
+      }
+    }
+  },
   "usageWeekOf": "Week of {date}",
-  "@usageWeekOf": {"description": "The label of a bar that covers a week.", "placeholders": {"date": {"type": "String", "example": "Nov 24"}}},
+  "@usageWeekOf": {
+    "description": "The label of a bar that covers a week.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Nov 24"
+      }
+    }
+  },
   "usageTokenCount": "{count} tokens",
-  "@usageTokenCount": {"description": "A number of tokens, already shortened (12.4M).", "placeholders": {"count": {"type": "String", "example": "12.4M"}}},
+  "@usageTokenCount": {
+    "description": "A number of tokens, already shortened (12.4M).",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "12.4M"
+      }
+    }
+  },
   "usageShowAll": "Show every agent",
-  "@usageShowAll": {"description": "What tapping the agent chip over the chart does (a screen reader's hint): drop the filter."},
+  "@usageShowAll": {
+    "description": "What tapping the agent chip over the chart does (a screen reader's hint): drop the filter."
+  },
   "usageChartSummary": "{range}, {total}. Highest {when}, {peak}.",
-  "@usageChartSummary": {"description": "What a screen reader says for the bar chart.", "placeholders": {"range": {"type": "String", "example": "Last 7 days"}, "total": {"type": "String", "example": "$12.40"}, "when": {"type": "String", "example": "Tue, Nov 24"}, "peak": {"type": "String", "example": "$3.10"}}},
+  "@usageChartSummary": {
+    "description": "What a screen reader says for the bar chart.",
+    "placeholders": {
+      "range": {
+        "type": "String",
+        "example": "Last 7 days"
+      },
+      "total": {
+        "type": "String",
+        "example": "$12.40"
+      },
+      "when": {
+        "type": "String",
+        "example": "Tue, Nov 24"
+      },
+      "peak": {
+        "type": "String",
+        "example": "$3.10"
+      }
+    }
+  },
   "usageChartHint": "Touch and drag across the bars to read each one.",
-  "@usageChartHint": {"description": "A screen reader's hint for the bar chart."},
+  "@usageChartHint": {
+    "description": "A screen reader's hint for the bar chart."
+  },
   "usageBreakdown": "WHERE IT WENT",
-  "@usageBreakdown": {"description": "Section head over the drill-downs (by agent, model, worktree, cache)."},
+  "@usageBreakdown": {
+    "description": "Section head over the drill-downs (by agent, model, worktree, cache)."
+  },
   "usageByAgent": "By agent",
-  "@usageByAgent": {"description": "Drill-down row and screen title: spend per agent."},
+  "@usageByAgent": {
+    "description": "Drill-down row and screen title: spend per agent."
+  },
   "usageByModel": "By model",
-  "@usageByModel": {"description": "Drill-down row and screen title: spend per model."},
+  "@usageByModel": {
+    "description": "Drill-down row and screen title: spend per model."
+  },
   "usageByWorktree": "By worktree",
-  "@usageByWorktree": {"description": "Drill-down row and screen title: spend per worktree (folder) and agent."},
+  "@usageByWorktree": {
+    "description": "Drill-down row and screen title: spend per worktree (folder) and agent."
+  },
   "usageCache": "Cache",
-  "@usageCache": {"description": "Drill-down row and screen title: what the prompt cache did."},
+  "@usageCache": {
+    "description": "Drill-down row and screen title: what the prompt cache did."
+  },
   "usageCacheHit": "{pct} cache hit",
-  "@usageCacheHit": {"description": "The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.", "placeholders": {"pct": {"type": "String", "example": "62%"}}},
+  "@usageCacheHit": {
+    "description": "The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "62%"
+      }
+    }
+  },
   "usageCacheHitRate": "Cache hit",
-  "@usageCacheHitRate": {"description": "Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR)."},
+  "@usageCacheHitRate": {
+    "description": "Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR)."
+  },
   "usageSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
-  "@usageSessions": {"description": "How many agent sessions.", "placeholders": {"count": {"type": "int"}}},
+  "@usageSessions": {
+    "description": "How many agent sessions.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "usageMessages": "{count, plural, =1{1 request} other{{count} requests}}",
-  "@usageMessages": {"description": "How many requests to the model.", "placeholders": {"count": {"type": "int"}}},
+  "@usageMessages": {
+    "description": "How many requests to the model.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "usageNoPrice": "no list price",
-  "@usageNoPrice": {"description": "A model the box has no price for: its tokens are in no cost."},
+  "@usageNoPrice": {
+    "description": "A model the box has no price for: its tokens are in no cost."
+  },
   "usageByAgentHint": "Tap an agent to show only it on the chart.",
-  "@usageByAgentHint": {"description": "Under the list of agents in By agent."},
+  "@usageByAgentHint": {
+    "description": "Under the list of agents in By agent."
+  },
   "usageByWorktreeNote": "A session counts for the folder it started in.",
-  "@usageByWorktreeNote": {"description": "Under the list of By worktree."},
+  "@usageByWorktreeNote": {
+    "description": "Under the list of By worktree."
+  },
   "usageCacheSaved": "Saved ≈ {amount} against the input price",
-  "@usageCacheSaved": {"description": "Under the cache hit rate: what the cache saved.", "placeholders": {"amount": {"type": "String", "example": "$8.20"}}},
+  "@usageCacheSaved": {
+    "description": "Under the cache hit rate: what the cache saved.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$8.20"
+      }
+    }
+  },
   "usageCacheReads": "Cache read",
-  "@usageCacheReads": {"description": "Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR)."},
+  "@usageCacheReads": {
+    "description": "Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR)."
+  },
   "usageCacheWrites": "Cache write",
-  "@usageCacheWrites": {"description": "Row: tokens written to the cache (the vendors' word, kept in English in pt-BR)."},
+  "@usageCacheWrites": {
+    "description": "Row: tokens written to the cache (the vendors' word, kept in English in pt-BR)."
+  },
   "usageCacheInput": "Uncached input",
-  "@usageCacheInput": {"description": "Row: input tokens that did not come from the cache."},
+  "@usageCacheInput": {
+    "description": "Row: input tokens that did not come from the cache."
+  },
   "usageCacheByModel": "CACHE HIT BY MODEL",
-  "@usageCacheByModel": {"description": "Section head of the Cache screen: the cache hit of each model."},
+  "@usageCacheByModel": {
+    "description": "Section head of the Cache screen: the cache hit of each model."
+  },
   "usageCacheDefinition": "Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.",
-  "@usageCacheDefinition": {"description": "Note at the foot of the Cache screen."},
+  "@usageCacheDefinition": {
+    "description": "Note at the foot of the Cache screen."
+  },
   "usagePricesAsOf": "An estimate at list prices of {date}, not a bill.",
-  "@usagePricesAsOf": {"description": "Foot note of Usage.", "placeholders": {"date": {"type": "String", "example": "Nov 15, 2026"}}},
+  "@usagePricesAsOf": {
+    "description": "Foot note of Usage.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Nov 15, 2026"
+      }
+    }
+  },
   "usageTruncated": "Some rows were left out; the totals count everything.",
-  "@usageTruncated": {"description": "Foot note when the box cut a list."},
+  "@usageTruncated": {
+    "description": "Foot note when the box cut a list."
+  },
   "usageEmptyTitle": "Nothing spent",
-  "@usageEmptyTitle": {"description": "Usage with no usage in the period: title."},
+  "@usageEmptyTitle": {
+    "description": "Usage with no usage in the period: title."
+  },
   "usageEmptyBody": "No agent used a model in this period. Try a longer one.",
-  "@usageEmptyBody": {"description": "Usage with no usage in the period: the line under the title."},
+  "@usageEmptyBody": {
+    "description": "Usage with no usage in the period: the line under the title."
+  },
   "usageUnsupportedTitle": "This box does not report usage",
-  "@usageUnsupportedTitle": {"description": "Usage on a box too old to serve it: title."},
+  "@usageUnsupportedTitle": {
+    "description": "Usage on a box too old to serve it: title."
+  },
   "usageUnsupportedBody": "Update SwarmBox on the box to see what the agents spend.",
-  "@usageUnsupportedBody": {"description": "Usage on a box too old to serve it: what to do."},
+  "@usageUnsupportedBody": {
+    "description": "Usage on a box too old to serve it: what to do."
+  },
   "usageUnavailableTitle": "No usage to read yet",
-  "@usageUnavailableTitle": {"description": "Usage when the box has no ledger: title."},
+  "@usageUnavailableTitle": {
+    "description": "Usage when the box has no ledger: title."
+  },
   "usageUnavailableBody": "The box has no usage report: update its image.",
-  "@usageUnavailableBody": {"description": "Usage when the box has no ledger: what to do."},
+  "@usageUnavailableBody": {
+    "description": "Usage when the box has no ledger: what to do."
+  },
   "usageFailedTitle": "Could not read the usage",
-  "@usageFailedTitle": {"description": "Usage when the read failed: title."},
+  "@usageFailedTitle": {
+    "description": "Usage when the read failed: title."
+  },
   "usageFailedBody": "Pull down to try again.",
-  "@usageFailedBody": {"description": "Usage when the read failed: what to do."},
+  "@usageFailedBody": {
+    "description": "Usage when the read failed: what to do."
+  },
   "usageRetry": "Try again",
-  "@usageRetry": {"description": "Button: read the usage again."},
+  "@usageRetry": {
+    "description": "Button: read the usage again."
+  },
   "viewerShare": "Share",
   "@viewerShare": {
     "description": "App bar button of the file viewer: shares the file itself through the system's share sheet."
@@ -2692,6 +3029,153 @@
       }
     }
   },
+  "terminalKeyCtrlD": "Ctrl+D",
+  "@terminalKeyCtrlD": {
+    "description": "Screen reader label for the ^D key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlZ": "Ctrl+Z",
+  "@terminalKeyCtrlZ": {
+    "description": "Screen reader label for the ^Z key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlL": "Ctrl+L",
+  "@terminalKeyCtrlL": {
+    "description": "Screen reader label for the ^L key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlR": "Ctrl+R",
+  "@terminalKeyCtrlR": {
+    "description": "Screen reader label for the ^R key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlA": "Ctrl+A",
+  "@terminalKeyCtrlA": {
+    "description": "Screen reader label for the ^A key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlE": "Ctrl+E",
+  "@terminalKeyCtrlE": {
+    "description": "Screen reader label for the ^E key on the terminal accessory bar."
+  },
+  "terminalKeyShiftTab": "Shift+Tab",
+  "@terminalKeyShiftTab": {
+    "description": "Screen reader label for the Shift+Tab key on the terminal accessory bar."
+  },
+  "terminalKeyHome": "Home",
+  "@terminalKeyHome": {
+    "description": "Label and screen reader name for the Home key on the terminal accessory bar."
+  },
+  "terminalKeyEnd": "End",
+  "@terminalKeyEnd": {
+    "description": "Label and screen reader name for the End key on the terminal accessory bar."
+  },
+  "terminalKeyPgUp": "Page Up",
+  "@terminalKeyPgUp": {
+    "description": "Screen reader label for the PgUp key on the terminal accessory bar."
+  },
+  "terminalKeyPgDn": "Page Down",
+  "@terminalKeyPgDn": {
+    "description": "Screen reader label for the PgDn key on the terminal accessory bar."
+  },
+  "terminalKeyPipe": "Pipe",
+  "@terminalKeyPipe": {
+    "description": "Screen reader label for the | symbol key on the terminal accessory bar."
+  },
+  "terminalKeyTilde": "Tilde",
+  "@terminalKeyTilde": {
+    "description": "Screen reader label for the ~ symbol key on the terminal accessory bar."
+  },
+  "terminalKeySlash": "Slash",
+  "@terminalKeySlash": {
+    "description": "Screen reader label for the / symbol key on the terminal accessory bar."
+  },
+  "terminalKeyHyphen": "Hyphen",
+  "@terminalKeyHyphen": {
+    "description": "Screen reader label for the - symbol key on the terminal accessory bar."
+  },
+  "terminalKeyUnderscore": "Underscore",
+  "@terminalKeyUnderscore": {
+    "description": "Screen reader label for the _ symbol key on the terminal accessory bar."
+  },
+  "terminalKeyBacktick": "Backtick",
+  "@terminalKeyBacktick": {
+    "description": "Screen reader label for the ` symbol key on the terminal accessory bar."
+  },
+  "terminalKeyPage": "Keys page {page} of {total}",
+  "@terminalKeyPage": {
+    "description": "Screen reader label for a page indicator dot of the terminal accessory bar.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalPaste": "Paste",
+  "@terminalPaste": {
+    "description": "Action in the terminal context menu and key bar that pastes the clipboard."
+  },
+  "terminalCopyScreen": "Copy screen",
+  "@terminalCopyScreen": {
+    "description": "Action in the terminal long-press context menu that copies the visible screen with wrapped lines rejoined."
+  },
+  "terminalScreenCopied": "Screen copied",
+  "@terminalScreenCopied": {
+    "description": "Confirmation shown after Copy screen writes to the clipboard."
+  },
+  "terminalClipboardEmpty": "Clipboard is empty",
+  "@terminalClipboardEmpty": {
+    "description": "Notice shown when Paste is tapped and the clipboard has no text."
+  },
+  "terminalPasteTitle": "{count, plural, =1{Paste 1 line?} other{Paste {count} lines?}}",
+  "@terminalPasteTitle": {
+    "description": "Heading of the confirmation sheet shown before pasting multiple lines into the terminal.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalPasteNote": "Each line runs as if you pressed Enter in this terminal.",
+  "@terminalPasteNote": {
+    "description": "Short explanation inside the multi-line paste confirmation sheet."
+  },
+  "terminalPasteConfirm": "Paste",
+  "@terminalPasteConfirm": {
+    "description": "Confirm button of the multi-line paste confirmation sheet."
+  },
+  "terminalFontSize": "{size} pt",
+  "@terminalFontSize": {
+    "description": "Transient badge shown over the terminal while pinching to change its font size.",
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalFontSizeReset": "Default · {size} pt",
+  "@terminalFontSizeReset": {
+    "description": "Transient badge shown when a two-finger double-tap resets the terminal font size.",
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalCwdTitle": "Working folder",
+  "@terminalCwdTitle": {
+    "description": "Heading of the sheet opened by tapping the truncated folder path in the terminal head."
+  },
+  "terminalCwdCopy": "Copy path",
+  "@terminalCwdCopy": {
+    "description": "Action in the terminal working-folder sheet that copies the full path."
+  },
+  "terminalCwdCopied": "Path copied",
+  "@terminalCwdCopied": {
+    "description": "Confirmation shown after copying the terminal working folder path."
+  },
+  "terminalCwdBrowse": "Browse files",
+  "@terminalCwdBrowse": {
+    "description": "Action in the terminal working-folder sheet that opens the folder in the file browser."
+  },
   "feedbackSection": "FEEDBACK",
   "@feedbackSection": {
     "description": "Settings: the section of touch feedback (haptics)."
@@ -2707,6 +3191,113 @@
   "feedbackHapticsNone": "This device has no haptics.",
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
+  },
+  "notifSection": "NOTIFICATIONS",
+  "@notifSection": {
+    "description": "Settings: the section for local notifications and the app icon badge."
+  },
+  "notifEnable": "Allow notifications",
+  "@notifEnable": {
+    "description": "Settings › Notifications: row that asks the system or browser for notification permission in context."
+  },
+  "notifEnableValue": "Off",
+  "@notifEnableValue": {
+    "description": "Settings › Notifications: trailing state on the Allow notifications row before permission is granted."
+  },
+  "notifOpenSystemSettings": "Notification settings",
+  "@notifOpenSystemSettings": {
+    "description": "Settings › Notifications: row that opens the OS notification settings when permission was denied."
+  },
+  "notifBlockedValue": "Off in system",
+  "@notifBlockedValue": {
+    "description": "Settings › Notifications: trailing value when notifications are denied at the OS or browser level."
+  },
+  "notifApprovals": "Approvals",
+  "@notifApprovals": {
+    "description": "Settings › Notifications: per-kind switch for held actions waiting for approval."
+  },
+  "notifQuestions": "Questions",
+  "@notifQuestions": {
+    "description": "Settings › Notifications: per-kind switch for questions from the sysop."
+  },
+  "notifBlockedAgents": "Blocked agents",
+  "@notifBlockedAgents": {
+    "description": "Settings › Notifications: per-kind switch for agents waiting on their own permission dialog."
+  },
+  "notifFinishedGoals": "Finished goals",
+  "@notifFinishedGoals": {
+    "description": "Settings › Notifications: per-kind switch for sysop goals that finish or fail."
+  },
+  "notifSysopNotices": "Sysop notices",
+  "@notifSysopNotices": {
+    "description": "Settings › Notifications: per-kind switch for sysop.notify messages."
+  },
+  "notifFootGranted": "Sent while connected. The app icon badge matches the Inbox count.",
+  "@notifFootGranted": {
+    "description": "Settings › Notifications: footnote when permission is granted."
+  },
+  "notifFootAsk": "Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.",
+  "@notifFootAsk": {
+    "description": "Settings › Notifications: footnote before permission is requested."
+  },
+  "notifFootDeniedSystem": "Notifications are turned off in system settings. Open them to allow SwarmBox.",
+  "@notifFootDeniedSystem": {
+    "description": "Settings › Notifications: footnote on mobile when system notification permission is denied."
+  },
+  "notifFootDeniedWeb": "Notifications are blocked in this browser. Allow them from the address bar.",
+  "@notifFootDeniedWeb": {
+    "description": "Settings › Notifications: footnote on web when browser notification permission is denied."
+  },
+  "notifFootUnsupported": "This browser does not support notifications.",
+  "@notifFootUnsupported": {
+    "description": "Settings › Notifications: footnote when the platform has no notification API."
+  },
+  "notifApprovalTitle": "Approval needed",
+  "@notifApprovalTitle": {
+    "description": "Local notification title when an approval arrives without a specific agent."
+  },
+  "notifApprovalForAgent": "Approval needed · {agent}",
+  "@notifApprovalForAgent": {
+    "description": "Local notification title when an approval arrives for a named agent.",
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "notifQuestionTitle": "Sysop asks",
+  "@notifQuestionTitle": {
+    "description": "Local notification title when the sysop asks a question."
+  },
+  "notifBlockedTitle": "{agent} needs you",
+  "@notifBlockedTitle": {
+    "description": "Local notification title when an agent enters the blocked state.",
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "notifBlockedFallback": "Waiting for permission",
+  "@notifBlockedFallback": {
+    "description": "Local notification body fallback when a blocked agent has no dialog text or message."
+  },
+  "notifGoalFinishedTitle": "Goal finished",
+  "@notifGoalFinishedTitle": {
+    "description": "Local notification title when a sysop goal finishes."
+  },
+  "notifGoalFailedTitle": "Goal failed",
+  "@notifGoalFailedTitle": {
+    "description": "Local notification title when a sysop goal fails."
+  },
+  "notifSysopNoticeTitle": "{box} · Sysop",
+  "@notifSysopNoticeTitle": {
+    "description": "Local notification title for a sysop.notify message from a box.",
+    "placeholders": {
+      "box": {
+        "type": "String"
+      }
+    }
   },
   "previewsDetectedNoteManage": "Servers listening in a repository of the box. Swipe right or tap one to share it.",
   "@previewsDetectedNoteManage": {
