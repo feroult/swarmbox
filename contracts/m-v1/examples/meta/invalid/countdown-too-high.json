@@ -13,6 +13,6 @@
   "min_app_version": "0.1.0",
   "sysop": {
     "autonomy": "auto",
-    "countdown": 45
+    "countdown": 75
   }
 }

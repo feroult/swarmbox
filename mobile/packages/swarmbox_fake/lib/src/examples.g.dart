@@ -1574,6 +1574,65 @@ const Map<String, String> contractExamples = {
     }
   ]
 }''',
+  'meta/box-1.14-custom-brain.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "api_version": "1.14",
+  "box_version": "0.14.0",
+  "box_id": "bx_7f9a2c4e1b08",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:10500",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "voice.transcribe",
+    "terminal",
+    "automations",
+    "worktrees",
+    "summaries",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream",
+    "sysop.activity",
+    "repos.context",
+    "uploads"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "auto",
+    "brain": "custom",
+    "model": "auto",
+    "countdown": 2.5,
+    "autoname": false,
+    "autocontext": true,
+    "summaries": "off",
+    "brains": [
+      "auto",
+      "claude",
+      "custom"
+    ],
+    "models": [
+      "auto",
+      "haiku",
+      "sonnet",
+      "opus"
+    ]
+  },
+  "ui_language": "auto"
+}''',
   'meta/box-1.14-with-admin.json': r'''{
   "server_time": "2026-12-06T01:00:00Z",
   "seq": "e7:10500",
@@ -1604,6 +1663,8 @@ const Map<String, String> contractExamples = {
     "agents.park",
     "worktrees.commit",
     "repos.main",
+    "box.settings",
+    "terminal.stream",
     "sysop.activity",
     "repos.context",
     "uploads",

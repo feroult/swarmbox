@@ -257,6 +257,7 @@ enum WorktreeMode {
   sameFolder,
   unknown,
 }
+
 /// Whether the sysop writes per-turn summaries (sysop.schema.json `summaries_mode`, 1.14).
 enum SummariesMode { auto, on, off, unknown }
 

@@ -773,7 +773,7 @@ mixin _$MetaSysop {
   @JsonKey(includeIfNull: false)
   String? get model;
   @JsonKey(includeIfNull: false)
-  int? get countdown;
+  num? get countdown;
   @JsonKey(includeIfNull: false)
   bool? get autoname;
   @JsonKey(includeIfNull: false)
@@ -844,7 +844,7 @@ abstract mixin class $MetaSysopCopyWith<$Res> {
     @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
     @JsonKey(includeIfNull: false) String? brain,
     @JsonKey(includeIfNull: false) String? model,
-    @JsonKey(includeIfNull: false) int? countdown,
+    @JsonKey(includeIfNull: false) num? countdown,
     @JsonKey(includeIfNull: false) bool? autoname,
     @JsonKey(includeIfNull: false) bool? autocontext,
     @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
@@ -892,7 +892,7 @@ class _$MetaSysopCopyWithImpl<$Res> implements $MetaSysopCopyWith<$Res> {
         countdown: freezed == countdown
             ? _self.countdown
             : countdown // ignore: cast_nullable_to_non_nullable
-                  as int?,
+                  as num?,
         autoname: freezed == autoname
             ? _self.autoname
             : autoname // ignore: cast_nullable_to_non_nullable
@@ -1008,7 +1008,7 @@ extension MetaSysopPatterns on MetaSysop {
       @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
       @JsonKey(includeIfNull: false) String? brain,
       @JsonKey(includeIfNull: false) String? model,
-      @JsonKey(includeIfNull: false) int? countdown,
+      @JsonKey(includeIfNull: false) num? countdown,
       @JsonKey(includeIfNull: false) bool? autoname,
       @JsonKey(includeIfNull: false) bool? autocontext,
       @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
@@ -1056,7 +1056,7 @@ extension MetaSysopPatterns on MetaSysop {
       @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
       @JsonKey(includeIfNull: false) String? brain,
       @JsonKey(includeIfNull: false) String? model,
-      @JsonKey(includeIfNull: false) int? countdown,
+      @JsonKey(includeIfNull: false) num? countdown,
       @JsonKey(includeIfNull: false) bool? autoname,
       @JsonKey(includeIfNull: false) bool? autocontext,
       @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
@@ -1102,7 +1102,7 @@ extension MetaSysopPatterns on MetaSysop {
       @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
       @JsonKey(includeIfNull: false) String? brain,
       @JsonKey(includeIfNull: false) String? model,
-      @JsonKey(includeIfNull: false) int? countdown,
+      @JsonKey(includeIfNull: false) num? countdown,
       @JsonKey(includeIfNull: false) bool? autoname,
       @JsonKey(includeIfNull: false) bool? autocontext,
       @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
@@ -1159,7 +1159,7 @@ class _MetaSysop implements MetaSysop {
   final String? model;
   @override
   @JsonKey(includeIfNull: false)
-  final int? countdown;
+  final num? countdown;
   @override
   @JsonKey(includeIfNull: false)
   final bool? autoname;
@@ -1251,7 +1251,7 @@ abstract mixin class _$MetaSysopCopyWith<$Res> implements $MetaSysopCopyWith<$Re
     @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
     @JsonKey(includeIfNull: false) String? brain,
     @JsonKey(includeIfNull: false) String? model,
-    @JsonKey(includeIfNull: false) int? countdown,
+    @JsonKey(includeIfNull: false) num? countdown,
     @JsonKey(includeIfNull: false) bool? autoname,
     @JsonKey(includeIfNull: false) bool? autocontext,
     @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
@@ -1299,7 +1299,7 @@ class __$MetaSysopCopyWithImpl<$Res> implements _$MetaSysopCopyWith<$Res> {
         countdown: freezed == countdown
             ? _self.countdown
             : countdown // ignore: cast_nullable_to_non_nullable
-                  as int?,
+                  as num?,
         autoname: freezed == autoname
             ? _self.autoname
             : autoname // ignore: cast_nullable_to_non_nullable
