@@ -20,6 +20,7 @@ import '../../agents/domain/sessions.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
+import '../../agents/presentation/held_pulse.dart';
 import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../agents/presentation/stuck_sheet.dart';
@@ -388,6 +389,10 @@ class _SysopPinnedCard extends ConsumerWidget {
     final operatorTone = isDark ? SbBrand.agentCyan : c.accent;
     final selected = paneShows(context, Routes.sysopChat); // the conversation is open on the right (two panes)
     return Semantics(
+      container: true,
+      button: true,
+      identifier: 'home.sysop-card',
+      hint: l10n.homeSysopCardHint,
       selected: isTwoPane(context) ? selected : null,
       child: InkWell(
         key: const Key('sysop-pinned-card'),
@@ -539,12 +544,8 @@ class _SysopPinnedCard extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // The link as wide as its words; the autonomy line takes the rest (longer in Portuguese).
-                    Text(
-                      l10n.openConversation,
-                      maxLines: 1,
-                      style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
-                    ),
+                    // The whole card opens the conversation: a chevron says so, not a text link (M83).
+                    Icon(Icons.chevron_right_rounded, key: const Key('sysop-card-chevron'), size: 18, color: c.accent),
                   ],
                 ),
               ),
@@ -925,35 +926,41 @@ class _AgentHomeRow extends StatelessWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
-                                        child: AnimatedSwitcher(
-                                          key: Key('home-line-${a.agentId}'),
-                                          duration: const Duration(milliseconds: 300),
-                                          transitionBuilder: _fadeThrough,
-                                          layoutBuilder: (current, previous) =>
-                                              Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
-                                          child: pulse != null
-                                              ? Text(
-                                                  pulse.label,
-                                                  key: const ValueKey('pulse'),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: SbTheme.mono(
-                                                    fontSize: 12,
-                                                    height: 18 / 12,
-                                                    color: c.accentBright,
+                                        // A pulse that lapses while it still works is held a moment (HeldPulse), so
+                                        // the line does not fade to the summary and back between two ticks.
+                                        child: HeldPulse(
+                                          pulse: pulse,
+                                          working: a.axis == AgentAxis.working,
+                                          builder: (context, pulse) => AnimatedSwitcher(
+                                            key: Key('home-line-${a.agentId}'),
+                                            duration: const Duration(milliseconds: 300),
+                                            transitionBuilder: _fadeThrough,
+                                            layoutBuilder: (current, previous) =>
+                                                Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+                                            child: pulse != null
+                                                ? Text(
+                                                    pulse.label,
+                                                    key: const ValueKey('pulse'),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: SbTheme.mono(
+                                                      fontSize: 12,
+                                                      height: 18 / 12,
+                                                      color: c.accentBright,
+                                                    ),
+                                                  )
+                                                : Text(
+                                                    row.detail,
+                                                    key: const ValueKey('detail'),
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: SbTheme.sans(
+                                                      fontSize: 12.5,
+                                                      height: 18 / 12.5,
+                                                      color: c.textMuted,
+                                                    ),
                                                   ),
-                                                )
-                                              : Text(
-                                                  row.detail,
-                                                  key: const ValueKey('detail'),
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: SbTheme.sans(
-                                                    fontSize: 12.5,
-                                                    height: 18 / 12.5,
-                                                    color: c.textMuted,
-                                                  ),
-                                                ),
+                                          ),
                                         ),
                                       ),
                                       if (a.branch == null && row.context != null) ...[

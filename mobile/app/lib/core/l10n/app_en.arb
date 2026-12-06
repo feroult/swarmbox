@@ -1359,10 +1359,6 @@
   "@agentTerminalLabel": {
     "description": "Header of the live terminal preview card inside an agent screen."
   },
-  "openTerminal": "Open terminal →",
-  "@openTerminal": {
-    "description": "Action on the live terminal preview card."
-  },
   "basicShellPrompt": "Run in shell (e.g. git status, ls)…",
   "@basicShellPrompt": {
     "description": "Placeholder of the direct input in a basic shell."
@@ -1536,10 +1532,6 @@
   "workspacesLabel": "WORKSPACES",
   "@workspacesLabel": {
     "description": "Section divider between the Sysop operator deck and repositories on Home."
-  },
-  "openConversation": "Open conversation →",
-  "@openConversation": {
-    "description": "Footer CTA on the Sysop operator deck on Home."
   },
   "newConversationTooltip": "New conversation",
   "@newConversationTooltip": {
@@ -4400,5 +4392,15 @@
   "demoStoryEndConnect": "Connect your own box",
   "@demoStoryEndConnect": {"description": "Primary button of that sheet: opens Connect."},
   "demoStoryEndStay": "Keep exploring",
-  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."}
+  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."},
+  "lensStuckAction": "What to do",
+  "@lensStuckAction": {"description": "The Lens's stuck strip: the words before its chevron; a tap opens the stuck sheet."},
+  "lensStuckHint": "Shows why it may be stuck and the ways out",
+  "@lensStuckHint": {"description": "Screen-reader hint of the Lens's stuck strip: what a tap does."},
+  "lensOpenTerminal": "Open terminal",
+  "@lensOpenTerminal": {"description": "The Lens: the terminal button's tooltip, and the hint of the terminal card (a tap opens it full screen)."},
+  "summaryNoneStuck": "No summary yet. Open its terminal to see where it stopped.",
+  "@summaryNoneStuck": {"description": "The Lens's timeline of a stuck agent the sysop has not summed up."},
+  "homeSysopCardHint": "Opens the conversation",
+  "@homeSysopCardHint": {"description": "Screen-reader hint of the sysop's card on home: a tap opens the conversation with the sysop."}
 }

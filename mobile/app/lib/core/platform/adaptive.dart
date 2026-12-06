@@ -27,6 +27,7 @@ Future<bool> showConfirm(
   Key? key,
   Key? confirmKey,
   Key? cancelKey,
+  String? confirmIdentifier,
 }) async {
   final sure = await showAdaptiveDialog<bool>(
     context: context,
@@ -40,6 +41,7 @@ Future<bool> showConfirm(
       destructive: destructive,
       confirmKey: confirmKey,
       cancelKey: cancelKey,
+      confirmIdentifier: confirmIdentifier,
     ),
   );
   return sure ?? false;
@@ -55,6 +57,7 @@ class _Confirm extends StatelessWidget {
     required this.destructive,
     required this.confirmKey,
     required this.cancelKey,
+    required this.confirmIdentifier,
   });
 
   final String title;
@@ -65,10 +68,15 @@ class _Confirm extends StatelessWidget {
   final Key? confirmKey;
   final Key? cancelKey;
 
+  /// The confirm action's semantics identifier (UI automation and the screenshot walks; never read aloud).
+  final String? confirmIdentifier;
+
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     void answer(bool sure) => Navigator.of(context).pop(sure);
+    Widget tagged(Widget action) =>
+        confirmIdentifier == null ? action : Semantics(container: true, identifier: confirmIdentifier, child: action);
     if (isCupertino(context)) {
       // The iOS alert: title sans 17 · 600, the message sans 13, the actions sans 17 across its foot.
       return CupertinoAlertDialog(
@@ -85,13 +93,15 @@ class _Confirm extends StatelessWidget {
             textStyle: SbTheme.sans(fontSize: 17, color: c.accent),
             child: Text(cancelLabel),
           ),
-          CupertinoDialogAction(
-            key: confirmKey,
-            isDefaultAction: !destructive,
-            isDestructiveAction: destructive,
-            onPressed: () => answer(true),
-            textStyle: SbTheme.sans(fontSize: 17, color: destructive ? c.danger : c.accent),
-            child: Text(confirmLabel),
+          tagged(
+            CupertinoDialogAction(
+              key: confirmKey,
+              isDefaultAction: !destructive,
+              isDestructiveAction: destructive,
+              onPressed: () => answer(true),
+              textStyle: SbTheme.sans(fontSize: 17, color: destructive ? c.danger : c.accent),
+              child: Text(confirmLabel),
+            ),
           ),
         ],
       );
@@ -116,13 +126,15 @@ class _Confirm extends StatelessWidget {
           style: TextButton.styleFrom(foregroundColor: c.accent, minimumSize: const Size(64, 48)),
           child: Text(cancelLabel),
         ),
-        FilledButton(
-          key: confirmKey,
-          onPressed: () => answer(true),
-          style: destructive
-              ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.background, elevation: 0)
-              : null,
-          child: Text(confirmLabel),
+        tagged(
+          FilledButton(
+            key: confirmKey,
+            onPressed: () => answer(true),
+            style: destructive
+                ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.background, elevation: 0)
+                : null,
+            child: Text(confirmLabel),
+          ),
         ),
       ],
     );
@@ -430,11 +442,14 @@ class SbMenuItem {
 /// button (`CupertinoMenuAnchor`, opened by a tap or a press and drag); on Android the app bar's overflow menu (⋮).
 /// A 48 px target either way; [label] is what screen readers say for the button.
 class AdaptiveMenuButton extends StatelessWidget {
-  const AdaptiveMenuButton({super.key, required this.label, required this.items, this.buttonKey});
+  const AdaptiveMenuButton({super.key, required this.label, required this.items, this.buttonKey, this.identifier});
 
   final String label;
   final List<SbMenuItem> items;
   final Key? buttonKey;
+
+  /// Its semantics identifier, for UI automation and the screenshot walks (never read aloud).
+  final String? identifier;
 
   @override
   Widget build(BuildContext context) {
@@ -442,9 +457,15 @@ class AdaptiveMenuButton extends StatelessWidget {
     if (isCupertino(context)) {
       return AdaptiveMenuAnchor(
         items: items,
+        // Its own node, labelled, whatever its row merges (a header that answers a long press merged it into the
+        // title, and left an unlabelled button: M83).
         builder: (context, open) => Semantics(
+          container: true,
           button: true,
           label: label,
+          identifier: identifier,
+          onTap: open,
+          excludeSemantics: true,
           child: CupertinoButton(
             key: buttonKey,
             minimumSize: const Size(48, 48),
@@ -455,7 +476,7 @@ class AdaptiveMenuButton extends StatelessWidget {
         ),
       );
     }
-    return PopupMenuButton<int>(
+    final button = PopupMenuButton<int>(
       key: buttonKey,
       tooltip: '',
       // The overflow's ⋮: the app's own dots, upright (no icon font to load).
@@ -467,6 +488,8 @@ class AdaptiveMenuButton extends StatelessWidget {
       onSelected: (index) => items[index].onSelected(),
       itemBuilder: (context) => _materialMenuEntries(context, items),
     );
+    // The identifier on a node of its own around the button: on the icon's, it would split the label off the button.
+    return identifier == null ? button : Semantics(container: true, identifier: identifier, child: button);
   }
 }
 

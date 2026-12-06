@@ -121,6 +121,7 @@ class WorktreeHomeRow extends StatelessWidget {
                 : Semantics(
                     container: true,
                     button: true,
+                    identifier: 'worktree-row.${w.worktreeId}',
                     hint: l10n.wtOpenHint,
                     onTap: open,
                     child: IgnorePointer(child: words), // a tap falls through to the row's ink below

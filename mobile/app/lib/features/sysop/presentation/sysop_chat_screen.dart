@@ -141,6 +141,7 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
                       // there is no refresh button: the feed is live, and a pull down reads the box afresh.
                       AdaptiveMenuButton(
                         buttonKey: const Key('sysop-chat-menu'),
+                        identifier: 'sysop-chat.more',
                         label: l10n.sysopChatMenu,
                         items: [
                           SbMenuItem(

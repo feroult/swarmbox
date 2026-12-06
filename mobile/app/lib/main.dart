@@ -60,11 +60,17 @@ void main() {
         // `?demo`, `?demo=empty`, `?demo=offline`, `?demo=story`: the demo on from the start, with that box (DemoMode).
         else if (demo) ...[
           initialDemoProvider.overrideWithValue(true),
-          demoLinkFactoryProvider.overrideWithValue(() {
-            final link = DemoLink.mode(DemoMode.of(query['demo']), beat: const Duration(seconds: 2));
-            if (query['demo'] == 'states') link.box.addStateGallery(); // `?demo=states`: a card in every state
-            return link;
-          }),
+          demoLinkFactoryProvider.overrideWith(
+            (ref) => () {
+              final link = DemoLink.mode(
+                DemoMode.of(query['demo']),
+                beat: const Duration(seconds: 2),
+                language: () => ref.read(shownLanguageProvider),
+              );
+              if (query['demo'] == 'states') link.box.addStateGallery(); // `?demo=states`: a card in every state
+              return link;
+            },
+          ),
         ],
       ],
       child: withTextScale(debugTextScale(query), const SwarmBoxApp()),
