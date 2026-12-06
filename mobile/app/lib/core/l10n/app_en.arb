@@ -3501,5 +3501,113 @@
   "previewsPruneFailed": "Could not remove down previews",
   "@previewsPruneFailed": {
     "description": "Fallback error message when pruning down previews fails without a box message."
+  },
+  "onboardingTryDemo": "Try the demo box",
+  "@onboardingTryDemo": {
+    "description": "Connect's secondary button: opens the demo box that lives in the app."
+  },
+  "onboardingDemoCapsule": "Demo · Connect your box",
+  "@onboardingDemoCapsule": {
+    "description": "The capsule above home's dock while the demo box is shown; a tap opens Connect."
+  },
+  "onboardingDemoCapsuleHint": "Opens Connect, to pair this phone with your own box",
+  "@onboardingDemoCapsuleHint": {
+    "description": "Screen-reader hint of the demo capsule."
+  },
+  "onboardingSkip": "Skip",
+  "@onboardingSkip": {
+    "description": "The welcome pager's button that ends it at once."
+  },
+  "onboardingContinue": "Continue",
+  "@onboardingContinue": {
+    "description": "The welcome pager's button to the next page."
+  },
+  "onboardingStart": "Get started",
+  "@onboardingStart": {
+    "description": "The welcome pager's button on its last page."
+  },
+  "onboardingPage": "Page {page} of {count}",
+  "@onboardingPage": {
+    "description": "Screen-reader label of the welcome pager's dots.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingHomeTitle": "The sysop is home",
+  "@onboardingHomeTitle": {
+    "description": "Welcome page 1 title."
+  },
+  "onboardingHomeBody": "One agent looks after the box for you. Tell it what you want: it starts the agents, follows them and tells you what changed.",
+  "@onboardingHomeBody": {
+    "description": "Welcome page 1 body."
+  },
+  "onboardingApprovalsTitle": "Approvals in your hand",
+  "@onboardingApprovalsTitle": {
+    "description": "Welcome page 2 title."
+  },
+  "onboardingApprovalsBody": "When an agent wants to run something risky, it waits for you. Press and hold to allow; a tap never does.",
+  "@onboardingApprovalsBody": {
+    "description": "Welcome page 2 body."
+  },
+  "onboardingSpeakTitle": "Speak to your box",
+  "@onboardingSpeakTitle": {
+    "description": "Welcome page 3 title."
+  },
+  "onboardingSpeakBody": "Hold Speak and say what you want. The sysop hears you and gets to work.",
+  "@onboardingSpeakBody": {
+    "description": "Welcome page 3 body."
+  },
+  "onboardingTipHoldToPoint": "Hold an agent to point the sysop at it",
+  "@onboardingTipHoldToPoint": {
+    "description": "One-time tip on home, the first time it shows an agent."
+  },
+  "onboardingTipHoldToAllow": "Press and hold to allow",
+  "@onboardingTipHoldToAllow": {
+    "description": "One-time tip above the first held approval."
+  },
+  "onboardingTipDismiss": "Dismiss tip",
+  "@onboardingTipDismiss": {
+    "description": "The close button of a tip, for screen readers."
+  },
+  "onboardingHelpSection": "Help",
+  "@onboardingHelpSection": {
+    "description": "Settings section header."
+  },
+  "onboardingShowWelcome": "Show the welcome again",
+  "@onboardingShowWelcome": {
+    "description": "Settings › Help row: opens the welcome pager."
+  },
+  "onboardingResetTips": "Reset tips",
+  "@onboardingResetTips": {
+    "description": "Settings › Help row: every tip shows again."
+  },
+  "onboardingTipsReset": "The tips will show again, once each",
+  "@onboardingTipsReset": {
+    "description": "Shown after Reset tips."
+  },
+  "onboardingLeaveDemo": "Leave the demo",
+  "@onboardingLeaveDemo": {
+    "description": "Settings › Help row, in the demo: back to Connect or the paired box."
+  },
+  "onboardingHelpLine": "Each tip shows once, where it helps.",
+  "@onboardingHelpLine": {
+    "description": "Settings › Help footer."
+  },
+  "onboardingCounter": "{count} of {max} characters",
+  "@onboardingCounter": {
+    "description": "Screen-reader label of a text field's counter, matching the visible count/max.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
   }
 }

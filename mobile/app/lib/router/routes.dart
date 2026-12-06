@@ -56,4 +56,7 @@ abstract final class Routes {
   /// "Tell the sysop" is about that agent.
   static String filesBrowseAt(String path, {String? agentId}) =>
       Uri(path: filesBrowse, queryParameters: {'path': path, 'agent': ?agentId}).toString();
+
+  /// The welcome pager again, from Settings › Help (home shows it by itself on the first run).
+  static const welcome = '/welcome';
 }

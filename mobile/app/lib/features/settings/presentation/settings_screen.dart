@@ -16,6 +16,7 @@ import '../../previews/presentation/previews_entry.dart';
 import '../application/settings_provider.dart';
 import 'appearance_section.dart';
 import 'feedback_section.dart';
+import 'help_section.dart';
 import 'language_section.dart';
 import 'notifications_section.dart';
 import 'sysop_section.dart';
@@ -91,6 +92,7 @@ class SettingsScreen extends ConsumerWidget {
           ],
           const FeedbackSection(),
           const NotificationsSection(),
+          const HelpSection(),
           SetHead(l10n.settingsAboutSection),
           SetGroup(
             children: [

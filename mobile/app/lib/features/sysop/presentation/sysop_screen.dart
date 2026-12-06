@@ -18,6 +18,10 @@ import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
 import '../../agents/presentation/repo_sheet.dart';
+import '../../onboarding/application/onboarding_provider.dart';
+import '../../onboarding/presentation/context_tips.dart';
+import '../../onboarding/presentation/demo_capsule.dart';
+import '../../onboarding/presentation/welcome_screen.dart';
 import '../../pairing/presentation/connect_screen.dart';
 import '../application/refresh.dart';
 import '../application/summary_notes.dart';
@@ -64,7 +68,12 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     final home = ref.watch(sysopHomeProvider);
     if (home == null) {
       return switch (ref.watch(sysopStartProvider)) {
-        SysopStart.noBox => const ConnectScreen(home: true),
+        // The first run shows the welcome before Connect (nothing until this device's state is read).
+        SysopStart.noBox => switch (ref.watch(welcomeDueProvider)) {
+          null => const Scaffold(),
+          true => const WelcomeScreen(),
+          false => const ConnectScreen(home: true),
+        },
         SysopStart.loading => const Scaffold(),
         SysopStart.reaching => _Reaching(name: ref.watch(linkedBoxNameProvider) ?? ''),
       };
@@ -102,7 +111,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                       unreadCount: unread.length,
                       onLongPress: () => _confirmResetSysop(context),
                     ),
-                    if (groups.isNotEmpty) ...[const SizedBox(height: 14), _ZoneLabel(label: l10n.workspacesLabel)],
+                    if (groups.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _ZoneLabel(label: l10n.workspacesLabel),
+                      if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
+                    ],
                     for (final group in groups) ...[
                       _RepoGroupSection(
                         group: group,
@@ -151,6 +164,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                 ),
               ),
             ),
+            const DemoCapsule(), // in the demo only: back to Connect
             SysopDock(
               placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
               targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
