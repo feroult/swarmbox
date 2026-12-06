@@ -22,19 +22,22 @@ void main() {
     expect(Breakpoints.isPhoneLandscape(const Size(390, 844)), isFalse);
   });
 
-  testWidgets('on a tablet, home is the phone\'s column: 720 wide at most, centred', (tester) async {
+  testWidgets('on a medium window (an iPad upright), home is the phone\'s column: 720 wide at most, centred', (
+    tester,
+  ) async {
+    // Expanded windows split into list and detail (two_pane_test.dart); a medium one is one screen.
     await pumpDemoApp(tester);
-    _window(tester, 1366, 1024);
+    _window(tester, 834, 1194);
     await tester.pumpAndSettle();
     final list = tester.getRect(find.byKey(const Key('home-list')));
     expect(list.width, Breakpoints.contentMax);
-    expect(list.center.dx, 1366 / 2);
+    expect(list.center.dx, 834 / 2);
     expect(tester.getRect(find.byType(SbDock)).width, lessThanOrEqualTo(Breakpoints.contentMax));
   });
 
   testWidgets('the sysop card\'s age sits at the card\'s end, not floating in its middle', (tester) async {
     await pumpDemoApp(tester);
-    _window(tester, 1366, 1024);
+    _window(tester, 834, 1194);
     await tester.pumpAndSettle();
     final card = tester.getRect(find.byKey(const Key('sysop-pinned-card')));
     final age = tester.getRect(find.byKey(const Key('sysop-card-age')));

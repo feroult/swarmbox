@@ -15,8 +15,9 @@ abstract final class Breakpoints {
   /// What a phone screen's content may be wide, at most: wider windows centre it.
   static const double contentMax = 720;
 
-  /// Under this height a window lying on its side is a phone in landscape: the head and the dock shrink.
-  static const double phoneLandscapeHeight = 500;
+  /// Under this height a window lying on its side is a phone in landscape (Material's compact height, iOS's compact
+  /// vertical size class): the head and the dock shrink, and there are never two panes.
+  static const double phoneLandscapeHeight = 480;
 
   static WidthClass widthClassOf(double width) => width > expanded
       ? WidthClass.expanded

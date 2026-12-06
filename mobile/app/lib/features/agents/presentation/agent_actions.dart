@@ -11,6 +11,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../common/application/link_actions.dart';
+import '../../common/presentation/two_pane.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/domain/sysop_home.dart';
 import '../../sysop/presentation/command_words.dart';
@@ -19,8 +20,9 @@ import '../domain/agent_card.dart';
 import 'rename_sheet.dart';
 import 'swipe_actions.dart';
 
-/// Opens an agent's Lens: what a tap on it does, on the rail, in Sessions and in the conversation (ux §4).
-void openLens(BuildContext context, AgentCard agent) => context.push(Routes.lens(agent.agentId));
+/// Opens an agent's Lens: what a tap on it does, on the rail, in Sessions and in the conversation (ux §4). From home's
+/// list on a tablet it opens on the right ([openDetail]).
+void openLens(BuildContext context, AgentCard agent) => openDetail(context, Routes.lens(agent.agentId));
 
 /// Points the sysop at [agent], or clears it when it is the one pointed at ([pointedId]).
 void togglePoint(WidgetRef ref, AgentCard agent, {String? pointedId}) =>

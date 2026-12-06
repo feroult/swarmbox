@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
@@ -21,6 +20,7 @@ import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
 import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
+import '../../common/presentation/two_pane.dart';
 import '../../onboarding/application/onboarding_provider.dart';
 import '../../onboarding/presentation/context_tips.dart';
 import '../../onboarding/presentation/demo_capsule.dart';
@@ -141,7 +141,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                             OutlinedButton(
                               key: const Key('home-empty-ask'),
                               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                              onPressed: () => context.push(Routes.sysopChat),
+                              onPressed: () => openDetail(context, Routes.sysopChat),
                               child: Text(l10n.homeStateAskSysop),
                             ),
                           ],
@@ -186,7 +186,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                         if (_shellsExpanded) ...[
                           const SizedBox(height: 8),
                           for (final s in shells) ...[
-                            _ShellRow(shell: s, onTap: () => openLens(context, s)),
+                            _ShellRow(
+                              shell: s,
+                              selected: paneShows(context, Routes.lens(s.agentId)),
+                              onTap: () => openLens(context, s),
+                            ),
                             const SizedBox(height: 8),
                           ],
                           for (final p in parked) ...[
@@ -202,14 +206,16 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
               ),
             ),
             if (!landscape) const DemoCapsule(), // in the demo only: back to Connect
-            SysopDock(
-              placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
-              targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
-              target: home.pointed,
-              onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
-              showStop: home.goalLive,
-              speakWithLabel: !home.goalLive,
-            ),
+            // In two panes the conversation on the right has this same dock: one is enough.
+            if (!paneShows(context, Routes.sysopChat))
+              SysopDock(
+                placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
+                targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
+                target: home.pointed,
+                onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
+                showStop: home.goalLive,
+                speakWithLabel: !home.goalLive,
+              ),
           ],
         ),
       ),
@@ -301,9 +307,9 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
   Future<void> _askSysop(BuildContext context, String text) async {
     try {
       await ref.read(sysopCommandsProvider).sendGoal(text);
-      if (context.mounted) unawaited(context.push(Routes.sysopChat));
+      if (context.mounted) openDetail(context, Routes.sysopChat);
     } on CommandFailure {
-      if (context.mounted) unawaited(context.push(Routes.sysopChat));
+      if (context.mounted) openDetail(context, Routes.sysopChat);
     }
   }
 }
@@ -334,154 +340,165 @@ class _SysopPinnedCard extends ConsumerWidget {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final operatorTone = isDark ? SbBrand.agentCyan : c.accent;
-    return InkWell(
-      key: const Key('sysop-pinned-card'),
-      borderRadius: BorderRadius.circular(18),
-      onTap: () => context.push(Routes.sysopChat),
-      onLongPress: onLongPress,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              c.accent.withValues(alpha: isDark ? 0.16 : 0.10),
-              SbBrand.agentCyan.withValues(alpha: isDark ? 0.08 : 0.06),
-            ],
+    final selected = paneShows(context, Routes.sysopChat); // the conversation is open on the right (two panes)
+    return Semantics(
+      selected: isTwoPane(context) ? selected : null,
+      child: InkWell(
+        key: const Key('sysop-pinned-card'),
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => openDetail(context, Routes.sysopChat),
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                c.accent.withValues(alpha: selected ? 0.24 : (isDark ? 0.16 : 0.10)),
+                SbBrand.agentCyan.withValues(alpha: isDark ? 0.08 : 0.06),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected
+                  ? c.accent
+                  : isDark
+                  ? SbBrand.agentCyan.withValues(alpha: 0.30)
+                  : c.accent.withValues(alpha: 0.28),
+            ),
           ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isDark ? SbBrand.agentCyan.withValues(alpha: 0.30) : c.accent.withValues(alpha: 0.28),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const SbSpriteWell(sprite: 'sysop', size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(color: operatorTone, shape: BoxShape.circle),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              l10n.operatorWatching(home.agents.length),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: SbTheme.mono(
-                                fontSize: 9.5,
-                                height: 14 / 9.5,
-                                fontWeight: FontWeight.w700,
-                                color: operatorTone,
-                              ).copyWith(letterSpacing: 0.9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const SbSpriteWell(sprite: 'sysop', size: 44),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(color: operatorTone, shape: BoxShape.circle),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          // The name and its badge together, as wide as they are; the age at the card's end (a
-                          // Flexible beside a Spacer split the room and left the age floating mid-card, §2 flaw 3).
-                          Expanded(
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    l10n.turnSysop,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: SbTheme.sans(
-                                      fontSize: 15.5,
-                                      height: 20 / 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: c.text,
-                                    ),
-                                  ),
-                                ),
-                                if (unreadCount > 0) ...[
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    key: const Key('unread-badge'),
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                    decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                l10n.operatorWatching(home.agents.length),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SbTheme.mono(
+                                  fontSize: 9.5,
+                                  height: 14 / 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: operatorTone,
+                                ).copyWith(letterSpacing: 0.9),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            // The name and its badge together, as wide as they are; the age at the card's end (a
+                            // Flexible beside a Spacer split the room and left the age floating mid-card, §2 flaw 3).
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
                                     child: Text(
-                                      l10n.newUpdatesCount(unreadCount),
+                                      l10n.turnSysop,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: SbTheme.sans(
-                                        fontSize: 10.5,
+                                        fontSize: 15.5,
+                                        height: 20 / 15.5,
                                         fontWeight: FontWeight.w700,
-                                        color: c.background,
+                                        color: c.text,
                                       ),
                                     ),
                                   ),
+                                  if (unreadCount > 0) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      key: const Key('unread-badge'),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: c.accent,
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Text(
+                                        l10n.newUpdatesCount(unreadCount),
+                                        style: SbTheme.sans(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.background,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                          // .ag-meta: how long ago the sysop last said or heard something.
-                          if (since != null) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              _age(context, since),
-                              key: const Key('sysop-card-age'),
-                              style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
-                            ),
+                            // .ag-meta: how long ago the sysop last said or heard something.
+                            if (since != null) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                _age(context, since),
+                                key: const Key('sysop-card-age'),
+                                style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              summary,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.text),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.only(top: 8),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: c.separator)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.autonomyLine(l10n.autonomyName(home.autonomy.name)),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SbTheme.mono(fontSize: 10.5, color: c.textMuted),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  // The link as wide as its words; the autonomy line takes the rest (longer in Portuguese).
-                  Text(
-                    l10n.openConversation,
-                    maxLines: 1,
-                    style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
                   ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              Text(
+                summary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.text),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.only(top: 8),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.separator)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.autonomyLine(l10n.autonomyName(home.autonomy.name)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SbTheme.mono(fontSize: 10.5, color: c.textMuted),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // The link as wide as its words; the autonomy line takes the rest (longer in Portuguese).
+                    Text(
+                      l10n.openConversation,
+                      maxLines: 1,
+                      style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -647,6 +664,7 @@ class _RepoGroupSection extends ConsumerWidget {
                 row: row,
                 unread: unreadIds.contains(row.card.agentId),
                 pointed: pointedId == row.card.agentId,
+                selected: paneShows(context, Routes.lens(row.card.agentId)),
                 onTap: () => onOpenAgent(row.card),
                 onPoint: () => togglePoint(ref, row.card, pointedId: pointedId),
                 onLongPress: () => showAgentActions(context, ref, row.card, pointedId: pointedId),
@@ -752,6 +770,7 @@ class _AgentHomeRow extends StatelessWidget {
     required this.row,
     required this.unread,
     required this.pointed,
+    this.selected = false,
     required this.onTap,
     required this.onPoint,
     required this.onLongPress,
@@ -760,6 +779,9 @@ class _AgentHomeRow extends StatelessWidget {
   final SessionRow row;
   final bool unread;
   final bool pointed;
+
+  /// Its Lens is open on the right (two panes).
+  final bool selected;
   final VoidCallback onTap;
   final VoidCallback onPoint;
   final VoidCallback onLongPress;
@@ -776,8 +798,14 @@ class _AgentHomeRow extends StatelessWidget {
     final work = a.work;
 
     final l10n = context.l10n;
-    final cardBg = blocked ? Color.alphaBlend(c.warning.withValues(alpha: 0.08), c.background) : c.surfaceRaised;
-    final borderColor = blocked
+    final cardBg = selected
+        ? Color.alphaBlend(c.accent.withValues(alpha: 0.12), c.surfaceRaised)
+        : blocked
+        ? Color.alphaBlend(c.warning.withValues(alpha: 0.08), c.background)
+        : c.surfaceRaised;
+    final borderColor = selected
+        ? c.accent
+        : blocked
         ? c.warning.withValues(alpha: 0.35)
         : pointed
         ? c.accent.withValues(alpha: 0.45)
@@ -789,6 +817,7 @@ class _AgentHomeRow extends StatelessWidget {
     return RepaintBoundary(
       child: Semantics(
         button: true,
+        selected: isTwoPane(context) ? selected : null,
         label: a.semanticsLabel(context),
         // The card is one node to a screen reader: its next step and the stuck explanation are its actions.
         customSemanticsActions: {
@@ -1100,52 +1129,58 @@ class _SecondaryRow extends StatelessWidget {
 }
 
 class _ShellRow extends StatelessWidget {
-  const _ShellRow({required this.shell, required this.onTap});
+  const _ShellRow({required this.shell, this.selected = false, required this.onTap});
 
   final AgentCard shell;
+
+  /// Its terminal is open on the right (two panes).
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return InkWell(
-      key: Key('home-shell-${shell.agentId}'),
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: c.surfaceRaised,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: c.separator),
-        ),
-        child: Row(
-          children: [
-            const SbSpriteWell(sprite: 'shell', size: 32, spriteSize: 16),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    shell.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: SbTheme.sans(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
-                  ),
-                  if (shell.message != null)
+    return Semantics(
+      selected: isTwoPane(context) ? selected : null,
+      child: InkWell(
+        key: Key('home-shell-${shell.agentId}'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? Color.alphaBlend(c.accent.withValues(alpha: 0.12), c.surfaceRaised) : c.surfaceRaised,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: selected ? c.accent : c.separator),
+          ),
+          child: Row(
+            children: [
+              const SbSpriteWell(sprite: 'shell', size: 32, spriteSize: 16),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      shell.message!,
+                      shell.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
+                      style: SbTheme.sans(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
                     ),
-                ],
+                    if (shell.message != null)
+                      Text(
+                        shell.message!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(context.l10n.shellLabel, style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
-          ],
+              const SizedBox(width: 8),
+              Text(context.l10n.shellLabel, style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
+            ],
+          ),
         ),
       ),
     );

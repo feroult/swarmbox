@@ -1,10 +1,10 @@
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../router/routes.dart';
+import '../../common/presentation/two_pane.dart';
 import '../../connection/domain/connection_info.dart';
 import '../domain/sysop_home.dart';
 import 'inbox_sheet.dart';
@@ -38,6 +38,14 @@ class SysopHead extends StatelessWidget {
     final l10n = context.l10n;
     final count = home.needsYouCount;
     final linkWord = _linkWord(context);
+    // In two panes, the box's hub (or a screen it opened) is on the right.
+    final hubOpen = [
+      Routes.box,
+      Routes.settings,
+      Routes.connection,
+      Routes.previews,
+      Routes.usage,
+    ].any((path) => paneShows(context, path));
     final mark = switch (home.mark) {
       SourceMark.none => null,
       SourceMark.demo => l10n.demoBadge,
@@ -69,14 +77,21 @@ class SysopHead extends StatelessWidget {
                     button: true,
                     label: spoken,
                     hint: l10n.homeHeadHint,
+                    selected: isTwoPane(context) ? hubOpen : null, // a selected state only beside the detail
                     child: InkWell(
                       key: const Key('head-link'),
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () => context.push(Routes.box),
+                      onTap: () => openDetail(context, Routes.box),
                       child: ExcludeSemantics(
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 48),
                           padding: EdgeInsets.symmetric(horizontal: 8, vertical: compact ? 2 : 4),
+                          decoration: hubOpen
+                              ? BoxDecoration(
+                                  color: c.accent.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
+                                )
+                              : null,
                           child: Row(
                             children: [
                               SbCubeMark(size: compact ? 24 : 28),
