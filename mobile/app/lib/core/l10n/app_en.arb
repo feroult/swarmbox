@@ -4,9 +4,9 @@
   "@appTitle": {
     "description": "The app's name: the window and task switcher title. A brand: keep it as is."
   },
-  "demoBadge": "DEMO",
+  "demoBadge": "Demo",
   "@demoBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono."
   },
   "back": "Back",
   "@back": {
@@ -214,9 +214,9 @@
   "@feedNoSysop": {
     "description": "Screen 04 on a box without the sysop addon."
   },
-  "readOnlyBadge": "READ-ONLY",
+  "readOnlyBadge": "Read-only",
   "@readOnlyBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono."
   },
   "failureReadOnly": "This view only reads the box: decide in the Studio",
   "@failureReadOnly": {
@@ -1524,9 +1524,9 @@
       }
     }
   },
-  "operatorWatching": "OPERATOR · WATCHING {count}",
+  "operatorWatching": "{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}",
   "@operatorWatching": {
-    "description": "Kicker above the Sysop operator deck on Home.",
+    "description": "Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -4149,8 +4149,6 @@
   "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
   "usageChartScale": "Top line, {value}",
   "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
-  "usageMeasureHint": "{measure, select, tokens{Count in tokens} other{Count in dollars}}",
-  "@usageMeasureHint": {"description": "Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.", "placeholders": {"measure": {"type": "String"}}},
   "hubWorktrees": "Worktrees",
   "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
   "hubWorktreesPick": "Open a worktree",
@@ -4354,5 +4352,9 @@
   "notifTestTitle": "Test notification",
   "@notifTestTitle": {"description": "Title of that test notification."},
   "notifTestBody": "Notifications are on. This is how the box will reach you.",
-  "@notifTestBody": {"description": "Body of that test notification."}
+  "@notifTestBody": {"description": "Body of that test notification."},
+  "usageUnitDollars": "$",
+  "@usageUnitDollars": {"description": "Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens."},
+  "usageUnitLabel": "Unit",
+  "@usageUnitLabel": {"description": "Usage: the unit toggle's name for a screen reader (dollars or tokens)."}
 }

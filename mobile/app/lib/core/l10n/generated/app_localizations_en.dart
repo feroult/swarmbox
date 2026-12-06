@@ -13,7 +13,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'SwarmBox';
 
   @override
-  String get demoBadge => 'DEMO';
+  String get demoBadge => 'Demo';
 
   @override
   String get back => 'Back';
@@ -161,7 +161,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedNoSysop => 'This box has no sysop: install it in the box with swarmbox-addon install sysop.';
 
   @override
-  String get readOnlyBadge => 'READ-ONLY';
+  String get readOnlyBadge => 'Read-only';
 
   @override
   String get failureReadOnly => 'This view only reads the box: decide in the Studio';
@@ -1092,7 +1092,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String operatorWatching(int count) {
-    return 'OPERATOR · WATCHING $count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Watching $count agents',
+      one: 'Watching 1 agent',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -3742,12 +3748,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String usageMeasureHint(String measure) {
-    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Count in tokens', 'other': 'Count in dollars'});
-    return '$_temp0';
-  }
-
-  @override
   String get hubWorktrees => 'Worktrees';
 
   @override
@@ -4145,4 +4145,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notifTestBody => 'Notifications are on. This is how the box will reach you.';
+
+  @override
+  String get usageUnitDollars => '\$';
+
+  @override
+  String get usageUnitLabel => 'Unit';
 }

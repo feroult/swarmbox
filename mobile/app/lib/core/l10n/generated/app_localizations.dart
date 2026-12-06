@@ -98,10 +98,10 @@ abstract class AppLocalizations {
   /// **'SwarmBox'**
   String get appTitle;
 
-  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'DEMO'**
+  /// **'Demo'**
   String get demoBadge;
 
   /// The Back button's label for screen readers (an arrow, top left).
@@ -308,10 +308,10 @@ abstract class AppLocalizations {
   /// **'This box has no sysop: install it in the box with swarmbox-addon install sysop.'**
   String get feedNoSysop;
 
-  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'READ-ONLY'**
+  /// **'Read-only'**
   String get readOnlyBadge;
 
   /// Said when Allow or Cancel is used on the read-only view of a real box.
@@ -1562,10 +1562,10 @@ abstract class AppLocalizations {
   /// **'Type to {agent}…'**
   String terminalTypeAgent(String agent);
 
-  /// Kicker above the Sysop operator deck on Home.
+  /// Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.
   ///
   /// In en, this message translates to:
-  /// **'OPERATOR · WATCHING {count}'**
+  /// **'{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}'**
   String operatorWatching(int count);
 
   /// Section divider between the Sysop operator deck and repositories on Home.
@@ -5372,12 +5372,6 @@ abstract class AppLocalizations {
   /// **'Top line, {value}'**
   String usageChartScale(String value);
 
-  /// Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.
-  ///
-  /// In en, this message translates to:
-  /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
-  String usageMeasureHint(String measure);
-
   /// Box hub: the row that offers the box's worktrees.
   ///
   /// In en, this message translates to:
@@ -5989,6 +5983,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Notifications are on. This is how the box will reach you.'**
   String get notifTestBody;
+
+  /// Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'\$'**
+  String get usageUnitDollars;
+
+  /// Usage: the unit toggle's name for a screen reader (dollars or tokens).
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get usageUnitLabel;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
