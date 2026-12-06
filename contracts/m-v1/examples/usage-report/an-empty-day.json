@@ -1,0 +1,51 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "24h",
+  "since": "2026-11-29T09:44:10Z",
+  "first_record": null,
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 0,
+    "total_tokens": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "unpriced_tokens": 0,
+    "cost_kinds": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "web_search": 0
+    },
+    "cache_hit": null,
+    "cache_saved": 0,
+    "sessions": 0,
+    "messages": 0
+  },
+  "previous": {
+    "start": "2026-11-28T09:44:10Z",
+    "end": "2026-11-29T09:44:10Z",
+    "cost": 0,
+    "total_tokens": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "unpriced_tokens": 0,
+    "cache_hit": null,
+    "sessions": 0
+  },
+  "bucket": "hour",
+  "series": [],
+  "agents": [],
+  "models": [],
+  "worktrees": [],
+  "truncated": false
+}

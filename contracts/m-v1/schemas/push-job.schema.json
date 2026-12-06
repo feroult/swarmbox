@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/push-job.schema.json",
+  "title": "POST /m/v1/worktrees/{id}/push",
+  "description": "Push started (1.9, capability worktrees.push): the repository's main checkout, the branch the worktree merges into, goes to its upstream (or to origin, setting it), as the Studio's Push now does; the worktree's own branch is never pushed. No body. Signed (agents.manage), no step-up. The box answers at once with the job; GET /worktrees/{id} carries it as main.push while it runs and after. Refused: 404 no_such_worktree; 409 push_running (a push of this repository runs: its job is in the detail), dirty_base (the main checkout has uncommitted changes), detached_head, no_remote.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "job"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "const": true },
+    "job": { "$ref": "#/$defs/job" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "job": {
+      "description": "A push of a repository. It changes as it runs, and ends pushed or push_failed.",
+      "type": "object",
+      "required": ["job_id", "state", "phase", "hook", "branch", "upstream", "started_at", "finished_at", "elapsed_ms", "output", "error", "commits"],
+      "properties": {
+        "job_id": { "$ref": "common.schema.json#/$defs/id" },
+        "state": { "enum": ["pushing", "pushed", "push_failed"] },
+        "phase": { "description": "hook: the repository's pre-push hook runs; send: git sends.", "enum": ["hook", "send"] },
+        "hook": { "description": "The pre-push hook's name, when the repository has one; else null.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "branch": { "type": "string", "minLength": 1 },
+        "upstream": { "description": "Where it goes (origin/main); null until the box knows.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "started_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "finished_at": { "description": "null while pushing.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+        "elapsed_ms": { "description": "By the box's clock, until now or until it ended.", "type": "integer", "minimum": 0 },
+        "output": { "description": "The last 4096 characters of the hook's and git's output, progress lines collapsed as a terminal shows them.", "type": "string", "maxLength": 4096 },
+        "error": { "description": "Why it was refused, in words, when push_failed; else null.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "commits": { "description": "Commits it sent, once pushed; else null.", "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}
