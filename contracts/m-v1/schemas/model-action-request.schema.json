@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/model-action-request.schema.json",
+  "title": "POST /m/v1/models/{id}",
+  "description": "Act on a local model in the catalogue (1.11, capability box.admin, scope box.admin, signed, step-up always; routes-system.mjs /api/models/*): load (fetch if needed and load), unload (stop service), default (make active model), remove (delete downloaded weights, requires confirm: true). Long writes answer 202 with a job (job.schema.json); quick ones answer 200 ack (ack.schema.json). Refused: 400 bad_body, confirm_required; 404 unknown_model; 409 models_not_installed, model_in_use, job_busy.",
+  "type": "object",
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["load", "unload", "default", "remove"] },
+    "confirm": { "description": "Required when action is remove.", "const": true }
+  },
+  "if": { "properties": { "action": { "const": "remove" } } },
+  "then": { "required": ["action", "confirm"] },
+  "additionalProperties": false
+}

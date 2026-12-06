@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/stack-project-request.schema.json",
+  "title": "POST /m/v1/stacks/project",
+  "description": "Trust or build a known project's stack (1.11, capability box.admin, scope box.admin, signed, step-up always; routes-system.mjs /api/stacks/project). path must be one from GET /stacks. Answers 202 with a job (job.schema.json). Refused: 400 bad_body; 404 unknown_project; 409 orphan_project, job_busy.",
+  "type": "object",
+  "required": ["path", "action"],
+  "properties": {
+    "path": { "type": "string", "pattern": "^(~|/)", "minLength": 2, "maxLength": 1024 },
+    "action": { "enum": ["trust", "build"] }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/sysop-config-request.schema.json",
+  "title": "PATCH /m/v1/sysop/config",
+  "description": "Change one or more sysop settings (1.7 autonomy; 1.11 adds brain, model, countdown, autoname, autocontext, summaries). Every field is optional, at least one is required. Signed (goal), no step-up; answers an ack (ack.schema.json). Refused: 400 bad_body (empty object, unknown field, countdown outside 0-30, unknown brain/model/summaries); 503 sysop_not_installed.",
+  "type": "object",
+  "anyOf": [
+    { "required": ["autonomy"] },
+    { "required": ["brain"] },
+    { "required": ["model"] },
+    { "required": ["countdown"] },
+    { "required": ["autoname"] },
+    { "required": ["autocontext"] },
+    { "required": ["summaries"] }
+  ],
+  "properties": {
+    "autonomy": {
+      "$ref": "sysop.schema.json#/$defs/autonomy"
+    },
+    "brain": {
+      "description": "Sysop brain id, or auto.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "model": {
+      "description": "Sysop model id, or auto.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "countdown": {
+      "description": "Seconds before a countdown action runs (0-30).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "autoname": {
+      "description": "Name sessions automatically.",
+      "type": "boolean"
+    },
+    "autocontext": {
+      "description": "Write repository context automatically.",
+      "type": "boolean"
+    },
+    "summaries": {
+      "$ref": "sysop.schema.json#/$defs/summaries_mode"
+    }
+  },
+  "additionalProperties": false
+}

@@ -84,7 +84,7 @@
       "pattern": "^[A-Za-z0-9_-]{86}$"
     },
     "scopes": {
-      "description": "What a device may do (06 §6.4). Default at pairing: all but devices.manage.",
+      "description": "What a device may do (06 §6.4). Default at pairing: all but devices.manage and box.admin (1.11: pairing opt-in, always needs step-up).",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -97,7 +97,8 @@
           "terminal.write",
           "agents.manage",
           "files.read",
-          "devices.manage"
+          "devices.manage",
+          "box.admin"
         ]
       }
     }

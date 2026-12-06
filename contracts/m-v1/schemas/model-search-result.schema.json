@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/model-search-result.schema.json",
+  "title": "GET /m/v1/models/search",
+  "description": "Search Hugging Face GGUF repositories for local models, with headroom check (1.11, capability box.admin, scope box.admin, step-up always; routes-system.mjs /api/models/search?q=). Refused: 400 bad_model_search; 409 models_not_installed; 502 model_search_failed.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["query", "results"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "query": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "results": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/model_search_hit" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "model_search_hit": {
+      "type": "object",
+      "required": ["repo", "ref", "size_bytes", "need_mb", "fits", "score"],
+      "properties": {
+        "repo": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ref": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 600 }, { "type": "null" }] },
+        "size_bytes": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "need_mb": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "fits": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+        "score": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

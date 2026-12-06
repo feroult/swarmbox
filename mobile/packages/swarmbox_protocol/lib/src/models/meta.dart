@@ -48,7 +48,17 @@ abstract class BoxMeta with _$BoxMeta {
 
 @freezed
 abstract class MetaSysop with _$MetaSysop {
-  const factory MetaSysop({@JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy}) = _MetaSysop;
+  const factory MetaSysop({
+    @JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) int? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    @JsonKey(includeIfNull: false) List<String>? brains,
+    @JsonKey(includeIfNull: false) List<String>? models,
+  }) = _MetaSysop;
 
   factory MetaSysop.fromJson(Map<String, Object?> json) => _$MetaSysopFromJson(json);
 }

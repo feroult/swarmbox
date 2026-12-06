@@ -1,0 +1,21 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "notes": [
+    {
+      "name": "deploy-rules",
+      "preview": "Always run fast tests before pushing main / Never force push",
+      "updated_at": "2026-12-05T19:12:00Z"
+    },
+    {
+      "name": "shop-api",
+      "preview": "Postgres runs on 5433 in dev / migrations live in db/",
+      "updated_at": "2026-12-05T22:40:00Z"
+    },
+    {
+      "name": "style",
+      "preview": "Keep commits concise, no trailers",
+      "updated_at": "2026-12-06T00:10:00Z"
+    }
+  ]
+}

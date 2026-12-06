@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/sysop-note-list.schema.json",
+  "title": "GET /m/v1/sysop/notes",
+  "description": "Notes the sysop keeps across conversations (1.11, capability sysop.activity, scope read; sysop-store.mjs readNotes), sorted by name, capped at 100.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["notes"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "notes": {
+      "type": "array",
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/sysop_note" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sysop_note": {
+      "type": "object",
+      "required": ["name", "preview", "updated_at"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$" },
+        "preview": { "type": "string", "maxLength": 240 },
+        "updated_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

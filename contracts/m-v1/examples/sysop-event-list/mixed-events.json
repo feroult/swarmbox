@@ -1,0 +1,46 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "events": [
+    {
+      "id": "ev-1765000001000",
+      "kind": "autoname",
+      "ts": "2026-12-06T00:45:00Z",
+      "text": "Renamed t3 to Auth middleware tests",
+      "agent_id": "t3",
+      "repo": "shop-api",
+      "phase": null,
+      "level": null,
+      "automation_id": null,
+      "error": null,
+      "took_ms": 420
+    },
+    {
+      "id": "ev-1765000002000",
+      "kind": "autocontext",
+      "ts": "2026-12-06T00:52:10Z",
+      "text": "Updated repository context for shop-api",
+      "agent_id": null,
+      "repo": "shop-api",
+      "phase": "made",
+      "level": null,
+      "automation_id": null,
+      "error": null,
+      "took_ms": 18400
+    },
+    {
+      "id": "ev-1765000003000",
+      "kind": "notify",
+      "ts": "2026-12-06T00:58:00Z",
+      "text": "Nightly test run passed on main.",
+      "agent_id": null,
+      "repo": "shop-api",
+      "phase": null,
+      "level": "ok",
+      "automation_id": "a1",
+      "error": null,
+      "took_ms": null
+    }
+  ],
+  "truncated": false
+}

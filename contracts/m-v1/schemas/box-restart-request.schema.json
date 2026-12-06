@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/box-restart-request.schema.json",
+  "title": "POST /m/v1/box/restart",
+  "description": "Restart the SwarmBox container through the host warden (1.11, capability box.admin, scope box.admin, signed, step-up always; routes-box.mjs /api/box/restart). Destructive: confirm: true is required (400 confirm_required otherwise). Answers 202 with a job (job.schema.json) before the restart runs so the app can enter its reconnecting state. Refused: 400 confirm_required; 409 job_busy, box_no_warden, box_busy.",
+  "type": "object",
+  "required": ["confirm"],
+  "properties": {
+    "confirm": { "const": true }
+  },
+  "additionalProperties": false
+}

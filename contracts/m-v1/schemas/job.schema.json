@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/job.schema.json",
+  "title": "GET /m/v1/jobs/{id} (and long-write 202 response)",
+  "description": "A long-running box administration job (1.11, capability box.admin, scope box.admin, step-up always; modelled on jobs.mjs). Returned with 202 Accepted by long writes (restart, stack trust/build/gc, package add/remove, addon enable/disable, model load/add/remove/engine update), with 200 by GET /jobs/{id} and POST /jobs/{id}/cancel. Refused: 404 job_lost; 409 job_busy (details.job carries the running job), job_not_cancellable.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "job"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "const": true },
+    "job": { "$ref": "#/$defs/job" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "phase": {
+      "type": "object",
+      "required": ["name", "state"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "state": { "enum": ["pending", "running", "ok", "failed", "skipped"] }
+      },
+      "additionalProperties": false
+    },
+    "job": {
+      "type": "object",
+      "required": ["id", "key", "action", "target", "state", "cancellable", "phase", "phases", "progress", "log_tail", "message", "error", "started_at", "ended_at"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "key": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "target": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 1024 }, { "type": "null" }] },
+        "state": { "enum": ["running", "ok", "failed", "cancelled"] },
+        "cancellable": { "type": "boolean" },
+        "phase": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 120 }, { "type": "null" }] },
+        "phases": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/phase" }
+        },
+        "progress": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 240 }, { "type": "null" }] },
+        "log_tail": { "type": "string", "maxLength": 8192 },
+        "message": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }] },
+        "error": { "anyOf": [{ "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }, { "type": "null" }] },
+        "started_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "ended_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

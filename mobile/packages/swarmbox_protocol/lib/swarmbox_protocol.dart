@@ -7,6 +7,7 @@ export 'src/events/box_event.dart';
 export 'src/events/event_data.dart';
 export 'src/events/frame.dart';
 export 'src/events/payloads.dart';
+export 'src/models/admin.dart';
 export 'src/models/agent.dart';
 export 'src/models/auth.dart';
 export 'src/models/briefing.dart';
