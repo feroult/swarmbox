@@ -965,7 +965,7 @@ class FakeBoxServer {
   Future<void> _socket(HttpRequest request, {DateTime? ends}) async {
     final since = request.uri.queryParameters['since'];
     socketSince.add(since);
-    final socket = await WebSocketTransformer.upgrade(request);
+    final socket = await WebSocketTransformer.upgrade(request, protocolSelector: _protocolOf);
     _sockets.add(socket);
     final ending = ends == null
         ? null
@@ -1219,6 +1219,11 @@ class FakeBoxServer {
     await request.response.close();
   }
 
+  /// The subprotocol the box chooses, as `mobile-events.mjs` does: `swarmbox.v1` when offered (a browser refuses an
+  /// upgrade that names none of those it offered).
+  static String _protocolOf(List<String> offered) =>
+      offered.contains('swarmbox.v1') ? 'swarmbox.v1' : (throw const WebSocketException('no swarmbox.v1'));
+
   static final _terminalRoute = RegExp(r'^/m/v1/agents/([^/]+)/terminal/ws$');
 
   /// The size the next terminal socket's replay says (the fake box holds no PTY).
@@ -1231,7 +1236,7 @@ class FakeBoxServer {
   /// `WS /agents/{id}/terminal/ws` (1.13): hello, a replay of the tab's [DemoTerminal] at [terminalSize], its updates as
   /// the box changes, pong to a ping; closed 4404 when the tab is gone.
   Future<void> _terminalSocket(HttpRequest request, String agentId) async {
-    final socket = await WebSocketTransformer.upgrade(request);
+    final socket = await WebSocketTransformer.upgrade(request, protocolSelector: _protocolOf);
     _terminals.add(socket);
     final term = DemoTerminal(box, agentId);
     final changes = box.events.listen((_) {
