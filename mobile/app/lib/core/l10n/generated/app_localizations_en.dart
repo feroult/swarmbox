@@ -1215,4 +1215,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String connectForgetBox(String box) {
     return 'Forget $box';
   }
+
+  @override
+  String get appearanceSystem => 'System';
+
+  @override
+  String get appearanceSystemLine => 'System follows this device\'s dark or light mode.';
 }
