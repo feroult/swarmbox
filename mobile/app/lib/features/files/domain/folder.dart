@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 enum FolderLayout { list, grid }
 
 /// How the folder browser orders a folder's entries; folders always come first.
-enum FolderSort { name, date }
+enum FolderSort { name, date, size }
 
 /// What an entry is, for its icon.
 enum FolderItemKind { folder, image, markdown, code, table, json, document, media, other }
@@ -65,7 +65,7 @@ final class Folder {
 const thumbnailMaxBytes = 1024 * 1024;
 
 /// [items] as the browser shows them: dot files left out unless [showHidden], folders first, then by [sort] (names in
-/// the order a person counts, `2` before `10`, case ignored; dates newest first).
+/// the order a person counts, `2` before `10`, case ignored; dates newest first; sizes largest first, folders by name).
 List<FolderItem> arrangeFolder(List<FolderItem> items, {required FolderSort sort, required bool showHidden}) {
   final shown = [
     for (final i in items)
@@ -77,8 +77,23 @@ List<FolderItem> arrangeFolder(List<FolderItem> items, {required FolderSort sort
       final byDate = b.mtime.compareTo(a.mtime);
       if (byDate != 0) return byDate;
     }
+    if (sort == FolderSort.size && !a.isFolder) {
+      final bySize = b.size.compareTo(a.size);
+      if (bySize != 0) return bySize;
+    }
     return compareNatural(a.name, b.name);
   });
+}
+
+/// The entries of [items] whose name holds [query] (case ignored, spaces at its ends dropped); all of them when the
+/// query is blank.
+List<FolderItem> filterFolder(List<FolderItem> items, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return items;
+  return [
+    for (final i in items)
+      if (i.name.toLowerCase().contains(q)) i,
+  ];
 }
 
 /// Names compared as a person counts: runs of digits by their value, everything else case ignored.
