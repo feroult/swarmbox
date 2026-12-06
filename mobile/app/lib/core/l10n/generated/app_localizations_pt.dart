@@ -13,7 +13,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get appTitle => 'SwarmBox';
 
   @override
-  String get demoBadge => 'DEMO';
+  String get demoBadge => 'Demo';
 
   @override
   String get back => 'Voltar';
@@ -162,7 +162,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get feedNoSysop => 'Esta box não tem sysop: instale-o na box com swarmbox-addon install sysop.';
 
   @override
-  String get readOnlyBadge => 'SÓ LEITURA';
+  String get readOnlyBadge => 'Só leitura';
 
   @override
   String get failureReadOnly => 'Esta tela só lê a box: decida no Studio';
@@ -680,14 +680,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String voiceOutcome(String state) {
     String _temp0 = intl.Intl.selectLogic(state, {
       'sent': 'Enviado ao sysop',
+      'sentToAgent': 'Digitado no terminal do agente',
       'nothingHeard': 'Nada foi ouvido: nada foi enviado',
       'noListener': 'Ninguém está ouvindo: o sysop não está rodando',
       'busy': 'O sysop está ocupado: tente de novo daqui a pouco',
       'busDown': 'O barramento da box caiu: nada foi enviado',
       'unavailable': 'Esta box não tem serviço de voz',
-      'tooShort': 'A gravação foi curta demais',
+      'noDirect': 'Esta box não consegue transcrever a fala para um agente: fale pelo sysop',
+      'tooShort': 'Curto demais: diga algumas palavras e envie',
       'discarded': 'Descartado',
-      'denied': 'O SwarmBox não pode usar o microfone',
+      'denied': 'O acesso ao microfone está desligado para o SwarmBox',
+      'noMicrophone': 'Este aparelho não tem microfone',
       'micError': 'O microfone não conseguiu iniciar',
       'failed': 'Não deu para enviar a gravação',
       'other': 'Pronto',
@@ -1099,7 +1102,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String operatorWatching(int count) {
-    return 'OPERADOR · OBSERVANDO $count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Observando $count agentes',
+      one: 'Observando 1 agente',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2251,9 +2260,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get notifEnableValue => 'Desativadas';
 
   @override
-  String get notifOpenSystemSettings => 'Configurações de notificação';
-
-  @override
   String get notifBlockedValue => 'Desativadas no sistema';
 
   @override
@@ -2277,14 +2283,15 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get notifFootAsk =>
-      'Ative as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar.';
+      'Permita as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar. Até lá, nenhuma destas é enviada.';
 
   @override
   String get notifFootDeniedSystem =>
-      'As notificações estão desativadas nas configurações do sistema. Abra para permitir o SwarmBox.';
+      'As notificações do SwarmBox estão desativadas nas configurações do sistema, então nenhuma destas é enviada.';
 
   @override
-  String get notifFootDeniedWeb => 'As notificações estão bloqueadas neste navegador. Permita na barra de endereço.';
+  String get notifFootDeniedWeb =>
+      'As notificações estão bloqueadas neste navegador, então nenhuma destas é enviada. Permita na barra de endereço.';
 
   @override
   String get notifFootUnsupported => 'Este navegador não oferece suporte a notificações.';
@@ -3789,12 +3796,6 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String usageMeasureHint(String measure) {
-    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Contar em tokens', 'other': 'Contar em dólares'});
-    return '$_temp0';
-  }
-
-  @override
   String get hubWorktrees => 'Worktrees';
 
   @override
@@ -4177,6 +4178,94 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Fazer merge';
+
+  @override
+  String get voiceSpeakTo => 'FALAR COM';
+
+  @override
+  String get voiceHintTap => 'Deslize para descartar';
+
+  @override
+  String get voiceHintHeld => 'Deslize para descartar, solte para enviar';
+
+  @override
+  String get voiceHintLetGo => 'Solte para descartar';
+
+  @override
+  String get voiceSend => 'Enviar';
+
+  @override
+  String voiceLanguage(String language) {
+    return 'Fala em $language';
+  }
+
+  @override
+  String get voiceMicSettings => 'Ajustes';
+
+  @override
+  String get voiceDeniedWeb => 'Permita nas configurações do site no navegador e toque no microfone de novo.';
+
+  @override
+  String voiceSpeakDirectHint(String agent) {
+    return 'Segure para falar direto com $agent';
+  }
+
+  @override
+  String get notifTurnOnIos => 'Ativar em Ajustes';
+
+  @override
+  String get notifTurnOnAndroid => 'Ativar em Configurações';
+
+  @override
+  String get notifSendTest => 'Enviar uma notificação de teste';
+
+  @override
+  String get notifTestTitle => 'Notificação de teste';
+
+  @override
+  String get notifTestBody => 'As notificações estão ativadas. É assim que a box vai avisar você.';
+
+  @override
+  String refreshUpdated(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Atualizado às $timeString';
+  }
+
+  @override
+  String get usageUnitDollars => '\$';
+
+  @override
+  String get usageUnitLabel => 'Unidade';
+
+  @override
+  String get viewerDiagramShow => 'Mostrar diagrama';
+
+  @override
+  String get viewerDiagramFullScreen => 'Tela cheia';
+
+  @override
+  String get viewerDiagramShare => 'Compartilhar como imagem';
+
+  @override
+  String get viewerDiagramDrawing => 'Desenhando o diagrama…';
+
+  @override
+  String viewerDiagramFailed(String error) {
+    return 'Não foi possível desenhar este diagrama: $error';
+  }
+
+  @override
+  String get viewerDiagramFileName => 'diagrama';
+
+  @override
+  String viewerHtmlPage(String name) {
+    return 'Página web $name';
+  }
+
+  @override
+  String get viewerHtmlShowPage => 'Mostrar página';
 
   @override
   String get demoStoryEndTitle => 'Você comandou uma box pelo telefone';

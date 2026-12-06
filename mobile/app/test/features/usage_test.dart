@@ -149,7 +149,7 @@ void main() {
     expect(_hero(tester), _money(_demo(UsagePeriod.month, UsageRange.month).cost));
   });
 
-  testWidgets('a tap on the hero counts in tokens, with a selection tick, and another counts in dollars', (
+  testWidgets('the unit toggle beside the hero counts in tokens, with a selection tick, and back in dollars', (
     tester,
   ) async {
     final haptics = <String>[];
@@ -160,11 +160,11 @@ void main() {
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await _open(tester);
     final week = _demo(UsagePeriod.week, UsageRange.week);
-    await tester.tap(find.byKey(const Key('usage-measure')));
+    await tester.tap(find.byKey(const Key('segment-Tokens')));
     await tester.pumpAndSettle();
     expect(_hero(tester), NumberFormat.compact(locale: 'en').format(week.tokens));
     expect(haptics, ['HapticFeedbackType.selectionClick']);
-    await tester.tap(find.byKey(const Key('usage-measure')));
+    await tester.tap(find.byKey(const Key('segment-\$')));
     await tester.pumpAndSettle();
     expect(_hero(tester), _money(week.cost));
   });

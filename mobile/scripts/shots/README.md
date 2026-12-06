@@ -38,7 +38,7 @@ Use a label (`["click","By agent"]`) only for a row whose words are its identity
 The identifiers in use:
 
 - Screens: `home`, `lens`, `terminal`, `sysop-chat`, `settings`, `settings-theme`, `language`, `autonomy`, `connection`,
-  `box-hub`, `box-setting`, `previews`, `usage`, `usage-breakdown`, `browse`, `file-viewer`, `worktree`,
+  `box-hub`, `box-setting`, `previews`, `usage`, `usage-breakdown`, `browse`, `file-viewer`, `diagram`, `worktree`,
   `worktree-diff`, `welcome`, `connect`, `not-found` and the `admin-*` screens.
 - Sheets: `inbox-sheet`, `new-session-sheet`, `agent-actions-sheet`, `demo-story-end-sheet` (its button
   `demo-story.connect`). On a tablet the agent actions are a menu: check an item instead (`#agent-action.<action>`),

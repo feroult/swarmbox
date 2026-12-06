@@ -17,7 +17,10 @@ enum FileViewKind {
   /// A picture: full screen, as Photos shows one.
   image,
 
-  /// What the phone does not draw itself (PDF, video, audio, a web page, binary): a card with Open in….
+  /// A web page (`.html`): drawn as itself in the app's one sandboxed WebView, its source a toggle away.
+  html,
+
+  /// What the phone does not draw itself (PDF, video, audio, binary): a card with Open in….
   other,
 }
 

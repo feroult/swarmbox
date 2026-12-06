@@ -329,11 +329,11 @@ void main() {
   });
 
   testWidgets('a file the phone does not draw offers Open in…, which shares the file itself', (tester) async {
-    final (actions, _) = await _open(tester, '/tmp/coverage/index.html');
+    final (actions, _) = await _open(tester, '/tmp/coverage/coverage.pdf');
     await tester.tap(find.byKey(const Key('viewer-open-in')));
     await tester.pumpAndSettle();
     expect(actions.done.single.$1, 'share-file');
-    expect(actions.done.single.$2, startsWith('index.html text/html'));
+    expect(actions.done.single.$2, startsWith('coverage.pdf application/pdf'));
   });
 
   testWidgets('a restricted file and a missing one are told apart', (tester) async {

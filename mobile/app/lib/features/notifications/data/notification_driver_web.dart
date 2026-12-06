@@ -69,6 +69,16 @@ final class WebNotificationDriver implements NotificationDriver {
   }
 
   @override
+  Future<void> showTest({required String title, required String body}) async {
+    if (!_supported || web.Notification.permission != 'granted') return;
+    try {
+      web.Notification(title, web.NotificationOptions(body: body, tag: 'swarmbox-test'));
+    } on Object {
+      // Browser blocked it: fail open.
+    }
+  }
+
+  @override
   Future<void> cancel(int id) async {
     final existing = _open.remove(id);
     try {

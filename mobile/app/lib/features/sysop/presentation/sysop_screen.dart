@@ -428,25 +428,30 @@ class _SysopPinnedCard extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // The header: the state dot and a sentence ("Watching 4 agents"), in words a screen reader
+                        // says as they are, not an all-caps kicker (mobile plan §2 flaw 52).
                         Row(
                           children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(color: operatorTone, shape: BoxShape.circle),
+                            ExcludeSemantics(
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(color: operatorTone, shape: BoxShape.circle),
+                              ),
                             ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
                                 l10n.operatorWatching(home.agents.length),
+                                key: const Key('sysop-card-watching'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: SbTheme.mono(
-                                  fontSize: 9.5,
-                                  height: 14 / 9.5,
-                                  fontWeight: FontWeight.w700,
+                                style: SbTheme.sans(
+                                  fontSize: 13,
+                                  height: 18 / 13,
+                                  fontWeight: FontWeight.w600,
                                   color: operatorTone,
-                                ).copyWith(letterSpacing: 0.9),
+                                ),
                               ),
                             ),
                           ],

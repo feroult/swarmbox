@@ -43,7 +43,7 @@ final fileDocProvider = FutureProvider.autoDispose.family<FileDoc, FileRequest>(
         return _with(base, bytes: raw.bytes);
       case FileViewKind.other:
         return base;
-      case FileViewKind.markdown || FileViewKind.code || FileViewKind.table || FileViewKind.json:
+      case FileViewKind.markdown || FileViewKind.code || FileViewKind.table || FileViewKind.json || FileViewKind.html:
         final text = await link.fileRead(stat.path, max: req.max);
         return _with(base, text: text.text, truncated: text.truncated);
     }
@@ -116,7 +116,8 @@ FileViewKind _viewKind(FileStat s) => switch (s.category) {
   // An SVG is text the phone cannot draw as a picture: its source, highlighted.
   FileCategory.image => _isSvg(s.name) ? FileViewKind.code : FileViewKind.image,
   FileCategory.code => isTableName(s.name, s.mime) ? FileViewKind.table : FileViewKind.code,
-  FileCategory.html || FileCategory.pdf || FileCategory.video || FileCategory.audio => FileViewKind.other,
+  FileCategory.html => FileViewKind.html,
+  FileCategory.pdf || FileCategory.video || FileCategory.audio => FileViewKind.other,
   // Text the box has no category for (`.txt`, `.log`, `.env.example`) is still text.
   FileCategory.binary ||
   FileCategory.unknown ||
