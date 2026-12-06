@@ -96,6 +96,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('lens-closed')), findsOneWidget);
     expect(find.text('Rate Limits'), findsOneWidget, reason: 'its last known name');
+    expect(find.textContaining('Closed at'), findsOneWidget, reason: 'one sentence with when it closed');
+    expect(find.byKey(const Key('lens-closed-summary')), findsOneWidget, reason: 'its last summary stays');
     expect(find.byKey(const Key('lens-closed-wake')), findsNothing, reason: 'nothing parked to wake');
     await tester.tap(find.byKey(const Key('lens-closed-home')));
     await tester.pumpAndSettle();

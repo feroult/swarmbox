@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/features/common/application/link_actions.dart';
+import 'package:swarmbox/features/files/application/folder_browser.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
@@ -159,6 +160,27 @@ void main() {
     expect(find.byKey(const Key('viewer-share')), findsNothing);
     await _open(tester, '~/shop-api/nope.md');
     expect(find.byKey(const Key('viewer-problem-notFound')), findsOneWidget);
+  });
+
+  testWidgets('a missing file opens the nearest folder that still exists', (tester) async {
+    final (_, router) = await _open(tester, '~/shop-api/gone/deeper/nope.md');
+    await tester.tap(find.byKey(const Key('viewer-open-folder')));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.queryParameters['path'], '~/shop-api');
+  });
+
+  testWidgets('a missing file asks the sysop where it went, the question already written', (tester) async {
+    await _open(tester, '~/shop-api/nope.md');
+    await tester.tap(find.byKey(const Key('viewer-ask-sysop')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('link-tell-sheet')), findsOneWidget);
+    expect(find.text('Where did ~/shop-api/nope.md go?'), findsOneWidget);
+  });
+
+  test('the folders above a path, nearest first', () {
+    expect(parentsOf('~/a/b/c.md:12'), ['~/a/b', '~/a', '~']);
+    expect(parentsOf('/tmp/x.log'), ['/tmp', '/']);
+    expect(parentsOf('nope.md'), ['~']);
   });
 
   testWidgets('a tap on the title shows the full path, and Copy copies it', (tester) async {
