@@ -2961,5 +2961,59 @@
         "type": "String"
       }
     }
+  },
+  "a11yAgentBlocked": "{name} needs your input",
+  "@a11yAgentBlocked": {
+    "description": "Screen reader announcement when an agent enters the blocked state.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
+    }
+  },
+  "a11yAgentFinished": "{name} finished",
+  "@a11yAgentFinished": {
+    "description": "Screen reader announcement when an agent finishes its work.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Auth Retry Fix"
+      }
+    }
+  },
+  "a11yApprovalArrived": "Approval needed: {summary}",
+  "@a11yApprovalArrived": {
+    "description": "Screen reader announcement when a new approval arrives.",
+    "placeholders": {
+      "summary": {
+        "type": "String",
+        "example": "Run rm -rf dist"
+      }
+    }
+  },
+  "a11yNewAgentInRepo": "New agent in {repo}",
+  "@a11yNewAgentInRepo": {
+    "description": "Tooltip and semantics label for the plus button on a repository header.",
+    "placeholders": {
+      "repo": {
+        "type": "String",
+        "example": "shop-api"
+      }
+    }
+  },
+  "a11yWakeSession": "Wake {name}",
+  "@a11yWakeSession": {
+    "description": "Semantics label for the Wake button on a parked session row.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Billing Audit"
+      }
+    }
+  },
+  "a11yOpenSysopHint": "Opens the sysop conversation",
+  "@a11yOpenSysopHint": {
+    "description": "Semantics hint for the pinned sysop card on home."
   }
 }

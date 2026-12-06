@@ -2338,4 +2338,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String notifSysopNoticeTitle(String box) {
     return '$box · Sysop';
   }
+
+  @override
+  String a11yAgentBlocked(String name) {
+    return '$name needs your input';
+  }
+
+  @override
+  String a11yAgentFinished(String name) {
+    return '$name finished';
+  }
+
+  @override
+  String a11yApprovalArrived(String summary) {
+    return 'Approval needed: $summary';
+  }
+
+  @override
+  String a11yNewAgentInRepo(String repo) {
+    return 'New agent in $repo';
+  }
+
+  @override
+  String a11yWakeSession(String name) {
+    return 'Wake $name';
+  }
+
+  @override
+  String get a11yOpenSysopHint => 'Opens the sysop conversation';
 }

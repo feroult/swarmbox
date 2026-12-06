@@ -2362,4 +2362,32 @@ class AppLocalizationsPt extends AppLocalizations {
   String notifSysopNoticeTitle(String box) {
     return '$box · Sysop';
   }
+
+  @override
+  String a11yAgentBlocked(String name) {
+    return '$name precisa de você';
+  }
+
+  @override
+  String a11yAgentFinished(String name) {
+    return '$name terminou';
+  }
+
+  @override
+  String a11yApprovalArrived(String summary) {
+    return 'Aprovação necessária: $summary';
+  }
+
+  @override
+  String a11yNewAgentInRepo(String repo) {
+    return 'Novo agente em $repo';
+  }
+
+  @override
+  String a11yWakeSession(String name) {
+    return 'Acordar $name';
+  }
+
+  @override
+  String get a11yOpenSysopHint => 'Abre a conversa com o sysop';
 }

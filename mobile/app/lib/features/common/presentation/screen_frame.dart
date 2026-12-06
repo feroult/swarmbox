@@ -31,12 +31,15 @@ class ScreenHead extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title, // .name: mono 15/20 · 700
-                    key: titleKey,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: SbTheme.mono(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      title, // .name: mono 15/20 · 700
+                      key: titleKey,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbTheme.mono(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
+                    ),
                   ),
                   if (after.isNotEmpty)
                     Text.rich(

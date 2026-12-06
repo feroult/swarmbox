@@ -13,15 +13,18 @@ class SetHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(16, first ? 8 : 20, 16, 8),
-    child: Semantics(
-      header: true,
-      child: Text(
-        label,
-        style: SbTheme.mono(
-          fontSize: 10.5,
-          height: 14 / 10.5,
-          color: SbColors.of(context).textDim,
-        ).copyWith(letterSpacing: 1.05),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Semantics(
+        header: true,
+        child: Text(
+          label,
+          style: SbTheme.mono(
+            fontSize: 10.5,
+            height: 14 / 10.5,
+            color: SbColors.of(context).textDim,
+          ).copyWith(letterSpacing: 1.05),
+        ),
       ),
     ),
   );

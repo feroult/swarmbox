@@ -670,7 +670,11 @@ class _LensKeyGridState extends State<LensKeyGrid> {
   void _jumpTo(int index) {
     if (index == _page) return;
     unawaited(HapticFeedback.selectionClick());
-    unawaited(_pages.animateToPage(index, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic));
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(index);
+    } else {
+      unawaited(_pages.animateToPage(index, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic));
+    }
   }
 
   @override
@@ -762,7 +766,9 @@ class _LensKeyGridState extends State<LensKeyGrid> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
                       width: i == _page ? 14 : 5,
                       height: 4,
                       decoration: BoxDecoration(
@@ -1223,7 +1229,7 @@ class _InputBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     return Container(
-      constraints: const BoxConstraints(minHeight: 44),
+      constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.only(left: 12),
       decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
       child: Row(
@@ -1245,9 +1251,11 @@ class _InputBar extends StatelessWidget {
               textInputAction: TextInputAction.send,
               onSubmitted: onSubmitted,
               cursorColor: c.accent,
+              textAlignVertical: TextAlignVertical.center,
               style: SbTheme.mono(fontSize: 12.5, height: 19 / 12.5, color: c.text),
               decoration: InputDecoration(
-                isCollapsed: true,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
                 border: InputBorder.none,
                 hintText: hint,
                 hintMaxLines: 1,

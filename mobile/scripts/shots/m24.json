@@ -1,0 +1,18 @@
+[
+  ["theme", "mocha"],
+  ["textScale", 2],
+  ["nav", "?demo"], ["expect", "New session"], ["shot", "01-home"],
+  ["nav", "?demo#/agents/t1"], ["expect", "Working"], ["shot", "02-lens-working"],
+  ["nav", "?demo#/agents/t2"], ["expect", "Hold to allow"], ["shot", "03-lens-blocked"],
+  ["nav", "?demo#/agents/t1/terminal"], ["expect", "Ctrl+C"], ["shot", "04-terminal"],
+  ["nav", "?demo#/sysop"], ["expect", "New conversation"], ["shot", "05-sysop-chat"],
+  ["nav", "?demo"], ["click", "Inbox, 2"], ["expect", "Inbox"], ["shot", "06-inbox"],
+  ["nav", "?demo"], ["click", "New session"], ["expect", "Kind"], ["shot", "07-new-session"],
+  ["nav", "?demo#/settings"], ["expect", "THIS BOX"], ["shot", "08-settings"],
+  ["nav", "?demo#/connection"], ["expect", "Connection"], ["shot", "09-connection"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2FREADME.md"], ["wait", 1500], ["shot", "10-viewer-md"],
+  ["nav", "/"], ["expect", "Connect to a box"], ["shot", "11-connect"],
+  ["theme", "latte"],
+  ["nav", "?demo"], ["expect", "New session"], ["shot", "12-home-latte"],
+  ["nav", "?demo#/settings"], ["expect", "THIS BOX"], ["shot", "13-settings-latte"]
+]

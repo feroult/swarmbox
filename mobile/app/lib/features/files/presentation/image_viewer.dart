@@ -84,6 +84,10 @@ class _ImageViewerState extends ConsumerState<ImageViewer> with SingleTickerProv
       _close();
       return;
     }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _drag = 0);
+      return;
+    }
     _dragFrom = _drag;
     unawaited(_settle.forward(from: 0));
   }
@@ -157,7 +161,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> with SingleTickerProv
                 ignoring: !_chrome,
                 child: AnimatedOpacity(
                   opacity: _chrome && _drag.abs() < 8 ? 1 : 0,
-                  duration: const Duration(milliseconds: 160),
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -308,6 +312,11 @@ class _ZoomPageState extends ConsumerState<_ZoomPage> with SingleTickerProviderS
         : (Matrix4.identity()
             ..translateByDouble(-_doubleTapAt.dx * (factor - 1), -_doubleTapAt.dy * (factor - 1), 0, 1)
             ..scaleByDouble(factor, factor, 1, 1));
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _zoom.stop();
+      _transform.value = target;
+      return;
+    }
     _to = Matrix4Tween(
       begin: _transform.value,
       end: target,

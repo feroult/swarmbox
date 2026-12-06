@@ -552,5 +552,11 @@
   "notifBlockedFallback": "Aguardando permissão",
   "notifGoalFinishedTitle": "Objetivo concluído",
   "notifGoalFailedTitle": "Objetivo falhou",
-  "notifSysopNoticeTitle": "{box} · Sysop"
+  "notifSysopNoticeTitle": "{box} · Sysop",
+  "a11yAgentBlocked": "{name} precisa de você",
+  "a11yAgentFinished": "{name} terminou",
+  "a11yApprovalArrived": "Aprovação necessária: {summary}",
+  "a11yNewAgentInRepo": "Novo agente em {repo}",
+  "a11yWakeSession": "Acordar {name}",
+  "a11yOpenSysopHint": "Abre a conversa com o sysop"
 }

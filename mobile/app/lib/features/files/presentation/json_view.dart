@@ -132,7 +132,9 @@ class _JsonRowTile extends StatelessWidget {
                   child: row.isContainer && row.count > 0
                       ? AnimatedRotation(
                           turns: row.open ? 0.25 : 0,
-                          duration: const Duration(milliseconds: 120),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 120),
                           child: Icon(Icons.chevron_right_rounded, size: 20, color: c.textDim),
                         )
                       : null,

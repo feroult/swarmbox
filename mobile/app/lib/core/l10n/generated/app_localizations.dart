@@ -3409,6 +3409,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{box} · Sysop'**
   String notifSysopNoticeTitle(String box);
+
+  /// Screen reader announcement when an agent enters the blocked state.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} needs your input'**
+  String a11yAgentBlocked(String name);
+
+  /// Screen reader announcement when an agent finishes its work.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} finished'**
+  String a11yAgentFinished(String name);
+
+  /// Screen reader announcement when a new approval arrives.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed: {summary}'**
+  String a11yApprovalArrived(String summary);
+
+  /// Tooltip and semantics label for the plus button on a repository header.
+  ///
+  /// In en, this message translates to:
+  /// **'New agent in {repo}'**
+  String a11yNewAgentInRepo(String repo);
+
+  /// Semantics label for the Wake button on a parked session row.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake {name}'**
+  String a11yWakeSession(String name);
+
+  /// Semantics hint for the pinned sysop card on home.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the sysop conversation'**
+  String get a11yOpenSysopHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

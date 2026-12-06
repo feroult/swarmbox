@@ -84,6 +84,11 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
   bool get _rtl => Directionality.of(context) == TextDirection.rtl;
 
   void _animateTo(double target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _settle.stop();
+      setState(() => _dx = target);
+      return;
+    }
     _settleTween = Tween(begin: _dx, end: target);
     _settle.reset();
     unawaited(_settle.forward());

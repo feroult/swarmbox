@@ -44,7 +44,9 @@ class SbSegmented<T> extends StatelessWidget {
                           onChanged(value);
                         },
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 150),
                     constraints: const BoxConstraints(minHeight: 40),
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
