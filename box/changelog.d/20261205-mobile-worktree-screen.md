@@ -1,0 +1,1 @@
+- Added: the mobile API serves a worktree's detail (commits with their author, changed files, mergeability, the main checkout and its push) and its diff, and takes signed push, sync and remove commands (remove needs `confirm`), for the app's worktree screen.

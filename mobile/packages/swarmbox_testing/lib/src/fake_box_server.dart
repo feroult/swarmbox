@@ -196,6 +196,8 @@ class FakeBoxServer {
     if (command != null && (request.method == 'POST' || request.method == 'PATCH')) return _command(request, command);
     final screen = _screenRoute.firstMatch(path);
     if (screen != null && request.method == 'GET') return _screen(request, screen.group(1)!);
+    final read = _readRoute.firstMatch(path);
+    if (read != null && request.method == 'GET') return _read(request, read);
     if (auth && request.method == 'POST') return _authRoute(request, path);
     switch (path) {
       case '/m/v1/meta':
@@ -392,7 +394,7 @@ class FakeBoxServer {
   // ---- The commands of 1.3 (contracts/README.md, "Signed commands") ----
 
   static final _commandRoute = RegExp(
-    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|worktrees/(?<wt>[^/]+)/merge|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<transcribe>voice/transcribe))$',
+    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|worktrees/(?<wt>[^/]+)/(?<wtact>merge|push|sync|remove)|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<transcribe>voice/transcribe))$',
   );
   static final _screenRoute = RegExp(r'^/m/v1/agents/([^/]+)/screen$');
 
@@ -590,6 +592,21 @@ class FakeBoxServer {
       });
     }
     if (id('wt') case final wt?) {
+      switch (route.namedGroup('wtact')) {
+        case 'push':
+          return _Deterministic.answered(box.pushWorktree(wt).toJson());
+        case 'sync':
+          final rebase = body['rebase'];
+          if (rebase != null && rebase is! bool) return _Deterministic.refused(400, 'bad_body');
+          return _Deterministic.answered(box.syncWorktree(wt, rebase: rebase == true).toJson());
+        case 'remove':
+          final force = body['force'];
+          if (body['confirm'] != true || (force != null && force is! bool)) {
+            return _Deterministic.refused(400, 'bad_body');
+          }
+          box.removeWorktree(wt, force: force == true);
+          return _Deterministic.answered(ack());
+      }
       final r = box.mergeWorktree(wt, squash: body['squash'] as bool?, clean: body['clean'] as bool?);
       return _Deterministic.answered({
         ...envelope(),
@@ -665,7 +682,12 @@ class FakeBoxServer {
 
   static int _statusOf(String code) => switch (code) {
     'approval_expired' || 'already_decided' || 'busy_tab' || 'dialog_open' || 'dialog_expired' => 409,
-    'sysop_down' || 'voice_unavailable' => 503,
+    'push_running' || 'dirty_base' || 'detached_head' || 'no_remote' => 409,
+    'dirty_worktree' || 'operation_in_progress' || 'base_missing' || 'unmerged_commits' => 409,
+    'outside_root' || 'restricted_path' || 'permission_denied' => 403,
+    'not_found' => 404,
+    'not_text' || 'too_large' => 422,
+    'sysop_down' || 'voice_unavailable' || 'unavailable' => 503,
     final c when c.startsWith('no_such_') => 404,
     _ => 400,
   };
@@ -692,6 +714,67 @@ class FakeBoxServer {
       return;
     }
     return _json(request, 200, screen.toJson());
+  }
+
+  // ---- The reads of 1.9 (04 §4.7) ----
+
+  static final _readRoute = RegExp(
+    r'^/m/v1/(?:files/(?<file>stat|list|read|raw)|(?<previews>previews)|(?<usage>usage)|worktrees/(?<wt>[^/]+?)(?<diff>/diff)?)$',
+  );
+
+  /// The 1.9 reads asked for, in order.
+  final List<Uri> readRequests = [];
+
+  Future<void> _read(HttpRequest request, RegExpMatch route) async {
+    readRequests.add(request.uri);
+    if (auth) {
+      final device = _deviceOf(request);
+      if (device == null) return _error(request, 401, 'token_expired');
+      if (!devices.containsKey(device)) return _error(request, 403, 'device_revoked');
+    }
+    final q = request.uri.queryParameters;
+    try {
+      if (route.namedGroup('file') case final what?) {
+        final path = q['path'] ?? '';
+        switch (what) {
+          case 'stat':
+            return await _json(request, 200, box.fileStat(path, cwd: q['cwd']).toJson());
+          case 'list':
+            return await _json(request, 200, box.fileList(path).toJson());
+          case 'read':
+            return await _json(request, 200, box.fileRead(path, max: int.tryParse(q['max'] ?? '')).toJson());
+        }
+        final raw = box.fileRaw(path);
+        request.response
+          ..statusCode = 200
+          ..headers.set('content-type', raw.mime)
+          ..headers.set('x-content-type-options', 'nosniff')
+          ..headers.set('cache-control', 'no-store')
+          ..headers.set('content-security-policy', "sandbox; default-src 'none'")
+          ..contentLength = raw.bytes.length
+          ..add(raw.bytes);
+        return await request.response.close();
+      }
+      if (route.namedGroup('previews') != null) return await _json(request, 200, box.previews().toJson());
+      if (route.namedGroup('usage') != null) {
+        final period = switch (q['period']) {
+          '24h' => UsagePeriod.day,
+          null || '7d' => UsagePeriod.week,
+          '30d' => UsagePeriod.month,
+          'all' => UsagePeriod.all,
+          _ => null,
+        };
+        if (period == null) return await _error(request, 400, 'bad_request', message: 'period is 24h, 7d, 30d or all');
+        return await _json(request, 200, box.usage(period: period).toJson());
+      }
+      final wt = Uri.decodeComponent(route.namedGroup('wt')!);
+      if (route.namedGroup('diff') != null) {
+        return await _json(request, 200, box.worktreeDiff(wt, file: q['file']).toJson());
+      }
+      return await _json(request, 200, box.worktreeDetail(wt).toJson());
+    } on FakeBoxRefusal catch (r) {
+      return _error(request, _statusOf(r.error.code), r.error.code, message: r.error.message);
+    }
   }
 
   Future<void> _socket(HttpRequest request, {DateTime? ends}) async {

@@ -92,9 +92,39 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
     container.read(routerProvider).go(Routes.lens('t4'));
     await tester.pumpAndSettle();
-    link.box.closeTab('t4');
+    link.box.closeAgent('t4', dropPin: true);
     await tester.pumpAndSettle();
-    expect(find.text('This tab is closed.'), findsOneWidget);
+    expect(find.byKey(const Key('lens-closed')), findsOneWidget);
+    expect(find.text('Rate Limits'), findsOneWidget, reason: 'its last known name');
+    expect(find.byKey(const Key('lens-closed-wake')), findsNothing, reason: 'nothing parked to wake');
+    await tester.tap(find.byKey(const Key('lens-closed-home')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('lens-closed')), findsNothing);
+  });
+
+  testWidgets('a closed tab the box parked offers Wake, which opens the woken tab', (tester) async {
+    final link = await pumpDemoApp(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    container.read(routerProvider).go(Routes.lens('t2'));
+    await tester.pumpAndSettle();
+    link.box.closeAgent('t2');
+    await tester.pumpAndSettle();
+    expect(find.text('Backoff Cap'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('lens-closed-wake')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('lens-closed')), findsNothing);
+    expect(find.byKey(const Key('lens-state')), findsOneWidget, reason: 'the woken tab\'s Lens');
+  });
+
+  testWidgets('the timeline folds identical consecutive summaries into the newest', (tester) async {
+    final link = await pumpDemoApp(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    container.read(routerProvider).go(Routes.lens('t4'));
+    await tester.pumpAndSettle();
+    final t4 = link.box.agent('t4');
+    link.box.setSummary('t4', t4.summary!.copyWith(at: t4.summary!.at.add(const Duration(minutes: 3))));
+    await tester.pumpAndSettle();
+    expect(find.text(t4.summary!.text), findsOneWidget);
   });
 
   for (final id in ['t1', 't2', 't5']) {

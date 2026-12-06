@@ -9,7 +9,7 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree scan
   swarmbox-worktree remove-orphan PATH
   swarmbox-worktree create DIR [--base REF] [--branch NAME] [--no-copy-env]
-  swarmbox-worktree status PATH [--base REF]
+  swarmbox-worktree status PATH [--base REF] [--commits N] [--files N]
   swarmbox-worktree diff PATH [--base REF] [--file FILE]
   swarmbox-worktree sync PATH [--base REF] [--rebase]
   swarmbox-worktree merge PATH [--base REF] [--squash] [--clean]
@@ -823,7 +823,7 @@ def _collect_commits(cwd, base_ref, target_ref, limit=12):
     r = _git(
         cwd,
         "log",
-        "--format=%h%x1f%s%x1f%cr%x1f%ct",
+        "--format=%h%x1f%s%x1f%cr%x1f%ct%x1f%an",
         "-n",
         str(limit),
         "%s..%s" % (base_ref, target_ref),
@@ -835,10 +835,11 @@ def _collect_commits(cwd, base_ref, target_ref, limit=12):
     for ln in r.stdout.splitlines():
         if not ln:
             continue
-        parts = ln.split("\x1f", 3)
-        if len(parts) == 4:
+        parts = ln.split("\x1f", 4)
+        if len(parts) == 5:
             # rel_time is git's words (English); time (epoch seconds) lets a page say it in its own language
-            out.append({"sha": parts[0], "subject": parts[1], "rel_time": parts[2], "time": int(parts[3]) if parts[3].isdigit() else None})
+            out.append({"sha": parts[0], "subject": parts[1], "rel_time": parts[2], "time": int(parts[3]) if parts[3].isdigit() else None,
+                        "author": parts[4]})
     return out
 
 
@@ -920,8 +921,9 @@ def _collect_diff_files(cwd, base_ref, target_ref, limit=30):
     return entries[:limit], diff_stat
 
 
-def status_worktree(target_path, base=None, env=None):
-    """Return full status of a worktree, including in-memory mergeability check."""
+def status_worktree(target_path, base=None, env=None, commits_limit=12, files_limit=30):
+    """Return full status of a worktree, including in-memory mergeability check. The mobile app's worktree screen asks for
+    longer lists (--commits 50 --files 100) than the Studio's popover."""
     info = inspect_dir(target_path, env=env)
     if not info.get("is_git") or not info.get("is_worktree"):
         raise WorktreeError("not_a_worktree", "path is not a linked git worktree: %s" % target_path)
@@ -952,8 +954,8 @@ def status_worktree(target_path, base=None, env=None):
         can_merge = False
     elif ahead > 0:
         can_merge, conflict_files = _merge_dry_run(repo_root, base_ref, branch)
-    commits = _collect_commits(wt_path, base_ref, target_ref, limit=12) if ahead > 0 else []
-    files, diff_stat = _collect_diff_files(wt_path, base_ref, target_ref, limit=30) if ahead > 0 else ([], {"files": 0, "insertions": 0, "deletions": 0})
+    commits = _collect_commits(wt_path, base_ref, target_ref, limit=commits_limit) if ahead > 0 else []
+    files, diff_stat = _collect_diff_files(wt_path, base_ref, target_ref, limit=files_limit) if ahead > 0 else ([], {"files": 0, "insertions": 0, "deletions": 0})
     verify_cmd = detect_verify_cmd(repo_root, env=env)
     empty = (not info["dirty"]) and ahead == 0 and not base_missing
     return {
@@ -2463,10 +2465,16 @@ def run_cli(argv, env=None):
             env=env,
         )
     if cmd == "status":
-        opts, rest = _parse_args(a, ("--base",), ())
+        opts, rest = _parse_args(a, ("--base", "--commits", "--files"), ())
         if len(rest) != 1:
-            raise WorktreeError("usage", "usage: status PATH [--base REF]")
-        return status_worktree(rest[0], base=opts.get("--base"), env=env)
+            raise WorktreeError("usage", "usage: status PATH [--base REF] [--commits N] [--files N]")
+        limits = {}
+        for flag, name in (("--commits", "commits_limit"), ("--files", "files_limit")):
+            if flag in opts:
+                if not opts[flag].isdigit() or not 1 <= int(opts[flag]) <= 500:
+                    raise WorktreeError("usage", "%s takes a number from 1 to 500" % flag)
+                limits[name] = int(opts[flag])
+        return status_worktree(rest[0], base=opts.get("--base"), env=env, **limits)
     if cmd == "diff":
         opts, rest = _parse_args(a, ("--base", "--file"), ())
         if len(rest) != 1:

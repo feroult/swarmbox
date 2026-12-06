@@ -103,6 +103,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('iOS phone'), findsOneWidget, reason: 'the name this device gave itself');
       await tester.scrollUntilVisible(find.byKey(const Key('forget')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(const Key('forget')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('forget')));
       await tester.pumpAndSettle();
       expect(find.text('Forget devbox?'), findsOneWidget);

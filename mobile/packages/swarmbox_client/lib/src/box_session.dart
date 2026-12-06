@@ -251,6 +251,51 @@ class BoxSession {
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) =>
       _signedCall((sign) => _authed.transcribe(wav, agentHint: agentHint, sign: sign));
 
+  // ---- 1.9 (04 §4.7): files, previews, usage, worktree detail ----
+
+  /// `GET /files/stat` (1.9): what [path] points at; relative to [cwd] (an agent's folder) when it is relative.
+  Future<FileStat> fileStat(String path, {String? cwd}) => _withToken(() => _authed.fileStat(path, cwd: cwd));
+
+  /// `GET /files/list` (1.9): a folder's entries.
+  Future<FileList> fileList(String path) => _withToken(() => _authed.fileList(path));
+
+  /// `GET /files/read` (1.9): a text file's first [max] bytes.
+  Future<FileText> fileRead(String path, {int? max}) => _withToken(() => _authed.fileRead(path, max: max));
+
+  /// `GET /files/raw` (1.9): the file's bytes and type.
+  Future<FileBytes> fileRaw(String path) => _withToken(() => _authed.fileRaw(path));
+
+  /// `GET /previews` (1.9): the dev servers, probed now.
+  Future<PreviewList> previews() => _withToken(_authed.previews);
+
+  /// `GET /usage` (1.9): spend and tokens of [period].
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) => _withToken(() => _authed.usage(period: period));
+
+  /// `GET /worktrees/{id}` (1.9): the worktree in full, and its main checkout's push.
+  Future<WorktreeDetail> worktree(String worktreeId) => _withToken(() => _authed.worktree(worktreeId));
+
+  /// `GET /worktrees/{id}/diff` (1.9): the unified diff against the base, of [file] or of all.
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) =>
+      _withToken(() => _authed.worktreeDiff(worktreeId, file: file));
+
+  /// `POST /worktrees/{id}/push` (1.9): pushes the repository's main checkout (what the worktree merges into); its
+  /// progress is the detail's `main.push`.
+  Future<PushStarted> pushWorktree(String worktreeId) =>
+      _commandAs('worktrees/${Uri.encodeComponent(worktreeId)}/push', const {}, PushStarted.fromJson);
+
+  /// `POST /worktrees/{id}/sync` (1.9): merges the base in, or [rebase]s onto it. A conflict is a result (`ok: false`,
+  /// its files, the worktree left as it was), not an error.
+  Future<SyncWorktreeResult> syncWorktree(String worktreeId, {bool? rebase}) => _commandAs(
+    'worktrees/${Uri.encodeComponent(worktreeId)}/sync',
+    SyncWorktreeRequest(rebase: rebase).toJson(),
+    SyncWorktreeResult.fromJson,
+  );
+
+  /// `POST /worktrees/{id}/remove` (1.9): deletes the worktree and its branch, `confirm: true` always (the person
+  /// confirmed before this is called); [force] loses uncommitted and unmerged work.
+  Future<CommandAck> removeWorktree(String worktreeId, {bool? force}) =>
+      _command('worktrees/${Uri.encodeComponent(worktreeId)}/remove', RemoveWorktreeRequest(force: force).toJson());
+
   /// Signs with the device key in the box's time (the skew its last answer showed).
   late final CommandSigner _signer = CommandSigner(
     key: pairing.key,
