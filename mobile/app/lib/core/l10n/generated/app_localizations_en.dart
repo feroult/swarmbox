@@ -1453,6 +1453,192 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get usageTitle => 'Usage';
+
+  @override
+  String get usageRange24h => '24 h';
+
+  @override
+  String get usageRange7d => '7 d';
+
+  @override
+  String get usageRange30d => '30 d';
+
+  @override
+  String get usageRangeAll => 'All';
+
+  @override
+  String usageRangeLong(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {
+      'day': 'Last 24 hours',
+      'week': 'Last 7 days',
+      'month': 'Last 30 days',
+      'other': 'All time',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get usageMeasureCost => '\$';
+
+  @override
+  String get usageMeasureTokens => 'Tokens';
+
+  @override
+  String usageChangeUp(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return '$pct more than the $_temp0 before';
+  }
+
+  @override
+  String usageChangeDown(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return '$pct less than the $_temp0 before';
+  }
+
+  @override
+  String usageChangeSame(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return 'Same as the $_temp0 before';
+  }
+
+  @override
+  String usagePaceMonth(String amount) {
+    return '≈ $amount / 30 days at this pace';
+  }
+
+  @override
+  String usagePaceDay(String amount) {
+    return '≈ $amount a day';
+  }
+
+  @override
+  String usageShareOfRange(String pct) {
+    return '$pct of the period';
+  }
+
+  @override
+  String usageWeekOf(String date) {
+    return 'Week of $date';
+  }
+
+  @override
+  String usageTokenCount(String count) {
+    return '$count tokens';
+  }
+
+  @override
+  String get usageShowAll => 'Show every agent';
+
+  @override
+  String usageChartSummary(String range, String total, String when, String peak) {
+    return '$range, $total. Highest $when, $peak.';
+  }
+
+  @override
+  String get usageChartHint => 'Touch and drag across the bars to read each one.';
+
+  @override
+  String get usageBreakdown => 'WHERE IT WENT';
+
+  @override
+  String get usageByAgent => 'By agent';
+
+  @override
+  String get usageByModel => 'By model';
+
+  @override
+  String get usageByWorktree => 'By worktree';
+
+  @override
+  String get usageCache => 'Cache';
+
+  @override
+  String usageCacheHit(String pct) {
+    return '$pct cache hit';
+  }
+
+  @override
+  String get usageCacheHitRate => 'Cache hit';
+
+  @override
+  String usageSessions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count sessions', one: '1 session');
+    return '$_temp0';
+  }
+
+  @override
+  String usageMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count requests', one: '1 request');
+    return '$_temp0';
+  }
+
+  @override
+  String get usageNoPrice => 'no list price';
+
+  @override
+  String get usageByAgentHint => 'Tap an agent to show only it on the chart.';
+
+  @override
+  String get usageByWorktreeNote => 'A session counts for the folder it started in.';
+
+  @override
+  String usageCacheSaved(String amount) {
+    return 'Saved ≈ $amount against the input price';
+  }
+
+  @override
+  String get usageCacheReads => 'Cache read';
+
+  @override
+  String get usageCacheWrites => 'Cache write';
+
+  @override
+  String get usageCacheInput => 'Uncached input';
+
+  @override
+  String get usageCacheByModel => 'CACHE HIT BY MODEL';
+
+  @override
+  String get usageCacheDefinition =>
+      'Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.';
+
+  @override
+  String usagePricesAsOf(String date) {
+    return 'An estimate at list prices of $date, not a bill.';
+  }
+
+  @override
+  String get usageTruncated => 'Some rows were left out; the totals count everything.';
+
+  @override
+  String get usageEmptyTitle => 'Nothing spent';
+
+  @override
+  String get usageEmptyBody => 'No agent used a model in this period. Try a longer one.';
+
+  @override
+  String get usageUnsupportedTitle => 'This box does not report usage';
+
+  @override
+  String get usageUnsupportedBody => 'Update SwarmBox on the box to see what the agents spend.';
+
+  @override
+  String get usageUnavailableTitle => 'No usage to read yet';
+
+  @override
+  String get usageUnavailableBody => 'The box has no usage report: update its image.';
+
+  @override
+  String get usageFailedTitle => 'Could not read the usage';
+
+  @override
+  String get usageFailedBody => 'Pull down to try again.';
+
+  @override
+  String get usageRetry => 'Try again';
+
+  @override
   String get viewerShare => 'Share';
 
   @override

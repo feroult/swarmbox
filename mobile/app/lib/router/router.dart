@@ -15,6 +15,8 @@ import '../features/settings/presentation/language_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/sysop/presentation/sysop_chat_screen.dart';
 import '../features/sysop/presentation/sysop_screen.dart';
+import '../features/usage/presentation/usage_breakdown_screen.dart';
+import '../features/usage/presentation/usage_screen.dart';
 import 'routes.dart';
 
 /// The app's routes. Every screen is a child of the sysop's, so a deep link builds the way back to it.
@@ -46,6 +48,21 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: Routes.language.substring(1), builder: (context, state) => const LanguageScreen()),
           GoRoute(path: Routes.autonomy.substring(1), builder: (context, state) => const AutonomyScreen()),
           GoRoute(path: Routes.previews.substring(1), builder: (context, state) => const PreviewsScreen()),
+          GoRoute(
+            path: Routes.usage.substring(1),
+            builder: (context, state) => const UsageScreen(),
+            routes: [
+              GoRoute(
+                path: Routes.usageBreakdownPattern,
+                builder: (context, state) {
+                  final kind = UsageBreakdownKind.values.asNameMap()[state.pathParameters['kind']];
+                  return kind == null
+                      ? NotFoundScreen(location: state.uri.toString())
+                      : UsageBreakdownScreen(kind: kind);
+                },
+              ),
+            ],
+          ),
           GoRoute(
             path: Routes.fileViewPath.substring(1),
             pageBuilder: (context, state) {

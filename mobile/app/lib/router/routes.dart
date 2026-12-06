@@ -33,6 +33,13 @@ abstract final class Routes {
   /// The box's dev servers (shared and detected), opened in the browser view inside the app.
   static const previews = '/previews';
 
+  /// What the agents spent: the period, a hero number, a bar per day, and the drill-downs it pushes.
+  static const usage = '/usage';
+
+  /// One of Usage's drill-downs: `agents`, `models`, `worktrees` or `cache`.
+  static String usageBreakdown(String kind) => '/usage/$kind';
+  static const usageBreakdownPattern = ':kind';
+
   /// A file of the box in the viewer: [path] as tapped (`~/…`, `/tmp/…`, a `:12` or `#L12-L30` kept), relative to
   /// [cwd] when it is relative.
   static String fileView(String path, {String? cwd}) =>
