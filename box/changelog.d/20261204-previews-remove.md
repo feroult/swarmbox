@@ -1,1 +1,0 @@
-- Added: in the Previews panel, Share shares a detected dev server in one click, Remove stops sharing a preview (with a second click while it still answers), and Remove N offline stops sharing every port nothing listens on; `swarmbox-preview rm` takes several ports, and `--down` does the same from a terminal.

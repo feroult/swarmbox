@@ -1,1 +1,0 @@
-- Added: **Unload** in Settings › Local models frees the loaded model's GPU and RAM memory at once (the same as `swarmbox-models stop`); the next request loads it again.

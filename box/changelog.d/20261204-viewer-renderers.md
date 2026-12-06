@@ -1,4 +1,0 @@
-- Fixed: the file viewer shows the download card for a file that holds binary data, whatever its name says, instead of drawing its bytes as text.
-- Changed: a long file in the viewer paints its first screen at once and the rest after; it stops at 20,000 lines with a notice that offers the raw file, and Wrap no longer redraws the whole file.
-- Fixed: in the viewer, HTML › Source that fails to load shows the usual error with Try again, a late answer no longer draws over another file, and an image, PDF, video or audio file that does not load says so and offers the raw file.
-- Changed: zooming an image in the viewer no longer downloads it again, and the viewer's badges, folder labels and file types are worded in the page's language.

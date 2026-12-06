@@ -1,1 +1,0 @@
-- Fixed: Settings › Local models and Voice keep the cursor during downloads and installs, word every error, and ask before Unload, Reset or Remove. Progress changes only its own text and bar, sizes and speeds follow the page's language, the engine update's Cancel says it is canceling, and a speech start the browser refuses goes back to idle with a message.

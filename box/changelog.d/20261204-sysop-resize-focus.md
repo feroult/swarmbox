@@ -1,1 +1,0 @@
-- Added: on a desk, you can resize the Web Studio's Sysop panel by dragging its left edge (the width is kept across reloads, and a double-click resets it), and widen it to the middle of the screen for long answers with `Alt+Shift+S` or its header button; the sidebar stays in reach.

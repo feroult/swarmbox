@@ -1,1 +1,0 @@
-- Added: **Update llama.cpp** in Settings › Local models (and `swarmbox-models engine update [--version TAG]`) installs a newer official llama.cpp release from GitHub without waiting for a new box image, checked by its SHA-256 and tested before the box switches to it; **Use pinned** (`swarmbox-models engine reset`) goes back to the build pinned with the box.

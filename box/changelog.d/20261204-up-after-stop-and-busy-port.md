@@ -1,2 +1,0 @@
-- Fixed: `swarmbox up` after `swarmbox stop` no longer times out waiting for the box on hosts with `/dev/kvm`: the box's `/tmp/swarmbox` stays writable across restarts (run `swarmbox reset` once so an existing box gets the fix).
-- Fixed: a `swarmbox up` that fails to create the box (for example on a busy port) no longer leaves an empty warden folder in the state folder.

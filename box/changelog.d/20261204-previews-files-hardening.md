@@ -1,3 +1,0 @@
-- Fixed: a preview no longer cuts a quiet server-sent-events or long-poll stream after 10 seconds, and an app whose first answer takes longer than 10 seconds (a first compile) now gets up to a minute; one that still has not answered is said to be slow, not absent.
-- Fixed: the Web Studio's file viewer no longer crashes the web server on a file it cannot read or one deleted while it opens; it replies not found or forbidden. A FIFO, socket or device is refused as not a file instead of freezing the server.
-- Changed: the file viewer refuses the agents' logins and the tokens of the programs they use (Claude Code's, Codex's and OpenCode's credentials, gh's hosts.yml, .git-credentials, Docker's config.json and kube config), and hides them from folder listings.

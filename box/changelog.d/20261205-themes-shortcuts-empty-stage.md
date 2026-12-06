@@ -1,3 +1,0 @@
-- Fixed: every theme now colors menus, the palette and native controls itself: the card menu, popovers, badges and the tuning bar follow the theme instead of fixed purples, and selects and scrollbars are drawn dark to match.
-- Fixed: the shortcut sheet lists every key: the terminal's copy and paste chords, Delete and the arrows on the tab rows, Esc in the Sysop goal box and the file viewer's R and ←/→. In a terminal, Alt+B and every Alt key the sheet doesn't list now reach the shell (word back and forward).
-- Fixed: the empty screen keeps focus on Wake, New agent and New shell when it redraws, a parked session whose folder is gone says why it can't wake, and the phone's empty Sessions sheet offers New agent and New shell.

@@ -1,4 +1,0 @@
-- Fixed: in the Web Studio, each terminal pane is a region a screen reader names after its tab ("Terminal: alpha"), following renames.
-- Fixed: the `[error] …` and `[terminal closed]` lines written into a terminal are worded in the interface language (en-US, pt-BR), and the server's text in them is reduced to printable characters and capped, so it can no longer drive the terminal.
-- Changed: after a restart, a window's terminals reconnect with a random delay (the same 400 ms to 3 s backoff) and the active tab first, instead of all at once in lockstep.
-- Fixed: the Usage and Previews side panel says "Loading…" while its page loads and, when the page's server is down or nothing loads within 10 seconds, a sentence and a Retry button instead of a blank or browser error frame.

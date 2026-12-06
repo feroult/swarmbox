@@ -1,2 +1,0 @@
-- Fixed: the Terminal Cockpit redraws correctly when the Sysop panel opens or closes, and arrows after Ctrl+A or mouse clicks no longer type stray characters.
-- Fixed: in the Terminal Cockpit, emoji, flags and accented letters take their real width, Backspace in the goal box removes a whole character, a pasted multi-line goal keeps a space between its lines, and dragging the window resizes the terminal once it settles.

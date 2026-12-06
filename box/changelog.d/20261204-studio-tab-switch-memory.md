@@ -1,1 +1,0 @@
-- Fixed: the Web Studio no longer grows with every tab switch: a terminal the page lets go releases its window listener, and the shared glyph cache no longer lengthens each time a tab attaches (with 16 tabs, 100 switches used to add about 100 listeners and 1.3 MB of memory; now they add none).

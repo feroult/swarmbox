@@ -1,3 +1,0 @@
-- Fixed: Tune on a `.basalt` model now measures it on Basalt instead of failing with llama.cpp's "invalid magic characters: 'BASA'"; Basalt keeps the headroom free as its VRAM reserve, picks its own expert tiers and the model's own KV format unless one is chosen, and is measured only once it has loaded.
-- Fixed: when Basalt refuses a model (a pack that needs a newer Basalt), Tune and the service show Basalt's own reason instead of "exited with 1".
-- Changed: the plan of a `.basalt` model in Settings > Local models says Basalt, the GPU memory it may fill (up to the headroom) and its KV, without llama.cpp's batch.

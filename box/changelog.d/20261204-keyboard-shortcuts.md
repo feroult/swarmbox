@@ -1,2 +1,0 @@
-- Changed: the Web Studio's keyboard shortcuts come from one list, so the cheat sheet in Settings › System shows every one of them, grouped as Tabs, Panels, Sysop and View. On a Mac the keys read ⌥ and ⌘ ("⌥U", "⌘K") in the cheat sheet, the tooltips, the command palette and the status bar.
-- Fixed: the status bar's shortcut hint no longer stops in the middle of a word on a narrow window: it shows the shortcuts that fit and an "All shortcuts" link to Settings › System.

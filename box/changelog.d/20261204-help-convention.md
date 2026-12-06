@@ -1,2 +1,0 @@
-- Fixed: `swarmbox remote setup --help` and its errors name `swarmbox remote setup|status|off|token`, not `cloudflare-setup.py`, `apply` or `remove`; `swarmbox-mobile` names a `devices.json` it cannot read instead of crashing; counts read "1 warning" or "3 manifests", not "warning(s)".
-- Fixed: the uninstall steps turn the warden off first (`swarmbox warden off`), so its systemd socket no longer outlives the box.

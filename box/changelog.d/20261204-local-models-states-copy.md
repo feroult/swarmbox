@@ -1,2 +1,0 @@
-- Changed: in Settings › Local models a failed download, delete, unload, tuning or engine update says in one sentence what went wrong and what to do next, instead of the service's raw last line (no more `Traceback` or `ValueError`).
-- Changed: on a phone the buttons of the service and of each engine in Settings › Local models go under their text.

@@ -1,1 +1,0 @@
-- Fixed: the Usage panel shows "All" again: a report past 256 KiB (all time with its hourly timeline) reached the Web Studio cut and failed with "swarmbox-usage gave no JSON".
