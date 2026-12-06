@@ -3727,5 +3727,9 @@
         "type": "int"
       }
     }
-  }
+  },
+  "twoPaneEmptyTitle": "Nothing open",
+  "@twoPaneEmptyTitle": {"description": "Tablet two-pane layout: the title of the right side when nothing is open in it yet."},
+  "twoPaneEmptyBody": "Tap an agent, the sysop or the box on the left, and it opens here.",
+  "@twoPaneEmptyBody": {"description": "Tablet two-pane layout: what to do when nothing is open on the right; home's list is on the left."}
 }

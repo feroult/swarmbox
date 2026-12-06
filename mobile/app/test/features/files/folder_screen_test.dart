@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/features/common/application/link_actions.dart';
 import 'package:swarmbox/features/files/application/folder_browser.dart';
 import 'package:swarmbox/features/files/domain/folder.dart';
+import 'package:swarmbox/features/files/presentation/folder_screen.dart' show pushedMatches;
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 
@@ -65,7 +66,7 @@ void main() {
     await tester.tap(find.byKey(const Key('folder-crumb-~/shop-api')).last);
     await tester.pumpAndSettle();
     expect(_title(tester), 'shop-api');
-    expect(router.routerDelegate.currentConfiguration.matches.whereType<ImperativeRouteMatch>(), hasLength(1));
+    expect(pushedMatches(router.routerDelegate.currentConfiguration.matches), hasLength(1));
   });
 
   testWidgets('a breadcrumb above where the browser opened pushes that folder', (tester) async {
@@ -74,7 +75,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_title(tester), 'Home');
     expect(_names(tester), containsAll(['shop-api', 'swarmbox']));
-    expect(router.routerDelegate.currentConfiguration.matches.whereType<ImperativeRouteMatch>(), hasLength(2));
+    expect(pushedMatches(router.routerDelegate.currentConfiguration.matches), hasLength(2));
   });
 
   testWidgets('a tap on a file opens it in the viewer', (tester) async {

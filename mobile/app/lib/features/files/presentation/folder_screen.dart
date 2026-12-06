@@ -129,11 +129,7 @@ String _label(BuildContext context, String label) => label == '~' ? context.l10n
 void _goUpTo(BuildContext context, String target, {String? agentId}) {
   final router = GoRouter.of(context);
   final config = router.routerDelegate.currentConfiguration;
-  final locations = [
-    config.uri,
-    for (final m in config.matches)
-      if (m is ImperativeRouteMatch) m.matches.uri,
-  ];
+  final locations = [config.uri, for (final m in pushedMatches(config.matches)) m.matches.uri];
   var pops = 0;
   for (final at in locations.reversed) {
     final folder = at.path == Routes.filesBrowse ? at.queryParameters['path'] ?? '~' : null;
@@ -146,6 +142,14 @@ void _goUpTo(BuildContext context, String target, {String? agentId}) {
     pops++;
   }
   unawaited(context.push(Routes.filesBrowseAt(target, agentId: agentId)));
+}
+
+/// The pages pushed on the router, in order, also those inside a shell route (the app's routes all are, for two panes).
+Iterable<ImperativeRouteMatch> pushedMatches(List<RouteMatchBase> matches) sync* {
+  for (final m in matches) {
+    if (m is ImperativeRouteMatch) yield m;
+    if (m is ShellRouteMatch) yield* pushedMatches(m.matches);
+  }
 }
 
 /// The breadcrumbs, scrolled to their end: each ancestor a 44 px target, the folder itself last and bold.

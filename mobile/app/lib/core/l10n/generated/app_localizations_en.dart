@@ -2657,4 +2657,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String onboardingCounter(int count, int max) {
     return '$count of $max characters';
   }
+
+  @override
+  String get twoPaneEmptyTitle => 'Nothing open';
+
+  @override
+  String get twoPaneEmptyBody => 'Tap an agent, the sysop or the box on the left, and it opens here.';
 }
