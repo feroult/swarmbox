@@ -16,6 +16,7 @@ import '../application/settings_provider.dart';
 import 'appearance_section.dart';
 import 'language_section.dart';
 import 'sysop_section.dart';
+import 'usage_section.dart';
 
 /// 10 · Settings (design.css `.set-h`, `.set`, `.set-row`): this box (its name, where it is, the connection's
 /// diagnostics), the appearance (System, Mocha or Latte), the sysop's autonomy (its level, changed from here where the box
@@ -55,6 +56,7 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ],
+          if (box != null) const UsageSection(),
           AppearanceSection(first: box == null),
           const LanguageSection(),
           if (box != null) ...[
