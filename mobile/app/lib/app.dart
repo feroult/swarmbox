@@ -10,6 +10,7 @@ import 'core/platform/platform_look.dart';
 import 'features/agent_detail/application/summary_log.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
+import 'features/sysop/application/approval_haptics.dart';
 import 'features/sysop/application/summary_notes.dart';
 import 'router/router.dart';
 
@@ -49,7 +50,8 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
     // The summaries of each tab and live sysop.notify notices are kept from the start.
     ref
       ..listen(summaryLogProvider, (_, _) {})
-      ..listen(sysopNoticesProvider, (_, _) {});
+      ..listen(sysopNoticesProvider, (_, _) {})
+      ..listen(approvalHapticsProvider, (_, _) {}); // an approval arriving while the app is in front is felt
     final look = ref.watch(platformLookProvider);
     final boxLanguage = ref.watch(boxLanguageProvider);
     return MaterialApp.router(

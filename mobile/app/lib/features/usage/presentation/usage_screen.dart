@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/screen_frame.dart';
@@ -234,10 +235,8 @@ class _Controls extends ConsumerWidget {
         key: const Key('usage-range'),
         options: [for (final r in UsageRange.values) (r, fmt.rangeShort(r))],
         selected: ref.watch(usageRangeProvider),
-        onChanged: (r) {
-          HapticFeedback.selectionClick();
-          ref.read(usageRangeProvider.notifier).set(r);
-        },
+        onHaptic: ref.read(hapticsProvider).play,
+        onChanged: (r) => ref.read(usageRangeProvider.notifier).set(r),
       ),
     );
   }
@@ -258,10 +257,8 @@ class _MeasureSwitch extends ConsumerWidget {
           key: const Key('usage-measure'),
           options: [(UsageMeasure.cost, l10n.usageMeasureCost), (UsageMeasure.tokens, l10n.usageMeasureTokens)],
           selected: ref.watch(usageMeasureProvider),
-          onChanged: (m) {
-            HapticFeedback.selectionClick();
-            ref.read(usageMeasureProvider.notifier).set(m);
-          },
+          onHaptic: ref.read(hapticsProvider).play,
+          onChanged: (m) => ref.read(usageMeasureProvider.notifier).set(m),
         ),
       ),
     );
