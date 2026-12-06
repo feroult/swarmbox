@@ -59,6 +59,15 @@ ConnectionHealth healthOf(LinkHealth health) => switch (health) {
 
 /// What the Connection screen's rows do: reconnect (after a stop, try again; while reconnecting, try now), sign in,
 /// pair again, and forget the box.
+/// Whether the app knows yet if it has a box: false while the paired boxes are still read from this device.
+final connectionSettledProvider = Provider<bool>((ref) => ref.watch(boxLinkSettledProvider));
+
+/// A loading screen's Retry before the app knows its box: the paired boxes read again from this device (M67).
+final pairedBoxesRetryProvider = Provider<void Function()>(
+  (ref) =>
+      () => ref.invalidate(knownBoxesProvider),
+);
+
 final connectionActionsProvider = Provider<ConnectionActions>(ConnectionActions.new);
 
 class ConnectionActions {

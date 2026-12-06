@@ -305,7 +305,7 @@ class _WorktreeScreenState extends ConsumerState<WorktreeScreen> {
         onRetry: gone ? null : () => unawaited(_refresh()),
       );
     } else if (view == null) {
-      body = const _Skeleton();
+      body = LoadingSlot(onRetry: () => unawaited(_refresh()), child: const _Skeleton());
     } else {
       body = RefreshIndicator.adaptive(
         key: const Key('wt-refresh'),

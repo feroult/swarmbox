@@ -1497,9 +1497,6 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get usageMeasureCost => '\$';
-
-  @override
   String get usageMeasureTokens => 'Tokens';
 
   @override
@@ -3799,6 +3796,80 @@ class AppLocalizationsPt extends AppLocalizations {
   String get adminRestartNote => 'Isto volta sozinho: você pode sair desta tela.';
 
   @override
+  String get inboxSysopAsks => 'O Sysop pede';
+
+  @override
+  String get inboxAgentsAsk => 'Agentes pedem';
+
+  @override
+  String get inboxProjectsAsk => 'Projetos pedem';
+
+  @override
+  String get inboxOpenLens => 'Abre a Lens dele, para responder lá';
+
+  @override
+  String get sysopChatMenu => 'Mais';
+
+  @override
+  String get usageNeverTitle => 'Nenhum uso ainda';
+
+  @override
+  String get usageNeverBody =>
+      'Cada pedido que um agente faz a um modelo conta aqui, em tokens e em dólares a preço de tabela.';
+
+  @override
+  String usageSoFar(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {
+      'hour': 'Nesta hora, até agora',
+      'week': 'Nesta semana, até agora',
+      'other': 'Hoje, até agora',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String usageTickNow(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {'hour': 'Agora', 'week': 'Esta semana', 'other': 'Hoje'});
+    return '$_temp0';
+  }
+
+  @override
+  String usageChartScale(String value) {
+    return 'Linha do topo, $value';
+  }
+
+  @override
+  String usageMeasureHint(String measure) {
+    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Contar em tokens', 'other': 'Contar em dólares'});
+    return '$_temp0';
+  }
+
+  @override
+  String get hubWorktrees => 'Worktrees';
+
+  @override
+  String get hubWorktreesPick => 'Abrir uma worktree';
+
+  @override
+  String hubWorktreeAction(String repo, String branch, String base) {
+    return '$repo · $branch → $base';
+  }
+
+  @override
+  String get hubConnectionHead => 'CONEXÃO';
+
+  @override
+  String hubHeaderVersion(String version) {
+    return 'SwarmBox $version';
+  }
+
+  @override
+  String get settingsHubRowDetail => 'Conexão, previews, uso e configurações da box';
+
+  @override
+  String get settingsAboutAppSection => 'SOBRE O APP';
+
+  @override
   String get staleLost => 'A box saiu do ar. Mostrando o que ela disse por último.';
 
   @override
@@ -3869,6 +3940,18 @@ class AppLocalizationsPt extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get loadingLabel => 'Carregando';
+
+  @override
+  String get loadingSlow => 'Está demorando mais que o normal';
+
+  @override
+  String get loadingDetails => 'Detalhes da conexão';
+
+  @override
+  String get loadingRetry => 'Tentar de novo';
 
   @override
   String get lensModeLabel => 'Para onde vão suas palavras';
