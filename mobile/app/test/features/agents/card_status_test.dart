@@ -79,16 +79,76 @@ void main() {
     expect(onCard, findsNothing);
   });
 
-  testWidgets('a tap on stuck? explains it in a sheet, whose button opens the agent', (tester) async {
+  testWidgets('stuck? is a word like every state; its footer row explains it in a sheet that opens the agent', (
+    tester,
+  ) async {
     await pumpDemoApp(tester, link: _gallery());
-    await _show(tester, 'home-state-tg2');
-    await tester.tap(find.byKey(const Key('home-state-tg2')));
+    await _show(tester, 'home-next-tg2');
+    expect(
+      find.descendant(of: find.byKey(const Key('home-state-tg2')), matching: find.byType(InkWell)),
+      findsNothing,
+      reason: 'the state is no button of its own',
+    );
+    await tester.tap(find.byKey(const Key('home-next-tg2')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stuck-sheet')), findsOneWidget);
     await tester.tap(find.byKey(const Key('stuck-open')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('lens-title')), findsOneWidget);
     expect(find.text('Schema Migration'), findsWidgets);
+  });
+
+  group('the working card\'s line changes by a fade-through', () {
+    final line = find.byKey(const Key('home-line-t1'));
+
+    /// How opaque each line under the switch is drawn now (one FadeTransition per line it holds).
+    List<double> opacities(WidgetTester tester) => [
+      for (final e in find.descendant(of: line, matching: find.byType(FadeTransition)).evaluate())
+        (e.widget as FadeTransition).opacity.value,
+    ];
+
+    /// A first pulse comes to the working card: pumps until its line has begun to switch (the box's event arrives a
+    /// microtask later).
+    Future<DemoLink> pulse(WidgetTester tester) async {
+      final link = await pumpDemoApp(tester);
+      // Motion on, as on most phones (the harness reduces it, which runs every transition 20 times faster).
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures();
+      link.box.pulse('t1', PulseKind.test, 'pytest -q (124/142)', progress: 87);
+      for (var i = 0; i < 10 && find.descendant(of: line, matching: find.byType(Text)).evaluate().length < 2; i++) {
+        await tester.pump();
+      }
+      return link;
+    }
+
+    testWidgets('the two lines are never drawn at once', (tester) async {
+      await pulse(tester);
+      expect(
+        find.descendant(of: line, matching: find.byType(Text)),
+        findsNWidgets(2),
+        reason: 'both are built',
+      );
+      for (var t = 0; t <= 320; t += 16) {
+        expect(opacities(tester).where((o) => o > 0).length, lessThanOrEqualTo(1), reason: 'at $t ms');
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    });
+
+    testWidgets('a pulse\'s tick changes its text with no switch at all', (tester) async {
+      final link = await pulse(tester);
+      await tester.pump(const Duration(milliseconds: 400)); // the first switch is over
+      link.box.pulse('t1', PulseKind.test, 'pytest -q (129/142)', progress: 91);
+      await tester.pump();
+      expect(find.descendant(of: line, matching: find.byType(Text)), findsOneWidget);
+    });
+
+    testWidgets('golden mid-switch: no garbled glyphs', (tester) async {
+      await pulse(tester);
+      await tester.pump(const Duration(milliseconds: 120));
+      await expectLater(
+        find.byKey(const Key('home-agent-t1')),
+        matchesGoldenFile('../goldens/card_switching.mocha.png'),
+      );
+    });
   });
 
   testWidgets('a tap on the next step does it: a blocked card opens its Lens with the dialog', (tester) async {

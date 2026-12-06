@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,9 @@ import '../application/onboarding_provider.dart';
 /// there ends the demo; Back stays in it). Nothing outside the demo.
 class DemoCapsule extends ConsumerWidget {
   const DemoCapsule({super.key});
+
+  /// What it takes of the screen's height: what a list under it leaves free at its end, so it never covers content.
+  static const double height = 56;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -30,7 +34,7 @@ class DemoCapsule extends ConsumerWidget {
           context.push(Routes.connect);
         },
         child: SizedBox(
-          height: 48,
+          height: DemoCapsule.height,
           child: Center(
             child: DecoratedBox(
               decoration: ShapeDecoration(
@@ -59,6 +63,89 @@ class DemoCapsule extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Home's list with the demo's capsule floating over its foot (a phone held upright): it hides while the list scrolls
+/// down and comes back on the way up or at the list's end, as Safari's toolbar does. The list leaves
+/// [DemoCapsule.height] free at its end, so the capsule never covers its last card. Outside the demo: [child] alone.
+class DemoCapsuleOverlay extends ConsumerStatefulWidget {
+  const DemoCapsuleOverlay({super.key, this.enabled = true, required this.child});
+
+  /// False where the capsule stands elsewhere (a tablet's head, a phone on its side): [child] alone.
+  final bool enabled;
+  final Widget child;
+
+  @override
+  ConsumerState<DemoCapsuleOverlay> createState() => _DemoCapsuleOverlayState();
+}
+
+class _DemoCapsuleOverlayState extends ConsumerState<DemoCapsuleOverlay> {
+  bool _shown = true;
+
+  void _show(bool shown) {
+    if (shown != _shown) setState(() => _shown = shown);
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    if (n is UserScrollNotification) {
+      if (n.direction == ScrollDirection.reverse) _show(false);
+      if (n.direction == ScrollDirection.forward) _show(true);
+    }
+    // At either end there is nothing under it to read past: it returns.
+    if (n is ScrollUpdateNotification && (n.metrics.extentAfter < 1 || n.metrics.extentBefore < 1)) _show(true);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled || !ref.watch(inDemoProvider)) return widget.child;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final bg = SbColors.of(context).background;
+    final duration = reduce ? Duration.zero : const Duration(milliseconds: 200);
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: Stack(
+        children: [
+          Positioned.fill(child: widget.child),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              ignoring: !_shown,
+              child: ExcludeSemantics(
+                excluding: !_shown,
+                child: AnimatedSlide(
+                  key: const Key('demo-capsule-slide'),
+                  offset: _shown ? Offset.zero : const Offset(0, 1),
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: _shown ? 1 : 0,
+                    duration: duration,
+                    // What scrolls under it fades into the screen's background, as under a toolbar, instead of
+                    // meeting the pill's edge.
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [bg.withValues(alpha: 0), bg.withValues(alpha: 0.92), bg],
+                          stops: const [0, 0.45, 1],
+                        ),
+                      ),
+                      child: const DemoCapsule(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -97,6 +97,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     final banner = ref.watch(linkBannerProvider);
     // A phone on its side: the demo's way back to Connect scrolls with the list instead of standing above the dock.
     final landscape = context.isPhoneLandscape;
+    // On a tablet it sits in the list pane's head; on a phone held upright it floats over the list's foot, which
+    // leaves it room so it never covers the last card.
+    final twoPane = isTwoPane(context);
+    final capsuleFloats = !landscape && !twoPane;
+    final capsuleRoom = capsuleFloats && ref.watch(inDemoProvider) ? DemoCapsule.height : 0.0;
 
     return Scaffold(
       body: AdaptiveSafeArea(
@@ -105,111 +110,114 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           children: [
             SysopHead(home: home, shellCount: shells.length, alsoWaiting: ref.watch(trustRequestsProvider).length),
             // Lost: one banner (the head says since when), Retry and Details; the list under it dimmed (M59).
+            if (twoPane) const DemoCapsule(),
             const StaleBanner(showSince: false, top: 2),
             Expanded(
-              // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
-              child: RefreshIndicator.adaptive(
-                key: const Key('home-refresh'),
-                onRefresh: () {
-                  ref.read(hapticsProvider).medium();
-                  return ref.read(homeRefreshProvider)();
-                },
-                color: SbColors.of(context).accent,
-                // Lost, the list is the box's last word: dimmed a little, still there to read.
-                child: AnimatedOpacity(
-                  key: const Key('home-stale'),
-                  opacity: banner.offline ? 0.62 : 1,
-                  duration: const Duration(milliseconds: 250),
-                  child: ListView(
-                    key: const Key('home-list'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    children: [
-                      _SysopPinnedCard(
-                        home: home,
-                        unreadCount: unread.length,
-                        onLongPress: () => _confirmResetSysop(context),
-                      ),
-                      if (empty)
-                        SbEmptyState(
-                          key: const Key('home-empty'),
-                          title: l10n.homeStateEmptyTitle,
-                          body: l10n.homeStateEmptyBody,
-                          actions: [
-                            FilledButton(
-                              key: const Key('home-empty-new'),
-                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                              onPressed: () => showNewSessionSheet(context),
-                              child: Text(l10n.newSessionTitle),
-                            ),
-                            OutlinedButton(
-                              key: const Key('home-empty-ask'),
-                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                              onPressed: () => openDetail(context, Routes.sysopChat),
-                              child: Text(l10n.homeStateAskSysop),
-                            ),
-                          ],
+              child: DemoCapsuleOverlay(
+                enabled: capsuleFloats,
+                // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
+                child: RefreshIndicator.adaptive(
+                  key: const Key('home-refresh'),
+                  onRefresh: () {
+                    ref.read(hapticsProvider).medium();
+                    return ref.read(homeRefreshProvider)();
+                  },
+                  color: SbColors.of(context).accent,
+                  // Lost, the list is the box's last word: dimmed a little, still there to read.
+                  child: AnimatedOpacity(
+                    key: const Key('home-stale'),
+                    opacity: banner.offline ? 0.62 : 1,
+                    duration: const Duration(milliseconds: 250),
+                    child: ListView(
+                      key: const Key('home-list'),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + capsuleRoom),
+                      children: [
+                        _SysopPinnedCard(
+                          home: home,
+                          unreadCount: unread.length,
+                          onLongPress: () => _confirmResetSysop(context),
                         ),
-                      if (groups.isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        _ZoneLabel(label: l10n.workspacesLabel),
-                        if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
-                      ],
-                      for (final group in groups) ...[
-                        _RepoGroupSection(
-                          group: group,
-                          collapsed: _collapsedRepos.contains(group.name),
-                          unreadIds: unread,
-                          pointedId: home.pointed?.agentId,
-                          onToggle: () => setState(() {
-                            if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
-                          }),
-                          onOpen: () => showRepoSheet(
-                            context,
-                            ref,
-                            group,
-                            onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+                        if (empty)
+                          SbEmptyState(
+                            key: const Key('home-empty'),
+                            title: l10n.homeStateEmptyTitle,
+                            body: l10n.homeStateEmptyBody,
+                            actions: [
+                              FilledButton(
+                                key: const Key('home-empty-new'),
+                                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                                onPressed: () => showNewSessionSheet(context),
+                                child: Text(l10n.newSessionTitle),
+                              ),
+                              OutlinedButton(
+                                key: const Key('home-empty-ask'),
+                                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                                onPressed: () => openDetail(context, Routes.sysopChat),
+                                child: Text(l10n.homeStateAskSysop),
+                              ),
+                            ],
                           ),
-                          onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
-                          onOpenAgent: (agent) {
-                            ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
-                            openLens(context, agent);
-                          },
-                          onMergeWorktree: (w) => _mergeWorktree(context, w),
-                        ),
-                      ],
-                      if (shells.isNotEmpty || parked.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        _SecondaryRow(
-                          shellCount: shells.length,
-                          parkedCount: parked.length,
-                          expanded: _shellsExpanded,
-                          onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
-                          onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
-                        ),
-                        if (_shellsExpanded) ...[
-                          const SizedBox(height: 8),
-                          for (final s in shells) ...[
-                            _ShellRow(
-                              shell: s,
-                              selected: paneShows(context, Routes.lens(s.agentId)),
-                              onTap: () => openLens(context, s),
+                        if (groups.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          _ZoneLabel(label: l10n.workspacesLabel),
+                          if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
+                        ],
+                        for (final group in groups) ...[
+                          _RepoGroupSection(
+                            group: group,
+                            collapsed: _collapsedRepos.contains(group.name),
+                            unreadIds: unread,
+                            pointedId: home.pointed?.agentId,
+                            onToggle: () => setState(() {
+                              if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
+                            }),
+                            onOpen: () => showRepoSheet(
+                              context,
+                              ref,
+                              group,
+                              onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
                             ),
+                            onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
+                            onOpenAgent: (agent) {
+                              ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
+                              openLens(context, agent);
+                            },
+                            onMergeWorktree: (w) => _mergeWorktree(context, w),
+                          ),
+                        ],
+                        if (shells.isNotEmpty || parked.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _SecondaryRow(
+                            shellCount: shells.length,
+                            parkedCount: parked.length,
+                            expanded: _shellsExpanded,
+                            onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
+                            onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
+                          ),
+                          if (_shellsExpanded) ...[
                             const SizedBox(height: 8),
-                          ],
-                          for (final p in parked) ...[
-                            _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
-                            const SizedBox(height: 8),
+                            for (final s in shells) ...[
+                              _ShellRow(
+                                shell: s,
+                                selected: paneShows(context, Routes.lens(s.agentId)),
+                                onTap: () => openLens(context, s),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            for (final p in parked) ...[
+                              _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
+                              const SizedBox(height: 8),
+                            ],
                           ],
                         ],
+                        if (landscape) const DemoCapsule(),
                       ],
-                      if (landscape) const DemoCapsule(),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-            if (!landscape) const DemoCapsule(), // in the demo only: back to Connect
             // In two panes the conversation on the right has this same dock: one is enough.
             if (!paneShows(context, Routes.sysopChat))
               SysopDock(
@@ -825,7 +833,8 @@ class _AgentHomeRow extends StatelessWidget {
       child: Semantics(
         button: true,
         selected: isTwoPane(context) ? selected : null,
-        label: a.semanticsLabel(context),
+        // Its full words, whatever a narrow card cuts with an ellipsis (its context's state too).
+        label: [a.semanticsLabel(context), if (row.context case final ctx?) ?_contextWords(context, ctx)].join(', '),
         // The card is one node to a screen reader: its next step and the stuck explanation are its actions.
         customSemanticsActions: {
           CustomSemanticsAction(label: l10n.pointAt): onPoint,
@@ -849,7 +858,9 @@ class _AgentHomeRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 102),
+                  // As tall as what it says (a starting card: a title and a folder), with no empty half; at least
+                  // its sprite well and padding.
+                  constraints: const BoxConstraints(minHeight: 68),
                   child: Stack(
                     children: [
                       Padding(
@@ -896,8 +907,8 @@ class _AgentHomeRow extends StatelessWidget {
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      // The agent axis: its icon and its word; stuck? explains itself in a sheet.
-                                      // At most a third of the screen: at large text its word ends in … before the title.
+                                      // The agent axis: its icon and its word, alike for every state (stuck? too: its
+                                      // explanation is the footer's action). At most a third of the screen: at large text its word ends in … before the title.
                                       ConstrainedBox(
                                         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
                                         child: CardStateChip(
@@ -905,44 +916,58 @@ class _AgentHomeRow extends StatelessWidget {
                                           state: a.stateIcon,
                                           text: a.statusText(context),
                                           bold: true,
-                                          hint: stuck ? l10n.cardStuckHint : null,
-                                          onTap: stuck ? () => showStuckSheet(context, a, onOpen: onTap) : null,
                                         ),
                                       ),
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  // While it works, what it does this second (its live pulse) slides in over its line.
-                                  AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 250),
-                                    switchInCurve: Curves.easeOut,
-                                    transitionBuilder: (child, animation) => FadeTransition(
-                                      opacity: animation,
-                                      child: SlideTransition(
-                                        position: Tween(
-                                          begin: const Offset(0, 0.3),
-                                          end: Offset.zero,
-                                        ).animate(animation),
-                                        child: child,
+                                  // While it works, what it does this second (its live pulse) takes its line. A
+                                  // fade-through: the old line is gone before the new one shows, so their glyphs never
+                                  // overlap; the pulse's own ticks (124/142 → 129/142) just change the text.
+                                  // Without a branch, the context's mark ends this line instead of a line of its own.
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: AnimatedSwitcher(
+                                          key: Key('home-line-${a.agentId}'),
+                                          duration: const Duration(milliseconds: 300),
+                                          transitionBuilder: _fadeThrough,
+                                          layoutBuilder: (current, previous) =>
+                                              Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+                                          child: pulse != null
+                                              ? Text(
+                                                  pulse.label,
+                                                  key: const ValueKey('pulse'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: SbTheme.mono(
+                                                    fontSize: 12,
+                                                    height: 18 / 12,
+                                                    color: c.accentBright,
+                                                  ),
+                                                )
+                                              : Text(
+                                                  row.detail,
+                                                  key: const ValueKey('detail'),
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: SbTheme.sans(
+                                                    fontSize: 12.5,
+                                                    height: 18 / 12.5,
+                                                    color: c.textMuted,
+                                                  ),
+                                                ),
+                                        ),
                                       ),
-                                    ),
-                                    layoutBuilder: (current, previous) =>
-                                        Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
-                                    child: pulse != null
-                                        ? Text(
-                                            pulse.label,
-                                            key: ValueKey('pulse-${pulse.label}'),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: SbTheme.mono(fontSize: 12, height: 18 / 12, color: c.accentBright),
-                                          )
-                                        : Text(
-                                            row.detail,
-                                            key: const ValueKey('detail'),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: SbTheme.sans(fontSize: 12.5, height: 18 / 12.5, color: c.textMuted),
-                                          ),
+                                      if (a.branch == null && row.context != null) ...[
+                                        const SizedBox(width: 8),
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: _ContextBadge(contextMark: row.context!),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                   if (background != null || work != null) ...[
                                     const SizedBox(height: 4),
@@ -957,25 +982,22 @@ class _AgentHomeRow extends StatelessWidget {
                                       ],
                                     ),
                                   ],
-                                  if (a.branch != null || row.context != null) ...[
+                                  if (a.branch != null) ...[
                                     const SizedBox(height: 4),
                                     Row(
                                       children: [
-                                        if (a.branch != null) ...[
-                                          SbIcon('branch-sm', size: 11, color: c.textDim),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              row.inWorktree && a.base != null
-                                                  ? l10n.branchToBase(a.branch!, a.base!)
-                                                  : a.branch!,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: SbTheme.mono(fontSize: 10.5, height: 14 / 10.5, color: c.textDim),
-                                            ),
+                                        SbIcon('branch-sm', size: 11, color: c.textDim),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            row.inWorktree && a.base != null
+                                                ? l10n.branchToBase(a.branch!, a.base!)
+                                                : a.branch!,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: SbTheme.mono(fontSize: 10.5, height: 14 / 10.5, color: c.textDim),
                                           ),
-                                        ] else
-                                          const Spacer(),
+                                        ),
                                         if (row.context != null) ...[
                                           const SizedBox(width: 8),
                                           _ContextBadge(contextMark: row.context!),
@@ -1016,6 +1038,14 @@ class _AgentHomeRow extends StatelessWidget {
                     text: next,
                     tone: SbStateIcon.toneOf(c, a.nextStep == NextStep.resolve ? SbState.conflict : a.stateIcon),
                     onTap: onTap,
+                  )
+                // Stuck? asks nothing of you, but says why it thinks so: the same footer row as "Answer it".
+                else if (stuck)
+                  CardNextStep(
+                    key: Key('home-next-${a.agentId}'),
+                    text: l10n.cardStuckWhy,
+                    tone: SbStateIcon.toneOf(c, SbState.stuck),
+                    onTap: () => showStuckSheet(context, a, onOpen: onTap),
                   ),
               ],
             ),
@@ -1024,6 +1054,25 @@ class _AgentHomeRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A fade-through (Material's motion pattern): the leaving line fades out over the first half, the coming one fades in
+/// (rising a little) over the second, so both are never drawn at once.
+Widget _fadeThrough(Widget child, Animation<double> animation) => FadeTransition(
+  opacity: CurvedAnimation(
+    parent: animation,
+    curve: const Interval(0.5, 1, curve: Curves.easeOut),
+  ),
+  child: SlideTransition(
+    position: Tween(begin: const Offset(0, 0.2), end: Offset.zero).animate(animation),
+    child: child,
+  ),
+);
+
+/// A row's context in words, or null when its mark says it alone (ready).
+String? _contextWords(BuildContext context, RowContext mark) {
+  final text = context.l10n.rowContext(mark.name);
+  return text.isEmpty ? null : text;
 }
 
 class _ContextBadge extends StatelessWidget {

@@ -3390,10 +3390,6 @@
   "@cardStuckOpen": {
     "description": "The stuck sheet's button: opens the agent."
   },
-  "cardStuckHint": "Explains why",
-  "@cardStuckHint": {
-    "description": "Screen reader hint of the 'stuck?' chip: a tap explains it."
-  },
   "previewsDetectedNoteManage": "Servers listening in a repository of the box. Swipe right or tap one to share it.",
   "@previewsDetectedNoteManage": {
     "description": "Under the Detected section when the box supports managing previews: how to share a server."
@@ -4289,5 +4285,7 @@
   "viewerTableRowsCut": "First {count} rows",
   "@viewerTableRowsCut": {"description": "The table viewer's subtitle when the CSV has more rows than the viewer reads.", "placeholders": {"count": {"type": "int"}}},
   "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
-  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}}
+  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}},
+  "cardStuckWhy": "Why it may be stuck",
+  "@cardStuckWhy": {"description": "The footer row of a card that says stuck?: a tap explains why in a sheet, with the way to check on the agent."}
 }

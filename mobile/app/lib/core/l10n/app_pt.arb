@@ -564,7 +564,6 @@
   "cardStuckTitle": "Talvez travado",
   "cardStuckBody": "Está trabalhando, mas não diz nada nem mostra atividade há {minutes} min. Nada é feito automaticamente: abra para ver o que está fazendo.",
   "cardStuckOpen": "Dar uma olhada",
-  "cardStuckHint": "Explica o porquê",
   "previewsDetectedNoteManage": "Servidores escutando num repositório da box. Deslize para a direita ou toque em um para compartilhar.",
   "previewsShareServer": "Compartilhar como preview",
   "previewsStopSharing": "Parar de compartilhar",
@@ -914,5 +913,6 @@
   "viewerJsonCollapseAll": "Recolher tudo",
   "viewerTableRows": "{count, plural, =1{1 linha} other{{count} linhas}}",
   "viewerTableRowsCut": "Primeiras {count} linhas",
-  "viewerTableMoreColumns": "{count, plural, =1{mais 1 coluna} other{mais {count} colunas}}"
+  "viewerTableMoreColumns": "{count, plural, =1{mais 1 coluna} other{mais {count} colunas}}",
+  "cardStuckWhy": "Por que pode estar travado"
 }
