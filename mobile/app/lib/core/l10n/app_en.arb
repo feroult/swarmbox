@@ -988,7 +988,7 @@
   "@voiceHint": {
     "description": "How to end a recording, on the inline voice bar."
   },
-  "voiceOutcome": "{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
+  "voiceOutcome": "{state, select, sent{Sent to the sysop} sentToAgent{Typed into the agent's terminal} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} noDirect{This box can't write speech down for an agent: speak through the sysop} tooShort{Too short: say a few words, then send} discarded{Discarded} denied{Microphone access is off for SwarmBox} noMicrophone{No microphone on this device} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
   "@voiceOutcome": {
     "description": "What happened to a recording, in a line above the dock.",
     "placeholders": {
@@ -4310,5 +4310,23 @@
   "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
   "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
   "worktreeRowMergeOk": "Merge",
-  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."}
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "voiceSpeakTo": "SPEAK TO",
+  "@voiceSpeakTo": {"description": "Recording straight to an agent (the Lens's long press on its mic): followed by the agent's name. Upper case, mono."},
+  "voiceHintTap": "Swipe left to discard",
+  "@voiceHintTap": {"description": "While a tapped recording runs, beside Discard and Send: the bar can be swiped away."},
+  "voiceHintHeld": "Slide left to discard, lift to send",
+  "@voiceHintHeld": {"description": "While Speak is held (long press): what the finger does next."},
+  "voiceHintLetGo": "Let go to discard",
+  "@voiceHintLetGo": {"description": "The finger slid past the discard line."},
+  "voiceSend": "Send",
+  "@voiceSend": {"description": "Ends a tapped recording and sends it."},
+  "voiceLanguage": "Speech in {language}",
+  "@voiceLanguage": {"description": "Screen reader label of the small language tag on the recording bar: the box's agents' language.", "placeholders": {"language": {"type": "String", "example": "English"}}},
+  "voiceMicSettings": "Settings",
+  "@voiceMicSettings": {"description": "Button after the microphone was refused: opens the phone's settings for this app."},
+  "voiceDeniedWeb": "Allow it in the browser's site settings, then tap the mic again.",
+  "@voiceDeniedWeb": {"description": "On the web, after the microphone was refused: how to allow it."},
+  "voiceSpeakDirectHint": "Hold to speak straight to {agent}",
+  "@voiceSpeakDirectHint": {"description": "Screen reader hint of the Lens's mic: a long press records straight to the agent.", "placeholders": {"agent": {"type": "String", "example": "Auth Retry Fix"}}}
 }

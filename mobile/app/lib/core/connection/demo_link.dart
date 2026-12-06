@@ -120,8 +120,12 @@ class DemoLink implements BoxLink {
   @override
   Stream<Snapshot> get changes => box.events.map((_) => box.snapshot);
 
+  /// Alive (on a beat, as the app shows it), the demo box also writes a recording down before it sends it
+  /// (`voice.transcribe`), as a box with the voice addon does, so Speak can type words straight into a tab (M78); the
+  /// tests' still box sends recordings as they are.
   @override
-  Set<String> get capabilities => box.meta.capabilities;
+  Set<String> get capabilities =>
+      _timer == null ? box.meta.capabilities : {...box.meta.capabilities, 'voice.transcribe'};
 
   /// What the demo's voice service hears in any recording.
   static const demoTranscript = 'Run the tests here and tell me what fails';

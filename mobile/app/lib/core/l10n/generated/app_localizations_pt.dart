@@ -680,14 +680,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String voiceOutcome(String state) {
     String _temp0 = intl.Intl.selectLogic(state, {
       'sent': 'Enviado ao sysop',
+      'sentToAgent': 'Digitado no terminal do agente',
       'nothingHeard': 'Nada foi ouvido: nada foi enviado',
       'noListener': 'Ninguém está ouvindo: o sysop não está rodando',
       'busy': 'O sysop está ocupado: tente de novo daqui a pouco',
       'busDown': 'O barramento da box caiu: nada foi enviado',
       'unavailable': 'Esta box não tem serviço de voz',
-      'tooShort': 'A gravação foi curta demais',
+      'noDirect': 'Esta box não consegue transcrever a fala para um agente: fale pelo sysop',
+      'tooShort': 'Curto demais: diga algumas palavras e envie',
       'discarded': 'Descartado',
-      'denied': 'O SwarmBox não pode usar o microfone',
+      'denied': 'O acesso ao microfone está desligado para o SwarmBox',
+      'noMicrophone': 'Este aparelho não tem microfone',
       'micError': 'O microfone não conseguiu iniciar',
       'failed': 'Não deu para enviar a gravação',
       'other': 'Pronto',
@@ -4099,4 +4102,35 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Fazer merge';
+
+  @override
+  String get voiceSpeakTo => 'FALAR COM';
+
+  @override
+  String get voiceHintTap => 'Deslize para descartar';
+
+  @override
+  String get voiceHintHeld => 'Deslize para descartar, solte para enviar';
+
+  @override
+  String get voiceHintLetGo => 'Solte para descartar';
+
+  @override
+  String get voiceSend => 'Enviar';
+
+  @override
+  String voiceLanguage(String language) {
+    return 'Fala em $language';
+  }
+
+  @override
+  String get voiceMicSettings => 'Ajustes';
+
+  @override
+  String get voiceDeniedWeb => 'Permita nas configurações do site no navegador e toque no microfone de novo.';
+
+  @override
+  String voiceSpeakDirectHint(String agent) {
+    return 'Segure para falar direto com $agent';
+  }
 }

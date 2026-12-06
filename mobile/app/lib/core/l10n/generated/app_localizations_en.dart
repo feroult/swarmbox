@@ -678,14 +678,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String voiceOutcome(String state) {
     String _temp0 = intl.Intl.selectLogic(state, {
       'sent': 'Sent to the sysop',
+      'sentToAgent': 'Typed into the agent\'s terminal',
       'nothingHeard': 'Nothing heard: nothing was sent',
       'noListener': 'Nobody is listening: the sysop is not running',
       'busy': 'The sysop is busy: try again in a moment',
       'busDown': 'The box\'s bus is down: nothing was sent',
       'unavailable': 'This box has no voice service',
-      'tooShort': 'Recording was too short',
+      'noDirect': 'This box can\'t write speech down for an agent: speak through the sysop',
+      'tooShort': 'Too short: say a few words, then send',
       'discarded': 'Discarded',
-      'denied': 'SwarmBox cannot use the microphone',
+      'denied': 'Microphone access is off for SwarmBox',
+      'noMicrophone': 'No microphone on this device',
       'micError': 'The microphone could not start',
       'failed': 'The recording could not be sent',
       'other': 'Done',
@@ -4052,4 +4055,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Merge';
+
+  @override
+  String get voiceSpeakTo => 'SPEAK TO';
+
+  @override
+  String get voiceHintTap => 'Swipe left to discard';
+
+  @override
+  String get voiceHintHeld => 'Slide left to discard, lift to send';
+
+  @override
+  String get voiceHintLetGo => 'Let go to discard';
+
+  @override
+  String get voiceSend => 'Send';
+
+  @override
+  String voiceLanguage(String language) {
+    return 'Speech in $language';
+  }
+
+  @override
+  String get voiceMicSettings => 'Settings';
+
+  @override
+  String get voiceDeniedWeb => 'Allow it in the browser\'s site settings, then tap the mic again.';
+
+  @override
+  String voiceSpeakDirectHint(String agent) {
+    return 'Hold to speak straight to $agent';
+  }
 }
