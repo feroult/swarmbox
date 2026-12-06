@@ -49,6 +49,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the stuck strip is a 48 px button with a chevron and a hint', (tester) async {
+    await lens(tester, 'tg2');
+    final strip = find.byKey(const Key('lens-state'));
+    expect(find.descendant(of: strip, matching: find.byKey(const Key('status-strip-chevron'))), findsOneWidget);
+    expect(tester.getSize(strip).height, greaterThanOrEqualTo(48));
+    expect(tester.getSemantics(strip), isSemantics(isButton: true, hint: l10n.lensStuckHint));
+  });
+
+  testWidgets('a stuck agent with no summary says to open its terminal', (tester) async {
+    await lens(tester, 'tg2');
+    expect(find.text(l10n.summaryNoneStuck), findsOneWidget);
+  });
+
   testWidgets('Nudge sends one Enter into the stuck tab', (tester) async {
     final link = await stuckSheet(tester);
     await choose(tester, 'nudge');

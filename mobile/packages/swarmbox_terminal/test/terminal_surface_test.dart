@@ -21,7 +21,7 @@ void main() {
               fontSize: 12,
               lineHeight: 17 / 12,
               background: const Color(0xFF181825),
-              jumpLabel: 'Jump to live',
+              jumpLabel: 'Back to live',
               onTap: onTap,
               onJump: onJump,
             ),
@@ -43,6 +43,18 @@ void main() {
     await t.tap(find.byKey(const Key('terminal-jump-live')));
     await t.pumpAndSettle();
     expect(jumped, 1);
+    expect(find.byKey(const Key('terminal-jump-live')), findsNothing);
+  });
+
+  testWidgets('a fresh replay starts at its live bottom, wherever the last one was scrolled', (t) async {
+    final b = await pump(t);
+    await t.fling(find.byType(SbTerminalSurface), const Offset(0, 600), 2000);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('terminal-jump-live')), findsOneWidget);
+    b
+      ..reset(36, 10)
+      ..write(utf8.encode(List.generate(90, (i) => 'again $i').join('\r\n')));
+    await t.pumpAndSettle();
     expect(find.byKey(const Key('terminal-jump-live')), findsNothing);
   });
 

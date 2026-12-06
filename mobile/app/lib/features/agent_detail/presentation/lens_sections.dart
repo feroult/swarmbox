@@ -137,9 +137,16 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
             isSummary: false,
           ),
         ),
-      // No summary yet: said now, after what the sysop did.
+      // No summary yet: said now, after what the sysop did. Stuck, it says where to look instead (M83).
       if (current == null)
-        (ref.watch(timelineNowProvider), _TimelineData(text: l10n.summaryNone, color: c.textMuted, isSummary: true)),
+        (
+          ref.watch(timelineNowProvider),
+          _TimelineData(
+            text: widget.lens.card.axis == AgentAxis.stuck ? l10n.summaryNoneStuck : l10n.summaryNone,
+            color: c.textMuted,
+            isSummary: true,
+          ),
+        ),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
     // .day-div before each day's entries: Today, Yesterday, or the date (the phone's days).

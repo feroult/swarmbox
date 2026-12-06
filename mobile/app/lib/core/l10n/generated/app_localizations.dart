@@ -1394,12 +1394,6 @@ abstract class AppLocalizations {
   /// **'AGENT TERMINAL · live'**
   String get agentTerminalLabel;
 
-  /// Action on the live terminal preview card.
-  ///
-  /// In en, this message translates to:
-  /// **'Open terminal →'**
-  String get openTerminal;
-
   /// Placeholder of the direct input in a basic shell.
   ///
   /// In en, this message translates to:
@@ -1573,12 +1567,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'WORKSPACES'**
   String get workspacesLabel;
-
-  /// Footer CTA on the Sysop operator deck on Home.
-  ///
-  /// In en, this message translates to:
-  /// **'Open conversation →'**
-  String get openConversation;
 
   /// Tooltip for the header button that starts a fresh Sysop conversation.
   ///
@@ -6131,8 +6119,56 @@ abstract class AppLocalizations {
   /// Pill over the live terminal while it is scrolled back through its history: brings the live bottom back (the Studio's page.jump_live).
   ///
   /// In en, this message translates to:
-  /// **'Jump to live'**
+  /// **'Back to live'**
   String get terminalLiveJump;
+
+  /// The Lens's stuck strip: the words before its chevron; a tap opens the stuck sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'What to do'**
+  String get lensStuckAction;
+
+  /// Screen-reader hint of the Lens's stuck strip: what a tap does.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows why it may be stuck and the ways out'**
+  String get lensStuckHint;
+
+  /// The Lens: the terminal button's tooltip, and the hint of the terminal card (a tap opens it full screen).
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal'**
+  String get lensOpenTerminal;
+
+  /// The Lens's timeline of a stuck agent the sysop has not summed up.
+  ///
+  /// In en, this message translates to:
+  /// **'No summary yet. Open its terminal to see where it stopped.'**
+  String get summaryNoneStuck;
+
+  /// Screen-reader hint of the sysop's card on home: a tap opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the conversation'**
+  String get homeSysopCardHint;
+
+  /// The pill at the foot of a terminal scrolled back into its history: a tap scrolls to the newest lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to live'**
+  String get shortSideJumpToLive;
+
+  /// Button on the sysop's one-line card (a phone on its side): opens the full card in place.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the whole card'**
+  String get shortSideSysopExpand;
+
+  /// Button on the sysop's full card (a phone on its side): folds it back to one line.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get shortSideSysopCollapse;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

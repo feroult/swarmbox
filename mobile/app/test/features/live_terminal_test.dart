@@ -8,7 +8,6 @@ import 'package:swarmbox/features/agent_detail/domain/terminal_links.dart';
 import 'package:swarmbox/features/agent_detail/presentation/live_terminal_view.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
-import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'package:swarmbox_terminal/swarmbox_terminal.dart';
 

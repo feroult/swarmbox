@@ -93,6 +93,7 @@ class _WorktreeScreenState extends ConsumerState<WorktreeScreen> {
         body: l10n.wtMergeConfirmBody(view.base, view.name),
         confirmLabel: l10n.wtMergeConfirmOk,
         confirmKey: const Key('wt-merge-confirm-ok'),
+        confirmIdentifier: 'worktree.merge-confirm',
       );
       if (!sure || !mounted) return;
     }
@@ -756,24 +757,28 @@ class _PrimaryBar extends StatelessWidget {
               ),
             )
           else
-            FilledButton.icon(
-              key: Key(primary == WorktreePrimary.merge ? 'wt-merge' : 'wt-resolve'),
-              onPressed: busy ? null : (primary == WorktreePrimary.merge ? onMerge : onResolve),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                backgroundColor: primary == WorktreePrimary.merge ? c.accentStrong : c.warning,
-                foregroundColor: primary == WorktreePrimary.merge ? c.onAccentStrong : c.background,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                textStyle: SbTheme.sans(fontSize: 16, fontWeight: FontWeight.w600),
-                elevation: 0,
+            Semantics(
+              container: true,
+              identifier: primary == WorktreePrimary.merge ? 'worktree.merge' : 'worktree.resolve',
+              child: FilledButton.icon(
+                key: Key(primary == WorktreePrimary.merge ? 'wt-merge' : 'wt-resolve'),
+                onPressed: busy ? null : (primary == WorktreePrimary.merge ? onMerge : onResolve),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                  backgroundColor: primary == WorktreePrimary.merge ? c.accentStrong : c.warning,
+                  foregroundColor: primary == WorktreePrimary.merge ? c.onAccentStrong : c.background,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  textStyle: SbTheme.sans(fontSize: 16, fontWeight: FontWeight.w600),
+                  elevation: 0,
+                ),
+                icon: busy
+                    ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(
+                        primary == WorktreePrimary.merge ? Icons.merge_rounded : Icons.auto_fix_high_rounded,
+                        size: 20,
+                      ),
+                label: Text(primary == WorktreePrimary.merge ? l10n.wtMergeInto(view.base) : l10n.wtResolveSysop),
               ),
-              icon: busy
-                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(
-                      primary == WorktreePrimary.merge ? Icons.merge_rounded : Icons.auto_fix_high_rounded,
-                      size: 20,
-                    ),
-              label: Text(primary == WorktreePrimary.merge ? l10n.wtMergeInto(view.base) : l10n.wtResolveSysop),
             ),
         ],
       ),

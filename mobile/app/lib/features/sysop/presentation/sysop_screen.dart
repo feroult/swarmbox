@@ -20,6 +20,7 @@ import '../../agents/domain/sessions.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
+import '../../agents/presentation/held_pulse.dart';
 import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../agents/presentation/stuck_sheet.dart';
@@ -59,6 +60,12 @@ class SysopScreen extends ConsumerStatefulWidget {
 class _SysopScreenState extends ConsumerState<SysopScreen> {
   final Set<String> _collapsedRepos = {};
   bool _shellsExpanded = false;
+
+  /// A phone on its side: the sysop's card opened from its one line.
+  bool _sysopOpen = false;
+
+  /// The demo's capsule has left the list's foot for the head (the list scrolled; a phone held upright).
+  bool _capsuleInHead = false;
 
   @override
   Widget build(BuildContext context) {
@@ -117,13 +124,24 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SysopHead(home: home, shellCount: shells.length, alsoWaiting: ref.watch(trustRequestsProvider).length),
+              SysopHead(
+                home: home,
+                shellCount: shells.length,
+                alsoWaiting: ref.watch(trustRequestsProvider).length,
+                onDemo: capsuleFloats && _capsuleInHead
+                    ? () {
+                        ref.read(hapticsProvider).selection();
+                        context.push(Routes.connect);
+                      }
+                    : null,
+              ),
               // Lost: one banner (the head says since when), Retry and Details; the list under it dimmed (M59).
               if (twoPane) const DemoCapsule(),
               const StaleBanner(showSince: false, top: 2),
               Expanded(
                 child: DemoCapsuleOverlay(
                   enabled: capsuleFloats,
+                  onDocked: (inHead) => setState(() => _capsuleInHead = inHead),
                   // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
                   child: RefreshIndicator.adaptive(
                     key: const Key('home-refresh'),
@@ -142,11 +160,24 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + capsuleRoom),
                         children: [
-                          _SysopPinnedCard(
-                            home: home,
-                            unreadCount: unread.length,
-                            onLongPress: () => _confirmResetSysop(context),
-                          ),
+                          // A phone on its side: the card folds to one line (a tap on its chevron opens it in place),
+                          // so the short screen shows the first agent too (mobile plan §2 flaw 4).
+                          if (landscape && !_sysopOpen)
+                            _SysopLine(
+                              home: home,
+                              unreadCount: unread.length,
+                              onLongPress: () => _confirmResetSysop(context),
+                              onExpand: () => setState(() => _sysopOpen = true),
+                            )
+                          else
+                            _FoldableCard(
+                              onCollapse: landscape ? () => setState(() => _sysopOpen = false) : null,
+                              child: _SysopPinnedCard(
+                                home: home,
+                                unreadCount: unread.length,
+                                onLongPress: () => _confirmResetSysop(context),
+                              ),
+                            ),
                           if (empty)
                             SbEmptyState(
                               key: const Key('home-empty'),
@@ -170,7 +201,8 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                           if (groups.isNotEmpty) ...[
                             const SizedBox(height: 14),
                             _ZoneLabel(label: l10n.workspacesLabel),
-                            if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
+                            // On its side the screen is too short to teach on: the tip waits for the phone upright.
+                            if (!landscape && groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
                           ],
                           for (final group in groups) ...[
                             _RepoGroupSection(
@@ -360,6 +392,136 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
   }
 }
 
+/// The sysop's card opened on a phone on its side: [child] with a chevron at its top end that folds it back to one line.
+/// Upright ([onCollapse] null): [child] alone.
+class _FoldableCard extends StatelessWidget {
+  const _FoldableCard({required this.child, this.onCollapse});
+
+  final Widget child;
+  final VoidCallback? onCollapse;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onCollapse == null) return child;
+    return Stack(
+      children: [
+        child,
+        Positioned(
+          top: 0,
+          right: 0,
+          child: Semantics(
+            button: true,
+            label: context.l10n.shortSideSysopCollapse,
+            child: IconButton(
+              key: const Key('sysop-card-collapse'),
+              onPressed: onCollapse,
+              icon: Icon(Icons.expand_less_rounded, color: SbColors.of(context).textDim),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The sysop's card as one line, on a phone on its side: the sprite, "Sysop", what it says now and how long ago. A tap
+/// opens the conversation, as the card's does; the chevron opens the whole card in place.
+class _SysopLine extends ConsumerWidget {
+  const _SysopLine({required this.home, required this.unreadCount, required this.onExpand, this.onLongPress});
+
+  final SysopHome home;
+  final int unreadCount;
+  final VoidCallback onExpand;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    final since = ref.watch(elapsedProvider(home.lastActivity));
+    final sentence = home.sysopSentence != null && home.sysopSentence!.isNotEmpty ? home.sysopSentence : null;
+    final summary =
+        sentence ??
+        (home.needsYouCount > 0
+            ? l10n.sysopNeedsAttention(home.needsYouCount)
+            : l10n.operatorWatching(home.agents.length));
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      key: const Key('sysop-line'),
+      decoration: BoxDecoration(
+        color: c.accent.withValues(alpha: isDark ? 0.12 : 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? SbBrand.agentCyan.withValues(alpha: 0.30) : c.accent.withValues(alpha: 0.28),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              key: const Key('sysop-pinned-card'),
+              borderRadius: const BorderRadius.horizontal(left: Radius.circular(14)),
+              onTap: () => openDetail(context, Routes.sysopChat),
+              onLongPress: onLongPress,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+                child: Row(
+                  children: [
+                    const SbSpriteWell(sprite: 'sysop', size: 32),
+                    const SizedBox(width: 10),
+                    Text(
+                      l10n.turnSysop,
+                      maxLines: 1,
+                      style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
+                    ),
+                    if (unreadCount > 0) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        key: const Key('unread-badge'),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                        decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
+                        child: Text(
+                          l10n.newUpdatesCount(unreadCount),
+                          style: SbTheme.sans(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.background),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.textDim),
+                      ),
+                    ),
+                    if (since != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        _age(context, since),
+                        style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Semantics(
+            button: true,
+            label: l10n.shortSideSysopExpand,
+            child: IconButton(
+              key: const Key('sysop-card-expand'),
+              onPressed: onExpand,
+              icon: Icon(Icons.expand_more_rounded, color: c.textDim),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Pinned Sysop card at the top of Home: opens the full-screen Sysop multi-agent conversation.
 class _SysopPinnedCard extends ConsumerWidget {
   const _SysopPinnedCard({required this.home, required this.unreadCount, this.onLongPress});
@@ -388,6 +550,10 @@ class _SysopPinnedCard extends ConsumerWidget {
     final operatorTone = isDark ? SbBrand.agentCyan : c.accent;
     final selected = paneShows(context, Routes.sysopChat); // the conversation is open on the right (two panes)
     return Semantics(
+      container: true,
+      button: true,
+      identifier: 'home.sysop-card',
+      hint: l10n.homeSysopCardHint,
       selected: isTwoPane(context) ? selected : null,
       child: InkWell(
         key: const Key('sysop-pinned-card'),
@@ -539,12 +705,8 @@ class _SysopPinnedCard extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // The link as wide as its words; the autonomy line takes the rest (longer in Portuguese).
-                    Text(
-                      l10n.openConversation,
-                      maxLines: 1,
-                      style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
-                    ),
+                    // The whole card opens the conversation: a chevron says so, not a text link (M83).
+                    Icon(Icons.chevron_right_rounded, key: const Key('sysop-card-chevron'), size: 18, color: c.accent),
                   ],
                 ),
               ),
@@ -925,35 +1087,41 @@ class _AgentHomeRow extends StatelessWidget {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
-                                        child: AnimatedSwitcher(
-                                          key: Key('home-line-${a.agentId}'),
-                                          duration: const Duration(milliseconds: 300),
-                                          transitionBuilder: _fadeThrough,
-                                          layoutBuilder: (current, previous) =>
-                                              Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
-                                          child: pulse != null
-                                              ? Text(
-                                                  pulse.label,
-                                                  key: const ValueKey('pulse'),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: SbTheme.mono(
-                                                    fontSize: 12,
-                                                    height: 18 / 12,
-                                                    color: c.accentBright,
+                                        // A pulse that lapses while it still works is held a moment (HeldPulse), so
+                                        // the line does not fade to the summary and back between two ticks.
+                                        child: HeldPulse(
+                                          pulse: pulse,
+                                          working: a.axis == AgentAxis.working,
+                                          builder: (context, pulse) => AnimatedSwitcher(
+                                            key: Key('home-line-${a.agentId}'),
+                                            duration: const Duration(milliseconds: 300),
+                                            transitionBuilder: _fadeThrough,
+                                            layoutBuilder: (current, previous) =>
+                                                Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+                                            child: pulse != null
+                                                ? Text(
+                                                    pulse.label,
+                                                    key: const ValueKey('pulse'),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: SbTheme.mono(
+                                                      fontSize: 12,
+                                                      height: 18 / 12,
+                                                      color: c.accentBright,
+                                                    ),
+                                                  )
+                                                : Text(
+                                                    row.detail,
+                                                    key: const ValueKey('detail'),
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: SbTheme.sans(
+                                                      fontSize: 12.5,
+                                                      height: 18 / 12.5,
+                                                      color: c.textMuted,
+                                                    ),
                                                   ),
-                                                )
-                                              : Text(
-                                                  row.detail,
-                                                  key: const ValueKey('detail'),
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: SbTheme.sans(
-                                                    fontSize: 12.5,
-                                                    height: 18 / 12.5,
-                                                    color: c.textMuted,
-                                                  ),
-                                                ),
+                                          ),
                                         ),
                                       ),
                                       if (a.branch == null && row.context != null) ...[

@@ -648,7 +648,8 @@ class FakeBox {
   /// their `sig`.
   AgentScreen screen(String agentId, {int lines = 80}) {
     final a = agent(agentId);
-    final all = _screenLines(a);
+    // An agent's earlier turns stay in its scrollback, above what it shows now (a shell starts clean).
+    final all = [if (a.kind != AgentKind.shell) ..._earlierTurns, ..._screenLines(a)];
     final shown = all.length > lines ? all.sublist(all.length - lines) : all;
     final sig = [
       1,
@@ -663,6 +664,31 @@ class FakeBox {
       altScreen: false,
     );
   }
+
+  /// What an agent of the demo did before its current step: the terminal's scrollback.
+  static const _earlierTurns = [
+    '> look at how the client retries today and plan the change',
+    '',
+    "● I'll read the client and its tests first.",
+    '',
+    '● Search(pattern: "retry", path: "src")',
+    '  ⎿ Found 4 files',
+    '',
+    '● Read(src/client.py)',
+    '  ⎿ Read 212 lines',
+    '',
+    '● The retries sleep a fixed second and never give up. The plan:',
+    '  1. exponential backoff with jitter',
+    '  2. a cap on the delay and on the attempts',
+    '  3. tests for both',
+    '',
+    '● Update(src/client.py)',
+    '  ⎿ Updated src/client.py with 18 additions and 4 removals',
+    '',
+    '● Bash(git diff --stat)',
+    '  ⎿ 2 files changed, 41 insertions(+), 6 deletions(-)',
+    '',
+  ];
 
   static List<String> _screenLines(Agent a) => switch (a.state) {
     AgentState.blocked => [

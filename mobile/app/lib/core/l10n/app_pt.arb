@@ -217,7 +217,6 @@
   "newSessionStartInPlace": "Iniciar {kind} em {place}",
   "newSessionOpenShellInPlace": "Abrir shell em {place}",
   "agentTerminalLabel": "TERMINAL DO AGENTE · ao vivo",
-  "openTerminal": "Abrir terminal →",
   "basicShellPrompt": "Rodar no shell (ex.: git status, ls)…",
   "todayLabel": "HOJE",
   "whileYouWereAway": "ENQUANTO VOCÊ ESTAVA FORA",
@@ -247,7 +246,6 @@
   "terminalTypeAgent": "Digite para {agent}…",
   "operatorWatching": "{count, plural, =1{Observando 1 agente} other{Observando {count} agentes}}",
   "workspacesLabel": "WORKSPACES",
-  "openConversation": "Abrir conversa →",
   "newConversationTooltip": "Nova conversa",
   "sysopResetTitle": "Nova conversa com o Sysop?",
   "sysopResetBody": "Começa uma sessão nova do Sysop. Os agentes em execução continuam abertos.",
@@ -1006,5 +1004,13 @@
   "demoStoryEndBody": "Você deu um objetivo, permitiu um comando arriscado segurando o botão e fez o merge do trabalho. A sua box funciona do mesmo jeito.",
   "demoStoryEndConnect": "Conectar a sua box",
   "demoStoryEndStay": "Continuar explorando",
-  "terminalLiveJump": "Voltar ao vivo"
+  "terminalLiveJump": "Voltar ao vivo",
+  "lensStuckAction": "O que fazer",
+  "lensStuckHint": "Mostra por que pode estar travado e as saídas",
+  "lensOpenTerminal": "Abrir terminal",
+  "summaryNoneStuck": "Nenhum resumo ainda. Abra o terminal para ver onde ele parou.",
+  "homeSysopCardHint": "Abre a conversa",
+  "shortSideJumpToLive": "Voltar ao vivo",
+  "shortSideSysopExpand": "Mostrar o cartão inteiro",
+  "shortSideSysopCollapse": "Mostrar menos"
 }

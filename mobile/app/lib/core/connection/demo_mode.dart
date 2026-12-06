@@ -12,9 +12,22 @@ final initialDemoProvider = Provider<bool>((_) => false);
 /// Makes the demo box when the demo starts: by default the story a store reviewer can follow (Connect's "Try the
 /// demo box", M80), on a beat; main.dart passes what `?demo=<mode>` names instead.
 final demoLinkFactoryProvider = Provider<DemoLink Function()>(
-  (_) =>
-      () => DemoLink.story(beat: const Duration(seconds: 2)),
+  (ref) =>
+      () => DemoLink.story(beat: const Duration(seconds: 2), language: () => ref.read(shownLanguageProvider)),
 );
+
+/// The language the app shows now (`en` or `pt`), as the app resolved it (Settings, the phone, the box): app.dart keeps
+/// it. The demo box speaks it, so its own lines (the sysop's, the agent's, the goal) match the app's (M83).
+final shownLanguageProvider = NotifierProvider<ShownLanguage, String>(ShownLanguage.new);
+
+class ShownLanguage extends Notifier<String> {
+  @override
+  String build() => 'en';
+
+  void set(String code) {
+    if (code != state) state = code;
+  }
+}
 
 /// The demo on or off (which demo box it is, `DemoMode`, is the factory's: demo_link.dart).
 class DemoSwitch extends Notifier<bool> {
