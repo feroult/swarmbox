@@ -177,6 +177,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String lensState(String status) {
     String _temp0 = intl.Intl.selectLogic(status, {
+      'starting': 'Starting',
+      'stuck': 'Stuck?',
       'working': 'Working',
       'blocked': 'Blocked',
       'done': 'Done',
@@ -2338,6 +2340,73 @@ class AppLocalizationsEn extends AppLocalizations {
   String notifSysopNoticeTitle(String box) {
     return '$box · Sysop';
   }
+
+  @override
+  String cardAxis(String axis) {
+    String _temp0 = intl.Intl.selectLogic(axis, {
+      'starting': 'starting',
+      'working': 'working',
+      'blocked': 'blocked',
+      'error': 'error',
+      'stuck': 'stuck?',
+      'done': 'done',
+      'idle': 'idle',
+      'other': 'unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardWorkingProgress(int progress) {
+    return 'working $progress%';
+  }
+
+  @override
+  String cardBackground(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n in background', one: '1 in background');
+    return '$_temp0';
+  }
+
+  @override
+  String cardWork(String kind, int n, String base) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'changed': '$n uncommitted',
+      'unmerged': '$n to merge',
+      'conflict': 'conflict',
+      'merged': 'in $base',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardNext(String step) {
+    String _temp0 = intl.Intl.selectLogic(step, {
+      'answer': 'Answer it',
+      'readError': 'Read the error',
+      'readAnswer': 'Read the answer',
+      'resolve': 'Resolve the conflicts',
+      'other': 'Open it',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get cardNextHint => 'Next step';
+
+  @override
+  String get cardStuckTitle => 'Possibly stuck';
+
+  @override
+  String cardStuckBody(int minutes) {
+    return 'It is working, but has said nothing and shown no activity for $minutes min. Nothing is done automatically: open it to see what it is doing.';
+  }
+
+  @override
+  String get cardStuckOpen => 'Check on it';
+
+  @override
+  String get cardStuckHint => 'Explains why';
 
   @override
   String get previewsDetectedNoteManage =>

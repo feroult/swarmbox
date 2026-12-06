@@ -4,6 +4,7 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 import '../../../core/connection/box_clock.dart';
 import '../../../core/connection/box_link.dart';
 import '../../agents/application/agent_cards.dart';
+import '../../agents/application/agent_pulses.dart';
 import '../domain/lens.dart';
 
 /// How many of the sysop's actions in a tab the Lens shows.
@@ -22,7 +23,7 @@ final lensProvider = Provider.family<Lens?, String>((ref, agentId) {
   ]..sort((a, b) => a.at.compareTo(b.at));
   final today = DateTime.utc(now.year, now.month, now.day);
   return Lens(
-    card: agentCard(agent),
+    card: agentCard(agent, pulse: ref.watch(agentPulsesProvider.select((p) => p[agentId]))),
     cwd: agent.cwd,
     base: agent.worktree?.base,
     context: switch (agent.context) {

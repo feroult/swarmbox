@@ -8,6 +8,7 @@ import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
 import 'features/agent_detail/application/summary_log.dart';
+import 'features/agents/application/needs_you_haptics.dart';
 import 'features/notifications/application/notifications_controller.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
@@ -53,6 +54,7 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       ..listen(summaryLogProvider, (_, _) {})
       ..listen(sysopNoticesProvider, (_, _) {})
       ..listen(approvalHapticsProvider, (_, _) {}) // an approval arriving while the app is in front is felt
+      ..listen(needsYouHapticsProvider, (_, _) {}) // so is a tab that comes to need you (blocked, failed)
       ..listen(notificationsRuntimeProvider, (_, _) {}) // local notifications without asking permission on launch
       ..listen(appBadgeProvider, (_, _) {}); // app icon badge equals the Inbox count
     final look = ref.watch(platformLookProvider);

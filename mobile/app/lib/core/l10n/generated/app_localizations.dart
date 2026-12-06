@@ -335,7 +335,7 @@ abstract class AppLocalizations {
   /// The agent's state, large, at the top of its Lens.
   ///
   /// In en, this message translates to:
-  /// **'{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
+  /// **'{status, select, starting{Starting} stuck{Stuck?} working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
   String lensState(String status);
 
   /// After the state in the Lens: how far it is and for how long.
@@ -3409,6 +3409,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{box} · Sysop'**
   String notifSysopNoticeTitle(String box);
+
+  /// What an agent is doing, in a word beside its icon on its card (the Studio's agent axis): starting (loading its environment), working, blocked on you, error, stuck (working but silent too long), done (its answer waits), idle.
+  ///
+  /// In en, this message translates to:
+  /// **'{axis, select, starting{starting} working{working} blocked{blocked} error{error} stuck{stuck?} done{done} idle{idle} other{unknown}}'**
+  String cardAxis(String axis);
+
+  /// An agent's card while it works and says how far it is.
+  ///
+  /// In en, this message translates to:
+  /// **'working {progress}%'**
+  String cardWorkingProgress(int progress);
+
+  /// Beside an idle agent whose last turn left jobs running (a dev server): how many.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 in background} other{{n} in background}}'**
+  String cardBackground(int n);
+
+  /// Where the work of a worktree stands, beside its icon (the Studio's work axis): files not committed, commits not merged into its base, a conflict with its base, everything already in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, changed{{n} uncommitted} unmerged{{n} to merge} conflict{conflict} merged{in {base}} other{}}'**
+  String cardWork(String kind, int n, String base);
+
+  /// The one next step under a card that needs you; a tap does it (opens the dialog, the answer, the conflict).
+  ///
+  /// In en, this message translates to:
+  /// **'{step, select, answer{Answer it} readError{Read the error} readAnswer{Read the answer} resolve{Resolve the conflicts} other{Open it}}'**
+  String cardNext(String step);
+
+  /// Screen reader hint of a card's next-step line.
+  ///
+  /// In en, this message translates to:
+  /// **'Next step'**
+  String get cardNextHint;
+
+  /// Title of the sheet a tap on a card's 'stuck?' chip opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Possibly stuck'**
+  String get cardStuckTitle;
+
+  /// Body of the stuck sheet: why the card says 'stuck?'.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.'**
+  String cardStuckBody(int minutes);
+
+  /// The stuck sheet's button: opens the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Check on it'**
+  String get cardStuckOpen;
+
+  /// Screen reader hint of the 'stuck?' chip: a tap explains it.
+  ///
+  /// In en, this message translates to:
+  /// **'Explains why'**
+  String get cardStuckHint;
 
   /// Under the Detected section when the box supports managing previews: how to share a server.
   ///

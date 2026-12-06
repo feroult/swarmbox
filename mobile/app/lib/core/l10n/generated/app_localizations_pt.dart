@@ -178,6 +178,8 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String lensState(String status) {
     String _temp0 = intl.Intl.selectLogic(status, {
+      'starting': 'Iniciando',
+      'stuck': 'Travado?',
       'working': 'Trabalhando',
       'blocked': 'Bloqueado',
       'done': 'Concluído',
@@ -2362,6 +2364,78 @@ class AppLocalizationsPt extends AppLocalizations {
   String notifSysopNoticeTitle(String box) {
     return '$box · Sysop';
   }
+
+  @override
+  String cardAxis(String axis) {
+    String _temp0 = intl.Intl.selectLogic(axis, {
+      'starting': 'iniciando',
+      'working': 'trabalhando',
+      'blocked': 'bloqueado',
+      'error': 'erro',
+      'stuck': 'travado?',
+      'done': 'concluído',
+      'idle': 'ocioso',
+      'other': 'desconhecido',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardWorkingProgress(int progress) {
+    return 'trabalhando $progress%';
+  }
+
+  @override
+  String cardBackground(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n em segundo plano',
+      one: '1 em segundo plano',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String cardWork(String kind, int n, String base) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'changed': '$n sem commit',
+      'unmerged': '$n para merge',
+      'conflict': 'conflito',
+      'merged': 'em $base',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardNext(String step) {
+    String _temp0 = intl.Intl.selectLogic(step, {
+      'answer': 'Responda',
+      'readError': 'Leia o erro',
+      'readAnswer': 'Leia a resposta',
+      'resolve': 'Resolva os conflitos',
+      'other': 'Abrir',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get cardNextHint => 'Próximo passo';
+
+  @override
+  String get cardStuckTitle => 'Talvez travado';
+
+  @override
+  String cardStuckBody(int minutes) {
+    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: abra para ver o que está fazendo.';
+  }
+
+  @override
+  String get cardStuckOpen => 'Dar uma olhada';
+
+  @override
+  String get cardStuckHint => 'Explica o porquê';
 
   @override
   String get previewsDetectedNoteManage =>
