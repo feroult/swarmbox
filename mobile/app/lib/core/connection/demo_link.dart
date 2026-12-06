@@ -27,13 +27,16 @@ enum DemoMode {
 
 /// The demo mode's box: the design's fake box, kept alive by a [DemoScript] beat (no beat in tests, which drive [box]).
 class DemoLink implements BoxLink {
-  DemoLink({FakeBox? box, Duration? beat}) : box = box ?? FakeBox.design(), story = null {
+  /// Alive, its box speaks [language] (`pt` or `en`, read as each line is said; English when null), as the story's.
+  DemoLink({FakeBox? box, Duration? beat, String Function()? language}) : box = box ?? FakeBox.design(), story = null {
     if (beat != null) {
-      final script = DemoScript(this.box);
+      final script = _script = DemoScript(this.box, language: language);
       // Lost, the box's last word stays as it was.
       _timer = Timer.periodic(beat, (_) {
         if (_status.health == LinkHealth.live) script.beat();
       });
+      // A change of the app's language (and its first one, just after the first frame) is heard at once (M93).
+      _voice = Timer.periodic(const Duration(milliseconds: 300), (_) => script.voice());
     }
   }
 
@@ -54,7 +57,9 @@ class DemoLink implements BoxLink {
   factory DemoLink.mode(DemoMode mode, {Duration? beat, DateTime Function()? clock, String Function()? language}) {
     if (mode == DemoMode.story) return DemoLink.story(beat: beat, clock: clock, language: language);
     final design = FakeBox.design(clock: clock);
-    if (mode != DemoMode.empty) return DemoLink(box: design, beat: beat)..offline = mode == DemoMode.offline;
+    if (mode != DemoMode.empty) {
+      return DemoLink(box: design, beat: beat, language: language)..offline = mode == DemoMode.offline;
+    }
     final empty = design.snapshot.copyWith(
       agents: const [],
       folders: const [],
@@ -68,6 +73,7 @@ class DemoLink implements BoxLink {
     return DemoLink(
         box: FakeBox(snapshot: empty, meta: design.meta, clock: clock),
         beat: beat,
+        language: language,
       )
       ..box.hasPreviews = false
       ..box.hasUsage = false;
@@ -79,6 +85,10 @@ class DemoLink implements BoxLink {
   /// The story it plays, in [DemoMode.story]; null in the other modes.
   final DemoStory? story;
   Timer? _timer;
+
+  /// The live demo's script (with a beat), which also says the box's words in the app's language.
+  DemoScript? _script;
+  Timer? _voice;
 
   @override
   LinkKind get kind => LinkKind.demo;
@@ -350,8 +360,12 @@ class DemoLink implements BoxLink {
   });
 
   @override
-  Future<Briefing?> getBriefing({Seq? since}) async =>
-      capabilities.contains('briefing') ? _refusals(() => box.briefing(since: since)) : null;
+  Future<Briefing?> getBriefing({Seq? since}) async => capabilities.contains('briefing')
+      ? _refusals(() {
+          final briefing = box.briefing(since: since);
+          return _script?.voiceBriefing(briefing) ?? briefing;
+        })
+      : null;
 
   // ---- 1.9 (04 §4.7): the demo box's file tree, previews, a ledger of usage, its worktrees ----
 
@@ -473,6 +487,7 @@ class DemoLink implements BoxLink {
   @override
   Future<void> close() async {
     _timer?.cancel();
+    _voice?.cancel();
     _back?.cancel();
     story?.close();
     await _holdChanges.close();

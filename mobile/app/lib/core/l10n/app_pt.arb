@@ -1012,5 +1012,6 @@
   "homeSysopCardHint": "Abre a conversa",
   "shortSideJumpToLive": "Voltar ao vivo",
   "shortSideSysopExpand": "Mostrar o cartão inteiro",
-  "shortSideSysopCollapse": "Mostrar menos"
+  "shortSideSysopCollapse": "Mostrar menos",
+  "edgeFadeScrollsSideways": "Rola para os lados"
 }

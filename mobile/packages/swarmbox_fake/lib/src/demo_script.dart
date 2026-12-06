@@ -8,10 +8,25 @@ import 'fake_box.dart';
 /// when they pass it starts again, so the screens show live work; and the sysop answers what was asked of it with a
 /// look at the box (its tabs, what they say, a file and a web page), so its words can be seen. The caller owns the clock (a timer in the app, a
 /// plain loop in tests).
+///
+/// The box's own words follow [language], as the story's do (M83, M93): `pt` for Brazilian Portuguese, else English.
+/// The sysop's line, the tabs' summaries and messages, the goal and its steps, the held approval's reasons and the
+/// briefing are said in it; commands, paths and code stay as they are. [voice] says them again after a change of the
+/// app's language (the app calls it often; it changes nothing when every line already speaks it).
 class DemoScript {
-  DemoScript(this.box);
+  DemoScript(this.box, {String Function()? language}) : _language = language ?? _english {
+    voice();
+  }
+
+  static String _english() => 'en';
 
   final FakeBox box;
+  final String Function() _language;
+
+  bool get _pt => _language() == 'pt';
+
+  /// [en], or [pt] when the box speaks Portuguese.
+  String _t(String en, String pt) => _pt ? pt : en;
 
   /// How far each beat moves the tests.
   static const step = 4;
@@ -24,7 +39,72 @@ class DemoScript {
   /// One beat of the demo; returns the events it caused.
   List<BoxEvent> beat() {
     _beats++;
-    return [..._answer(), ..._work()];
+    return [..._answer(), ..._work(), ...voice()];
+  }
+
+  /// The box's words that are not in the app's language now, said again in it; returns the events it caused (none
+  /// when every line already speaks it).
+  List<BoxEvent> voice() {
+    final pt = _pt;
+    String say(String text) => DemoVoice.say(text, pt: pt);
+    final s = box.snapshot;
+    final events = <BoxEvent>[];
+    final sysop = s.sysop;
+    if (sysop != null && say(sysop.sentence) != sysop.sentence) events.add(box.setSysop(sentence: say(sysop.sentence)));
+    for (final a in s.agents) {
+      final message = a.message == null ? null : say(a.message!);
+      final summary = a.summary == null ? null : say(a.summary!.text);
+      if (message == a.message && summary == a.summary?.text) continue;
+      events.add(
+        box.emit(
+          EventData.agentUpdated(
+            a.copyWith(
+              message: message,
+              summary: a.summary?.copyWith(text: summary!),
+            ),
+          ),
+          subject: EventSubject(agentId: a.agentId),
+          origin: const EventOrigin(source: OriginSource.sysop),
+        ),
+      );
+    }
+    final goals = sysop?.goals ?? const <Goal>[];
+    for (final (i, g) in goals.indexed) {
+      // A goal is said again in its place only when it is the last (goal.created puts it at the end).
+      if (i == goals.length - 1 && say(g.text) != g.text) {
+        events.add(
+          box.emit(
+            EventData.goalCreated(g.copyWith(text: say(g.text))),
+            subject: EventSubject(goalId: g.goalId),
+          ),
+        );
+      }
+      for (final st in g.steps) {
+        if (say(st.label) != st.label) events.add(box.step(st.copyWith(label: say(st.label))));
+      }
+    }
+    for (final ap in s.pending.approvals) {
+      final reasons = [for (final r in ap.reasons) say(r)];
+      if (!_same(reasons, ap.reasons)) events.add(box.hold(ap.copyWith(reasons: reasons)));
+    }
+    return events;
+  }
+
+  static bool _same(List<String> a, List<String> b) =>
+      a.length == b.length && [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x);
+
+  /// [briefing] in the box's language: its headline and the titles of what it names.
+  Briefing voiceBriefing(Briefing briefing) {
+    final pt = _pt;
+    String say(String text) => DemoVoice.say(text, pt: pt);
+    BriefingItem item(BriefingItem i) =>
+        i.copyWith(title: say(i.title), detail: i.detail == null ? null : say(i.detail!));
+    return briefing.copyWith(
+      headline: DemoVoice.headline(briefing.headline, pt: pt),
+      needsYou: [for (final i in briefing.needsYou) item(i)],
+      completed: [for (final i in briefing.completed) item(i)],
+      working: [for (final i in briefing.working) item(i)],
+    );
   }
 
   /// The goals the app sent and the sysop has not taken yet, answered.
@@ -35,12 +115,29 @@ class DemoScript {
 
   /// The sysop's look at the box: each tab by name and id, with its summary or what it is doing.
   String _look() {
+    final pt = _pt;
     final lines = [
-      for (final a in box.snapshot.agents) '- **${a.title}** (${a.agentId}): ${a.summary?.text ?? a.state.name}',
+      for (final a in box.snapshot.agents)
+        '- **${a.title}** (${a.agentId}): ${DemoVoice.say(a.summary?.text ?? _stateWord(a.state), pt: pt)}',
     ];
-    return 'Here is the box now:\n${lines.join('\n')}\n\n'
-        'The service is described in ~/shop-api/README.md, and the guide is at https://swarmbox.dev/docs.';
+    return _t(
+      'Here is the box now:\n${lines.join('\n')}\n\n'
+          'The service is described in ~/shop-api/README.md, and the guide is at https://swarmbox.dev/docs.',
+      'A box agora:\n${lines.join('\n')}\n\n'
+          'O serviço está descrito em ~/shop-api/README.md, e o guia está em https://swarmbox.dev/docs.',
+    );
   }
+
+  String _stateWord(AgentState state) => _pt
+      ? switch (state) {
+          AgentState.working => 'trabalhando',
+          AgentState.blocked => 'bloqueada',
+          AgentState.done => 'pronta',
+          AgentState.error => 'com erro',
+          AgentState.stalled => 'travada',
+          _ => 'parada',
+        }
+      : state.name;
 
   List<BoxEvent> _work() {
     final agent = box.snapshot.agents.where((a) => a.agentId == _agentId).firstOrNull;
@@ -54,11 +151,19 @@ class DemoScript {
     }
     if (progress + step >= 100) {
       // The turn ended: the sysop sums it up (sysop-first-design §3.2).
-      final done = box.setStatus(_agentId, AgentState.done, message: '$_tests of $_tests passed');
+      final done = box.setStatus(
+        _agentId,
+        AgentState.done,
+        message: _t('$_tests of $_tests passed', '$_tests de $_tests passaram'),
+      );
       final summary = box.setSummary(
         _agentId,
         AgentSummary(
-          text: 'Ran the retry tests: all $_tests pass after the expiry fix. The diff is ready for review.',
+          text: _t(
+            'Ran the retry tests: all $_tests pass after the expiry fix. The diff is ready for review.',
+            'Rodou os testes de retry: os $_tests passam depois da correção da expiração. O diff está pronto para '
+                'revisão.',
+          ),
           attention: SummaryAttention.review,
           at: done.ts,
           trigger: SummaryTrigger.turn,
@@ -85,7 +190,126 @@ class DemoScript {
   /// How many beats ran.
   int get beats => _beats;
 
-  static String _running(int progress) => 'pytest -q · ${(_tests * progress / 100).round()} of $_tests';
+  String _running(int progress) {
+    final ran = (_tests * progress / 100).round();
+    return _t('pytest -q · $ran of $_tests', 'pytest -q · $ran de $_tests');
+  }
+}
+
+/// The demo box's own words in English and in Brazilian Portuguese (M93): the design box's lines (from the contract's
+/// example), the lines the demo box makes, and their templates. [say] turns a line into either language; a line it
+/// does not know stays as it is (a command, a path, a person's words).
+abstract final class DemoVoice {
+  /// [text] in Portuguese when [pt], else in English.
+  static String say(String text, {required bool pt}) => _say(text, pt: pt, lines: _lines);
+
+  static String _say(String text, {required bool pt, required List<_Line> lines}) {
+    for (final line in lines) {
+      final m = (pt ? line.en : line.pt).firstMatch(text);
+      if (m == null) continue;
+      var out = pt ? line.ptText : line.enText;
+      for (var g = 1; g <= m.groupCount; g++) {
+        out = out.replaceAll('{$g}', _say(m.group(g)!, pt: pt, lines: lines));
+      }
+      return out;
+    }
+    return text;
+  }
+
+  /// A briefing's headline ("2 need you · 1 done") in Portuguese when [pt].
+  static String headline(String text, {required bool pt}) =>
+      text.split(' · ').map((part) => _say(part, pt: pt, lines: _headline)).join(' · ');
+
+  /// The parts of a briefing's headline (FakeBox.briefing), apart: "… done" must not catch a tab's message.
+  static final _headline = <_Line>[
+    _Line('1 need you', '1 precisa de você'),
+    _Line('{1} need you', '{1} precisam de você'),
+    _Line('1 done', '1 pronta'),
+    _Line('{1} done', '{1} prontas'),
+    _Line('{1} working', '{1} trabalhando'),
+    _Line('1 worktree ready', '1 worktree pronta'),
+    _Line('{1} worktrees ready', '{1} worktrees prontas'),
+    _Line('All quiet', 'Tudo calmo'),
+  ];
+
+  static final _lines = <_Line>[
+    // The design box (contracts/m-v1/examples/snapshot/the-design-box.json and FakeBox.design).
+    _Line('waiting for you: allow in {1}?', 'esperando você: permitir em {1}?'),
+    _Line(
+      'Fix the failing auth test and get the build green',
+      'Corrigir o teste de auth que falha e deixar o build verde',
+    ),
+    _Line('read {1} · 1 failing test', 'ler {1} · 1 teste falhando'),
+    _Line('run {1} · fix tests/test_auth…', 'rodar {1} · corrigir tests/test_auth…'),
+    _Line('read {1} · pg_config not found', 'ler {1} · pg_config não encontrado'),
+    _Line('run {1} · waiting for you', 'rodar {1} · esperando você'),
+    _Line('system package', 'pacote do sistema'),
+    _Line('plan written to plan.md', 'plano escrito em plan.md'),
+    _Line(
+      'Added a token bucket per API key and its tests: 31 pass. The diff touches 4 files in middleware/ and is ready to '
+          'review.',
+      'Adicionou um token bucket por chave de API e os testes: 31 passam. O diff mexe em 4 arquivos em middleware/ e '
+          'está pronto para revisão.',
+    ),
+    _Line(
+      'Found the failing test: the expiry check uses < where it needs <=. It fixes that next.',
+      'Achou o teste que falha: a checagem de expiração usa < onde precisa de <=. Corrige isso em seguida.',
+    ),
+    _Line(
+      'Wants to run {1} to clear the old build before rebuilding. Waiting for you to allow it or say another way.',
+      'Quer rodar {1} para limpar o build antigo antes de reconstruir. Esperando você permitir ou sugerir outro jeito.',
+    ),
+    _Line(
+      'Wants to run {1} to build the Postgres driver. Waiting for you to allow it or say another way.',
+      'Quer rodar {1} para compilar o driver do Postgres. Esperando você permitir ou sugerir outro jeito.',
+    ),
+    _Line('Started the dev server on :5173.', 'Subiu o servidor de dev em :5173.'),
+    // What the demo box says as it goes (FakeBox's writes and asked summaries).
+    _Line('pytest -q · {1} of {2}', 'pytest -q · {1} de {2}'),
+    _Line('{1} of {2} passed', '{1} de {2} passaram'),
+    _Line(
+      'Ran the retry tests: all {1} pass after the expiry fix. The diff is ready for review.',
+      'Rodou os testes de retry: os {1} passam depois da correção da expiração. O diff está pronto para revisão.',
+    ),
+    _Line(
+      'Waits on its own dialog: {1}. It needs your answer.',
+      'Espera no próprio diálogo: {1}. Precisa da sua resposta.',
+    ),
+    _Line('Stopped on an error: {1}.', 'Parou num erro: {1}.'),
+    _Line('Finished: {1}. Worth a look.', 'Terminou: {1}. Vale uma olhada.'),
+    _Line('Working: {1}. Nothing for you yet.', 'Trabalhando: {1}. Nada para você ainda.'),
+    _Line('Idle in {1}. Nothing for you.', 'Parada em {1}. Nada para você.'),
+    _Line('a question', 'uma pergunta'),
+    _Line('see the screen', 'veja a tela'),
+    _Line('nothing left to do', 'nada mais a fazer'),
+    _Line('busy', 'ocupada'),
+    _Line('answered: {1}', 'respondido: {1}'),
+    _Line('interrupted', 'interrompida'),
+    _Line('stopped', 'parado'),
+    _Line('new conversation', 'nova conversa'),
+    _Line('Allow run', 'Permitir rodar'),
+    _Line('{1} file(s) conflict with {2}', '{1} arquivo(s) em conflito com {2}'),
+    _Line('committed and merged into {1}', 'commit e merge em {1} feitos'),
+    _Line('resolving conflict with {1}…', 'resolvendo conflito com {1}…'),
+    _Line('committing changes on {1}…', 'fazendo commit das mudanças em {1}…'),
+    _Line('fixing failed push on {1}…', 'corrigindo o push que falhou em {1}…'),
+    _Line('sync ({1}) conflict with {2} in: {3}', 'sync ({1}) em conflito com {2} em: {3}'),
+    _Line('conflicts with {1} in {2}', 'conflitos com {1} em {2}'),
+  ];
+}
+
+/// One line in both languages, with `{1}`, `{2}`… where its words vary (said again in the other language too).
+class _Line {
+  _Line(this.enText, this.ptText) : en = _pattern(enText), pt = _pattern(ptText);
+
+  final String enText;
+  final String ptText;
+  final RegExp en;
+  final RegExp pt;
+
+  /// [template] as a whole-line pattern, each `{n}` a group (in order).
+  static RegExp _pattern(String template) =>
+      RegExp('^${template.split(RegExp(r'\{\d\}')).map(RegExp.escape).join('(.+?)')}\$');
 }
 
 /// Where the demo's story stands (mobile plan M80): a goal given, the agent at work, its question for you, its finish,

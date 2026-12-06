@@ -4300,4 +4300,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get shortSideSysopCollapse => 'Mostrar menos';
+
+  @override
+  String get edgeFadeScrollsSideways => 'Rola para os lados';
 }

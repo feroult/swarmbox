@@ -231,6 +231,7 @@ void main() {
                   const Expanded(child: Text('Sysop')),
                   AdaptiveMenuButton(
                     label: 'More',
+                    identifier: 'chat.more',
                     buttonKey: const Key('menu'),
                     items: [SbMenuItem(label: 'New conversation', onSelected: () {})],
                   ),
@@ -240,9 +241,10 @@ void main() {
           ),
         ),
       );
-      final node = tester.getSemantics(find.bySemanticsLabel('More'));
-      expect(node.label, 'More');
-      expect(node, isSemantics(isButton: true));
+      // One node: the identifier, the label and the button on the same one, never a container around the button.
+      final node = tester.getSemantics(find.bySemanticsIdentifier('chat.more'));
+      expect(node, isSemantics(label: 'More', isButton: true));
+      expect(find.bySemanticsLabel('More'), findsOneWidget);
       semantics.dispose();
     }, variant: TargetPlatformVariant.only(platform));
   }

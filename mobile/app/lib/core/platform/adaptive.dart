@@ -476,20 +476,26 @@ class AdaptiveMenuButton extends StatelessWidget {
         ),
       );
     }
-    final button = PopupMenuButton<int>(
-      key: buttonKey,
-      tooltip: '',
-      // The overflow's ⋮: the app's own dots, upright (no icon font to load).
-      icon: Semantics(
+    // The overflow's ⋮ (the app's own dots, upright: no icon font to load) as one labelled button node: a label on the
+    // icon inside a popup button left Android with two nodes, ":More" and "button:More" (M93).
+    return AdaptiveMenuAnchor(
+      items: items,
+      builder: (context, open) => Semantics(
+        container: true,
+        button: true,
         label: label,
-        child: RotatedBox(quarterTurns: 1, child: SbIcon('more', size: 22, color: c.textMuted)),
+        identifier: identifier,
+        enabled: true,
+        focusable: true,
+        onTap: open,
+        excludeSemantics: true,
+        child: IconButton(
+          key: buttonKey,
+          onPressed: open,
+          icon: RotatedBox(quarterTurns: 1, child: SbIcon('more', size: 22, color: c.textMuted)),
+        ),
       ),
-      color: c.surfaceRaised,
-      onSelected: (index) => items[index].onSelected(),
-      itemBuilder: (context) => _materialMenuEntries(context, items),
     );
-    // The identifier on a node of its own around the button: on the icon's, it would split the label off the button.
-    return identifier == null ? button : Semantics(container: true, identifier: identifier, child: button);
   }
 }
 

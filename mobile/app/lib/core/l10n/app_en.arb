@@ -4410,5 +4410,7 @@
   "shortSideSysopExpand": "Show the whole card",
   "@shortSideSysopExpand": {"description": "Button on the sysop's one-line card (a phone on its side): opens the full card in place."},
   "shortSideSysopCollapse": "Show less",
-  "@shortSideSysopCollapse": {"description": "Button on the sysop's full card (a phone on its side): folds it back to one line."}
+  "@shortSideSysopCollapse": {"description": "Button on the sysop's full card (a phone on its side): folds it back to one line."},
+  "edgeFadeScrollsSideways": "Scrolls sideways",
+  "@edgeFadeScrollsSideways": {"description": "Screen-reader hint of a wide code block or table that is wider than the screen: it scrolls left and right."}
 }

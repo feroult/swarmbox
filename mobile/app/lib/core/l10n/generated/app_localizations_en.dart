@@ -4255,4 +4255,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortSideSysopCollapse => 'Show less';
+
+  @override
+  String get edgeFadeScrollsSideways => 'Scrolls sideways';
 }
