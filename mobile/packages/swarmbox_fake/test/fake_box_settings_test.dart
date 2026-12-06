@@ -30,4 +30,13 @@ void main() {
       refused('unknown_agent'),
     );
   });
+
+  test('set to ask, an agent where one already works in the main checkout is refused until a choice is made', () {
+    final box = FakeBox.design();
+    addTearDown(box.close);
+    box.updateBoxSettings(const UpdateBoxSettingsRequest(worktreeMode: WorktreeMode.ask));
+    expect(() => box.createAgent(kind: 'claude', cwd: '~/shop-api'), refused('worktree_collision'));
+    expect(box.createAgent(kind: 'claude', cwd: '~/shop-api', worktreeChoice: 'same').kind, AgentKind.claude);
+    expect(box.createAgent(kind: 'shell', cwd: '~/shop-api').kind, AgentKind.shell);
+  });
 }
