@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,6 +97,19 @@ void main() {
       expect(find.textContaining('def backoff', findRichText: true), findsOneWidget);
     });
 
+    testWidgets('a wrapped line continues under its own indent, marked in the gutter', (tester) async {
+      await _open(tester, _retry);
+      // Line 11, the docstring: four spaces of indent, then text too long for a phone.
+      final docstring = find.textContaining('Full jitter', findRichText: true);
+      final indent = find.text('    ');
+      expect(find.byKey(const Key('code-wrapped')), findsWidgets);
+      expect(indent, findsWidgets);
+      final textLeft = tester.getTopLeft(docstring).dx;
+      final numbers = tester.getTopLeft(find.text('11')).dx;
+      expect(textLeft, greaterThan(numbers + 40), reason: 'the text starts after the gutter and its indent');
+      expect(tester.getSize(docstring).height, greaterThan(30), reason: 'it wraps onto a second row');
+    });
+
     testWidgets('lines wrap on a phone; the toggle lets them scroll sideways', (tester) async {
       await _open(tester, _retry);
       expect(find.byKey(const Key('code-sideways')), findsNothing);
@@ -105,27 +119,114 @@ void main() {
     });
   });
 
-  testWidgets('JSON folds: a tap on a closed object opens it', (tester) async {
-    await _open(tester, '~/shop-api/openapi.json');
+  group('JSON', () {
+    const json = '~/shop-api/openapi.json';
     final rows = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('json-row-'),
     );
-    final before = rows.evaluate().length;
-    await tester.tap(find.byKey(const Key('json-row-\$\u0000paths\u0000/orders')));
-    await tester.pumpAndSettle();
-    expect(rows.evaluate().length, greaterThan(before));
+
+    testWidgets('a tap on a closed object opens it, and its closing brace follows its children', (tester) async {
+      await _open(tester, json);
+      final before = rows.evaluate().length;
+      await tester.tap(find.byKey(const Key('json-row-\$\u0000paths\u0000/orders')));
+      await tester.pumpAndSettle();
+      expect(rows.evaluate().length, greaterThan(before));
+      expect(find.byKey(const Key('json-close-\$\u0000paths\u0000/orders')), findsOneWidget);
+    });
+
+    testWidgets('rows are compact: a one-line value is well under 48 high', (tester) async {
+      await _open(tester, json);
+      expect(tester.getSize(find.byKey(const Key('json-row-\$\u0000openapi'))).height, lessThan(40));
+    });
+
+    testWidgets('Expand all in the app bar opens every level, then offers Collapse all', (tester) async {
+      await _open(tester, json);
+      final before = rows.evaluate().length;
+      await tester.tap(find.byKey(const Key('viewer-expand-all')));
+      await tester.pumpAndSettle();
+      expect(rows.evaluate().length, greaterThan(before));
+      expect(find.byTooltip('Collapse all'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('viewer-expand-all')));
+      await tester.pumpAndSettle();
+      expect(rows.evaluate().length, before);
+    });
+
+    testWidgets('a long press on a row offers Copy path, which copies where the value is', (tester) async {
+      final (actions, _) = await _open(tester, json);
+      await tester.longPress(find.byKey(const Key('json-row-\$\u0000paths\u0000/orders')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('json-copy-path')));
+      await tester.pumpAndSettle();
+      expect(actions.done, [('copy', 'paths./orders')]);
+    });
   });
 
-  testWidgets('a CSV row opens as a sheet of its fields', (tester) async {
-    await _open(tester, '~/shop-api/data/orders.csv');
-    await tester.tap(find.byKey(const Key('table-row-2')));
-    await tester.pumpAndSettle();
-    final sheet = find.byKey(const Key('table-row-sheet'));
-    expect(sheet, findsOneWidget);
-    expect(find.descendant(of: sheet, matching: find.widgetWithText(SelectableText, 'o_1044')), findsOneWidget);
+  group('CSV', () {
+    const csv = '~/shop-api/data/orders.csv';
+
+    testWidgets('a row opens as a sheet of its fields', (tester) async {
+      await _open(tester, csv);
+      await tester.tap(find.byKey(const Key('table-row-2')));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const Key('table-row-sheet'));
+      expect(sheet, findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.widgetWithText(SelectableText, 'o_1044')), findsOneWidget);
+    });
+
+    testWidgets('the subtitle counts the rows', (tester) async {
+      await _open(tester, csv);
+      expect(find.textContaining('6 rows'), findsOneWidget);
+    });
+
+    testWidgets('the first column stays while the others scroll; "more columns" goes once they are seen', (
+      tester,
+    ) async {
+      await _open(tester, csv);
+      expect(find.byKey(const Key('table-more-columns')), findsOneWidget);
+      final left = tester.getTopLeft(find.text('o_1042')).dx;
+      final created = tester.getTopLeft(find.text('created_at')).dx;
+      await tester.drag(find.byKey(const Key('table-rows')), const Offset(-1000, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('o_1042')).dx, moreOrLessEquals(left));
+      expect(tester.getTopLeft(find.text('created_at')).dx, lessThan(created));
+      expect(find.byKey(const Key('table-more-columns')), findsNothing);
+    });
+
+    testWidgets('a pinch in makes the rows tighter', (tester) async {
+      await _open(tester, csv);
+      final row = find.byKey(const Key('table-row-0'));
+      final before = tester.getSize(row).height;
+      final center = tester.getCenter(find.byKey(const Key('table-rows')));
+      final a = await tester.startGesture(center - const Offset(0, 100));
+      final b = await tester.startGesture(center + const Offset(0, 100));
+      await a.moveTo(center - const Offset(0, 30));
+      await b.moveTo(center + const Offset(0, 30));
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(row).height, lessThan(before));
+    });
   });
 
   group('image', () {
+    testWidgets('a picture smaller than the screen starts at 1:1; a double tap fits it', (tester) async {
+      await _open(tester, '~/shop-api/docs/img/backoff.png');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle();
+      final picture = find.byKey(const Key('image-picture'));
+      final render = tester.renderObject<RenderImage>(find.descendant(of: picture, matching: find.byType(RawImage)));
+      expect((render.image?.width, render.image?.height), (160, 96));
+      expect(render.fit, BoxFit.scaleDown);
+      final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer).first);
+      final center = tester.getCenter(picture);
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      final scale = viewer.transformationController!.value.getMaxScaleOnAxis();
+      expect(scale, moreOrLessEquals(390 / 160, epsilon: 0.01));
+    });
+
     testWidgets('a swipe goes to the next picture in the folder', (tester) async {
       await _open(tester, '~/shop-api/docs/img/backoff.png');
       expect(find.byKey(const Key('image-viewer')), findsOneWidget);
@@ -197,6 +298,13 @@ void main() {
     testWidgets('golden: markdown (${flavor.label})', (tester) async {
       await _open(tester, '~/shop-api/docs/architecture.md', flavor: flavor);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/viewer_markdown.${flavor.name}.png'));
+    });
+
+    testWidgets('golden: JSON expanded (${flavor.label})', (tester) async {
+      await _open(tester, '~/shop-api/openapi.json', flavor: flavor);
+      await tester.tap(find.byKey(const Key('viewer-expand-all')));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/viewer_json.${flavor.name}.png'));
     });
 
     testWidgets('golden: code at a range (${flavor.label})', (tester) async {

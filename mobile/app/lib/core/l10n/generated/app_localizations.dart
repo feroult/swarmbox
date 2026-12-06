@@ -5455,6 +5455,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This comes back by itself: you can leave this screen.'**
   String get adminRestartNote;
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy value'**
+  String get viewerJsonCopyValue;
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get viewerJsonCopyPath;
+
+  /// App bar button of the JSON tree: opens every object and array.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get viewerJsonExpandAll;
+
+  /// App bar button of the JSON tree when everything is open: back to the first level.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get viewerJsonCollapseAll;
+
+  /// The table viewer's subtitle, before the file's folder: how many rows the CSV has.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 row} other{{count} rows}}'**
+  String viewerTableRows(int count);
+
+  /// The table viewer's subtitle when the CSV has more rows than the viewer reads.
+  ///
+  /// In en, this message translates to:
+  /// **'First {count} rows'**
+  String viewerTableRowsCut(int count);
+
+  /// At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
+  String viewerTableMoreColumns(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

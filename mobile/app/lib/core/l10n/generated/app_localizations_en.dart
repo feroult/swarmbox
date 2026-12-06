@@ -3774,4 +3774,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminRestartNote => 'This comes back by itself: you can leave this screen.';
+
+  @override
+  String get viewerJsonCopyValue => 'Copy value';
+
+  @override
+  String get viewerJsonCopyPath => 'Copy path';
+
+  @override
+  String get viewerJsonExpandAll => 'Expand all';
+
+  @override
+  String get viewerJsonCollapseAll => 'Collapse all';
+
+  @override
+  String viewerTableRows(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count rows', one: '1 row');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerTableRowsCut(int count) {
+    return 'First $count rows';
+  }
+
+  @override
+  String viewerTableMoreColumns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more columns',
+      one: '1 more column',
+    );
+    return '$_temp0';
+  }
 }

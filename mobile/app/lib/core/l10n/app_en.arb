@@ -4247,5 +4247,19 @@
   "adminRestartBack": "The box is back",
   "@adminRestartBack": {"description": "Restart screen: it answers again."},
   "adminRestartNote": "This comes back by itself: you can leave this screen.",
-  "@adminRestartNote": {"description": "Restart screen: under the state."}
+  "@adminRestartNote": {"description": "Restart screen: under the state."},
+  "viewerJsonCopyValue": "Copy value",
+  "@viewerJsonCopyValue": {"description": "In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON)."},
+  "viewerJsonCopyPath": "Copy path",
+  "@viewerJsonCopyPath": {"description": "In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders."},
+  "viewerJsonExpandAll": "Expand all",
+  "@viewerJsonExpandAll": {"description": "App bar button of the JSON tree: opens every object and array."},
+  "viewerJsonCollapseAll": "Collapse all",
+  "@viewerJsonCollapseAll": {"description": "App bar button of the JSON tree when everything is open: back to the first level."},
+  "viewerTableRows": "{count, plural, =1{1 row} other{{count} rows}}",
+  "@viewerTableRows": {"description": "The table viewer's subtitle, before the file's folder: how many rows the CSV has.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableRowsCut": "First {count} rows",
+  "@viewerTableRowsCut": {"description": "The table viewer's subtitle when the CSV has more rows than the viewer reads.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
+  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}}
 }

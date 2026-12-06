@@ -893,5 +893,12 @@
   "adminRestartGoing": "Reiniciando a box…",
   "adminRestartWaiting": "Esperando a box responder de novo…",
   "adminRestartBack": "A box voltou",
-  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela."
+  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela.",
+  "viewerJsonCopyValue": "Copiar valor",
+  "viewerJsonCopyPath": "Copiar caminho",
+  "viewerJsonExpandAll": "Expandir tudo",
+  "viewerJsonCollapseAll": "Recolher tudo",
+  "viewerTableRows": "{count, plural, =1{1 linha} other{{count} linhas}}",
+  "viewerTableRowsCut": "Primeiras {count} linhas",
+  "viewerTableMoreColumns": "{count, plural, =1{mais 1 coluna} other{mais {count} colunas}}"
 }
