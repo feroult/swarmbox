@@ -4400,5 +4400,11 @@
   "demoStoryEndConnect": "Connect your own box",
   "@demoStoryEndConnect": {"description": "Primary button of that sheet: opens Connect."},
   "demoStoryEndStay": "Keep exploring",
-  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."}
+  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."},
+  "shortSideJumpToLive": "Back to live",
+  "@shortSideJumpToLive": {"description": "The pill at the foot of a terminal scrolled back into its history: a tap scrolls to the newest lines."},
+  "shortSideSysopExpand": "Show the whole card",
+  "@shortSideSysopExpand": {"description": "Button on the sysop's one-line card (a phone on its side): opens the full card in place."},
+  "shortSideSysopCollapse": "Show less",
+  "@shortSideSysopCollapse": {"description": "Button on the sysop's full card (a phone on its side): folds it back to one line."}
 }
