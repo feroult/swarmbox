@@ -1796,5 +1796,41 @@
   "closedTabUnknown": "A closed session",
   "@closedTabUnknown": {
     "description": "Title of a closed tab this app never saw, so has no name for."
+  },
+  "sysopConfigTitle": "Sysop autonomy",
+  "@sysopConfigTitle": {
+    "description": "Title of Settings › Autonomy: the list of the sysop's autonomy levels."
+  },
+  "sysopConfigNote": "Kept on the box, for every device; the sysop follows it from its next goal. More autonomy asks for Face ID, a fingerprint or your confirmation first.",
+  "@sysopConfigNote": {
+    "description": "Footer under the list of autonomy levels: where the choice lives, when it applies, and that raising it is checked."
+  },
+  "sysopConfigRaiseTitle": "Change the sysop to {level}?",
+  "@sysopConfigRaiseTitle": {
+    "description": "The confirm (and the biometric prompt's reason) before giving the sysop more autonomy.",
+    "placeholders": {
+      "level": {
+        "type": "String",
+        "example": "Full auto"
+      }
+    }
+  },
+  "sysopConfigRaise": "Change",
+  "@sysopConfigRaise": {
+    "description": "The button that confirms more autonomy for the sysop."
+  },
+  "sysopConfigChange": "Autonomy: {from} → {to}",
+  "@sysopConfigChange": {
+    "description": "The exact change, in the step-up sheet before more autonomy.",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "Confirm risky"
+      },
+      "to": {
+        "type": "String",
+        "example": "Full auto"
+      }
+    }
   }
 }

@@ -12,10 +12,11 @@ import '../../connection/domain/connection_info.dart';
 import '../application/settings_provider.dart';
 import 'appearance_section.dart';
 import 'language_section.dart';
+import 'sysop_section.dart';
 
 /// 10 · Settings (design.css `.set-h`, `.set`, `.set-row`): this box (its name, where it is, the connection's
-/// diagnostics), the appearance (System, Mocha or Latte), the sysop's autonomy (shown, with what it means; it is changed on
-/// the box), this device (its name, Forget this box) and the versions.
+/// diagnostics), the appearance (System, Mocha or Latte), the sysop's autonomy (its level, changed from here where the box
+/// lets this phone), this device (its name, Forget this box) and the versions.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -53,20 +54,7 @@ class SettingsScreen extends ConsumerWidget {
           AppearanceSection(first: box == null),
           const LanguageSection(),
           if (box != null) ...[
-            SetHead(l10n.settingsSysopSection),
-            SetGroup(
-              children: [
-                if (info.hasSysop)
-                  SetRow(
-                    key: const Key('autonomy'),
-                    label: l10n.autonomyName(info.autonomy.name),
-                    detail: l10n.autonomyMeaning(info.autonomy.name),
-                  )
-                else
-                  SetRow(label: l10n.settingsNoSysop, labelColor: c.textMuted),
-              ],
-            ),
-            if (info.hasSysop) _Note(l10n.settingsAutonomyWhere),
+            const SysopSection(),
             SetHead(l10n.settingsDeviceSection),
             if (info.canForget) ...[
               SetGroup(
@@ -88,9 +76,9 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              _Note(l10n.settingsForgetLine),
+              SetFoot(l10n.settingsForgetLine),
             ] else
-              _Note(l10n.settingsForgetNotHere, key: const Key('forget-not-here')),
+              SetFoot(l10n.settingsForgetNotHere, key: const Key('forget-not-here'), first: true),
           ],
           SetHead(l10n.settingsAboutSection),
           SetGroup(
@@ -179,20 +167,4 @@ class SettingsScreen extends ConsumerWidget {
     await ref.read(settingsActionsProvider).forgetCurrentBox();
     if (context.mounted) context.go(Routes.sysop); // no box: home is Connect
   }
-}
-
-/// A line under a group: what it means, mono 11/16, dim, on the row's text start.
-class _Note extends StatelessWidget {
-  const _Note(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(30, 8, 30, 0),
-    child: Text(
-      text,
-      style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: SbColors.of(context).textDim),
-    ),
-  );
 }
