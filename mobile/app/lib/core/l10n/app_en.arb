@@ -4353,6 +4353,8 @@
   "@notifTestTitle": {"description": "Title of that test notification."},
   "notifTestBody": "Notifications are on. This is how the box will reach you.",
   "@notifTestBody": {"description": "Body of that test notification."},
+  "refreshUpdated": "Updated {time}",
+  "@refreshUpdated": {"description": "The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
   "usageUnitDollars": "$",
   "@usageUnitDollars": {"description": "Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens."},
   "usageUnitLabel": "Unit",

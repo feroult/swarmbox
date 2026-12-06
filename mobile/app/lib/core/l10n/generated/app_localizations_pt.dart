@@ -4192,6 +4192,14 @@ class AppLocalizationsPt extends AppLocalizations {
   String get notifTestBody => 'As notificações estão ativadas. É assim que a box vai avisar você.';
 
   @override
+  String refreshUpdated(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Atualizado às $timeString';
+  }
+
+  @override
   String get usageUnitDollars => '\$';
 
   @override

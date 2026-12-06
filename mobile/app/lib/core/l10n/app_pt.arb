@@ -982,6 +982,7 @@
   "notifSendTest": "Enviar uma notificação de teste",
   "notifTestTitle": "Notificação de teste",
   "notifTestBody": "As notificações estão ativadas. É assim que a box vai avisar você.",
+  "refreshUpdated": "Atualizado às {time}",
   "usageUnitDollars": "$",
   "usageUnitLabel": "Unidade"
 }
