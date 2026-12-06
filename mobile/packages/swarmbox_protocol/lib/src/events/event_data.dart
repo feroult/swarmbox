@@ -86,6 +86,9 @@ sealed class EventData with _$EventData {
   /// `sysop.notify`: a notification from the sysop routed by the attention engine (1.6).
   const factory EventData.sysopNotify(SysopNotify notify) = SysopNotifyEvent;
 
+  /// `box.theme`: the box's theme family changed (1.12).
+  const factory EventData.boxTheme(BoxThemeChanged changed) = BoxThemeEvent;
+
   /// A type this app does not know: its name and its data, as they came.
   const factory EventData.unknown(String type, Map<String, Object?> data) = UnknownEvent;
 
@@ -117,6 +120,7 @@ sealed class EventData with _$EventData {
     'agent.dialog.resolved' => EventData.agentDialogResolved(AgentDialogResolved.fromJson(data)),
     'agent.stalled' => EventData.agentStalled(AgentStalled.fromJson(data)),
     'sysop.notify' => EventData.sysopNotify(SysopNotify.fromJson(data)),
+    'box.theme' => EventData.boxTheme(BoxThemeChanged.fromJson(data)),
     _ => EventData.unknown(type, data),
   };
 
@@ -146,6 +150,7 @@ sealed class EventData with _$EventData {
     AgentDialogResolvedEvent() => 'agent.dialog.resolved',
     AgentStalledEvent() => 'agent.stalled',
     SysopNotifyEvent() => 'sysop.notify',
+    BoxThemeEvent() => 'box.theme',
     UnknownEvent(:final type) => type,
   };
 
@@ -174,6 +179,7 @@ sealed class EventData with _$EventData {
     AgentDialogResolvedEvent(:final resolved) => resolved.toJson(),
     AgentStalledEvent(:final stalled) => stalled.toJson(),
     SysopNotifyEvent(:final notify) => notify.toJson(),
+    BoxThemeEvent(:final changed) => changed.toJson(),
     UnknownEvent(:final data) => data,
   };
 }

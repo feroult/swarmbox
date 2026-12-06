@@ -202,6 +202,20 @@ enum UiLanguage {
   unknown,
 }
 
+/// A theme family of the Studio and the cockpit (common.schema.json `theme`, 1.12): what the box's people chose to look
+/// at; the app shows it in the phone's own dark or light mode.
+enum BoxTheme {
+  catppuccin,
+  @JsonValue('purple-glow')
+  purpleGlow,
+  @JsonValue('tokyo-night')
+  tokyoNight,
+  nord,
+  @JsonValue('rose-pine')
+  rosePine,
+  unknown,
+}
+
 /// An action on a repository's main checkout (repo-main-request.schema.json `action`, 1.10).
 enum RepoMainAction {
   commit,

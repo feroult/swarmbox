@@ -125,17 +125,17 @@ const SbPalette lattePalette = SbPalette(
   borderStrong: Color(0x4D8839EF), // rgba(136, 57, 239, 0.30)
   text: Color(0xFF4C4F69),
   textMuted: Color(0xFF5C5F77),
-  textDim: Color(0xFF8C8FA1),
-  accent: Color(0xFF8839EF),
-  accentBright: Color(0xFF8839EF),
+  textDim: Color(0xFF525464),
+  accent: Color(0xFF7431CB),
+  accentBright: Color(0xFF7431CB),
   accentDeep: Color(0xFF7287FD),
   accentBg: Color(0x1A8839EF), // rgba(136, 57, 239, 0.10)
   btn: Color(0xFF8839EF),
   btnText: Color(0xFFFFFFFF),
-  green: Color(0xFF40A02B),
-  amber: Color(0xFFDF8E1D),
-  red: Color(0xFFD20F39),
-  peach: Color(0xFFFE640B),
+  green: Color(0xFF2D701E),
+  amber: Color(0xFF8A5812),
+  red: Color(0xFFB50D31),
+  peach: Color(0xFFA14007),
   cyan: Color(0xFF179299),
   glass: Color(0x0D4C4F69), // rgba(76, 79, 105, 0.05)
   glass2: Color(0x144C4F69), // rgba(76, 79, 105, 0.08)

@@ -10,7 +10,9 @@
 //   ["back"]                    history.back()
 //   ["clear"]                   forgets what the app kept in the browser (storage of the served origin); the next
 //                               `nav` starts it fresh
-//   ["theme","latte"]           Latte (or "mocha") from now on: reloads the page with ?theme=
+//   ["theme","latte"]           Latte (or "mocha"; "light" or "dark" in any family) from now on: reloads with ?theme=
+//   ["family","nord"]           a theme family (catppuccin, purple-glow, tokyo-night, nord, rose-pine; null for the
+//                               box's) from now on: reloads the page with ?family=
 //   ["textScale",2]             text at 2× from now on: reloads the page with ?textScale= (1 for the platform's)
 //   ["platform","ios"]          iOS (or "android", or null for the browser's) from now on: reloads with ?platform=, so
 //                               the app's adaptive pieces (dialogs, sheets, page transitions, scroll) take that look
@@ -172,7 +174,7 @@ async function evaluate(expression) {
 // ---- The page.
 let width = 390;
 let height = 844;
-const params = {}; // theme, textScale, platform: added to every URL opened
+const params = {}; // theme, family, textScale, platform: added to every URL opened
 const metrics = () =>
   send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: width < 900 });
 
@@ -326,8 +328,16 @@ async function step(s, prefix) {
       await evaluate('history.back()');
       return sleep(1200);
     case 'theme':
-      if (a !== 'latte' && a !== 'mocha') throw new StepError(`theme: "latte" or "mocha", not ${JSON.stringify(a)}`);
+      if (!['latte', 'mocha', 'light', 'dark'].includes(a)) {
+        throw new StepError(`theme: "latte", "mocha", "light" or "dark", not ${JSON.stringify(a)}`);
+      }
       params.theme = a;
+      return reloadWithParams();
+    case 'family':
+      if (a !== null && !['catppuccin', 'purple-glow', 'tokyo-night', 'nord', 'rose-pine'].includes(a)) {
+        throw new StepError(`family: one of the five families or null, not ${JSON.stringify(a)}`);
+      }
+      params.family = a;
       return reloadWithParams();
     case 'textScale':
       if (!(Number(a) > 0)) throw new StepError(`textScale: a positive number, not ${JSON.stringify(a)}`);

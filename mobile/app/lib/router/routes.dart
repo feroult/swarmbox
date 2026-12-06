@@ -63,4 +63,7 @@ abstract final class Routes {
   /// One of Settings › This box's lists (`agentLanguage`, `uiLanguage`, `defaultAgent`, `newSessions`), to change it.
   static String boxSetting(String kind) => '/box-settings/$kind';
   static const boxSettingPattern = '/box-settings/:kind';
+
+  /// Settings › Appearance › Theme: the box's family or one of this device's own.
+  static const settingsTheme = '/settings-theme';
 }
