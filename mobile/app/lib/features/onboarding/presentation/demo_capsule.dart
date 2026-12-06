@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,14 +67,19 @@ class DemoCapsule extends ConsumerWidget {
   }
 }
 
-/// Home's list with the demo's capsule floating over its foot (a phone held upright): it hides while the list scrolls
-/// down and comes back on the way up or at the list's end, as Safari's toolbar does. The list leaves
-/// [DemoCapsule.height] free at its end, so the capsule never covers its last card. Outside the demo: [child] alone.
+/// Home's list with the demo's capsule floating over its foot (a phone held upright) while the list is at its top. Once
+/// the list scrolls, the capsule slides away and [onDocked] says so: the head's Demo chip takes its place as the button
+/// (mobile plan §2 flaw 35: it never sits over a card being read). Back at the top, it returns. The list leaves
+/// [DemoCapsule.height] free at its end, so a list too short to scroll never has its last card covered. Outside the
+/// demo: [child] alone.
 class DemoCapsuleOverlay extends ConsumerStatefulWidget {
-  const DemoCapsuleOverlay({super.key, this.enabled = true, required this.child});
+  const DemoCapsuleOverlay({super.key, this.enabled = true, this.onDocked, required this.child});
 
   /// False where the capsule stands elsewhere (a tablet's head, a phone on its side): [child] alone.
   final bool enabled;
+
+  /// The capsule left the list's foot for the head (true) or came back (false).
+  final ValueChanged<bool>? onDocked;
   final Widget child;
 
   @override
@@ -85,18 +89,18 @@ class DemoCapsuleOverlay extends ConsumerStatefulWidget {
 class _DemoCapsuleOverlayState extends ConsumerState<DemoCapsuleOverlay> {
   bool _shown = true;
 
+  /// How far the list scrolls before the capsule goes to the head: a nudge keeps it.
+  static const double _dockAfter = 24;
+
   void _show(bool shown) {
-    if (shown != _shown) setState(() => _shown = shown);
+    if (shown == _shown) return;
+    setState(() => _shown = shown);
+    widget.onDocked?.call(!shown);
   }
 
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
-    if (n is UserScrollNotification) {
-      if (n.direction == ScrollDirection.reverse) _show(false);
-      if (n.direction == ScrollDirection.forward) _show(true);
-    }
-    // At either end there is nothing under it to read past: it returns.
-    if (n is ScrollUpdateNotification && (n.metrics.extentAfter < 1 || n.metrics.extentBefore < 1)) _show(true);
+    _show(n.metrics.extentBefore < _dockAfter);
     return false;
   }
 

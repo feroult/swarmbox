@@ -1005,5 +1005,8 @@
   "demoStoryEndTitle": "Você comandou uma box pelo telefone",
   "demoStoryEndBody": "Você deu um objetivo, permitiu um comando arriscado segurando o botão e fez o merge do trabalho. A sua box funciona do mesmo jeito.",
   "demoStoryEndConnect": "Conectar a sua box",
-  "demoStoryEndStay": "Continuar explorando"
+  "demoStoryEndStay": "Continuar explorando",
+  "shortSideJumpToLive": "Voltar ao vivo",
+  "shortSideSysopExpand": "Mostrar o cartão inteiro",
+  "shortSideSysopCollapse": "Mostrar menos"
 }

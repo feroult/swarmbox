@@ -13,13 +13,17 @@ import 'new_session_sheet.dart';
 /// Home's header: the SwarmBox cube, the box's name and a status line that gives way instead of being cut (a tap opens
 /// the Box hub, where Connection, Previews, Usage, Files and Settings are), the quiet Inbox pill and `+` New session.
 class SysopHead extends StatelessWidget {
-  const SysopHead({super.key, required this.home, this.shellCount = 0, this.alsoWaiting = 0});
+  const SysopHead({super.key, required this.home, this.shellCount = 0, this.alsoWaiting = 0, this.onDemo});
 
   final SysopHome home;
   final int shellCount;
 
   /// What else waits in the Inbox beside the sysop's own: the stacks waiting for trust (M56).
   final int alsoWaiting;
+
+  /// The demo's way to Connect, once home's list has scrolled on a phone held upright (the capsule at the list's foot
+  /// gives way to it): the Demo chip becomes this button, beside the Inbox. Null: the chip is only a mark.
+  final VoidCallback? onDemo;
 
   (String, Color)? _linkWord(BuildContext context) {
     final c = SbColors.of(context);
@@ -49,7 +53,9 @@ class SysopHead extends StatelessWidget {
       Routes.previews,
       Routes.usage,
     ].any((path) => paneShows(context, path));
+    final demoButton = onDemo != null && home.mark == SourceMark.demo;
     final mark = switch (home.mark) {
+      _ when demoButton => null,
       SourceMark.none => null,
       SourceMark.demo => l10n.demoBadge,
       SourceMark.readOnly => l10n.readOnlyBadge,
@@ -146,6 +152,19 @@ class SysopHead extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+                AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SizeTransition(sizeFactor: animation, axis: Axis.horizontal, child: child),
+                  ),
+                  child: demoButton
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: _DemoButton(onTap: onDemo!),
+                        )
+                      : const SizedBox.shrink(),
+                ),
                 // Quiet Inbox pill: muted when clear, amber with count when items need you. Its tap target is 48 × 48, the
                 // pill inside it as drawn.
                 Semantics(
@@ -317,6 +336,61 @@ class _StatusLineState extends State<_StatusLine> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The demo's mark as a button (the list scrolled, the capsule gone from its foot): "Demo ›" in the head, 48 high, that
+/// pushes Connect as the capsule did.
+class _DemoButton extends StatelessWidget {
+  const _DemoButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    return Semantics(
+      container: true,
+      button: true,
+      label: l10n.onboardingDemoCapsule,
+      hint: l10n.onboardingDemoCapsuleHint,
+      child: InkWell(
+        key: const Key('head-demo'),
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.only(left: 10, right: 4),
+                decoration: ShapeDecoration(
+                  color: c.accentBg,
+                  shape: StadiumBorder(side: BorderSide(color: c.accent.withValues(alpha: 0.45))),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.science_rounded, size: 14, color: c.accent),
+                    const SizedBox(width: 5),
+                    Text(
+                      l10n.demoBadge,
+                      maxLines: 1,
+                      style: SbTheme.mono(fontSize: 11, height: 14 / 11, fontWeight: FontWeight.w700, color: c.accent),
+                    ),
+                    Icon(Icons.chevron_right_rounded, size: 16, color: c.accent),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

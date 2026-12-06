@@ -4234,4 +4234,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get demoStoryEndStay => 'Keep exploring';
+
+  @override
+  String get shortSideJumpToLive => 'Back to live';
+
+  @override
+  String get shortSideSysopExpand => 'Show the whole card';
+
+  @override
+  String get shortSideSysopCollapse => 'Show less';
 }
