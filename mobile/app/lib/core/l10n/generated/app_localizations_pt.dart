@@ -1351,6 +1351,26 @@ class AppLocalizationsPt extends AppLocalizations {
   String get closedTabUnknown => 'Uma sessão fechada';
 
   @override
+  String get sysopConfigTitle => 'Autonomia do sysop';
+
+  @override
+  String get sysopConfigNote =>
+      'Fica guardada na box, para todos os aparelhos; o sysop segue a partir do próximo pedido. Mais autonomia pede Face ID, digital ou a sua confirmação antes.';
+
+  @override
+  String sysopConfigRaiseTitle(String level) {
+    return 'Mudar o sysop para $level?';
+  }
+
+  @override
+  String get sysopConfigRaise => 'Mudar';
+
+  @override
+  String sysopConfigChange(String from, String to) {
+    return 'Autonomia: $from → $to';
+  }
+
+  @override
   String get previewsTitle => 'Previews';
 
   @override

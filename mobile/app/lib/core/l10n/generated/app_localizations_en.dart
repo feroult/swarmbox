@@ -1341,6 +1341,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closedTabUnknown => 'A closed session';
 
   @override
+  String get sysopConfigTitle => 'Sysop autonomy';
+
+  @override
+  String get sysopConfigNote =>
+      'Kept on the box, for every device; the sysop follows it from its next goal. More autonomy asks for Face ID, a fingerprint or your confirmation first.';
+
+  @override
+  String sysopConfigRaiseTitle(String level) {
+    return 'Change the sysop to $level?';
+  }
+
+  @override
+  String get sysopConfigRaise => 'Change';
+
+  @override
+  String sysopConfigChange(String from, String to) {
+    return 'Autonomy: $from → $to';
+  }
+
+  @override
   String get previewsTitle => 'Previews';
 
   @override

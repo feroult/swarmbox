@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../agent_detail/domain/terminal_links.dart';
 import '../../sysop/application/commands.dart';
 import '../../sysop/presentation/command_words.dart';
@@ -45,11 +46,9 @@ Future<void> showLinkSheet(BuildContext context, TerminalLink link, {String? cwd
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l10n = context.l10n;
   final target = link.target(cwd: cwd);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (sheet) => Consumer(
+  return showSbSheet<void>(
+    context,
+    builder: (sheet, _) => Consumer(
       builder: (sheet, ref, _) {
         final c = SbColors.of(sheet);
         final actions = ref.read(linkActionsProvider);
@@ -141,11 +140,9 @@ Future<void> showLinkSheet(BuildContext context, TerminalLink link, {String? cwd
 Future<void> _tellSysop(BuildContext context, String path, {String? agentId}) async {
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final failed = await showModalBottomSheet<CommandFailure?>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (sheet) => _TellSheet(path: path, agentId: agentId, messenger: messenger),
+  final failed = await showSbSheet<CommandFailure?>(
+    context,
+    builder: (sheet, _) => _TellSheet(path: path, agentId: agentId, messenger: messenger),
   );
   if (failed != null && context.mounted) _say(messenger, context.failureWords(failed.kind));
 }
@@ -188,56 +185,53 @@ class _TellSheetState extends ConsumerState<_TellSheet> {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            key: const Key('link-tell-sheet'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.linkTellSysop,
-                style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.text),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const Key('link-tell-input'),
-                        controller: _words,
-                        autofocus: true,
-                        minLines: 1,
-                        maxLines: 4,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => unawaited(_send()),
-                        style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.text),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          hintText: l10n.linkTellSysopHint,
-                          hintStyle: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textDim),
-                        ),
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          key: const Key('link-tell-sheet'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.linkTellSysop,
+              style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.text),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+              decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('link-tell-input'),
+                      controller: _words,
+                      autofocus: true,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => unawaited(_send()),
+                      style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.text),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        hintText: l10n.linkTellSysopHint,
+                        hintStyle: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textDim),
                       ),
                     ),
-                    IconButton(
-                      key: const Key('link-tell-send'),
-                      tooltip: l10n.dockSend,
-                      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-                      onPressed: () => unawaited(_send()),
-                      icon: SbIcon('send', size: 16, color: c.accentBright),
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    key: const Key('link-tell-send'),
+                    tooltip: l10n.dockSend,
+                    constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+                    onPressed: () => unawaited(_send()),
+                    icon: SbIcon('send', size: 16, color: c.accentBright),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

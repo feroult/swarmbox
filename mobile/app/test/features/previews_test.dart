@@ -104,14 +104,14 @@ void main() {
     await tester.tap(find.byKey(const Key('preview-5173-row')));
     await tester.pumpAndSettle();
     expect(actions.done, [('in-app', 'https://5173-devbox.example.dev/')]);
-    expect(find.byKey(const Key('preview-sheet')), findsNothing);
+    expect(find.byKey(const Key('preview-copy')), findsNothing); // no sheet
   });
 
   testWidgets('a tap on a server that is down gives its sheet, with nothing to open', (tester) async {
     final (actions, _) = await _open(tester);
     await tester.tap(find.byKey(const Key('preview-8080-row')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('preview-sheet')), findsOneWidget);
+    expect(find.text('api-docs'), findsOneWidget); // the sheet's title (the row's name is rich text)
     expect(find.byKey(const Key('preview-open')), findsNothing);
     expect(find.byKey(const Key('preview-copy')), findsOneWidget);
     expect(actions.done, isEmpty);
