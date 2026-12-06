@@ -4302,7 +4302,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get shortSideSysopCollapse => 'Mostrar menos';
 
   @override
-  String get searchPlaceholder => 'Buscar agentes, repos…';
+  String get searchPlaceholder => 'Agentes, repos, arquivos, ações';
 
   @override
   String get searchTitle => 'Buscar';
@@ -4319,7 +4319,8 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get searchNoResultsHint => 'Tente um nome de agente, repositório ou ação como Previews ou Uso.';
+  String get searchNoResultsHint =>
+      'Tente o nome de um agente, repositório ou arquivo, ou uma ação como Previews ou Uso.';
 
   @override
   String get searchSectionRecent => 'RECENTES';
@@ -4335,6 +4336,9 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get searchSectionRepos => 'REPOSITÓRIOS';
+
+  @override
+  String get searchSectionFiles => 'ARQUIVOS';
 
   @override
   String get searchSectionActions => 'AÇÕES';

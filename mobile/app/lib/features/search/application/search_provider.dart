@@ -7,6 +7,8 @@ import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../core/storage/local_cache.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/sessions.dart';
+import '../../files/application/folder_browser.dart';
+import '../../files/domain/folder.dart';
 import '../../hub/application/box_hub_provider.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/domain/sysop_home.dart';
@@ -65,12 +67,28 @@ class SearchRecents extends Notifier<List<String>> {
   }
 }
 
+/// The most repositories whose top folder search lists (`files/list`, one call each).
+const maxSearchedRepos = 8;
+
+/// The files and folders at the top of each repository home lists (dot files left out), for search to find by name
+/// (and for a recent one to show again). Read while the search screen is open; a repository the box cannot list adds
+/// nothing.
+final searchFilesProvider = Provider.autoDispose<List<FolderItem>>((ref) {
+  if (!ref.watch(boxHubProvider).files.isPresent) return const [];
+  final groups = ref.watch(sessionsProvider.select((s) => s?.groups ?? const <SessionGroup>[]));
+  return [
+    for (final g in groups.take(maxSearchedRepos))
+      ...?ref.watch(folderProvider(g.path)).value?.items.where((i) => !i.hidden),
+  ];
+});
+
 /// Builds the full bilingual searchable catalog from the box's current sessions, sysop state, and capabilities.
 List<SearchEntry> buildSearchEntries({
   required Sessions? sessions,
   required SysopHome? home,
   required BoxHub hub,
   required AppLocalizations l10n,
+  List<FolderItem> files = const [],
 }) {
   final entries = <SearchEntry>[];
 
@@ -144,7 +162,23 @@ List<SearchEntry> buildSearchEntries({
     }
   }
 
-  // 5. Built-in app actions (New session, Previews, Usage, New conversation, Stop the sysop).
+  // 5. Files and folders at the top of the repositories.
+  for (final file in files) {
+    final folder = file.kind == FolderItemKind.folder;
+    final at = file.path.lastIndexOf('/');
+    entries.add(
+      SearchEntry(
+        id: 'file:${file.path}',
+        section: SearchSection.files,
+        title: file.name,
+        subtitle: at > 0 ? file.path.substring(0, at) : file.path,
+        keywords: folder ? 'folder directory pasta diretório' : 'file arquivo',
+        target: FileSearchTarget(file),
+      ),
+    );
+  }
+
+  // 6. Built-in app actions (New session, Previews, Usage, New conversation, Stop the sysop).
   entries.add(
     SearchEntry(
       id: 'action:new_session',
@@ -225,6 +259,7 @@ List<SearchSectionGroup> groupSearchResults({
     SearchSection.shells,
     SearchSection.parked,
     SearchSection.repos,
+    SearchSection.files,
     SearchSection.actions,
   ];
 
@@ -240,7 +275,8 @@ List<SearchSectionGroup> groupSearchResults({
         groups.add(SearchSectionGroup(section: SearchSection.recent, items: recents));
       }
     }
-    for (final section in order) {
+    // Before a query: everything but the files, which a name finds (a repository's top folder is Browse's to list).
+    for (final section in order.where((s) => s != SearchSection.files)) {
       final items = [
         for (final e in catalog)
           if (e.section == section) RankedItem<SearchEntry>(item: e, score: 0, indices: const []),
@@ -282,6 +318,7 @@ final searchSectionsProvider = Provider.family<List<SearchSectionGroup>, ({AppLo
     home: ref.watch(sysopHomeProvider),
     hub: ref.watch(boxHubProvider),
     l10n: args.l10n,
+    files: ref.watch(searchFilesProvider),
   );
   final recents = ref.watch(searchRecentsProvider);
   return groupSearchResults(catalog: catalog, recentIds: recents, query: args.query);

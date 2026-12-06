@@ -25,6 +25,7 @@
   ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdocs%2Fimg%2Fbackoff.png"], ["screen", "file-viewer"],
   ["shot", "16-viewer-image"],
   ["nav", "?demo#/worktrees/wt_auth-retry"], ["screen", "worktree"], ["route", "/worktrees/wt_auth-retry"], ["shot", "17-worktree"],
+  ["nav", "?demo#/search?q=shop"], ["screen", "search"], ["route", "/search"], ["shot", "18-search"],
   ["nav", "/"], ["screen", "welcome"], ["shot", "10-welcome"],
   ["click", "#welcome.skip"], ["screen", "connect"], ["shot", "10-connect"],
   ["click", "#connect.with-code"], ["expect", "#connect.pair"], ["wait", 800], ["shot", "11-connect-form"]

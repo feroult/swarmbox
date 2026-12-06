@@ -4,72 +4,70 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 
-/// Native search bar shown on Home: revealed by pulling down on iOS (Cupertino rounded field), or displayed in the
-/// collapsing top sliver on Android (Material 3 pill).
+/// Home's search field, in the platform's idiom: on iOS the rounded field above the list, out of sight until the list
+/// is pulled down (as Mail and Files have it); on Android the pill in the head that floats back as the list scrolls up.
 ///
-/// Tapping opens the native search screen (showing recents right away); focusing with ⌘/Ctrl+K focuses this field so
-/// typing immediately pushes the search screen with the typed query.
+/// At rest it is one control, not a text field: a tap (or ⌘K on a hardware keyboard) pushes the search screen, whose
+/// own field has the keyboard. So home's list never holds a text field that a scroll or a test meets first.
 class HomeSearchBar extends StatelessWidget {
-  const HomeSearchBar({
-    super.key,
-    required this.controller,
-    required this.focusNode,
-    required this.onTap,
-    required this.onChanged,
-    required this.onSubmitted,
-  });
+  const HomeSearchBar({super.key, required this.onTap});
 
-  final TextEditingController controller;
-  final FocusNode focusNode;
   final VoidCallback onTap;
-  final ValueChanged<String> onChanged;
-  final ValueChanged<String> onSubmitted;
+
+  /// The field's height, as drawn.
+  static const fieldHeight = 36.0;
+
+  /// The height it takes and answers a tap in: the field and 6 above and below (a 48 px target).
+  static const height = 48.0;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final cupertino = isCupertino(context);
-    final radius = cupertino ? 10.0 : 99.0;
-    final visualHeight = cupertino ? 38.0 : 44.0;
-
+    final radius = BorderRadius.circular(cupertino ? 10 : fieldHeight / 2);
     return Semantics(
       container: true,
-      textField: true,
+      button: true,
+      identifier: 'search.field',
       label: l10n.searchTitle,
       hint: l10n.searchPlaceholder,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Center(
-          child: Container(
-            height: visualHeight,
-            decoration: BoxDecoration(
-              color: c.surfaceRaised,
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: c.separator),
+      onTap: onTap,
+      excludeSemantics: true, // one node: its label and hint, not the placeholder read again
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: (height - fieldHeight) / 2),
+          child: Material(
+            color: cupertino ? c.surfaceRaised : c.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: cupertino ? BorderSide.none : BorderSide(color: c.separator),
             ),
-            alignment: Alignment.center,
-            child: TextField(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
               key: const Key('home-search-field'),
-              controller: controller,
-              focusNode: focusNode,
-              textInputAction: TextInputAction.search,
               onTap: onTap,
-              onChanged: onChanged,
-              onSubmitted: onSubmitted,
-              style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: c.text),
-              cursorColor: c.accent,
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(horizontal: cupertino ? 10 : 14, vertical: cupertino ? 8 : 10),
-                prefixIcon: Padding(
-                  padding: EdgeInsets.only(left: cupertino ? 10 : 14, right: 8),
-                  child: Icon(Icons.search_rounded, size: 19, color: c.textMuted),
+              child: SizedBox(
+                height: fieldHeight,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: cupertino ? 8 : 14),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search_rounded, size: 19, color: c.textMuted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          l10n.searchPlaceholder,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SbTheme.sans(fontSize: 16, height: 22 / 16, color: c.textDim),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                hintText: l10n.searchPlaceholder,
-                hintStyle: SbTheme.sans(fontSize: 14.5, height: 20 / 14.5, color: c.textDim),
               ),
             ),
           ),

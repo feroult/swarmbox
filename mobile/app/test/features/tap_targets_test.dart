@@ -78,8 +78,11 @@ void main() {
       Key('group-shop-api'),
       Key('add-shop-api'),
       Key('fold-shop-api'),
-      Key('merge-wt_retry-jitter'),
+      Key('home-search-field'),
     ]);
+    await tester.ensureVisible(find.byKey(const Key('merge-wt_retry-jitter')));
+    await tester.pumpAndSettle();
+    await _meetsGuidelines(tester, const [Key('merge-wt_retry-jitter')]);
     handle.dispose();
   });
 

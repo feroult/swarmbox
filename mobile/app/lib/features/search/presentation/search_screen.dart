@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,10 +8,12 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../common/presentation/set_list.dart';
+import '../../files/domain/folder.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/application/unread_provider.dart';
 import '../../sysop/presentation/command_words.dart';
@@ -20,10 +22,12 @@ import '../application/search_provider.dart';
 import '../domain/palette_match.dart';
 import '../domain/search_entry.dart';
 
-/// Native search screen pushed from Home's pull-down (iOS) or collapsing-head (Android) search field.
+/// Native search screen pushed from Home's pull-down (iOS) or floating-head (Android) search field, or by ⌘K.
 ///
 /// Shows recent selections before any query is typed, and live fuzzy-matched results grouped into sections (agents,
-/// shells, parked, repositories, actions) using the Studio's bilingual matcher (`palette_match.dart`).
+/// shells, parked, repositories, files at the top of each repository, actions) using the Studio's bilingual matcher
+/// (`palette_match.dart`). On iOS: the rounded search field with Cancel; on Android: the search bar with Back. Esc
+/// (a hardware keyboard) goes back through the app's own shortcut.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.initialQuery = ''});
 
@@ -78,9 +82,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
         if (mounted) context.pushReplacement(Routes.lens(agent.agentId));
       case ShellSearchTarget(:final shell):
-        if (mounted) context.pushReplacement(Routes.terminal(shell.agentId));
+        if (mounted) context.pushReplacement(Routes.lens(shell.agentId));
       case ParkedSearchTarget(:final parked):
         await _wakeParked(parked.pinId, parked.title);
+      case FileSearchTarget(:final item):
+        if (!mounted) return;
+        context.pushReplacement(
+          item.kind == FolderItemKind.folder ? Routes.filesBrowseAt(item.path) : Routes.fileView(item.path),
+        );
       case RepoNewAgentTarget(:final group):
         if (!mounted) return;
         await showNewSessionSheet(context, initialRepo: group.name);
@@ -161,52 +170,49 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final query = _controller.text;
     final groups = ref.watch(searchSectionsProvider((l10n: l10n, query: query)));
 
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
-      child: Scaffold(
-        backgroundColor: c.background,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _SearchHeader(
-                controller: _controller,
-                focusNode: _focusNode,
-                onChanged: (_) => setState(() {}),
-                onClear: () {
-                  _controller.clear();
-                  setState(() {});
-                  _focusNode.requestFocus();
-                },
-                onClose: _close,
-              ),
-              Expanded(
-                child: groups.isEmpty
-                    ? _EmptyResults(query: query.trim())
-                    : ListView.builder(
-                        key: const Key('search-results'),
-                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.only(top: 4, bottom: 28),
-                        itemCount: groups.length,
-                        itemBuilder: (context, index) {
-                          final group = groups[index];
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SetHead(_sectionLabel(context, group.section)),
-                              SetGroup(
-                                children: [
-                                  for (final ranked in group.items)
-                                    _SearchResultRow(ranked: ranked, onTap: () => unawaited(_activate(ranked.item))),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+    return Scaffold(
+      backgroundColor: c.background,
+      body: AdaptiveSafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SearchHeader(
+              controller: _controller,
+              focusNode: _focusNode,
+              onChanged: (_) => setState(() {}),
+              onClear: () {
+                _controller.clear();
+                setState(() {});
+                _focusNode.requestFocus();
+              },
+              onClose: _close,
+            ),
+            Expanded(
+              child: groups.isEmpty
+                  ? _EmptyResults(query: query.trim())
+                  : ListView.builder(
+                      key: const Key('search-results'),
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.only(top: 4, bottom: 28),
+                      itemCount: groups.length,
+                      itemBuilder: (context, index) {
+                        final group = groups[index];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SetHead(_sectionLabel(context, group.section)),
+                            SetGroup(
+                              children: [
+                                for (final ranked in group.items)
+                                  _SearchResultRow(ranked: ranked, onTap: () => unawaited(_activate(ranked.item))),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
     );
@@ -220,6 +226,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       SearchSection.shells => l10n.searchSectionShells,
       SearchSection.parked => l10n.searchSectionParked,
       SearchSection.repos => l10n.searchSectionRepos,
+      SearchSection.files => l10n.searchSectionFiles,
       SearchSection.actions => l10n.searchSectionActions,
     };
   }
@@ -248,67 +255,38 @@ class _SearchHeader extends StatelessWidget {
     final hasText = controller.text.isNotEmpty;
 
     if (cupertino) {
-      // iOS idiom: rounded search field + Cancel button on the right.
+      // iOS: the rounded search field with its clear button, and Cancel beside it (as Mail's and Files' search).
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
         child: Row(
           children: [
             Expanded(
-              child: Container(
-                height: 38,
-                decoration: BoxDecoration(
-                  color: c.surfaceRaised,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: c.separator),
-                ),
-                alignment: Alignment.center,
-                child: TextField(
-                  key: const Key('search-input'),
-                  controller: controller,
-                  focusNode: focusNode,
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  onChanged: onChanged,
-                  style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: c.text),
-                  cursorColor: c.accent,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    prefixIcon: Padding(
-                      padding: const EdgeInsets.only(left: 10, right: 6),
-                      child: Icon(Icons.search_rounded, size: 19, color: c.textMuted),
-                    ),
-                    prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    suffixIcon: hasText
-                        ? IconButton(
-                            key: const Key('search-clear'),
-                            tooltip: l10n.searchClear,
-                            onPressed: onClear,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                            icon: Icon(Icons.cancel_rounded, size: 18, color: c.textDim),
-                          )
-                        : null,
-                    hintText: l10n.searchPlaceholder,
-                    hintStyle: SbTheme.sans(fontSize: 14.5, height: 20 / 14.5, color: c.textDim),
-                  ),
-                ),
+              child: CupertinoSearchTextField(
+                key: const Key('search-input'),
+                controller: controller,
+                focusNode: focusNode,
+                autofocus: true,
+                placeholder: l10n.searchPlaceholder,
+                style: SbTheme.sans(fontSize: 16, height: 22 / 16, color: c.text),
+                placeholderStyle: SbTheme.sans(fontSize: 16, height: 22 / 16, color: c.textDim),
+                backgroundColor: c.surfaceRaised,
+                itemColor: c.textMuted,
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: const Icon(Icons.cancel_rounded),
+                autocorrect: false,
+                onChanged: onChanged,
+                onSuffixTap: onClear,
               ),
             ),
-            const SizedBox(width: 4),
             TextButton(
               key: const Key('search-cancel'),
               onPressed: onClose,
               style: TextButton.styleFrom(
                 foregroundColor: c.accent,
                 minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
-              child: Text(
-                l10n.searchCancel,
-                style: SbTheme.sans(fontSize: 15.5, fontWeight: FontWeight.w500, color: c.accent),
-              ),
+              child: Text(l10n.searchCancel, style: SbTheme.sans(fontSize: 16, color: c.accent)),
             ),
           ],
         ),
@@ -433,6 +411,10 @@ class _Leading extends StatelessWidget {
       ShellSearchTarget(:final shell) => SbSpriteWell(sprite: shell.sprite, size: 32),
       ParkedSearchTarget(:final parked) => SbSpriteWell(sprite: parked.sprite, size: 32),
       RepoNewAgentTarget() => _IconTile(Icons.add_circle_outline_rounded, c.accent),
+      FileSearchTarget(:final item) => _IconTile(
+        item.kind == FolderItemKind.folder ? Icons.folder_rounded : Icons.description_outlined,
+        c.textMuted,
+      ),
       ActionSearchTarget(:final action) => switch (action) {
         SearchActionId.newSession => _IconTile(Icons.add_rounded, c.accent),
         SearchActionId.previews => _IconTile(Icons.web_rounded, c.accent),
@@ -508,31 +490,11 @@ class _EmptyResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = SbColors.of(context);
     final l10n = context.l10n;
-    return Center(
+    return SingleChildScrollView(
       key: const Key('search-empty'),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.search_off_rounded, size: 36, color: c.textDim),
-            const SizedBox(height: 12),
-            Text(
-              l10n.searchNoResults(query),
-              textAlign: TextAlign.center,
-              style: SbTheme.sans(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.text),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              l10n.searchNoResultsHint,
-              textAlign: TextAlign.center,
-              style: SbTheme.sans(fontSize: 13.5, height: 19 / 13.5, color: c.textMuted),
-            ),
-          ],
-        ),
-      ),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: SbEmptyState(title: l10n.searchNoResults(query), body: l10n.searchNoResultsHint),
     );
   }
 }

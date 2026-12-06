@@ -4411,7 +4411,7 @@
   "@shortSideSysopExpand": {"description": "Button on the sysop's one-line card (a phone on its side): opens the full card in place."},
   "shortSideSysopCollapse": "Show less",
   "@shortSideSysopCollapse": {"description": "Button on the sysop's full card (a phone on its side): folds it back to one line."},
-  "searchPlaceholder": "Search agents, repos, actions…",
+  "searchPlaceholder": "Agents, repos, files, actions",
   "@searchPlaceholder": {
     "description": "Placeholder text inside the home pull-down search bar and the search screen field."
   },
@@ -4436,7 +4436,7 @@
       }
     }
   },
-  "searchNoResultsHint": "Try an agent name, repository, or action like Previews or Usage.",
+  "searchNoResultsHint": "Try the name of an agent, a repository or a file, or an action such as Previews or Usage.",
   "@searchNoResultsHint": {
     "description": "Empty state subtitle under searchNoResults."
   },
@@ -4459,6 +4459,10 @@
   "searchSectionRepos": "REPOSITORIES",
   "@searchSectionRepos": {
     "description": "Section header on the search screen for repositories (New agent here)."
+  },
+  "searchSectionFiles": "FILES",
+  "@searchSectionFiles": {
+    "description": "Section header on the search screen for the files and folders at the top of each repository, found by name."
   },
   "searchSectionActions": "ACTIONS",
   "@searchSectionActions": {
