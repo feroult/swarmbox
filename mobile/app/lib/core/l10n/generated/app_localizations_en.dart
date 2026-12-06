@@ -2156,4 +2156,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'This device has no haptics.';
+
+  @override
+  String get homeStateLoading => 'Loading your box';
+
+  @override
+  String get homeStateEmptyTitle => 'No sessions yet';
+
+  @override
+  String get homeStateEmptyBody => 'Start an agent in one of your repositories, or tell the sysop what you want done.';
+
+  @override
+  String get homeStateAskSysop => 'Ask the sysop';
+
+  @override
+  String homeStateOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Offline since $timeString · showing what the box last said';
+  }
+
+  @override
+  String get homeStateOffline => 'Offline · showing what the box last said';
+
+  @override
+  String get homeStateStuck => 'Still trying. Check the box is running (swarmbox on the host) or your tunnel.';
+
+  @override
+  String get homeStateRetry => 'Retry';
+
+  @override
+  String get homeStateBack => 'Back online';
 }

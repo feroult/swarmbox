@@ -317,8 +317,8 @@
   "sysopConfigRaiseTitle": "Mudar o sysop para {level}?",
   "sysopConfigRaise": "Mudar",
   "sysopConfigChange": "Autonomia: {from} → {to}",
-  "homeSubAgents": "{count, plural, =1{1 agente} other{{count} agentes}}",
-  "homeSubBusy": "{count, plural, =1{1 ativo} other{{count} ativos}}",
+  "homeSubAgents": "{count, plural, =0{0 agentes} =1{1 agente} other{{count} agentes}}",
+  "homeSubBusy": "{count, plural, =0{0 ativos} =1{1 ativo} other{{count} ativos}}",
   "homeSubShells": "{count, plural, =1{1 shell} other{{count} shells}}",
   "homeHeadHint": "Abre a box",
   "hubTitle": "Box",
@@ -498,5 +498,14 @@
   "feedbackSection": "TOQUE",
   "feedbackHaptics": "Vibração ao tocar",
   "feedbackHapticsLine": "Sentida ao segurar para permitir, negar, falar, puxar para atualizar e quando chega uma aprovação.",
-  "feedbackHapticsNone": "Este dispositivo não vibra."
+  "feedbackHapticsNone": "Este dispositivo não vibra.",
+  "homeStateLoading": "Carregando a sua box",
+  "homeStateEmptyTitle": "Nenhuma sessão ainda",
+  "homeStateEmptyBody": "Inicie um agente em um dos seus repositórios, ou diga ao sysop o que você quer feito.",
+  "homeStateAskSysop": "Pedir ao sysop",
+  "homeStateOfflineSince": "Fora do ar desde {time} · mostrando o que a box disse por último",
+  "homeStateOffline": "Fora do ar · mostrando o que a box disse por último",
+  "homeStateStuck": "Ainda tentando. Veja se a box está rodando (swarmbox no host) ou o seu túnel.",
+  "homeStateRetry": "Tentar agora",
+  "homeStateBack": "Conexão restabelecida"
 }
