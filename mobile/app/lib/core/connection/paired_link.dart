@@ -496,6 +496,25 @@ class PairedLink implements BoxLink {
   @override
   Future<void> updateSysopConfig(Autonomy autonomy) => _command(() => _session.updateSysopConfig(autonomy));
 
+  /// Once the box takes them, the meta this link keeps says the new settings (the box sends no event for them).
+  @override
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request) async {
+    await _command(() => _session.updateSysopSettings(request));
+    final s = _meta?.sysop;
+    if (s == null) return;
+    _meta = _meta!.copyWith(
+      sysop: s.copyWith(
+        autonomy: request.autonomy ?? s.autonomy,
+        brain: request.brain ?? s.brain,
+        model: request.model ?? s.model,
+        countdown: request.countdown ?? s.countdown,
+        autoname: request.autoname ?? s.autoname,
+        autocontext: request.autocontext ?? s.autocontext,
+        summaries: request.summaries ?? s.summaries,
+      ),
+    );
+  }
+
   @override
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) =>
       _command(() => _session.transcribeVoice(wav, agentHint: agentHint));
