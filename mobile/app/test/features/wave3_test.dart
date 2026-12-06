@@ -158,6 +158,14 @@ Future<void> _untilRecording(WidgetTester tester, FakeMicrophone mic) async {
   expect(mic.recording, isTrue);
 }
 
+/// Home's Merge opens the worktree's merge sheet (M71): Merge there, and confirm Close & remove.
+Future<void> _mergeFromSheet(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('wt-merge-go')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('wt-merge-confirm-ok')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('Wave 3 deterministic actions (0 LLM)', () {
     testWidgets('+ NewSessionSheet calls createAgent and does NOT call sendGoal', (tester) async {
@@ -202,6 +210,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('merge-$wtId')));
       await tester.pumpAndSettle();
+      await _mergeFromSheet(tester);
 
       expect(link.mergedWorktrees, [wtId]);
       expect(link.goals, isEmpty, reason: 'clean Merge must NOT call sendGoal');
@@ -231,6 +240,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('merge-${wt.worktreeId}')));
       await tester.pumpAndSettle();
+      await _mergeFromSheet(tester);
 
       expect(link.mergedWorktrees, [wt.worktreeId]);
       expect(link.goals, isEmpty, reason: 'no goal before user taps Resolve with Sysop');
