@@ -10,6 +10,7 @@ import '../../../router/routes.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
 import '../../connection/domain/connection_info.dart';
+import '../../connection/presentation/health_words.dart';
 import '../../previews/application/previews_provider.dart';
 import '../../previews/presentation/previews_entry.dart';
 import '../application/settings_provider.dart';
@@ -48,8 +49,8 @@ class SettingsScreen extends ConsumerWidget {
                 SetRow(
                   key: const Key('to-connection'),
                   label: l10n.settingsConnection,
-                  leading: SbStateDot(_dot(info.health)),
-                  value: _healthWord(context, info.health),
+                  leading: SbStateDot(healthDot(info.health)),
+                  value: healthWord(context, info.health),
                   onTap: () => context.push(Routes.connection),
                 ),
                 if (ref.watch(previewsAvailableProvider)) const PreviewsEntry(),
@@ -97,26 +98,6 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  static SbDot _dot(ConnectionHealth? health) => switch (health) {
-    ConnectionHealth.live => SbDot.done,
-    ConnectionHealth.connecting => SbDot.working,
-    ConnectionHealth.reconnecting => SbDot.blocked,
-    ConnectionHealth.needsLogin || ConnectionHealth.incompatible => SbDot.error,
-    null => SbDot.idle,
-  };
-
-  static String? _healthWord(BuildContext context, ConnectionHealth? health) {
-    final l10n = context.l10n;
-    return switch (health) {
-      ConnectionHealth.live => l10n.connectionLive,
-      ConnectionHealth.connecting => l10n.connectionConnecting,
-      ConnectionHealth.reconnecting => l10n.connectionReconnecting,
-      ConnectionHealth.needsLogin => l10n.connectionNeedsLogin,
-      ConnectionHealth.incompatible => l10n.connectionIncompatible,
-      null => null,
-    };
   }
 
   /// Asks first (the step back is a new pairing), then forgets the box here and returns to Connect.

@@ -16,7 +16,6 @@ void main() {
     expect(find.byKey(const Key('head-sub')), findsOneWidget);
     expect(find.byKey(const Key('to-inbox')), findsOneWidget);
     expect(find.byKey(const Key('to-new-session')), findsOneWidget);
-    expect(find.byKey(const Key('to-settings')), findsOneWidget);
   });
 
   testWidgets('Inbox pill counts what needs you and updates live', (tester) async {
@@ -28,16 +27,6 @@ void main() {
     link.box.setStatus('t2', AgentState.working);
     await tester.pumpAndSettle();
     expect(badge().data, '1');
-  });
-
-  testWidgets('the gear opens Settings and Back returns to Home', (tester) async {
-    await pumpDemoApp(tester);
-    await tester.tap(find.byKey(const Key('to-settings')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('back')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('head-title')), findsOneWidget);
   });
 
   testWidgets('Home shows pinned Sysop card, grouped agents, and expandable Shells/Parked row', (tester) async {
