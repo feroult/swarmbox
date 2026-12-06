@@ -75,6 +75,7 @@ class PairedLink implements BoxLink {
   final _statuses = StreamController<LinkStatus>.broadcast();
   final _readSynced = StreamController<ReadSyncedFrame>.broadcast();
   final _notifications = StreamController<SysopNotification>.broadcast();
+  final _boxThemes = StreamController<BoxTheme>.broadcast();
   final _pulses = StreamController<AgentPulseFrame>.broadcast();
   late LinkStatus _status;
   BoxMeta? _meta;
@@ -196,6 +197,10 @@ class PairedLink implements BoxLink {
       case SocketEvent(:final event):
         if (event.data case SysopNotifyEvent(:final notify)) {
           _notifications.add(SysopNotification(notify: notify, at: event.ts, seq: event.seq));
+        }
+        if (event.data case BoxThemeEvent(:final changed)) {
+          _meta = _meta?.copyWith(theme: changed.theme); // meta says the family the box shows now
+          _boxThemes.add(changed.theme);
         }
         final now = _latest;
         if (now == null) return;
@@ -498,6 +503,9 @@ class PairedLink implements BoxLink {
   Stream<SysopNotification> get notifications => _notifications.stream;
 
   @override
+  Stream<BoxTheme> get boxThemes => _boxThemes.stream;
+
+  @override
   Stream<AgentPulseFrame> get pulses => _pulses.stream;
 
   @override
@@ -642,6 +650,7 @@ class PairedLink implements BoxLink {
     await _statuses.close();
     await _readSynced.close();
     await _notifications.close();
+    await _boxThemes.close();
     await _pulses.close();
   }
 }

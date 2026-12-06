@@ -259,6 +259,11 @@ class DemoLink implements BoxLink {
   });
 
   @override
+  Stream<BoxTheme> get boxThemes => box.events.expand((e) sync* {
+    if (e.data case BoxThemeEvent(:final changed)) yield changed.theme;
+  });
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async =>
       capabilities.contains('briefing') ? _refusals(() => box.briefing(since: since)) : null;
 

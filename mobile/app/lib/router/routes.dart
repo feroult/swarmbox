@@ -73,4 +73,7 @@ abstract final class Routes {
   static String worktreeDiff(String worktreeId, String file) =>
       Uri(path: '/worktrees/$worktreeId/diff', queryParameters: {'file': file}).toString();
   static const worktreeDiffPattern = 'diff';
+
+  /// Settings › Appearance › Theme: the box's family or one of this device's own.
+  static const settingsTheme = '/settings-theme';
 }

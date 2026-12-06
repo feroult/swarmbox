@@ -5,8 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../tokens/palettes.dart';
 import '../tokens/term_palette.dart';
 import 'sb_colors.dart';
+import 'sb_family.dart';
 
-/// The two flavours of the Studio's Catppuccin theme.
+/// The two flavours of the Studio's Catppuccin theme: [SbFamily.catppuccin] dark and light.
 enum SbFlavor {
   mocha,
   latte;
@@ -35,18 +36,7 @@ enum SbFlavor {
 
   /// The system bars over this flavour: light icons on Mocha, dark icons on Latte, so the clock and battery stay
   /// readable; transparent, so the app draws behind them (edge to edge).
-  SystemUiOverlayStyle get systemOverlayStyle => switch (this) {
-    SbFlavor.mocha => SystemUiOverlayStyle.light.copyWith(
-      statusBarColor: const Color(0x00000000),
-      systemNavigationBarColor: const Color(0x00000000),
-      systemNavigationBarContrastEnforced: false,
-    ),
-    SbFlavor.latte => SystemUiOverlayStyle.dark.copyWith(
-      statusBarColor: const Color(0x00000000),
-      systemNavigationBarColor: const Color(0x00000000),
-      systemNavigationBarContrastEnforced: false,
-    ),
-  };
+  SystemUiOverlayStyle get systemOverlayStyle => SbTheme.overlayStyle(brightness);
 
   /// The flavour whose brightness is [brightness].
   static SbFlavor of(Brightness brightness) => brightness == Brightness.dark ? SbFlavor.mocha : SbFlavor.latte;
@@ -108,11 +98,24 @@ abstract final class SbTheme {
 
   static ThemeData light() => of(SbFlavor.latte);
 
-  static ThemeData of(SbFlavor flavor) {
-    final p = flavor.palette;
+  static ThemeData of(SbFlavor flavor) => family(SbFamily.catppuccin, flavor.brightness);
+
+  /// The system bars over a theme of [brightness]: light icons on a dark one, dark icons on a light one, so the clock
+  /// and battery stay readable; transparent, so the app draws behind them (edge to edge).
+  static SystemUiOverlayStyle overlayStyle(Brightness brightness) =>
+      (brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+        statusBarColor: const Color(0x00000000),
+        systemNavigationBarColor: const Color(0x00000000),
+        systemNavigationBarContrastEnforced: false,
+      );
+
+  /// The theme of [f]'s variant in [brightness]: its colours, its terminal, its system bars.
+  static ThemeData family(SbFamily f, Brightness brightness) {
+    final p = f.palette(brightness);
     final colors = SbColors.fromPalette(p);
+    final other = brightness == Brightness.dark ? Brightness.light : Brightness.dark;
     final scheme = ColorScheme(
-      brightness: flavor.brightness,
+      brightness: brightness,
       primary: p.btn,
       onPrimary: p.btnText,
       secondary: p.accent,
@@ -131,21 +134,21 @@ abstract final class SbTheme {
       outlineVariant: p.border,
       // A snackbar is the inverse surface (the text colour): its action (Undo) takes the other flavour's accent, made
       // for that background.
-      inversePrimary: (flavor == SbFlavor.mocha ? SbFlavor.latte : SbFlavor.mocha).palette.accent,
+      inversePrimary: f.palette(other).accent,
     );
     return ThemeData(
       useMaterial3: true,
-      brightness: flavor.brightness,
+      brightness: brightness,
       // A package font is named `packages/<package>/<family>` outside a TextStyle.
       fontFamily: 'packages/$fontPackage/$sansFamily',
       colorScheme: scheme,
       scaffoldBackgroundColor: p.bg,
       dividerColor: p.border,
-      extensions: [colors, flavor.termPalette],
+      extensions: [colors, f.termPalette(brightness)],
       // A pushed screen moves as the platform's do: on iOS it slides and follows the edge swipe back; on Android it
       // follows the predictive back gesture (with enableOnBackInvokedCallback in the manifest).
       pageTransitionsTheme: pageTransitions,
-      appBarTheme: AppBarTheme(systemOverlayStyle: flavor.systemOverlayStyle),
+      appBarTheme: AppBarTheme(systemOverlayStyle: overlayStyle(brightness)),
       // The sheets of core/platform/adaptive.dart: the surface, the design's 24 top radius, a handle on the dim text.
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.surface,

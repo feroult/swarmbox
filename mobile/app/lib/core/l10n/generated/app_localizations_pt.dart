@@ -1288,9 +1288,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get appearanceSystem => 'Sistema';
 
   @override
-  String get appearanceSystemLine => 'Sistema segue o modo claro ou escuro deste aparelho.';
-
-  @override
   String get linkOpen => 'Abrir';
 
   @override
@@ -3304,4 +3301,40 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get wtOpenHint => 'Abre a worktree';
+
+  @override
+  String get appearanceMode => 'Modo';
+
+  @override
+  String get appearanceLight => 'Claro';
+
+  @override
+  String get appearanceDark => 'Escuro';
+
+  @override
+  String get appearanceTheme => 'Tema';
+
+  @override
+  String get appearanceThemeBox => 'Igual à box';
+
+  @override
+  String appearanceThemeBoxNow(String family) {
+    return '$family no Studio agora';
+  }
+
+  @override
+  String appearanceThemeBoxSilent(String family) {
+    return '$family: esta box não informa seu tema';
+  }
+
+  @override
+  String get appearanceThemeFamiliesHead => 'ESTE APARELHO';
+
+  @override
+  String get appearanceThemeFoot =>
+      'Todo tema tem uma variante clara e uma escura: o Modo diz qual aparece. Um tema escolhido aqui fica só neste aparelho; a box e o Studio mantêm o deles.';
+
+  @override
+  String get appearanceModeLine =>
+      'Sistema segue o modo claro ou escuro deste aparelho, no tema que você escolher abaixo.';
 }

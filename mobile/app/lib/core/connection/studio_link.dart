@@ -159,6 +159,9 @@ class StudioLink implements BoxLink {
   Stream<SysopNotification> get notifications => const Stream.empty();
 
   @override
+  Stream<BoxTheme> get boxThemes => const Stream.empty();
+
+  @override
   Stream<AgentPulseFrame> get pulses => const Stream.empty();
 
   @override

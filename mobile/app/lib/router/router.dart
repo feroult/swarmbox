@@ -19,6 +19,7 @@ import '../features/settings/presentation/autonomy_screen.dart';
 import '../features/settings/presentation/box_setting_screen.dart';
 import '../features/settings/presentation/language_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/settings/presentation/theme_family_screen.dart';
 import '../features/sysop/presentation/sysop_chat_screen.dart';
 import '../features/usage/presentation/usage_breakdown_screen.dart';
 import '../features/usage/presentation/usage_screen.dart';
@@ -141,6 +142,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                 ],
               ),
+              GoRoute(path: Routes.settingsTheme.substring(1), builder: (context, state) => const ThemeFamilyScreen()),
             ],
           ),
         ],

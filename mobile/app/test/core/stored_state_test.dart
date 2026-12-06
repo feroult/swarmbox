@@ -11,6 +11,7 @@ import 'package:swarmbox/core/storage/local_cache.dart';
 import 'package:swarmbox/features/settings/application/theme_flavor.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart' show SbFamily;
 
 /// What the phone keeps on itself: the theme, the boxes it knows and the offline copy of a box, each read back as it
 /// was written, and each written no more than it needs.
@@ -52,18 +53,41 @@ void main() {
   test('a new install follows the system; the theme chosen is the theme the next launch starts with', () async {
     final cache = MemoryLocalCacheStore();
     final first = ProviderContainer(overrides: [localCacheStoreProvider.overrideWithValue(cache)]);
-    first.read(themeChoiceProvider);
+    first.read(themeModeProvider);
     await pumpEventQueue();
-    expect(first.read(themeChoiceProvider), ThemeChoice.system);
-    first.read(themeChoiceProvider.notifier).set(ThemeChoice.latte);
+    expect(first.read(themeModeProvider), ThemeModeChoice.system);
+    first.read(themeModeProvider.notifier).set(ThemeModeChoice.light);
     await pumpEventQueue();
     first.dispose();
 
     final relaunched = _container([localCacheStoreProvider.overrideWithValue(cache)]);
-    relaunched.read(themeChoiceProvider);
+    relaunched.read(themeModeProvider);
     await pumpEventQueue();
-    expect(relaunched.read(themeChoiceProvider), ThemeChoice.latte);
+    expect(relaunched.read(themeModeProvider), ThemeModeChoice.light);
   });
+
+  test(
+    'a theme family chosen is the one the next launch starts with; a mode kept before the families still reads',
+    () async {
+      final cache = MemoryLocalCacheStore();
+      await cache.write(themeFlavorKey, 'mocha');
+      final first = ProviderContainer(overrides: [localCacheStoreProvider.overrideWithValue(cache)]);
+      first
+        ..read(themeModeProvider)
+        ..read(themeFamilyChoiceProvider);
+      await pumpEventQueue();
+      expect(first.read(themeModeProvider), ThemeModeChoice.dark);
+      expect(first.read(themeFamilyChoiceProvider), isNull, reason: 'a new install shows the box\'s family');
+      first.read(themeFamilyChoiceProvider.notifier).set(SbFamily.nord);
+      await pumpEventQueue();
+      first.dispose();
+
+      final relaunched = _container([localCacheStoreProvider.overrideWithValue(cache)]);
+      relaunched.read(themeFamilyChoiceProvider);
+      await pumpEventQueue();
+      expect(relaunched.read(themeFamilyChoiceProvider), SbFamily.nord);
+    },
+  );
 
   group('the known boxes', () {
     test('one unreadable record costs that box only: the others load, and the next save keeps them', () async {
