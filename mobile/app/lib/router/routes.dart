@@ -30,6 +30,9 @@ abstract final class Routes {
   /// Settings › Autonomy: the sysop's levels, to change it.
   static const autonomy = '/autonomy';
 
+  /// The box's dev servers (shared and detected), opened in the browser view inside the app.
+  static const previews = '/previews';
+
   /// What the agents spent: the period, a hero number, a bar per day, and the drill-downs it pushes.
   static const usage = '/usage';
 

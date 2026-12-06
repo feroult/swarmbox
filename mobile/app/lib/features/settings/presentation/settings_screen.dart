@@ -10,6 +10,8 @@ import '../../../router/routes.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
 import '../../connection/domain/connection_info.dart';
+import '../../previews/application/previews_provider.dart';
+import '../../previews/presentation/previews_entry.dart';
 import '../application/settings_provider.dart';
 import 'appearance_section.dart';
 import 'language_section.dart';
@@ -50,6 +52,7 @@ class SettingsScreen extends ConsumerWidget {
                   value: _healthWord(context, info.health),
                   onTap: () => context.push(Routes.connection),
                 ),
+                if (ref.watch(previewsAvailableProvider)) const PreviewsEntry(),
               ],
             ),
           ],

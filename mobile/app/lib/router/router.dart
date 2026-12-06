@@ -6,6 +6,7 @@ import '../features/agent_detail/presentation/terminal_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
 import '../features/connection/presentation/connection_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
+import '../features/previews/presentation/previews_screen.dart';
 import '../features/settings/presentation/autonomy_screen.dart';
 import '../features/settings/presentation/language_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -43,6 +44,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(path: Routes.language.substring(1), builder: (context, state) => const LanguageScreen()),
           GoRoute(path: Routes.autonomy.substring(1), builder: (context, state) => const AutonomyScreen()),
+          GoRoute(path: Routes.previews.substring(1), builder: (context, state) => const PreviewsScreen()),
           GoRoute(
             path: Routes.usage.substring(1),
             builder: (context, state) => const UsageScreen(),
