@@ -1969,6 +1969,294 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A closed session'**
   String get closedTabUnknown;
+
+  /// Title of the Usage screen (what the agents spent), and its row in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get usageTitle;
+
+  /// Segment of Usage's period control: the last 24 hours. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'24 h'**
+  String get usageRange24h;
+
+  /// Segment of Usage's period control: the last 7 days. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'7 d'**
+  String get usageRange7d;
+
+  /// Segment of Usage's period control: the last 30 days. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'30 d'**
+  String get usageRange30d;
+
+  /// Segment of Usage's period control: all the history.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get usageRangeAll;
+
+  /// The chosen period in words, under a drill-down's title and in the chart's spoken summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
+  String usageRangeLong(String range);
+
+  /// Segment of Usage's switch: count in US dollars.
+  ///
+  /// In en, this message translates to:
+  /// **'\$'**
+  String get usageMeasureCost;
+
+  /// Segment of Usage's switch: count in tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens'**
+  String get usageMeasureTokens;
+
+  /// Under the hero number: the spend went up against the previous period of the same length.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} more than the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeUp(String pct, String range);
+
+  /// Under the hero number: the spend went down against the previous period of the same length.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} less than the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeDown(String pct, String range);
+
+  /// Under the hero number: no change against the previous period.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeSame(String range);
+
+  /// The pace of spend: what 30 days would cost at the period's rate.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} / 30 days at this pace'**
+  String usagePaceMonth(String amount);
+
+  /// The pace of spend: the period's average per day.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} a day'**
+  String usagePaceDay(String amount);
+
+  /// While a finger is on a bar: that bar's share of the whole period.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} of the period'**
+  String usageShareOfRange(String pct);
+
+  /// The label of a bar that covers a week.
+  ///
+  /// In en, this message translates to:
+  /// **'Week of {date}'**
+  String usageWeekOf(String date);
+
+  /// A number of tokens, already shortened (12.4M).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tokens'**
+  String usageTokenCount(String count);
+
+  /// What tapping the agent chip over the chart does (a screen reader's hint): drop the filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Show every agent'**
+  String get usageShowAll;
+
+  /// What a screen reader says for the bar chart.
+  ///
+  /// In en, this message translates to:
+  /// **'{range}, {total}. Highest {when}, {peak}.'**
+  String usageChartSummary(String range, String total, String when, String peak);
+
+  /// A screen reader's hint for the bar chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and drag across the bars to read each one.'**
+  String get usageChartHint;
+
+  /// Section head over the drill-downs (by agent, model, worktree, cache).
+  ///
+  /// In en, this message translates to:
+  /// **'WHERE IT WENT'**
+  String get usageBreakdown;
+
+  /// Drill-down row and screen title: spend per agent.
+  ///
+  /// In en, this message translates to:
+  /// **'By agent'**
+  String get usageByAgent;
+
+  /// Drill-down row and screen title: spend per model.
+  ///
+  /// In en, this message translates to:
+  /// **'By model'**
+  String get usageByModel;
+
+  /// Drill-down row and screen title: spend per worktree (folder) and agent.
+  ///
+  /// In en, this message translates to:
+  /// **'By worktree'**
+  String get usageByWorktree;
+
+  /// Drill-down row and screen title: what the prompt cache did.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache'**
+  String get usageCache;
+
+  /// The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} cache hit'**
+  String usageCacheHit(String pct);
+
+  /// Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit'**
+  String get usageCacheHitRate;
+
+  /// How many agent sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 session} other{{count} sessions}}'**
+  String usageSessions(int count);
+
+  /// How many requests to the model.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 request} other{{count} requests}}'**
+  String usageMessages(int count);
+
+  /// A model the box has no price for: its tokens are in no cost.
+  ///
+  /// In en, this message translates to:
+  /// **'no list price'**
+  String get usageNoPrice;
+
+  /// Under the list of agents in By agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an agent to show only it on the chart.'**
+  String get usageByAgentHint;
+
+  /// Under the list of By worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'A session counts for the folder it started in.'**
+  String get usageByWorktreeNote;
+
+  /// Under the cache hit rate: what the cache saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved ≈ {amount} against the input price'**
+  String usageCacheSaved(String amount);
+
+  /// Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache read'**
+  String get usageCacheReads;
+
+  /// Row: tokens written to the cache (the vendors' word, kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache write'**
+  String get usageCacheWrites;
+
+  /// Row: input tokens that did not come from the cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncached input'**
+  String get usageCacheInput;
+
+  /// Section head of the Cache screen: the cache hit of each model.
+  ///
+  /// In en, this message translates to:
+  /// **'CACHE HIT BY MODEL'**
+  String get usageCacheByModel;
+
+  /// Note at the foot of the Cache screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.'**
+  String get usageCacheDefinition;
+
+  /// Foot note of Usage.
+  ///
+  /// In en, this message translates to:
+  /// **'An estimate at list prices of {date}, not a bill.'**
+  String usagePricesAsOf(String date);
+
+  /// Foot note when the box cut a list.
+  ///
+  /// In en, this message translates to:
+  /// **'Some rows were left out; the totals count everything.'**
+  String get usageTruncated;
+
+  /// Usage with no usage in the period: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing spent'**
+  String get usageEmptyTitle;
+
+  /// Usage with no usage in the period: the line under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'No agent used a model in this period. Try a longer one.'**
+  String get usageEmptyBody;
+
+  /// Usage on a box too old to serve it: title.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not report usage'**
+  String get usageUnsupportedTitle;
+
+  /// Usage on a box too old to serve it: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Update SwarmBox on the box to see what the agents spend.'**
+  String get usageUnsupportedBody;
+
+  /// Usage when the box has no ledger: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage to read yet'**
+  String get usageUnavailableTitle;
+
+  /// Usage when the box has no ledger: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'The box has no usage report: update its image.'**
+  String get usageUnavailableBody;
+
+  /// Usage when the read failed: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the usage'**
+  String get usageFailedTitle;
+
+  /// Usage when the read failed: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Pull down to try again.'**
+  String get usageFailedBody;
+
+  /// Button: read the usage again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get usageRetry;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

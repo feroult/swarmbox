@@ -26,4 +26,11 @@ abstract final class Routes {
 
   /// Settings › Language's list, where the system has no per-app language (the web, Android before 13).
   static const language = '/language';
+
+  /// What the agents spent: the period, a hero number, a bar per day, and the drill-downs it pushes.
+  static const usage = '/usage';
+
+  /// One of Usage's drill-downs: `agents`, `models`, `worktrees` or `cache`.
+  static String usageBreakdown(String kind) => '/usage/$kind';
+  static const usageBreakdownPattern = ':kind';
 }
