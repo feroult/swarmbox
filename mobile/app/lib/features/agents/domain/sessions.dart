@@ -129,13 +129,4 @@ final class Sessions {
 
   int get agentCount => groups.fold(0, (n, g) => n + g.rows.length);
   int get busy => groups.fold(0, (n, g) => n + g.rows.where((r) => r.card.isBusy).length);
-
-  /// The tabs that need you now (blocked or failed): what a haptic tells you of when one joins them.
-  Set<String> get needingYou => {
-    for (final g in groups)
-      for (final r in g.rows)
-        if (r.card.needsYou) r.card.agentId,
-    for (final s in shells)
-      if (s.needsYou) s.agentId,
-  };
 }

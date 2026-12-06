@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
+import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../common/presentation/link_sheet.dart';
@@ -16,20 +19,19 @@ import '../../voice/application/speak_controller.dart';
 import '../../voice/domain/speech.dart';
 import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
+import '../application/terminal_prefs.dart';
 import '../domain/lens.dart';
 import '../domain/terminal_links.dart';
+import '../domain/terminal_smart_copy.dart';
 import 'lens_sections.dart';
 import 'terminal_link_hits.dart';
 
-/// The terminal's text: mono 12 on 17, as the Lens's screen.
-const _fontSize = 12.0;
-const _lineHeight = 17.0;
 const _pad = EdgeInsets.fromLTRB(8, 6, 8, 6);
 
-/// A tab's terminal, as much of the screen as the phone gives: a one-line head, the screen, the Studio's touch keys and
-/// a field to type. The box sizes the tab's PTY to what fits here (`PUT /agents/{id}/size`), so the program lays itself
-/// out for the phone, and this phone is the terminal's active device until it leaves. A shell opens straight into it;
-/// an agent's opens from its `>_` and its preview.
+/// A tab's terminal, as much of the screen as the phone gives: a one-line head, the screen, the paged keyboard
+/// accessory bar and a field to type. The box sizes the tab's PTY to what fits here (`PUT /agents/{id}/size`), so the
+/// program lays itself out for the phone, and this phone is the terminal's active device until it leaves. A shell opens
+/// straight into it; an agent's opens from its `>_` and its preview.
 class TerminalScreen extends ConsumerStatefulWidget {
   const TerminalScreen({super.key, required this.agentId});
 
@@ -47,6 +49,12 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   late final SysopCommands _commands;
   int _pending = 0;
   String? _error;
+  String? _notice;
+  Timer? _noticeTimer;
+
+  /// Transient font-size pill shown while pinching or resetting.
+  String? _sizeBadge;
+  Timer? _sizeBadgeTimer;
 
   /// What fits now, what the box was last told, and the timers that tell it (a pause after a change; a renewal).
   (int, int)? _fits;
@@ -91,13 +99,50 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     _sizeTimer?.cancel();
     _renew?.cancel();
     _settle?.cancel();
+    _noticeTimer?.cancel();
+    _sizeBadgeTimer?.cancel();
     if (_told != null) unawaited(_commands.releaseSize(widget.agentId).catchError((Object _) {}));
     _cmd.dispose();
     _cmdFocus.dispose();
     super.dispose();
   }
 
-  /// The terminal's room changed (the phone turned, its keyboard opened): tell the box once it settles.
+  void _showNotice(String text) {
+    _noticeTimer?.cancel();
+    setState(() {
+      _error = null;
+      _notice = text;
+    });
+    _noticeTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _notice = null);
+    });
+  }
+
+  void _showSizeBadge(String text) {
+    _sizeBadgeTimer?.cancel();
+    setState(() => _sizeBadge = text);
+    _sizeBadgeTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _sizeBadge = null);
+    });
+  }
+
+  /// Pinch step: updates the saved font size, ticks a haptic, and flashes the transient badge.
+  void _onFontSize(double next) {
+    final changed = ref.read(terminalFontSizeProvider.notifier).set(next);
+    if (!changed) return;
+    unawaited(HapticFeedback.selectionClick());
+    _showSizeBadge(context.l10n.terminalFontSize(next.round()));
+  }
+
+  /// Two-finger double-tap: resets the font size to the default with a medium haptic.
+  void _onResetFontSize() {
+    ref.read(terminalFontSizeProvider.notifier).reset();
+    unawaited(HapticFeedback.mediumImpact());
+    _showSizeBadge(context.l10n.terminalFontSizeReset(defaultTerminalFontSize.round()));
+  }
+
+  /// The terminal's room changed (the phone turned, its keyboard opened, its font size changed): tell the box once it
+  /// settles.
   void _fit(int cols, int rows) {
     if (_fits == (cols, rows)) return;
     _fits = (cols, rows);
@@ -154,6 +199,115 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
       anchor: hit.rect,
     ),
   );
+
+  /// Copies the visible screen with wrapped lines rejoined (the Studio's smart copy).
+  Future<void> _copyScreen(List<String> lines, int cols) async {
+    final joined = smartCopyScreen(lines, cols);
+    await Clipboard.setData(ClipboardData(text: joined));
+    unawaited(HapticFeedback.lightImpact());
+    if (mounted) _showNotice(context.l10n.terminalScreenCopied);
+  }
+
+  /// Reads the clipboard and pastes it into the terminal; several lines ask for confirmation in a native sheet first.
+  Future<void> _paste(AgentCard card) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final raw = data?.text ?? '';
+    if (!mounted) return;
+    if (raw.isEmpty) {
+      _showNotice(context.l10n.terminalClipboardEmpty);
+      return;
+    }
+    if (isMultiLinePaste(raw)) {
+      final confirmed = await _confirmMultiLinePaste(context, raw);
+      if (!confirmed || !mounted) return;
+    }
+    final encoded = encodePasteForBox(raw);
+    final stepUp = await _stepUp(card, raw.length > 60 ? '${raw.substring(0, 60)}…' : raw);
+    if (stepUp == null || !mounted) return;
+    setState(() => _error = null);
+    try {
+      await _commands.send(widget.agentId, input: true, text: encoded, stepUp: stepUp);
+      unawaited(HapticFeedback.lightImpact());
+      _poller.poke();
+    } on CommandFailure catch (f) {
+      if (mounted) setState(() => _error = context.failureWords(f.kind));
+    }
+  }
+
+  /// Opens the native sheet showing the full working directory with Copy and Browse actions.
+  Future<void> _openCwdSheet(String cwd) async {
+    unawaited(HapticFeedback.selectionClick());
+    final action = await showSbSheet<_CwdAction>(
+      context,
+      builder: (sheet, _) {
+        final c = SbColors.of(sheet);
+        final l10n = sheet.l10n;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            key: const Key('terminal-cwd-sheet'),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.terminalCwdTitle,
+                  style: SbTheme.sans(fontSize: 16, height: 22 / 16, fontWeight: FontWeight.w600, color: c.text),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: c.quiet,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: c.separator),
+                  ),
+                  child: SelectableText(
+                    cwd,
+                    key: const Key('terminal-cwd-full'),
+                    style: SbTheme.mono(fontSize: 12.5, height: 18 / 12.5, color: c.text),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  key: const Key('terminal-cwd-copy'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  minTileHeight: 52,
+                  leading: Icon(Icons.copy_rounded, size: 20, color: c.accentBright),
+                  title: Text(
+                    l10n.terminalCwdCopy,
+                    style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: c.text),
+                  ),
+                  onTap: () => Navigator.of(sheet).pop(_CwdAction.copy),
+                ),
+                ListTile(
+                  key: const Key('terminal-cwd-browse'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  minTileHeight: 52,
+                  leading: SbIcon('folder-sm', size: 18, color: c.accentBright),
+                  title: Text(
+                    l10n.terminalCwdBrowse,
+                    style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: c.text),
+                  ),
+                  onTap: () => Navigator.of(sheet).pop(_CwdAction.browse),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _CwdAction.copy:
+        await Clipboard.setData(ClipboardData(text: cwd));
+        unawaited(HapticFeedback.lightImpact());
+        if (mounted) _showNotice(context.l10n.terminalCwdCopied);
+      case _CwdAction.browse:
+        unawaited(context.push(Routes.filesBrowseAt(cwd, agentId: widget.agentId)));
+    }
+  }
 
   /// Into a blocked agent, what is typed answers its own dialog: the box wants the step-up for it. Null: not given.
   Future<bool?> _stepUp(AgentCard card, String shown) async {
@@ -216,7 +370,9 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   Widget build(BuildContext context) {
     final lens = ref.watch(lensProvider(widget.agentId));
     final unable = ref.watch(unableProvider);
+    final fontSize = ref.watch(terminalFontSizeProvider);
     final l10n = context.l10n;
+    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     // The terminal follows the flavour (its palette is the theme's SbTermPalette): the whole screen with it.
     return Theme(
       data: Theme.of(context),
@@ -239,18 +395,26 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
           final line =
               _error ??
               voiceLine ??
+              _notice ??
               (unable != null ? context.unableWords(unable) : (_pending > 0 ? l10n.sending : null));
           return Scaffold(
             key: const Key('terminal-screen'),
             backgroundColor: c.background,
+            resizeToAvoidBottomInset: true,
             body: SafeArea(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Head(agentId: widget.agentId, card: card, cwd: lens?.cwd),
+                  if (!landscape)
+                    _Head(
+                      agentId: widget.agentId,
+                      card: card,
+                      cwd: lens?.cwd,
+                      onTapCwd: lens == null ? null : () => unawaited(_openCwdSheet(lens.cwd)),
+                    ),
                   Expanded(
-                    // The line (sending, refused, offline) over the screen's foot, never beside it: the terminal keeps
-                    // its rows, and the program is not resized for a word.
+                    // The line (sending, refused, offline) and the transient size badge sit over the screen, never
+                    // beside it: the terminal keeps its rows, and the program is not resized for a word.
                     child: Stack(
                       children: [
                         Positioned.fill(
@@ -264,13 +428,38 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                                 )
                               : _Screen(
                                   agentId: widget.agentId,
+                                  fontSize: fontSize,
                                   onFit: _fit,
                                   ready: _ready,
-                                  onTap: _typeHere,
+                                  onTap: landscape ? () {} : _typeHere,
                                   onLink: _tapLink,
                                   onHoldLink: _holdLink,
+                                  onFontSize: _onFontSize,
+                                  onResetFontSize: _onResetFontSize,
+                                  onPaste: canSend ? () => unawaited(_paste(card)) : null,
+                                  onCopyScreen: (lines, cols) => unawaited(_copyScreen(lines, cols)),
                                 ),
                         ),
+                        if (_sizeBadge != null)
+                          Positioned(
+                            top: 12,
+                            right: 12,
+                            child: IgnorePointer(
+                              child: Container(
+                                key: const Key('terminal-size-badge'),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: c.surfaceRaised.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: c.separatorStrong),
+                                ),
+                                child: Text(
+                                  _sizeBadge!,
+                                  style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w600, color: c.text),
+                                ),
+                              ),
+                            ),
+                          ),
                         if (line != null)
                           Positioned(
                             left: 8,
@@ -316,7 +505,8 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                     SbTranscribingBar(label: l10n.voiceTranscribing)
                   else
                     Container(
-                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                      key: const Key('terminal-accessory-bar'),
+                      padding: EdgeInsets.fromLTRB(8, 6, 8, landscape ? 4 : 8),
                       decoration: BoxDecoration(
                         color: c.surface,
                         border: Border(top: BorderSide(color: c.separator)),
@@ -326,39 +516,44 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                         children: [
                           LensKeyGrid(
                             keyPrefix: 'shell-key-',
+                            paged: true,
                             onKey: canSend ? (keys) => unawaited(_key(card, keys)) : null,
+                            onPaste: canSend ? () => unawaited(_paste(card)) : null,
+                            leading: landscape ? const BackToSysop() : null,
                           ),
-                          const SizedBox(height: 6),
-                          _Field(
-                            controller: _cmd,
-                            focusNode: _cmdFocus,
-                            // Never disabled while the tab is there: a disabled field drops its focus and the phone
-                            // its keyboard (a moment offline would close it); a line that cannot go says why.
-                            enabled: card != null,
-                            canSend: canSend,
-                            shell: shell,
-                            hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
-                            sendLabel: l10n.dockSend,
-                            speakLabel: l10n.speak,
-                            speakEnabled: speakUnable == null,
-                            onSpeak: () {
-                              if (speakUnable != null) {
-                                setState(() => _error = context.unableWords(speakUnable));
-                              } else {
-                                setState(() => _error = null);
-                                speak.press(agentHint: widget.agentId);
-                              }
-                            },
-                            onSubmitted: (v) {
-                              if (unable != null) {
-                                setState(() => _error = context.unableWords(unable));
-                              } else if (card != null) {
-                                unawaited(_run(card, v.trim()));
-                              }
-                              // The focus (and the phone's keyboard) back in the field, for the next line.
-                              _cmdFocus.requestFocus();
-                            },
-                          ),
+                          if (!landscape) ...[
+                            const SizedBox(height: 6),
+                            _Field(
+                              controller: _cmd,
+                              focusNode: _cmdFocus,
+                              // Never disabled while the tab is there: a disabled field drops its focus and the phone
+                              // its keyboard (a moment offline would close it); a line that cannot go says why.
+                              enabled: card != null,
+                              canSend: canSend,
+                              shell: shell,
+                              hint: shell ? l10n.basicShellPrompt : l10n.terminalTypeAgent(card?.title ?? ''),
+                              sendLabel: l10n.dockSend,
+                              speakLabel: l10n.speak,
+                              speakEnabled: speakUnable == null,
+                              onSpeak: () {
+                                if (speakUnable != null) {
+                                  setState(() => _error = context.unableWords(speakUnable));
+                                } else {
+                                  setState(() => _error = null);
+                                  speak.press(agentHint: widget.agentId);
+                                }
+                              },
+                              onSubmitted: (v) {
+                                if (unable != null) {
+                                  setState(() => _error = context.unableWords(unable));
+                                } else if (card != null) {
+                                  unawaited(_run(card, v.trim()));
+                                }
+                                // The focus (and the phone's keyboard) back in the field, for the next line.
+                                _cmdFocus.requestFocus();
+                              },
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -372,18 +567,99 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   }
 }
 
-/// One line: back, the tab's sprite, its title and folder; an agent's state as its dot.
+enum _CwdAction { copy, browse }
+
+/// Multi-line paste confirmation sheet: shows every line in monospace before sending them to the terminal.
+Future<bool> _confirmMultiLinePaste(BuildContext context, String raw) async {
+  final normalized = normalizePaste(raw);
+  final count = pasteLineCount(raw);
+  final confirmed = await showSbSheet<bool>(
+    context,
+    builder: (sheet, _) {
+      final c = SbColors.of(sheet);
+      final l10n = sheet.l10n;
+      return SafeArea(
+        top: false,
+        child: Padding(
+          key: const Key('terminal-paste-sheet'),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.terminalPasteTitle(count),
+                style: SbTheme.sans(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: c.text),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.terminalPasteNote,
+                style: SbTheme.sans(fontSize: 13.5, height: 19 / 13.5, color: c.textMuted),
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Color.alphaBlend(c.sunken, c.background),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: c.separator),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Text(
+                      normalized,
+                      key: const Key('terminal-paste-preview'),
+                      style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.text),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    key: const Key('terminal-paste-cancel'),
+                    onPressed: () => Navigator.of(sheet).pop(false),
+                    style: TextButton.styleFrom(foregroundColor: c.accent, minimumSize: const Size(64, 48)),
+                    child: Text(l10n.cancel),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const Key('terminal-paste-confirm'),
+                    onPressed: () => Navigator.of(sheet).pop(true),
+                    style: FilledButton.styleFrom(minimumSize: const Size(88, 48)),
+                    child: Text(l10n.terminalPasteConfirm),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  return confirmed ?? false;
+}
+
+/// One line: back, the tab's sprite, its title and middle-truncated folder (tappable for its sheet); an agent's state
+/// as its dot.
 class _Head extends StatelessWidget {
-  const _Head({required this.agentId, required this.card, required this.cwd});
+  const _Head({required this.agentId, required this.card, required this.cwd, this.onTapCwd});
 
   final String agentId;
   final AgentCard? card;
   final String? cwd;
+  final VoidCallback? onTapCwd;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final card = this.card;
+    final title = card?.title ?? agentId;
+    final titleStyle = SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.text);
+    final cwdStyle = SbTheme.mono(fontSize: 10.5, color: c.textDim);
     return Container(
       height: 44,
       padding: const EdgeInsets.only(right: 12),
@@ -397,23 +673,68 @@ class _Head extends StatelessWidget {
           SbSprite(card?.sprite ?? 'shell', size: 16),
           const SizedBox(width: 8),
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: card?.title ?? agentId,
-                    style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.text),
-                  ),
-                  if (cwd != null)
-                    TextSpan(
-                      text: '  $cwd',
-                      style: SbTheme.mono(fontSize: 10.5, color: c.textDim),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final path = cwd;
+                if (path == null) {
+                  return Text(
+                    title,
+                    key: const Key('lens-title'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: titleStyle,
+                  );
+                }
+                return Row(
+                  children: [
+                    Flexible(
+                      flex: 0,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth * 0.55),
+                        child: Text(
+                          title,
+                          key: const Key('lens-title'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: titleStyle,
+                        ),
+                      ),
                     ),
-                ],
-              ),
-              key: const Key('lens-title'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, cwdBox) {
+                          final scale = MediaQuery.textScalerOf(context);
+                          final cell = scale.scale(_measureWidth('M' * 20, cwdStyle) / 20);
+                          final maxChars = cell > 0
+                              ? ((cwdBox.maxWidth - 4) / cell).floor().clamp(8, path.length)
+                              : path.length;
+                          final shownCwd = middleTruncate(path, maxChars);
+                          return InkWell(
+                            key: const Key('terminal-cwd-button'),
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: onTapCwd,
+                            child: SizedBox(
+                              height: 44,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  shownCwd,
+                                  key: const Key('terminal-cwd-text'),
+                                  semanticsLabel: path,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: cwdStyle,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
           if (card != null && !card.isShell) ...[
@@ -430,20 +751,37 @@ class _Head extends StatelessWidget {
       ),
     );
   }
+
+  static double _measureWidth(String text, TextStyle style) {
+    final p = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
 }
 
 /// The screen, the whole room it has: how many columns and rows of the terminal's type fit it go to [onFit].
 class _Screen extends ConsumerStatefulWidget {
   const _Screen({
     required this.agentId,
+    required this.fontSize,
     required this.onFit,
     required this.ready,
     required this.onTap,
     required this.onLink,
     required this.onHoldLink,
+    required this.onFontSize,
+    required this.onResetFontSize,
+    required this.onPaste,
+    required this.onCopyScreen,
   });
 
   final String agentId;
+  final double fontSize;
 
   /// A tap on the screen (not a drag, not a long press to select) that misses its links: type here.
   final VoidCallback onTap;
@@ -453,6 +791,18 @@ class _Screen extends ConsumerStatefulWidget {
 
   /// A long press on a link (one elsewhere selects text, as the system does).
   final ValueChanged<LinkHit> onHoldLink;
+
+  /// Pinch-to-zoom font size step.
+  final ValueChanged<double> onFontSize;
+
+  /// Two-finger double-tap reset.
+  final VoidCallback onResetFontSize;
+
+  /// Paste from the system context menu; null when offline/closed.
+  final VoidCallback? onPaste;
+
+  /// Smart-copy the whole visible screen.
+  final void Function(List<String> lines, int cols) onCopyScreen;
 
   /// The PTY was sized for this screen: until then the loader.
   final bool ready;
@@ -488,11 +838,13 @@ class _ScreenState extends ConsumerState<_Screen> {
     final screen = ref.watch(screenProvider(widget.agentId));
     final scale = MediaQuery.textScalerOf(context);
     final palette = SbTermPalette.of(context);
-    final style = SbTheme.mono(fontSize: _fontSize, height: _lineHeight / _fontSize, color: palette.fg);
+    final fontSize = widget.fontSize;
+    final lineHeight = fontSize * terminalLineHeightRatio;
+    final style = SbTheme.mono(fontSize: fontSize, height: lineHeight / fontSize, color: palette.fg);
     return LayoutBuilder(
       builder: (context, box) {
         final cell = scale.scale(_cell(style));
-        final line = scale.scale(_lineHeight);
+        final line = scale.scale(lineHeight);
         // A column to spare: the type as drawn can be a hair wider than as measured, and a line one character too long
         // would wrap into two.
         final cols = ((box.maxWidth - _pad.horizontal) / cell).floor().clamp(21, 401) - 1;
@@ -523,7 +875,10 @@ class _ScreenState extends ConsumerState<_Screen> {
                   alignment: Alignment.bottomLeft,
                   child: Text(note, style: style.copyWith(color: c.textDim)),
                 )
-              : _Taps(
+              : _PinchAndTaps(
+                  fontSize: fontSize,
+                  onFontSize: widget.onFontSize,
+                  onResetFontSize: widget.onResetFontSize,
                   onTap: (at) {
                     final hit = linkAt(_text.currentContext, at, ranges);
                     if (hit != null) {
@@ -535,6 +890,34 @@ class _ScreenState extends ConsumerState<_Screen> {
                   child: SingleChildScrollView(
                     reverse: true, // the newest lines in view, at the bottom, as in a terminal
                     child: SelectionArea(
+                      contextMenuBuilder: (menuContext, selectableRegionState) {
+                        final base = selectableRegionState.contextMenuButtonItems;
+                        final copyItem = base.where((i) => i.type == ContextMenuButtonType.copy).toList();
+                        final rest = base.where((i) => i.type != ContextMenuButtonType.copy).toList();
+                        final items = <ContextMenuButtonItem>[
+                          ...copyItem,
+                          if (widget.onPaste != null)
+                            ContextMenuButtonItem(
+                              label: l10n.terminalPaste,
+                              onPressed: () {
+                                selectableRegionState.hideToolbar();
+                                widget.onPaste!();
+                              },
+                            ),
+                          ContextMenuButtonItem(
+                            label: l10n.terminalCopyScreen,
+                            onPressed: () {
+                              selectableRegionState.hideToolbar();
+                              widget.onCopyScreen(lines, cols);
+                            },
+                          ),
+                          ...rest,
+                        ];
+                        return AdaptiveTextSelectionToolbar.buttonItems(
+                          anchors: selectableRegionState.contextMenuAnchors,
+                          buttonItems: items,
+                        );
+                      },
                       child: LinkGestures(
                         hit: (at) => linkAt(_text.currentContext, at, ranges),
                         onLongPress: widget.onHoldLink,
@@ -574,41 +957,142 @@ class _ScreenState extends ConsumerState<_Screen> {
   }
 }
 
-/// A tap that is not a scroll nor a long press (to select): [onTap], with where it landed. A Listener, out of the
-/// gesture arena, so the selection and the scroll keep theirs.
-class _Taps extends StatefulWidget {
-  const _Taps({required this.onTap, required this.child});
+/// Out-of-arena pointer listener over the terminal: handles single-finger taps (for links or keyboard focus),
+/// two-finger pinch-to-zoom font size, and two-finger double-tap reset without competing with [SelectionArea],
+/// [SingleChildScrollView] or [LinkGestures].
+class _PinchAndTaps extends StatefulWidget {
+  const _PinchAndTaps({
+    required this.fontSize,
+    required this.onFontSize,
+    required this.onResetFontSize,
+    required this.onTap,
+    required this.child,
+  });
 
+  final double fontSize;
+  final ValueChanged<double> onFontSize;
+  final VoidCallback onResetFontSize;
   final ValueChanged<Offset> onTap;
   final Widget child;
 
   @override
-  State<_Taps> createState() => _TapsState();
+  State<_PinchAndTaps> createState() => _PinchAndTapsState();
 }
 
-class _TapsState extends State<_Taps> {
-  Offset? _down;
-  DateTime? _at;
+class _PinchAndTapsState extends State<_PinchAndTaps> {
+  final Map<int, Offset> _pointers = {};
+  final Map<int, Offset> _downs = {};
+  Offset? _singleDown;
+  DateTime? _singleAt;
+  bool _multiTouch = false;
 
-  @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: (e) {
-      _down = e.position;
-      _at = DateTime.now();
-    },
-    onPointerCancel: (_) => _down = null,
-    onPointerUp: (e) {
-      final down = _down;
-      final at = _at;
-      _down = null;
+  // Pinch tracking.
+  double? _pinchStartDist;
+  double _pinchStartSize = defaultTerminalFontSize;
+  bool _pinched = false;
+
+  // Two-finger double-tap tracking.
+  DateTime? _twoDownAt;
+  DateTime? _lastTwoTapAt;
+
+  void _onDown(PointerDownEvent e) {
+    _pointers[e.pointer] = e.position;
+    _downs[e.pointer] = e.position;
+    if (_pointers.length == 1) {
+      _singleDown = e.position;
+      _singleAt = DateTime.now();
+      _multiTouch = false;
+      _pinched = false;
+    } else if (_pointers.length == 2) {
+      _multiTouch = true;
+      _singleDown = null;
+      final pts = _pointers.values.toList();
+      _pinchStartDist = (pts[0] - pts[1]).distance;
+      _pinchStartSize = widget.fontSize;
+      _twoDownAt = DateTime.now();
+    } else {
+      _multiTouch = true;
+      _pinchStartDist = null;
+      _twoDownAt = null;
+    }
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    if (!_pointers.containsKey(e.pointer)) return;
+    _pointers[e.pointer] = e.position;
+    if (_pointers.length == 2 && _pinchStartDist != null && _pinchStartDist! > 20) {
+      final pts = _pointers.values.toList();
+      final dist = (pts[0] - pts[1]).distance;
+      final scale = dist / _pinchStartDist!;
+      final target = clampTerminalFontSize(_pinchStartSize * scale);
+      if (target != widget.fontSize) {
+        _pinched = true;
+        widget.onFontSize(target);
+      }
+    }
+  }
+
+  void _onUp(PointerUpEvent e) {
+    final start = _downs.remove(e.pointer);
+    _pointers.remove(e.pointer);
+
+    // Check two-finger tap completion when the last finger lifts after a 2-finger gesture without pinching.
+    if (_multiTouch && _pointers.isEmpty) {
+      final twoDown = _twoDownAt;
+      final moved = start != null && (e.position - start).distance > 18;
+      _pinchStartDist = null;
+      _twoDownAt = null;
+      if (!_pinched &&
+          !moved &&
+          twoDown != null &&
+          DateTime.now().difference(twoDown) < const Duration(milliseconds: 300)) {
+        final now = DateTime.now();
+        if (_lastTwoTapAt != null && now.difference(_lastTwoTapAt!) < const Duration(milliseconds: 420)) {
+          _lastTwoTapAt = null;
+          widget.onResetFontSize();
+        } else {
+          _lastTwoTapAt = now;
+        }
+      }
+      _multiTouch = false;
+      return;
+    }
+
+    if (_pointers.length < 2) {
+      _pinchStartDist = null;
+    }
+
+    if (!_multiTouch) {
+      final down = _singleDown;
+      final at = _singleAt;
+      _singleDown = null;
       if (down == null || at == null) return;
       if ((e.position - down).distance < 12 && DateTime.now().difference(at) < const Duration(milliseconds: 400)) {
         // After the gesture arena of this same event (the selection's tap takes its focus there), still within it:
         // a phone's browser opens its keyboard only for a focus a person's touch asked for.
         scheduleMicrotask(() => widget.onTap(e.position));
       }
-    },
+    }
+  }
+
+  void _onCancel(PointerCancelEvent e) {
+    _pointers.remove(e.pointer);
+    _downs.remove(e.pointer);
+    if (_pointers.isEmpty) {
+      _singleDown = null;
+      _multiTouch = false;
+      _pinchStartDist = null;
+      _twoDownAt = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: _onDown,
+    onPointerMove: _onMove,
+    onPointerUp: _onUp,
+    onPointerCancel: _onCancel,
     child: widget.child,
   );
 }
@@ -798,16 +1282,16 @@ class _Field extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.padded,
                   ),
                   onPressed: onSpeak,
-                  icon: SbIcon('mic', size: 16, color: speakEnabled ? c.onAccentStrong : c.textDim),
+                  icon: SbIcon('mic', color: speakEnabled ? c.background : c.textDim),
                 );
               }
               return IconButton(
                 key: const Key('shell-send'),
                 tooltip: sendLabel,
-                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                constraints: const BoxConstraints.tightFor(width: 48, height: 48),
                 padding: EdgeInsets.zero,
                 onPressed: can ? () => onSubmitted(controller.text) : null,
-                icon: SbIcon('send', size: 15, color: can ? tone : c.textDim),
+                icon: SbIcon('send', color: can ? tone : c.textDim),
               );
             },
           ),

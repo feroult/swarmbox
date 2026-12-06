@@ -113,9 +113,6 @@ class CardNextStep extends StatelessWidget {
   );
 }
 
-/// The haptic of an agent that comes to need you: the strongest tap, as the system's own alerts.
-Future<void> needsYouHaptic() => HapticFeedback.heavyImpact();
-
 /// Why a card says `stuck?`: a sheet that explains it, with the way to check on the agent.
 Future<void> showStuckSheet(BuildContext context, AgentCard card, {required VoidCallback onOpen}) {
   unawaited(HapticFeedback.selectionClick());

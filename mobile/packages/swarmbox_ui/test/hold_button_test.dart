@@ -2,7 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
-Future<void> _pump(WidgetTester tester, {VoidCallback? onConfirmed, VoidCallback? onTapHint}) => tester.pumpWidget(
+Future<void> _pump(
+  WidgetTester tester, {
+  VoidCallback? onConfirmed,
+  VoidCallback? onTapHint,
+  SbHapticCallback? onHaptic,
+}) => tester.pumpWidget(
   MaterialApp(
     theme: SbTheme.dark(),
     home: Scaffold(
@@ -16,6 +21,7 @@ Future<void> _pump(WidgetTester tester, {VoidCallback? onConfirmed, VoidCallback
             foreground: const Color(0xFFFFFFFF),
             onConfirmed: onConfirmed,
             onTapHint: onTapHint,
+            onHaptic: onHaptic,
           ),
         ),
       ),
@@ -33,6 +39,19 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(confirmed, 1);
+  });
+
+  testWidgets('held, it ticks every 100 ms and lands heavy on the confirm', (tester) async {
+    final felt = <SbHaptic>[];
+    await _pump(tester, onConfirmed: () {}, onHaptic: felt.add);
+    final gesture = await tester.startGesture(tester.getCenter(find.byType(SbHoldButton)));
+    await tester.pump();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(felt, [...List.filled(6, SbHaptic.selection), SbHaptic.heavy]);
   });
 
   testWidgets('let go early, it does nothing', (tester) async {

@@ -438,8 +438,10 @@ class PairedLink implements BoxLink {
   );
 
   @override
-  Future<void> closeAgent(String agentId, {bool? dropPin}) =>
-      _command(() => _session.closeAgent(agentId, dropPin: dropPin));
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async {
+    if (park != null) requireCapability(this, BoxCapability.agentsPark);
+    await _command(() => _session.closeAgent(agentId, dropPin: dropPin, park: park));
+  }
 
   @override
   Future<void> renameAgent(String agentId, String title) => _command(() => _session.renameAgent(agentId, title));
@@ -546,6 +548,49 @@ class PairedLink implements BoxLink {
   @override
   Future<void> removeWorktree(String worktreeId, {bool force = false}) =>
       _needs(BoxCapability.worktreesDetail, () => _session.removeWorktree(worktreeId, force: force ? true : null));
+
+  // ---- 1.10 (04 §4.8) ----
+
+  @override
+  Future<PreviewShareResult> sharePreview(int port) =>
+      _needs(BoxCapability.previewsManage, () => _session.sharePreview(port));
+
+  @override
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false}) =>
+      _needs(BoxCapability.previewsManage, () => _session.removePreview(port, confirm: confirm));
+
+  @override
+  Future<PreviewRemoveResult> prunePreviews() => _needs(BoxCapability.previewsManage, _session.prunePreviews);
+
+  @override
+  Future<void> renameParked(String pinId, String title) =>
+      _needs(BoxCapability.agentsPark, () => _session.renameParked(pinId, title));
+
+  @override
+  Future<void> forgetParked(String pinId) => _needs(BoxCapability.agentsPark, () => _session.forgetParked(pinId));
+
+  @override
+  Future<WorktreeAgentResult> commitWorktree(String worktreeId, {bool thenMerge = false, bool? squash, bool? clean}) =>
+      _needs(
+        BoxCapability.worktreesCommit,
+        () => _session.commitWorktree(worktreeId, thenMerge: thenMerge, squash: squash, clean: clean),
+      );
+
+  @override
+  Future<WorktreeAgentResult> resolveWorktree(String worktreeId) =>
+      _needs(BoxCapability.worktreesCommit, () => _session.resolveWorktree(worktreeId));
+
+  @override
+  Future<WorktreeAgentResult> cancelQueuedMerge(String worktreeId) =>
+      _needs(BoxCapability.worktreesCommit, () => _session.cancelQueuedMerge(worktreeId));
+
+  @override
+  Future<PushJob?> repoMainAction(String repoId, RepoMainAction action) =>
+      _needs(BoxCapability.reposMain, () => _session.repoMainAction(repoId, action));
+
+  @override
+  Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) =>
+      _needs(BoxCapability.reposMain, () => _session.mergeAllWorktrees(repoId, squash: squash, clean: clean));
 
   /// [call] when the box serves [capability], else refused `unsupported`.
   Future<T> _needs<T>(String capability, Future<T> Function() call) async {

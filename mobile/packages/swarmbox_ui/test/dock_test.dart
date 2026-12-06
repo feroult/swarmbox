@@ -114,6 +114,19 @@ void main() {
     expect(calls, ['start', 'end false', 'start', 'slide true', 'slide false', 'slide true', 'end true']);
   });
 
+  testWidgets('Speak is felt: a press, each crossing of the discard line, and the release', (tester) async {
+    final felt = <SbHaptic>[];
+    await _pump(
+      tester,
+      SbDock(placeholder: 'Tell the sysop…', speakLabel: 'Speak', onSpeakStart: () {}, onHaptic: felt.add),
+    );
+    final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-speak'))));
+    await g.moveBy(const Offset(-100, 0));
+    await g.moveBy(const Offset(60, 0));
+    await g.up();
+    expect(felt, [SbHaptic.medium, SbHaptic.selection, SbHaptic.selection, SbHaptic.light]);
+  });
+
   testWidgets('Speak disabled: no hold, and a tap still reaches onSpeak (to say why)', (tester) async {
     final calls = <String>[];
     await _pump(

@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/link_sheet.dart';
@@ -14,6 +17,7 @@ import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/command_words.dart';
 import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
+import '../application/summary_ask.dart';
 import '../application/summary_log.dart';
 import '../domain/lens.dart';
 import '../domain/terminal_links.dart';
@@ -64,33 +68,19 @@ class LensTimeline extends ConsumerStatefulWidget {
 }
 
 class _LensTimelineState extends ConsumerState<LensTimeline> {
-  String? _line;
-  bool _alarm = false;
-
-  Future<void> _refresh() async {
-    setState(() => _line = null);
-    try {
-      await ref.read(sysopCommandsProvider).requestSummary(widget.lens.card.agentId);
-      if (mounted) {
-        setState(() {
-          _line = context.l10n.summaryAsked;
-          _alarm = false;
-        });
-      }
-    } on CommandFailure catch (f) {
-      if (mounted) {
-        setState(() {
-          _line = context.failureWords(f.kind);
-          _alarm = true;
-        });
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
+    // A summary is asked for by pulling the Lens down (§0.5: pull to refresh, not a Refresh button); what came of it
+    // is said under the summary.
+    final ask = ref.watch(summaryAskProvider(widget.lens.card.agentId));
+    final line = switch (ask) {
+      null => null,
+      SummaryAsk(failure: final f?) => context.failureWords(f),
+      _ => l10n.summaryAsked,
+    };
+    final alarm = ask?.failure != null;
     final summaries = ref.watch(tabSummariesProvider(widget.lens.card.agentId));
     final unable = ref.watch(unableProvider);
     final canAsk = ref.watch(canSummarizeProvider) && unable == null;
@@ -202,51 +192,30 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
       );
     }
 
-    return Column(
+    final column = Column(
       key: const Key('lens-summary'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ...children,
-        if (canAsk || _line != null)
+        if (line != null)
           Padding(
             padding: const EdgeInsets.only(left: 28, top: 8),
-            child: Row(
-              children: [
-                if (canAsk)
-                  InkWell(
-                    key: const Key('lens-refresh'),
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: _refresh,
-                    child: Container(
-                      height: 32,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: c.surfaceRaised,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: c.separator),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SbIcon('refresh-sm', color: c.accentBright),
-                          const SizedBox(width: 6),
-                          Text(l10n.summaryRefresh, style: SbTheme.mono(fontSize: 11, color: c.accentBright)),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (canAsk && _line != null) const SizedBox(width: 12),
-                if (_line != null)
-                  Expanded(
-                    child: Text(
-                      _line!,
-                      style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: _alarm ? c.danger : c.textDim),
-                    ),
-                  ),
-              ],
+            child: Text(
+              line,
+              key: const Key('lens-summary-asked'),
+              style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: alarm ? c.danger : c.textDim),
             ),
           ),
       ],
+    );
+    if (!canAsk) return column;
+    // A screen reader cannot pull: the same ask is an action on the summary.
+    return Semantics(
+      customSemanticsActions: {
+        CustomSemanticsAction(label: l10n.summaryRefresh): () =>
+            unawaited(ref.read(summaryAskProvider(widget.lens.card.agentId).notifier).ask()),
+      },
+      child: column,
     );
   }
 }
@@ -591,9 +560,52 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
   }
 }
 
-/// The terminal's keys, the Studio's touch keys (its `#touch-keys`): those a phone's keyboard hides, in one row. The name
-/// (for the widget keys) and what is typed, as the box's key names (swarmbox-tabs KEYS). A digit or a letter is typed in
-/// the field: the phone's keyboard has it.
+/// One key of the terminal accessory bar: its widget-key slug, the box's key name (`swarmbox-tabs` KEYS) or literal
+/// character, and whether holding it repeats (the arrows and page keys).
+typedef TerminalKeySpec = ({String name, String keys, bool repeatable});
+
+/// The terminal's keys, split into swipeable pages of the keyboard accessory bar:
+/// 0. Esc, Tab, ^C, the four arrows and Enter (today's row);
+/// 1. Control chords (^D ^Z ^L ^R ^A ^E);
+/// 2. Navigation (⇧Tab, Home, End, PgUp, PgDn);
+/// 3. Shell symbols (`| ~ / - _ \``).
+const terminalKeyPages = <List<TerminalKeySpec>>[
+  [
+    (name: 'esc', keys: '{Esc}', repeatable: false),
+    (name: 'tab', keys: '{Tab}', repeatable: false),
+    (name: 'ctrl-c', keys: '{C-c}', repeatable: false),
+    (name: 'left', keys: '{Left}', repeatable: true),
+    (name: 'up', keys: '{Up}', repeatable: true),
+    (name: 'down', keys: '{Down}', repeatable: true),
+    (name: 'right', keys: '{Right}', repeatable: true),
+    (name: 'enter', keys: '{Enter}', repeatable: false),
+  ],
+  [
+    (name: 'ctrl-d', keys: '{C-d}', repeatable: false),
+    (name: 'ctrl-z', keys: '{C-z}', repeatable: false),
+    (name: 'ctrl-l', keys: '{C-l}', repeatable: false),
+    (name: 'ctrl-r', keys: '{C-r}', repeatable: false),
+    (name: 'ctrl-a', keys: '{C-a}', repeatable: false),
+    (name: 'ctrl-e', keys: '{C-e}', repeatable: false),
+  ],
+  [
+    (name: 'shift-tab', keys: '{BTab}', repeatable: false),
+    (name: 'home', keys: '{Home}', repeatable: false),
+    (name: 'end', keys: '{End}', repeatable: false),
+    (name: 'pgup', keys: '{PgUp}', repeatable: true),
+    (name: 'pgdn', keys: '{PgDn}', repeatable: true),
+  ],
+  [
+    (name: 'pipe', keys: '|', repeatable: false),
+    (name: 'tilde', keys: '~', repeatable: false),
+    (name: 'slash', keys: '/', repeatable: false),
+    (name: 'hyphen', keys: '-', repeatable: false),
+    (name: 'underscore', keys: '_', repeatable: false),
+    (name: 'backtick', keys: '`', repeatable: false),
+  ],
+];
+
+/// The first page's keys as `(name, keys)` pairs, kept for callers and tests.
 const terminalKeys = <(String, String)>[
   ('esc', '{Esc}'),
   ('tab', '{Tab}'),
@@ -605,9 +617,18 @@ const terminalKeys = <(String, String)>[
   ('enter', '{Enter}'),
 ];
 
-/// The terminal's key bar: Esc, Tab, ^C, a gap, the four arrows and Enter, sharing the row's width, 40 high.
-class LensKeyGrid extends StatelessWidget {
-  const LensKeyGrid({super.key, required this.keyPrefix, required this.onKey});
+/// The terminal's paged keyboard accessory bar: scrolls horizontally across [terminalKeyPages], repeats held arrow and
+/// page keys with a light haptic on every press, and optionally pins a Paste key on the right (and a [leading] control
+/// in full-screen landscape).
+class LensKeyGrid extends StatefulWidget {
+  const LensKeyGrid({
+    super.key,
+    required this.keyPrefix,
+    required this.onKey,
+    this.onPaste,
+    this.leading,
+    this.paged = false,
+  });
 
   /// The keys' own keys' prefix (`key-`, `shell-key-`), for tests.
   final String keyPrefix;
@@ -615,43 +636,202 @@ class LensKeyGrid extends StatelessWidget {
   /// What a key sends; null: the keys are disabled.
   final ValueChanged<String>? onKey;
 
+  /// When given, pins a Paste key at the right end of the bar.
+  final VoidCallback? onPaste;
+
+  /// Optional compact leading widget (e.g. a back button when the head is hidden in landscape).
+  final Widget? leading;
+
+  /// When true (the terminal's keyboard accessory bar), renders all [terminalKeyPages] in a horizontal pager with page
+  /// dots. When false (inline inside a Lens dialog), renders only the primary row with no nested scrollable.
+  final bool paged;
+
+  @override
+  State<LensKeyGrid> createState() => _LensKeyGridState();
+}
+
+class _LensKeyGridState extends State<LensKeyGrid> {
+  final _pages = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _fire(String keys) {
+    final cb = widget.onKey;
+    if (cb == null) return;
+    unawaited(HapticFeedback.lightImpact());
+    cb(keys);
+  }
+
+  void _jumpTo(int index) {
+    if (index == _page) return;
+    unawaited(HapticFeedback.selectionClick());
+    unawaited(_pages.animateToPage(index, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = SbColors.of(context);
     final l10n = context.l10n;
-    return Row(
-      key: Key('${keyPrefix}grid'),
-      children: [
-        for (final (i, (name, keys)) in terminalKeys.indexed) ...[
-          if (i > 0) SizedBox(width: i == 3 ? 12 : 5),
-          Expanded(
-            child: _KeyButton(
-              key: Key('$keyPrefix$name'),
-              label: switch (name) {
-                'esc' => l10n.keyEsc,
-                'tab' => l10n.keyTab,
-                'ctrl-c' => '^C',
-                'left' => '←',
-                'up' => '↑',
-                'down' => '↓',
-                'right' => '→',
-                _ => '↵',
-              },
-              semantics: switch (name) {
-                'ctrl-c' => l10n.keyCtrlC,
-                'left' => l10n.keyLeft,
-                'up' => l10n.keyUp,
-                'down' => l10n.keyDown,
-                'right' => l10n.keyRight,
-                'enter' => l10n.keyEnter,
-                _ => null,
-              },
-              onPressed: onKey == null ? null : () => onKey!(keys),
+    final total = terminalKeyPages.length;
+    Widget buildPageRow(int pageIndex) {
+      final specs = terminalKeyPages[pageIndex];
+      return Row(
+        key: Key('${widget.keyPrefix}page-row-$pageIndex'),
+        children: [
+          for (final (i, spec) in specs.indexed) ...[
+            if (i > 0) SizedBox(width: pageIndex == 0 && i == 3 ? 8 : 4),
+            Expanded(
+              child: _KeyButton(
+                key: Key('${widget.keyPrefix}${spec.name}'),
+                label: _keyLabel(l10n, spec.name),
+                semantics: _keySemantics(l10n, spec.name),
+                repeatable: spec.repeatable,
+                onPressed: widget.onKey == null ? null : () => _fire(spec.keys),
+              ),
             ),
-          ),
+          ],
         ],
+      );
+    }
+
+    if (!widget.paged) {
+      return SizedBox(key: Key('${widget.keyPrefix}grid'), height: 40, child: buildPageRow(0));
+    }
+    return Column(
+      key: Key('${widget.keyPrefix}grid'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 40,
+          child: Row(
+            children: [
+              if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 6)],
+              Expanded(
+                child: PageView.builder(
+                  key: Key('${widget.keyPrefix}pager'),
+                  controller: _pages,
+                  itemCount: total,
+                  onPageChanged: (i) {
+                    if (i != _page) {
+                      unawaited(HapticFeedback.selectionClick());
+                      setState(() => _page = i);
+                    }
+                  },
+                  itemBuilder: (context, pageIndex) => buildPageRow(pageIndex),
+                ),
+              ),
+              if (widget.onPaste != null) ...[
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 52,
+                  child: _KeyButton(
+                    key: Key('${widget.keyPrefix}paste'),
+                    label: l10n.terminalPaste,
+                    semantics: l10n.terminalPaste,
+                    accent: true,
+                    onPressed: widget.onKey == null
+                        ? null
+                        : () {
+                            unawaited(HapticFeedback.lightImpact());
+                            widget.onPaste!();
+                          },
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < total; i++)
+              Semantics(
+                button: true,
+                selected: i == _page,
+                label: l10n.terminalKeyPage(i + 1, total),
+                child: GestureDetector(
+                  key: Key('${widget.keyPrefix}page-$i'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _jumpTo(i),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      width: i == _page ? 14 : 5,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: i == _page ? c.accentBright : c.textDim.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
+
+  static String _keyLabel(AppLocalizations l10n, String name) => switch (name) {
+    'esc' => l10n.keyEsc,
+    'tab' => l10n.keyTab,
+    'ctrl-c' => '^C',
+    'left' => '←',
+    'up' => '↑',
+    'down' => '↓',
+    'right' => '→',
+    'enter' => '↵',
+    'ctrl-d' => '^D',
+    'ctrl-z' => '^Z',
+    'ctrl-l' => '^L',
+    'ctrl-r' => '^R',
+    'ctrl-a' => '^A',
+    'ctrl-e' => '^E',
+    'shift-tab' => '⇧Tab',
+    'home' => l10n.terminalKeyHome,
+    'end' => l10n.terminalKeyEnd,
+    'pgup' => 'PgUp',
+    'pgdn' => 'PgDn',
+    'pipe' => '|',
+    'tilde' => '~',
+    'slash' => '/',
+    'hyphen' => '-',
+    'underscore' => '_',
+    'backtick' => '`',
+    _ => name,
+  };
+
+  static String? _keySemantics(AppLocalizations l10n, String name) => switch (name) {
+    'ctrl-c' => l10n.keyCtrlC,
+    'left' => l10n.keyLeft,
+    'up' => l10n.keyUp,
+    'down' => l10n.keyDown,
+    'right' => l10n.keyRight,
+    'enter' => l10n.keyEnter,
+    'ctrl-d' => l10n.terminalKeyCtrlD,
+    'ctrl-z' => l10n.terminalKeyCtrlZ,
+    'ctrl-l' => l10n.terminalKeyCtrlL,
+    'ctrl-r' => l10n.terminalKeyCtrlR,
+    'ctrl-a' => l10n.terminalKeyCtrlA,
+    'ctrl-e' => l10n.terminalKeyCtrlE,
+    'shift-tab' => l10n.terminalKeyShiftTab,
+    'pgup' => l10n.terminalKeyPgUp,
+    'pgdn' => l10n.terminalKeyPgDn,
+    'pipe' => l10n.terminalKeyPipe,
+    'tilde' => l10n.terminalKeyTilde,
+    'slash' => l10n.terminalKeySlash,
+    'hyphen' => l10n.terminalKeyHyphen,
+    'underscore' => l10n.terminalKeyUnderscore,
+    'backtick' => l10n.terminalKeyBacktick,
+    _ => null,
+  };
 }
 
 /// Screen 07: a blocked agent's own dialog, answered from the Lens with your keys (the sysop never answers it).
@@ -888,7 +1068,13 @@ class _LensDialogState extends ConsumerState<LensDialog> {
         ..showSnackBar(SnackBar(content: Text(l10n.holdToAllow), duration: const Duration(seconds: 2))),
       onPrimary: can ? () => unawaited(_send('1')) : null,
       secondaryLabel: l10n.deny,
-      onSecondary: can ? () => unawaited(_send('{Esc}')) : null,
+      onSecondary: can
+          ? () {
+              ref.read(hapticsProvider).light();
+              unawaited(_send('{Esc}'));
+            }
+          : null,
+      onHaptic: ref.read(hapticsProvider).play,
       after: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -919,9 +1105,16 @@ class _LensDialogState extends ConsumerState<LensDialog> {
   }
 }
 
-/// A key of the bar: 40 high, mono 13 · 600, on the quiet button's colour.
-class _KeyButton extends StatelessWidget {
-  const _KeyButton({super.key, required this.label, required this.onPressed, this.semantics});
+/// A key of the bar: 40 high, mono 12 · 600, on the quiet button's colour. Repeats while held when [repeatable].
+class _KeyButton extends StatefulWidget {
+  const _KeyButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.semantics,
+    this.repeatable = false,
+    this.accent = false,
+  });
 
   final String label;
   final VoidCallback? onPressed;
@@ -929,24 +1122,80 @@ class _KeyButton extends StatelessWidget {
   /// What a screen reader says when the label is a sign (an arrow, ^C).
   final String? semantics;
 
+  /// When true, holding the key fires [onPressed] repeatedly until released.
+  final bool repeatable;
+
+  /// Subtle accent tint (used for the pinned Paste key).
+  final bool accent;
+
+  @override
+  State<_KeyButton> createState() => _KeyButtonState();
+}
+
+class _KeyButtonState extends State<_KeyButton> {
+  Timer? _repeat;
+
+  void _startRepeat() {
+    final cb = widget.onPressed;
+    if (!widget.repeatable || cb == null) return;
+    _repeat?.cancel();
+    cb();
+    _repeat = Timer.periodic(const Duration(milliseconds: 90), (_) {
+      if (!mounted || widget.onPressed == null) {
+        _stopRepeat();
+        return;
+      }
+      widget.onPressed!();
+    });
+  }
+
+  void _stopRepeat() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  @override
+  void dispose() {
+    _stopRepeat();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return FilledButton(
-      onPressed: onPressed,
+    final button = FilledButton(
+      onPressed: widget.onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: c.quiet,
-        foregroundColor: c.text,
+        backgroundColor: widget.accent ? c.surfaceRaised : c.quiet,
+        foregroundColor: widget.accent ? c.accentBright : c.text,
         disabledBackgroundColor: c.quiet,
         disabledForegroundColor: c.textDim,
         minimumSize: const Size(0, 40),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap, // 40 is the key: no invisible margin around it
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: widget.accent ? BorderSide(color: c.separatorStrong) : BorderSide.none,
+        ),
+        textStyle: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w600),
         elevation: 0,
       ),
-      child: Text(label, semanticsLabel: semantics, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
+      child: Text(
+        widget.label,
+        semanticsLabel: widget.semantics,
+        maxLines: 1,
+        overflow: TextOverflow.fade,
+        softWrap: false,
+      ),
+    );
+    if (!widget.repeatable) return button;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onLongPressStart: (_) => _startRepeat(),
+      onLongPressEnd: (_) => _stopRepeat(),
+      onLongPressCancel: _stopRepeat,
+      child: button,
     );
   }
 }

@@ -47,6 +47,12 @@ class TestLink extends DemoLink {
     );
   }
 
+  /// How many times the link was asked to try again now ([wake]).
+  int wakes = 0;
+
+  @override
+  void wake() => wakes++;
+
   @override
   void sendPresence(PresenceState state, {String? agentId}) => presences.add((state, agentId));
 
