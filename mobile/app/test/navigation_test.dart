@@ -24,7 +24,7 @@ Finder get _home => find.byWidgetPredicate(
 void main() {
   const screens = {Routes.settings: 'Settings', Routes.connect: 'Your sysop and its agents'};
 
-  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This tab is closed.'}.entries) {
+  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This session has ended'}.entries) {
     testWidgets('$path opens from the sysop, and Back returns to it', (tester) async {
       final container = await _pumpApp(tester);
       unawaited(container.read(routerProvider).push(path));
@@ -55,7 +55,7 @@ void main() {
     final router = (await _pumpApp(tester)).read(routerProvider);
     router.go(Routes.lens('t3'));
     await tester.pumpAndSettle();
-    expect(find.text('t3', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('lens-closed')), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);

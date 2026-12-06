@@ -1331,4 +1331,22 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get linkOpenFailed => 'Não foi possível abrir este link';
+
+  @override
+  String get closedTabEnded => 'Esta sessão terminou';
+
+  @override
+  String get closedTabParked => 'Está pausada: retome para continuar de onde parou.';
+
+  @override
+  String get closedTabGone => 'A aba foi fechada na box.';
+
+  @override
+  String get closedTabWake => 'Retomar';
+
+  @override
+  String get closedTabHome => 'Voltar ao início';
+
+  @override
+  String get closedTabUnknown => 'Uma sessão fechada';
 }

@@ -863,27 +863,41 @@ class _SecondaryRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: InkWell(
-            key: const Key('toggle-shells'),
-            borderRadius: BorderRadius.circular(12),
+          // One button for the whole row, with its state: a tap anywhere on it, or a screen reader's activate, opens it.
+          child: Semantics(
+            key: const Key('toggle-shells-semantics'),
+            container: true,
+            button: true,
+            expanded: expanded,
+            label: l10n.shellsAndParked(shellCount, parkedCount),
             onTap: onToggle,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: c.separator),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.shellsAndParked(shellCount, parkedCount),
-                      style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted),
+            excludeSemantics: true,
+            child: InkWell(
+              key: const Key('toggle-shells'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: onToggle,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.separator),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.shellsAndParked(shellCount, parkedCount),
+                        style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted),
+                      ),
                     ),
-                  ),
-                  Text(expanded ? '⌃' : '⌄', style: SbTheme.mono(fontSize: 12, color: c.textDim)),
-                ],
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: SbIcon('chev-down', size: 16, color: c.textDim),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

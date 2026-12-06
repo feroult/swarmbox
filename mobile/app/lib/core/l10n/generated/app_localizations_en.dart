@@ -1321,4 +1321,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkOpenFailed => 'Could not open this link';
+
+  @override
+  String get closedTabEnded => 'This session has ended';
+
+  @override
+  String get closedTabParked => 'It is parked: wake it to pick up where it left off.';
+
+  @override
+  String get closedTabGone => 'Its tab closed on the box.';
+
+  @override
+  String get closedTabWake => 'Wake';
+
+  @override
+  String get closedTabHome => 'Back to home';
+
+  @override
+  String get closedTabUnknown => 'A closed session';
 }
