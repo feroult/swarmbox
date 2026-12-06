@@ -1796,5 +1796,131 @@
   "closedTabUnknown": "A closed session",
   "@closedTabUnknown": {
     "description": "Title of a closed tab this app never saw, so has no name for."
+  },
+  "previewsTitle": "Previews",
+  "@previewsTitle": {
+    "description": "Title of the Previews screen: the box's dev servers (web pages a program serves on a port)."
+  },
+  "previewsShared": "SHARED",
+  "@previewsShared": {
+    "description": "Section of the Previews list: the dev servers shared with swarmbox-preview, which the phone can open."
+  },
+  "previewsDetected": "DETECTED, NOT SHARED",
+  "@previewsDetected": {
+    "description": "Section of the Previews list: servers listening in a repository of the box, not shared yet."
+  },
+  "previewsDetectedNote": "Servers listening in a repository of the box. Share one from the box to open it here.",
+  "@previewsDetectedNote": {
+    "description": "Under the Detected section: what these rows are and how to reach one."
+  },
+  "previewsState": "{state, select, up{Up} listening{Listening} down{Down} other{Unknown}}",
+  "@previewsState": {
+    "description": "A dev server's state, one word beside its icon: up answers HTTP, listening has no HTTP answer, down has nothing listening.",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsLatency": "{ms} ms",
+  "@previewsLatency": {
+    "description": "How long the dev server took to answer, in milliseconds.",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsWorktree": "worktree",
+  "@previewsWorktree": {
+    "description": "Beside a repository's name: the server runs in a worktree."
+  },
+  "previewsRowLabel": "{name}, port {port}, {state}",
+  "@previewsRowLabel": {
+    "description": "What a screen reader says for a preview row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "port": {
+        "type": "int"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsOpen": "Open",
+  "@previewsOpen": {
+    "description": "Action: opens the preview in the browser view inside the app."
+  },
+  "previewsOpenInAnotherApp": "Open in another app",
+  "@previewsOpenInAnotherApp": {
+    "description": "Action: opens the preview in the phone's browser, outside the app."
+  },
+  "previewsCopyLink": "Copy link",
+  "@previewsCopyLink": {
+    "description": "Action: copies the preview's address."
+  },
+  "previewsCopy": "Copy",
+  "@previewsCopy": {
+    "description": "Swipe action on a preview row: copies its address."
+  },
+  "previewsShare": "Share",
+  "@previewsShare": {
+    "description": "Action: shares the preview's address through the system's share sheet."
+  },
+  "previewsCopyCommand": "Copy command",
+  "@previewsCopyCommand": {
+    "description": "Action: copies the command that shares a dev server from the box (swarmbox-preview <port>)."
+  },
+  "previewsCopied": "Copied",
+  "@previewsCopied": {
+    "description": "Said briefly after something was copied."
+  },
+  "previewsOpenFailed": "Could not open this preview",
+  "@previewsOpenFailed": {
+    "description": "Said briefly when the phone could not open a preview's address."
+  },
+  "previewsDownLine": "Nothing answers on this port now. Start its server in the box again.",
+  "@previewsDownLine": {
+    "description": "In a down preview's sheet: why it does not open."
+  },
+  "previewsDetectedLine": "Not shared yet: run this in the box to open it here and through the tunnel.",
+  "@previewsDetectedLine": {
+    "description": "In a detected server's sheet, above the command that shares it."
+  },
+  "previewsEmptyTitle": "No previews yet",
+  "@previewsEmptyTitle": {
+    "description": "Title of the empty Previews screen."
+  },
+  "previewsEmptyLine": "Start a dev server in the box on 127.0.0.1, then share it with swarmbox-preview <port>. It shows up here.",
+  "@previewsEmptyLine": {
+    "description": "The empty Previews screen: how a dev server gets here. Keep swarmbox-preview; translate <port>."
+  },
+  "previewsEmptyCommand": "swarmbox-preview <port>",
+  "@previewsEmptyCommand": {
+    "description": "The command shown and copied on the empty Previews screen; translate only <port>."
+  },
+  "previewsFailed": "The box did not answer: the list tries again in a few seconds.",
+  "@previewsFailed": {
+    "description": "A line over the Previews list when the last read failed."
+  },
+  "previewsUnsupported": "This box does not serve its previews to the app. Update the box to see them here.",
+  "@previewsUnsupported": {
+    "description": "The Previews screen when the box is too old to list them."
+  },
+  "previewsSettingsRow": "Previews",
+  "@previewsSettingsRow": {
+    "description": "Settings › This box: the row that opens the Previews screen."
+  },
+  "previewsCount": "{count, plural, =0{none up} =1{1 up} other{{count} up}}",
+  "@previewsCount": {
+    "description": "Beside the Previews row: how many shared previews answer now.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

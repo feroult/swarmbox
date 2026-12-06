@@ -1349,4 +1349,102 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get closedTabUnknown => 'Uma sessão fechada';
+
+  @override
+  String get previewsTitle => 'Previews';
+
+  @override
+  String get previewsShared => 'COMPARTILHADAS';
+
+  @override
+  String get previewsDetected => 'DETECTADAS, NÃO COMPARTILHADAS';
+
+  @override
+  String get previewsDetectedNote =>
+      'Servidores escutando num repositório da box. Compartilhe um pela box para abri-lo aqui.';
+
+  @override
+  String previewsState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'up': 'No ar',
+      'listening': 'Escutando',
+      'down': 'Fora do ar',
+      'other': 'Desconhecido',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String previewsLatency(int ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get previewsWorktree => 'worktree';
+
+  @override
+  String previewsRowLabel(String name, int port, String state) {
+    return '$name, porta $port, $state';
+  }
+
+  @override
+  String get previewsOpen => 'Abrir';
+
+  @override
+  String get previewsOpenInAnotherApp => 'Abrir em outro app';
+
+  @override
+  String get previewsCopyLink => 'Copiar link';
+
+  @override
+  String get previewsCopy => 'Copiar';
+
+  @override
+  String get previewsShare => 'Compartilhar';
+
+  @override
+  String get previewsCopyCommand => 'Copiar comando';
+
+  @override
+  String get previewsCopied => 'Copiado';
+
+  @override
+  String get previewsOpenFailed => 'Não foi possível abrir esta preview';
+
+  @override
+  String get previewsDownLine => 'Nada responde nesta porta agora. Inicie o servidor dela na box de novo.';
+
+  @override
+  String get previewsDetectedLine => 'Ainda não compartilhada: rode isto na box para abri-la aqui e pelo túnel.';
+
+  @override
+  String get previewsEmptyTitle => 'Nenhuma preview ainda';
+
+  @override
+  String get previewsEmptyLine =>
+      'Inicie um servidor na box em 127.0.0.1 e compartilhe com swarmbox-preview <porta>. Ele aparece aqui.';
+
+  @override
+  String get previewsEmptyCommand => 'swarmbox-preview <porta>';
+
+  @override
+  String get previewsFailed => 'A box não respondeu: a lista tenta de novo em alguns segundos.';
+
+  @override
+  String get previewsUnsupported => 'Esta box não mostra as previews dela no app. Atualize a box para vê-las aqui.';
+
+  @override
+  String get previewsSettingsRow => 'Previews';
+
+  @override
+  String previewsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count no ar',
+      one: '1 no ar',
+      zero: 'nenhuma no ar',
+    );
+    return '$_temp0';
+  }
 }
