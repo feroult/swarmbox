@@ -6,9 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
-import '../../common/application/link_actions.dart';
+import '../../agents/presentation/agent_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/sysop_dock.dart';
@@ -87,9 +88,16 @@ class _LensScreenState extends ConsumerState<LensScreen> {
               lens: lens,
               agentId: widget.agentId,
               onOpenTerminal: () => unawaited(context.push(Routes.terminal(widget.agentId))),
-              onOpenFiles: !ref.watch(canViewFilesProvider)
-                  ? null
-                  : () => unawaited(context.push(Routes.filesBrowseAt(lens.cwd, agentId: widget.agentId))),
+              onActions: (anchor) => unawaited(
+                showAgentActions(
+                  context,
+                  ref,
+                  card,
+                  pointedId: ref.read(sysopHomeProvider)?.pointed?.agentId,
+                  inLens: true,
+                  anchor: anchor,
+                ),
+              ),
             ),
             _AgentStatusStrip(lens: lens),
             Expanded(
@@ -133,14 +141,14 @@ class _LensScreenState extends ConsumerState<LensScreen> {
 }
 
 class _AgentHeader extends StatelessWidget {
-  const _AgentHeader({required this.lens, required this.agentId, this.onOpenTerminal, this.onOpenFiles});
+  const _AgentHeader({required this.lens, required this.agentId, this.onOpenTerminal, this.onActions});
 
   final Lens? lens;
   final String agentId;
   final VoidCallback? onOpenTerminal;
 
-  /// Opens the agent's folder in the folder browser; null when the box does not serve its files.
-  final VoidCallback? onOpenFiles;
+  /// Opens the agent's actions, anchored at the button (where a tablet's menu points).
+  final ValueChanged<Rect>? onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -197,16 +205,6 @@ class _AgentHeader extends StatelessWidget {
                 ],
               ),
             ),
-            if (onOpenFiles != null)
-              IconButton(
-                key: const Key('lens-files'),
-                tooltip: l10n.lensFiles,
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                padding: EdgeInsets.zero,
-                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
-                onPressed: onOpenFiles,
-                icon: Icon(Icons.folder_open_rounded, size: 20, color: c.textMuted),
-              ),
             if (onOpenTerminal != null)
               IconButton(
                 key: const Key('open-agent-terminal'),
@@ -218,6 +216,25 @@ class _AgentHeader extends StatelessWidget {
                 icon: Text(
                   '>_',
                   style: SbTheme.mono(fontSize: 13, fontWeight: FontWeight.w700, color: c.textMuted),
+                ),
+              ),
+            if (onActions != null)
+              Builder(
+                builder: (button) => IconButton(
+                  key: const Key('lens-actions'),
+                  tooltip: l10n.agentActionMenu,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
+                  onPressed: () {
+                    final box = button.findRenderObject()! as RenderBox;
+                    onActions!(box.localToGlobal(Offset.zero) & box.size);
+                  },
+                  icon: Icon(
+                    isCupertino(context) ? Icons.more_horiz_rounded : Icons.more_vert_rounded,
+                    size: 22,
+                    color: c.textMuted,
+                  ),
                 ),
               ),
           ],

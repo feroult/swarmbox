@@ -27,7 +27,7 @@ and versioning so the Studio can keep changing its own internal JSON.
 
 | HTTP | Codes (examples) | App behaviour |
 |---|---|---|
-| 400 | `bad_request`, `bad_body` | do not retry; show |
+| 400 | `bad_request`, `bad_body`, `confirm_required` (1.10) | do not retry; show |
 | 401 | `token_expired`, `bad_token` | refresh token, retry once |
 | 403 | `device_revoked`, `step_up_required`, `scope_denied`, `bad_signature` | revoked → Reauth state; step-up → ask biometric and sign (`bad_code` and `code_needed` were the pairing code's, gone in 1.8) |
 | 404 | `no_such_agent`, `no_such_goal` | drop the local record after the next sync |
@@ -44,7 +44,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 
 | Method & path | Maps to (today) | Notes |
 |---|---|---|
-| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push]`, `min_app_version`, sysop `autonomy` (read-only), `ui_language` (1.9) |
+| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push, previews.manage, agents.park, worktrees.commit, repos.main]`, `min_app_version`, sysop `autonomy` (read-only), `ui_language` (1.9) |
 | `POST /pair` | new | device public key, no code (1.8: through Access, or from the box's own host) → device record ([06](06-auth-and-security.md)) |
 | `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
@@ -76,6 +76,11 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `GET /files/stat`, `/files/list`, `/files/read`, `/files/raw` | `/api/files/*` | 1.9 (`files`): read-only, under the home and `/tmp`, with the box's refusals (logins, keys); scope `files.read`, §4.7 |
 | `GET /previews` | `/api/previews` | 1.9 (`previews`): the dev servers, shared and detected, §4.7 |
 | `GET /usage?period=` | `/api/usage` | 1.9 (`usage`): spend and tokens of a period, §4.7 |
+| `POST /previews/{port}/share`, `DELETE /previews/{port}`, `POST /previews/prune` | `/api/previews/<port>`, `/prune` | 1.10 (`previews.manage`), signed, §4.8; `DELETE` of a live port needs `confirm: true` |
+| `POST /agents/{id}/close` `{park: true}` | `DELETE /api/tabs/<id>?park=1` | 1.10 (`agents.park`), signed, §4.8; `park` with `drop_pin` is a 400 |
+| `PATCH /parked/{pin_id}`, `DELETE /parked/{pin_id}` | `/api/pins/<id>` | 1.10 (`agents.park`), signed, §4.8; rename `{title}`; forget needs `confirm: true` |
+| `POST /worktrees/{id}/commit`, `/resolve`, `DELETE /worktrees/{id}/queued-merge` | `/api/worktrees/commit`, `/resolve-conflict`, `/queued-merge` | 1.10 (`worktrees.commit`), signed, §4.8 |
+| `POST /repos/{repo}/main`, `/merge-all` | `/api/worktrees/main/action`, `/merge-all` | 1.10 (`repos.main`), signed, §4.8; `undo_merge` and merge all need `confirm: true` |
 
 ## 4.3 The event stream
 
@@ -266,3 +271,42 @@ capability in `/meta`, so the app hides what a box does not serve. The schemas a
   app uses it as the default of its own "System" choice: `auto` means the phone's language. It is absent from a box
   before 1.9.
 - **Unchanged.** `agent.pulse` (1.6) was already in `frame.schema.json`; the control frames table above now names it.
+
+## 4.8 1.10: the writes the app was missing, part 1: previews, park, worktrees and the main checkout (2026-12-05)
+
+Writes the Studio already makes and `/m/v1` did not, so the app no longer falls back to "ask the sysop" for them. Each
+mirrors a Studio route (`previews-gallery.mjs`, `routes-tabs.mjs` pins and close, `routes-worktrees.mjs`) and runs the
+same code there; each part has its capability in `/meta`. All are signed commands (§ Signed commands of
+`contracts/README.md`) with scope `agents.manage`, never step-up, and audited by the box.
+
+| Endpoint | Schema | Capability | What it does |
+|---|---|---|---|
+| `POST /previews/{port}/share` | → `preview-share-result` | `previews.manage` | shares a detected port with `swarmbox-preview`: its name and its public and local URLs |
+| `DELETE /previews/{port}` | `preview-remove-request` → `preview-remove-result` | `previews.manage` | stops sharing it (the server keeps running); a port that still answers needs `confirm: true` |
+| `POST /previews/prune` | → `preview-remove-result` | `previews.manage` | stops sharing every port nothing listens on; no confirm |
+| `POST /agents/{id}/close` | `agent-close-request` → `ack` | `agents.park` for `park` | `park: true` keeps the session as a parked one, with its worktree, to wake later; `drop_pin` (1.7) forgets it; both is a 400 |
+| `PATCH /parked/{pin_id}` | `parked-rename-request` → `ack` | `agents.park` | renames a parked session (1 to 60 characters, cleaned as a tab's rename) |
+| `DELETE /parked/{pin_id}` | `parked-forget-request` → `ack` | `agents.park` | forgets it: it can no longer be woken with its conversation; `confirm: true` |
+| `POST /worktrees/{id}/commit` | `worktree-commit-request` → `worktree-agent-result` | `worktrees.commit` | the worktree's own agent commits (the Studio's commit prompt); `then_merge: {squash?, clean?}` queues a merge for when it has |
+| `POST /worktrees/{id}/resolve` | (`{}`) → `worktree-agent-result` | `worktrees.commit` | the worktree's own agent merges its base in and resolves the conflict (the Studio's resolve-conflict prompt) |
+| `DELETE /worktrees/{id}/queued-merge` | → `worktree-agent-result` | `worktrees.commit` | cancels the merge queued after a commit; idempotent (`queued: false` either way) |
+| `POST /repos/{repo}/main` | `repo-main-request` → `ack`, or `push-job` for `push` | `repos.main` | `commit`, `verify`, `verify_and_push`, `push`, `fix_push`, `undo_merge` on the main checkout; `undo_merge` needs `confirm: true` |
+| `POST /repos/{repo}/merge-all` | `merge-all-request` → `merge-all-result` | `repos.main` | merges every worktree that can be, one after the other, stopping at the first failure: `merged`, `queued`, `refused` with a reason each; `confirm: true` |
+
+- **Confirms the box enforces.** A destructive write without `confirm: true` is refused with `400 confirm_required`, so an
+  old or buggy client cannot skip the person's confirm: forgetting a parked session, `undo_merge`, merge all, and
+  stopping the share of a port that still answers (`details.state`: `up` or `listening`). Writes that lose nothing take
+  no confirm: sharing (undone by stopping it), stopping the share of a down port and prune (it can be shared again),
+  renaming (renamed back), park (woken), commit and resolve (the agent's own work), cancelling a queued merge. The app
+  shows an Undo instead where one exists.
+- **The agent's writes.** Commit and resolve type the Studio's prompt into the worktree's live agent tab, so the agent
+  does the work and the journal follows it (`agent.updated`, `worktree.updated`); with no agent there, `409
+  no_worktree_agent` (open one first). `commit` and `fix_push` on main need the agent on main (`409 no_main_agent`).
+  `goal_id` is null: no sysop goal is made.
+- **Repositories.** `{repo}` is the repository's `folder_id` (`snapshot.folders`, a worktree's `folder_id`); an unknown one
+  is `404 no_such_repo`. `push` answers the 1.9 `push-job`, followed through `GET /worktrees/{id}`'s `main.push`.
+- **Errors** reuse the 1.9 codes: `dirty_worktree`, `operation_in_progress`, `push_running`, `dirty_base`, `no_remote`,
+  plus `no_main_agent`, `no_worktree_agent`, `no_failed_push`, `nothing_to_commit`, `nothing_to_resolve`,
+  `nothing_to_undo`, all 409; `confirm_required`, `bad_port` and `preview_refused` (`swarmbox-preview` would not share
+  it, such as the box's own web port) are 400; `no_such_pin`, `no_such_repo` and `not_shared` are 404. (1.9's worktree
+  remove keeps answering `400 bad_body` without its confirm.)

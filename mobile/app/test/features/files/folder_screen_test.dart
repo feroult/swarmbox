@@ -153,14 +153,16 @@ void main() {
     expect(find.byKey(const Key('viewer-problem-notFound')), findsOneWidget);
   });
 
-  testWidgets('the Lens opens the agent\'s folder', (tester) async {
+  testWidgets('Files in the Lens\'s actions opens the agent\'s folder', (tester) async {
     await pumpDemoApp(tester);
     final router = ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider);
     router.go(Routes.lens('t2'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('lens-files')));
+    await tester.tap(find.byKey(const Key('lens-actions')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('folder-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('agent-action-files')));
+    await tester.pumpAndSettle();
+    expect(_title(tester), 'backoff-cap');
   });
 
   test('breadcrumbs start at the root the box shares the folder under', () {
