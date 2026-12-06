@@ -3061,6 +3061,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name}, a tab no longer open'**
   String tabRefGone(String name);
+
+  /// Screen reader label for the ^D key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+D'**
+  String get terminalKeyCtrlD;
+
+  /// Screen reader label for the ^Z key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+Z'**
+  String get terminalKeyCtrlZ;
+
+  /// Screen reader label for the ^L key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+L'**
+  String get terminalKeyCtrlL;
+
+  /// Screen reader label for the ^R key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+R'**
+  String get terminalKeyCtrlR;
+
+  /// Screen reader label for the ^A key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+A'**
+  String get terminalKeyCtrlA;
+
+  /// Screen reader label for the ^E key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+E'**
+  String get terminalKeyCtrlE;
+
+  /// Screen reader label for the Shift+Tab key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Shift+Tab'**
+  String get terminalKeyShiftTab;
+
+  /// Label and screen reader name for the Home key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get terminalKeyHome;
+
+  /// Label and screen reader name for the End key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get terminalKeyEnd;
+
+  /// Screen reader label for the PgUp key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Page Up'**
+  String get terminalKeyPgUp;
+
+  /// Screen reader label for the PgDn key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Page Down'**
+  String get terminalKeyPgDn;
+
+  /// Screen reader label for the | symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Pipe'**
+  String get terminalKeyPipe;
+
+  /// Screen reader label for the ~ symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Tilde'**
+  String get terminalKeyTilde;
+
+  /// Screen reader label for the / symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Slash'**
+  String get terminalKeySlash;
+
+  /// Screen reader label for the - symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Hyphen'**
+  String get terminalKeyHyphen;
+
+  /// Screen reader label for the _ symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Underscore'**
+  String get terminalKeyUnderscore;
+
+  /// Screen reader label for the ` symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Backtick'**
+  String get terminalKeyBacktick;
+
+  /// Screen reader label for a page indicator dot of the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys page {page} of {total}'**
+  String terminalKeyPage(int page, int total);
+
+  /// Action in the terminal context menu and key bar that pastes the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get terminalPaste;
+
+  /// Action in the terminal long-press context menu that copies the visible screen with wrapped lines rejoined.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy screen'**
+  String get terminalCopyScreen;
+
+  /// Confirmation shown after Copy screen writes to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen copied'**
+  String get terminalScreenCopied;
+
+  /// Notice shown when Paste is tapped and the clipboard has no text.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard is empty'**
+  String get terminalClipboardEmpty;
+
+  /// Heading of the confirmation sheet shown before pasting multiple lines into the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Paste 1 line?} other{Paste {count} lines?}}'**
+  String terminalPasteTitle(int count);
+
+  /// Short explanation inside the multi-line paste confirmation sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Each line runs as if you pressed Enter in this terminal.'**
+  String get terminalPasteNote;
+
+  /// Confirm button of the multi-line paste confirmation sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get terminalPasteConfirm;
+
+  /// Transient badge shown over the terminal while pinching to change its font size.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} pt'**
+  String terminalFontSize(int size);
+
+  /// Transient badge shown when a two-finger double-tap resets the terminal font size.
+  ///
+  /// In en, this message translates to:
+  /// **'Default · {size} pt'**
+  String terminalFontSizeReset(int size);
+
+  /// Heading of the sheet opened by tapping the truncated folder path in the terminal head.
+  ///
+  /// In en, this message translates to:
+  /// **'Working folder'**
+  String get terminalCwdTitle;
+
+  /// Action in the terminal working-folder sheet that copies the full path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get terminalCwdCopy;
+
+  /// Confirmation shown after copying the terminal working folder path.
+  ///
+  /// In en, this message translates to:
+  /// **'Path copied'**
+  String get terminalCwdCopied;
+
+  /// Action in the terminal working-folder sheet that opens the folder in the file browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse files'**
+  String get terminalCwdBrowse;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

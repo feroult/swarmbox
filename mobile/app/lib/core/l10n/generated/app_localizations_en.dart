@@ -2143,4 +2143,111 @@ class AppLocalizationsEn extends AppLocalizations {
   String tabRefGone(String name) {
     return '$name, a tab no longer open';
   }
+
+  @override
+  String get terminalKeyCtrlD => 'Ctrl+D';
+
+  @override
+  String get terminalKeyCtrlZ => 'Ctrl+Z';
+
+  @override
+  String get terminalKeyCtrlL => 'Ctrl+L';
+
+  @override
+  String get terminalKeyCtrlR => 'Ctrl+R';
+
+  @override
+  String get terminalKeyCtrlA => 'Ctrl+A';
+
+  @override
+  String get terminalKeyCtrlE => 'Ctrl+E';
+
+  @override
+  String get terminalKeyShiftTab => 'Shift+Tab';
+
+  @override
+  String get terminalKeyHome => 'Home';
+
+  @override
+  String get terminalKeyEnd => 'End';
+
+  @override
+  String get terminalKeyPgUp => 'Page Up';
+
+  @override
+  String get terminalKeyPgDn => 'Page Down';
+
+  @override
+  String get terminalKeyPipe => 'Pipe';
+
+  @override
+  String get terminalKeyTilde => 'Tilde';
+
+  @override
+  String get terminalKeySlash => 'Slash';
+
+  @override
+  String get terminalKeyHyphen => 'Hyphen';
+
+  @override
+  String get terminalKeyUnderscore => 'Underscore';
+
+  @override
+  String get terminalKeyBacktick => 'Backtick';
+
+  @override
+  String terminalKeyPage(int page, int total) {
+    return 'Keys page $page of $total';
+  }
+
+  @override
+  String get terminalPaste => 'Paste';
+
+  @override
+  String get terminalCopyScreen => 'Copy screen';
+
+  @override
+  String get terminalScreenCopied => 'Screen copied';
+
+  @override
+  String get terminalClipboardEmpty => 'Clipboard is empty';
+
+  @override
+  String terminalPasteTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Paste $count lines?',
+      one: 'Paste 1 line?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get terminalPasteNote => 'Each line runs as if you pressed Enter in this terminal.';
+
+  @override
+  String get terminalPasteConfirm => 'Paste';
+
+  @override
+  String terminalFontSize(int size) {
+    return '$size pt';
+  }
+
+  @override
+  String terminalFontSizeReset(int size) {
+    return 'Default · $size pt';
+  }
+
+  @override
+  String get terminalCwdTitle => 'Working folder';
+
+  @override
+  String get terminalCwdCopy => 'Copy path';
+
+  @override
+  String get terminalCwdCopied => 'Path copied';
+
+  @override
+  String get terminalCwdBrowse => 'Browse files';
 }
