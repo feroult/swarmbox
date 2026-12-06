@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/file.schema.json",
+  "title": "Shared definitions of the file reads (1.9)",
+  "description": "What GET /files/stat, /files/list and /files/read share. The box reads files as the Studio's viewer does (file-preview.mjs): read-only, only under the box user's home and /tmp (allowedRoots), symlinks resolved before the check, and never the agents' logins or keys (isRestrictedPath). Scope files.read.",
+  "$defs": {
+    "path": {
+      "description": "A resolved path (symlinks followed), with the box user's home as ~ (~/demo/README.md); a path under /tmp stays absolute. The app sends it back as it came to read, list or fetch the file.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(~|~/.*|/.*)$"
+    },
+    "kind": {
+      "description": "dir, a regular file, or other (a FIFO, a socket, a device: stat names it, read and raw refuse it).",
+      "enum": ["dir", "file", "other"]
+    },
+    "category": {
+      "description": "How the viewer shows it, by its extension (file-preview.mjs classifyFile); an extensionless small text file is code, not binary.",
+      "enum": ["dir", "image", "markdown", "html", "pdf", "video", "audio", "json", "code", "binary"]
+    },
+    "mime": {
+      "description": "The Content-Type GET /files/raw serves it with: inode/directory for a folder, application/octet-stream when unknown.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "size": {
+      "description": "Bytes; 0 for a folder.",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

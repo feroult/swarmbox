@@ -64,7 +64,12 @@
           "terminal.size",
           "dialogs",
           "agents.manage",
-          "briefing"
+          "briefing",
+          "files",
+          "previews",
+          "usage",
+          "worktrees.detail",
+          "worktrees.push"
         ]
       }
     },
@@ -85,6 +90,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "ui_language": {
+      "description": "The language the box's people chose for the Studio (1.9; Settings > Language, ui): auto (each browser's own), en-US or pt-BR. The app uses it for its System choice: auto means the phone's language. Absent before 1.9.",
+      "enum": [
+        "auto",
+        "en-US",
+        "pt-BR"
+      ]
     },
     "deprecations": {
       "description": "Fields on their way out: a field is never repurposed, and a removal is announced here first (04 §4.5).",

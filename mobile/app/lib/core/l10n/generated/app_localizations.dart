@@ -1777,6 +1777,18 @@ abstract class AppLocalizations {
   /// **'Forget {box}'**
   String connectForgetBox(String box);
 
+  /// Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get appearanceSystem;
+
+  /// The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho.
+  ///
+  /// In en, this message translates to:
+  /// **'System follows this device\'s dark or light mode.'**
+  String get appearanceSystemLine;
+
   /// In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app.
   ///
   /// In en, this message translates to:

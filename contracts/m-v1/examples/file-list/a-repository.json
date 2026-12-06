@@ -1,0 +1,66 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api",
+  "entries": [
+    {
+      "name": "docs",
+      "path": "~/shop-api/docs",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:12:40Z"
+    },
+    {
+      "name": "src",
+      "path": "~/shop-api/src",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:30:05Z"
+    },
+    {
+      "name": "tests",
+      "path": "~/shop-api/tests",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:31:47Z"
+    },
+    {
+      "name": "logo.png",
+      "path": "~/shop-api/logo.png",
+      "kind": "file",
+      "category": "image",
+      "size": 20480,
+      "mtime": "2026-11-12T16:00:00Z"
+    },
+    {
+      "name": "openapi.json",
+      "path": "~/shop-api/openapi.json",
+      "kind": "file",
+      "category": "json",
+      "size": 31877,
+      "mtime": "2026-11-28T11:20:00Z"
+    },
+    {
+      "name": "pyproject.toml",
+      "path": "~/shop-api/pyproject.toml",
+      "kind": "file",
+      "category": "code",
+      "size": 1203,
+      "mtime": "2026-11-20T10:00:00Z"
+    },
+    {
+      "name": "README.md",
+      "path": "~/shop-api/README.md",
+      "kind": "file",
+      "category": "markdown",
+      "size": 2210,
+      "mtime": "2026-11-29T18:05:00Z"
+    }
+  ],
+  "truncated": false,
+  "omitted": 0,
+  "omitted_at_least": false
+}
