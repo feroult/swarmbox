@@ -7,6 +7,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
+import 'core/shortcuts/app_shortcuts.dart';
 import 'features/agent_detail/application/summary_log.dart';
 import 'features/agents/application/needs_you_haptics.dart';
 import 'features/notifications/application/notifications_controller.dart';
@@ -75,10 +76,11 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       localeListResolutionCallback: (device, supported) => resolveAppLocale(device, supported, box: boxLanguage),
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const SbScrollBehavior(),
-      // The status-bar and navigation-bar icons follow the flavour on screen (dark icons on Latte).
+      // The status-bar and navigation-bar icons follow the flavour on screen (dark icons on Latte); a hardware
+      // keyboard's shortcuts (⌘K, ⌘N, ⌘1–9, Esc, ⌘, and the arrows) work over every screen.
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SbFlavor.of(Theme.of(context).brightness).systemOverlayStyle,
-        child: child ?? const SizedBox.shrink(),
+        child: AppShortcuts(child: child ?? const SizedBox.shrink()),
       ),
     );
   }

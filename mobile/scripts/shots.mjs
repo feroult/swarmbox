@@ -32,7 +32,8 @@
 //   ["release"]                 lifts the finger a down or a swipe with "hold" left down; a shot before it catches the
 //                               gesture in progress
 //   ["type","text"]             text into the focused field
-//   ["key","Enter"]             a key (Enter, Escape, Tab, Backspace, ArrowUp/Down/Left/Right)
+//   ["key","Enter"]             a key (Enter, Escape, Tab, Backspace, ArrowUp/Down/Left/Right, a letter, a digit,
+//                               `,` `/` `[`), or a chord of it: "Meta+n", "Control+,", "Shift+Tab" (a hardware keyboard)
 //   ["labels"]                  prints the semantics labels (to find what to click)
 //   ["wait",ms]                 a pause
 //   ["eval","js"]               prints the value of a JavaScript expression
@@ -286,6 +287,22 @@ async function release() {
 }
 
 const keyCodes = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+const modifierBits = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+const modifierCodes = { Alt: ['AltLeft', 18], Control: ['ControlLeft', 17], Meta: ['MetaLeft', 91], Shift: ['ShiftLeft', 16] };
+const punctuation = { ',': ['Comma', 188], '/': ['Slash', 191], '[': ['BracketLeft', 219], '.': ['Period', 190] };
+
+/** A key step's spelling ("Meta+n", "Escape", "a") as CDP's key, code, virtual key code and modifiers. */
+function keyChord(spec) {
+  const parts = String(spec).split('+');
+  const key = parts.pop() || '+';
+  const mods = parts.filter((m) => m in modifierBits);
+  const modifiers = mods.reduce((bits, m) => bits | modifierBits[m], 0);
+  if (key in keyCodes) return { key, code: key, vk: keyCodes[key], mods, modifiers };
+  if (/^[a-z]$/i.test(key)) return { key, code: `Key${key.toUpperCase()}`, vk: key.toUpperCase().charCodeAt(0), mods, modifiers, text: key };
+  if (/^[0-9]$/.test(key)) return { key, code: `Digit${key}`, vk: key.charCodeAt(0), mods, modifiers, text: key };
+  const [code, vk] = punctuation[key] ?? [key, 0];
+  return { key, code, vk, mods, modifiers, text: key.length === 1 ? key : undefined };
+}
 
 async function labels() {
   await semantics();
@@ -389,10 +406,21 @@ async function step(s, prefix) {
       await send('Input.insertText', { text: String(a) });
       return sleep(300);
     case 'key': {
-      const code = keyCodes[a] ?? 0;
+      const k = keyChord(a);
+      const modKey = (type, m) => {
+        const [code, vk] = modifierCodes[m];
+        return send('Input.dispatchKeyEvent', { type, key: m, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: k.modifiers });
+      };
+      for (const m of k.mods) await modKey('rawKeyDown', m);
+      // A character types only without a command modifier (Shift is fine): Meta+n is a shortcut, not an "n".
+      const text = k.modifiers & ~modifierBits.Shift ? undefined : k.text;
       for (const type of ['keyDown', 'keyUp']) {
-        await send('Input.dispatchKeyEvent', { type, key: a, code: a, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
+        await send('Input.dispatchKeyEvent', {
+          type, key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers: k.modifiers,
+          ...(type === 'keyDown' ? { text } : {}),
+        });
       }
+      for (const m of [...k.mods].reverse()) await modKey('keyUp', m);
       return sleep(500);
     }
     case 'labels':

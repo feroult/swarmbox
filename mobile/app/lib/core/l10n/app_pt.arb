@@ -628,5 +628,18 @@
   "onboardingHelpLine": "Cada dica aparece uma vez, onde ajuda.",
   "onboardingCounter": "{count} de {max} caracteres",
   "twoPaneEmptyTitle": "Nada aberto",
-  "twoPaneEmptyBody": "Toque num agente, no sysop ou na box à esquerda para abrir aqui."
+  "twoPaneEmptyBody": "Toque num agente, no sysop ou na box à esquerda para abrir aqui.",
+  "shortcutsRow": "Atalhos de teclado",
+  "shortcutsTitle": "Atalhos de teclado",
+  "shortcutsSearch": "Buscar",
+  "shortcutsNewSession": "Nova sessão",
+  "shortcutsAgent": "Abrir o agente 1 a 9",
+  "shortcutsSettings": "Configurações",
+  "shortcutsBack": "Voltar, ou fechar a folha",
+  "shortcutsMove": "Andar pela lista",
+  "shortcutsOpen": "Abrir o selecionado",
+  "shortcutsHelp": "Mostrar estes atalhos",
+  "shortcutsCtrl": "Ctrl",
+  "shortcutsMeta": "Meta",
+  "shortcutsTerminalNote": "No terminal, toda tecla vai para o programa, inclusive Esc e Ctrl. Os atalhos com {command} continuam valendo lá."
 }
