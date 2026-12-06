@@ -2418,9 +2418,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cardStuckOpen => 'Check on it';
 
   @override
-  String get cardStuckHint => 'Explains why';
-
-  @override
   String get previewsDetectedNoteManage =>
       'Servers listening in a repository of the box. Swipe right or tap one to share it.';
 
@@ -3871,4 +3868,7 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get cardStuckWhy => 'Why it may be stuck';
 }

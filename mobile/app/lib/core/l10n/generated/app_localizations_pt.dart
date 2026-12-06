@@ -2460,9 +2460,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get cardStuckOpen => 'Dar uma olhada';
 
   @override
-  String get cardStuckHint => 'Explica o porquê';
-
-  @override
   String get previewsDetectedNoteManage =>
       'Servidores escutando num repositório da box. Deslize para a direita ou toque em um para compartilhar.';
 
@@ -3918,4 +3915,7 @@ class AppLocalizationsPt extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get cardStuckWhy => 'Por que pode estar travado';
 }

@@ -10,22 +10,20 @@ import '../../../core/platform/adaptive.dart';
 import '../../agent_detail/application/lens_provider.dart';
 import '../domain/agent_card.dart';
 
-/// One of a card's states: its platform icon and its word, in its tone (never colour alone). With [onTap] (stuck) it
-/// is a button with a 48 px target that explains itself.
+/// One of a card's states: its platform icon and its word, in its tone (never colour alone). Every state takes this
+/// same form, a word and no pill; what a state lets you do is the card's footer row ([CardNextStep]).
 class CardStateChip extends StatelessWidget {
-  const CardStateChip({super.key, required this.state, required this.text, this.onTap, this.hint, this.bold = false});
+  const CardStateChip({super.key, required this.state, required this.text, this.bold = false});
 
   final SbState state;
   final String text;
-  final VoidCallback? onTap;
-  final String? hint;
   final bool bold;
 
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final tone = SbStateIcon.toneOf(c, state);
-    final chip = Row(
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         SbStateIcon(state, size: 13),
@@ -45,30 +43,10 @@ class CardStateChip extends StatelessWidget {
         ),
       ],
     );
-    if (onTap == null) return chip;
-    return Semantics(
-      container: true,
-      button: true,
-      label: text,
-      hint: hint,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          // The chip stays small to the eye; its target reaches 48 px tall around it.
-          constraints: const BoxConstraints(minHeight: 32),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(color: tone.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-          child: chip,
-        ),
-      ),
-    );
   }
 }
 
-/// The line under a card that needs you: its one next step, which a tap does.
+/// The line under a card that needs you: its one next step, which a tap does (or, stuck?, why it says so).
 class CardNextStep extends StatelessWidget {
   const CardNextStep({super.key, required this.text, required this.tone, required this.onTap});
 

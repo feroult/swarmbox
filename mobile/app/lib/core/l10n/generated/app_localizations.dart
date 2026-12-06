@@ -3476,12 +3476,6 @@ abstract class AppLocalizations {
   /// **'Check on it'**
   String get cardStuckOpen;
 
-  /// Screen reader hint of the 'stuck?' chip: a tap explains it.
-  ///
-  /// In en, this message translates to:
-  /// **'Explains why'**
-  String get cardStuckHint;
-
   /// Under the Detected section when the box supports managing previews: how to share a server.
   ///
   /// In en, this message translates to:
@@ -5581,6 +5575,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
   String viewerTableMoreColumns(int count);
+
+  /// The footer row of a card that says stuck?: a tap explains why in a sheet, with the way to check on the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Why it may be stuck'**
+  String get cardStuckWhy;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
