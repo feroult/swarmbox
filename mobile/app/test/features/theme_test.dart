@@ -15,6 +15,10 @@ void _go(WidgetTester tester, String path) =>
 /// The background the screen in front is drawn on.
 Color _background(WidgetTester tester) => SbColors.of(tester.element(find.byType(Scaffold).last)).background;
 
+/// The Semantics that wraps the theme list's row of [id].
+Finder _choice(String id) =>
+    find.ancestor(of: find.byKey(Key('theme-choice-$id')), matching: find.byType(Semantics)).first;
+
 void _system(WidgetTester tester, Brightness brightness) {
   tester.platformDispatcher.platformBrightnessTestValue = brightness;
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
@@ -30,14 +34,55 @@ void main() {
     expect(_background(tester), mochaPalette.bg);
   });
 
-  testWidgets('a flavour chosen in Appearance applies at once, whatever the system says', (tester) async {
+  testWidgets('a mode chosen in Appearance applies at once, whatever the system says', (tester) async {
     _system(tester, Brightness.dark);
     await pumpDemoApp(tester, flavor: null);
     _go(tester, Routes.settings);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const Key('theme')), matching: find.text('Latte')));
+    await tester.tap(find.descendant(of: find.byKey(const Key('theme')), matching: find.text('Light')));
     await tester.pumpAndSettle();
     expect(_background(tester), lattePalette.bg);
+  });
+
+  testWidgets('the app shows the box\'s family, in the phone\'s mode, and follows a change live (1.12)', (
+    tester,
+  ) async {
+    _system(tester, Brightness.light);
+    final link = await pumpDemoApp(tester, flavor: null);
+    expect(_background(tester), lattePalette.bg); // the demo box shows Catppuccin
+    link.box.setTheme(BoxTheme.nord);
+    await tester.pumpAndSettle();
+    expect(_background(tester), nordLightPalette.bg);
+    _system(tester, Brightness.dark);
+    await tester.pumpAndSettle();
+    expect(_background(tester), nordDarkPalette.bg);
+  });
+
+  testWidgets('a family chosen in the list applies at once over the box\'s, and "Same as the box" gives it back', (
+    tester,
+  ) async {
+    final link = await pumpDemoApp(tester);
+    link.box.setTheme(BoxTheme.tokyoNight);
+    _go(tester, Routes.settings);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('theme-family')));
+    await tester.pumpAndSettle();
+    expect(_background(tester), tokyoNightDarkPalette.bg);
+    await tester.tap(find.byKey(const Key('theme-choice-rose-pine')));
+    await tester.pumpAndSettle();
+    expect(_background(tester), rosePineDarkPalette.bg);
+    expect(tester.widget<Semantics>(_choice('rose-pine')).properties.selected, isTrue);
+    await tester.tap(find.byKey(const Key('theme-choice-box')));
+    await tester.pumpAndSettle();
+    expect(_background(tester), tokyoNightDarkPalette.bg);
+  });
+
+  testWidgets('the terminal takes the family\'s own palette', (tester) async {
+    final link = await pumpDemoApp(tester);
+    link.box.setTheme(BoxTheme.purpleGlow);
+    _go(tester, Routes.terminal('t3'));
+    await tester.pumpAndSettle();
+    expect(SbTermPalette.of(tester.element(find.byType(Scaffold).last)), purpleGlowDarkTermPalette);
   });
 
   testWidgets('the terminal in Latte: Latte\'s well and its own palette for the box\'s colours', (tester) async {

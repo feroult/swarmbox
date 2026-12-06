@@ -13,12 +13,13 @@ import { SECURITY_HEADERS } from './http-utils.mjs';
 import { buildBriefing, createAttentionEngine } from './attention-engine.mjs';
 import { accessConfigFile, createAccessVerifier } from './mobile-access.mjs';
 import { AuthError, createMobileAuth } from './mobile-auth.mjs';
-import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
+import { isoTime, mobileSnapshot, mobileTheme } from './mobile-dto.mjs';
 import { createVoiceProbe, handleMobileCommand, voiceAddress } from './mobile-commands.mjs';
 import { createJournal } from './mobile-journal.mjs';
 import { handleMobileReads } from './mobile-reads.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 import { readLanguagePrefs } from './agent-language.mjs';
+import { DEFAULT_THEME, readSavedTheme } from './themes.mjs';
 
 export const API_VERSION = '1.12';
 export const HEARTBEAT_S = 25;
@@ -310,6 +311,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
           capabilities: await capabilities(snapshot, m),
           min_app_version: MIN_APP_VERSION,
           ui_language: readLanguagePrefs().ui,
+          theme: mobileTheme(readSavedTheme()) || DEFAULT_THEME, // the Studio's and the cockpit's family (1.12)
           deprecations: DEPRECATIONS,
         });
       }

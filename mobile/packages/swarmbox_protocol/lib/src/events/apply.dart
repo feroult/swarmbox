@@ -122,6 +122,7 @@ extension ApplyEvent on Snapshot {
         ],
       ),
       SysopNotifyEvent() => next,
+      BoxThemeEvent() => next, // the look, not the state: the app's theme follows it (meta.theme)
       UnknownEvent() => next,
     };
   }

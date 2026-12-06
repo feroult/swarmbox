@@ -1844,17 +1844,11 @@ abstract class AppLocalizations {
   /// **'Shell'**
   String get newSessionShell;
 
-  /// Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema.
+  /// Settings › Appearance › Mode: the choice that follows the phone's own dark or light setting, beside Light and Dark. pt-BR: Sistema.
   ///
   /// In en, this message translates to:
   /// **'System'**
   String get appearanceSystem;
-
-  /// The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho.
-  ///
-  /// In en, this message translates to:
-  /// **'System follows this device\'s dark or light mode.'**
-  String get appearanceSystemLine;
 
   /// In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app.
   ///
@@ -4681,6 +4675,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Opens the worktree'**
   String get wtOpenHint;
+
+  /// Settings › Appearance: the label of the mode choice (System, Light, Dark).
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get appearanceMode;
+
+  /// Settings › Appearance › Mode: always the theme's light variant.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceLight;
+
+  /// Settings › Appearance › Mode: always the theme's dark variant.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get appearanceDark;
+
+  /// Settings › Appearance: the row that opens the theme family list, and that list's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get appearanceTheme;
+
+  /// The theme choice that shows the family the box's people chose in the Web Studio or the cockpit (the default).
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the box'**
+  String get appearanceThemeBox;
+
+  /// Under "Same as the box": the family the box shows now (a name: Catppuccin, Nord…).
+  ///
+  /// In en, this message translates to:
+  /// **'{family} in the Studio now'**
+  String appearanceThemeBoxNow(String family);
+
+  /// Under "Same as the box" when the box is older or not a paired one: the family shown meanwhile.
+  ///
+  /// In en, this message translates to:
+  /// **'{family}: this box does not say its theme'**
+  String appearanceThemeBoxSilent(String family);
+
+  /// The head over the five theme families of the list: a family chosen here applies to this device only. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'THIS DEVICE'**
+  String get appearanceThemeFamiliesHead;
+
+  /// The footer of the theme family list.
+  ///
+  /// In en, this message translates to:
+  /// **'Every theme has a light and a dark variant: Mode says which one shows. A theme chosen here stays on this device; the box and the Studio keep theirs.'**
+  String get appearanceThemeFoot;
+
+  /// The note under Settings › Appearance's mode choice.
+  ///
+  /// In en, this message translates to:
+  /// **'System follows this device\'s dark or light mode, in the theme you choose below.'**
+  String get appearanceModeLine;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

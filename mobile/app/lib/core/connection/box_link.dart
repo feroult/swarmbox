@@ -171,6 +171,9 @@ abstract interface class BoxLink {
   /// Live `sysop.notify` events routed by the attention engine (1.6).
   Stream<SysopNotification> get notifications;
 
+  /// The box's theme family as `box.theme` events change it (1.12); its value now is `meta.theme`.
+  Stream<BoxTheme> get boxThemes;
+
   /// Live activity pulses of working tabs (`agent.pulse`, 1.6): what a tab does this second, never journalled.
   Stream<AgentPulseFrame> get pulses;
 

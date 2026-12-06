@@ -839,6 +839,21 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/28-box.theme.json': r'''{
+  "v": 1,
+  "seq": "e7:11343",
+  "ts": "2026-12-06T15:11:04Z",
+  "type": "box.theme",
+  "subject": {},
+  "data": {
+    "theme": "rose-pine"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'file-list/a-huge-folder.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
   "seq": "e7:10460",
@@ -1206,6 +1221,51 @@ const Map<String, String> contractExamples = {
     "autonomy": "confirm-risky"
   },
   "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.12-with-theme.json': r'''{
+  "server_time": "2026-12-06T15:10:00Z",
+  "seq": "e7:11342",
+  "api_version": "1.12",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11342",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "theme": "nord",
   "deprecations": [
     {
       "field": "pair-request.code",

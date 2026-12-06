@@ -22,6 +22,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final query = Uri.base.queryParameters;
   final flavor = flavorFromQuery(query);
+  final family = familyFromQuery(query); // `?family=nord` on the web: a preview in that family
   final language = languageFromName(query['lang']); // `?lang=pt` on the web: a preview in that language
   // `?platform=ios|android` on the web: a preview of where that system chooses the language (Settings › Language).
   final picker = switch (query['platform']) {
@@ -36,6 +37,7 @@ void main() {
     ProviderScope(
       overrides: [
         if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
+        if (family != null) initialFamilyProvider.overrideWithValue(family),
         if (platform != null) platformLookProvider.overrideWithValue(platform),
         if (language != null) initialLanguageProvider.overrideWithValue(language),
         if (picker != null) languagePickerProvider.overrideWith((ref) => picker),

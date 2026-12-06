@@ -116,6 +116,16 @@ void main() {
       expect(_plain(event.toJson()), _plain(json));
     });
 
+    test('the box\'s theme reads as its family, one it does not know as unknown (1.12)', () {
+      final event = BoxEvent.fromJson(_example('event/28-box.theme.json'));
+      expect(event.data, const EventData.boxTheme(BoxThemeChanged(theme: BoxTheme.rosePine)));
+      expect(BoxMeta.fromJson(_example('meta/box-1.12-with-theme.json')).theme, BoxTheme.nord);
+      expect(
+        BoxMeta.fromJson({..._example('meta/box-1.12-with-theme.json'), 'theme': 'solarized'}).theme,
+        BoxTheme.unknown,
+      );
+    });
+
     test('a frame type it does not know reads as unknown', () {
       expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
     });

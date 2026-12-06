@@ -47,9 +47,10 @@ class FakeBox {
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
-      // the box settings of 1.12.
+      // the box settings of 1.12; it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
         apiVersion: '1.12',
+        theme: BoxTheme.catppuccin,
         capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19, ...writesOf110, ...settingsOf112},
       ),
       clock: now,
@@ -127,7 +128,7 @@ class FakeBox {
   final Duration commitMergeDelay;
 
   Snapshot _snapshot;
-  final BoxMeta _meta;
+  BoxMeta _meta;
   final DateTime Function() _clock;
   final List<BoxEvent> _journal = [];
   final StreamController<BoxEvent> _live = StreamController<BoxEvent>.broadcast(sync: true);
@@ -357,6 +358,13 @@ class FakeBox {
   }
 
   // ---- What the box does (the script) ----
+
+  /// The box's people choose another theme family in the Studio or the cockpit (1.12): meta says it from now, and a
+  /// `box.theme` tells the followers.
+  BoxEvent setTheme(BoxTheme theme) {
+    _meta = _meta.copyWith(theme: theme);
+    return emit(EventData.boxTheme(BoxThemeChanged(theme: theme)));
+  }
 
   Agent agent(String agentId) => _snapshot.agents.singleWhere(
     (a) => a.agentId == agentId,

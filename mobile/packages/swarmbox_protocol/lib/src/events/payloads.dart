@@ -153,6 +153,15 @@ abstract class AgentStalled with _$AgentStalled {
   factory AgentStalled.fromJson(Map<String, Object?> json) => _$AgentStalledFromJson(json);
 }
 
+/// `box.theme`: the Studio's or the cockpit's theme family changed (1.12).
+@freezed
+abstract class BoxThemeChanged with _$BoxThemeChanged {
+  const factory BoxThemeChanged({@JsonKey(unknownEnumValue: BoxTheme.unknown) required BoxTheme theme}) =
+      _BoxThemeChanged;
+
+  factory BoxThemeChanged.fromJson(Map<String, Object?> json) => _$BoxThemeChangedFromJson(json);
+}
+
 /// `sysop.notify`: a notification from the sysop routed by the attention engine (1.6).
 @freezed
 abstract class SysopNotify with _$SysopNotify {
