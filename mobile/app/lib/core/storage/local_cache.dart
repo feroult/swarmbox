@@ -66,3 +66,21 @@ String snapshotCacheKey(String boxId) => 'swarmbox.cache.$boxId.snapshot.v1';
 String seenSummariesCacheKey(String boxId) => 'swarmbox.cache.$boxId.seen_summaries.v1';
 String summaryLogCacheKey(String boxId) => 'swarmbox.cache.$boxId.summary_log.v1';
 String catchUpCacheKey(String boxId) => 'swarmbox.cache.$boxId.catch_up.v1';
+
+/// The app's language chosen in Settings › Language (`system`, `en`, `pt`), kept on this device.
+const localeChoiceKey = 'swarmbox.settings.locale.v1';
+
+/// Settings › Feedback's haptics switch (`on`, `off`), kept on this device.
+const hapticsChoiceKey = 'swarmbox.settings.haptics.v1';
+
+/// Settings › Notifications' per-kind switches (JSON object), kept on this device.
+const notificationsPrefsKey = 'swarmbox.settings.notifications.v1';
+
+/// Recent search entry ids (JSON list of strings), kept on this device.
+const searchRecentsKey = 'swarmbox.search.recents.v1';
+
+/// Onboarding: whether the welcome was seen (`seen`), kept on this device.
+const onboardingWelcomeKey = 'swarmbox.onboarding.welcome.v1';
+
+/// Onboarding: the tips in context already dismissed or acted on (their names, comma-separated), kept on this device.
+const onboardingTipsKey = 'swarmbox.onboarding.tips.v1';

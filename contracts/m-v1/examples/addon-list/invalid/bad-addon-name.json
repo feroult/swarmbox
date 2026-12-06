@@ -1,0 +1,17 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "addons": [
+    {
+      "name": "Bad Addon",
+      "description": "x",
+      "installed": false,
+      "version": null,
+      "is_agent": false,
+      "can_remove": false,
+      "can_update": false,
+      "update_available": false,
+      "restarts_service": false
+    }
+  ]
+}

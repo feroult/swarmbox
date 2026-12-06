@@ -4,6 +4,7 @@ import '../icons/icon.dart';
 import '../sprites/sprite.dart';
 import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
+import 'haptic.dart';
 
 /// The agent a goal will name: the chip in the capsule (design.css `.target`).
 final class SbTarget {
@@ -20,7 +21,8 @@ final class SbTarget {
 /// gives its place to Send. Speak is **held to talk** ([onSpeakStart] on the press, [onSpeakEnd] on the release); a
 /// slide to the left past [discardDistance] arms the discard ([onSpeakSlide]) and the release then discards
 /// ([onSpeakEnd] with `discard: true`). A screen reader activates it with [onSpeak]. A control whose callback is null
-/// is shown disabled.
+/// is shown disabled. With [onHaptic] Speak is felt: [SbHaptic.medium] on the press, [SbHaptic.light] on the release,
+/// and [SbHaptic.selection] each time the slide crosses the discard line.
 class SbDock extends StatefulWidget {
   const SbDock({
     super.key,
@@ -43,7 +45,16 @@ class SbDock extends StatefulWidget {
     this.recording = false,
     this.discardDistance = 72,
     this.speakEnabled = true,
+    this.onHaptic,
+    this.compact = false,
   });
+
+  /// The compact dock of a phone on its side: one 48 px row with little space around it, so the content keeps most of
+  /// the short screen. Every control keeps its 48 px target.
+  final bool compact;
+
+  /// Touch feedback for Speak's hold and slide; none without it.
+  final SbHapticCallback? onHaptic;
 
   /// Speak can be used now; disabled it is dimmed, ignores a hold, and a tap still reaches [onSpeak] (to say why).
   final bool speakEnabled;
@@ -89,6 +100,10 @@ class SbDock extends StatefulWidget {
   final bool recording;
   final double discardDistance;
 
+  /// The room around the dock's row: upright, and on a phone on its side ([compact]).
+  static const padding = EdgeInsets.fromLTRB(12, 8, 12, 8);
+  static const compactPadding = EdgeInsets.fromLTRB(12, 4, 12, 4);
+
   @override
   State<SbDock> createState() => _SbDockState();
 }
@@ -103,6 +118,7 @@ class _SbDockState extends State<SbDock> {
     if (!_holdable) return;
     _down = e.position;
     _armed = false;
+    widget.onHaptic?.call(SbHaptic.medium);
     widget.onSpeakStart!();
   }
 
@@ -112,6 +128,7 @@ class _SbDockState extends State<SbDock> {
     final armed = e.position.dx - down.dx < -widget.discardDistance;
     if (armed != _armed) {
       _armed = armed;
+      widget.onHaptic?.call(SbHaptic.selection);
       widget.onSpeakSlide?.call(armed);
     }
   }
@@ -119,6 +136,7 @@ class _SbDockState extends State<SbDock> {
   void _onEnd({required bool cancelled}) {
     if (_down == null) return;
     _down = null;
+    widget.onHaptic?.call(SbHaptic.light);
     widget.onSpeakEnd?.call(discard: cancelled || _armed);
     _armed = false;
   }
@@ -128,6 +146,8 @@ class _SbDockState extends State<SbDock> {
     final c = SbColors.of(context);
     final target = widget.target;
     final controller = widget.controller;
+    final compact = widget.compact;
+    final withLabel = widget.speakWithLabel;
     Widget capsuleText(BoxConstraints box) => Row(
       children: [
         if (target != null) ...[
@@ -159,9 +179,11 @@ class _SbDockState extends State<SbDock> {
                   },
                   onEditingComplete: () {}, // Enter keeps the focus and the keyboard
                   cursorColor: c.accent,
+                  textAlignVertical: TextAlignVertical.center,
                   style: SbTheme.sans(fontSize: 15, color: c.text),
                   decoration: InputDecoration(
-                    isCollapsed: true,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     border: InputBorder.none,
                     hintText: widget.placeholder,
                     hintMaxLines: 1,
@@ -206,7 +228,7 @@ class _SbDockState extends State<SbDock> {
             opacity: widget.speakEnabled ? 1 : 0.4,
             child: Container(
               height: 48,
-              padding: EdgeInsets.fromLTRB(widget.speakWithLabel ? 16 : 15, 0, widget.speakWithLabel ? 18 : 15, 0),
+              padding: EdgeInsets.fromLTRB(withLabel ? 16 : 15, 0, withLabel ? 18 : 15, 0),
               decoration: BoxDecoration(
                 color: widget.recording ? c.accent : c.accentStrong,
                 borderRadius: BorderRadius.circular(14),
@@ -215,7 +237,7 @@ class _SbDockState extends State<SbDock> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SbIcon('mic', color: c.onAccentStrong),
-                  if (widget.speakWithLabel) ...[
+                  if (withLabel) ...[
                     const SizedBox(width: 8),
                     Text(
                       widget.speakLabel, // sans 15 · 600
@@ -234,6 +256,7 @@ class _SbDockState extends State<SbDock> {
       enabled: widget.onSubmit != null,
       label: widget.sendLabel,
       excludeSemantics: true,
+      onTap: widget.onSubmit == null ? null : () => widget.onSubmit!(text),
       child: GestureDetector(
         key: const Key('dock-send'),
         onTap: widget.onSubmit == null ? null : () => widget.onSubmit!(text),
@@ -253,7 +276,7 @@ class _SbDockState extends State<SbDock> {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: compact ? SbDock.compactPadding : SbDock.padding,
       child: Row(
         children: [
           Expanded(child: capsule),
@@ -292,27 +315,40 @@ class _TargetChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return GestureDetector(
-      key: const Key('dock-target'),
+    return Semantics(
+      button: true,
+      label: target.name,
+      excludeSemantics: true,
       onTap: onClear,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
-        decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(9)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SbSprite(target.sprite, size: 16),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                target.name, // mono 12 · 700, the bright accent
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w700, color: c.accentBright),
+      child: GestureDetector(
+        key: const Key('dock-target'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onClear,
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              height: 32,
+              padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
+              decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(9)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SbSprite(target.sprite, size: 16),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      target.name, // mono 12 · 700, the bright accent
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w700, color: c.accentBright),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -334,6 +370,7 @@ class _SquareButton extends StatelessWidget {
     enabled: onPressed != null,
     label: label,
     excludeSemantics: true,
+    onTap: onPressed,
     child: GestureDetector(
       onTap: onPressed,
       child: Container(

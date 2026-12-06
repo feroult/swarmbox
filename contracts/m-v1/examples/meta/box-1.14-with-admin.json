@@ -1,0 +1,61 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "api_version": "1.14",
+  "box_version": "0.14.0",
+  "box_id": "bx_7f9a2c4e1b08",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:10500",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "voice.transcribe",
+    "terminal",
+    "automations",
+    "worktrees",
+    "summaries",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream",
+    "sysop.activity",
+    "repos.context",
+    "uploads",
+    "box.admin"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky",
+    "brain": "claude",
+    "model": "claude-sonnet-4-6",
+    "countdown": 4,
+    "autoname": true,
+    "autocontext": true,
+    "summaries": "auto",
+    "brains": [
+      "auto",
+      "claude",
+      "codex",
+      "local"
+    ],
+    "models": [
+      "auto",
+      "claude-sonnet-4-6",
+      "claude-opus-4-6",
+      "qwen3-8b"
+    ]
+  },
+  "ui_language": "auto"
+}

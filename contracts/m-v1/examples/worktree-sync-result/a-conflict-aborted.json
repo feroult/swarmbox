@@ -1,0 +1,14 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": false,
+  "synced": false,
+  "conflict": true,
+  "mode": "rebase",
+  "files": [
+    "src/payments/retry.py"
+  ],
+  "ahead": 1,
+  "behind": 3,
+  "message": "sync (rebase) conflict with main in: src/payments/retry.py"
+}

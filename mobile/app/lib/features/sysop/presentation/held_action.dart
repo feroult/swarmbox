@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../common/presentation/step_up_sheet.dart';
+import '../../onboarding/application/onboarding_provider.dart';
+import '../../onboarding/domain/onboarding.dart';
+import '../../onboarding/presentation/context_tips.dart';
 import '../application/sysop_home_provider.dart';
 import '../domain/turn.dart';
 import 'command_words.dart';
@@ -37,7 +43,7 @@ class _HeldActionBlockState extends ConsumerState<HeldActionBlock> {
         ? (agent == null ? l10n.heldCountdownOnBox : l10n.heldCountdownIn(agent))
         : (agent == null ? l10n.heldAllowOnBox : l10n.heldAllowIn(agent));
     final can = unable == null && !_busy;
-    return SbDecisionBlock(
+    final block = SbDecisionBlock(
       key: Key('held-${held.approvalId}'),
       question: question,
       timeLeft: left == null ? null : _clock(left),
@@ -51,15 +57,31 @@ class _HeldActionBlockState extends ConsumerState<HeldActionBlock> {
       onPrimaryTapHint: () => _say(context, l10n.holdToAllow),
       onPrimary: can ? () => _decide(allow: true) : null,
       secondaryLabel: held.countdown ? l10n.cancel : l10n.deny,
-      onSecondary: can ? () => _decide(allow: false) : null,
+      onSecondary: can
+          ? () {
+              ref.read(hapticsProvider).light();
+              unawaited(_decide(allow: false));
+            }
+          : null,
+      onHaptic: ref.read(hapticsProvider).play,
       footer: _busy ? l10n.sending : (_failure ?? (unable == null ? null : context.unableWords(unable))),
       footerAlarm: _failure != null && !_busy,
+    );
+    // A countdown runs by itself (Run now is a tap): the hold tip is for an action held for you.
+    if (held.countdown) return block;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HoldToAllowTip(approvalId: held.approvalId),
+        block,
+      ],
     );
   }
 
   Future<void> _decide({required bool allow}) async {
     final l10n = context.l10n;
     final commands = ref.read(sysopCommandsProvider);
+    if (allow && !held.countdown) ref.read(onboardingProvider.notifier).tipSeen(Tip.holdToAllow); // the hold, learnt
     var stepUp = false;
     if (allow && held.risk == Risk.high) {
       final agent = held.agentTitle;

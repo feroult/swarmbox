@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/worktree-commit-request.schema.json",
+  "title": "POST /m/v1/worktrees/{id}/commit",
+  "description": "Ask the worktree's own agent to commit its work (1.10, capability worktrees.commit), as the Studio's Commit (POST /api/worktrees/commit): the box types the same commit prompt into the agent's tab. With then_merge, the box also queues a merge into base that runs once the agent ends its turn with the worktree committed, as the Studio's Commit & merge, with the merge's own options (merge-request: squash, clean). The body may be {}. Signed (agents.manage), no step-up, no confirm: nothing is lost, and a queued merge is cancelled with DELETE /worktrees/{id}/queued-merge. Refused: 404 no_such_worktree; 409 no_worktree_agent (no live agent tab in the worktree: open one first), nothing_to_commit, operation_in_progress. The answer is a worktree-agent-result.",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "then_merge": {
+      "description": "Merge into base once committed; no merge when absent.",
+      "type": "object",
+      "required": [],
+      "properties": {
+        "squash": { "description": "One commit on base; false when absent.", "type": "boolean" },
+        "clean": { "description": "Remove the worktree and its branch after the merge; false when absent.", "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

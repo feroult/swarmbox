@@ -14,6 +14,8 @@ import crypto from 'node:crypto';
 const KEEP_MS = 30 * 60000;
 const MAX_DONE = 40;
 const PROGRESS_MAX = 240;
+// the end of what the command wrote (its stderr, colour codes dropped), for the mobile API's job log_tail (jobLogTail)
+const LOG_TAIL_MAX = 8192;
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g;
 
@@ -71,12 +73,16 @@ export function startJob(key, action, run, target = '', { cancellable = false } 
   if (busy) return { job: busy, started: false };
   prune();
   const j = {
-    id: crypto.randomUUID(), key, action, target, state: 'running', progress: '', detail: null, message: '', error: null, result: null, started: Date.now(), ended: null,
+    id: crypto.randomUUID(), key, action, target, state: 'running', progress: '', log: '', detail: null, message: '', error: null, result: null, started: Date.now(), ended: null,
     controller: cancellable ? new AbortController() : null,
   };
   jobs.set(j.id, j);
   const track = progressTracker((d) => { j.detail = d; });
-  const progress = (chunk) => { const line = track(chunk); if (line) j.progress = line; };
+  const progress = (chunk) => {
+    j.log = (j.log + String(chunk).replace(ANSI_RE, '')).slice(-LOG_TAIL_MAX);
+    const line = track(chunk);
+    if (line) j.progress = line;
+  };
   Promise.resolve()
     .then(() => run(progress, j.controller ? j.controller.signal : undefined))
     .then((out) => {
@@ -100,6 +106,12 @@ export function cancelJob(id) {
   if (!j || j.state !== 'running' || !j.controller) return null;
   j.controller.abort();
   return view(j);
+}
+
+// jobLogTail(id): the last LOG_TAIL_MAX characters the job's command wrote ('' for none or no such job)
+export function jobLogTail(id) {
+  const j = jobs.get(String(id));
+  return j ? j.log : '';
 }
 
 export function getJob(id) {

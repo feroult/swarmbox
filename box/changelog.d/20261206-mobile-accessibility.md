@@ -1,0 +1,3 @@
+- Changed: the app is easier to use with a screen reader and large text: cards, counters, badges and icon buttons are read as sentences, and the reader announces when an agent blocks, finishes or may be stuck, or an approval arrives.
+- Fixed: in the app, rows and buttons that a screen reader read but could not press (shell and parked rows, folder entries, usage rows, the dock's Send, the segmented controls, the Lens's terminal card) now respond to it; the Inbox's close and the folded sysop line have names.
+- Fixed: in the app at 200 % text on a small phone, the terminal's keys, the admin screens' states and the Box hub's badges are no longer cut; text meets 4.5:1 contrast in Mocha and Latte.

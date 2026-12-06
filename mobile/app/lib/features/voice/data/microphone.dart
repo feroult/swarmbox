@@ -17,6 +17,9 @@ abstract interface class Microphone {
   /// Stops; the stream ends.
   Future<void> stop();
 
+  /// Whether the device has a microphone at all: asked when it is refused or does not start, to say which.
+  Future<bool> hasDevice();
+
   Future<void> dispose();
 }
 
@@ -52,6 +55,15 @@ class RecordMicrophone implements Microphone {
   @override
   Future<void> stop() async {
     await _recorder.stop();
+  }
+
+  @override
+  Future<bool> hasDevice() async {
+    try {
+      return (await _recorder.listInputDevices()).isNotEmpty;
+    } on Object {
+      return true; // it cannot say: the other words, not "no microphone"
+    }
   }
 
   @override

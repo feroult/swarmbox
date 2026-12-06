@@ -1,0 +1,23 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "active_model": null,
+  "loaded_model": null,
+  "device": "gpu",
+  "gpu_free_mb": 9000,
+  "gpu_total_mb": 16303,
+  "problem": null,
+  "models": [
+    {
+      "id": "Qwen 3 8B",
+      "size_bytes": 100,
+      "context": 32768,
+      "need_mb": 1000,
+      "downloaded": false,
+      "loaded": false,
+      "is_default": false
+    }
+  ],
+  "running_job": null
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/upload-result.schema.json",
+  "title": "POST /m/v1/uploads",
+  "description": "An image or file uploaded from the phone (1.14, capability uploads, scope terminal.write, signed, no step-up; modelled on routes-system.mjs /api/paste-image). The request body is the raw bytes with Content-Type and optional X-SB-Filename, capped at 10 MiB. Returns a box path ready to pass in POST /agents/{id}/send attachments. Refused: 400 empty_upload, bad_filename; 413 too_large; 415 unsupported_media_type.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "path", "name", "bytes", "mime"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "const": true },
+    "path": {
+      "description": "Box path (home as ~, or /tmp/...) to pass to POST /agents/{id}/send.",
+      "type": "string",
+      "pattern": "^(~|/)",
+      "minLength": 2,
+      "maxLength": 1024
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "bytes": { "type": "integer", "minimum": 1, "maximum": 10485760 },
+    "mime": { "type": "string", "minLength": 3, "maxLength": 128 }
+  },
+  "additionalProperties": false
+}

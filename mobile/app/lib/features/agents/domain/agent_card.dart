@@ -2,6 +2,64 @@
 /// 02-project-structure).
 enum AgentStatus { idle, working, blocked, done, error, unknown }
 
+/// What the agent is doing now, the first of a card's two axes (the Studio's card-status.js `agentAxis`): it needs
+/// you, it failed, it is silent too long, it loads its environment, it works, its answer waits, or nothing.
+enum AgentAxis { starting, working, blocked, error, stuck, done, idle }
+
+/// Where the work of a worktree stands, the second axis: files not committed, commits not in its base, a conflict
+/// with its base, or everything in its base.
+enum WorkKind { changed, unmerged, conflict, merged }
+
+/// A worktree's work, as a card or a row says it.
+final class WorkAxis {
+  const WorkAxis(this.kind, {this.n = 0, this.base = 'main'});
+
+  final WorkKind kind;
+
+  /// Files changed (changed), or commits ahead of [base] (unmerged, conflict).
+  final int n;
+  final String base;
+
+  /// card-status.js `workAxis`: uncommitted files first; then commits that cannot merge with conflicting files; then
+  /// commits to merge; else everything is in its base.
+  static WorkAxis of({
+    required int ahead,
+    required int uncommitted,
+    required bool canMerge,
+    required int conflicts,
+    required String base,
+  }) {
+    if (uncommitted > 0) return WorkAxis(WorkKind.changed, n: uncommitted, base: base);
+    if (ahead > 0 && !canMerge && conflicts > 0) return WorkAxis(WorkKind.conflict, n: ahead, base: base);
+    if (ahead > 0) return WorkAxis(WorkKind.unmerged, n: ahead, base: base);
+    return WorkAxis(WorkKind.merged, base: base);
+  }
+
+  @override
+  bool operator ==(Object other) => other is WorkAxis && other.kind == kind && other.n == n && other.base == base;
+
+  @override
+  int get hashCode => Object.hash(kind, n, base);
+}
+
+/// The one thing a card asks of you, which a tap on its line does: answer its dialog, read its error, read its
+/// answer, resolve its conflict.
+enum NextStep { answer, readError, readAnswer, resolve }
+
+/// What a working tab does this second (`agent.pulse`): live, never kept.
+final class AgentPulse {
+  const AgentPulse({required this.label, this.progress});
+
+  final String label;
+  final int? progress;
+
+  @override
+  bool operator ==(Object other) => other is AgentPulse && other.label == label && other.progress == progress;
+
+  @override
+  int get hashCode => Object.hash(label, progress);
+}
+
 /// Visual tone of a structured dialog option.
 enum DialogOptionTone { primary, secondary, danger, unknown }
 
@@ -76,6 +134,12 @@ final class AgentCard {
     this.summary,
     this.blockedKind,
     this.dialog,
+    this.stuck = false,
+    this.starting = false,
+    this.background,
+    this.since,
+    this.work,
+    this.pulse,
   });
 
   final String agentId;
@@ -107,6 +171,52 @@ final class AgentCard {
   /// Structured L2 dialog currently open in this tab, if any.
   final AgentDialog? dialog;
 
+  /// Working, but silent for too long (the box's `stalled`).
+  final bool stuck;
+
+  /// Its launcher still prepares its context before the agent starts.
+  final bool starting;
+
+  /// While idle: the jobs its last turn left running.
+  final int? background;
+
+  /// Since when it is in its state, in the box's time.
+  final DateTime? since;
+
+  /// Where the work of its worktree stands, when the box says.
+  final WorkAxis? work;
+
+  /// What it does this second, while working.
+  final AgentPulse? pulse;
+
+  /// The agent axis (card-status.js `agentAxis`).
+  AgentAxis get axis {
+    if (status == AgentStatus.blocked) return AgentAxis.blocked;
+    if (status == AgentStatus.error) return AgentAxis.error;
+    if (stuck) return AgentAxis.stuck;
+    if (starting) return AgentAxis.starting;
+    if (status == AgentStatus.working) return AgentAxis.working;
+    if (status == AgentStatus.done) return AgentAxis.done;
+    return AgentAxis.idle;
+  }
+
+  /// How far it is: its live pulse's, else its status's.
+  int? get shownProgress => pulse?.progress ?? progress;
+
+  /// The one next step its card offers, or null (card-status.js `nextStep`): the agent wins while it needs you; a
+  /// finished or idle agent is approached by its work.
+  NextStep? get nextStep => switch (axis) {
+    AgentAxis.blocked => NextStep.answer,
+    AgentAxis.error => NextStep.readError,
+    AgentAxis.working || AgentAxis.starting || AgentAxis.stuck => null,
+    _ when work?.kind == WorkKind.conflict => NextStep.resolve,
+    AgentAxis.done => NextStep.readAnswer,
+    AgentAxis.idle => null,
+  };
+
+  /// It needs the person now: what a haptic tells them of.
+  bool get needsYou => axis == AgentAxis.blocked || axis == AgentAxis.error;
+
   /// What its second line says: the summary's first sentence when there is one, else its own status message.
   String? get line => summary?.firstSentence ?? message;
 
@@ -127,6 +237,10 @@ final class AgentCard {
     if (base != null) 'base': base,
     if (summary != null) 'summary': summary!.toJson(),
     if (blockedKind != null) 'blocked_kind': blockedKind,
+    if (stuck) 'stuck': true,
+    if (starting) 'starting': true,
+    if (background != null) 'background': background,
+    if (since != null) 'since': since!.toUtc().toIso8601String(),
   };
 
   factory AgentCard.fromJson(Map<String, Object?> json) => AgentCard(
@@ -145,6 +259,10 @@ final class AgentCard {
         ? TabSummary.fromJson(json['summary']! as Map<String, Object?>)
         : null,
     blockedKind: json['blocked_kind'] as String?,
+    stuck: json['stuck'] == true,
+    starting: json['starting'] == true,
+    background: (json['background'] as num?)?.toInt(),
+    since: json['since'] is String ? DateTime.parse(json['since']! as String).toUtc() : null,
   );
 
   @override
@@ -161,11 +279,35 @@ final class AgentCard {
       other.base == base &&
       other.summary == summary &&
       other.blockedKind == blockedKind &&
-      other.dialog == dialog;
+      other.dialog == dialog &&
+      other.stuck == stuck &&
+      other.starting == starting &&
+      other.background == background &&
+      other.since == since &&
+      other.work == work &&
+      other.pulse == pulse;
 
   @override
-  int get hashCode =>
-      Object.hash(agentId, index, title, sprite, status, progress, message, branch, base, summary, blockedKind, dialog);
+  int get hashCode => Object.hash(
+    agentId,
+    index,
+    title,
+    sprite,
+    status,
+    progress,
+    message,
+    branch,
+    base,
+    summary,
+    blockedKind,
+    dialog,
+    stuck,
+    starting,
+    background,
+    since,
+    work,
+    pulse,
+  );
 }
 
 /// Whether a summary needs you: going on, it waits for you, it failed, or it finished with something to look at.

@@ -27,7 +27,7 @@ and versioning so the Studio can keep changing its own internal JSON.
 
 | HTTP | Codes (examples) | App behaviour |
 |---|---|---|
-| 400 | `bad_request`, `bad_body` | do not retry; show |
+| 400 | `bad_request`, `bad_body`, `confirm_required` (1.10) | do not retry; show |
 | 401 | `token_expired`, `bad_token` | refresh token, retry once |
 | 403 | `device_revoked`, `step_up_required`, `scope_denied`, `bad_signature` | revoked → Reauth state; step-up → ask biometric and sign (`bad_code` and `code_needed` were the pairing code's, gone in 1.8) |
 | 404 | `no_such_agent`, `no_such_goal` | drop the local record after the next sync |
@@ -44,7 +44,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 
 | Method & path | Maps to (today) | Notes |
 |---|---|---|
-| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size]`, `min_app_version`, sysop `autonomy` (read-only) |
+| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push, previews.manage, agents.park, worktrees.commit, repos.main, box.settings, terminal.stream, sysop.activity, repos.context, uploads, box.admin]`, `min_app_version`, `sysop` (autonomy; 1.14 adds brain, model, countdown, autoname, autocontext, summaries, brains, models), `ui_language` (1.9) |
 | `POST /pair` | new | device public key, no code (1.8: through Access, or from the box's own host) → device record ([06](06-auth-and-security.md)) |
 | `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
@@ -67,11 +67,26 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `POST /questions/{id}` | `POST /api/sysop/answer` | `{answer}` or `{option}` |
 | `GET /automations`, `PATCH /automations/{id}` | `automations.json`, `POST /api/sysop/automation` | `{state: paused|active}`; `DELETE` cancels |
 | `GET /notes`, `DELETE /notes/{name}` | `POST /api/sysop/note` | |
-| `GET /worktrees/{id}` / `.../diff` | `/api/worktrees/status`, `/diff` | read-only in v1; merge/remove go through the Sysop or are signed |
+| `GET /worktrees/{id}` / `.../diff` | `/api/worktrees/status`, `/diff` | 1.9 (`worktrees.detail`): the detail and the unified diff, §4.7 |
+| `POST /worktrees/{id}/merge` | `/api/worktrees/merge` | 1.7: signed; `{squash?, clean?}`; a conflict is a 200 with `ok: false` and its files |
+| `POST /worktrees/{id}/push`, `/sync`, `/remove` | `/api/worktrees/main/action` `push`, `/sync`, `/remove` | 1.9, signed, §4.7; `remove` needs `confirm: true` |
 | `POST /voice/audio` | `/voice/audio` of the voice front | WAV 16 kHz mono; `{ok, state, text?}` |
 | `GET /devices`, `DELETE /devices/{id}` | new | list and revoke paired devices (revoking another device needs step-up) |
 | `PUT /devices/self/push` | new | `{transport, token, public_key_for_payloads, categories, quiet_hours}` |
-| `GET /files/read?path=` | `/api/files/read` | read-only preview with the box's refusals (logins, keys); scope `files.read` |
+| `GET /files/stat`, `/files/list`, `/files/read`, `/files/raw` | `/api/files/*` | 1.9 (`files`): read-only, under the home and `/tmp`, with the box's refusals (logins, keys); scope `files.read`, §4.7 |
+| `GET /previews` | `/api/previews` | 1.9 (`previews`): the dev servers, shared and detected, §4.7 |
+| `GET /usage?period=` | `/api/usage` | 1.9 (`usage`): spend and tokens of a period, §4.7 |
+| `POST /previews/{port}/share`, `DELETE /previews/{port}`, `POST /previews/prune` | `/api/previews/<port>`, `/prune` | 1.10 (`previews.manage`), signed, §4.8; `DELETE` of a live port needs `confirm: true` |
+| `POST /agents/{id}/close` `{park: true}` | `DELETE /api/tabs/<id>?park=1` | 1.10 (`agents.park`), signed, §4.8; `park` with `drop_pin` is a 400 |
+| `PATCH /parked/{pin_id}`, `DELETE /parked/{pin_id}` | `/api/pins/<id>` | 1.10 (`agents.park`), signed, §4.8; rename `{title}`; forget needs `confirm: true` |
+| `POST /worktrees/{id}/commit`, `/resolve`, `DELETE /worktrees/{id}/queued-merge` | `/api/worktrees/commit`, `/resolve-conflict`, `/queued-merge` | 1.10 (`worktrees.commit`), signed, §4.8 |
+| `POST /repos/{repo}/main`, `/merge-all` | `/api/worktrees/main/action`, `/merge-all` | 1.10 (`repos.main`), signed, §4.8; `undo_merge` and merge all need `confirm: true` |
+| `GET /box/settings`, `PATCH /box/settings` | `/api/language`, `/api/worktrees/prefs`, `/api/config` | 1.12 (`box.settings`): the languages, the default agent, the worktree mode, read-only facts; `PATCH` signed, §4.9 |
+| `PATCH /sysop/config` | `sysop/config.json` | 1.7 `autonomy`; 1.14 adds `brain`, `model`, `countdown`, `autoname`, `autocontext`, `summaries`, §4.11 |
+| `GET /sysop/events`, `/automations`, `POST /sysop/automations/{id}`, `GET /sysop/notes`, `DELETE /sysop/notes/{name}` | `sysop-store.mjs`, `/api/sysop/automation`, `/note` | 1.14 (`sysop.activity`), §4.11; cancel automation and delete note need `confirm: true` |
+| `GET /repos/{repo}/context`, `POST /repos/{repo}/context/rewrite` | `/api/sysop/context`, `/rewrite` | 1.14 (`repos.context`), §4.11 |
+| `POST /uploads` | `/api/paste-image` | 1.14 (`uploads`), signed, §4.11; returns box path for `POST /agents/{id}/send` `attachments` |
+| `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `POST /box/restart`, `GET /stacks`, `POST /stacks/project`, `/gc`, `GET /packages`, `/search`, `POST /packages/{name}`, `GET /addons`, `POST /addons/{name}`, `GET /models`, `/search`, `POST /models/{id}`, `/add`, `/engine` | `routes-system.mjs`, `routes-box.mjs`, `jobs.mjs` | 1.14 (`box.admin`), scope `box.admin`, step-up always, §4.11; long writes answer 202 `job` |
 
 ## 4.3 The event stream
 
@@ -106,6 +121,7 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `{"type":"ping"}` / `{"type":"pong"}` | both | every 25 s (Cloudflare closes idle WebSockets after about 100 s) |
 | `{"type":"presence","state":"foreground|background"}` | app → box | the push dispatcher skips devices that are looking ([09](09-push-and-wake.md)) |
 | `{"type":"ack","seq":".."}` | app → box | optional: lets the box know what a device has seen (for "unread" across devices and push collapse) |
+| `{"type":"agent.pulse","agent_id":..,"kind":..,"label":..}` | box → app | live activity of a tab (1.6; `kind` edit, shell, test, search, think, other; `progress` 0–100, present only when known), throttled, never journalled: the card's live label |
 
 ### Event types (v1)
 
@@ -129,6 +145,7 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `worktree.updated`, `worktree.removed` | Worktree DTO / `{worktree_id}` | worktree hub (1.1) |
 | `folder.updated`, `folder.removed` | Folder DTO / `{folder_id}` | the repositories' status and context (1.1) |
 | `parked.updated`, `parked.removed` | Parked DTO / `{pin_id}` | the pins (1.1) |
+| `box.theme` | `{theme}` | the Studio's or the cockpit's theme family changed (`herdr-web-theme`, 1.12) |
 | `box.health` | `{bus, sysop, herdr, voice, disk_low}` | `health` file and supervisors |
 | `device.revoked` | `{device_id}` | the device registry |
 
@@ -210,3 +227,198 @@ points of the prose above and of [03](03-data-model.md):
 | Question | `options` | none (answer in words) or two to four, as the sysop allows |
 | Meta | no box name | `name` (SWARMBOX_NAME), which every screen shows; `capabilities` is a closed list |
 | Event types | the whole v1 list of 4.3 | the first wave's: `agent.*`, `sysop.state`, `goal.created, started, step, say, ended`, `approval.*`, `question.*`. The others of 4.3 (`notification`, `automation.*`, `note.*`, `worktree.updated`, `box.health`, `device.revoked`, `goal.steer`, `goal.delta`) and the snapshot's `automations` and `notes` arrive as minor additions with the waves that use them |
+
+## 4.7 1.9: files, previews, usage, worktree detail, the box's language (2026-12-05)
+
+Reads for the app's file viewer, previews, usage and worktree screens, modelled on what the Studio already serves
+(`file-preview.mjs`, `previews-gallery.mjs`, `/api/usage`, `routes-worktrees.mjs`), but phone-shaped: every list is capped,
+every long text says when it was cut, and nothing carries a secret or the home's absolute path. Each part has its own
+capability in `/meta`, so the app hides what a box does not serve. The schemas are the contract; this is what they mean.
+
+| Endpoint | Schema | Capability, scope | What it gives |
+|---|---|---|---|
+| `GET /files/stat?path=&cwd=` | `file-stat` | `files`, `files.read` | what a path points at: kind, category, MIME, size, mtime, the resolved path, and the `line`, `end_line`, `col` of a `:12`, `:12:3` or `#L12-L30` suffix |
+| `GET /files/list?path=` | `file-list` | `files`, `files.read` | a folder: folders first, then by name; at most 500 entries, `truncated`, `omitted`, `omitted_at_least` |
+| `GET /files/read?path=&max=` | `file-text` | `files`, `files.read` | a text file's first `max` bytes (256 KiB by default, 2 MiB at most): `text`, `truncated`, `encoding` (`utf-8`) |
+| `GET /files/raw?path=` | (bytes) | `files`, `files.read` | the file itself, for images, media and downloads (below) |
+| `GET /previews` | `preview-list` | `previews`, `read` | the dev servers: shared with `swarmbox-preview` or only detected; state (`up`, `listening`, `down`), latency, public and local URLs; at most 100 |
+| `GET /usage?period=24h\|7d\|30d\|all` | `usage-report` | `usage`, `read` | the period's totals and the previous span's, the cost breakdown, cache hit and saving, a series per hour, day or week split by agent, and rows per agent, model and worktree (50 each) |
+| `GET /worktrees/{id}` | `worktree-detail` | `worktrees.detail`, `read` | branch and base, ahead and behind, uncommitted, mergeability (`can_merge`, `merge_block`, `conflict_files`, `landed`), commits (50), diffstat and files (100), and the main checkout with its push job |
+| `GET /worktrees/{id}/diff?file=` | `diff` | `worktrees.detail`, `read` | the unified diff against the base, of one file or all, at most 256 KiB, `truncated` |
+| `POST /worktrees/{id}/push` | answers `push-job` | `worktrees.push`, `agents.manage`, signed | starts the push of the repository's main checkout (the branch the worktree merges into), as the Studio's Push now; the worktree's own branch is never pushed |
+| `POST /worktrees/{id}/sync` | `worktree-sync-request` → `worktree-sync-result` | `worktrees.detail`, `agents.manage`, signed | merge the base in, or `rebase: true`; a conflict is aborted and answered as a 200 with `ok: false` and its files, like merge |
+| `POST /worktrees/{id}/remove` | `worktree-remove-request` → `ack` | `worktrees.detail`, `agents.manage`, signed | delete the worktree and its branch; `confirm: true` is required, `force: true` loses uncommitted and unmerged work |
+
+- **Files.** The four reads use the Studio's own checks (`resolveAndStat`, `allowedRoots`, `isRestrictedPath`): only under
+  the box user's home and `/tmp`, symlinks resolved before the check, and never the agents' logins, SSH and GPG keys or the
+  box's env file. Paths travel with the home as `~` (`~/shop-api/README.md`; `/tmp/...` stays absolute) and go back to the
+  box as they came. `cwd` (stat only) resolves a relative path against an agent's folder. The refusals are errors of
+  §4.1: `400 missing_path`, `not_a_directory`, `not_a_file`; `403 outside_root`, `restricted_path`, `permission_denied`;
+  `404 not_found`; `422 not_text` (read of a file whose first 4 KiB hold a NUL byte); `422 too_large` (raw).
+- **Raw.** The body is the file's bytes, with `Content-Type` from the box's MIME map (`application/octet-stream` when
+  unknown), `Content-Length`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and
+  `Content-Security-Policy: sandbox; default-src 'none'`, so an HTML or SVG file never runs as a page of the box's origin.
+  `Range` is honoured (`206`, for video and audio). A file over **20 MiB** is `422 too_large`. Folders and FIFOs are
+  `400 not_a_file`.
+- **Previews.** Each server is probed when asked (at most 1.5 s each), so the app refetches instead of caching. A detected
+  port has no public URL until someone shares it; the local URLs are the box's own (`127.0.0.1`), shown and copied, never
+  opened by the app. The agents' and the box's own servers are never listed.
+- **Usage.** Money is US dollars at the list prices of `prices_as_of`; tokens of a model with no price count in
+  `unpriced_tokens`. `previous` is the span of the same length just before (null for `all`). The series is hourly for
+  `24h`, daily for `7d` and `30d`, and for `all` daily up to 92 days of records, then weekly from Monday (UTC); empty
+  buckets are left out. A box without `swarmbox-usage` answers `503 unavailable`.
+- **Worktree detail.** `{id}` is a `worktree_id` of the snapshot, or of a worktree a live tab or a parked session uses.
+  The push job rides in `main.push` while it runs and after (until a newer commit makes it stale): polling the detail is
+  how the app follows a push, with its phase (`hook`, `send`), the last 4 KiB of output and, when refused, the reason.
+  Push is refused with `409 push_running`, `dirty_base`, `detached_head` or `no_remote`; sync with `409 dirty_worktree`,
+  `operation_in_progress` or `base_missing`; remove without `force` with `409 dirty_worktree`, `unmerged_commits` or
+  `base_missing`. Merge, push, sync and remove are signed (§ Signed commands of `contracts/README.md`), never step-up; the
+  journal carries what follows (`worktree.updated`, `worktree.removed`, `folder.updated`).
+- **The box's language.** `meta.ui_language` (`auto`, `en-US`, `pt-BR`) is the Studio's Settings > Language choice. The
+  app uses it as the default of its own "System" choice: `auto` means the phone's language. It is absent from a box
+  before 1.9.
+- **Unchanged.** `agent.pulse` (1.6) was already in `frame.schema.json`; the control frames table above now names it.
+
+## 4.8 1.10: the writes the app was missing, part 1: previews, park, worktrees and the main checkout (2026-12-05)
+
+Writes the Studio already makes and `/m/v1` did not, so the app no longer falls back to "ask the sysop" for them. Each
+mirrors a Studio route (`previews-gallery.mjs`, `routes-tabs.mjs` pins and close, `routes-worktrees.mjs`) and runs the
+same code there; each part has its capability in `/meta`. All are signed commands (§ Signed commands of
+`contracts/README.md`) with scope `agents.manage`, never step-up, and audited by the box.
+
+| Endpoint | Schema | Capability | What it does |
+|---|---|---|---|
+| `POST /previews/{port}/share` | → `preview-share-result` | `previews.manage` | shares a detected port with `swarmbox-preview`: its name and its public and local URLs |
+| `DELETE /previews/{port}` | `preview-remove-request` → `preview-remove-result` | `previews.manage` | stops sharing it (the server keeps running); a port that still answers needs `confirm: true` |
+| `POST /previews/prune` | → `preview-remove-result` | `previews.manage` | stops sharing every port nothing listens on; no confirm |
+| `POST /agents/{id}/close` | `agent-close-request` → `ack` | `agents.park` for `park` | `park: true` keeps the session as a parked one, with its worktree, to wake later; `drop_pin` (1.7) forgets it; both is a 400 |
+| `PATCH /parked/{pin_id}` | `parked-rename-request` → `ack` | `agents.park` | renames a parked session (1 to 60 characters, cleaned as a tab's rename) |
+| `DELETE /parked/{pin_id}` | `parked-forget-request` → `ack` | `agents.park` | forgets it: it can no longer be woken with its conversation; `confirm: true` |
+| `POST /worktrees/{id}/commit` | `worktree-commit-request` → `worktree-agent-result` | `worktrees.commit` | the worktree's own agent commits (the Studio's commit prompt); `then_merge: {squash?, clean?}` queues a merge for when it has |
+| `POST /worktrees/{id}/resolve` | (`{}`) → `worktree-agent-result` | `worktrees.commit` | the worktree's own agent merges its base in and resolves the conflict (the Studio's resolve-conflict prompt) |
+| `DELETE /worktrees/{id}/queued-merge` | → `worktree-agent-result` | `worktrees.commit` | cancels the merge queued after a commit; idempotent (`queued: false` either way) |
+| `POST /repos/{repo}/main` | `repo-main-request` → `ack`, or `push-job` for `push` | `repos.main` | `commit`, `verify`, `verify_and_push`, `push`, `fix_push`, `undo_merge` on the main checkout; `undo_merge` needs `confirm: true` |
+| `POST /repos/{repo}/merge-all` | `merge-all-request` → `merge-all-result` | `repos.main` | merges every worktree that can be, one after the other, stopping at the first failure: `merged`, `queued`, `refused` with a reason each; `confirm: true` |
+
+- **Confirms the box enforces.** A destructive write without `confirm: true` is refused with `400 confirm_required`, so an
+  old or buggy client cannot skip the person's confirm: forgetting a parked session, `undo_merge`, merge all, and
+  stopping the share of a port that still answers (`details.state`: `up` or `listening`). Writes that lose nothing take
+  no confirm: sharing (undone by stopping it), stopping the share of a down port and prune (it can be shared again),
+  renaming (renamed back), park (woken), commit and resolve (the agent's own work), cancelling a queued merge. The app
+  shows an Undo instead where one exists.
+- **The agent's writes.** Commit and resolve type the Studio's prompt into the worktree's live agent tab, so the agent
+  does the work and the journal follows it (`agent.updated`, `worktree.updated`); with no agent there, `409
+  no_worktree_agent` (open one first). `commit` and `fix_push` on main need the agent on main (`409 no_main_agent`).
+  `goal_id` is null: no sysop goal is made.
+- **Repositories.** `{repo}` is the repository's `folder_id` (`snapshot.folders`, a worktree's `folder_id`); an unknown one
+  is `404 no_such_repo`. `push` answers the 1.9 `push-job`, followed through `GET /worktrees/{id}`'s `main.push`.
+- **Errors** reuse the 1.9 codes: `dirty_worktree`, `operation_in_progress`, `push_running`, `dirty_base`, `no_remote`,
+  plus `no_main_agent`, `no_worktree_agent`, `no_failed_push`, `nothing_to_commit`, `nothing_to_resolve`,
+  `nothing_to_undo`, all 409; `confirm_required`, `bad_port` and `preview_refused` (`swarmbox-preview` would not share
+  it, such as the box's own web port) are 400; `no_such_pin`, `no_such_repo` and `not_shared` are 404. (1.9's worktree
+  remove keeps answering `400 bad_body` without its confirm.)
+
+## 4.9 1.12: this box's settings (2026-12-06)
+
+The settings of the Studio's Settings that matter on a phone, as one read and one write (capability `box.settings`).
+Administration (jobs, stacks, packages, addons, local models) is 1.14's (§4.11), not this. 1.12 also carries the box's theme
+(`meta.theme`, a `box.theme` event).
+
+| Endpoint | Schema | What it does |
+|---|---|---|
+| `GET /box/settings` | → `box-settings` | the agents' language and the Studio's (`auto`, `en-US`, `pt-BR`), the default agent and the installed ones, the worktree mode (`ask`, `new`, `same`), and the facts: version, commit, image, voice model, counts of packages, local models and addons (each `null` when the box cannot tell) |
+| `PATCH /box/settings` | `box-settings-request` → `box-settings` | changes what it sends (at least one field): signed, scope `agents.manage`, no step-up, audited |
+
+- **The same files as the Studio.** The languages are `language.json` (`agent-language.mjs`), the worktree mode is
+  `worktree-prefs.json` (`ask`, `auto` as `new`, `off` as `same`), so the Studio and the app always agree.
+- **The default agent** is the box's own choice (`default_agent` in `session-prefs.json`): it wins over the host's
+  `AGENT` until changed again, and needs no restart. It must be installed: else `400 unknown_agent`.
+- **Errors:** `400 bad_body` (empty, an unknown field or value), `400 unknown_agent`.
+- **The box's theme** (`meta.theme`, `box.theme`): the family the Studio and the cockpit show (`herdr-web-theme`:
+  `catppuccin`, `purple-glow`, `tokyo-night`, `nord`, `rose-pine`), absent before 1.12. It is read-only on the app: the
+  family is the box's people's choice, and the app's "Same as the box" shows it in the phone's own dark or light mode
+  (each family has both on the app; the Studio's are dark). A change journals one `box.theme` with the new family.
+
+## 4.10 1.13: the terminal, live (2026-12-06)
+
+The tab's terminal as its PTY paints it, for the full-screen terminal (capability `terminal.stream`; 07-terminal §7.2).
+The polled `GET /agents/{id}/screen` stays: the Lens's preview reads it, and the app falls back to it on a box without
+the capability or while the socket is down.
+
+| Endpoint | Schema | What it does |
+|---|---|---|
+| `WS /agents/{id}/terminal/ws` | text frames → `terminal-frame`; binary frames: the output | `hello {agent_id, heartbeat_s}`, then for each hold of this device `replay {cols, rows, alt_screen?}` and the bytes that repaint the history and the screen, then the live bytes; `size {cols, rows}` when the PTY takes another size; `ping`/`pong` both ways |
+
+- **One stream, not two.** The bytes are those of the stream `PUT /agents/{id}/size` opens and holds for this device: the
+  socket attaches nothing of its own, so it never sizes the PTY, and it is quiet while the device holds nothing. Each
+  new hold (the first `PUT`, or one after the hold lapsed) starts with a `replay`: the app starts a fresh terminal of
+  that size. The replay is the box's own picture of the tab (`@xterm/headless`): the scrollback it keeps (200 lines)
+  and the screen in colour, then the cursor.
+- **Raw, kept in memory.** Like the Studio's terminal, the bytes are not through the secrets filter of `/screen`; the
+  token needs `terminal.read`, and the app never writes them to its cache.
+- **Nothing typed goes on it.** Keys and lines stay `POST /agents/{id}/send` (signed, step-up into a blocked agent).
+- **Closes:** `4401` the token ended, `4403` the device was unpaired, `4404` the tab closed, `4408` the phone fell silent
+  or reads too slowly (more than 1 MiB unsent): open it again, which brings a new replay. Refusals before it opens are
+  the REST routes' (`401`, `403 scope_denied`, `404 no_such_agent`).
+
+## 4.11 1.14: sysop settings, activity, context, uploads and box administration (2026-12-06)
+
+The second half of the write audit: sysop settings beyond autonomy, sysop activity (events, automations, notes),
+repository context read and rewrite, file/image uploads for `send`, and box administration (jobs, restart, stacks,
+packages, addons, local models). Each mirrors the Studio's own route in `routes-system.mjs` and `routes-box.mjs` and
+shares its code path; each group ships behind its own capability in `/meta`.
+
+### Sysop settings, activity, context and uploads
+
+| Endpoint | Schema | Capability, scope | What it does |
+|---|---|---|---|
+| `PATCH /sysop/config` | `sysop-config-request` → `ack` | `sysop`, `goal`, signed | updates any subset of `autonomy`, `brain`, `model`, `countdown` (whole seconds, 0–30), `autoname`, `autocontext`, `summaries` (`auto`, `on`, `off`). `meta.sysop` reports them plus the `brains` and `models` the box offers |
+| `GET /sysop/events?repo=&since=` | `sysop-event-list` | `sysop.activity`, `read` | background sysop events (`autoname`, `autocontext`, `notify`, `automation`, `other`), capped at 200 |
+| `GET /sysop/automations` | `automation-list` | `sysop.activity`, `read` | active, paused and recently ended (6 h) schedules and triggers, capped at 50 |
+| `POST /sysop/automations/{id}` | `automation-action-request` → `ack` | `sysop.activity`, `goal`, signed | `pause`, `resume`, or `cancel` (destructive: requires `confirm: true`) |
+| `GET /sysop/notes` | `sysop-note-list` | `sysop.activity`, `read` | persistent sysop notes with previews, sorted by name, capped at 100 |
+| `DELETE /sysop/notes/{name}` | `sysop-note-delete-request` → `ack` | `sysop.activity`, `goal`, signed | deletes a note; destructive: requires `confirm: true` |
+| `GET /repos/{repo}/context` | `repo-context` | `repos.context`, `read` | the repository's orientation digest: `text` (capped at 256 KiB), `state`, `written_at`, `age_sec`, `base_commit`, `error` |
+| `POST /repos/{repo}/context/rewrite` | (`{}`) → `ack` (202) | `repos.context`, `goal`, signed | regenerates the repository's digest in the background |
+| `POST /uploads` | (bytes) → `upload-result` | `uploads`, `terminal.write`, signed | uploads an image or file (raw bytes, `Content-Type`, optional `X-SB-Filename`, 10 MiB cap); returns a box `path` ready to pass in `POST /agents/{id}/send` `attachments` (run mode only, 1–5 paths; `text` may be empty when `attachments` is set) |
+
+- **The sysop's settings are the Studio's** (`SWARMBOX_SYSOP_*`, `swarmbox_sysop/config.py`). The app picks `brain` and
+  `model` from `meta.sysop.brains` and `models`; a command template the Studio set reads as `brain: custom`, which the
+  app shows and never sends (`400 bad_body`). `meta.sysop.countdown` is what the box holds (0–60 s, maybe a fraction);
+  the app sets whole seconds 0–30.
+
+### Box administration (`capability: box.admin`, `scope: box.admin`, step-up always)
+
+The `box.admin` scope is opt-in at pairing (never granted by default) and **every** `box.admin` call requires a signed
+request with `step_up=1`. Long writes return `202 Accepted` with a `job` (`job.schema.json`), which carries `phases`
+and a `log_tail` (capped at 8 KiB) so the app can follow it in a dismissible progress sheet.
+
+| Endpoint | Schema | What it does |
+|---|---|---|
+| `GET /jobs` | `job-list` | running and recent box administration jobs (running first, capped at 50) |
+| `GET /jobs/{id}` | `job` | one job with its phases, progress line and `log_tail` |
+| `POST /jobs/{id}/cancel` | `job-cancel-request` → `job` | cancels a cancellable running job; requires `confirm: true` |
+| `POST /box/restart` | `box-restart-request` → `job` (202) | restarts the container through the host warden; requires `confirm: true`; answers 202 before the restart runs |
+| `GET /stacks` | `stack-list` | Nix/devenv state, store usage, `reclaimable_bytes`, known projects (`trusted`, `built`, `orphan`) and any running stack job |
+| `POST /stacks/project` | `stack-project-request` → `job` (202) | `{path, action: trust|build}` on a project from `GET /stacks` |
+| `POST /stacks/gc` | `stack-gc-request` → `job` (202) | Nix store garbage collection; requires `confirm: true` |
+| `GET /packages` | `package-list` | installed box-wide nixpkgs packages and any running package job |
+| `GET /packages/search?q=` | `package-search-result` | searches the nixpkgs package index (capped at 50 hits) |
+| `POST /packages/{name}` | `package-action-request` → `job` (202) | `{action: add|remove}`; `remove` requires `confirm: true` |
+| `GET /addons` | `addon-list` | available addons with install state, version, `can_remove`, `can_update` and `restarts_service` |
+| `POST /addons/{name}` | `addon-action-request` → `job` (202) | `{action: enable|disable}` |
+| `GET /models` | `model-list` | local models catalogue, GPU headroom (`gpu_free_mb`, `gpu_total_mb`), active/loaded model and any running model job |
+| `POST /models/{id}` | `model-action-request` → `job` (202) or `ack` | `{action: load|unload|default|remove}`; `remove` requires `confirm: true` |
+| `GET /models/search?q=` | `model-search-result` | searches Hugging Face GGUF repositories with size and `fits` headroom check |
+| `POST /models/add` | `model-add-request` → `job` (202) | adds and downloads a `.gguf` model by `ref` (optional `name`) |
+| `POST /models/engine` | `model-engine-request` → `job` (202) or `ack` | `{action: update|reset, backend?, version?}`; `reset` requires `confirm: true` |
+
+- **Confirms the box enforces.** Every destructive 1.14 write refuses a missing or false `confirm` with `400 confirm_required`:
+  cancelling an automation, deleting a sysop note, cancelling a job, restarting the box, `stacks/gc`, removing a package,
+  removing a local model, and resetting an inference engine.
+- **Errors.** `400 confirm_required`, `bad_body`, `bad_search`, `bad_packages`, `bad_model_ref`, `bad_model_name`,
+  `bad_model_search`, `bad_engine_backend`, `bad_engine_version`, `empty_upload`, `bad_filename`; `403 scope_denied`,
+  `step_up_required`; `404 no_such_automation`, `no_such_note`, `no_such_repo`, `no_context`, `job_lost`, `unknown_project`,
+  `unknown_addon`, `unknown_model`; `409 job_busy` (`details.job` carries the running job), `job_not_cancellable`,
+  `orphan_project`, `addon_remove_refused`, `models_not_installed`, `model_in_use`, `box_no_warden`, `box_busy`,
+  `automation_failed`; `413 too_large`; `415 unsupported_media_type`; `502 packages_search_failed`, `model_search_failed`.

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/job-cancel-request.schema.json",
+  "title": "POST /m/v1/jobs/{id}/cancel",
+  "description": "Cancel a running cancellable job (1.14, capability box.admin, scope box.admin, signed, step-up always; routes-system.mjs /api/jobs/{id}/cancel). Destructive: confirm: true is required (400 confirm_required otherwise). Answers the updated job (job.schema.json). Refused: 400 confirm_required; 404 job_lost; 409 job_not_cancellable.",
+  "type": "object",
+  "required": ["confirm"],
+  "properties": {
+    "confirm": { "const": true }
+  },
+  "additionalProperties": false
+}

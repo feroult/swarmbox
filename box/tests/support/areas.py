@@ -23,6 +23,7 @@ AREAS = {
         "test_mobile_events.py",
         "test_mobile_commands.py",
         "test_mobile_dto_sources.py",
+        "test_mobile_reads.py",
     ),
     "herdr": (
         "test_herdr_backend.py",
@@ -214,6 +215,7 @@ PATH_RULES = (
     ("container/web/herdr/mobile-journal.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-events.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-commands.mjs", "areas", ("herdr", "mobile")),
+    ("container/web/herdr/mobile-reads.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/session-hub.mjs", "areas", ("herdr", "tabs")),
     ("container/web/herdr/", "areas", ("herdr",)),
     ("container/host/", "areas", ("host",)),

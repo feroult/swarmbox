@@ -70,7 +70,21 @@ void main() {
         (a! as Map<String, Object?>)['agent_id']:
             ((a as Map<String, Object?>)['summary'] as Map<String, Object?>?)?['text'],
     };
-    expect({...texts}..remove('t1'), {...exampleTexts}..remove('t1'));
+    expect(
+      {...texts}
+        ..remove('t1')
+        ..remove('t2'),
+      {...exampleTexts}
+        ..remove('t1')
+        ..remove('t2'),
+    );
+  });
+
+  test('the blocked tab\'s summary speaks of the action its dialog asks for', () {
+    final t2 = _box(_Clock()).snapshot.agents.singleWhere((a) => a.agentId == 't2');
+    expect(t2.state, AgentState.blocked);
+    expect(t2.summary!.text, contains('rm -rf dist'));
+    expect(t2.message, contains('rm -rf dist'));
   });
 
   test('on another day, the design box is moved to now: its approval still has its 47 seconds', () {
@@ -90,6 +104,24 @@ void main() {
           f.path.substring(dir.path.length + 1): jsonDecode(f.readAsStringSync()),
     };
     expect({for (final e in contractExamples.entries) e.key: jsonDecode(e.value)}, onDisk);
+  });
+
+  test('the state gallery adds a tab in each state a card shows, and waiting work in each state', () {
+    final box = FakeBox.design();
+    final events = <BoxEvent>[];
+    box.events.listen(events.add);
+    box.addStateGallery();
+    final states = box.snapshot.agents.map((a) => a.state).toSet();
+    expect(states, containsAll(AgentState.values.where((s) => s != AgentState.unknown)));
+    expect(box.snapshot.agents.any((a) => (a.background ?? 0) > 0), isTrue);
+    expect(box.snapshot.agents.any((a) => a.context == SessionContext.preparing), isTrue);
+    expect(
+      box.snapshot.worktrees.map((w) => (w.uncommitted > 0, w.conflicts > 0)),
+      containsAll([(true, false), (false, true)]),
+    );
+    for (final e in events) {
+      expect(contractErrors('event', e.toJson()), isEmpty);
+    }
   });
 
   test('everything it says is valid against the contract', () {
@@ -320,6 +352,15 @@ void main() {
       expect(box.agent('t1').state, AgentState.idle);
       box.closeAgent('t3');
       expect(() => box.agent('t3'), refusal('no_such_agent'));
+    });
+
+    test('closing a pinned agent parks it; with dropPin it goes', () {
+      final box = _box(_Clock());
+      box.closeAgent('t2');
+      expect(box.snapshot.parked.map((p) => p.title), contains('Backoff Cap'));
+      expect(contractErrors('snapshot', box.snapshot.toJson()), isEmpty);
+      box.closeAgent('t4', dropPin: true);
+      expect(box.snapshot.parked.map((p) => p.title), isNot(contains('Rate Limits')));
     });
 
     test('respondDialog needs the dialog open now; then the tab goes on working', () {

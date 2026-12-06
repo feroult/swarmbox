@@ -1,5 +1,6 @@
 // Resident worktree state, repository status polling, collision detection, and hybrid verify/push hub.
 
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -11,8 +12,37 @@ import {
   terminalCwd,
   writePins,
 } from './hc-client.mjs';
-import { buildCommitPrompt, buildResolveConflictPrompt, buildVerifyHandoffPrompt } from './agent-language.mjs';
+import { buildCommitPrompt, buildFixPushPrompt, buildResolveConflictPrompt, buildVerifyHandoffPrompt } from './agent-language.mjs';
 import { enrichTerminalsWithRepo, normRealPath, resolveGitRepoInfo, stackParts } from './repo-discovery.mjs';
+
+const IN_PROGRESS_OPS = [
+  ['rebase-merge', 'rebase'],
+  ['rebase-apply', 'rebase'],
+  ['MERGE_HEAD', 'merge'],
+  ['CHERRY_PICK_HEAD', 'cherry-pick'],
+  ['REVERT_HEAD', 'revert'],
+  ['BISECT_LOG', 'bisect'],
+];
+
+/** The git operation stopped half-way in `cwd` ('rebase', 'merge', 'cherry-pick', 'revert', 'bisect'), or ''. */
+export function gitOperationInProgress(cwd) {
+  if (!cwd) return Promise.resolve('');
+  const args = ['-C', cwd, 'rev-parse'];
+  for (const [name] of IN_PROGRESS_OPS) args.push('--git-path', name);
+  return new Promise((resolve) => {
+    execFile('git', args, { timeout: 5000 }, (err, out) => {
+      if (err) return resolve('');
+      const lines = String(out || '').split(/\r?\n/);
+      for (let i = 0; i < IN_PROGRESS_OPS.length && i < lines.length; i += 1) {
+        const p = lines[i].trim();
+        if (!p) continue;
+        const abs = path.isAbsolute(p) ? p : path.join(cwd, p);
+        if (fs.existsSync(abs)) return resolve(IN_PROGRESS_OPS[i][1]);
+      }
+      return resolve('');
+    });
+  });
+}
 
 // A Commit & merge whose agent never ends a clean turn is forgotten after this long.
 const QUEUED_MERGE_TTL_MS = 60 * 60 * 1000;
@@ -87,6 +117,32 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
       if (cwdReal && (cwdReal === targetReal || cwdReal.startsWith(targetReal + path.sep))) {
         return t;
       }
+    }
+    return null;
+  }
+
+  function findWorktreeTerminals(wtPath, rawTerminals) {
+    const wtReal = normRealPath(wtPath);
+    if (!wtReal) return [];
+    const out = [];
+    for (const t of rawTerminals || []) {
+      if (!t || isHiddenTerminal(t)) continue;
+      if (t.state && t.state !== 'live') continue;
+      const lbls = t.labels || {};
+      const p = lbls['swarmbox.worktree'] || terminalCwd(t);
+      if (!p) continue;
+      const rp = normRealPath(p);
+      if (rp === wtReal || rp.startsWith(wtReal + path.sep)) out.push(t);
+    }
+    return out;
+  }
+
+  function findWorktreeAgentTerminal(wtPath, rawTerminals) {
+    for (const t of findWorktreeTerminals(wtPath, rawTerminals)) {
+      const lbls = t.labels || {};
+      const lblAgent = String(lbls['swarmbox.agent'] || '').toLowerCase().trim();
+      const detected = detectTerminalAgent(t);
+      if (Boolean(detected) || Boolean(normalizeAgentName(lblAgent))) return t;
     }
     return null;
   }
@@ -383,11 +439,224 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     return queuedMerges.delete(tid);
   }
 
+  function cancelQueuedMergeForWorktree(wtPath, rawTerminals) {
+    const wtReal = normRealPath(wtPath);
+    let cancelled = false;
+    for (const t of findWorktreeTerminals(wtPath, rawTerminals)) {
+      if (queuedMerges.delete(t.address)) cancelled = true;
+    }
+    if (wtReal) {
+      for (const [tid, q] of [...queuedMerges.entries()]) {
+        if (q && q.path && (q.path === wtPath || normRealPath(q.path) === wtReal)) {
+          queuedMerges.delete(tid);
+          cancelled = true;
+        }
+      }
+    }
+    return cancelled;
+  }
+
   function isMergeQueued(tid) {
     const q = queuedMerges.get(tid);
     if (!q) return false;
     if (Date.now() - q.armedAt > QUEUED_MERGE_TTL_MS) { queuedMerges.delete(tid); return false; }
     return true;
+  }
+
+  function isWorktreeMergeQueued(wtPath, rawTerminals) {
+    for (const t of findWorktreeTerminals(wtPath, rawTerminals)) {
+      if (isMergeQueued(t.address)) return true;
+    }
+    const wtReal = normRealPath(wtPath);
+    if (wtReal) {
+      for (const [tid, q] of [...queuedMerges.entries()]) {
+        if (q && q.path && (q.path === wtPath || normRealPath(q.path) === wtReal) && isMergeQueued(tid)) return true;
+      }
+    }
+    return false;
+  }
+
+  async function askWorktreeCommit(tid, { wtPath = '', thenMerge = false, runMerge = null } = {}) {
+    let queued = false;
+    if (thenMerge && wtPath && typeof runMerge === 'function') {
+      queueMergeAfterCommit(tid, wtPath, runMerge);
+      queued = true;
+    }
+    const result = await typePrompt(tid, buildCommitPrompt('worktree'));
+    return { result, queued: queued || isMergeQueued(tid) };
+  }
+
+  async function askWorktreeResolve(tid, base = 'main') {
+    const result = await typePrompt(tid, buildResolveConflictPrompt(base));
+    return { result, queued: isMergeQueued(tid) };
+  }
+
+  async function askMainCommit(repoRoot) {
+    const key = String(repoRoot || '').replace(/\/+$/, '') || String(repoRoot || '');
+    const mainTerm = findMainAgentTerminal(key, hc.listSnapshot());
+    if (!mainTerm) {
+      throw Object.assign(new Error('no active agent terminal on main for this repository'), { code: 'no_main_agent' });
+    }
+    const result = await typePrompt(mainTerm.address, buildCommitPrompt('main'));
+    return { terminal: mainTerm.address, result };
+  }
+
+  async function askMainFixPush(repoRoot) {
+    const key = String(repoRoot || '').replace(/\/+$/, '') || String(repoRoot || '');
+    const job = verifyJobs.get(key);
+    const mainTerm = findMainAgentTerminal(key, hc.listSnapshot());
+    if (!job || job.kind !== 'push' || job.state !== 'push_failed') {
+      throw Object.assign(new Error('no refused push to fix for this repository'), { code: 'no_failed_push' });
+    }
+    if (!mainTerm) {
+      throw Object.assign(new Error('no active agent terminal on main for this repository'), { code: 'no_main_agent' });
+    }
+    const prompt = buildFixPushPrompt({ branch: job.branch, reason: job.error, hook: job.phase === 'hook' ? job.hook : '' });
+    const result = await typePrompt(mainTerm.address, prompt);
+    return { terminal: mainTerm.address, result };
+  }
+
+  async function undoMainMerge(repoRoot) {
+    const key = String(repoRoot || '').replace(/\/+$/, '') || String(repoRoot || '');
+    const r = await runWt(['undo-merge', key]);
+    const curJob = verifyJobs.get(key);
+    if (curJob && curJob.state === 'failed') verifyJobs.delete(key);
+    const rKey = (r && r.repo_root && String(r.repo_root).replace(/\/+$/, '')) || '';
+    if (rKey && verifyJobs.get(rKey) && verifyJobs.get(rKey).state === 'failed') {
+      verifyJobs.delete(rKey);
+    }
+    await refreshRepoStatus(key).catch(() => {});
+    broadcast(buildSnapshot({ type: 'snapshot' }));
+    return r || {};
+  }
+
+  async function mergeAllWorktrees(repoRoot, { squash = false, clean = false, verify = false, push = false } = {}) {
+    const repoReal = normRealPath(repoRoot);
+    const rawList = await runWt(['list', repoRoot]);
+    const list = Array.isArray(rawList) ? rawList : [];
+
+    const liveTerms = hc.listSnapshot();
+    const termByWtPath = new Map();
+    for (const t of liveTerms) {
+      const p = (t.labels && t.labels['swarmbox.worktree']) || terminalCwd(t);
+      if (p) {
+        const rp = normRealPath(p);
+        if (!termByWtPath.has(rp)) termByWtPath.set(rp, []);
+        termByWtPath.get(rp).push(t);
+      }
+    }
+
+    const candidates = [];
+    const queued = [];
+    const refused = [];
+    for (const w of list) {
+      if (!w || !w.path) continue;
+      if (w.repo_root && normRealPath(w.repo_root) !== repoReal) continue;
+      const wtId = String(w.id || '');
+      const branch = String(w.branch || '') || 'HEAD';
+      if (isWorktreeMergeQueued(w.path, liveTerms)) {
+        queued.push({ worktree_id: wtId, branch, reason: 'waits_for_commit', message: null });
+        continue;
+      }
+      if (w.dirty || (Number.isInteger(w.uncommitted_count) && w.uncommitted_count > 0)) {
+        const n = Number.isInteger(w.uncommitted_count) ? w.uncommitted_count : 0;
+        refused.push({
+          worktree_id: wtId,
+          branch,
+          reason: 'uncommitted',
+          message: n > 0 ? `${n} uncommitted ${n === 1 ? 'file' : 'files'}` : null,
+        });
+        continue;
+      }
+      if (!(Number(w.ahead) > 0)) {
+        refused.push({ worktree_id: wtId, branch, reason: 'nothing_to_merge', message: null });
+        continue;
+      }
+      if (!w.can_merge) {
+        const conflicts = Array.isArray(w.conflict_files) ? w.conflict_files.map(String).filter(Boolean) : [];
+        const msg = (w.merge_block && typeof w.merge_block.msg === 'string' && w.merge_block.msg.trim())
+          || (conflicts.length > 0 ? `CONFLICT in ${conflicts.join(', ')}` : null);
+        refused.push({ worktree_id: wtId, branch, reason: 'blocked', message: msg });
+        continue;
+      }
+      candidates.push(w);
+    }
+
+    const merged = [];
+    const failed = [];
+    const mergedBranches = [];
+    const commitsSummary = [];
+    const filesSet = new Set();
+    let stopped = false;
+
+    for (const w of candidates) {
+      const wtId = String(w.id || '');
+      const branch = String(w.branch || '') || 'HEAD';
+      if (stopped) {
+        refused.push({ worktree_id: wtId, branch, reason: 'not_tried', message: null });
+        continue;
+      }
+      const args = ['merge', w.path];
+      if (squash) args.push('--squash');
+      if (clean) args.push('--clean');
+      try {
+        const resMerge = await runWt(args);
+        const mergedBranch = (resMerge && resMerge.branch) || branch;
+        merged.push({ worktree_id: wtId, path: w.path, branch: mergedBranch, raw: resMerge });
+        if (mergedBranch) mergedBranches.push(mergedBranch);
+        if (resMerge && Array.isArray(resMerge.commits_list)) commitsSummary.push(...resMerge.commits_list);
+        if (resMerge && Array.isArray(resMerge.files)) {
+          for (const f of resMerge.files) filesSet.add(f);
+        }
+        if (clean && (!resMerge || resMerge.cleaned !== false)) {
+          forgetCachedWorktree(w.path);
+          const matchingTerms = termByWtPath.get(normRealPath(w.path)) || [];
+          if (matchingTerms.length > 0) {
+            for (const mt of matchingTerms) {
+              const pinId = (mt.labels && mt.labels['swarmbox.pin_id']) || '';
+              purgePinsForWorktree(w.path, pinId);
+              await closeTerminalCleanly(mt.address);
+            }
+          } else {
+            purgePinsForWorktree(w.path, '');
+          }
+        }
+      } catch (err) {
+        stopped = true;
+        failed.push({ path: w.path, branch: w.branch, err });
+        const conflicts = Array.isArray(err && err.data && err.data.conflict_files)
+          ? err.data.conflict_files.map(String).filter(Boolean)
+          : [];
+        const msg = (conflicts.length > 0 ? `CONFLICT in ${conflicts.join(', ')}` : '')
+          || (err && typeof err.message === 'string' && err.message.trim())
+          || 'merge failed';
+        refused.push({
+          worktree_id: wtId,
+          branch,
+          reason: err && err.code === 'merge_conflict' ? 'conflict' : 'blocked',
+          message: msg,
+        });
+      }
+    }
+
+    await refreshRepoStatus(repoRoot).catch(() => {});
+    let handoff = null;
+    if (merged.length > 0 && verify) {
+      handoff = await runHybridVerifyAndPush(repoRoot, {
+        mergedBranches,
+        commitsSummary,
+        files: Array.from(filesSet),
+        push: Boolean(push),
+      });
+    }
+    try {
+      const fresh = await runWt(['list']);
+      if (Array.isArray(fresh)) cachedWorktrees = fresh;
+    } catch (_) {
+      refreshPendingWorktrees();
+    }
+    broadcast(buildSnapshot({ type: 'snapshot' }));
+    return { merged, failed, queued, refused, handoff };
   }
 
   async function onAgentTurnEnded(tid) {
@@ -652,6 +921,8 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     forgetCachedWorktree,
     formatMainAgent,
     findMainAgentTerminal,
+    findWorktreeTerminals,
+    findWorktreeAgentTerminal,
     buildRepoStatusesSnapshot,
     refreshRepoStatus,
     refreshAllRepoStatuses,
@@ -664,7 +935,15 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     closeTerminalCleanly,
     queueMergeAfterCommit,
     cancelQueuedMerge,
+    cancelQueuedMergeForWorktree,
     isMergeQueued,
+    isWorktreeMergeQueued,
+    askWorktreeCommit,
+    askWorktreeResolve,
+    askMainCommit,
+    askMainFixPush,
+    undoMainMerge,
+    mergeAllWorktrees,
     onAgentTurnEnded,
     pendingWorktreesFor,
     inspectWorkingTreeForCwd,

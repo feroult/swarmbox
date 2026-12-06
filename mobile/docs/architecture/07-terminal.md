@@ -9,12 +9,18 @@ herdr-core terminal the Studio, the cockpit and the Sysop see; closing it on the
 |---|---|---|---|---|
 | **Status** | the item: state, progress, message (OSC 7501) | events only | last known | none |
 | **Screen text** | `GET /agents/{id}/screen` → redacted text with `[sel]/[bg]/[err]` marks, rendered as styled text; refreshed on `agent.status` or pull-to-refresh | a few KiB per refresh | the last one is cached | **redacted** by the box's secrets filter |
-| **Live terminal** | a terminal emulator widget attached to `WS /agents/{id}/pty` | the raw stream | never cached | raw (what the agent prints) |
+| **Live terminal** | a terminal emulator widget attached to `WS /agents/{id}/terminal/ws` (1.13) | the raw stream | never cached | raw (what the agent prints) |
 
 The detail opens in **screen text** (cheap, safe to cache, readable on a small screen because it reflows) and offers
 "Live" for the full terminal. This keeps most looks at an agent cheap and keeps raw bytes off the phone's disk.
 
 ## 7.2 Live terminal: reuse of the PTY bridge
+
+> **As built (1.13, M85).** The full-screen terminal already sized the PTY for the phone (`PUT /agents/{id}/size`, 1.4)
+> and typed through `POST /agents/{id}/send`. The live socket is `WS /m/v1/agents/{id}/terminal/ws`
+> ([04 §4.10](04-contracts.md)): it carries the bytes of that same held stream (a `replay` first, then live), never
+> input and never a size of its own, so the peek/take-over below became the hold (the phone that shows the terminal full
+> screen is its active device until it leaves, as a Studio window typed in). The design below is kept for its reasons.
 
 `/m/v1/agents/{id}/pty` is the gateway's existing `/ws/pty/<address>` behind the mobile auth. The protocol stays:
 

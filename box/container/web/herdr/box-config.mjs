@@ -115,7 +115,7 @@ function reportedVersion(cmd) {
   return version;
 }
 
-function listAddonsSnapshot(env = process.env) {
+export function listAddonsSnapshot(env = process.env) {
   const imageDir = env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/local/lib/swarmbox/addons';
   const userDir = path.join(SB_CONFIG_DIR, 'addons');
   const dataDir = path.join(SB_DATA_DIR, 'addons');
@@ -138,6 +138,8 @@ function listAddonsSnapshot(env = process.env) {
         update: conf.UPDATE || 'managed',
         level,
         isAgent: fs.existsSync(path.join(addonDir, 'agent', 'agent.conf')),
+        // a prepare.sh runs at its install (and at every box start): it (re)starts what the addon serves
+        hasPrepare: fs.existsSync(path.join(addonDir, 'prepare.sh')),
       });
     }
   }

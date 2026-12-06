@@ -1,0 +1,2 @@
+- Added: the app's Settings › This box changes the agents' language, the Studio's language, the default agent and where new sessions work (a new worktree, the same folder, or ask), and shows the box's version, image, commit, voice model and counts of packages, local models and addons (Mobile API 1.12, `GET` and `PATCH /m/v1/box/settings`).
+- Added: the default agent can be chosen inside the box, with no host restart: the choice wins over the host's `AGENT` until changed again, for the Studio's New agent, `yolo` and the sysop alike.

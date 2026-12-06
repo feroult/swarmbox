@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/diff.schema.json",
+  "title": "GET /m/v1/worktrees/{id}/diff?file=",
+  "description": "A worktree's changes against its base as a unified diff (1.9, capability worktrees.detail, scope read): git diff base...branch, of one file when file is given (relative to the worktree's root). At most 262144 bytes (256 KiB), cut on a character. Refused: 404 no_such_worktree; 409 base_missing.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["worktree_id", "base", "branch", "file", "text", "truncated"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "worktree_id": { "$ref": "common.schema.json#/$defs/id" },
+    "base": { "type": "string", "minLength": 1 },
+    "branch": { "description": "null on a detached HEAD (the diff is of HEAD).", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+    "file": { "description": "The one file asked for, else null.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+    "text": { "description": "The unified diff, empty when nothing changed.", "type": "string", "maxLength": 262144 },
+    "truncated": { "description": "The diff is longer than text.", "type": "boolean" }
+  },
+  "additionalProperties": false
+}

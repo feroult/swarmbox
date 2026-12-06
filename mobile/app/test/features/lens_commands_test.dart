@@ -23,14 +23,26 @@ Future<TestLink> _openLens(WidgetTester tester, String agentId, {TestLink? link,
 }
 
 String _plain(WidgetTester tester, Key key) {
-  final text = tester.widget<Text>(find.byKey(key));
+  final text = tester.widget<Text>(
+    find.descendant(of: find.byKey(key), matching: find.byType(Text), matchRoot: true).first,
+  );
   return text.data ?? text.textSpan?.toPlainText() ?? '';
 }
 
-/// Opens the keys under a permission dialog's two buttons.
+/// Opens the terminal's keys, in a sheet, from a permission dialog's More keys.
 Future<void> _moreKeys(WidgetTester tester) async {
   await _reveal(tester, const Key('dialog-more-keys'));
   await tester.tap(find.byKey(const Key('dialog-more-keys')));
+  await tester.pumpAndSettle();
+}
+
+/// Holds [key] down past the 700 ms a held answer takes.
+Future<void> _hold(WidgetTester tester, Key key) async {
+  await _reveal(tester, key);
+  final hold = await tester.startGesture(tester.getCenter(find.byKey(key)));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 800));
+  await hold.up();
   await tester.pumpAndSettle();
 }
 
@@ -45,8 +57,14 @@ void main() {
   group('the summary on top', () {
     testWidgets('its text, its age and why, in the colour of what it asks', (tester) async {
       await _openLens(tester, 't2');
-      expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run sudo apt-get install libpq-dev'));
-      expect(find.text('BLOCKED'), findsOneWidget, reason: 'why the sysop wrote it, as a badge');
+      expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run rm -rf dist'));
+      final summary = find.byKey(const Key('lens-summary-current'));
+      expect(
+        find.descendant(of: summary, matching: find.text('Blocked')),
+        findsOneWidget,
+        reason: 'why the sysop wrote it, a quiet word',
+      );
+      expect(find.descendant(of: summary, matching: find.byIcon(Icons.back_hand_outlined)), findsOneWidget);
       expect(find.text('09:40'), findsOneWidget, reason: 'and when');
     });
 
@@ -63,19 +81,22 @@ void main() {
       );
     });
 
-    testWidgets('Refresh asks for one now, and it comes', (tester) async {
+    testWidgets('pulled down, the Lens asks for one now, and it comes', (tester) async {
       final link = await _openLens(tester, 't3');
       expect(find.text('No summary yet.'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('lens-refresh')));
+      await tester.fling(find.byKey(const Key('lens-body')), const Offset(0, 400), 1000);
       await tester.pumpAndSettle();
       expect(link.box.agent('t3').summary!.trigger, SummaryTrigger.asked);
       expect(find.text('No summary yet.'), findsNothing);
       expect(find.text('Asked: the summary comes in a moment'), findsOneWidget);
     });
 
-    testWidgets('a box without summaries has no Refresh', (tester) async {
-      await _openLens(tester, 't3', link: TestLink(only: {'sysop'}));
-      expect(find.byKey(const Key('lens-refresh')), findsNothing);
+    testWidgets('a box without summaries is not asked for one', (tester) async {
+      final link = await _openLens(tester, 't3', link: TestLink(only: {'sysop'}));
+      await tester.fling(find.byKey(const Key('lens-body')), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+      expect(link.box.agent('t3').summary, isNull);
+      expect(find.byKey(const Key('lens-summary-asked')), findsNothing);
     });
   });
 
@@ -84,10 +105,7 @@ void main() {
       tester,
     ) async {
       final link = await _openLens(tester, 't2');
-      expect(
-        tester.widget<SelectableText>(find.byKey(const Key('lens-screen-text'))).data,
-        contains('Do you want to proceed?'),
-      );
+      expect(_plain(tester, const Key('lens-screen-text')), contains('Do you want to proceed?'));
       final first = link.screenReads;
       await tester.pump(const Duration(seconds: 2));
       expect(link.screenReads, first + 1);
@@ -114,40 +132,60 @@ void main() {
       final stepUp = FakeStepUp();
       final link = await _openLens(tester, 't2', stepUp: stepUp);
       await _moreKeys(tester);
-      await _reveal(tester, const Key('key-enter'));
       await tester.tap(find.byKey(const Key('key-enter')));
       await tester.pumpAndSettle();
       expect(stepUp.asked, ["Send {Enter} to Backoff Cap's dialog?"]);
       expect(link.stepUps, [true]);
       expect(link.box.agent('t2').state, AgentState.working);
       expect(find.byKey(const Key('lens-dialog')), findsNothing);
+      expect(find.byKey(const Key('dialog-keys-sheet')), findsNothing, reason: 'answered: the keys sheet closes');
     });
 
     testWidgets('Allow, held, after the step-up answers 1 (Yes)', (tester) async {
       final stepUp = FakeStepUp();
       final link = await _openLens(tester, 't2', stepUp: stepUp);
-      await _reveal(tester, const Key('decision-primary'));
-      final hold = await tester.startGesture(tester.getCenter(find.byKey(const Key('decision-primary'))));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 800));
-      await hold.up();
-      await tester.pumpAndSettle();
+      await _hold(tester, const Key('decision-primary'));
       expect(stepUp.asked, ["Send 1 to Backoff Cap's dialog?"]);
       expect(link.sends.last, ('t2', true, '1'));
     });
 
-    testWidgets('Deny answers Esc (No)', (tester) async {
+    testWidgets('Allow for this session, offered by the dialog and held, answers 2', (tester) async {
       final link = await _openLens(tester, 't2');
-      await _reveal(tester, const Key('decision-secondary'));
-      await tester.tap(find.byKey(const Key('decision-secondary')));
+      await _hold(tester, const Key('dialog-allow-session'));
+      expect(link.sends.last, ('t2', true, '2'));
+    });
+
+    testWidgets('a light tap on a held answer only says to hold it', (tester) async {
+      final link = await _openLens(tester, 't2');
+      await _reveal(tester, const Key('dialog-allow-session'));
+      await tester.tap(find.byKey(const Key('dialog-allow-session')));
+      await tester.pump();
+      expect(find.text('Hold to allow for this session'), findsOneWidget);
+      expect(link.sends, isEmpty);
+    });
+
+    testWidgets('Say another way… answers No (Esc), then the composer goes straight to the agent, focused', (
+      tester,
+    ) async {
+      final link = await _openLens(tester, 't2');
+      await _reveal(tester, const Key('dialog-say-another'));
+      await tester.tap(find.byKey(const Key('dialog-say-another')));
       await tester.pumpAndSettle();
       expect(link.sends.last, ('t2', true, '{Esc}'));
+      expect(find.text('Type to the agent…'), findsOneWidget, reason: 'the composer in Direct mode');
+      final field = tester.widget<TextField>(
+        find.descendant(of: find.byKey(const Key('dock-field')), matching: find.byType(TextField), matchRoot: true),
+      );
+      expect(field.focusNode!.hasFocus, isTrue);
+      await tester.enterText(find.byKey(const Key('dock-field')), 'keep dist, clean build/ instead');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      expect(link.sends.last, ('t2', false, 'keep dist, clean build/ instead'));
     });
 
     testWidgets('the step-up cancelled: nothing is sent', (tester) async {
       final link = await _openLens(tester, 't2', stepUp: FakeStepUp(passes: false));
       await _moreKeys(tester);
-      await _reveal(tester, const Key('key-esc'));
       await tester.tap(find.byKey(const Key('key-esc')));
       await tester.pumpAndSettle();
       expect(link.stepUps, isEmpty);
@@ -158,7 +196,6 @@ void main() {
     testWidgets('on the web: the sheet shows exactly the keys', (tester) async {
       final link = await _openLens(tester, 't2', stepUp: FakeStepUp(kind_: StepUpKind.confirm));
       await _moreKeys(tester);
-      await _reveal(tester, const Key('dialog-words'));
       await tester.enterText(find.byKey(const Key('dialog-words')), 'yes');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
@@ -265,7 +302,8 @@ void main() {
         find.descendant(of: find.byKey(const Key('shell-input')), matching: find.byType(EditableText)),
       );
       expect(field().focusNode.hasFocus, isFalse);
-      await tester.tap(find.byKey(const Key('lens-screen-text')));
+      // On the first line's prompt, not on a link of the screen.
+      await tester.tapAt(tester.getTopLeft(find.byKey(const Key('lens-screen-text'))) + const Offset(4, 8));
       await tester.pump();
       expect(field().focusNode.hasFocus, isTrue);
       expect(tester.testTextInput.isVisible, isTrue);

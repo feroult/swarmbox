@@ -37,6 +37,24 @@ void main() {
     expect(calls, ['clear', 'capsule', 'stop', 'speak']);
   });
 
+  testWidgets('compact, the dock is one 48 px row with its controls still 48 px', (tester) async {
+    // In a column, as at the foot of a screen.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SbTheme.dark(),
+        home: const Scaffold(
+          body: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [SbDock(placeholder: 'Steer…', stopLabel: 'Stop', speakLabel: 'Speak', compact: true)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(SbDock)).height, 48 + SbDock.compactPadding.vertical);
+    expect(tester.getSize(find.byKey(const Key('dock-capsule'))).height, 48);
+    expect(tester.getSize(find.byKey(const Key('dock-speak'))).height, 48);
+  });
+
   testWidgets('without a goal running there is no Stop, and without a target no chip', (tester) async {
     await _pump(tester, const SbDock(placeholder: 'Tell the sysop…', speakLabel: 'Speak', speakWithLabel: true));
     expect(find.byKey(const Key('dock-stop')), findsNothing);
@@ -112,6 +130,19 @@ void main() {
     await g.moveBy(const Offset(-60, 0));
     await g.up();
     expect(calls, ['start', 'end false', 'start', 'slide true', 'slide false', 'slide true', 'end true']);
+  });
+
+  testWidgets('Speak is felt: a press, each crossing of the discard line, and the release', (tester) async {
+    final felt = <SbHaptic>[];
+    await _pump(
+      tester,
+      SbDock(placeholder: 'Tell the sysop…', speakLabel: 'Speak', onSpeakStart: () {}, onHaptic: felt.add),
+    );
+    final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-speak'))));
+    await g.moveBy(const Offset(-100, 0));
+    await g.moveBy(const Offset(60, 0));
+    await g.up();
+    expect(felt, [SbHaptic.medium, SbHaptic.selection, SbHaptic.selection, SbHaptic.light]);
   });
 
   testWidgets('Speak disabled: no hold, and a tap still reaches onSpeak (to say why)', (tester) async {

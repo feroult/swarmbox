@@ -26,6 +26,9 @@ class _OfflineBoxLink implements BoxLink {
   @override
   final BoxMeta meta;
 
+  @override
+  bool get metaKnown => true;
+
   final _changes = StreamController<Snapshot>.broadcast();
 
   @override
@@ -95,7 +98,7 @@ class _OfflineBoxLink implements BoxLink {
   }) async => _offline();
 
   @override
-  Future<void> closeAgent(String agentId, {bool? dropPin}) async => _offline();
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async => _offline();
 
   @override
   Future<void> renameAgent(String agentId, String title) async => _offline();
@@ -135,7 +138,16 @@ class _OfflineBoxLink implements BoxLink {
   Stream<SysopNotification> get notifications => const Stream.empty();
 
   @override
+  Stream<BoxTheme> get boxThemes => const Stream.empty();
+
+  @override
+  Stream<AgentPulseFrame> get pulses => const Stream.empty();
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
   Future<void> close() async => _changes.close();
@@ -147,6 +159,14 @@ Future<void> _untilRecording(WidgetTester tester, FakeMicrophone mic) async {
   }
   await tester.pump();
   expect(mic.recording, isTrue);
+}
+
+/// Home's Merge opens the worktree's merge sheet (M71): Merge there, and confirm Close & remove.
+Future<void> _mergeFromSheet(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('wt-merge-go')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('wt-merge-confirm-ok')));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -189,8 +209,11 @@ void main() {
 
       final wtId = link.box.snapshot.worktrees.first.worktreeId;
       await tester.scrollUntilVisible(find.byKey(Key('merge-$wtId')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(Key('merge-$wtId'))); // clear of the dock and the demo capsule
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('merge-$wtId')));
       await tester.pumpAndSettle();
+      await _mergeFromSheet(tester);
 
       expect(link.mergedWorktrees, [wtId]);
       expect(link.goals, isEmpty, reason: 'clean Merge must NOT call sendGoal');
@@ -216,8 +239,11 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.byKey(Key('merge-${wt.worktreeId}'))); // clear of the dock and the demo capsule
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('merge-${wt.worktreeId}')));
       await tester.pumpAndSettle();
+      await _mergeFromSheet(tester);
 
       expect(link.mergedWorktrees, [wt.worktreeId]);
       expect(link.goals, isEmpty, reason: 'no goal before user taps Resolve with Sysop');
@@ -257,17 +283,17 @@ void main() {
 
       expect(find.text('Run shell command'), findsOneWidget);
       expect(find.text('git push origin feat/wave3'), findsOneWidget);
-      expect(find.byKey(const Key('dialog-option-allow_session')), findsOneWidget);
+      expect(find.byKey(const Key('dialog-allow-session')), findsOneWidget, reason: 'the session option, held too');
 
       await tester.scrollUntilVisible(
-        find.byKey(const Key('decision-secondary')),
+        find.byKey(const Key('dialog-say-another')),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.byKey(const Key('decision-secondary')));
+      await tester.tap(find.byKey(const Key('dialog-say-another')));
       await tester.pumpAndSettle();
 
-      expect(link.dialogResponses, [('t2', 'deny', 'dlg_t2_01', true)]);
+      expect(link.dialogResponses, [('t2', 'deny', 'dlg_t2_01', true)], reason: 'Say another way… answers No first');
       expect(link.goals, isEmpty);
     });
 

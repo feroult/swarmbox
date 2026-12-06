@@ -75,6 +75,8 @@ class PairedLink implements BoxLink {
   final _statuses = StreamController<LinkStatus>.broadcast();
   final _readSynced = StreamController<ReadSyncedFrame>.broadcast();
   final _notifications = StreamController<SysopNotification>.broadcast();
+  final _boxThemes = StreamController<BoxTheme>.broadcast();
+  final _pulses = StreamController<AgentPulseFrame>.broadcast();
   late LinkStatus _status;
   BoxMeta? _meta;
   Snapshot? _latest;
@@ -87,7 +89,7 @@ class PairedLink implements BoxLink {
   StreamSubscription<void>? _renewals;
   var _attempt = 0; // reads failed in a row, for the backoff
   Duration? _retryAfter; // what the box's last 429 asked for
-  String? _lastProblem; // the last read's failure, noted even while live
+  LinkProblem? _lastProblem; // the last read's failure, noted even while live
   var _metaStale = false; // read the meta again at the next read (a drop, a new epoch)
   var _resetPending = false; // a reset is waiting for its snapshot before the socket resumes
 
@@ -108,6 +110,9 @@ class PairedLink implements BoxLink {
 
   /// Whether the events socket is open now (the box is followed live).
   bool get live => _socket?.isOpen ?? false;
+
+  @override
+  bool get metaKnown => _meta != null;
 
   @override
   BoxMeta get meta {
@@ -133,7 +138,7 @@ class PairedLink implements BoxLink {
   /// This phone's id for the box.
   String get deviceId => _pairing.deviceId;
 
-  void _set(LinkHealth health, {String? problem, Duration? retryIn}) {
+  void _set(LinkHealth health, {LinkProblem? problem, Duration? retryIn}) {
     if (_closed) return;
     final now = _clock();
     final wasLive = _status.health == LinkHealth.live;
@@ -196,6 +201,10 @@ class PairedLink implements BoxLink {
         if (event.data case SysopNotifyEvent(:final notify)) {
           _notifications.add(SysopNotification(notify: notify, at: event.ts, seq: event.seq));
         }
+        if (event.data case BoxThemeEvent(:final changed)) {
+          _meta = _meta?.copyWith(theme: changed.theme); // meta says the family the box shows now
+          _boxThemes.add(changed.theme);
+        }
         final now = _latest;
         if (now == null) return;
         try {
@@ -206,6 +215,8 @@ class PairedLink implements BoxLink {
         }
       case SocketReadSynced(:final synced):
         _readSynced.add(synced);
+      case SocketPulse(:final pulse):
+        _pulses.add(pulse);
       case SocketReset(:final reason):
         _resetPending = true;
         if (reason == ResetReason.newEpoch) _metaStale = true; // a restarted box: its version and capabilities too
@@ -214,7 +225,7 @@ class PairedLink implements BoxLink {
         if (closeCode == 4401) _session.forgetToken(); // the token ended: the next try logs in first
         _metaStale = true;
         final everLive = _status.lastLive != null;
-        _set(everLive ? LinkHealth.degraded : LinkHealth.connecting, problem: _describe(cause), retryIn: retryIn);
+        _set(everLive ? LinkHealth.degraded : LinkHealth.connecting, problem: _unreachable(cause), retryIn: retryIn);
         unawaited(_read(run)); // a fresh state, a new token, or the news that the device was unpaired
     }
   }
@@ -274,33 +285,34 @@ class PairedLink implements BoxLink {
         _revoked();
       } else {
         _retryAfter = e.retryAfter;
-        _note('${e.status} ${e.error.code}: ${e.error.message}');
+        _note(LinkProblem(LinkProblemKind.boxSaid, detail: '${e.status} ${e.error.code}: ${e.error.message}'));
       }
       return false;
     } on AccessSignInNeeded catch (e) {
-      _halt(LinkHealth.needsLogin, 'Cloudflare Access: sign in again (${e.reason})');
+      _halt(LinkHealth.needsLogin, LinkProblem(LinkProblemKind.signInAgain, detail: e.reason));
       return false;
     } on AccessRequired catch (e) {
       _accessRequired = e;
       if (gate == null) {
-        _halt(LinkHealth.needsLogin, 'the box is behind Cloudflare Access: sign in');
+        _halt(LinkHealth.needsLogin, const LinkProblem(LinkProblemKind.accessRequired));
       } else {
         gate!.dropAccessToken(); // refused before its end: the next read refreshes it
-        _note('Cloudflare Access refused the token');
+        _note(const LinkProblem(LinkProblemKind.accessRefused));
       }
       return false;
     } on BoxProtocolError catch (e) {
+      final problem = LinkProblem(LinkProblemKind.unexpected, detail: e.message);
       if (e.isLoginWall) {
-        _halt(LinkHealth.needsLogin, e.message);
+        _halt(LinkHealth.needsLogin, problem);
       } else {
-        _note(e.message);
+        _note(problem);
       }
       return false;
     } on BoxUnreachable catch (e) {
-      _note(_describe(e.cause));
+      _note(_unreachable(e.cause));
       return false;
     } on BoxNoAnswer catch (e) {
-      _note(_describe(e.cause));
+      _note(LinkProblem(LinkProblemKind.noAnswer, detail: '${e.cause}'));
       return false;
     } finally {
       _reading = null;
@@ -308,24 +320,24 @@ class PairedLink implements BoxLink {
   }();
 
   /// Why this app cannot follow the box, or null.
-  String? _incompatibility(BoxMeta meta) {
+  LinkProblem? _incompatibility(BoxMeta meta) {
     final major = meta.apiVersion.split('.').first;
-    if (major != protocolVersion.split('.').first) return 'the box speaks /m/v$major, this app /m/v1';
+    if (major != protocolVersion.split('.').first) return LinkProblem(LinkProblemKind.otherApi, boxApi: major);
     if (!app.atLeastVersion(appVersion, meta.minAppVersion)) {
-      return 'the box asks for the app ${meta.minAppVersion} or newer; this is $appVersion';
+      return LinkProblem(LinkProblemKind.appTooOld, minApp: meta.minAppVersion, thisApp: appVersion);
     }
     return null;
   }
 
   /// A problem while connecting or degraded, noted without changing the state (kept for a reload that fails while
   /// the status still says live).
-  void _note(String problem) {
+  void _note(LinkProblem problem) {
     _lastProblem = problem;
     if (_status.health == LinkHealth.live) return;
     _set(_status.health, problem: problem, retryIn: _status.retryIn);
   }
 
-  void _halt(LinkHealth health, String problem) {
+  void _halt(LinkHealth health, LinkProblem problem) {
     _again?.cancel();
     final socket = _socket;
     _socket = null;
@@ -334,7 +346,9 @@ class PairedLink implements BoxLink {
     _set(health, problem: problem);
   }
 
-  static String _describe(Object? cause) => cause == null ? 'the socket closed' : '$cause';
+  static LinkProblem _unreachable(Object? cause) => cause == null
+      ? const LinkProblem(LinkProblemKind.socketClosed)
+      : LinkProblem(LinkProblemKind.unreachable, detail: '$cause');
 
   void _publish(Snapshot next) {
     if (_closed) return;
@@ -413,6 +427,27 @@ class PairedLink implements BoxLink {
   }
 
   @override
+  Stream<TerminalSignal>? terminal(String agentId) {
+    if (!capabilities.contains('terminal.stream')) return null;
+    TerminalSocket? socket;
+    StreamSubscription<TerminalSignal>? signals;
+    late final StreamController<TerminalSignal> out;
+    out = StreamController<TerminalSignal>(
+      onListen: () {
+        final s = socket = TerminalSocket(_pairing.base, agentId, headers: _headers);
+        signals = s.signals.listen(out.add);
+        s.start();
+      },
+      onCancel: () async {
+        await signals?.cancel();
+        await socket?.close();
+        await out.close();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
       _command(() => _session.screen(agentId, lines: lines, since: since));
 
@@ -432,8 +467,10 @@ class PairedLink implements BoxLink {
   );
 
   @override
-  Future<void> closeAgent(String agentId, {bool? dropPin}) =>
-      _command(() => _session.closeAgent(agentId, dropPin: dropPin));
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async {
+    if (park != null) requireCapability(this, BoxCapability.agentsPark);
+    await _command(() => _session.closeAgent(agentId, dropPin: dropPin, park: park));
+  }
 
   @override
   Future<void> renameAgent(String agentId, String title) => _command(() => _session.renameAgent(agentId, title));
@@ -458,6 +495,25 @@ class PairedLink implements BoxLink {
 
   @override
   Future<void> updateSysopConfig(Autonomy autonomy) => _command(() => _session.updateSysopConfig(autonomy));
+
+  /// Once the box takes them, the meta this link keeps says the new settings (the box sends no event for them).
+  @override
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request) async {
+    await _command(() => _session.updateSysopSettings(request));
+    final s = _meta?.sysop;
+    if (s == null) return;
+    _meta = _meta!.copyWith(
+      sysop: s.copyWith(
+        autonomy: request.autonomy ?? s.autonomy,
+        brain: request.brain ?? s.brain,
+        model: request.model ?? s.model,
+        countdown: request.countdown ?? s.countdown,
+        autoname: request.autoname ?? s.autoname,
+        autocontext: request.autocontext ?? s.autocontext,
+        summaries: request.summaries ?? s.summaries,
+      ),
+    );
+  }
 
   @override
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) =>
@@ -490,15 +546,140 @@ class PairedLink implements BoxLink {
   Stream<SysopNotification> get notifications => _notifications.stream;
 
   @override
+  Stream<BoxTheme> get boxThemes => _boxThemes.stream;
+
+  @override
+  Stream<AgentPulseFrame> get pulses => _pulses.stream;
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async {
     if (!capabilities.contains('briefing')) return null;
     return _command(() => _session.getBriefing(since: since));
   }
 
+  // ---- 1.9 (04 §4.7) ----
+
+  @override
+  Future<FileStat> fileStat(String path, {String? cwd}) =>
+      _needs(BoxCapability.files, () => _session.fileStat(path, cwd: cwd));
+
+  @override
+  Future<FileList> fileList(String path) => _needs(BoxCapability.files, () => _session.fileList(path));
+
+  @override
+  Future<FileText> fileRead(String path, {int? max}) =>
+      _needs(BoxCapability.files, () => _session.fileRead(path, max: max));
+
+  @override
+  Future<FileBytes> fileRaw(String path) => _needs(BoxCapability.files, () => _session.fileRaw(path));
+
+  @override
+  Future<PreviewList> previews() => _needs(BoxCapability.previews, _session.previews);
+
+  @override
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) =>
+      _needs(BoxCapability.usage, () => _session.usage(period: period));
+
+  @override
+  Future<WorktreeDetail> worktreeDetail(String worktreeId) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.worktree(worktreeId));
+
+  @override
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.worktreeDiff(worktreeId, file: file));
+
+  @override
+  Future<PushStarted> pushWorktree(String worktreeId) =>
+      _needs(BoxCapability.worktreesPush, () => _session.pushWorktree(worktreeId));
+
+  @override
+  Future<SyncWorktreeResult> syncWorktree(String worktreeId, {bool rebase = false}) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.syncWorktree(worktreeId, rebase: rebase ? true : null));
+
+  @override
+  Future<void> removeWorktree(String worktreeId, {bool force = false}) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.removeWorktree(worktreeId, force: force ? true : null));
+
+  // ---- 1.10 (04 §4.8) ----
+
+  @override
+  Future<PreviewShareResult> sharePreview(int port) =>
+      _needs(BoxCapability.previewsManage, () => _session.sharePreview(port));
+
+  @override
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false}) =>
+      _needs(BoxCapability.previewsManage, () => _session.removePreview(port, confirm: confirm));
+
+  @override
+  Future<BoxSettings> boxSettings() => _needs(BoxCapability.boxSettings, _session.boxSettings);
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) =>
+      _needs(BoxCapability.boxSettings, () => _session.updateBoxSettings(request));
+
+  @override
+  Future<PreviewRemoveResult> prunePreviews() => _needs(BoxCapability.previewsManage, _session.prunePreviews);
+
+  @override
+  Future<void> renameParked(String pinId, String title) =>
+      _needs(BoxCapability.agentsPark, () => _session.renameParked(pinId, title));
+
+  @override
+  Future<void> forgetParked(String pinId) => _needs(BoxCapability.agentsPark, () => _session.forgetParked(pinId));
+
+  @override
+  Future<WorktreeAgentResult> commitWorktree(String worktreeId, {bool thenMerge = false, bool? squash, bool? clean}) =>
+      _needs(
+        BoxCapability.worktreesCommit,
+        () => _session.commitWorktree(worktreeId, thenMerge: thenMerge, squash: squash, clean: clean),
+      );
+
+  @override
+  Future<WorktreeAgentResult> resolveWorktree(String worktreeId) =>
+      _needs(BoxCapability.worktreesCommit, () => _session.resolveWorktree(worktreeId));
+
+  @override
+  Future<WorktreeAgentResult> cancelQueuedMerge(String worktreeId) =>
+      _needs(BoxCapability.worktreesCommit, () => _session.cancelQueuedMerge(worktreeId));
+
+  @override
+  Future<PushJob?> repoMainAction(String repoId, RepoMainAction action) =>
+      _needs(BoxCapability.reposMain, () => _session.repoMainAction(repoId, action));
+
+  @override
+  Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) =>
+      _needs(BoxCapability.reposMain, () => _session.mergeAllWorktrees(repoId, squash: squash, clean: clean));
+
+  @override
+  Future<RepoContextDetail> repoContext(String repoId) =>
+      _needs(BoxCapability.reposContext, () => _session.repoContext(repoId));
+
+  @override
+  Future<void> rewriteRepoContext(String repoId) =>
+      _needs(BoxCapability.reposContext, () => _session.rewriteRepoContext(repoId));
+
+  /// The box's administration (1.14, [BoxCapability.boxAdmin]): [call] on this box's session, refused `unsupported`
+  /// without the capability; the box's refusals and a lost link as every command reports them. The admin feature's
+  /// data layer is its only caller (`BoxAdminSource`).
+  Future<T> admin<T>(Future<T> Function(BoxSession session) call) =>
+      _needs(BoxCapability.boxAdmin, () => call(_session));
+
+  /// The sysop's activity (1.14, [BoxCapability.sysopActivity]): [call] on this box's session, refused `unsupported`
+  /// without the capability; failures as every command reports them. The sysop activity feature's data layer is its
+  /// only caller (`BoxActivitySource`).
+  Future<T> activity<T>(Future<T> Function(BoxSession session) call) =>
+      _needs(BoxCapability.sysopActivity, () => call(_session));
+
+  /// [call] when the box serves [capability], else refused `unsupported`.
+  Future<T> _needs<T>(String capability, Future<T> Function() call) async {
+    requireCapability(this, capability);
+    return _command(call);
+  }
+
   /// A call to the box, its failures as every link reports them. A revoked device stops the link, as a read does.
   Future<T> _command<T>(Future<T> Function() call) async {
     if (_closed) throw const LinkRefusal('closed', 'the link to this box is closed');
-    if (_status.halted) throw LinkRefusal('sign_in_needed', _status.problem ?? 'the box needs a sign-in');
+    if (_status.halted) throw LinkRefusal('sign_in_needed', '${_status.problem ?? 'the box needs a sign-in'}');
     try {
       return await call();
     } on BoxApiException catch (e) {
@@ -511,10 +692,10 @@ class PairedLink implements BoxLink {
     } on BoxProtocolError catch (e) {
       throw LinkRefusal(e.isLoginWall ? 'sign_in_needed' : 'protocol_error', e.message);
     } on BoxUnreachable catch (e) {
-      throw LinkRefusal('unreachable', _describe(e.cause));
+      throw LinkRefusal('unreachable', '${_unreachable(e.cause)}');
     } on BoxNoAnswer catch (e) {
       // Sent, and no answer in time: it may have been applied. Never sent again on its own.
-      throw LinkRefusal('no_answer', _describe(e.cause));
+      throw LinkRefusal('no_answer', '${e.cause}');
     }
   }
 
@@ -532,5 +713,7 @@ class PairedLink implements BoxLink {
     await _statuses.close();
     await _readSynced.close();
     await _notifications.close();
+    await _boxThemes.close();
+    await _pulses.close();
   }
 }

@@ -24,6 +24,7 @@ export const REVOKED_KEPT_MS = 30 * 24 * 3600 * 1000;
 export const MAX_DEVICES = 20;
 const LOCK_WAIT_MS = 2_000;
 const DEVICES_SCHEMA = 1;
+const ADMIN_PAIRING = 'admin-pairing.json';
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now() } = {}) {
@@ -84,6 +85,13 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
 
   const iso = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 
+  /** Whether the owner opened the admin pairing (admin-pairing.json, written by swarmbox-mobile) and it has not ended. */
+  function adminPairingOpen() {
+    const open = read(ADMIN_PAIRING, null);
+    const until = open && typeof open.until === 'string' ? Date.parse(open.until) : NaN;
+    return Number.isFinite(until) && until > now();
+  }
+
   function devices() {
     const list = devicesDoc().devices;
     return Array.isArray(list) ? list.filter((d) => d && typeof d.device_id === 'string' && !d.revoked) : [];
@@ -127,8 +135,12 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
       return Array.isArray(list) && list.some((d) => d && d.revoked === true && typeof d.revoked_at === 'string' && d.revoked_at > since);
     },
 
-    /** Registers a paired phone and answers its record; throws an Error of code 'device_cap' past MAX_DEVICES. */
-    addDevice({ name, platform, publicKey, scopes, pairedBy = 'local', email = null }) {
+    /**
+     * Registers a paired phone and answers its record; throws an Error of code 'device_cap' past MAX_DEVICES. `adminScope`: the
+     * scope it also gets when the owner opened the box's admin pairing (`swarmbox-mobile admin allow`: admin-pairing.json, until a
+     * moment), which this pairing then closes; never otherwise.
+     */
+    addDevice({ name, platform, publicKey, scopes, pairedBy = 'local', email = null, adminScope = null }) {
       const record = {
         device_id: `d_${randomBytes(8).toString('hex')}`,
         name,
@@ -145,6 +157,10 @@ export function createMobileStore({ dir = mobileStateDir(), now = () => Date.now
           throw Object.assign(new Error(`${MAX_DEVICES} devices are paired already`), { code: 'device_cap' });
         }
         const doc = devicesDoc();
+        if (adminScope && adminPairingOpen()) {
+          record.scopes = [...scopes, adminScope];
+          fs.rmSync(file(ADMIN_PAIRING), { force: true }); // one phone per opening
+        }
         writeDevices(doc, [...(Array.isArray(doc.devices) ? doc.devices : []), record]);
       });
       return record;

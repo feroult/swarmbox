@@ -19,6 +19,7 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'snapshot': (j) => Snapshot.fromJson(j).toJson(),
   'event': (j) => BoxEvent.fromJson(j).toJson(),
   'frame': (j) => ControlFrame.fromJson(j).toJson(),
+  'terminal-frame': (j) => TerminalFrame.fromJson(j).toJson(),
   'pair-offer': (j) => PairOffer.fromJson(j).toJson(),
   'pair-request': (j) => PairRequest.fromJson(j).toJson(),
   'pair-response': (j) => PairResponse.fromJson(j).toJson(),
@@ -34,6 +35,55 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'voice-result': (j) => VoiceResult.fromJson(j).toJson(),
   'send-request': (j) => SendRequest.fromJson(j).toJson(),
   'size-request': (j) => SizeRequest.fromJson(j).toJson(),
+  'file-stat': (j) => FileStat.fromJson(j).toJson(),
+  'file-list': (j) => FileList.fromJson(j).toJson(),
+  'file-text': (j) => FileText.fromJson(j).toJson(),
+  'preview-list': (j) => PreviewList.fromJson(j).toJson(),
+  'usage-report': (j) => UsageReport.fromJson(j).toJson(),
+  'worktree-detail': (j) => WorktreeDetail.fromJson(j).toJson(),
+  'diff': (j) => WorktreeDiff.fromJson(j).toJson(),
+  'push-job': (j) => PushStarted.fromJson(j).toJson(),
+  'worktree-sync-request': (j) => SyncWorktreeRequest.fromJson(j).toJson(),
+  'worktree-sync-result': (j) => SyncWorktreeResult.fromJson(j).toJson(),
+  'worktree-remove-request': (j) => RemoveWorktreeRequest.fromJson(j).toJson(),
+  'agent-close-request': (j) => CloseAgentRequest.fromJson(j).toJson(),
+  'preview-share-result': (j) => PreviewShareResult.fromJson(j).toJson(),
+  'preview-remove-request': (j) => RemovePreviewRequest.fromJson(j).toJson(),
+  'preview-remove-result': (j) => PreviewRemoveResult.fromJson(j).toJson(),
+  'parked-rename-request': (j) => RenameParkedRequest.fromJson(j).toJson(),
+  'parked-forget-request': (j) => ForgetParkedRequest.fromJson(j).toJson(),
+  'worktree-commit-request': (j) => CommitWorktreeRequest.fromJson(j).toJson(),
+  'worktree-agent-result': (j) => WorktreeAgentResult.fromJson(j).toJson(),
+  'repo-main-request': (j) => RepoMainRequest.fromJson(j).toJson(),
+  'merge-all-request': (j) => MergeAllRequest.fromJson(j).toJson(),
+  'merge-all-result': (j) => MergeAllResult.fromJson(j).toJson(),
+  'box-settings': (j) => BoxSettings.fromJson(j).toJson(),
+  'box-settings-request': (j) => UpdateBoxSettingsRequest.fromJson(j).toJson(),
+  'sysop-config-request': (j) => UpdateSysopConfigRequest.fromJson(j).toJson(),
+  'sysop-event-list': (j) => SysopEventList.fromJson(j).toJson(),
+  'automation-list': (j) => AutomationList.fromJson(j).toJson(),
+  'automation-action-request': (j) => AutomationActionRequest.fromJson(j).toJson(),
+  'sysop-note-list': (j) => SysopNoteList.fromJson(j).toJson(),
+  'sysop-note-delete-request': (j) => DeleteSysopNoteRequest.fromJson(j).toJson(),
+  'repo-context': (j) => RepoContextDetail.fromJson(j).toJson(),
+  'upload-result': (j) => UploadResult.fromJson(j).toJson(),
+  'job': (j) => JobResponse.fromJson(j).toJson(),
+  'job-list': (j) => JobList.fromJson(j).toJson(),
+  'job-cancel-request': (j) => CancelJobRequest.fromJson(j).toJson(),
+  'box-restart-request': (j) => RestartBoxRequest.fromJson(j).toJson(),
+  'stack-list': (j) => StackList.fromJson(j).toJson(),
+  'stack-project-request': (j) => StackProjectRequest.fromJson(j).toJson(),
+  'stack-gc-request': (j) => StackGcRequest.fromJson(j).toJson(),
+  'package-list': (j) => PackageList.fromJson(j).toJson(),
+  'package-search-result': (j) => PackageSearchResult.fromJson(j).toJson(),
+  'package-action-request': (j) => PackageActionRequest.fromJson(j).toJson(),
+  'addon-list': (j) => AddonList.fromJson(j).toJson(),
+  'addon-action-request': (j) => AddonActionRequest.fromJson(j).toJson(),
+  'model-list': (j) => ModelList.fromJson(j).toJson(),
+  'model-action-request': (j) => ModelActionRequest.fromJson(j).toJson(),
+  'model-search-result': (j) => ModelSearchResult.fromJson(j).toJson(),
+  'model-add-request': (j) => ModelAddRequest.fromJson(j).toJson(),
+  'model-engine-request': (j) => ModelEngineRequest.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.
@@ -92,8 +142,32 @@ void main() {
       expect(_plain(event.toJson()), _plain(json));
     });
 
+    test('the box\'s theme reads as its family, one it does not know as unknown (1.12)', () {
+      final event = BoxEvent.fromJson(_example('event/28-box.theme.json'));
+      expect(event.data, const EventData.boxTheme(BoxThemeChanged(theme: BoxTheme.rosePine)));
+      expect(BoxMeta.fromJson(_example('meta/box-1.12-with-theme.json')).theme, BoxTheme.nord);
+      expect(
+        BoxMeta.fromJson({..._example('meta/box-1.12-with-theme.json'), 'theme': 'solarized'}).theme,
+        BoxTheme.unknown,
+      );
+    });
+
     test('a frame type it does not know reads as unknown', () {
       expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
+      expect(TerminalFrame.fromJson({'type': 'telepathy', 'level': 9}), const TerminalFrame.unknown());
+    });
+
+    test('a file category, a push state or a box language it does not know reads as unknown (1.9)', () {
+      expect(
+        FileStat.fromJson({..._example('file-stat/a-folder.json'), 'category': 'model3d'}).category,
+        FileCategory.unknown,
+      );
+      final job = (_example('push-job/pushed.json')['job']! as Map<String, Object?>);
+      expect(PushJob.fromJson({...job, 'state': 'queued'}).state, PushState.unknown);
+      expect(
+        BoxMeta.fromJson({..._example('meta/box-1.9-in-portuguese.json'), 'ui_language': 'es-ES'}).uiLanguage,
+        UiLanguage.unknown,
+      );
     });
 
     test('a capability it does not know is kept as text', () {
@@ -189,6 +263,57 @@ void main() {
       'message': null,
     });
     expect((heard.confidence, heard.state), (1.0, VoiceTranscribeState.unknown));
+  });
+
+  test('the writes of 1.10 send confirm only where the box requires it', () {
+    expect(const ForgetParkedRequest().toJson(), {'confirm': true});
+    expect(const MergeAllRequest().toJson(), {'confirm': true});
+    expect(RepoMainRequest.of(RepoMainAction.push).toJson(), {'action': 'push'});
+    expect(RepoMainRequest.of(RepoMainAction.undoMerge).toJson(), {'action': 'undo_merge', 'confirm': true});
+    expect(const CloseAgentRequest(park: true).toJson(), {'park': true});
+    expect(() => CloseAgentRequest(park: true, dropPin: true), throwsA(isA<AssertionError>()));
+  });
+
+  test('a merge-all reason it does not know reads as unknown (1.10)', () {
+    final json = _example('merge-all-result/two-merged-one-refused.json');
+    final refused = (json['refused']! as List<Object?>).first! as Map<String, Object?>;
+    final result = MergeAllResult.fromJson({
+      ...json,
+      'refused': [
+        {...refused, 'reason': 'held_by_ci'},
+      ],
+    });
+    expect(result.refused.single.reason, MergeAllReason.unknown);
+  });
+
+  test('the writes of 1.14 send confirm only where the box requires it', () {
+    expect(const DeleteSysopNoteRequest().toJson(), {'confirm': true});
+    expect(const CancelJobRequest().toJson(), {'confirm': true});
+    expect(const RestartBoxRequest().toJson(), {'confirm': true});
+    expect(const StackGcRequest().toJson(), {'confirm': true});
+    expect(AutomationActionRequest.of(AutomationAction.pause).toJson(), {'action': 'pause'});
+    expect(AutomationActionRequest.of(AutomationAction.cancel).toJson(), {'action': 'cancel', 'confirm': true});
+    expect(PackageActionRequest.of(PackageAction.add).toJson(), {'action': 'add'});
+    expect(PackageActionRequest.of(PackageAction.remove).toJson(), {'action': 'remove', 'confirm': true});
+    expect(ModelActionRequest.of(ModelAction.makeDefault).toJson(), {'action': 'default'});
+    expect(ModelActionRequest.of(ModelAction.remove).toJson(), {'action': 'remove', 'confirm': true});
+    expect(ModelEngineRequest.of(ModelEngineAction.update).toJson(), {'action': 'update'});
+    expect(ModelEngineRequest.of(ModelEngineAction.reset, backend: ModelEngineBackend.llamacpp).toJson(), {
+      'action': 'reset',
+      'backend': 'llamacpp',
+      'confirm': true,
+    });
+  });
+
+  test('1.14 enums it does not know read as unknown', () {
+    final jobJson = _example('job/running.json');
+    final job = jobJson['job']! as Map<String, Object?>;
+    expect(AdminJob.fromJson({...job, 'state': 'paused'}).state, JobState.unknown);
+    final stackJson = _example('stack-list/ready-with-untrusted.json');
+    expect(StackList.fromJson({...stackJson, 'state': 'migrating'}).state, StackState.unknown);
+    final metaJson = _example('meta/box-1.14-with-admin.json');
+    final sysop = metaJson['sysop']! as Map<String, Object?>;
+    expect(MetaSysop.fromJson({...sysop, 'summaries': 'digest'}).summaries, SummariesMode.unknown);
   });
 
   test('the app speaks the v1 major of the path', () {

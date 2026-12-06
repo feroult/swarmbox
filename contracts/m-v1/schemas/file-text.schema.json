@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/file-text.schema.json",
+  "title": "GET /m/v1/files/read?path=&max=",
+  "description": "A text file's first bytes (1.9, capability files, scope files.read). max is bytes: 262144 (256 KiB) by default, at most 2097152 (2 MiB); a larger max is read as 2 MiB. The text is cut on a character, never inside one. A file whose first 4 KiB hold a NUL byte is not text: 422 not_text (fetch it with /files/raw). Refused as stat refuses, and 400 not_a_file.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["path", "name", "category", "mime", "size", "mtime", "text", "truncated", "encoding"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "path": { "$ref": "file.schema.json#/$defs/path" },
+    "name": { "type": "string", "minLength": 1 },
+    "category": { "$ref": "file.schema.json#/$defs/category" },
+    "mime": { "$ref": "file.schema.json#/$defs/mime" },
+    "size": { "description": "The whole file's bytes, not only what text holds.", "$ref": "file.schema.json#/$defs/size" },
+    "mtime": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "text": { "description": "The file's first max bytes as text.", "type": "string" },
+    "truncated": { "description": "The file is longer than text.", "type": "boolean" },
+    "encoding": { "description": "How the bytes were read: UTF-8, where a byte that is not UTF-8 reads as U+FFFD.", "enum": ["utf-8"] }
+  },
+  "additionalProperties": false
+}

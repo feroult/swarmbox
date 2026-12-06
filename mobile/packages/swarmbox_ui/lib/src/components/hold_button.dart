@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/sb_theme.dart';
+import 'haptic.dart';
 
 /// A button that acts only when held (plan step 2.5: Allow is a hold, never a light tap). Pressing fills it from the
 /// left over [hold]; letting go before it is full does nothing; a light tap tells [onTapHint] so the screen can say
-/// "hold to allow". A screen reader cannot hold, so its long-press action confirms, and the button says how.
+/// "hold to allow". A screen reader cannot hold, so its long-press action confirms, and the button says how. With
+/// [onHaptic] the hold is felt: a [SbHaptic.selection] tick every [tick] while it fills, and [SbHaptic.heavy] when it
+/// confirms.
 class SbHoldButton extends StatefulWidget {
   const SbHoldButton({
     super.key,
@@ -17,7 +20,15 @@ class SbHoldButton extends StatefulWidget {
     this.hold = const Duration(milliseconds: 700),
     this.fillColor,
     this.borderColor,
+    this.onHaptic,
+    this.tick = const Duration(milliseconds: 100),
   });
+
+  /// Touch feedback while held and on the confirm; none without it.
+  final SbHapticCallback? onHaptic;
+
+  /// How often the hold ticks.
+  final Duration tick;
 
   /// The colour that fills it while held (the gold prototype's `.btn-hold .fill`); a shade of [background] without it.
   final Color? fillColor;
@@ -41,17 +52,35 @@ class SbHoldButton extends StatefulWidget {
 
 class _SbHoldButtonState extends State<SbHoldButton> with SingleTickerProviderStateMixin {
   late final AnimationController _fill = AnimationController(vsync: this, duration: widget.hold)
+    ..addListener(_ticked)
     ..addStatusListener((status) {
       if (status == AnimationStatus.completed) {
+        _ticks = 0;
+        widget.onHaptic?.call(SbHaptic.heavy);
         widget.onConfirmed?.call();
         _fill.value = 0;
       }
     });
 
+  /// The ticks felt in this hold so far.
+  int _ticks = 0;
+
+  /// One tick for each [SbHoldButton.tick] of the hold filled, while it fills (not while it empties).
+  void _ticked() {
+    if (widget.onHaptic == null || _fill.status != AnimationStatus.forward) return;
+    final due = (_fill.value * widget.hold.inMicroseconds / widget.tick.inMicroseconds).floor();
+    if (due > _ticks && _fill.value < 1) {
+      _ticks = due;
+      widget.onHaptic!(SbHaptic.selection);
+    }
+  }
+
   bool get _enabled => widget.onConfirmed != null;
 
   void _start() {
-    if (_enabled) _fill.forward(from: 0);
+    if (!_enabled) return;
+    _ticks = 0;
+    _fill.forward(from: 0);
   }
 
   void _cancel() {
@@ -91,31 +120,39 @@ class _SbHoldButtonState extends State<SbHoldButton> with SingleTickerProviderSt
         onPointerCancel: (_) => _cancel(),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            height: 44,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
             child: Stack(
-              fit: StackFit.expand,
+              alignment: Alignment.center,
               children: [
                 // The design's button as it is; the hold darkens it from the left.
-                ColoredBox(color: _enabled ? widget.background : widget.background.withValues(alpha: 0.4)),
-                AnimatedBuilder(
-                  animation: _fill,
-                  builder: (context, _) => FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: _fill.value,
-                    child: ColoredBox(color: widget.fillColor ?? const Color(0x40000000)),
+                Positioned.fill(
+                  child: ColoredBox(color: _enabled ? widget.background : widget.background.withValues(alpha: 0.4)),
+                ),
+                Positioned.fill(
+                  child: AnimatedBuilder(
+                    animation: _fill,
+                    builder: (context, _) => FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: _fill.value,
+                      child: ColoredBox(color: widget.fillColor ?? const Color(0x40000000)),
+                    ),
                   ),
                 ),
                 if (widget.borderColor != null)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: widget.borderColor!),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: widget.borderColor!),
+                      ),
                     ),
                   ),
-                Center(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   child: Text(
                     widget.label, // sans 15 · 600, as the design's .btn
+                    textAlign: TextAlign.center,
                     style: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600, color: fg),
                   ),
                 ),
