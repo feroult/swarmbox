@@ -2156,4 +2156,54 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'This device has no haptics.';
+
+  @override
+  String get parkAction => 'Park';
+
+  @override
+  String get parkActionLine => 'Closes the terminal and keeps the conversation to wake later.';
+
+  @override
+  String parkConfirmTitle(String title) {
+    return 'Park $title?';
+  }
+
+  @override
+  String get parkConfirmBody => 'It is working: parking stops it mid-task. Its conversation is kept, to wake later.';
+
+  @override
+  String parkDone(String title) {
+    return 'Parked $title';
+  }
+
+  @override
+  String get parkUndo => 'Undo';
+
+  @override
+  String get parkWake => 'Wake';
+
+  @override
+  String get parkRename => 'Rename';
+
+  @override
+  String get parkRenameTitle => 'Rename the parked session';
+
+  @override
+  String get parkForget => 'Forget';
+
+  @override
+  String parkForgetTitle(String title) {
+    return 'Forget $title?';
+  }
+
+  @override
+  String get parkForgetBody => 'The conversation can\'t be woken again.';
+
+  @override
+  String parkForgot(String title) {
+    return 'Forgot $title';
+  }
+
+  @override
+  String get parkUnsupported => 'This box can\'t change parked sessions.';
 }

@@ -498,5 +498,19 @@
   "feedbackSection": "TOQUE",
   "feedbackHaptics": "Vibração ao tocar",
   "feedbackHapticsLine": "Sentida ao segurar para permitir, negar, falar, puxar para atualizar e quando chega uma aprovação.",
-  "feedbackHapticsNone": "Este dispositivo não vibra."
+  "feedbackHapticsNone": "Este dispositivo não vibra.",
+  "parkAction": "Pausar",
+  "parkActionLine": "Fecha o terminal e guarda a conversa para retomar depois.",
+  "parkConfirmTitle": "Pausar {title}?",
+  "parkConfirmBody": "Está trabalhando: pausar interrompe o que estiver fazendo. A conversa fica guardada, para retomar depois.",
+  "parkDone": "{title} pausada",
+  "parkUndo": "Desfazer",
+  "parkWake": "Retomar",
+  "parkRename": "Renomear",
+  "parkRenameTitle": "Renomear a sessão pausada",
+  "parkForget": "Esquecer",
+  "parkForgetTitle": "Esquecer {title}?",
+  "parkForgetBody": "A conversa não poderá ser retomada.",
+  "parkForgot": "{title} esquecida",
+  "parkUnsupported": "Esta box não altera sessões pausadas."
 }

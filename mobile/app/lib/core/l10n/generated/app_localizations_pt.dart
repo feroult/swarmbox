@@ -2177,4 +2177,55 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'Este dispositivo não vibra.';
+
+  @override
+  String get parkAction => 'Pausar';
+
+  @override
+  String get parkActionLine => 'Fecha o terminal e guarda a conversa para retomar depois.';
+
+  @override
+  String parkConfirmTitle(String title) {
+    return 'Pausar $title?';
+  }
+
+  @override
+  String get parkConfirmBody =>
+      'Está trabalhando: pausar interrompe o que estiver fazendo. A conversa fica guardada, para retomar depois.';
+
+  @override
+  String parkDone(String title) {
+    return '$title pausada';
+  }
+
+  @override
+  String get parkUndo => 'Desfazer';
+
+  @override
+  String get parkWake => 'Retomar';
+
+  @override
+  String get parkRename => 'Renomear';
+
+  @override
+  String get parkRenameTitle => 'Renomear a sessão pausada';
+
+  @override
+  String get parkForget => 'Esquecer';
+
+  @override
+  String parkForgetTitle(String title) {
+    return 'Esquecer $title?';
+  }
+
+  @override
+  String get parkForgetBody => 'A conversa não poderá ser retomada.';
+
+  @override
+  String parkForgot(String title) {
+    return '$title esquecida';
+  }
+
+  @override
+  String get parkUnsupported => 'Esta box não altera sessões pausadas.';
 }

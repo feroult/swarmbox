@@ -2707,5 +2707,81 @@
   "feedbackHapticsNone": "This device has no haptics.",
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
+  },
+  "parkAction": "Park",
+  "@parkAction": {
+    "description": "An agent's action: close its terminal and keep its conversation to wake later (a swipe button and a sheet item)."
+  },
+  "parkActionLine": "Closes the terminal and keeps the conversation to wake later.",
+  "@parkActionLine": {
+    "description": "Under Park in an agent's actions sheet: what parking does."
+  },
+  "parkConfirmTitle": "Park {title}?",
+  "@parkConfirmTitle": {
+    "description": "Title of the confirm before parking an agent that is working.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkConfirmBody": "It is working: parking stops it mid-task. Its conversation is kept, to wake later.",
+  "@parkConfirmBody": {
+    "description": "Body of the confirm before parking a working agent."
+  },
+  "parkDone": "Parked {title}",
+  "@parkDone": {
+    "description": "Snackbar after an agent was parked.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkUndo": "Undo",
+  "@parkUndo": {
+    "description": "Snackbar action after parking: wakes the session again."
+  },
+  "parkWake": "Wake",
+  "@parkWake": {
+    "description": "A parked session's action: open its tab again with its conversation (swipe button and sheet item)."
+  },
+  "parkRename": "Rename",
+  "@parkRename": {
+    "description": "A parked session's action: give it another name."
+  },
+  "parkRenameTitle": "Rename the parked session",
+  "@parkRenameTitle": {
+    "description": "Title of the sheet that renames a parked session."
+  },
+  "parkForget": "Forget",
+  "@parkForget": {
+    "description": "A parked session's destructive action: remove it for good (swipe button, sheet item, confirm button)."
+  },
+  "parkForgetTitle": "Forget {title}?",
+  "@parkForgetTitle": {
+    "description": "Title of the destructive confirm before forgetting a parked session.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkForgetBody": "The conversation can't be woken again.",
+  "@parkForgetBody": {
+    "description": "Body of the confirm before forgetting a parked session: what is lost."
+  },
+  "parkForgot": "Forgot {title}",
+  "@parkForgot": {
+    "description": "Snackbar after a parked session was forgotten.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkUnsupported": "This box can't change parked sessions.",
+  "@parkUnsupported": {
+    "description": "Under Rename and Forget of a parked session, dimmed, when the box is too old to do them."
   }
 }

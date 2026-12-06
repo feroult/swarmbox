@@ -129,6 +129,9 @@ abstract final class SbTheme {
       surfaceContainerHighest: p.band,
       outline: p.borderStrong,
       outlineVariant: p.border,
+      // A snackbar is the inverse surface (the text colour): its action (Undo) takes the other flavour's accent, made
+      // for that background.
+      inversePrimary: (flavor == SbFlavor.mocha ? SbFlavor.latte : SbFlavor.mocha).palette.accent,
     );
     return ThemeData(
       useMaterial3: true,

@@ -3085,6 +3085,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
+
+  /// An agent's action: close its terminal and keep its conversation to wake later (a swipe button and a sheet item).
+  ///
+  /// In en, this message translates to:
+  /// **'Park'**
+  String get parkAction;
+
+  /// Under Park in an agent's actions sheet: what parking does.
+  ///
+  /// In en, this message translates to:
+  /// **'Closes the terminal and keeps the conversation to wake later.'**
+  String get parkActionLine;
+
+  /// Title of the confirm before parking an agent that is working.
+  ///
+  /// In en, this message translates to:
+  /// **'Park {title}?'**
+  String parkConfirmTitle(String title);
+
+  /// Body of the confirm before parking a working agent.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working: parking stops it mid-task. Its conversation is kept, to wake later.'**
+  String get parkConfirmBody;
+
+  /// Snackbar after an agent was parked.
+  ///
+  /// In en, this message translates to:
+  /// **'Parked {title}'**
+  String parkDone(String title);
+
+  /// Snackbar action after parking: wakes the session again.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get parkUndo;
+
+  /// A parked session's action: open its tab again with its conversation (swipe button and sheet item).
+  ///
+  /// In en, this message translates to:
+  /// **'Wake'**
+  String get parkWake;
+
+  /// A parked session's action: give it another name.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get parkRename;
+
+  /// Title of the sheet that renames a parked session.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename the parked session'**
+  String get parkRenameTitle;
+
+  /// A parked session's destructive action: remove it for good (swipe button, sheet item, confirm button).
+  ///
+  /// In en, this message translates to:
+  /// **'Forget'**
+  String get parkForget;
+
+  /// Title of the destructive confirm before forgetting a parked session.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {title}?'**
+  String parkForgetTitle(String title);
+
+  /// Body of the confirm before forgetting a parked session: what is lost.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation can\'t be woken again.'**
+  String get parkForgetBody;
+
+  /// Snackbar after a parked session was forgotten.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot {title}'**
+  String parkForgot(String title);
+
+  /// Under Rename and Forget of a parked session, dimmed, when the box is too old to do them.
+  ///
+  /// In en, this message translates to:
+  /// **'This box can\'t change parked sessions.'**
+  String get parkUnsupported;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
