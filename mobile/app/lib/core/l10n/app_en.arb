@@ -4531,5 +4531,147 @@
     "description": "Home screen app icon quick action label to open the Inbox."
   },
   "edgeFadeScrollsSideways": "Scrolls sideways",
-  "@edgeFadeScrollsSideways": {"description": "Screen-reader hint of a wide code block or table that is wider than the screen: it scrolls left and right."}
+  "@edgeFadeScrollsSideways": {"description": "Screen-reader hint of a wide code block or table that is wider than the screen: it scrolls left and right."},
+  "settingsSysopHead": "SYSOP",
+  "@settingsSysopHead": {
+    "description": "Settings' section about the sysop when the box serves its 1.14 settings. Upper case, mono."
+  },
+  "sysopBrain": "Brain",
+  "@sysopBrain": {
+    "description": "A Settings row and its pushed list: the agent the sysop thinks with."
+  },
+  "sysopModel": "Model",
+  "@sysopModel": {
+    "description": "A Settings row and its pushed list: the model the sysop's brain uses."
+  },
+  "sysopCountdown": "Countdown before acting",
+  "@sysopCountdown": {
+    "description": "A Settings row and its pushed list: seconds the sysop waits, stoppable, before it acts alone."
+  },
+  "sysopSummaries": "Summaries",
+  "@sysopSummaries": {
+    "description": "A Settings row and its pushed list: whether the sysop sums up each tab."
+  },
+  "sysopAutomatic": "Automatic",
+  "@sysopAutomatic": {
+    "description": "The first choice of the sysop's lists: the box decides."
+  },
+  "sysopBrainCustom": "Custom command",
+  "@sysopBrainCustom": {
+    "description": "The sysop's brain when it is a command template set on the box."
+  },
+  "sysopBrainLocal": "Local model",
+  "@sysopBrainLocal": {
+    "description": "The sysop's brain when it is the box's local model."
+  },
+  "sysopBrainAutoDetail": "The box picks an installed agent",
+  "@sysopBrainAutoDetail": {
+    "description": "Under Automatic in the brain list."
+  },
+  "sysopBrainCustomDetail": "Set on the box as a command; choose another to replace it",
+  "@sysopBrainCustomDetail": {
+    "description": "Under Custom command in the brain list: shown, not chosen here."
+  },
+  "sysopBrainFoot": "The agent the sysop thinks with. Kept on the box, for every device; it applies from the sysop's next goal.",
+  "@sysopBrainFoot": {
+    "description": "Under the brain list."
+  },
+  "sysopModelFoot": "The model its brain uses; Automatic lets the brain choose. It applies from the sysop's next goal.",
+  "@sysopModelFoot": {
+    "description": "Under the model list."
+  },
+  "sysopCountdownFoot": "Before an action it takes alone, the sysop counts down, and you can stop it. Actions it asks you about wait for you.",
+  "@sysopCountdownFoot": {
+    "description": "Under the countdown list."
+  },
+  "sysopSummariesFoot": "The short line under each agent on Home, written by the sysop.",
+  "@sysopSummariesFoot": {
+    "description": "Under the summaries list."
+  },
+  "sysopCountdownNone": "At once",
+  "@sysopCountdownNone": {
+    "description": "A countdown of 0 seconds."
+  },
+  "sysopCountdownSeconds": "{seconds} s",
+  "@sysopCountdownSeconds": {
+    "description": "A countdown in seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "String",
+        "example": "4"
+      }
+    }
+  },
+  "sysopCountdown0": "It acts as soon as it decides, with no time to stop it",
+  "@sysopCountdown0": {
+    "description": "Under At once in the countdown list."
+  },
+  "sysopCountdown2": "A glance, to catch a slip",
+  "@sysopCountdown2": {
+    "description": "Under 2 s in the countdown list."
+  },
+  "sysopCountdown4": "Time to read what it will do",
+  "@sysopCountdown4": {
+    "description": "Under 4 s in the countdown list."
+  },
+  "sysopCountdown8": "Time to read it and stop it",
+  "@sysopCountdown8": {
+    "description": "Under 8 s in the countdown list."
+  },
+  "sysopCountdown15": "Time to think it over",
+  "@sysopCountdown15": {
+    "description": "Under 15 s in the countdown list."
+  },
+  "sysopCountdownOnBox": "Set on the box",
+  "@sysopCountdownOnBox": {
+    "description": "Under a countdown the list does not offer, which the box holds."
+  },
+  "sysopSummariesAlways": "Always",
+  "@sysopSummariesAlways": {
+    "description": "A summaries choice: on."
+  },
+  "sysopSummariesNever": "Never",
+  "@sysopSummariesNever": {
+    "description": "A summaries choice: off."
+  },
+  "sysopSummariesAutoDetail": "While a phone watches the box",
+  "@sysopSummariesAutoDetail": {
+    "description": "Under Automatic in the summaries list."
+  },
+  "sysopSummariesAlwaysDetail": "Even when no one watches; uses more of the brain",
+  "@sysopSummariesAlwaysDetail": {
+    "description": "Under Always in the summaries list."
+  },
+  "sysopSummariesNeverDetail": "Cards show the agent's own title",
+  "@sysopSummariesNeverDetail": {
+    "description": "Under Never in the summaries list."
+  },
+  "sysopAutoname": "Name sessions automatically",
+  "@sysopAutoname": {
+    "description": "A Settings switch."
+  },
+  "sysopAutonameFoot": "The sysop gives each new session a short name from what it does.",
+  "@sysopAutonameFoot": {
+    "description": "Under the auto-name switch."
+  },
+  "sysopAutocontext": "Write repo context automatically",
+  "@sysopAutocontext": {
+    "description": "A Settings switch."
+  },
+  "sysopAutocontextFoot": "The sysop keeps each repository's context up to date as agents work in it.",
+  "@sysopAutocontextFoot": {
+    "description": "Under the auto-context switch."
+  },
+  "sysopSettingsFoot": "Kept on the box, for every device.",
+  "@sysopSettingsFoot": {
+    "description": "Under the sysop's lists in Settings."
+  },
+  "sysopSettingsWhere": "Changed on the box; this phone shows them.",
+  "@sysopSettingsWhere": {
+    "description": "Under the sysop's settings when this phone cannot change them."
+  },
+  "sysopSettingsNone": "The box offers no choices.",
+  "@sysopSettingsNone": {
+    "description": "A sysop list with nothing in it."
+  }
 }

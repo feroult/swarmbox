@@ -30,6 +30,10 @@ abstract final class Routes {
   /// Settings › Autonomy: the sysop's levels, to change it.
   static const autonomy = '/autonomy';
 
+  /// One of Settings › Sysop's lists (brain, model, countdown, summaries), to change it.
+  static String sysopSetting(String kind) => '/sysop-settings/$kind';
+  static const sysopSettingPattern = '/sysop-settings/:kind';
+
   /// The Box hub: the box's connection, previews, usage, files and Settings, as a grouped list (a tap on 04's head).
   static const box = '/box';
 

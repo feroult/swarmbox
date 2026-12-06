@@ -320,6 +320,10 @@ class DemoLink implements BoxLink {
   Future<void> updateSysopConfig(Autonomy autonomy) async => _refusals(() => box.updateSysopConfig(autonomy));
 
   @override
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request) async =>
+      _refusals(() => box.updateSysopSettings(request));
+
+  @override
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async {
     final heard = wav.length > 44 + 16000;
     if (!heard) {
