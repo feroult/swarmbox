@@ -1,6 +1,6 @@
 """The mobile API's box administration and sysop settings (contracts/m-v1 1.14, capability box.admin; 04-contracts §4.11) through
 the real gateway, with fake swarmbox-stack, swarmbox-box, swarmbox-addon, swarmbox-models and swarmbox-worktree: the box.admin scope
-(never a default, given at pairing only while the owner opened it, taken back at once), step-up on every call, the confirms the box
+(a paired phone's by default, refused without it, taken back at once), step-up on every call, the confirms the box
 enforces, jobs (busy, followed, cancelled), the restart answered before it runs, stacks, packages, addons and local models; PATCH
 /sysop/config's 1.14 fields written where the sysop reads them, and meta.sysop. Every /m/v1 answer is validated against the schemas.
 
@@ -163,16 +163,11 @@ try {
   const meta = answer(await req('GET', '/m/v1/meta'), 200, 'meta');
   assert.ok(meta.capabilities.includes('box.admin'));
 
-  // ---- the scope: never a default; given at pairing only while the owner opened it, to one phone; taken back at once
-  const plain = await makeDevice();
-  assert.ok(!plain.paired.scopes.includes('box.admin'));
-  assert.equal(code(await cmd(plain, 'GET', '/m/v1/jobs')), 'scope_denied');
-  fs.writeFileSync(path.join(stateDir, 'mobile', 'admin-pairing.json'), JSON.stringify({ until: new Date(Date.now() + 60000).toISOString() }));
+  // ---- the scope: a paired phone's by default; a phone without it (the owner took it) is refused; taken back at once
   const admin = await makeDevice();
-  assert.ok(admin.paired.scopes.includes('box.admin'), 'paired while the owner allowed it');
-  assert.equal(fs.existsSync(path.join(stateDir, 'mobile', 'admin-pairing.json')), false, 'one phone per opening');
-  const next = await makeDevice();
-  assert.ok(!next.paired.scopes.includes('box.admin'));
+  assert.ok(admin.paired.scopes.includes('box.admin'), 'given at pairing');
+  const plain = await makeDevice(['read', 'goal']);
+  assert.equal(code(await cmd(plain, 'GET', '/m/v1/jobs')), 'scope_denied');
 
   // ---- step-up and the signature, on reads too
   assert.equal(code(await cmd(admin, 'GET', '/m/v1/jobs', undefined, { stepUp: false })), 'step_up_required');

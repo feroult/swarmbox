@@ -10,10 +10,11 @@ export const CHALLENGE_SECONDS = 60;
 export const TOKEN_SECONDS = 15 * 60;
 export const MAX_CHALLENGES = 1000;
 export const TOKENS_PER_DEVICE = 8;
-export const DEFAULT_SCOPES = ['read', 'goal', 'approve', 'approve.high', 'terminal.read', 'terminal.write', 'agents.manage', 'files.read'];
-// The box's administration (m-v1 1.14): never a default. A phone gets it when the owner opened the admin pairing on the box
-// (`swarmbox-mobile admin allow`) or gave it to that phone (`swarmbox-mobile admin DEVICE on`); every call with it needs step-up.
+// The box's administration (m-v1 1.14): a paired phone's by default, as the Studio's Settings are the logged-in browser's (the
+// phone came through the same Access login and holds its own key); every call with it needs step-up, and the owner takes it
+// from one phone, or gives it back, with `swarmbox-mobile admin DEVICE off|on`.
 export const ADMIN_SCOPE = 'box.admin';
+export const DEFAULT_SCOPES = ['read', 'goal', 'approve', 'approve.high', 'terminal.read', 'terminal.write', 'agents.manage', 'files.read', ADMIN_SCOPE];
 
 const B64U = /^[A-Za-z0-9_-]+$/;
 
@@ -183,7 +184,7 @@ export function createMobileAuth({ store, now = () => Date.now(), log = () => {}
       const through = person ? { pairedBy: 'access', email: person.email || person.sub } : { pairedBy: 'local' };
       let device;
       try {
-        device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, adminScope: ADMIN_SCOPE, ...through });
+        device = store.addDevice({ name, platform, publicKey, scopes: DEFAULT_SCOPES, ...through });
       } catch (err) {
         if (err.code !== 'device_cap') throw err;
         // 04 §4.1's 422 (show, never retry): waiting does not help, revoking an old phone does.

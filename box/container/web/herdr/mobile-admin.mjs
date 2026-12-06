@@ -1,7 +1,7 @@
 // The box's administration on the mobile API (contracts/m-v1 1.14, capability box.admin; 04-contracts §4.11): jobs and cancel,
 // restart, stacks (trust, build, gc), packages, addons and local models. Each runs what the Studio's Settings runs, through the same
 // code (admin-ops.mjs, routes-box.mjs startBoxJob, jobs.mjs), and answers the contract's shapes. Every call, a read too, needs the
-// device's box.admin scope (never a default: swarmbox-mobile admin), a signature, and step-up; every write is audited first. A
+// device's box.admin scope (a paired phone's by default; swarmbox-mobile admin DEVICE off takes it), a signature, and step-up; every write is audited first. A
 // destructive write without `confirm: true` is refused (400 confirm_required), so no client can skip the person's confirm. Only
 // mobile-commands.mjs calls this, after routes-mobile.mjs's gates.
 import { HOME, readBoxConfigSnapshot } from './hc-client.mjs';

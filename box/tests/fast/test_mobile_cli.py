@@ -80,12 +80,11 @@ class MobileCliTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.state).st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.state, "devices.json")).st_mode), 0o600)
 
-    def test_admin_allow_opens_the_admin_pairing_for_some_minutes(self):
+    def test_admin_allow_says_a_phone_gets_it_when_it_pairs(self):
         r = self.run_cli("admin", "allow", "5")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        until = self.read("admin-pairing.json")["until"]
-        self.assertRegex(until, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-        self.assertEqual(self.run_cli("admin", "allow", "61").returncode, 2)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("admin DEVICE off", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "admin-pairing.json")))
 
     def test_admin_gives_a_paired_phone_the_box_administration_and_takes_it_back(self):
         self.write_devices([{"device_id": "d_1a2b3c4d", "name": "Phone", "platform": "ios", "public_key": "k", "scopes": ["read", "goal"]}])
