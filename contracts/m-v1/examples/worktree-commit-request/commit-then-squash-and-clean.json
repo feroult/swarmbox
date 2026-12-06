@@ -1,0 +1,6 @@
+{
+  "then_merge": {
+    "squash": true,
+    "clean": true
+  }
+}

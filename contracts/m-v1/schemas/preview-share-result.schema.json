@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/preview-share-result.schema.json",
+  "title": "POST /m/v1/previews/{port}/share's answer",
+  "description": "A port shared as a preview (1.10, capability previews.manage), through swarmbox-preview as the Studio's share (POST /api/previews/<port>). No body, or {}. Signed (agents.manage), no step-up, no confirm: sharing is undone by DELETE /previews/{port}. Sharing a port already shared answers the same. Refused: 400 bad_port (out of 1 to 65535), preview_refused (the box's own web port, or one swarmbox-preview will not share; the message says why); 503 unavailable (no swarmbox-preview). GET /previews lists it as shared from then on.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "port", "name", "urls"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "const": true },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "name": { "description": "The name it is shared with, when it has one; else null.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 63 }, { "type": "null" }] },
+    "urls": { "$ref": "preview-list.schema.json#/$defs/urls" }
+  },
+  "additionalProperties": false
+}

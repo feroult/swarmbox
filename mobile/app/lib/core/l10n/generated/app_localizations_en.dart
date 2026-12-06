@@ -1988,4 +1988,65 @@ class AppLocalizationsEn extends AppLocalizations {
   String repoMergeAllGoal(String repo, String branches) {
     return 'Merge every worktree of $repo that waits ($branches) into its base, one at a time. Stop and ask me if one conflicts.';
   }
+
+  @override
+  String get agentActionRename => 'Rename';
+
+  @override
+  String get agentActionInterrupt => 'Interrupt';
+
+  @override
+  String get agentActionCopyBranch => 'Copy branch';
+
+  @override
+  String get agentActionClose => 'Close';
+
+  @override
+  String get agentActionMenu => 'Agent actions';
+
+  @override
+  String get agentSwipePoint => 'Point';
+
+  @override
+  String get agentSwipeUnpoint => 'Unpoint';
+
+  @override
+  String agentInterrupted(String name) {
+    return 'Interrupted $name';
+  }
+
+  @override
+  String agentCloseTitle(String name) {
+    return 'Close $name?';
+  }
+
+  @override
+  String get agentCloseWorking => 'It is working: closing stops what it is doing.';
+
+  @override
+  String get agentCloseParked => 'Its session is parked, to wake later with its conversation.';
+
+  @override
+  String agentCloseParkedWorktree(String branch) {
+    return 'Its session is parked with its worktree $branch and the commits in it, to wake later.';
+  }
+
+  @override
+  String agentClosePending(String branch) {
+    return 'Its worktree $branch and the commits in it are kept as pending, to merge or remove.';
+  }
+
+  @override
+  String get agentCloseEnds => 'The tab closes, and nothing is kept to wake.';
+
+  @override
+  String agentClosed(String name) {
+    return 'Closed $name';
+  }
+
+  @override
+  String get agentRenameTitle => 'Rename the tab';
+
+  @override
+  String get agentRenameHint => 'Tab name';
 }

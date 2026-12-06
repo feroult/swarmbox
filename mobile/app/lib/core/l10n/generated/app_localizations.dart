@@ -2833,6 +2833,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Merge every worktree of {repo} that waits ({branches}) into its base, one at a time. Stop and ask me if one conflicts.'**
   String repoMergeAllGoal(String repo, String branches);
+
+  /// An action on an agent's tab: rename it (context sheet, rename sheet's button).
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get agentActionRename;
+
+  /// An action on an agent's tab: interrupt what it is doing (swipe button, context sheet).
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt'**
+  String get agentActionInterrupt;
+
+  /// An action on an agent: copy the name of its git branch.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy branch'**
+  String get agentActionCopyBranch;
+
+  /// An action on an agent's tab: close it (swipe button, context sheet, the confirm's button).
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get agentActionClose;
+
+  /// The Lens header's button that opens the agent's actions (screen readers).
+  ///
+  /// In en, this message translates to:
+  /// **'Agent actions'**
+  String get agentActionMenu;
+
+  /// The short word on the swipe button that points the sysop at this agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Point'**
+  String get agentSwipePoint;
+
+  /// The short word on the swipe button that stops pointing the sysop at this agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpoint'**
+  String get agentSwipeUnpoint;
+
+  /// Said after an interrupt was sent to an agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted {name}'**
+  String agentInterrupted(String name);
+
+  /// The destructive confirm's title before closing an agent's tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Close {name}?'**
+  String agentCloseTitle(String name);
+
+  /// In the close confirm, when the agent is working or blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working: closing stops what it is doing.'**
+  String get agentCloseWorking;
+
+  /// In the close confirm: what happens to a pinned session.
+  ///
+  /// In en, this message translates to:
+  /// **'Its session is parked, to wake later with its conversation.'**
+  String get agentCloseParked;
+
+  /// In the close confirm: a pinned session in a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Its session is parked with its worktree {branch} and the commits in it, to wake later.'**
+  String agentCloseParkedWorktree(String branch);
+
+  /// In the close confirm: an unpinned session in a worktree; the worktree waits on home.
+  ///
+  /// In en, this message translates to:
+  /// **'Its worktree {branch} and the commits in it are kept as pending, to merge or remove.'**
+  String agentClosePending(String branch);
+
+  /// In the close confirm: neither a pin nor a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'The tab closes, and nothing is kept to wake.'**
+  String get agentCloseEnds;
+
+  /// Said after an agent's tab was closed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed {name}'**
+  String agentClosed(String name);
+
+  /// The rename sheet's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename the tab'**
+  String get agentRenameTitle;
+
+  /// The rename field's hint when empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab name'**
+  String get agentRenameHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

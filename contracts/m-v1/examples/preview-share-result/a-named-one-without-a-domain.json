@@ -1,0 +1,13 @@
+{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "port": 5173,
+  "name": "shop-web",
+  "urls": {
+    "public": [],
+    "local": [
+      "http://127.0.0.1:5173/"
+    ]
+  }
+}

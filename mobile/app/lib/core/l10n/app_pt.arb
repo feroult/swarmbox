@@ -456,5 +456,22 @@
   "repoMergeAllTitle": "Fazer merge de todas as worktrees de {repo}?",
   "repoMergeAllBody": "O sysop faz o merge de {branches}, uma por vez, cada uma na sua base, e pergunta a você quando houver conflito.",
   "repoMergeAllConfirm": "Pedir ao sysop",
-  "repoMergeAllGoal": "Faça o merge de cada worktree de {repo} que espera ({branches}) na base, uma por vez. Pare e me pergunte se houver conflito."
+  "repoMergeAllGoal": "Faça o merge de cada worktree de {repo} que espera ({branches}) na base, uma por vez. Pare e me pergunte se houver conflito.",
+  "agentActionRename": "Renomear",
+  "agentActionInterrupt": "Interromper",
+  "agentActionCopyBranch": "Copiar branch",
+  "agentActionClose": "Fechar",
+  "agentActionMenu": "Ações do agente",
+  "agentSwipePoint": "Apontar",
+  "agentSwipeUnpoint": "Soltar",
+  "agentInterrupted": "Interrupção enviada a {name}",
+  "agentCloseTitle": "Fechar {name}?",
+  "agentCloseWorking": "Está trabalhando: fechar interrompe o que estiver fazendo.",
+  "agentCloseParked": "A sessão fica pausada, para retomar depois com a conversa.",
+  "agentCloseParkedWorktree": "A sessão fica pausada com a worktree {branch} e os commits dela, para retomar depois.",
+  "agentClosePending": "A worktree {branch} e os commits dela ficam pendentes, para fazer merge ou remover.",
+  "agentCloseEnds": "A aba fecha e nada fica para retomar.",
+  "agentClosed": "Aba {name} fechada",
+  "agentRenameTitle": "Renomear a aba",
+  "agentRenameHint": "Nome da aba"
 }
