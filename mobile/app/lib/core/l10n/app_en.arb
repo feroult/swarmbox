@@ -1830,11 +1830,7 @@
   },
   "appearanceSystem": "System",
   "@appearanceSystem": {
-    "description": "Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema."
-  },
-  "appearanceSystemLine": "System follows this device's dark or light mode.",
-  "@appearanceSystemLine": {
-    "description": "The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho."
+    "description": "Settings › Appearance › Mode: the choice that follows the phone's own dark or light setting, beside Light and Dark. pt-BR: Sistema."
   },
   "linkOpen": "Open",
   "@linkOpen": {
@@ -3825,5 +3821,25 @@
   "shortcutsMeta": "Meta",
   "@shortcutsMeta": {"description": "The Meta (Windows or Search) key's name, on Android and PC keyboards."},
   "shortcutsTerminalNote": "In the terminal every key goes to the program, Esc and Ctrl included. Shortcuts with {command} still work there.",
-  "@shortcutsTerminalNote": {"description": "Under the shortcuts list: the terminal takes the keys; command is the key the app's shortcuts use there (⌘ or Meta).", "placeholders": {"command": {"type": "String"}}}
+  "@shortcutsTerminalNote": {"description": "Under the shortcuts list: the terminal takes the keys; command is the key the app's shortcuts use there (⌘ or Meta).", "placeholders": {"command": {"type": "String"}}},
+  "appearanceMode": "Mode",
+  "@appearanceMode": {"description": "Settings › Appearance: the label of the mode choice (System, Light, Dark)."},
+  "appearanceLight": "Light",
+  "@appearanceLight": {"description": "Settings › Appearance › Mode: always the theme's light variant."},
+  "appearanceDark": "Dark",
+  "@appearanceDark": {"description": "Settings › Appearance › Mode: always the theme's dark variant."},
+  "appearanceTheme": "Theme",
+  "@appearanceTheme": {"description": "Settings › Appearance: the row that opens the theme family list, and that list's title."},
+  "appearanceThemeBox": "Same as the box",
+  "@appearanceThemeBox": {"description": "The theme choice that shows the family the box's people chose in the Web Studio or the cockpit (the default)."},
+  "appearanceThemeBoxNow": "{family} in the Studio now",
+  "@appearanceThemeBoxNow": {"description": "Under \"Same as the box\": the family the box shows now (a name: Catppuccin, Nord…).", "placeholders": {"family": {"type": "String"}}},
+  "appearanceThemeBoxSilent": "{family}: this box does not say its theme",
+  "@appearanceThemeBoxSilent": {"description": "Under \"Same as the box\" when the box is older or not a paired one: the family shown meanwhile.", "placeholders": {"family": {"type": "String"}}},
+  "appearanceThemeFamiliesHead": "THIS DEVICE",
+  "@appearanceThemeFamiliesHead": {"description": "The head over the five theme families of the list: a family chosen here applies to this device only. Upper case, mono."},
+  "appearanceThemeFoot": "Every theme has a light and a dark variant: Mode says which one shows. A theme chosen here stays on this device; the box and the Studio keep theirs.",
+  "@appearanceThemeFoot": {"description": "The footer of the theme family list."},
+  "appearanceModeLine": "System follows this device's dark or light mode, in the theme you choose below.",
+  "@appearanceModeLine": {"description": "The note under Settings › Appearance's mode choice."}
 }

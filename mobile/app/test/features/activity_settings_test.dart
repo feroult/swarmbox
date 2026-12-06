@@ -68,13 +68,13 @@ void main() {
       expect(find.text('0.1.0'), findsOneWidget);
     });
 
-    testWidgets('the theme is a choice of two: Latte, then Mocha again', (tester) async {
+    testWidgets('the mode is a choice: Light, then Dark again', (tester) async {
       await _open(tester, Routes.settings);
       expect(Theme.of(tester.element(find.byKey(const Key('settings')))).brightness, Brightness.dark);
-      await tester.tap(find.byKey(const Key('segment-Latte')));
+      await tester.tap(find.byKey(const Key('segment-Light')));
       await tester.pumpAndSettle();
       expect(Theme.of(tester.element(find.byKey(const Key('settings')))).brightness, Brightness.light);
-      await tester.tap(find.byKey(const Key('segment-Mocha')));
+      await tester.tap(find.byKey(const Key('segment-Dark')));
       await tester.pumpAndSettle();
       expect(Theme.of(tester.element(find.byKey(const Key('settings')))).brightness, Brightness.dark);
     });

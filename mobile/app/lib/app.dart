@@ -60,14 +60,15 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       ..listen(appBadgeProvider, (_, _) {}); // app icon badge equals the Inbox count
     final look = ref.watch(platformLookProvider);
     final boxLanguage = ref.watch(boxLanguageProvider);
+    final family = ref.watch(shownFamilyProvider);
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
-      // Latte is the light theme and Mocha the dark one; the choice in Settings says which, or the system does.
-      // MaterialApp animates the change.
-      theme: SbTheme.light().copyWith(platform: look),
-      darkTheme: SbTheme.dark().copyWith(platform: look),
-      themeMode: ref.watch(themeChoiceProvider).mode,
+      // The family's light and dark variants (this device's choice, else the box's); the mode in Settings says which,
+      // or the system does. MaterialApp animates the change.
+      theme: SbTheme.family(family, Brightness.light).copyWith(platform: look),
+      darkTheme: SbTheme.family(family, Brightness.dark).copyWith(platform: look),
+      themeMode: ref.watch(themeModeProvider).mode,
       // The app's strings, and material_ui's own Material and Cupertino words (flutter_localizations' are another
       // MaterialLocalizations type, which material_ui's widgets do not read).
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
@@ -76,10 +77,10 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       localeListResolutionCallback: (device, supported) => resolveAppLocale(device, supported, box: boxLanguage),
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const SbScrollBehavior(),
-      // The status-bar and navigation-bar icons follow the flavour on screen (dark icons on Latte); a hardware
+      // The status-bar and navigation-bar icons follow the variant on screen (dark icons on a light one); a hardware
       // keyboard's shortcuts (⌘K, ⌘N, ⌘1–9, Esc, ⌘, and the arrows) work over every screen.
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SbFlavor.of(Theme.of(context).brightness).systemOverlayStyle,
+        value: SbTheme.overlayStyle(Theme.of(context).brightness),
         child: AppShortcuts(child: child ?? const SizedBox.shrink()),
       ),
     );

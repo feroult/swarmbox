@@ -293,7 +293,6 @@
   "mergeConflictGoalFiles": "Resolva o conflito de merge de {branch} em {base} (conflitos: {files})",
   "newSessionShell": "Shell",
   "appearanceSystem": "Sistema",
-  "appearanceSystemLine": "Sistema segue o modo claro ou escuro deste aparelho.",
   "linkOpen": "Abrir",
   "linkOpenInAnotherApp": "Abrir em outro app",
   "linkCopy": "Copiar",
@@ -675,5 +674,15 @@
   "shortcutsHelp": "Mostrar estes atalhos",
   "shortcutsCtrl": "Ctrl",
   "shortcutsMeta": "Meta",
-  "shortcutsTerminalNote": "No terminal, toda tecla vai para o programa, inclusive Esc e Ctrl. Os atalhos com {command} continuam valendo lá."
+  "shortcutsTerminalNote": "No terminal, toda tecla vai para o programa, inclusive Esc e Ctrl. Os atalhos com {command} continuam valendo lá.",
+  "appearanceMode": "Modo",
+  "appearanceLight": "Claro",
+  "appearanceDark": "Escuro",
+  "appearanceTheme": "Tema",
+  "appearanceThemeBox": "Igual à box",
+  "appearanceThemeBoxNow": "{family} no Studio agora",
+  "appearanceThemeBoxSilent": "{family}: esta box não informa seu tema",
+  "appearanceThemeFamiliesHead": "ESTE APARELHO",
+  "appearanceThemeFoot": "Todo tema tem uma variante clara e uma escura: o Modo diz qual aparece. Um tema escolhido aqui fica só neste aparelho; a box e o Studio mantêm o deles.",
+  "appearanceModeLine": "Sistema segue o modo claro ou escuro deste aparelho, no tema que você escolher abaixo."
 }

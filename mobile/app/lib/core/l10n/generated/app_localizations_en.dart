@@ -1281,9 +1281,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appearanceSystem => 'System';
 
   @override
-  String get appearanceSystemLine => 'System follows this device\'s dark or light mode.';
-
-  @override
   String get linkOpen => 'Open';
 
   @override
@@ -2810,4 +2807,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String shortcutsTerminalNote(String command) {
     return 'In the terminal every key goes to the program, Esc and Ctrl included. Shortcuts with $command still work there.';
   }
+
+  @override
+  String get appearanceMode => 'Mode';
+
+  @override
+  String get appearanceLight => 'Light';
+
+  @override
+  String get appearanceDark => 'Dark';
+
+  @override
+  String get appearanceTheme => 'Theme';
+
+  @override
+  String get appearanceThemeBox => 'Same as the box';
+
+  @override
+  String appearanceThemeBoxNow(String family) {
+    return '$family in the Studio now';
+  }
+
+  @override
+  String appearanceThemeBoxSilent(String family) {
+    return '$family: this box does not say its theme';
+  }
+
+  @override
+  String get appearanceThemeFamiliesHead => 'THIS DEVICE';
+
+  @override
+  String get appearanceThemeFoot =>
+      'Every theme has a light and a dark variant: Mode says which one shows. A theme chosen here stays on this device; the box and the Studio keep theirs.';
+
+  @override
+  String get appearanceModeLine => 'System follows this device\'s dark or light mode, in the theme you choose below.';
 }

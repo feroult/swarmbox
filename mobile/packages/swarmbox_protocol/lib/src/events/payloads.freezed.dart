@@ -4622,6 +4622,303 @@ class __$AgentStalledCopyWithImpl<$Res> implements _$AgentStalledCopyWith<$Res> 
 }
 
 /// @nodoc
+mixin _$BoxThemeChanged {
+  @JsonKey(unknownEnumValue: BoxTheme.unknown)
+  BoxTheme get theme;
+
+  /// Create a copy of BoxThemeChanged
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $BoxThemeChangedCopyWith<BoxThemeChanged> get copyWith =>
+      _$BoxThemeChangedCopyWithImpl<BoxThemeChanged>(this as BoxThemeChanged, _$identity);
+
+  /// Serializes this BoxThemeChanged to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as BoxThemeChanged;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is BoxThemeChanged &&
+            (identical(other.theme, _this.theme) || other.theme == _this.theme));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as BoxThemeChanged;
+    return Object.hash(runtimeType, _this.theme);
+  }
+
+  @override
+  String toString() {
+    final _this = this as BoxThemeChanged;
+    return 'BoxThemeChanged(theme: ${_this.theme})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $BoxThemeChangedCopyWith<$Res> {
+  factory $BoxThemeChangedCopyWith(BoxThemeChanged value, $Res Function(BoxThemeChanged) _then) =
+      _$BoxThemeChangedCopyWithImpl;
+  @useResult
+  $Res call({@JsonKey(unknownEnumValue: BoxTheme.unknown) BoxTheme theme});
+}
+
+/// @nodoc
+class _$BoxThemeChangedCopyWithImpl<$Res> implements $BoxThemeChangedCopyWith<$Res> {
+  _$BoxThemeChangedCopyWithImpl(this._self, this._then);
+
+  final BoxThemeChanged _self;
+  final $Res Function(BoxThemeChanged) _then;
+
+  /// Create a copy of BoxThemeChanged
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? theme = null}) {
+    return _then(
+      BoxThemeChanged(
+        theme: null == theme
+            ? _self.theme
+            : theme // ignore: cast_nullable_to_non_nullable
+                  as BoxTheme,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [BoxThemeChanged].
+extension BoxThemeChangedPatterns on BoxThemeChanged {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_BoxThemeChanged value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _BoxThemeChanged() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_BoxThemeChanged value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _BoxThemeChanged():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_BoxThemeChanged value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _BoxThemeChanged() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(
+    TResult Function(@JsonKey(unknownEnumValue: BoxTheme.unknown) BoxTheme theme)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _BoxThemeChanged() when $default != null:
+        return $default(_that.theme);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(
+    TResult Function(@JsonKey(unknownEnumValue: BoxTheme.unknown) BoxTheme theme) $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _BoxThemeChanged():
+        return $default(_that.theme);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(
+    TResult? Function(@JsonKey(unknownEnumValue: BoxTheme.unknown) BoxTheme theme)? $default,
+  ) {
+    final _that = this;
+    switch (_that) {
+      case _BoxThemeChanged() when $default != null:
+        return $default(_that.theme);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _BoxThemeChanged implements BoxThemeChanged {
+  const _BoxThemeChanged({@JsonKey(unknownEnumValue: BoxTheme.unknown) required this.theme});
+  factory _BoxThemeChanged.fromJson(Map<String, dynamic> json) => _$BoxThemeChangedFromJson(json);
+
+  @override
+  @JsonKey(unknownEnumValue: BoxTheme.unknown)
+  final BoxTheme theme;
+
+  /// Create a copy of BoxThemeChanged
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$BoxThemeChangedCopyWith<_BoxThemeChanged> get copyWith =>
+      __$BoxThemeChangedCopyWithImpl<_BoxThemeChanged>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$BoxThemeChangedToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _BoxThemeChanged &&
+            (identical(other.theme, theme) || other.theme == theme));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, theme);
+  }
+
+  @override
+  String toString() {
+    return 'BoxThemeChanged(theme: $theme)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$BoxThemeChangedCopyWith<$Res> implements $BoxThemeChangedCopyWith<$Res> {
+  factory _$BoxThemeChangedCopyWith(_BoxThemeChanged value, $Res Function(_BoxThemeChanged) _then) =
+      __$BoxThemeChangedCopyWithImpl;
+  @override
+  @useResult
+  $Res call({@JsonKey(unknownEnumValue: BoxTheme.unknown) BoxTheme theme});
+}
+
+/// @nodoc
+class __$BoxThemeChangedCopyWithImpl<$Res> implements _$BoxThemeChangedCopyWith<$Res> {
+  __$BoxThemeChangedCopyWithImpl(this._self, this._then);
+
+  final _BoxThemeChanged _self;
+  final $Res Function(_BoxThemeChanged) _then;
+
+  /// Create a copy of BoxThemeChanged
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? theme = null}) {
+    return _then(
+      _BoxThemeChanged(
+        theme: null == theme
+            ? _self.theme
+            : theme // ignore: cast_nullable_to_non_nullable
+                  as BoxTheme,
+      ),
+    );
+  }
+}
+
+/// @nodoc
 mixin _$SysopNotify {
   String get text;
   @JsonKey(unknownEnumValue: NotifyLevel.unknown)
