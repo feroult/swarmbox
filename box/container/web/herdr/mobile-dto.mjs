@@ -4,6 +4,7 @@
 
 import { detectAgent, resolveAgent } from './agents.mjs';
 import { briefingHeadline } from './attention-engine.mjs';
+import { THEME_ORDER } from './themes.mjs';
 
 const STATE = new Set(['idle', 'working', 'blocked', 'stalled', 'done', 'error']);
 const DIALOG_KINDS = new Set(['permission', 'question', 'auth', 'other']);
@@ -16,6 +17,8 @@ const CONTRACT_ID = /^[A-Za-z0-9._:-]{1,80}$/;
 export const MOBILE_META = Symbol.for('swarmbox.mobile.meta');
 const CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const isClientId = (v) => typeof v === 'string' && CLIENT_ID.test(v);
+/** The box's theme family as the contract names it (m-v1 1.12 `meta.theme`, `box.theme`), or null for one it does not. */
+export const mobileTheme = (v) => (THEME_ORDER.includes(v) ? v : null);
 const clientId = (v) => (isClientId(v) ? v : null);
 
 const str = (v) => (typeof v === 'string' ? v : null);
@@ -264,7 +267,7 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env, 
     }
   }
   Object.defineProperty(out, MOBILE_META, {
-    value: { goalNotes, approvalResolutions, stalledInfo, notifies },
+    value: { goalNotes, approvalResolutions, stalledInfo, notifies, theme: mobileTheme(s.theme) },
     enumerable: false,
   });
   return out;
