@@ -3854,6 +3854,31 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get hubWorktrees => 'Worktrees';
+
+  @override
+  String get hubWorktreesPick => 'Abrir uma worktree';
+
+  @override
+  String hubWorktreeAction(String repo, String branch, String base) {
+    return '$repo · $branch → $base';
+  }
+
+  @override
+  String get hubConnectionHead => 'CONEXÃO';
+
+  @override
+  String hubHeaderVersion(String version) {
+    return 'SwarmBox $version';
+  }
+
+  @override
+  String get settingsHubRowDetail => 'Conexão, previews, uso e configurações da box';
+
+  @override
+  String get settingsAboutAppSection => 'SOBRE O APP';
+
+  @override
   String get staleLost => 'A box saiu do ar. Mostrando o que ela disse por último.';
 
   @override
