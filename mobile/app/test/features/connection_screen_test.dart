@@ -61,7 +61,7 @@ Finder _rich(String text) => find.textContaining(text, findRichText: true);
 void main() {
   testWidgets('live, the head says nothing of the link', (tester) async {
     await _pump(tester, LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
-    expect(_rich('offline'), findsNothing);
+    expect(_rich('Offline'), findsNothing);
     expect(_rich('reconnecting'), findsNothing);
   });
 
@@ -70,10 +70,10 @@ void main() {
       tester,
       LinkStatus(LinkHealth.degraded, since: designMoment, lastLive: _lastLive, retryIn: const Duration(seconds: 8)),
     );
-    expect(_rich('offline since 09:41'), findsOneWidget);
+    expect(_rich('Offline since 09:41'), findsOneWidget);
     link.set(LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
     await tester.pumpAndSettle();
-    expect(_rich('offline'), findsNothing);
+    expect(_rich('Offline'), findsNothing);
   });
 
   testWidgets('stopped, the head says what is needed', (tester) async {

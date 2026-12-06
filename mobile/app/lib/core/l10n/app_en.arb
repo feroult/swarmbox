@@ -575,7 +575,7 @@
   "@linkReconnecting": {
     "description": "Screen 04's head, after the box's name, while the link tries again after it was lost. Lower case, mono."
   },
-  "linkOfflineSince": "offline since {time}",
+  "linkOfflineSince": "Offline since {time}",
   "@linkOfflineSince": {
     "description": "Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.",
     "placeholders": {
@@ -4219,5 +4219,19 @@
   "adminRestartBack": "The box is back",
   "@adminRestartBack": {"description": "Restart screen: it answers again."},
   "adminRestartNote": "This comes back by itself: you can leave this screen.",
-  "@adminRestartNote": {"description": "Restart screen: under the state."}
+  "@adminRestartNote": {"description": "Restart screen: under the state."},
+  "staleLost": "Lost the box. Showing what it last said.",
+  "@staleLost": {"description": "Said once by a screen reader when the link to the box is lost (mobile plan M59)."},
+  "staleShowing": "Showing what the box last said",
+  "@staleShowing": {"description": "Home's offline banner, whose head already says since when the box is offline."},
+  "staleDetails": "Details",
+  "@staleDetails": {"description": "Offline banner: the button that opens Connection, what the link is doing."},
+  "staleDockOffline": "Offline: can't send",
+  "@staleDockOffline": {"description": "The dock's field, disabled while the box is offline: its placeholder says why. Short: it sits beside a switch or an agent's chip."},
+  "staleLastSeen": "TERMINAL · last seen {time}",
+  "@staleLastSeen": {"description": "The Lens's terminal card, offline: its header instead of 'live'. {time} is when the box was last seen live.", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
+  "staleLastSeenUnknown": "TERMINAL · last seen earlier",
+  "@staleLastSeenUnknown": {"description": "The Lens's terminal card, offline, when the app never saw the box live."},
+  "stalePreviewsCount": "{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}",
+  "@stalePreviewsCount": {"description": "Previews' head, offline: how many shared previews answered when the box was last seen live.", "placeholders": {"count": {"type": "int"}, "time": {"type": "DateTime", "format": "Hm"}}}
 }
