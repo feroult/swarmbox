@@ -5,6 +5,8 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../activity/application/activity_provider.dart';
+import '../../admin/application/admin_provider.dart';
+import '../../admin/presentation/trust_request_block.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import 'held_action.dart';
@@ -65,7 +67,8 @@ class _InboxSheet extends ConsumerWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final activity = ref.watch(activityProvider);
-    final hasItems = activity != null && activity.needsYouCount > 0;
+    final trust = ref.watch(trustRequestsProvider).length;
+    final hasItems = (activity != null && activity.needsYouCount > 0) || trust > 0;
 
     return SafeArea(
       key: const Key('inbox-sheet'),
@@ -96,72 +99,80 @@ class _InboxSheet extends ConsumerWidget {
               controller: scroll,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
               children: [
-                for (final h in activity.held) ...[HeldActionBlock(held: h), const SizedBox(height: 12)],
-                for (final q in activity.questions) ...[QuestionBlock(question: q), const SizedBox(height: 12)],
-                for (final (agent, _) in activity.agents) ...[
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      openLens(context, agent);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: c.surfaceRaised,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: c.warning.withValues(alpha: 0.35)),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          SbSpriteWell(sprite: agent.sprite, size: 44, dot: agent.dot),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        agent.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: SbTheme.sans(
-                                          fontSize: 14.5,
-                                          height: 20 / 14.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: c.text,
+                if (activity != null)
+                  for (final h in activity.held) ...[HeldActionBlock(held: h), const SizedBox(height: 12)],
+                if (activity != null)
+                  for (final q in activity.questions) ...[QuestionBlock(question: q), const SizedBox(height: 12)],
+                if (activity != null)
+                  for (final (agent, _) in activity.agents) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        openLens(context, agent);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: c.surfaceRaised,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: c.warning.withValues(alpha: 0.35)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            SbSpriteWell(sprite: agent.sprite, size: 44, dot: agent.dot),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          agent.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: SbTheme.sans(
+                                            fontSize: 14.5,
+                                            height: 20 / 14.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: c.text,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        agent.statusText(context),
+                                        style: SbTheme.mono(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.warning,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (agent.line != null) ...[
+                                    const SizedBox(height: 4),
                                     Text(
-                                      agent.statusText(context),
-                                      style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.warning),
+                                      agent.line!,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: SbTheme.sans(fontSize: 12.5, height: 18 / 12.5, color: c.textMuted),
                                     ),
                                   ],
-                                ),
-                                if (agent.line != null) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    agent.line!,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: SbTheme.sans(fontSize: 12.5, height: 18 / 12.5, color: c.textMuted),
-                                  ),
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                    const SizedBox(height: 8),
+                  ],
+                if (trust > 0) const TrustRequests(),
               ],
             ),
     );

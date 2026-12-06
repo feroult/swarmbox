@@ -12,6 +12,7 @@ import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
+import '../../admin/application/admin_provider.dart';
 import '../../agent_detail/application/lens_provider.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/agent_card.dart';
@@ -102,7 +103,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SysopHead(home: home, shellCount: shells.length),
+            SysopHead(home: home, shellCount: shells.length, alsoWaiting: ref.watch(trustRequestsProvider).length),
             _LinkBannerView(banner: banner, lastLive: home.lastLive),
             Expanded(
               // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
