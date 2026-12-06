@@ -19,6 +19,7 @@ dependencies:
   flutter_secure_storage: 11.2.0 # the pairings: Keychain, Android Keystore (09-skeleton, decision 24)
   flutter_web_auth_2: 6.1.0 # the Cloudflare Access sign-in in the system browser (plan D-m)
   go_router: 18.1.4
+  cupertino_ui: 1.1.7 # the iOS idioms of core/platform/adaptive.dart: alert dialogs, action sheets
   intl: 0.20.3 # the version flutter_localizations pins
   local_auth: 3.0.2 # step-up before a risky command: the platform biometric or PIN (sysop-first-design §11)
   material_ui: 1.11.1
