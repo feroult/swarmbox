@@ -10,9 +10,11 @@ resolution: workspace
 
 # Direct dependencies are pinned to exact versions; pubspec.lock pins the rest.
 dependencies:
-  app_settings: 9.1.0 # Settings › Language: the system's per-app language (iOS app settings, Android 13+ App languages)
+  app_badge_plus: 1.4.0 # app icon badge matching the Inbox count (no Firebase, no analytics)
+  app_settings: 9.1.0 # Settings › Language and Notifications: open the system's app settings
   flutter:
     sdk: flutter
+  flutter_local_notifications: 23.0.4 # local notifications on iOS and Android (no Firebase, no analytics)
   flutter_localizations:
     sdk: flutter
   flutter_riverpod: 3.5.0
@@ -36,6 +38,7 @@ dependencies:
   swarmbox_ui:
     path: ../packages/swarmbox_ui
   url_launcher: 6.3.3 # a link of the terminal opened in the in-app browser view or outside (link_actions.dart)
+  web: 1.1.2 # browser Notification API and visibility on the web (features/notifications)
 
 dev_dependencies:
   swarmbox_testing:
