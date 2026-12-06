@@ -29,6 +29,10 @@ sh scripts/gen.sh
 step "format (page width 120, analysis_options.yaml)"
 dart format --output=none --set-exit-if-changed app/lib app/test packages scripts
 
+step "screenshot step files (scripts/shots.mjs --lint)"
+command -v node >/dev/null 2>&1 || fail "no node here to lint the screenshot steps"
+node scripts/shots.mjs --lint scripts/shots/*.json
+
 step "dependency rules"
 dart scripts/check_imports.dart
 

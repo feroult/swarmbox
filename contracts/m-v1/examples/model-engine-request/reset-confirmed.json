@@ -1,0 +1,5 @@
+{
+  "action": "reset",
+  "backend": "llamacpp",
+  "confirm": true
+}

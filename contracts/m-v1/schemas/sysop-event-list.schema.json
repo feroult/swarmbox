@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/sysop-event-list.schema.json",
+  "title": "GET /m/v1/sysop/events",
+  "description": "What the sysop did by itself (1.14, capability sysop.activity, scope read): automatic renames, repository context digests, notifications and automation runs (sysop-store.mjs events). Optional query params: repo (repository name) and since (RFC 3339 UTC timestamp). Newest last, capped at 200.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["events", "truncated"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "events": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/sysop_event" }
+    },
+    "truncated": { "type": "boolean" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sysop_event": {
+      "type": "object",
+      "required": ["id", "kind", "ts", "text", "agent_id", "repo", "phase", "level", "automation_id", "error", "took_ms"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "kind": { "enum": ["autoname", "autocontext", "notify", "automation", "other"] },
+        "ts": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "text": { "type": "string", "maxLength": 1000 },
+        "agent_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
+        "repo": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "phase": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 40 }, { "type": "null" }] },
+        "level": { "anyOf": [{ "enum": ["ok", "warn", "urgent"] }, { "type": "null" }] },
+        "automation_id": { "anyOf": [{ "type": "string", "pattern": "^a[0-9]{1,6}$" }, { "type": "null" }] },
+        "error": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }] },
+        "took_ms": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

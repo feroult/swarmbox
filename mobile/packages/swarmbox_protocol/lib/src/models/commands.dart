@@ -73,9 +73,14 @@ abstract class AnswerRequest with _$AnswerRequest {
 }
 
 /// `POST /m/v1/agents/{id}/send`: `run` a line, or `input` keys (`{Enter}`, `{Esc}`) to answer the agent's dialog (1.3).
+/// 1.14 (capability `uploads`) adds optional [attachments] (box paths from `POST /uploads`) for `run` mode.
 @freezed
 abstract class SendRequest with _$SendRequest {
-  const factory SendRequest({required String mode, required String text}) = _SendRequest;
+  const factory SendRequest({
+    required String mode,
+    required String text,
+    @JsonKey(includeIfNull: false) List<String>? attachments,
+  }) = _SendRequest;
 
   factory SendRequest.fromJson(Map<String, Object?> json) => _$SendRequestFromJson(json);
 }
@@ -237,11 +242,19 @@ abstract class MergeWorktreeResult with _$MergeWorktreeResult {
   factory MergeWorktreeResult.fromJson(Map<String, Object?> json) => _$MergeWorktreeResultFromJson(json);
 }
 
-/// `PATCH /m/v1/sysop/config` (1.7).
+/// `PATCH /m/v1/sysop/config` (1.7 `autonomy`; 1.14 adds brain, model, countdown, autoname, autocontext, summaries).
+/// Every field is optional, at least one must be sent.
 @freezed
 abstract class UpdateSysopConfigRequest with _$UpdateSysopConfigRequest {
-  const factory UpdateSysopConfigRequest({@JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy}) =
-      _UpdateSysopConfigRequest;
+  const factory UpdateSysopConfigRequest({
+    @JsonKey(includeIfNull: false, unknownEnumValue: Autonomy.unknown) Autonomy? autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) int? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+  }) = _UpdateSysopConfigRequest;
 
   factory UpdateSysopConfigRequest.fromJson(Map<String, Object?> json) => _$UpdateSysopConfigRequestFromJson(json);
 }
