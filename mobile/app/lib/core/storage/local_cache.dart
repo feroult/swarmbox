@@ -75,3 +75,6 @@ const hapticsChoiceKey = 'swarmbox.settings.haptics.v1';
 
 /// Settings › Notifications' per-kind switches (JSON object), kept on this device.
 const notificationsPrefsKey = 'swarmbox.settings.notifications.v1';
+
+/// Recent search entry ids (JSON list of strings), kept on this device.
+const searchRecentsKey = 'swarmbox.search.recents.v1';

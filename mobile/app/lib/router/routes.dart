@@ -56,4 +56,14 @@ abstract final class Routes {
   /// "Tell the sysop" is about that agent.
   static String filesBrowseAt(String path, {String? agentId}) =>
       Uri(path: filesBrowse, queryParameters: {'path': path, 'agent': ?agentId}).toString();
+
+  /// Native search screen pushed from home's pull-down (iOS) or collapsing-head (Android) search field.
+  static const search = '/search';
+
+  /// Search screen opened with an initial query (e.g. when typing directly into home's search field).
+  static String searchWith(String query) =>
+      query.isEmpty ? search : Uri(path: search, queryParameters: {'q': query}).toString();
+
+  /// Home opened with a quick-action deep link (`new_session`, `speak`, `inbox`).
+  static String homeAction(String action) => Uri(path: sysop, queryParameters: {'action': action}).toString();
 }

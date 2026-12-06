@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,10 @@ import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../pairing/presentation/connect_screen.dart';
+import '../../search/application/quick_actions_controller.dart';
+import '../../search/domain/quick_action.dart';
+import '../../search/presentation/home_search_bar.dart';
+import '../../voice/application/speak_controller.dart';
 import '../application/refresh.dart';
 import '../application/summary_notes.dart';
 import '../application/sysop_home_provider.dart';
@@ -25,6 +30,7 @@ import '../application/tab_refs_provider.dart';
 import '../application/unread_provider.dart';
 import '../domain/sysop_home.dart';
 import 'command_words.dart';
+import 'inbox_sheet.dart';
 import 'new_session_sheet.dart';
 import 'sysop_dock.dart';
 import 'sysop_head.dart';
@@ -33,7 +39,10 @@ import 'sysop_head.dart';
 /// repositories & worktrees, expandable Shells & Parked sessions with inline `+`, and the
 /// inline voice dock.
 class SysopScreen extends ConsumerStatefulWidget {
-  const SysopScreen({super.key});
+  const SysopScreen({super.key, this.initialAction});
+
+  /// Optional quick-action query parameter (`new_session`, `speak`, `inbox`) from a deep link or app icon shortcut.
+  final String? initialAction;
 
   @override
   ConsumerState<SysopScreen> createState() => _SysopScreenState();
@@ -42,6 +51,69 @@ class SysopScreen extends ConsumerStatefulWidget {
 class _SysopScreenState extends ConsumerState<SysopScreen> {
   final Set<String> _collapsedRepos = {};
   bool _shellsExpanded = false;
+  bool _searchRevealed = false;
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  String? _handledInitialAction;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _focusSearch() {
+    if (isCupertino(context) && !_searchRevealed) {
+      setState(() => _searchRevealed = true);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  void _openSearch([String initialQuery = '']) {
+    if (_searchController.text.isNotEmpty) _searchController.clear();
+    _searchFocus.unfocus();
+    unawaited(context.push(Routes.searchWith(initialQuery)));
+  }
+
+  bool _onHomeScroll(ScrollNotification notification) {
+    if (!isCupertino(context)) return false;
+    final pixels = notification.metrics.pixels;
+    if (!_searchRevealed &&
+        ((notification is ScrollUpdateNotification && pixels < -24) ||
+            (notification is OverscrollNotification && notification.overscroll < -12))) {
+      ref.read(hapticsProvider).selection();
+      setState(() => _searchRevealed = true);
+    } else if (_searchRevealed && notification is ScrollUpdateNotification && pixels > 24 && !_searchFocus.hasFocus) {
+      setState(() => _searchRevealed = false);
+    }
+    return false;
+  }
+
+  void _scheduleQuickAction(QuickActionKind kind, SysopHome home) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      switch (kind) {
+        case QuickActionKind.newSession:
+          unawaited(showNewSessionSheet(context));
+        case QuickActionKind.inbox:
+          unawaited(showInboxSheet(context));
+        case QuickActionKind.speak:
+          final speakUnable = ref.read(speakUnableProvider);
+          if (speakUnable != null) {
+            ScaffoldMessenger.maybeOf(context)
+              ?..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(content: Text(context.unableWords(speakUnable)), duration: const Duration(seconds: 3)),
+              );
+          } else {
+            unawaited(ref.read(speakProvider.notifier).press(agentHint: home.pointed?.agentId));
+          }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,96 +141,161 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
       };
     }
 
+    // Consume a pending app icon quick action or `/?action=` deep link once Home is live.
+    final pendingAction = ref.watch(pendingQuickActionProvider);
+    if (pendingAction != null) {
+      _handledInitialAction = widget.initialAction;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final taken = ref.read(pendingQuickActionProvider.notifier).take();
+        if (taken != null && mounted) _scheduleQuickAction(taken, home);
+      });
+    } else if (widget.initialAction != null && widget.initialAction != _handledInitialAction) {
+      final parsed = parseQuickActionType(widget.initialAction);
+      _handledInitialAction = widget.initialAction;
+      if (parsed != null) _scheduleQuickAction(parsed, home);
+    }
+
     final sessions = ref.watch(sessionsProvider);
     final unread = ref.watch(unreadAgentIdsProvider);
     final l10n = context.l10n;
+    final c = SbColors.of(context);
+    final cupertino = isCupertino(context);
     final shells = sessions?.shells ?? const <AgentCard>[];
     final parked = sessions?.parked ?? const <ParkedRow>[];
     final groups = sessions?.groups ?? const <SessionGroup>[];
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SysopHead(home: home, shellCount: shells.length),
-            Expanded(
-              // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
-              child: RefreshIndicator.adaptive(
-                key: const Key('home-refresh'),
-                onRefresh: () {
-                  ref.read(hapticsProvider).medium();
-                  return ref.read(homeRefreshProvider)();
-                },
-                color: SbColors.of(context).accent,
-                child: ListView(
-                  key: const Key('home-list'),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  children: [
-                    _SysopPinnedCard(
-                      home: home,
-                      unreadCount: unread.length,
-                      onLongPress: () => _confirmResetSysop(context),
-                    ),
-                    if (groups.isNotEmpty) ...[const SizedBox(height: 14), _ZoneLabel(label: l10n.workspacesLabel)],
-                    for (final group in groups) ...[
-                      _RepoGroupSection(
-                        group: group,
-                        collapsed: _collapsedRepos.contains(group.name),
-                        unreadIds: unread,
-                        pointedId: home.pointed?.agentId,
-                        onToggle: () => setState(() {
-                          if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
-                        }),
-                        onOpen: () => showRepoSheet(
-                          context,
-                          ref,
-                          group,
-                          onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
-                        ),
-                        onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
-                        onOpenAgent: (agent) {
-                          ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
-                          openLens(context, agent);
-                        },
-                        onMergeWorktree: (w) => _mergeWorktree(context, w),
-                      ),
-                    ],
-                    if (shells.isNotEmpty || parked.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      _SecondaryRow(
-                        shellCount: shells.length,
-                        parkedCount: parked.length,
-                        expanded: _shellsExpanded,
-                        onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
-                        onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
-                      ),
-                      if (_shellsExpanded) ...[
-                        const SizedBox(height: 8),
-                        for (final s in shells) ...[
-                          _ShellRow(shell: s, onTap: () => openLens(context, s)),
-                          const SizedBox(height: 8),
-                        ],
-                        for (final p in parked) ...[
-                          _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
-                          const SizedBox(height: 8),
-                        ],
-                      ],
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            SysopDock(
-              placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
-              targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
-              target: home.pointed,
-              onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
-              showStop: home.goalLive,
-              speakWithLabel: !home.goalLive,
-            ),
+    final searchBar = HomeSearchBar(
+      controller: _searchController,
+      focusNode: _searchFocus,
+      onTap: _openSearch,
+      onChanged: (value) {
+        if (value.isNotEmpty) _openSearch(value);
+      },
+      onSubmitted: _openSearch,
+    );
+
+    final bodyItems = <Widget>[
+      _SysopPinnedCard(home: home, unreadCount: unread.length, onLongPress: () => _confirmResetSysop(context)),
+      if (groups.isNotEmpty) ...[const SizedBox(height: 14), _ZoneLabel(label: l10n.workspacesLabel)],
+      for (final group in groups) ...[
+        _RepoGroupSection(
+          group: group,
+          collapsed: _collapsedRepos.contains(group.name),
+          unreadIds: unread,
+          pointedId: home.pointed?.agentId,
+          onToggle: () => setState(() {
+            if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
+          }),
+          onOpen: () => showRepoSheet(
+            context,
+            ref,
+            group,
+            onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+          ),
+          onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
+          onOpenAgent: (agent) {
+            ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
+            openLens(context, agent);
+          },
+          onMergeWorktree: (w) => _mergeWorktree(context, w),
+        ),
+      ],
+      if (shells.isNotEmpty || parked.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        _SecondaryRow(
+          shellCount: shells.length,
+          parkedCount: parked.length,
+          expanded: _shellsExpanded,
+          onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
+          onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
+        ),
+        if (_shellsExpanded) ...[
+          const SizedBox(height: 8),
+          for (final s in shells) ...[
+            _ShellRow(shell: s, onTap: () => openLens(context, s)),
+            const SizedBox(height: 8),
           ],
+          for (final p in parked) ...[
+            _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
+            const SizedBox(height: 8),
+          ],
+        ],
+      ],
+    ];
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _focusSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): _focusSearch,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SysopHead(home: home, shellCount: shells.length),
+                Expanded(
+                  // Pull down: a gentle pull on iOS reveals search; pulling further refreshes (§0.5, with a haptic).
+                  child: RefreshIndicator.adaptive(
+                    key: const Key('home-refresh'),
+                    onRefresh: () {
+                      ref.read(hapticsProvider).medium();
+                      return ref.read(homeRefreshProvider)();
+                    },
+                    color: c.accent,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onHomeScroll,
+                      child: CustomScrollView(
+                        key: const Key('home-list'),
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          if (cupertino)
+                            SliverToBoxAdapter(
+                              child: AnimatedSize(
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOutCubic,
+                                alignment: Alignment.topCenter,
+                                child: _searchRevealed
+                                    ? Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 6), child: searchBar)
+                                    : const SizedBox(width: double.infinity, height: 0),
+                              ),
+                            )
+                          else
+                            SliverAppBar(
+                              key: const Key('home-search-sliver'),
+                              floating: true,
+                              snap: true,
+                              automaticallyImplyLeading: false,
+                              backgroundColor: c.background,
+                              surfaceTintColor: Colors.transparent,
+                              elevation: 0,
+                              scrolledUnderElevation: 0,
+                              toolbarHeight: 54,
+                              titleSpacing: 16,
+                              title: searchBar,
+                            ),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            sliver: SliverList(delegate: SliverChildListDelegate(bodyItems)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                SysopDock(
+                  placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
+                  targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
+                  target: home.pointed,
+                  onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
+                  showStop: home.goalLive,
+                  speakWithLabel: !home.goalLive,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

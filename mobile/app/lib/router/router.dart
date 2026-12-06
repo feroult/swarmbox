@@ -12,6 +12,7 @@ import '../features/files/presentation/folder_screen.dart';
 import '../features/hub/presentation/box_hub_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/previews/presentation/previews_screen.dart';
+import '../features/search/presentation/search_screen.dart';
 import '../features/settings/presentation/autonomy_screen.dart';
 import '../features/settings/presentation/language_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -31,7 +32,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: Routes.sysop,
-        builder: (context, state) => const SysopScreen(),
+        builder: (context, state) => SysopScreen(initialAction: state.uri.queryParameters['action']),
         routes: [
           GoRoute(path: Routes.sysopChat.substring(1), builder: (context, state) => const SysopChatScreen()),
           GoRoute(path: Routes.settings.substring(1), builder: (context, state) => const SettingsScreen()),
@@ -92,6 +93,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: state.uri.queryParameters['path'] ?? '~',
               agentId: state.uri.queryParameters['agent'],
             ),
+          ),
+          GoRoute(
+            path: Routes.search.substring(1),
+            builder: (context, state) => SearchScreen(initialQuery: state.uri.queryParameters['q'] ?? ''),
           ),
         ],
       ),

@@ -39,6 +39,7 @@ dependencies:
     path: ../packages/swarmbox_ui
   url_launcher: 6.3.3 # a link of the terminal opened in the in-app browser view or outside (link_actions.dart)
   web: 1.1.2 # browser Notification API and visibility on the web (features/notifications)
+  quick_actions: 1.1.1 # app icon quick actions (long press on home screen icon: New session, Speak, Inbox)
 
 dev_dependencies:
   swarmbox_testing:

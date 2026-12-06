@@ -7,6 +7,8 @@ import 'core/connection/box_link.dart';
 import 'core/connection/demo_link.dart';
 import 'core/connection/studio_link.dart';
 import 'core/platform/platform_look.dart';
+import 'features/search/application/quick_actions_controller.dart';
+import 'features/search/data/quick_actions_driver.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 
@@ -31,9 +33,12 @@ void main() {
   final studio = studioEvents(query, Uri.base, define: _studioDefine);
   final demo = _demoDefine || query.containsKey('demo');
   final platform = debugPlatform(query);
+  // App icon quick actions driver (iOS/Android home screen shortcuts; no-op on web/desktop).
+  final quickActionsDriver = createQuickActionsDriver();
   runApp(
     ProviderScope(
       overrides: [
+        quickActionsDriverProvider.overrideWithValue(quickActionsDriver),
         if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
         if (platform != null) platformLookProvider.overrideWithValue(platform),
         if (language != null) initialLanguageProvider.overrideWithValue(language),
