@@ -22,6 +22,7 @@ dependencies:
   local_auth: 3.0.2 # step-up before a risky command: the platform biometric or PIN (sysop-first-design §11)
   material_ui: 1.11.1
   record: 7.2.0 # Speak: the microphone as a 16 kHz mono PCM stream, native and web (the app makes the WAV)
+  share_plus: 13.3.1 # a link of the terminal shared through the system's share sheet (common/application/link_actions.dart)
   swarmbox_client:
     path: ../packages/swarmbox_client
   swarmbox_fake:
@@ -30,6 +31,7 @@ dependencies:
     path: ../packages/swarmbox_protocol
   swarmbox_ui:
     path: ../packages/swarmbox_ui
+  url_launcher: 6.3.3 # a link of the terminal opened in the in-app browser view or outside (link_actions.dart)
 
 dev_dependencies:
   swarmbox_testing:

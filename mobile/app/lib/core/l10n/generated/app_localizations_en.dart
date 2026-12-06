@@ -1215,4 +1215,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String connectForgetBox(String box) {
     return 'Forget $box';
   }
+
+  @override
+  String get linkOpen => 'Open';
+
+  @override
+  String get linkOpenInAnotherApp => 'Open in another app';
+
+  @override
+  String get linkCopy => 'Copy';
+
+  @override
+  String get linkShare => 'Share';
+
+  @override
+  String get linkOpenInViewer => 'Open in viewer';
+
+  @override
+  String get linkCopyPath => 'Copy path';
+
+  @override
+  String get linkSharePath => 'Share path';
+
+  @override
+  String get linkTellSysop => 'Tell the sysop about this';
+
+  @override
+  String get linkTellSysopHint => 'What should the sysop do with it?';
+
+  @override
+  String get linkToldSysop => 'Sent to the sysop';
+
+  @override
+  String get linkCopied => 'Copied';
+
+  @override
+  String get linkOpenFailed => 'Could not open this link';
 }
