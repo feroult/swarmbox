@@ -2961,5 +2961,120 @@
         "type": "String"
       }
     }
+  },
+  "searchPlaceholder": "Search agents, repos, actions…",
+  "@searchPlaceholder": {
+    "description": "Placeholder text inside the home pull-down search bar and the search screen field."
+  },
+  "searchTitle": "Search",
+  "@searchTitle": {
+    "description": "Accessibility label and title for the search screen."
+  },
+  "searchCancel": "Cancel",
+  "@searchCancel": {
+    "description": "iOS-style Cancel button beside the search bar on the search screen."
+  },
+  "searchClear": "Clear search",
+  "@searchClear": {
+    "description": "Tooltip and accessibility label for the button that clears the search query."
+  },
+  "searchNoResults": "Nothing matches \"{query}\".",
+  "@searchNoResults": {
+    "description": "Empty state title when no agents, repos, or actions match the search query.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "searchNoResultsHint": "Try an agent name, repository, or action like Previews or Usage.",
+  "@searchNoResultsHint": {
+    "description": "Empty state subtitle under searchNoResults."
+  },
+  "searchSectionRecent": "RECENT",
+  "@searchSectionRecent": {
+    "description": "Section header on the search screen for recently opened items before a query is typed."
+  },
+  "searchSectionAgents": "AGENTS",
+  "@searchSectionAgents": {
+    "description": "Section header on the search screen for active agents."
+  },
+  "searchSectionShells": "SHELLS",
+  "@searchSectionShells": {
+    "description": "Section header on the search screen for shell sessions."
+  },
+  "searchSectionParked": "PARKED",
+  "@searchSectionParked": {
+    "description": "Section header on the search screen for parked sessions."
+  },
+  "searchSectionRepos": "REPOSITORIES",
+  "@searchSectionRepos": {
+    "description": "Section header on the search screen for repositories (New agent here)."
+  },
+  "searchSectionActions": "ACTIONS",
+  "@searchSectionActions": {
+    "description": "Section header on the search screen for built-in app actions."
+  },
+  "searchNewAgentIn": "New agent in {repo}",
+  "@searchNewAgentIn": {
+    "description": "Search result row title to open a new agent in a repository.",
+    "placeholders": {
+      "repo": {
+        "type": "String",
+        "example": "shop-api"
+      }
+    }
+  },
+  "searchActionNewSession": "New session",
+  "@searchActionNewSession": {
+    "description": "Search action row title to open the New session sheet."
+  },
+  "searchActionNewSessionSub": "Open a new agent or shell",
+  "@searchActionNewSessionSub": {
+    "description": "Search action row subtitle for New session."
+  },
+  "searchActionPreviews": "Previews",
+  "@searchActionPreviews": {
+    "description": "Search action row title to open Previews."
+  },
+  "searchActionPreviewsSub": "Dev servers running on the box",
+  "@searchActionPreviewsSub": {
+    "description": "Search action row subtitle for Previews."
+  },
+  "searchActionUsage": "Usage",
+  "@searchActionUsage": {
+    "description": "Search action row title to open Usage."
+  },
+  "searchActionUsageSub": "Tokens and spend by agent or model",
+  "@searchActionUsageSub": {
+    "description": "Search action row subtitle for Usage."
+  },
+  "searchActionNewConversation": "New conversation",
+  "@searchActionNewConversation": {
+    "description": "Search action row title to reset the Sysop conversation."
+  },
+  "searchActionNewConversationSub": "Reset the Sysop conversation",
+  "@searchActionNewConversationSub": {
+    "description": "Search action row subtitle for New conversation."
+  },
+  "searchActionStopSysop": "Stop the sysop",
+  "@searchActionStopSysop": {
+    "description": "Search action row title to stop the Sysop's current turn."
+  },
+  "searchActionStopSysopSub": "End the Sysop's current turn",
+  "@searchActionStopSysopSub": {
+    "description": "Search action row subtitle for Stop the sysop."
+  },
+  "quickActionNewSession": "New session",
+  "@quickActionNewSession": {
+    "description": "Home screen app icon quick action label to open the New session sheet."
+  },
+  "quickActionSpeak": "Speak to the sysop",
+  "@quickActionSpeak": {
+    "description": "Home screen app icon quick action label to speak to the Sysop."
+  },
+  "quickActionInbox": "Inbox",
+  "@quickActionInbox": {
+    "description": "Home screen app icon quick action label to open the Inbox."
   }
 }
