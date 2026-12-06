@@ -2700,4 +2700,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String onboardingCounter(int count, int max) {
     return '$count de $max caracteres';
   }
+
+  @override
+  String get twoPaneEmptyTitle => 'Nada aberto';
+
+  @override
+  String get twoPaneEmptyBody => 'Toque num agente, no sysop ou na box à esquerda para abrir aqui.';
 }

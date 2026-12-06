@@ -3853,6 +3853,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} of {max} characters'**
   String onboardingCounter(int count, int max);
+
+  /// Tablet two-pane layout: the title of the right side when nothing is open in it yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing open'**
+  String get twoPaneEmptyTitle;
+
+  /// Tablet two-pane layout: what to do when nothing is open on the right; home's list is on the left.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an agent, the sysop or the box on the left, and it opens here.'**
+  String get twoPaneEmptyBody;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

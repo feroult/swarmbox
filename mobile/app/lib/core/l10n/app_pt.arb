@@ -626,5 +626,7 @@
   "onboardingTipsReset": "As dicas vão aparecer de novo, uma vez cada",
   "onboardingLeaveDemo": "Sair da demonstração",
   "onboardingHelpLine": "Cada dica aparece uma vez, onde ajuda.",
-  "onboardingCounter": "{count} de {max} caracteres"
+  "onboardingCounter": "{count} de {max} caracteres",
+  "twoPaneEmptyTitle": "Nada aberto",
+  "twoPaneEmptyBody": "Toque num agente, no sysop ou na box à esquerda para abrir aqui."
 }
