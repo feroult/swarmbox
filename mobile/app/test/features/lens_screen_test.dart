@@ -28,13 +28,17 @@ void main() {
     expect(find.text('run shop-api · waiting for you'), findsNothing, reason: 'that one was in another tab');
   });
 
-  testWidgets('a blocked agent: amber strip, the permission card with its command, every key behind More keys', (
+  testWidgets('a blocked agent: the strip says only the state; the card its command; More keys opens the keys', (
     tester,
   ) async {
     await _openLens(tester, 't2');
     expect(find.byKey(const Key('lens-state')), findsOneWidget);
     expect(find.text('Permission dialog in terminal'), findsOneWidget);
-    expect(find.text('Bash(rm -rf dist)'), findsNWidgets(2), reason: 'in the strip and as the command');
+    expect(
+      find.text('Bash(rm -rf dist)'),
+      findsOneWidget,
+      reason: 'the command is the card\'s, not repeated in the strip',
+    );
     expect(find.byKey(const Key('key-grid')), findsNothing);
     await tester.scrollUntilVisible(
       find.byKey(const Key('dialog-more-keys')),
@@ -43,7 +47,8 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('dialog-more-keys')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('key-grid')), findsOneWidget);
+    expect(find.byKey(const Key('dialog-keys-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('key-pager')), findsOneWidget, reason: 'the terminal\'s paged keys bar');
   });
 
   testWidgets('the terminal preview opens the terminal full screen, with the Studio\'s keys', (tester) async {
@@ -63,18 +68,18 @@ void main() {
     expect(find.byKey(const Key('shell-key-1')), findsNothing, reason: 'a digit is typed with the phone\'s keyboard');
   });
 
-  testWidgets('dock switches between SYSOP and DIRECT terminal mode', (tester) async {
+  testWidgets('the composer\'s segmented control: through the sysop, or straight to the agent', (tester) async {
     await _openLens(tester, 't1');
-    expect(find.byKey(const Key('mode-sysop')), findsOneWidget);
-    expect(find.byKey(const Key('mode-direct')), findsOneWidget);
+    expect(find.byKey(const Key('lens-mode')), findsOneWidget);
+    expect(find.text('Tell the sysop…'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('mode-direct')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('GOES STRAIGHT TO AUTH RETRY FIX'), findsOneWidget);
+    expect(find.text('Type to the agent…'), findsOneWidget, reason: 'the placeholder follows the mode');
 
     await tester.tap(find.byKey(const Key('mode-sysop')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('GOES STRAIGHT TO AUTH RETRY FIX'), findsNothing);
+    expect(find.text('Tell the sysop…'), findsOneWidget);
   });
 
   testWidgets('a plain shell opens straight into its terminal, full screen', (tester) async {

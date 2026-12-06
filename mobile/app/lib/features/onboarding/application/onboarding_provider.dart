@@ -58,6 +58,7 @@ class Onboarding extends Notifier<OnboardingState> {
   void resetTips() {
     _tipsReset = true;
     _tipsChosen.clear();
+    ref.read(tipPlacesProvider).clear();
     state = state.copyWith(seenTips: const {});
     unawaited(ref.read(localCacheStoreProvider).delete(onboardingTipsKey));
   }
@@ -72,6 +73,21 @@ final welcomeDueProvider = Provider<bool?>((ref) {
 
 /// Whether [Tip] should show now.
 final tipDueProvider = Provider.family<bool, Tip>((ref, tip) => ref.watch(onboardingProvider).due(tip));
+
+/// Where each tip is shown in this run: the first place that showed it keeps it, so a tip not yet dismissed shows once,
+/// in one place, and not again on every screen that could show it (the Inbox and the chat show the same approval).
+final tipPlacesProvider = Provider<TipPlaces>((_) => TipPlaces());
+
+final class TipPlaces {
+  final Map<Tip, Object> _places = {};
+
+  /// Whether [place] shows [tip]: true for the first place that asks in this run, and for that place ever after.
+  /// [place] is compared by equality (a route and an item, say).
+  bool claim(Tip tip, Object place) => (_places[tip] ??= place) == place;
+
+  /// Every tip may take a new place (Settings › Help › Reset tips).
+  void clear() => _places.clear();
+}
 
 /// Whether the app shows the demo box now.
 final inDemoProvider = Provider<bool>((ref) => ref.watch(boxLinkProvider)?.kind == LinkKind.demo);

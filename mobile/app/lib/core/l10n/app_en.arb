@@ -1403,41 +1403,6 @@
   "@basicShellPrompt": {
     "description": "Placeholder of the direct input in a basic shell."
   },
-  "modeSysop": "SYSOP",
-  "@modeSysop": {
-    "description": "Segmented toggle in the agent dock: talk through the sysop."
-  },
-  "modeDirect": "DIRECT",
-  "@modeDirect": {
-    "description": "Segmented toggle in the agent dock: send directly to the agent's terminal."
-  },
-  "directModeWarn": "GOES STRAIGHT TO {agent}'S TERMINAL, AS TYPED",
-  "@directModeWarn": {
-    "description": "Amber warning above the agent dock when DIRECT mode is selected.",
-    "placeholders": {
-      "agent": {
-        "type": "String"
-      }
-    }
-  },
-  "typeIntoTerminal": "Type into {agent}'s terminal…",
-  "@typeIntoTerminal": {
-    "description": "Placeholder in the agent dock when DIRECT mode is selected.",
-    "placeholders": {
-      "agent": {
-        "type": "String"
-      }
-    }
-  },
-  "tellSysopAbout": "Tell the sysop about {agent}…",
-  "@tellSysopAbout": {
-    "description": "Placeholder in the agent dock when SYSOP mode is selected.",
-    "placeholders": {
-      "agent": {
-        "type": "String"
-      }
-    }
-  },
   "todayLabel": "TODAY",
   "@todayLabel": {
     "description": "Day divider in an agent's reading timeline."
@@ -1518,18 +1483,18 @@
   "@shellLabel": {
     "description": "Short mono tag for a plain shell row."
   },
-  "timelinePill": "{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}",
+  "timelinePill": "{cause, select, turn{Turn ended} done{Done} blocked{Blocked} cwd{New folder} asked{You asked} catchup{Catch-up} other{Update}}",
   "@timelinePill": {
-    "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.",
+    "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Sentence case, short: a quiet word beside an icon.",
     "placeholders": {
       "cause": {
         "type": "String"
       }
     }
   },
-  "timelineStepPill": "{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}",
+  "timelineStepPill": "{state, select, running{Sysop · running} failed{Sysop · failed} other{Sysop}}",
   "@timelineStepPill": {
-    "description": "The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.",
+    "description": "The badge of something the sysop did in this tab, in an agent's timeline. Sentence case, short: a quiet word beside an icon.",
     "placeholders": {
       "state": {
         "type": "String"
@@ -1547,10 +1512,6 @@
   "moreKeys": "More keys",
   "@moreKeys": {
     "description": "Shows every key and a field to answer an agent's dialog."
-  },
-  "fewerKeys": "Fewer keys",
-  "@fewerKeys": {
-    "description": "Hides the keys of an agent's dialog."
   },
   "catchUpSince": "{count, plural, =1{1 update since {time}:} other{{count} updates since {time}:}}",
   "@catchUpSince": {
@@ -2131,10 +2092,6 @@
         "type": "String"
       }
     }
-  },
-  "usageMeasureCost": "$",
-  "@usageMeasureCost": {
-    "description": "Segment of Usage's switch: count in US dollars."
   },
   "usageMeasureTokens": "Tokens",
   "@usageMeasureTokens": {
@@ -4244,6 +4201,28 @@
   "@adminRestartBack": {"description": "Restart screen: it answers again."},
   "adminRestartNote": "This comes back by itself: you can leave this screen.",
   "@adminRestartNote": {"description": "Restart screen: under the state."},
+  "inboxSysopAsks": "The sysop asks",
+  "@inboxSysopAsks": {"description": "Inbox: the section of what the Sysop holds for you or asks you, beside its sprite."},
+  "inboxAgentsAsk": "Agents ask",
+  "@inboxAgentsAsk": {"description": "Inbox: the section of agents blocked on their own dialog."},
+  "inboxProjectsAsk": "Projects ask",
+  "@inboxProjectsAsk": {"description": "Inbox: the section of projects waiting for their stack to be trusted."},
+  "inboxOpenLens": "Opens its Lens, to answer it there",
+  "@inboxOpenLens": {"description": "Inbox: what a tap on a blocked agent does, for screen readers."},
+  "sysopChatMenu": "More",
+  "@sysopChatMenu": {"description": "Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers."},
+  "usageNeverTitle": "No usage yet",
+  "@usageNeverTitle": {"description": "Usage on a box where no agent has used a model yet: title."},
+  "usageNeverBody": "Every request an agent makes to a model counts here, in tokens and in dollars at list prices.",
+  "@usageNeverBody": {"description": "Usage on a box where no agent has used a model yet: what counts, under the title."},
+  "usageSoFar": "{size, select, hour{This hour so far} week{This week so far} other{Today so far}}",
+  "@usageSoFar": {"description": "Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageTickNow": "{size, select, hour{Now} week{This week} other{Today}}",
+  "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageChartScale": "Top line, {value}",
+  "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
+  "usageMeasureHint": "{measure, select, tokens{Count in tokens} other{Count in dollars}}",
+  "@usageMeasureHint": {"description": "Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.", "placeholders": {"measure": {"type": "String"}}},
   "hubWorktrees": "Worktrees",
   "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
   "hubWorktreesPick": "Open a worktree",
@@ -4287,5 +4266,31 @@
   "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
   "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}},
   "cardStuckWhy": "Why it may be stuck",
-  "@cardStuckWhy": {"description": "The footer row of a card that says stuck?: a tap explains why in a sheet, with the way to check on the agent."}
+  "@cardStuckWhy": {"description": "The footer row of a card that says stuck?: a tap explains why in a sheet, with the way to check on the agent."},
+  "loadingLabel": "Loading",
+  "@loadingLabel": {"description": "What a screen reader hears, once, for a screen's skeleton while it waits for the box."},
+  "loadingSlow": "Taking longer than usual",
+  "@loadingSlow": {"description": "Under a loading screen's skeleton after 8 s: the wait is longer than it should be."},
+  "loadingDetails": "Connection details",
+  "@loadingDetails": {"description": "Beside 'Taking longer than usual': opens the Connection screen, what the link to the box is doing."},
+  "loadingRetry": "Retry",
+  "@loadingRetry": {"description": "At the bottom of a loading screen after 30 s: reads again (the link tries again now)."},
+  "lensModeLabel": "Where your words go",
+  "@lensModeLabel": {"description": "Semantics label of the Lens composer's mode control (sysop or straight to the agent)."},
+  "lensModeSysop": "Through the sysop",
+  "@lensModeSysop": {"description": "Lens composer mode: what you type goes to the sysop, who acts on it."},
+  "lensModeDirect": "Straight to the agent",
+  "@lensModeDirect": {"description": "Lens composer mode: what you type goes into the agent's terminal as typed."},
+  "lensComposerSysop": "Tell the sysop…",
+  "@lensComposerSysop": {"description": "Placeholder of the Lens composer in sysop mode. Short: it never truncates on a 320 px phone."},
+  "lensComposerDirect": "Type to the agent…",
+  "@lensComposerDirect": {"description": "Placeholder of the Lens composer when it goes straight to the agent. Short: it never truncates."},
+  "lensDialogAllowSession": "Allow for this session",
+  "@lensDialogAllowSession": {"description": "Held button of an agent's permission dialog: yes, and do not ask again in this session."},
+  "lensDialogHoldSession": "Hold to allow for this session",
+  "@lensDialogHoldSession": {"description": "Screen reader hint and tap hint of the held Allow for this session button."},
+  "lensDialogSayAnother": "Say another way…",
+  "@lensDialogSayAnother": {"description": "Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead."},
+  "lensDialogKeysTitle": "Keys for {agent}",
+  "@lensDialogKeysTitle": {"description": "Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.", "placeholders": {"agent": {"type": "String"}}}
 }

@@ -30,6 +30,7 @@ class SysopDock extends ConsumerStatefulWidget {
     this.leading,
     this.topBanner,
     this.directStyle = false,
+    this.focusNode,
   });
 
   final String placeholder;
@@ -52,13 +53,17 @@ class SysopDock extends ConsumerStatefulWidget {
   /// Highlights the capsule in warning/amber when typing directly into a terminal.
   final bool directStyle;
 
+  /// The field's focus, when the screen moves it there (the Lens's "Say another way…"); the dock's own without it.
+  final FocusNode? focusNode;
+
   @override
   ConsumerState<SysopDock> createState() => _SysopDockState();
 }
 
 class _SysopDockState extends ConsumerState<SysopDock> {
   final _text = TextEditingController();
-  final _focus = FocusNode();
+  final _own = FocusNode();
+  FocusNode get _focus => widget.focusNode ?? _own;
   int _pending = 0;
   String? _failure;
   String? _why;
@@ -66,7 +71,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
   @override
   void dispose() {
     _text.dispose();
-    _focus.dispose();
+    _own.dispose();
     super.dispose();
   }
 

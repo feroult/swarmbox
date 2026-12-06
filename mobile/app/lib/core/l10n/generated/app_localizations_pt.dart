@@ -1001,27 +1001,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get basicShellPrompt => 'Rodar no shell (ex.: git status, ls)…';
 
   @override
-  String get modeSysop => 'SYSOP';
-
-  @override
-  String get modeDirect => 'DIRETO';
-
-  @override
-  String directModeWarn(String agent) {
-    return 'VAI DIRETO PARA O TERMINAL DE $agent, COMO DIGITADO';
-  }
-
-  @override
-  String typeIntoTerminal(String agent) {
-    return 'Digite no terminal de $agent…';
-  }
-
-  @override
-  String tellSysopAbout(String agent) {
-    return 'Sobre $agent…';
-  }
-
-  @override
   String get todayLabel => 'HOJE';
 
   @override
@@ -1078,13 +1057,13 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String timelinePill(String cause) {
     String _temp0 = intl.Intl.selectLogic(cause, {
-      'turn': 'TURNO ENCERRADO',
-      'done': 'CONCLUÍDO',
-      'blocked': 'BLOQUEADO',
-      'cwd': 'PASTA NOVA',
-      'asked': 'VOCÊ PEDIU',
-      'catchup': 'ENQUANTO FORA',
-      'other': 'ATUALIZAÇÃO',
+      'turn': 'Turno encerrado',
+      'done': 'Concluído',
+      'blocked': 'Bloqueado',
+      'cwd': 'Pasta nova',
+      'asked': 'Você pediu',
+      'catchup': 'Enquanto fora',
+      'other': 'Atualização',
     });
     return '$_temp0';
   }
@@ -1092,9 +1071,9 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String timelineStepPill(String state) {
     String _temp0 = intl.Intl.selectLogic(state, {
-      'running': 'SYSOP · RODANDO',
-      'failed': 'SYSOP · FALHOU',
-      'other': 'SYSOP',
+      'running': 'Sysop · rodando',
+      'failed': 'Sysop · falhou',
+      'other': 'Sysop',
     });
     return '$_temp0';
   }
@@ -1107,9 +1086,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get moreKeys => 'Mais teclas';
-
-  @override
-  String get fewerKeys => 'Menos teclas';
 
   @override
   String catchUpSince(int count, String time) {
@@ -1519,9 +1495,6 @@ class AppLocalizationsPt extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get usageMeasureCost => '\$';
 
   @override
   String get usageMeasureTokens => 'Tokens';
@@ -3820,6 +3793,55 @@ class AppLocalizationsPt extends AppLocalizations {
   String get adminRestartNote => 'Isto volta sozinho: você pode sair desta tela.';
 
   @override
+  String get inboxSysopAsks => 'O Sysop pede';
+
+  @override
+  String get inboxAgentsAsk => 'Agentes pedem';
+
+  @override
+  String get inboxProjectsAsk => 'Projetos pedem';
+
+  @override
+  String get inboxOpenLens => 'Abre a Lens dele, para responder lá';
+
+  @override
+  String get sysopChatMenu => 'Mais';
+
+  @override
+  String get usageNeverTitle => 'Nenhum uso ainda';
+
+  @override
+  String get usageNeverBody =>
+      'Cada pedido que um agente faz a um modelo conta aqui, em tokens e em dólares a preço de tabela.';
+
+  @override
+  String usageSoFar(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {
+      'hour': 'Nesta hora, até agora',
+      'week': 'Nesta semana, até agora',
+      'other': 'Hoje, até agora',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String usageTickNow(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {'hour': 'Agora', 'week': 'Esta semana', 'other': 'Hoje'});
+    return '$_temp0';
+  }
+
+  @override
+  String usageChartScale(String value) {
+    return 'Linha do topo, $value';
+  }
+
+  @override
+  String usageMeasureHint(String measure) {
+    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Contar em tokens', 'other': 'Contar em dólares'});
+    return '$_temp0';
+  }
+
+  @override
   String get hubWorktrees => 'Worktrees';
 
   @override
@@ -3918,4 +3940,45 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get cardStuckWhy => 'Por que pode estar travado';
+
+  @override
+  String get loadingLabel => 'Carregando';
+
+  @override
+  String get loadingSlow => 'Está demorando mais que o normal';
+
+  @override
+  String get loadingDetails => 'Detalhes da conexão';
+
+  @override
+  String get loadingRetry => 'Tentar de novo';
+
+  @override
+  String get lensModeLabel => 'Para onde vão suas palavras';
+
+  @override
+  String get lensModeSysop => 'Pelo sysop';
+
+  @override
+  String get lensModeDirect => 'Direto ao agente';
+
+  @override
+  String get lensComposerSysop => 'Diga ao sysop…';
+
+  @override
+  String get lensComposerDirect => 'Digite para o agente…';
+
+  @override
+  String get lensDialogAllowSession => 'Permitir nesta sessão';
+
+  @override
+  String get lensDialogHoldSession => 'Segure para permitir nesta sessão';
+
+  @override
+  String get lensDialogSayAnother => 'Dizer de outro jeito…';
+
+  @override
+  String lensDialogKeysTitle(String agent) {
+    return 'Teclas de $agent';
+  }
 }

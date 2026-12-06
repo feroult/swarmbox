@@ -1460,36 +1460,6 @@ abstract class AppLocalizations {
   /// **'Run in shell (e.g. git status, ls)…'**
   String get basicShellPrompt;
 
-  /// Segmented toggle in the agent dock: talk through the sysop.
-  ///
-  /// In en, this message translates to:
-  /// **'SYSOP'**
-  String get modeSysop;
-
-  /// Segmented toggle in the agent dock: send directly to the agent's terminal.
-  ///
-  /// In en, this message translates to:
-  /// **'DIRECT'**
-  String get modeDirect;
-
-  /// Amber warning above the agent dock when DIRECT mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'GOES STRAIGHT TO {agent}\'S TERMINAL, AS TYPED'**
-  String directModeWarn(String agent);
-
-  /// Placeholder in the agent dock when DIRECT mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'Type into {agent}\'s terminal…'**
-  String typeIntoTerminal(String agent);
-
-  /// Placeholder in the agent dock when SYSOP mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'Tell the sysop about {agent}…'**
-  String tellSysopAbout(String agent);
-
   /// Day divider in an agent's reading timeline.
   ///
   /// In en, this message translates to:
@@ -1562,16 +1532,16 @@ abstract class AppLocalizations {
   /// **'shell'**
   String get shellLabel;
 
-  /// The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.
+  /// The badge of a summary in an agent's timeline: why the sysop wrote it. Sentence case, short: a quiet word beside an icon.
   ///
   /// In en, this message translates to:
-  /// **'{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}'**
+  /// **'{cause, select, turn{Turn ended} done{Done} blocked{Blocked} cwd{New folder} asked{You asked} catchup{Catch-up} other{Update}}'**
   String timelinePill(String cause);
 
-  /// The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.
+  /// The badge of something the sysop did in this tab, in an agent's timeline. Sentence case, short: a quiet word beside an icon.
   ///
   /// In en, this message translates to:
-  /// **'{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}'**
+  /// **'{state, select, running{Sysop · running} failed{Sysop · failed} other{Sysop}}'**
   String timelineStepPill(String state);
 
   /// Title of the card when an agent's own permission dialog (1. Yes / 3. No) is open in its terminal.
@@ -1591,12 +1561,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More keys'**
   String get moreKeys;
-
-  /// Hides the keys of an agent's dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'Fewer keys'**
-  String get fewerKeys;
 
   /// The sysop's catch-up in its chat, above the list of agents with a new summary.
   ///
@@ -2197,12 +2161,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
   String usageRangeLong(String range);
-
-  /// Segment of Usage's switch: count in US dollars.
-  ///
-  /// In en, this message translates to:
-  /// **'\$'**
-  String get usageMeasureCost;
 
   /// Segment of Usage's switch: count in tokens.
   ///
@@ -5450,6 +5408,72 @@ abstract class AppLocalizations {
   /// **'This comes back by itself: you can leave this screen.'**
   String get adminRestartNote;
 
+  /// Inbox: the section of what the Sysop holds for you or asks you, beside its sprite.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop asks'**
+  String get inboxSysopAsks;
+
+  /// Inbox: the section of agents blocked on their own dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents ask'**
+  String get inboxAgentsAsk;
+
+  /// Inbox: the section of projects waiting for their stack to be trusted.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects ask'**
+  String get inboxProjectsAsk;
+
+  /// Inbox: what a tap on a blocked agent does, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens its Lens, to answer it there'**
+  String get inboxOpenLens;
+
+  /// Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get sysopChatMenu;
+
+  /// Usage on a box where no agent has used a model yet: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage yet'**
+  String get usageNeverTitle;
+
+  /// Usage on a box where no agent has used a model yet: what counts, under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'Every request an agent makes to a model counts here, in tokens and in dollars at list prices.'**
+  String get usageNeverBody;
+
+  /// Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{This hour so far} week{This week so far} other{Today so far}}'**
+  String usageSoFar(String size);
+
+  /// Usage chart: the tick under the bar still counting. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{Now} week{This week} other{Today}}'**
+  String usageTickNow(String size);
+
+  /// Usage chart, for a screen reader: the value of the line at the top of the plot ($50).
+  ///
+  /// In en, this message translates to:
+  /// **'Top line, {value}'**
+  String usageChartScale(String value);
+
+  /// Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.
+  ///
+  /// In en, this message translates to:
+  /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
+  String usageMeasureHint(String measure);
+
   /// Box hub: the row that offers the box's worktrees.
   ///
   /// In en, this message translates to:
@@ -5581,6 +5605,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Why it may be stuck'**
   String get cardStuckWhy;
+
+  /// What a screen reader hears, once, for a screen's skeleton while it waits for the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get loadingLabel;
+
+  /// Under a loading screen's skeleton after 8 s: the wait is longer than it should be.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking longer than usual'**
+  String get loadingSlow;
+
+  /// Beside 'Taking longer than usual': opens the Connection screen, what the link to the box is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection details'**
+  String get loadingDetails;
+
+  /// At the bottom of a loading screen after 30 s: reads again (the link tries again now).
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get loadingRetry;
+
+  /// Semantics label of the Lens composer's mode control (sysop or straight to the agent).
+  ///
+  /// In en, this message translates to:
+  /// **'Where your words go'**
+  String get lensModeLabel;
+
+  /// Lens composer mode: what you type goes to the sysop, who acts on it.
+  ///
+  /// In en, this message translates to:
+  /// **'Through the sysop'**
+  String get lensModeSysop;
+
+  /// Lens composer mode: what you type goes into the agent's terminal as typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Straight to the agent'**
+  String get lensModeDirect;
+
+  /// Placeholder of the Lens composer in sysop mode. Short: it never truncates on a 320 px phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop…'**
+  String get lensComposerSysop;
+
+  /// Placeholder of the Lens composer when it goes straight to the agent. Short: it never truncates.
+  ///
+  /// In en, this message translates to:
+  /// **'Type to the agent…'**
+  String get lensComposerDirect;
+
+  /// Held button of an agent's permission dialog: yes, and do not ask again in this session.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow for this session'**
+  String get lensDialogAllowSession;
+
+  /// Screen reader hint and tap hint of the held Allow for this session button.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to allow for this session'**
+  String get lensDialogHoldSession;
+
+  /// Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead.
+  ///
+  /// In en, this message translates to:
+  /// **'Say another way…'**
+  String get lensDialogSayAnother;
+
+  /// Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys for {agent}'**
+  String lensDialogKeysTitle(String agent);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -270,17 +270,17 @@ void main() {
 
       expect(find.text('Run shell command'), findsOneWidget);
       expect(find.text('git push origin feat/wave3'), findsOneWidget);
-      expect(find.byKey(const Key('dialog-option-allow_session')), findsOneWidget);
+      expect(find.byKey(const Key('dialog-allow-session')), findsOneWidget, reason: 'the session option, held too');
 
       await tester.scrollUntilVisible(
-        find.byKey(const Key('decision-secondary')),
+        find.byKey(const Key('dialog-say-another')),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.byKey(const Key('decision-secondary')));
+      await tester.tap(find.byKey(const Key('dialog-say-another')));
       await tester.pumpAndSettle();
 
-      expect(link.dialogResponses, [('t2', 'deny', 'dlg_t2_01', true)]);
+      expect(link.dialogResponses, [('t2', 'deny', 'dlg_t2_01', true)], reason: 'Say another way… answers No first');
       expect(link.goals, isEmpty);
     });
 
