@@ -1364,58 +1364,10 @@ abstract class AppLocalizations {
   /// **'New shell'**
   String get newShellTitle;
 
-  /// Label above the agent/shell picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Kind'**
-  String get newSessionKind;
-
-  /// Label above the repo/folder picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Repository / Folder'**
-  String get newSessionPlace;
-
-  /// Label above the subfolder picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Start in (subfolder & stack)'**
-  String get newSessionStartIn;
-
-  /// Chip that opens a custom subfolder path input.
-  ///
-  /// In en, this message translates to:
-  /// **'Other…'**
-  String get newSessionOther;
-
-  /// Placeholder for the custom subfolder path input.
-  ///
-  /// In en, this message translates to:
-  /// **'~/repo/subfolder'**
-  String get newSessionOtherHint;
-
-  /// Label above New worktree / Same folder in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Workspace'**
-  String get newSessionWorkspace;
-
-  /// Choice to isolate a new agent in its own git worktree.
-  ///
-  /// In en, this message translates to:
-  /// **'New worktree'**
-  String get newSessionNewWorktree;
-
-  /// Choice to open a new agent in the repository's main folder.
-  ///
-  /// In en, this message translates to:
-  /// **'Same folder'**
-  String get newSessionSameFolder;
-
   /// Label above the optional first prompt input in the New session sheet.
   ///
   /// In en, this message translates to:
-  /// **'First task (optional)'**
+  /// **'First task'**
   String get newSessionFirstTask;
 
   /// Placeholder for the optional first prompt input.
@@ -1433,14 +1385,8 @@ abstract class AppLocalizations {
   /// Primary CTA of the New session sheet for a shell.
   ///
   /// In en, this message translates to:
-  /// **'Open Shell in {place}'**
+  /// **'Open a shell in {place}'**
   String newSessionOpenShellInPlace(String place);
-
-  /// Option to start a session in the box user's home directory.
-  ///
-  /// In en, this message translates to:
-  /// **'~ (home)'**
-  String get newSessionHomeFolder;
 
   /// Header of the live terminal preview card inside an agent screen.
   ///
@@ -1519,12 +1465,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}'**
   String sysopNeedsAttention(int count);
-
-  /// Feedback shown when a new session request is sent through the sysop.
-  ///
-  /// In en, this message translates to:
-  /// **'Asked the sysop to open {kind} in {place}'**
-  String newSessionRequested(String kind, String place);
 
   /// Short mono tag for a plain shell row.
   ///
@@ -5743,6 +5683,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.'**
   String get stuckInterruptBody;
+
+  /// Row of the New session form that pushes the list of agents.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get newSessionAgent;
+
+  /// Row of the New session form that pushes the list of places (recent, repositories, another folder).
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get newSessionWhere;
+
+  /// Switch of the New session form: the agent gets its own git worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Work in a new worktree'**
+  String get newSessionWorktreeSwitch;
+
+  /// Footer under the worktree switch when it is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Its own branch and folder beside the main checkout: nothing it does touches the checkout until you merge it.'**
+  String get newSessionWorktreeFootOn;
+
+  /// Footer under the worktree switch when it is off.
+  ///
+  /// In en, this message translates to:
+  /// **'It works in the folder itself, on its current branch.'**
+  String get newSessionWorktreeFootOff;
+
+  /// Footer under the worktree switch when it is off and the box is set to ask.
+  ///
+  /// In en, this message translates to:
+  /// **'It works in the folder itself; if an agent already works there, the box asks first.'**
+  String get newSessionWorktreeFootAsk;
+
+  /// Mark beside the box's default agent in the New session Agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get newSessionDefault;
+
+  /// Section of the New session Where list: the last places used from this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get newSessionRecent;
+
+  /// Section of the New session Where list: the box's repositories and folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Repositories'**
+  String get newSessionRepositories;
+
+  /// Section of the New session Where list: the home folder and Another folder…
+  ///
+  /// In en, this message translates to:
+  /// **'Other places'**
+  String get newSessionFolders;
+
+  /// Row of the New session Where list: the box user's home folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Home folder'**
+  String get newSessionHome;
+
+  /// Row of the New session Where list: browse the box's folders to pick one.
+  ///
+  /// In en, this message translates to:
+  /// **'Another folder…'**
+  String get newSessionAnotherFolder;
+
+  /// First row of a repository's parts: start at the repository's root.
+  ///
+  /// In en, this message translates to:
+  /// **'All of {repo}'**
+  String newSessionWhole(String repo);
+
+  /// Section of a repository's parts list in the New session sheet: its folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts'**
+  String get newSessionParts;
+
+  /// Screen reader label of the button that pushes a repository's parts; also that list's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts of {repo}'**
+  String newSessionPartsOf(String repo);
+
+  /// Footer under a repository's parts in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Start in one part of the repository, with its own folder and stack.'**
+  String get newSessionPartsFoot;
+
+  /// A folder of the New session pick list that holds no folders.
+  ///
+  /// In en, this message translates to:
+  /// **'No folders inside'**
+  String get newSessionNoFolders;
+
+  /// Bottom button of the New session folder pick list: start the session in the folder shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this folder'**
+  String get newSessionUseFolder;
+
+  /// Title of the folder pick list of the New session sheet, at the home folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get newSessionPickTitle;
+
+  /// Title above the box's own words when it refused to start a session.
+  ///
+  /// In en, this message translates to:
+  /// **'The box did not start it'**
+  String get newSessionRefused;
+
+  /// Action when the box says an agent already works there: open that agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the existing one'**
+  String get newSessionOpenExisting;
+
+  /// Action when the box says an agent already works there: start this one in a new worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Start in a new worktree'**
+  String get newSessionUseWorktree;
+
+  /// Shown after a New session started.
+  ///
+  /// In en, this message translates to:
+  /// **'Started {kind} in {place}'**
+  String newSessionStarted(String kind, String place);
+
+  /// One line under each agent of the New session Agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, claude{Anthropic\'s coding agent} codex{OpenAI\'s coding agent} agy{Google\'s Antigravity agent} opencode{Open source, any model} shell{A terminal, no agent} other{An agent of this box}}'**
+  String newSessionAgentLine(String kind);
 
   /// A folder's entries ordered by size, largest first (in the folder browser's menu).
   ///

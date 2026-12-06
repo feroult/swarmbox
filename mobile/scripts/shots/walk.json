@@ -6,7 +6,7 @@
   ["nav", "?demo#/agents/t1/terminal"], ["expect", "Ctrl+C"], ["shot", "04-terminal"],
   ["nav", "?demo#/sysop"], ["expect", "More"], ["shot", "05-sysop-chat"],
   ["nav", "?demo#/"], ["click", "Inbox, "], ["expect", "Inbox"], ["shot", "06-inbox"], ["tap", 200, 30],
-  ["nav", "?demo#/"], ["click", "New session"], ["expect", "Kind"], ["shot", "07-new-session"], ["tap", 200, 30],
+  ["nav", "?demo#/"], ["click", "New session"], ["expect", "Where"], ["shot", "07-new-session"], ["tap", 200, 30],
   ["nav", "?demo#/settings"], ["expect", "=Mode"], ["expect", "Theme"], ["shot", "08-settings"],
   ["nav", "?demo#/settings-theme"], ["expect", "Same as the box"], ["expect", "Rosé Pine"], ["shot", "08-theme-list"],
   ["nav", "?demo#/connection"], ["expect", "Technical details"], ["shot", "09-connection"],
