@@ -6,6 +6,7 @@ import '../../../core/connection/box_link.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../domain/sessions.dart';
 import 'agent_cards.dart';
+import 'agent_pulses.dart';
 
 /// Screen 05 from the linked box, as the Studio's sidebar groups it: agents by repository (in the folders' order,
 /// then by tab), then the shells, then the parked sessions. Null without a box.
@@ -15,6 +16,7 @@ final sessionsProvider = Provider<Sessions?>((ref) {
   if (link == null || snapshot == null) return null;
   final pointedId = ref.watch(sysopHomeProvider)?.pointed?.agentId;
   final now = ref.watch(boxNowProvider);
+  final pulses = ref.watch(agentPulsesProvider);
   final agentsByFolder = <String, List<wire.Agent>>{};
   for (final a in snapshot.agents) {
     if (a.kind != wire.AgentKind.shell) (agentsByFolder[a.folderId] ??= []).add(a);
@@ -38,7 +40,7 @@ final sessionsProvider = Provider<Sessions?>((ref) {
         rows: [
           for (final a in agents)
             SessionRow(
-              card: agentCard(a),
+              card: agentCard(a, pulse: pulses[a.agentId]),
               // The sysop's summary first (sysop-first-design §5), else what the agent says, else where it is.
               detail: agentCard(a).line ?? a.cwd,
               inWorktree: a.worktree != null,
@@ -53,7 +55,14 @@ final sessionsProvider = Provider<Sessions?>((ref) {
         ],
         worktrees: [
           for (final w in waiting)
-            WorktreeRow(worktreeId: w.worktreeId, branch: w.branch, base: w.base, ahead: w.ahead, canMerge: w.canMerge),
+            WorktreeRow(
+              worktreeId: w.worktreeId,
+              branch: w.branch,
+              base: w.base,
+              ahead: w.ahead,
+              canMerge: w.canMerge,
+              work: workAxisOf(w),
+            ),
         ],
         worktreeCount: agents.where((a) => a.worktree != null).length + waiting.length,
         context: switch (f.context?.state) {
@@ -72,7 +81,7 @@ final sessionsProvider = Provider<Sessions?>((ref) {
       ),
     );
   }
-  final cards = {for (final a in snapshot.agents) a.agentId: agentCard(a)};
+  final cards = {for (final a in snapshot.agents) a.agentId: agentCard(a, pulse: pulses[a.agentId])};
   return Sessions(
     boxName: link.meta.name,
     groups: groups,

@@ -135,6 +135,9 @@ class _OfflineBoxLink implements BoxLink {
   Stream<SysopNotification> get notifications => const Stream.empty();
 
   @override
+  Stream<AgentPulseFrame> get pulses => const Stream.empty();
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async => null;
 
   @override

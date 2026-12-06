@@ -127,6 +127,7 @@ class FakeBox {
   final DateTime Function() _clock;
   final List<BoxEvent> _journal = [];
   final StreamController<BoxEvent> _live = StreamController<BoxEvent>.broadcast(sync: true);
+  final StreamController<AgentPulseFrame> _pulses = StreamController<AgentPulseFrame>.broadcast(sync: true);
   int _ids = 0;
   int _tabs = 0;
 
@@ -248,6 +249,75 @@ class FakeBox {
 
   /// Every event from now on, in seq order.
   Stream<BoxEvent> get events => _live.stream;
+
+  /// Every live activity pulse from now on (1.6): never journalled, so never resent.
+  Stream<AgentPulseFrame> get pulses => _pulses.stream;
+
+  /// A working tab says what it is doing right now (`agent.pulse`).
+  AgentPulseFrame pulse(String agentId, PulseKind kind, String label, {int? progress}) {
+    agent(agentId);
+    final frame = AgentPulseFrame(agentId: agentId, kind: kind, label: label, progress: progress);
+    _pulses.add(frame);
+    return frame;
+  }
+
+  /// One tab in each state a card can show, and a waiting worktree in each state of its work, beside the design's
+  /// (`?demo=states`, and the cards' goldens): starting, stuck, failed, idle with jobs left running, done in a
+  /// worktree; work not committed, and a conflict with its base.
+  void addStateGallery() {
+    final folder = _snapshot.folders.first;
+    final since = _clock().subtract(const Duration(minutes: 3));
+    var index = _snapshot.agents.fold<int>(0, (m, a) => a.index > m ? a.index : m);
+    Agent tab(String id, String title, AgentState state, {String? message, int? background, SessionContext? ctx}) =>
+        Agent(
+          agentId: id,
+          index: ++index,
+          title: title,
+          kind: AgentKind.claude,
+          state: state,
+          message: message,
+          background: background,
+          cwd: folder.path,
+          folderId: folder.folderId,
+          context: ctx ?? SessionContext.ready,
+          isActive: false,
+          stateSince: since,
+        );
+    for (final a in [
+      tab('tg1', 'Cache Warmup', AgentState.working, ctx: SessionContext.preparing),
+      tab('tg2', 'Schema Migration', AgentState.stalled, message: 'alembic upgrade head'),
+      tab('tg3', 'Deploy Preview', AgentState.error, message: 'podman build failed: no space left on device'),
+      tab('tg4', 'Dev Server', AgentState.idle, message: 'Started the dev server on :5173.', background: 2),
+    ]) {
+      openTab(a);
+    }
+    for (final w in [
+      Worktree(
+        worktreeId: 'wt_docs-refresh',
+        folderId: folder.folderId,
+        branch: 'docs-refresh',
+        base: 'main',
+        ahead: 0,
+        uncommitted: 3,
+        canMerge: true,
+        conflicts: 0,
+        createdAt: since,
+      ),
+      Worktree(
+        worktreeId: 'wt_rate-window',
+        folderId: folder.folderId,
+        branch: 'rate-window',
+        base: 'main',
+        ahead: 4,
+        uncommitted: 0,
+        canMerge: false,
+        conflicts: 2,
+        createdAt: since,
+      ),
+    ]) {
+      emit(EventData.worktreeUpdated(w));
+    }
+  }
 
   /// The events after [since], or null when [since] is of another epoch or older than the journal keeps: then the
   /// client reloads the snapshot (the `reset` of 04 §4.3).
@@ -1551,6 +1621,7 @@ class FakeBox {
     }
     _queuedMerges.clear();
     unawaited(_live.close());
+    unawaited(_pulses.close());
   }
 
   Approval _pendingApproval(String approvalId) => _snapshot.pending.approvals.firstWhere(

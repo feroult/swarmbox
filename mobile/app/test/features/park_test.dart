@@ -20,7 +20,14 @@ Future<TestLink> _home(WidgetTester tester, {bool park = true}) async {
 }
 
 Future<void> _swipe(WidgetTester tester, Finder row, double dx) async {
+  await _show(tester, row);
   await tester.drag(row, Offset(dx, 0));
+  await tester.pumpAndSettle();
+}
+
+/// Scrolls the home list until [row] is in view.
+Future<void> _show(WidgetTester tester, Finder row) async {
+  await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
 }
 
@@ -83,6 +90,7 @@ void main() {
 
     testWidgets('the context sheet offers Park, before Close', (tester) async {
       final link = await _home(tester);
+      await _show(tester, find.byKey(const Key('home-agent-t3')));
       await tester.longPress(find.byKey(const Key('home-agent-t3')));
       await tester.pumpAndSettle();
       final park = tester.getTopLeft(find.byKey(const Key('agent-action-park'))).dy;
