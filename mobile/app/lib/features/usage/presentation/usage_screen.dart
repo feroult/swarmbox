@@ -47,8 +47,10 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
+    // The gate first (M70): while the box's meta is on its way, the shape of Usage; "not reported" only when it says so.
+    final served = ref.watch(usageServedProvider);
     final report = ref.watch(usageProvider);
-    final summary = report.value;
+    final summary = served.isPresent ? report.value : null;
     return Scaffold(
       body: AdaptiveSafeArea(
         child: Column(
@@ -58,7 +60,7 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
             _Capped(child: _LargeTitle(context.l10n.usageTitle)),
             const StaleBanner(), // lost: these figures are the box's last word (M59)
             // A box where nothing ran yet has no period to choose.
-            if (summary?.ever ?? true) const _Capped(child: _Controls()),
+            if (served.isPresent && (summary?.ever ?? true)) const _Capped(child: _Controls()),
             SizedBox(
               height: 2,
               child: report.isLoading && summary != null
@@ -67,13 +69,11 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
             ),
             Expanded(
               // The first read, still on its way: the loading slot says when it is slow (M67).
-              child: summary == null && !report.hasError
+              child: served.isUnknown || (summary == null && !report.hasError && !served.isAbsent)
                   ? LoadingSlot(
-                      onRetry: () => unawaited(_refresh()),
-                      child: const Padding(
-                        padding: EdgeInsets.only(top: 104),
-                        child: Align(alignment: Alignment.topCenter, child: CircularProgressIndicator.adaptive()),
-                      ),
+                      key: const Key('usage-loading'),
+                      onRetry: served.isUnknown ? null : () => unawaited(_refresh()),
+                      child: const _Capped(child: _UsageSkeleton()),
                     )
                   : RefreshIndicator.adaptive(
                       onRefresh: _refresh,
@@ -84,6 +84,9 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.only(top: 8, bottom: 32),
                           children: switch ((summary, report.error)) {
+                            _ when served.isAbsent => [
+                              _problemOf(context, const UsageProblem(UsageProblemKind.unsupported)),
+                            ],
                             (final UsageSummary s, _) when !report.hasError || report.isLoading => _body(context, s),
                             (_, final Object e) => [_problemOf(context, e)],
                             _ => const [],
@@ -232,6 +235,58 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
         action: (l10n.usageRetry, _refresh),
       ),
     };
+  }
+}
+
+/// Usage before its first figures (M70): the hero's number and line, the bars, and the drill-down rows, in quiet
+/// blocks where they will be.
+class _UsageSkeleton extends StatelessWidget {
+  const _UsageSkeleton();
+
+  static const _bars = [0.35, 0.6, 0.45, 0.8, 0.5, 0.7, 0.3];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      children: [
+        const Align(alignment: Alignment.centerLeft, child: SbSkeleton(width: 150, height: 34, radius: 8)),
+        const SizedBox(height: 10),
+        const Align(alignment: Alignment.centerLeft, child: SbSkeleton(width: 200, height: 11)),
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 150,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, h) in _bars.indexed) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: SbSkeleton(height: 150 * h, radius: 4)),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 28),
+        Container(
+          decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(12)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              for (final w in const [90.0, 110.0, 120.0, 70.0])
+                SizedBox(
+                  height: 48,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SbSkeleton(width: w, height: 11),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 
