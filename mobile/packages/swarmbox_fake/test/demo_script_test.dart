@@ -31,6 +31,18 @@ void main() {
     expect(contractErrors('frame', pulses.single.toJson()), isEmpty);
   });
 
+  test('starting again, it pulses on the first beat of the new run', () {
+    final box = FakeBox.design();
+    final script = DemoScript(box);
+    while (_t1(box).state != AgentState.done) {
+      script.beat();
+    }
+    final pulses = <AgentPulseFrame>[];
+    box.pulses.listen(pulses.add);
+    script.beat();
+    expect((pulses.single.agentId, pulses.single.progress), ('t1', 0));
+  });
+
   test('what it makes the box say is valid against the contract', () {
     final box = FakeBox.design();
     final script = DemoScript(box);
@@ -105,6 +117,21 @@ void main() {
         DemoStoryStage.merge,
         DemoStoryStage.ended,
       ]);
+    });
+
+    test('in Portuguese, the box speaks Portuguese: the goal is the Portuguese one', () {
+      final box = DemoStory.newBox();
+      final story = DemoStory(box, language: () => 'pt');
+      until(story, DemoStoryStage.approval);
+      expect(box.snapshot.sysop!.goals.single.text, DemoStory.goalTextPt);
+    });
+
+    test('waiting on the approval, the sysop names the agent the dialog names', () {
+      final box = DemoStory.newBox();
+      final story = DemoStory(box);
+      until(story, DemoStoryStage.approval);
+      final held = box.snapshot.pending.approvals.single;
+      expect(box.snapshot.sysop!.sentence, contains(box.agent(held.agentId!).title));
     });
 
     test('cancelled, the agent asks again', () {

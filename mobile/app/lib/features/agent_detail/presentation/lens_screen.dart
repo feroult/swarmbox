@@ -15,6 +15,7 @@ import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
+import '../../agents/presentation/held_pulse.dart';
 import '../../agents/presentation/stuck_sheet.dart';
 import '../../common/application/stale_provider.dart';
 import '../../common/presentation/back_to_sysop.dart';
@@ -362,7 +363,7 @@ class _AgentHeader extends StatelessWidget {
             if (onOpenTerminal != null)
               IconButton(
                 key: const Key('open-agent-terminal'),
-                tooltip: l10n.openTerminal,
+                tooltip: l10n.lensOpenTerminal,
                 constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                 padding: EdgeInsets.zero,
                 style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
@@ -436,26 +437,31 @@ class _AgentStatusStrip extends ConsumerWidget {
     }
 
     return switch (axis) {
-      AgentAxis.working || AgentAxis.starting => SbStatusStrip(
-        key: const Key('lens-state'),
-        label: label,
-        leading: icon,
-        tone: tone,
-        progress: card.shownProgress,
-        progressColor: SbSpriteWell.accentOf(card.sprite),
-        trailing: card.shownProgress != null ? '${card.shownProgress}%' : dur,
-        // What it does this second slides in under the strip, and goes when it stops; its ticks change it in place.
-        detail: pulse == null
-            ? null
-            : Text(
-                pulse.label,
-                key: const ValueKey(
-                  'lens-pulse',
-                ), // one key: a tick changes the words in place, no cross-fade of digits
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.accentBright),
-              ),
+      // A pulse that lapses while it still works is held a moment (HeldPulse): no fade out and in between ticks.
+      AgentAxis.working || AgentAxis.starting => HeldPulse(
+        pulse: pulse,
+        working: axis == AgentAxis.working,
+        builder: (context, pulse) => SbStatusStrip(
+          key: const Key('lens-state'),
+          label: label,
+          leading: icon,
+          tone: tone,
+          progress: card.shownProgress,
+          progressColor: SbSpriteWell.accentOf(card.sprite),
+          trailing: card.shownProgress != null ? '${card.shownProgress}%' : dur,
+          // What it does this second slides in under the strip, and goes when it stops; its ticks change it in place.
+          detail: pulse == null
+              ? null
+              : Text(
+                  pulse.label,
+                  key: const ValueKey(
+                    'lens-pulse',
+                  ), // one key: a tick changes the words in place, no cross-fade of digits
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.accentBright),
+                ),
+        ),
       ),
       AgentAxis.stuck => SbStatusStrip(
         key: const Key('lens-state'),
@@ -464,8 +470,12 @@ class _AgentStatusStrip extends ConsumerWidget {
         tone: tone,
         highlighted: true,
         trailing: dur,
-        // A tap explains why it may be stuck, with the ways out (the same sheet as the home card's).
+        // A tap explains why it may be stuck, with the ways out (the same sheet as the home card's): a button with a
+        // chevron and "What to do", so it reads as one, and a hint for VoiceOver and TalkBack.
         onTap: () => showStuckSheet(context, card),
+        action: l10n.lensStuckAction,
+        hint: l10n.lensStuckHint,
+        identifier: 'lens.stuck-strip',
       ),
       AgentAxis.blocked => SbStatusStrip(
         key: const Key('lens-state'),
@@ -533,46 +543,53 @@ class _AgentTerminalPreviewState extends ConsumerState<_AgentTerminalPreview> {
       Stale(lastLive: final at?) => l10n.staleLastSeen(at),
       Stale() => l10n.staleLastSeenUnknown,
     };
-    return InkWell(
-      key: const Key('agent-terminal-preview'),
-      borderRadius: BorderRadius.circular(16),
-      onTap: onOpen,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: c.separatorStrong),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              color: c.surfaceRaised,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      key: const Key('agent-terminal-label'),
-                      style: SbTheme.mono(fontSize: 10.5, color: stale == null ? c.textDim : c.warning),
+    return Semantics(
+      button: true,
+      hint: l10n.lensOpenTerminal,
+      child: InkWell(
+        key: const Key('agent-terminal-preview'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: onOpen,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: c.separatorStrong),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                color: c.surfaceRaised,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        key: const Key('agent-terminal-label'),
+                        style: SbTheme.mono(fontSize: 10.5, color: stale == null ? c.textDim : c.warning),
+                      ),
                     ),
-                  ),
-                  Text(
-                    l10n.openTerminal,
-                    style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.accent),
-                  ),
-                ],
+                    // The whole card opens the terminal (offline too: its last screen); a chevron says so, not a link.
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      key: const Key('agent-terminal-chevron'),
+                      size: 18,
+                      color: c.textDim,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            LensScreenText(
-              agentId: agentId,
-              height: 188,
-              showHeader: false,
-              borderRadius: BorderRadius.zero,
-              onTap: onOpen,
-            ),
-          ],
+              LensScreenText(
+                agentId: agentId,
+                height: 188,
+                showHeader: false,
+                borderRadius: BorderRadius.zero,
+                onTap: onOpen,
+              ),
+            ],
+          ),
         ),
       ),
     );

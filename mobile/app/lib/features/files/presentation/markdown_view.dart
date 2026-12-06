@@ -14,6 +14,7 @@ import '../../../router/routes.dart';
 import '../../agent_detail/domain/terminal_links.dart';
 import '../../agent_detail/presentation/terminal_link_hits.dart';
 import '../../common/application/link_actions.dart';
+import '../../common/presentation/edge_fade_scroll.dart';
 import '../../common/presentation/link_sheet.dart';
 import '../application/file_viewer.dart';
 import '../application/highlight.dart';
@@ -490,9 +491,8 @@ class _MdTable extends StatelessWidget {
       };
     }
 
-    return SingleChildScrollView(
+    return EdgeFadeScroll(
       key: const Key('md-table'),
-      scrollDirection: Axis.horizontal,
       child: Container(
         decoration: BoxDecoration(
           border: Border.all(color: c.separator),
@@ -591,8 +591,8 @@ class MdCodeBlock extends StatelessWidget {
               ],
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          // Wider than the phone, it scrolls sideways, and its edge fades to say so (M83).
+          EdgeFadeScroll(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
             child: Text.rich(
               TextSpan(

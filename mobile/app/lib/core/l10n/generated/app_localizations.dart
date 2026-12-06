@@ -1394,12 +1394,6 @@ abstract class AppLocalizations {
   /// **'AGENT TERMINAL · live'**
   String get agentTerminalLabel;
 
-  /// Action on the live terminal preview card.
-  ///
-  /// In en, this message translates to:
-  /// **'Open terminal →'**
-  String get openTerminal;
-
   /// Placeholder of the direct input in a basic shell.
   ///
   /// In en, this message translates to:
@@ -1573,12 +1567,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'WORKSPACES'**
   String get workspacesLabel;
-
-  /// Footer CTA on the Sysop operator deck on Home.
-  ///
-  /// In en, this message translates to:
-  /// **'Open conversation →'**
-  String get openConversation;
 
   /// Tooltip for the header button that starts a fresh Sysop conversation.
   ///
@@ -6127,6 +6115,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep exploring'**
   String get demoStoryEndStay;
+
+  /// The Lens's stuck strip: the words before its chevron; a tap opens the stuck sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'What to do'**
+  String get lensStuckAction;
+
+  /// Screen-reader hint of the Lens's stuck strip: what a tap does.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows why it may be stuck and the ways out'**
+  String get lensStuckHint;
+
+  /// The Lens: the terminal button's tooltip, and the hint of the terminal card (a tap opens it full screen).
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal'**
+  String get lensOpenTerminal;
+
+  /// The Lens's timeline of a stuck agent the sysop has not summed up.
+  ///
+  /// In en, this message translates to:
+  /// **'No summary yet. Open its terminal to see where it stopped.'**
+  String get summaryNoneStuck;
+
+  /// Screen-reader hint of the sysop's card on home: a tap opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the conversation'**
+  String get homeSysopCardHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
