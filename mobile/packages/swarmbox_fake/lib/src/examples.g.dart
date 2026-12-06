@@ -15,6 +15,13 @@ const Map<String, String> contractExamples = {
   "ok": true,
   "goal_id": null
 }''',
+  'agent-close-request/forget-it.json': r'''{
+  "drop_pin": true
+}''',
+  'agent-close-request/keep-it.json': r'''{}''',
+  'agent-close-request/park-it.json': r'''{
+  "park": true
+}''',
   'answer-request/an-option.json': r'''{
   "answer": "t5 · shop-api"
 }''',
@@ -1002,6 +1009,121 @@ const Map<String, String> contractExamples = {
   "agent_hint": "t1",
   "client_id": "019ad4f2-6c1e-7a3b-9f20-5b8e1c0d7a44"
 }''',
+  'merge-all-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'merge-all-request/squash-and-clean.json': r'''{
+  "confirm": true,
+  "squash": true,
+  "clean": true
+}''',
+  'merge-all-result/nothing-to-merge.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "merged": [],
+  "queued": [],
+  "refused": []
+}''',
+  'merge-all-result/stopped-at-a-conflict.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "merged": [],
+  "queued": [],
+  "refused": [
+    {
+      "worktree_id": "wt_retry-jitter",
+      "branch": "retry-jitter",
+      "reason": "conflict",
+      "message": "CONFLICT in src/retry.ts"
+    },
+    {
+      "worktree_id": "wt_backoff-cap",
+      "branch": "backoff-cap",
+      "reason": "not_tried",
+      "message": null
+    }
+  ]
+}''',
+  'merge-all-result/two-merged-one-refused.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "merged": [
+    {
+      "worktree_id": "wt_retry-jitter",
+      "branch": "retry-jitter",
+      "reason": null,
+      "message": null
+    },
+    {
+      "worktree_id": "wt_backoff-cap",
+      "branch": "backoff-cap",
+      "reason": null,
+      "message": null
+    }
+  ],
+  "queued": [
+    {
+      "worktree_id": "wt_auth-retry",
+      "branch": "auth-retry",
+      "reason": "waits_for_commit",
+      "message": null
+    }
+  ],
+  "refused": [
+    {
+      "worktree_id": "wt_wt-0340",
+      "branch": "wt-0340",
+      "reason": "uncommitted",
+      "message": "3 uncommitted files"
+    }
+  ]
+}''',
+  'meta/box-1.10-with-writes.json': r'''{
+  "server_time": "2026-12-05T15:20:00Z",
+  "seq": "e7:11290",
+  "api_version": "1.10",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11290",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
   'meta/box-1.9-in-portuguese.json': r'''{
   "server_time": "2026-12-05T14:02:11Z",
   "seq": "e7:11208",
@@ -1108,6 +1230,12 @@ const Map<String, String> contractExamples = {
     "files.read"
   ]
 }''',
+  'parked-forget-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'parked-rename-request/a-title.json': r'''{
+  "title": "auth retry, second try"
+}''',
   'preview-list/none.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
   "seq": "e7:10460",
@@ -1187,6 +1315,61 @@ const Map<String, String> contractExamples = {
     }
   ]
 }''',
+  'preview-remove-request/a-down-one.json': r'''{}''',
+  'preview-remove-request/a-live-one-confirmed.json': r'''{
+  "confirm": true
+}''',
+  'preview-remove-result/one-port.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "removed": [
+    8080
+  ]
+}''',
+  'preview-remove-result/pruned-none.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "removed": []
+}''',
+  'preview-remove-result/pruned-two.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "removed": [
+    8080,
+    4321
+  ]
+}''',
+  'preview-share-result/a-detected-port-shared.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "port": 8000,
+  "name": null,
+  "urls": {
+    "public": [
+      "https://8000-devbox.example.dev/"
+    ],
+    "local": [
+      "http://127.0.0.1:8000/"
+    ]
+  }
+}''',
+  'preview-share-result/a-named-one-without-a-domain.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "port": 5173,
+  "name": "shop-web",
+  "urls": {
+    "public": [],
+    "local": [
+      "http://127.0.0.1:5173/"
+    ]
+  }
+}''',
   'push-job/pushed.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
   "seq": "e7:10460",
@@ -1243,6 +1426,19 @@ const Map<String, String> contractExamples = {
     "error": null,
     "commits": null
   }
+}''',
+  'repo-main-request/commit.json': r'''{
+  "action": "commit"
+}''',
+  'repo-main-request/push.json': r'''{
+  "action": "push"
+}''',
+  'repo-main-request/undo-merge-confirmed.json': r'''{
+  "action": "undo_merge",
+  "confirm": true
+}''',
+  'repo-main-request/verify-and-push.json': r'''{
+  "action": "verify_and_push"
 }''',
   'screen/a-shell-in-colour.json': r'''{
   "server_time": "2026-12-01T13:40:02Z",
@@ -2159,6 +2355,40 @@ const Map<String, String> contractExamples = {
   "ok": true,
   "state": "sent",
   "message": null
+}''',
+  'worktree-agent-result/commit-and-merge-queued.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "agent_id": "t3",
+  "queued": true,
+  "goal_id": null
+}''',
+  'worktree-agent-result/queued-merge-cancelled.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "agent_id": null,
+  "queued": false,
+  "goal_id": null
+}''',
+  'worktree-agent-result/resolve-asked.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "agent_id": "t1k",
+  "queued": false,
+  "goal_id": null
+}''',
+  'worktree-commit-request/commit-only.json': r'''{}''',
+  'worktree-commit-request/commit-then-merge.json': r'''{
+  "then_merge": {}
+}''',
+  'worktree-commit-request/commit-then-squash-and-clean.json': r'''{
+  "then_merge": {
+    "squash": true,
+    "clean": true
+  }
 }''',
   'worktree-detail/a-conflict.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
