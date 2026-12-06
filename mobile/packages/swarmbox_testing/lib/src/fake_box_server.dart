@@ -1009,7 +1009,7 @@ class FakeBoxServer {
     r'^/m/v1/(?:sysop/(?<events>events)|sysop/automations(?:/(?<auto>[^/]+))?|sysop/notes(?:/(?<note>[^/]+))?|repos/(?<crepo>[^/]+)/context(?<rewrite>/rewrite)?|(?<uploads>uploads)|jobs(?:/(?<job>[^/]+)(?<cancel>/cancel)?)?|box/(?<restart>restart)|stacks(?:/(?<stackact>project|gc))?|packages(?:/(?<pkg>[^/]+))?|addons(?:/(?<addon>[^/]+))?|models(?:/(?<model>[^/]+))?)$',
   );
 
-  /// Whether this device was given `box.admin` at pairing (the person allowed it): without it, every administration
+  /// Whether this device has `box.admin` (given at pairing, unless the owner took it): without it, every administration
   /// call is `403 scope_denied`.
   bool adminScope = true;
 

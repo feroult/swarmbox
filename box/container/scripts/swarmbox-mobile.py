@@ -3,13 +3,13 @@
 
   swarmbox-mobile devices [--json] the paired phones
   swarmbox-mobile revoke DEVICE    unpair one: its tokens stop at its next call
-  swarmbox-mobile admin allow [MINUTES]   the next phone paired in MINUTES (default 10) may administer the box
-  swarmbox-mobile admin DEVICE on|off     give a paired phone the box's administration, or take it back
+  swarmbox-mobile admin DEVICE off|on     take the box's administration from a paired phone, or give it back
 
 A phone pairs without a code (m-v1 1.8): in the app, Connect to a box and type the box's address (its web.<domain> name
 behind the tunnel). The state is in <state>/mobile/ (0700): box.json (the box's id) and devices.json (the paired phones and
 their public keys); the gateway reads the same files. The box's administration (box.admin: jobs, restart, stacks, packages,
-addons, local models) is never a phone's by default: the owner allows it here, and the app asks for step-up at each use. /m/v1 is off with mobile.enabled=0 (SWARMBOX_MOBILE_ENABLED=0).
+addons, local models) is a paired phone's by default, as the Studio's Settings are the logged-in browser's: the app asks
+for step-up at each use, and the owner takes it from one phone here. /m/v1 is off with mobile.enabled=0 (SWARMBOX_MOBILE_ENABLED=0).
 
 Exit codes: 0 ok; 1 refused (mobile is off, no such device); 2 usage.
 """
@@ -160,16 +160,6 @@ def revoke(device_id):
 
 
 ADMIN_SCOPE = "box.admin"
-ADMIN_PAIRING = "admin-pairing.json"
-
-
-def admin_allow(minutes):
-    """Opens the admin pairing: the next phone paired before it ends gets box.admin (the gateway closes it then)."""
-    until = _now() + datetime.timedelta(minutes=minutes)
-    with _locked():
-        _write(ADMIN_PAIRING, {"until": _iso(until)})
-    print(f"The next phone paired before {_iso(until)} may administer the box (with step-up at each use).")
-    return 0
 
 
 def admin_set(device_id, on):
@@ -221,15 +211,14 @@ def main(argv):
         return devices(as_json)
     if cmd == "revoke" and len(rest) == 1:
         return revoke(rest[0])
-    if cmd == "admin" and rest[:1] == ["allow"] and len(rest) <= 2:
-        minutes = rest[1] if len(rest) == 2 else "10"
-        if not minutes.isdigit() or not 1 <= int(minutes) <= 60:
-            return _usage("admin allow: MINUTES is a whole number from 1 to 60")
-        return admin_allow(int(minutes))
+    if cmd == "admin" and rest[:1] == ["allow"]:
+        # The former admin pairing (before every paired phone had it): say so, so an old habit or note is not a dead end
+        print("swarmbox-mobile: a phone gets the box's administration when it pairs now; take it from one with: swarmbox-mobile admin DEVICE off", file=sys.stderr)
+        return 1
     if cmd == "admin" and len(rest) == 2 and rest[1] in ("on", "off"):
         return admin_set(rest[0], rest[1] == "on")
     if cmd == "admin":
-        return _usage("admin: allow [MINUTES], or DEVICE on|off")
+        return _usage("admin: DEVICE off|on")
     if cmd == "devices":
         return _usage("devices: unexpected argument '%s'" % rest[0])
     if cmd == "revoke":
