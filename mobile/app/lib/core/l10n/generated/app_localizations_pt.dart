@@ -2284,4 +2284,82 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'Este dispositivo não vibra.';
+
+  @override
+  String get notifSection => 'NOTIFICAÇÕES';
+
+  @override
+  String get notifEnable => 'Permitir notificações';
+
+  @override
+  String get notifEnableValue => 'Desativadas';
+
+  @override
+  String get notifOpenSystemSettings => 'Configurações de notificação';
+
+  @override
+  String get notifBlockedValue => 'Desativadas no sistema';
+
+  @override
+  String get notifApprovals => 'Aprovações';
+
+  @override
+  String get notifQuestions => 'Perguntas';
+
+  @override
+  String get notifBlockedAgents => 'Agentes bloqueados';
+
+  @override
+  String get notifFinishedGoals => 'Objetivos concluídos';
+
+  @override
+  String get notifSysopNotices => 'Avisos do Sysop';
+
+  @override
+  String get notifFootGranted =>
+      'Enviadas enquanto houver conexão. O selo no ícone do app acompanha a Caixa de entrada.';
+
+  @override
+  String get notifFootAsk =>
+      'Ative as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar.';
+
+  @override
+  String get notifFootDeniedSystem =>
+      'As notificações estão desativadas nas configurações do sistema. Abra para permitir o SwarmBox.';
+
+  @override
+  String get notifFootDeniedWeb => 'As notificações estão bloqueadas neste navegador. Permita na barra de endereço.';
+
+  @override
+  String get notifFootUnsupported => 'Este navegador não oferece suporte a notificações.';
+
+  @override
+  String get notifApprovalTitle => 'Aprovação pendente';
+
+  @override
+  String notifApprovalForAgent(String agent) {
+    return 'Aprovação pendente · $agent';
+  }
+
+  @override
+  String get notifQuestionTitle => 'O Sysop perguntou';
+
+  @override
+  String notifBlockedTitle(String agent) {
+    return '$agent precisa de você';
+  }
+
+  @override
+  String get notifBlockedFallback => 'Aguardando permissão';
+
+  @override
+  String get notifGoalFinishedTitle => 'Objetivo concluído';
+
+  @override
+  String get notifGoalFailedTitle => 'Objetivo falhou';
+
+  @override
+  String notifSysopNoticeTitle(String box) {
+    return '$box · Sysop';
+  }
 }

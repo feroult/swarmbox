@@ -2263,4 +2263,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'This device has no haptics.';
+
+  @override
+  String get notifSection => 'NOTIFICATIONS';
+
+  @override
+  String get notifEnable => 'Allow notifications';
+
+  @override
+  String get notifEnableValue => 'Off';
+
+  @override
+  String get notifOpenSystemSettings => 'Notification settings';
+
+  @override
+  String get notifBlockedValue => 'Off in system';
+
+  @override
+  String get notifApprovals => 'Approvals';
+
+  @override
+  String get notifQuestions => 'Questions';
+
+  @override
+  String get notifBlockedAgents => 'Blocked agents';
+
+  @override
+  String get notifFinishedGoals => 'Finished goals';
+
+  @override
+  String get notifSysopNotices => 'Sysop notices';
+
+  @override
+  String get notifFootGranted => 'Sent while connected. The app icon badge matches the Inbox count.';
+
+  @override
+  String get notifFootAsk => 'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.';
+
+  @override
+  String get notifFootDeniedSystem => 'Notifications are turned off in system settings. Open them to allow SwarmBox.';
+
+  @override
+  String get notifFootDeniedWeb => 'Notifications are blocked in this browser. Allow them from the address bar.';
+
+  @override
+  String get notifFootUnsupported => 'This browser does not support notifications.';
+
+  @override
+  String get notifApprovalTitle => 'Approval needed';
+
+  @override
+  String notifApprovalForAgent(String agent) {
+    return 'Approval needed · $agent';
+  }
+
+  @override
+  String get notifQuestionTitle => 'Sysop asks';
+
+  @override
+  String notifBlockedTitle(String agent) {
+    return '$agent needs you';
+  }
+
+  @override
+  String get notifBlockedFallback => 'Waiting for permission';
+
+  @override
+  String get notifGoalFinishedTitle => 'Goal finished';
+
+  @override
+  String get notifGoalFailedTitle => 'Goal failed';
+
+  @override
+  String notifSysopNoticeTitle(String box) {
+    return '$box · Sysop';
+  }
 }
