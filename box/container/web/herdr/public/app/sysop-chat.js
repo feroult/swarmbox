@@ -8,6 +8,7 @@ import { showSysopEvents, renderEvents } from './sysop-events.js';
 import { t, has, errorText } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
+import { getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 
 const requestFitAndResize = () => {
   requestAnimationFrame(() => {
@@ -215,7 +216,7 @@ export function renderQuestionCard(sysop) {
 export async function sendAnswer(id, text) {
   const answer = String(text || '').trim();
   if (!answer) return;
-  const r = await fetch('/api/sysop/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer }) });
+  const r = await fetch('/api/sysop/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer, session: getActiveSessionId() }) });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
     showTermToast(errorText(data, t('sysop.answer_not_waiting')), 'error', 4000);
@@ -1077,7 +1078,7 @@ function announceTurnEnds(turns) {
 }
 
 export function stopSysop(goalId = null) {
-  const payload = goalId ? { goal_id: String(goalId) } : {};
+  const payload = goalId ? { goal_id: String(goalId), session: getActiveSessionId() } : { session: getActiveSessionId() };
   return fetch('/api/sysop/stop', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1198,8 +1199,11 @@ function syncComposer(panel) {
   }
 }
 
-export function renderSysop(sysop) {
-  if (!sysop) return;
+export function renderSysop(rawSysop) {
+  if (!rawSysop) return;
+  state.lastRawSysop = rawSysop;
+  const sysop = projectSysopSession(rawSysop);
+  renderSysopSessions(rawSysop, sysop);
   if (dom.appEl) dom.appEl.dataset.sysopUp = sysop.up ? '1' : '0';
   const panel = sysopPanelState(sysop, sysopInstalled(Boolean(sysop.up)));
   state.sysopPanel = panel;
@@ -1228,7 +1232,9 @@ export function renderSysop(sysop) {
     dom.mobileSysopBtn.dataset.panel = panel.name;
   }
   if (dom.mobileSysopTextEl) {
-    const name = t('sysop.sysop_name');
+    const baseName = t('sysop.sysop_name');
+    const curSess = sysop.active_session;
+    const name = curSess && curSess.id !== 'default' ? `${baseName} · ${sessionDisplayName(curSess)}` : baseName;
     if (panel.word) {
       dom.mobileSysopTextEl.textContent = `${name} · ${stWord}`;
     } else if (st === 'idle' || st === 'off') {
@@ -1420,6 +1426,7 @@ let sysopChatInitialized = false;
 export function initSysopChat() {
   if (sysopChatInitialized || typeof document === 'undefined') return;
   sysopChatInitialized = true;
+  actions.renderSysop = renderSysop;
   if (dom.sysopFeedEl) {
     dom.sysopFeedEl.addEventListener('scroll', () => {
       const f = dom.sysopFeedEl;

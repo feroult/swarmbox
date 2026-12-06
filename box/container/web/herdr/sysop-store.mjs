@@ -392,18 +392,56 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
 }
 
 let lastSysopGid = '';
+const lastSessionGids = new Map();
+export const SESSION_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+export function normalizeSessionId(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s || s === 'default') return 'default';
+  return SESSION_ID_RE.test(s) ? s : 'default';
+}
+
+function conversationFile(stateSysop, sessionId = 'default') {
+  const sid = normalizeSessionId(sessionId);
+  return sid === 'default'
+    ? path.join(stateSysop, 'conversation.json')
+    : path.join(stateSysop, 'sessions', sid, 'conversation.json');
+}
+
+export function readSessionsRegistry(stateSysop = path.join(SB_STATE_DIR, 'sysop')) {
+  const out = [{ id: 'default', name: 'default', scope: 'all', autonomy: null, created: 0, archived: false }];
+  const seen = new Set(['default']);
+  const raw = readJsonSafe(path.join(stateSysop, 'sessions.json'));
+  const items = raw && Array.isArray(raw.items) ? raw.items : [];
+  for (const x of items) {
+    if (!x || typeof x !== 'object') continue;
+    const id = String(x.id || '').trim().toLowerCase();
+    if (!id || id === 'default' || !SESSION_ID_RE.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: String(x.name || id).trim().slice(0, 40) || id,
+      scope: String(x.scope || 'all').trim().slice(0, 240) || 'all',
+      autonomy: x.autonomy && AUTONOMY_LEVELS.has(String(x.autonomy)) ? String(x.autonomy) : null,
+      created: Number(x.created || 0) * 1000,
+      archived: Boolean(x.archived),
+    });
+  }
+  return out;
+}
 
 // A new conversation: the Sysop panel hides the goals created before this time and the sysop's brain forgets them (history.py reads the same file)
-export function readConversationSince() {
-  const d = readJsonSafe(path.join(SB_STATE_DIR, 'sysop', 'conversation.json'));
+export function readConversationSince(sessionId = 'default', stateSysop = path.join(SB_STATE_DIR, 'sysop')) {
+  const d = readJsonSafe(conversationFile(stateSysop, sessionId));
   const v = d && Number(d.since);
   return Number.isFinite(v) && v > 0 ? v : 0;
 }
 
-export function startNewConversation(now = Date.now() / 1000) {
-  const dir = path.join(SB_STATE_DIR, 'sysop');
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileAtomic(path.join(dir, 'conversation.json'), JSON.stringify({ since: now }) + '\n');
+export function startNewConversation(now = Date.now() / 1000, sessionId = 'default') {
+  const stateSysop = path.join(SB_STATE_DIR, 'sysop');
+  const file = conversationFile(stateSysop, sessionId);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  writeFileAtomic(file, JSON.stringify({ since: now }) + '\n');
   return now;
 }
 
@@ -658,8 +696,12 @@ export function readSysopSnapshot(terminals) {
   const turns = [];
   const nowSec = Date.now() / 1000;
   const maxAgeSec = 12 * 3600;
-  const sinceSec = readConversationSince();
+  const sinceSec = readConversationSince('default', stateSysop);
+  const regSessions = readSessionsRegistry(stateSysop);
+  const statusSessions = up && status && status.sessions && typeof status.sessions === 'object' ? status.sessions : {};
 
+  // Load all recent goal folders once, then partition by session
+  const allGoals = [];
   if (up) {
     const goalsRoot = path.join(stateSysop, 'goals');
     let dirs = [];
@@ -667,87 +709,170 @@ export function readSysopSnapshot(terminals) {
       dirs = fs.readdirSync(goalsRoot).map(sanitizeGoalId).filter(Boolean);
     } catch (_) {}
     if (gid && !dirs.includes(gid)) dirs.push(gid);
-
-    const loaded = [];
+    for (const sMeta of regSessions) {
+      const sCur = sanitizeGoalId(statusSessions[sMeta.id]?.current);
+      if (sCur && !dirs.includes(sCur)) dirs.push(sCur);
+    }
     for (const id of dirs) {
       const gdir = path.join(goalsRoot, id);
       const g = readJsonSafe(path.join(gdir, 'state.json'));
       if (!g || typeof g !== 'object') continue;
-      const isCurrent = id === cur;
-      const stamp = Number(g.ended || g.started || g.created || 0);
-      if (!isCurrent && stamp > 0 && (nowSec - stamp) > maxAgeSec) continue;
-      if (!isCurrent && sinceSec && Number(g.created || g.started || 0) < sinceSec) continue;
-      loaded.push({ id, gdir, g, isCurrent, sortTs: Number(g.started || g.created || 0) });
+      const gSess = normalizeSessionId(g.session);
+      allGoals.push({ id, gdir, g, session: gSess, sortTs: Number(g.started || g.created || 0) });
     }
-    loaded.sort((a, b) => a.sortTs - b.sortTs || a.id.localeCompare(b.id));
-    for (const item of loaded.slice(-15)) {
-      const turn = buildGoalTurn(item.gdir, item.id, item.g, item.isCurrent);
-      if (turn.prompt || turn.ui_label || turn.reply || turn.notes.length || turn.running) {
-        turns.push(turn);
-      }
-      if (item.id === gid) {
-        goal = item.g;
-        if (turn.running) {
-          const p = readJsonSafe(path.join(item.gdir, 'pending_action.json'));
-          if (p && typeof p === 'object' && p.id) pending = p;
-          // an `ask` of the brain (mcpserver.t_ask): the question and its options, until it is answered or its time ends
-          const q = readJsonSafe(path.join(item.gdir, 'pending_question.json'));
-          if (q && typeof q === 'object' && q.id && Number(q.deadline || 0) > nowSec) question = q;
-        }
-        // Keep legacy flat steps[] populated for Terminal Cockpit compatibility
-        if (turn.ui_label || turn.prompt) steps.push({ ts: turn.started, kind: 'goal', text: turn.ui_label || turn.prompt });
-        for (const a of turn.actions) steps.push({ ts: a.ts, kind: a.ok ? 'info' : 'err', text: a.label });
-        for (const n of turn.notes) steps.push({ ts: turn.started, kind: 'ok', text: n });
-        if (turn.reply) {
-          steps.push({
-            ts: turn.ended || Date.now(),
-            kind: turn.state === 'done' ? 'ok' : turn.state === 'stopped' ? 'warn' : 'err',
-            text: turn.reply,
-          });
-        }
-      }
-    }
+    allGoals.sort((a, b) => a.sortTs - b.sortTs || a.id.localeCompare(b.id));
   }
 
-  const queue = up && Array.isArray(status.queue) ? status.queue : [];
-  let state = 'off';
-  let sentence = '';
-  let errorCode = '';
+  function buildSessionView(meta) {
+    const sid = meta.id;
+    const sStat = statusSessions[sid] && typeof statusSessions[sid] === 'object' ? statusSessions[sid] : null;
+    const sCur = up ? sanitizeGoalId(sStat ? sStat.current : (sid === 'default' ? status.current : '')) : '';
+    if (sCur) lastSessionGids.set(sid, sCur);
+    const sGid = sCur || lastSessionGids.get(sid) || (sid === 'default' ? gid : '');
+    const sSince = readConversationSince(sid, stateSysop);
+    const sTurns = [];
+    let sGoal = null;
+    let sPending = null;
+    let sQuestion = null;
 
-  if (up) {
-    if (pending) {
-      state = pending.mode === 'veto' ? 'sending' : 'allow?';
-      sentence = String(pending.text || 'an action').slice(0, 160);
-    } else if (goal) {
-      const gs = goal.state;
-      if (TERMINAL_STATES.has(gs)) {
-        if (typeof goal.ended === 'number' && nowSec - goal.ended > SYSOP_SHOW_END_MS / 1000) {
-          state = 'idle';
-          sentence = '';
+    if (up) {
+      const mine = allGoals.filter((item) => {
+        if (item.session !== sid) return false;
+        const isCurrent = item.id === sCur;
+        const stamp = Number(item.g.ended || item.g.started || item.g.created || 0);
+        if (!isCurrent && stamp > 0 && (nowSec - stamp) > maxAgeSec) return false;
+        if (!isCurrent && sSince && Number(item.g.created || item.g.started || 0) < sSince) return false;
+        return true;
+      });
+      for (const item of mine.slice(-15)) {
+        const isCurrent = item.id === sCur;
+        const turn = buildGoalTurn(item.gdir, item.id, item.g, isCurrent);
+        if (turn.prompt || turn.ui_label || turn.reply || turn.notes.length || turn.running) {
+          sTurns.push(turn);
+        }
+        if (item.id === sGid) {
+          sGoal = item.g;
+          if (turn.running) {
+            const p = readJsonSafe(path.join(item.gdir, 'pending_action.json'));
+            if (p && typeof p === 'object' && p.id) sPending = p;
+            const q = readJsonSafe(path.join(item.gdir, 'pending_question.json'));
+            if (q && typeof q === 'object' && q.id && Number(q.deadline || 0) > nowSec) sQuestion = q;
+          }
+        }
+      }
+    }
+
+    const rawQ = up && Array.isArray(sStat ? sStat.queue : (sid === 'default' ? status.queue : []))
+      ? (sStat ? sStat.queue : status.queue)
+      : [];
+    let sState = 'off';
+    let sSentence = '';
+    let sErrorCode = '';
+    const sleeping = Boolean(up && sStat && sStat.sleeping);
+    if (up) {
+      if (sPending) {
+        sState = sPending.mode === 'veto' ? 'sending' : 'allow?';
+        sSentence = String(sPending.text || 'an action').slice(0, 160);
+      } else if (sGoal) {
+        const gs = sGoal.state;
+        if (TERMINAL_STATES.has(gs)) {
+          if (typeof sGoal.ended === 'number' && nowSec - sGoal.ended > SYSOP_SHOW_END_MS / 1000) {
+            sState = sleeping ? 'sleeping' : 'idle';
+          } else {
+            sState = gs;
+            sSentence = String(sGoal.summary || sGoal.error || gs).slice(0, 160);
+            if (!sGoal.summary && sGoal.error) sErrorCode = String(sGoal.error_code || '');
+          }
+        } else if (gs === 'queued') {
+          sState = 'queued';
+          sSentence = String(sGoal.text || '').slice(0, 160);
+        } else if (gs === 'waiting_approval') {
+          sState = 'allow?';
+          sSentence = String(sGoal.text || '').slice(0, 160);
         } else {
-          state = gs;
-          sentence = String(goal.summary || goal.error || gs).slice(0, 160);
-          if (!goal.summary && goal.error) errorCode = String(goal.error_code || '');
+          sState = 'working';
+          const curTurn = sTurns.length ? sTurns[sTurns.length - 1] : null;
+          sSentence = String((curTurn && curTurn.live_action) || sGoal.text || '').slice(0, 160);
         }
-      } else if (gs === 'queued') {
-        state = 'queued';
-        sentence = String(goal.text || '').slice(0, 160);
-      } else if (gs === 'waiting_approval') {
-        state = 'allow?';
-        sentence = String(goal.text || '').slice(0, 160);
+      } else if (rawQ.length) {
+        sState = 'queued';
+        sSentence = `${rawQ.length} queued`;
       } else {
-        state = 'working';
-        const curTurn = turns.length ? turns[turns.length - 1] : null;
-        sentence = String((curTurn && curTurn.live_action) || goal.text || '').slice(0, 160);
+        sState = sleeping ? 'sleeping' : 'idle';
       }
-    } else if (queue.length) {
-      state = 'queued';
-      sentence = `${queue.length} queued`;
-    } else {
-      state = 'idle';
-      sentence = '';
+    }
+
+    const mappedQ = rawQ
+      .filter((q) => q && typeof q === 'object')
+      .map((q) => ({
+        id: sanitizeGoalId(q.id),
+        source: String(q.source || ''),
+        text: String(q.text || ''),
+        queued: Number(q.queued || 0) * 1000,
+      }))
+      .filter((q) => q.id || q.text);
+
+    return {
+      id: sid,
+      name: meta.name,
+      scope: meta.scope,
+      autonomy: meta.autonomy,
+      archived: meta.archived,
+      created: meta.created,
+      state: sState,
+      sleeping,
+      sentence: sSentence,
+      error_code: sErrorCode,
+      goal_id: sGid,
+      pending: sPending ? {
+        id: String(sPending.id),
+        mode: sPending.mode === 'veto' ? 'veto' : 'approve',
+        kind: String(sPending.kind || ''),
+        risk: String(sPending.risk || ''),
+        tab: String(sPending.tab || ''),
+        text: String(sPending.text || ''),
+        deadline: typeof sPending.deadline === 'number' ? sPending.deadline : null,
+        reasons: Array.isArray(sPending.reasons) ? sPending.reasons : [],
+      } : null,
+      question: sQuestion ? {
+        id: String(sQuestion.id),
+        goal: String(sQuestion.goal || sGid),
+        question: String(sQuestion.question || ''),
+        options: Array.isArray(sQuestion.options) ? sQuestion.options.map((o) => String(o)).slice(0, 4) : [],
+        deadline: Number(sQuestion.deadline || 0),
+      } : null,
+      queue: mappedQ,
+      queue_len: rawQ.length,
+      turns: sTurns,
+      _rawGoal: sGoal,
+    };
+  }
+
+  const sessionViews = regSessions.map(buildSessionView);
+  const defView = sessionViews[0];
+  turns.push(...defView.turns);
+  goal = defView._rawGoal;
+  pending = defView.pending;
+  question = defView.question;
+  if (defView.turns.length && defView.goal_id) {
+    const t = defView.turns.find((x) => x.id === defView.goal_id);
+    if (t) {
+      if (t.ui_label || t.prompt) steps.push({ ts: t.started, kind: 'goal', text: t.ui_label || t.prompt });
+      for (const a of t.actions) steps.push({ ts: a.ts, kind: a.ok ? 'info' : 'err', text: a.label });
+      for (const n of t.notes) steps.push({ ts: t.started, kind: 'ok', text: n });
+      if (t.reply) {
+        steps.push({
+          ts: t.ended || Date.now(),
+          kind: t.state === 'done' ? 'ok' : t.state === 'stopped' ? 'warn' : 'err',
+          text: t.reply,
+        });
+      }
     }
   }
+  const queue = up && Array.isArray(status.queue) ? status.queue : [];
+  const state = defView.state === 'sleeping' ? 'idle' : defView.state;
+  const sentence = defView.sentence;
+  const errorCode = defView.error_code;
 
   // Also surface live OSC 7501 blocked terminals from herdr-core (e.g. direct agent permission dialogs)
   const blocked = (terminals || [])
@@ -813,6 +938,7 @@ export function readSysopSnapshot(terminals) {
     automations: up ? readAutomations(stateSysop, nowSec) : [],
     notes: up ? readNotes(stateSysop) : [],
     turns,
+    sessions: sessionViews.map(({ _rawGoal, ...rest }) => rest),
     system_events: systemEvents.slice(-30),
     // the Events tab: what the sysop did by itself, not cut by New conversation (session records are for the cards)
     events: allEvents.filter((e) => !(e.kind === 'autocontext' && e.phase === 'session')).slice(-40),

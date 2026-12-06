@@ -1,6 +1,6 @@
 # Sessões do Sysop: Múltiplos Contextos em Paralelo (Proposta)
 
-Status: **proposta / rascunho (2026-12-06)** — registro de discussão para uma evolução futura do Sysop. Nada aqui está implementado ainda.
+Status: **implementado (2026-12-06)** — backend paralelo no `swarmbox-sysop`, API no Herdr e UX v2 no Web Studio (verificado com testes rápidos e ponta a ponta em Podman aninhado).
 Base atual: [sysop-resident-brain-design.md](sysop-resident-brain-design.md), [sysop-automations-design.md](sysop-automations-design.md), [sysop-first-design.md](sysop-first-design.md).
 
 ## 1. Motivação
@@ -107,10 +107,10 @@ $SB_RUN_DIR/sysop/
     stop.request
 ```
 
-## 6. Questões em aberto (para decidir antes de implementar)
+## 6. Decisões de UX adotadas (Web Studio)
 
-1. **UX de sessões**: como criar, alternar e arquivar sessões no Web Studio, Terminal Cockpit e app mobile (e o que acontece com o botão `+ New`: cria nova sessão ou limpa a atual?).
-2. **Definição de escopo**: o filtro de uma sessão escopada deve ser por repositório git, lista de diretórios, tags/grupos de abas no Herdr, ou combinação?
-3. **Compartilhamento de notas**: a sessão `geral` deve conseguir ler notas de todas as sessões (somente leitura) ou apenas notas explícitas da box?
-4. **Ações destrutivas ao arquivar sessão**: pausar crons automaticamente ou pedir confirmação ao usuário?
-5. **Contrato mobile (`contracts/`)**: como expor múltiplas sessões no snapshot/eventos do app mobile sem quebrar clientes antigos.
+1. **Sidebar esquerda 100% intocada**: as sessões do Sysop vivem estritamente dentro do painel do Sysop, sem escurecer, filtrar ou acoplar a lista de abas/agentes da esquerda.
+2. **Barra única estilo Cursor/Claude (Opção A)**: seletor dropdown `[● sessão ▾]` à esquerda (lista sessões ativas, arquivadas e `+ Nova sessão`), e **`⚙ Opções`** (escopo, autonomia, limpar conversa, arquivar) + **`+`** à direita.
+3. **Modo Foco (`Alt+Shift+S`) em 2 colunas**: rail lateral de sessões (ativas + arquivadas colapsáveis) + conversa central com cabeçalho mostrando o título/escopo da sessão e o mesmo botão **`⚙ Opções`**.
+4. **Arquivamento seguro**: arquivar uma sessão pausa automações vinculadas a ela e nunca encerra abas de agentes da box.
+5. **Compatibilidade retroativa**: `default` mantém `conversation.json`, `brain/`, `current`/`queue` no topo de `status.json` e no snapshot do Herdr, preservando clientes mobile, cockpit e CLI existentes.

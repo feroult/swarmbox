@@ -7,7 +7,7 @@ import re
 import time
 from collections import namedtuple
 
-from . import config, ipc, service
+from . import config, ipc, service, sessions
 
 ActionResult = namedtuple("ActionResult", "ok rc message")
 STOP_POLL = 0.05        # seconds between two looks of stop() at the stop request (the tests make it shorter)
@@ -16,10 +16,30 @@ CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 ACTOR_RE = re.compile(r"^[A-Za-z0-9._:@-]{1,64}$")
 
 
-def pending_of(pth):
-    """(goal id, pending action) of the running goal, or (id or "", None)."""
+def _current_gid(pth, session=None):
     st = ipc.read_json(pth.status) if service.running(pth) else None
-    gid = service.sanitize((st or {}).get("current"), "") if isinstance(st, dict) and st.get("current") else ""
+    if not isinstance(st, dict):
+        return ""
+    if session:
+        sid = str(session).strip().lower()
+        smap = st.get("sessions") if isinstance(st.get("sessions"), dict) else {}
+        entry = smap.get(sid) if isinstance(smap.get(sid), dict) else None
+        if entry and entry.get("current"):
+            return service.sanitize(entry.get("current"), "")
+        if sid != sessions.DEFAULT_SESSION:
+            return ""
+    return service.sanitize(st.get("current"), "") if st.get("current") else ""
+
+
+def pending_of(pth, session=None, approval_id=None):
+    """(goal id, pending action) of the running goal in `session` (or matching `approval_id`), or (id or "", None)."""
+    if approval_id and ":" in str(approval_id):
+        cand = service.sanitize(str(approval_id).split(":", 1)[0], "")
+        if cand:
+            p = ipc.read_json(os.path.join(pth.goal_dir(cand), "pending_action.json"))
+            if isinstance(p, dict) and p.get("id"):
+                return cand, p
+    gid = _current_gid(pth, session=session)
     if not gid:
         return "", None
     p = ipc.read_json(os.path.join(pth.goal_dir(gid), "pending_action.json"))
@@ -33,9 +53,9 @@ def is_live(p, wall=None):
         return False
 
 
-def veto(pth, by="key", wall=None, approval_id=None):
+def veto(pth, by="key", wall=None, approval_id=None, session=None):
     """Refuse what waits (a countdown is vetoed, an approval is denied). Returns ActionResult."""
-    gid, p = pending_of(pth)
+    gid, p = pending_of(pth, session=session, approval_id=approval_id)
     if approval_id is not None:
         if not p or not is_live(p, wall) or str(p["id"]) != str(approval_id):
             return ActionResult(False, EXIT_APPROVAL_EXPIRED, "approval_expired: that action is no longer waiting")
@@ -55,9 +75,9 @@ def veto(pth, by="key", wall=None, approval_id=None):
     return ActionResult(True, 0, "vetoed: it will not be sent" if mode == "veto" else "refused")
 
 
-def approve(pth, by="key", wall=None, approval_id=None):
+def approve(pth, by="key", wall=None, approval_id=None, session=None):
     """Allow what waits (a countdown is sent now; a high-risk action is approved). Returns ActionResult."""
-    gid, p = pending_of(pth)
+    gid, p = pending_of(pth, session=session, approval_id=approval_id)
     if approval_id is not None:
         if not p or not is_live(p, wall) or str(p["id"]) != str(approval_id):
             return ActionResult(False, EXIT_APPROVAL_EXPIRED, "approval_expired: that action is no longer waiting")
@@ -75,20 +95,21 @@ def approve(pth, by="key", wall=None, approval_id=None):
     return ActionResult(True, 0, "allowed")
 
 
-def stop(pth, goal_id=None, wait=5.0):
-    """Request stopping the running goal (and queue) or a single goal id. Returns ActionResult."""
+def stop(pth, goal_id=None, wait=5.0, session=None):
+    """Request stopping the running goal (and queue) or a single goal id, optionally scoped to one session. Returns ActionResult."""
     if not service.running(pth):
         return ActionResult(False, 1, "the sysop is not running: nothing to stop")
-    ipc.request_stop(pth, goal_id)
+    ipc.request_stop(pth, goal_id, session=session)
     end = time.time() + wait
     while time.time() < end:
         if not os.path.exists(pth.stop_request):
-            return ActionResult(True, 0, "stop taken (%s)" % (goal_id or "the running goal and the queue"))
+            what = goal_id or (("session " + session) if session else "the running goal and the queue")
+            return ActionResult(True, 0, "stop taken (%s)" % what)
         time.sleep(STOP_POLL)
     return ActionResult(False, 1, "stop requested, the service has not taken it yet")
 
 
-def publish_goal(bus, text, source="cli", topic=None, client_id=None):
+def publish_goal(bus, text, source="cli", topic=None, client_id=None, session=None):
     """Publish a goal on the bus. Returns (goal_id, None) or raises BusError / ConfigError / ValueError."""
     text = text.strip()
     if not text:
@@ -101,25 +122,27 @@ def publish_goal(bus, text, source="cli", topic=None, client_id=None):
         if not CLIENT_ID_RE.fullmatch(cid):
             raise ValueError("invalid client_id")
         body["client_id"] = cid
+    if session is not None and str(session).strip():
+        body["session"] = sessions.normalize_id(session)
     rep = bus.pub(topic or config.goal_topic(), body, source)
     return service.sanitize(rep.get("id"), ""), rep
 
 
-def question_of(pth):
+def question_of(pth, session=None):
     """(goal id, the question the running goal asks) or (id or "", None) (mcpserver.t_ask: pending_question.json)."""
-    gid, _ = pending_of(pth)
+    gid = _current_gid(pth, session=session)
     if not gid:
         return "", None
     q = ipc.read_json(os.path.join(pth.goal_dir(gid), "pending_question.json"))
     return gid, (q if isinstance(q, dict) and q.get("id") else None)
 
 
-def answer(pth, text, qid=None, by="cli", wall=None):
+def answer(pth, text, qid=None, by="cli", wall=None, session=None):
     """Answer the question the running goal asks. Returns ActionResult."""
     text = str(text or "").strip()
     if not text:
         return ActionResult(False, 2, "the answer is empty")
-    gid, q = question_of(pth)
+    gid, q = question_of(pth, session=session)
     if not q or not is_live(q, wall) or (qid and str(q["id"]) != qid):
         return ActionResult(False, 1, "no question is waiting for an answer")
     try:

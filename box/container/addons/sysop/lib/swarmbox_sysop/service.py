@@ -30,7 +30,7 @@ import threading
 import time
 import traceback
 
-from . import __version__, box_events, brain, busclient, history, ipc, landlock, language, mcpserver, notes, tabsclient
+from . import __version__, box_events, brain, busclient, history, ipc, landlock, language, mcpserver, notes, sessions, tabsclient
 from . import automations as automod
 from . import events as eventsmod
 from . import paths as pathsmod
@@ -42,6 +42,7 @@ MAX_GOAL_TEXT = 4000
 KEEP_GOALS = 50
 RECENT_CALLS = 12
 HOUSEKEEPING = 60.0
+SESSION_IDLE_TTL = 900.0   # seconds an idle non-default resident brain stays alive before hibernating (resumes via --resume)
 RETRY_WRITES = 2.0       # seconds between two tries to write the end of a goal that the disk refused
 BACKOFF = (1.0, 5.0)       # the bus is on a unix socket of the same box (a try costs nothing), and its supervisor can give up and be restarted by hand: the wait is short
 FREE_TOOLS = ("say", "done")
@@ -89,8 +90,9 @@ def sanitize(s, default):
 
 
 class Goal:
-    def __init__(self, gid, source, text, clock=time.time, client_id=None):
+    def __init__(self, gid, source, text, clock=time.time, client_id=None, session="default"):
         self.id, self.source, self.text, self.client_id = gid, source, text, client_id
+        self.session = session or "default"
         self.state, self.created, self.started, self.ended = "queued", clock(), None, None
         self.say, self.calls, self.pending = [], [], None
         self.summary, self.error, self.note, self.steps = "", "", "", 0
@@ -101,9 +103,24 @@ class Goal:
         self._written = None
 
     def as_dict(self):
-        return {"id": self.id, "source": self.source, "client_id": self.client_id, "text": self.text, "state": self.state, "created": self.created,
+        return {"id": self.id, "source": self.source, "client_id": self.client_id, "session": self.session, "text": self.text, "state": self.state, "created": self.created,
                 "started": self.started, "ended": self.ended, "say": self.say, "calls": self.calls, "pending": self.pending, "summary": self.summary,
                 "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation}
+
+
+class SessionSlot:
+    """Per-session execution state: isolated queue, current goal, steering buffer, stop flag and resident brain runtime."""
+
+    def __init__(self, sid, runtime, cond=None, clock=time.time):
+        self.sid = sid
+        self.cond = cond or threading.Condition()
+        self.queue = collections.deque()
+        self.current = None
+        self.steering = []
+        self.stop_current = False
+        self.runtime = runtime
+        self.last_active = clock()
+        self.worker = None
 
 
 def running(paths):
@@ -154,10 +171,7 @@ class Service:
         self.cond = threading.Condition()
         self._admit = threading.Lock()    # one goal enters the queue at a time (the bus reader, the automations): its files first, then the queue
         self.status_lock = threading.Lock()       # status.json: the reader thread (a goal arrived) and the main thread (a goal starts) both write it
-        self.queue = collections.deque()
-        self.current = None
         self.stopping = False
-        self.stop_current = False
         self.sub = None
         self.bus_state = "down"
         self.rejected = 0
@@ -165,8 +179,19 @@ class Service:
         self.lock_fd = None
         self.reader = None
         self.popen = popen
-        self.runtime = brain.Runtime(log=self.log, popen=popen or subprocess.Popen, clock=clock)
-        self.steering = []             # goals given to the running goal (steer.jsonl of its folder), until it takes them or ends
+        try:
+            self.session_idle_ttl = max(0.0, float(os.environ.get("SWARMBOX_SYSOP_SESSION_TTL", SESSION_IDLE_TTL)))
+        except ValueError:
+            self.session_idle_ttl = SESSION_IDLE_TTL
+        self._slots_lock = threading.Lock()
+        self._slots = {
+            sessions.DEFAULT_SESSION: SessionSlot(
+                sessions.DEFAULT_SESSION,
+                brain.Runtime(log=self.log, popen=popen or subprocess.Popen, clock=clock),
+                cond=self.cond,
+                clock=clock,
+            )
+        }
         self.auto_goal = {}            # automation id -> the id of its last goal (one goal of an automation at a time)
         self.watch = automod.TriggerWatch()
         self._watch_lock = threading.Lock()
@@ -183,6 +208,99 @@ class Service:
         self._last_status = None
         self._ready = threading.Event()
         self.libdir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    @property
+    def _default_slot(self):
+        return self._slots[sessions.DEFAULT_SESSION]
+
+    @property
+    def queue(self):
+        return self._default_slot.queue
+
+    @queue.setter
+    def queue(self, value):
+        self._default_slot.queue = value
+
+    @property
+    def current(self):
+        return self._default_slot.current
+
+    @current.setter
+    def current(self, value):
+        self._default_slot.current = value
+
+    @property
+    def steering(self):
+        return self._default_slot.steering
+
+    @steering.setter
+    def steering(self, value):
+        self._default_slot.steering = value
+
+    @property
+    def stop_current(self):
+        return self._default_slot.stop_current
+
+    @stop_current.setter
+    def stop_current(self, value):
+        self._default_slot.stop_current = value
+
+    @property
+    def runtime(self):
+        return self._default_slot.runtime
+
+    @runtime.setter
+    def runtime(self, value):
+        self._default_slot.runtime = value
+
+    def any_busy(self):
+        with self._slots_lock:
+            slots = list(self._slots.values())
+        return any(s.current is not None for s in slots)
+
+    def _get_or_create_slot(self, sid):
+        sid = sessions.normalize_id(sid)
+        with self._slots_lock:
+            slot = self._slots.get(sid)
+            if slot is None:
+                rt = brain.Runtime(log=self.log, popen=self.popen or subprocess.Popen, clock=self.clock)
+                slot = SessionSlot(sid, rt, clock=self.clock)
+                self._slots[sid] = slot
+            if sid != sessions.DEFAULT_SESSION and (slot.worker is None or not slot.worker.is_alive()) and not self.stopping:
+                t = threading.Thread(target=self._session_worker, args=(slot,), name="sysop-sess-%s" % sid, daemon=True)
+                slot.worker = t
+                t.start()
+            return slot
+
+    def _session_worker(self, slot):
+        """Dedicated worker loop for a non-default session, executing its goals in parallel with other sessions."""
+        fails = 0
+        while not self.stopping:
+            try:
+                self.poll_stop()
+                with slot.cond:
+                    if not slot.queue and not self.stopping:
+                        slot.cond.wait(0.2)
+                    goal = slot.queue.popleft() if slot.queue and not self.stopping else None
+                if goal is not None:
+                    self.execute(goal, slot=slot)
+                    self.prune()
+                    self.status()
+                elif (self.session_idle_ttl > 0 and slot.current is None and not slot.queue
+                      and slot.runtime.alive() and self.clock() - slot.last_active >= self.session_idle_ttl):
+                    try:
+                        slot.runtime.close()
+                        self.log("session %s: hibernated idle resident brain" % slot.sid)
+                    except Exception as e:
+                        self.log("session %s: cannot hibernate brain: %r" % (slot.sid, e))
+                    self.status()
+                fails = 0
+            except Exception as e:
+                fails += 1
+                if fails <= 3 or fails % 100 == 0:
+                    self.log("session %s: internal error (%d in a row): %s: %s" % (slot.sid, fails, type(e).__name__, e))
+                with slot.cond:
+                    slot.cond.wait(min(5.0, 0.5 * fails))
 
     @staticmethod
     def stderr_log(m):
@@ -264,10 +382,13 @@ class Service:
                         self.cond.wait(min(5.0, 0.5 * fails))
         finally:
             self.shutdown()
-            try:
-                self.runtime.close()
-            except Exception as e:
-                self.log("cannot end the brain: %r" % e)
+            with self._slots_lock:
+                all_slots = list(self._slots.values())
+            for slot in all_slots:
+                try:
+                    slot.runtime.close()
+                except Exception as e:
+                    self.log("cannot end the brain (%s): %r" % (slot.sid, e))
             self.status(final=True)
             for p in (self.paths.pidfile,):
                 ipc.remove(p)
@@ -296,8 +417,11 @@ class Service:
     def shutdown(self):
         """Thread-safe: end the loop, the run in progress and the reader."""
         self.stopping = True
-        with self.cond:
-            self.cond.notify_all()
+        with self._slots_lock:
+            slots = list(self._slots.values())
+        for slot in slots:
+            with slot.cond:
+                slot.cond.notify_all()
         sub = self.sub
         if sub is not None:
             sub.close()
@@ -328,10 +452,15 @@ class Service:
     def prune(self):
         """Keep the newest KEEP_GOALS goal folders; never one that is queued or running (the service calls this at start, after every goal and
         after every rejected goal, so a flood of goals cannot fill the disk while it runs)."""
-        with self.cond:
-            live = {g.id for g in self.queue}
-        if self.current is not None:
-            live.add(self.current.id)
+        live = set()
+        with self._slots_lock:
+            slots = list(self._slots.values())
+        for slot in slots:
+            with slot.cond:
+                live.update(g.id for g in slot.queue)
+                live.update(g.id for g in slot.steering)
+                if slot.current is not None:
+                    live.add(slot.current.id)
         try:
             names = sorted(os.listdir(self.paths.goals), key=lambda x: os.path.getmtime(os.path.join(self.paths.goals, x)))
         except OSError:
@@ -402,34 +531,52 @@ class Service:
         text = body.get("text") if isinstance(body, dict) else body
         raw_cid = body.get("client_id") if isinstance(body, dict) else None
         client_id = raw_cid.strip() if isinstance(raw_cid, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", raw_cid.strip()) else None
+        raw_sess = (body.get("session") or body.get("session_id")) if isinstance(body, dict) else None
+        sid, sess_err = sessions.DEFAULT_SESSION, None
+        if raw_sess is not None and str(raw_sess).strip():
+            try:
+                sid = sessions.normalize_id(raw_sess)
+            except sessions.SessionError as e:
+                sess_err = str(e)
         gid = self.new_id(env.get("id"))
-        goal = Goal(gid, source, text if isinstance(text, str) else "", self.clock, client_id=client_id)
+        goal = Goal(gid, source, text if isinstance(text, str) else "", self.clock, client_id=client_id, session=sid)
         aud = self.audit.bind(gid, source)
         gdir = self.paths.goal_dir(gid)
         pathsmod.private_dir(gdir)
         reason, code = None, ""
         steer_into = None
-        if not isinstance(text, str) or not text.strip():
-            reason = 'the goal has no text (the body is {"text": "..."} or plain text)'
-        elif len(text) > MAX_GOAL_TEXT:
-            reason = "the goal has %d characters, at most %d" % (len(text), MAX_GOAL_TEXT)
-        else:
-            goal.text = text.strip()
-            with self.cond:
-                cur = self.current
-                if (cur is not None and cur.state in ("running", "waiting_approval") and source in INTERACTIVE and cur.source in INTERACTIVE
-                        and not self.queue):
-                    steer_into = cur.id
-                elif len(self.queue) >= self.cfg.max_goals:
-                    reason = "the queue is full (%d goals wait): this goal was dropped" % self.cfg.max_goals
-                    code = "queue_full"
+        slot = None
+        if sess_err:
+            reason = sess_err
+        elif sid != sessions.DEFAULT_SESSION:
+            meta = sessions.get(self.paths, sid)
+            if meta is None:
+                reason = "unknown session %r" % (sid,)
+            elif meta.get("archived"):
+                reason = "session %r is archived" % (sid,)
+        if reason is None:
+            if not isinstance(text, str) or not text.strip():
+                reason = 'the goal has no text (the body is {"text": "..."} or plain text)'
+            elif len(text) > MAX_GOAL_TEXT:
+                reason = "the goal has %d characters, at most %d" % (len(text), MAX_GOAL_TEXT)
+            else:
+                goal.text = text.strip()
+                slot = self._get_or_create_slot(sid)
+                with slot.cond:
+                    cur = slot.current
+                    if (cur is not None and cur.state in ("running", "waiting_approval") and source in INTERACTIVE and cur.source in INTERACTIVE
+                            and not slot.queue):
+                        steer_into = cur.id
+                    elif len(slot.queue) >= self.cfg.max_goals:
+                        reason = "the queue is full (%d goals wait): this goal was dropped" % self.cfg.max_goals
+                        code = "queue_full"
         if reason:
             self.rejected += 1
             goal.text = goal.text[:200]           # a rejected goal does not keep its text (a goal of 1 MiB, a hundred times, would fill the disk)
-            aud.append("goal", text=goal.text, peer=env.get("peer"), bus_id=env.get("id"))
+            aud.append("goal", text=goal.text, session=sid, peer=env.get("peer"), bus_id=env.get("id"))
             goal.state, goal.error, goal.error_code, goal.ended = "failed", reason, code, self.clock()
             self.write_goal(goal)
-            aud.append("rejected", reason=reason)
+            aud.append("rejected", reason=reason, session=sid)
             self.log("goal %s rejected: %s" % (gid, reason))
             self.prune()
             self.status()
@@ -437,11 +584,11 @@ class Service:
         # the goal line, state.json and the queued line first, then the queue or the running goal: once there, the main loop may start it,
         # a stop drop it, the running goal take it, and this thread must not write `queued` over what they wrote (a stop waits for this:
         # poll_stop takes self._admit, which the caller holds)
-        aud.append("goal", text=goal.text, peer=env.get("peer"), bus_id=env.get("id"))
+        aud.append("goal", text=goal.text, session=sid, peer=env.get("peer"), bus_id=env.get("id"))
         self.write_goal(goal)
-        aud.append("state", state="queued", queue=len(self.queue) + (0 if steer_into else 1))
-        with self.cond:
-            cur = self.current
+        aud.append("state", state="queued", session=sid, queue=len(slot.queue) + (0 if steer_into else 1))
+        with slot.cond:
+            cur = slot.current
             if steer_into and (cur is None or cur.id != steer_into or cur.state not in ("running", "waiting_approval")):
                 steer_into = None             # the goal it was meant for ended meanwhile: it waits for its turn
             if steer_into:
@@ -449,13 +596,13 @@ class Service:
                     ipc.append_jsonl(os.path.join(self.paths.goal_dir(steer_into), "steer.jsonl"),
                                      {"id": goal.id, "t": self.clock(), "source": source, "text": goal.text})
                     goal.steer_into = steer_into
-                    self.steering.append(goal)
+                    slot.steering.append(goal)
                 except OSError as e:
                     self.log("goal %s: cannot pass it to the running goal (%s): it waits for its turn" % (gid, e))
                     steer_into = None
             if not steer_into:
-                self.queue.append(goal)       # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
-            self.cond.notify_all()
+                slot.queue.append(goal)       # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
+            slot.cond.notify_all()
         self.status()
 
     def new_id(self, bus_id):
@@ -523,10 +670,23 @@ class Service:
         it starts it), and a state read first but written last would leave an old file (found by the end-to-end test of version 1: the panel showed `1 queued, idle`
         for the whole goal, so the countdown and the approval were never shown and the veto key had nothing to act on)."""
         with self.status_lock:
-            with self.cond:
-                queue = [{"id": g.id, "source": g.source, "text": g.text[:200], "queued": g.created} for g in self.queue]
+            with self._slots_lock:
+                slots = dict(self._slots)
+            sess_map = {}
+            for sid, slot in slots.items():
+                with slot.cond:
+                    sq = [{"id": g.id, "source": g.source, "text": g.text[:200], "queued": g.created} for g in slot.queue]
+                    scur = slot.current.id if slot.current else None
+                sess_map[sid] = {
+                    "current": scur,
+                    "queue": sq,
+                    "busy": scur is not None,
+                    "sleeping": bool(sid != sessions.DEFAULT_SESSION and scur is None and not sq and not slot.runtime.alive() and bool(history.session_id(self.paths, session=sid))),
+                }
+            def_s = sess_map.get(sessions.DEFAULT_SESSION, {"current": None, "queue": []})
             st = {"pid": os.getpid(), "version": __version__, "started": self.started, "updated": self.clock(),
-                  "bus": "stopped" if final else self.bus_state, "current": self.current.id if self.current else None, "queue": queue,
+                  "bus": "stopped" if final else self.bus_state, "current": def_s["current"], "queue": def_s["queue"],
+                  "sessions": sess_map,
                   "rejected": self.rejected,
                   "settings": {"topic": self.cfg.topic, "group": self.cfg.group, "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain.split()[0], "model": self.cfg.model,
                                "max_steps": self.cfg.max_steps, "max_seconds": self.cfg.max_seconds, "max_goals": self.cfg.max_goals,
@@ -542,43 +702,57 @@ class Service:
                 self.log("cannot write status.json: %s" % e)
 
     # ---- stop
-    def poll_stop(self):
-        """Take a stop request. Returns True when it ends the goal that runs now."""
+    def poll_stop(self, slot=None):
+        """Take a stop request. Returns True when it ends the goal that runs now in `slot` (default: default slot)."""
+        check_slot = slot or self._default_slot
         if not os.path.exists(self.paths.stop_request):
-            return self.stop_current
+            return check_slot.stop_current
         # taken and applied between two admissions (_admit, then the lock of the queue): `swarmbox-sysop stop` says "taken" once the file is
         # gone, so a goal sent after that is not dropped by it, and a goal whose admission had begun is dropped, not started after the stop
-        with self._admit, self.cond:
+        dropped = []
+        with self._admit:
             req = ipc.take_stop(self.paths)
             if req is None:
-                return self.stop_current
+                return check_slot.stop_current
             target = req.get("goal")
-            if target is None:
-                dropped, self.queue = list(self.queue), collections.deque()
-                dropped += self.steering
-                self.steering = []
-            else:
-                dropped = [g for g in self.queue if g.id == target]
-                self.queue = collections.deque(g for g in self.queue if g.id != target)
+            target_sess = req.get("session")
+            with self._slots_lock:
+                if target_sess:
+                    s = self._slots.get(str(target_sess).strip().lower())
+                    targets = [s] if s is not None else []
+                else:
+                    targets = list(self._slots.values())
+            for sl in targets:
+                with sl.cond:
+                    if target is None:
+                        dropped.extend(sl.queue)
+                        sl.queue = collections.deque()
+                        dropped.extend(sl.steering)
+                        sl.steering = []
+                    else:
+                        dropped.extend(g for g in sl.queue if g.id == target)
+                        sl.queue = collections.deque(g for g in sl.queue if g.id != target)
+                    if sl.current is not None and (target is None or target == sl.current.id):
+                        sl.stop_current = True
+                        self.audit.bind(sl.current.id, sl.current.source).append("decision", decision="stop", why="stop request", session=sl.sid)
+                    sl.cond.notify_all()
         for g in dropped:
             g.state, g.error, g.ended = "stopped", "stopped before it started", self.clock()
             try:
                 self.write_goal(g)
             except OSError as e:
                 self.log("goal %s: cannot write its state: %s" % (g.id, e.strerror or e))
-            self.audit.bind(g.id, g.source).append("state", state="stopped", why="stop request, queued")
-        if self.current is not None and (target is None or target == self.current.id):
-            self.stop_current = True
-            self.audit.bind(self.current.id, self.current.source).append("decision", decision="stop", why="stop request")
+            self.audit.bind(g.id, g.source).append("state", state="stopped", why="stop request, queued", session=g.session)
         self.status()
-        return self.stop_current
+        return check_slot.stop_current
 
     # ---- one goal
-    def refresh(self, goal):
+    def refresh(self, goal, slot=None):
         """Rebuild the live parts of the state of a running goal from the files of the MCP server; write it when it changed."""
+        sl = slot or self._default_slot
         gdir = self.paths.goal_dir(goal.id)
-        if self.steering:
-            self.settle_steering(goal, final=False)
+        if sl.steering:
+            self.settle_steering(goal, final=False, slot=sl)
         goal.say = [{"t": x.get("t"), "text": x.get("text")} for x in ipc.read_jsonl(os.path.join(gdir, "say.jsonl"))][-20:]
         calls = ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"))
         goal.steps = sum(1 for c in calls if c.get("tool") not in FREE_TOOLS)
@@ -604,52 +778,59 @@ class Service:
             return "off"
         return "landlock" if landlock.abi() else "unavailable"
 
-    def execute(self, goal):
+    def execute(self, goal, slot=None):
+        sl = slot or self._default_slot
+        sid = sl.sid
         aud = self.audit.bind(goal.id, goal.source)
-        self.current, self.stop_current = goal, False
+        sl.current, sl.stop_current = goal, False
         goal.state, goal.started = "running", self.clock()
         gdir = self.paths.goal_dir(goal.id)
         events = eventsmod.EventLog(os.path.join(gdir, "events.jsonl"), self.clock, self.log)
-        events.emit("state", state="running", source=goal.source, text=goal.text[:4000])
+        events.emit("state", state="running", source=goal.source, session=sid, text=goal.text[:4000])
         host = None
         code = ""                 # the error_code of a failure of the service itself (explain_code)
         try:
             self.refresh_autonomy()   # the level of this goal: the phone's choice may have changed since the last one
+            meta = sessions.get(self.paths, sid) or sessions.default_entry()
+            eff_autonomy = meta.get("autonomy") or self.cfg.autonomy
+            eff_scope = meta.get("scope") or "all"
+            eff_cfg = self.cfg._replace(autonomy=eff_autonomy) if eff_autonomy != self.cfg.autonomy else self.cfg
             self.status()             # first: whoever sees the goal running (state.json) finds it current in status.json too
             self.write_goal(goal)
-            aud.append("state", state="running")
-            deadline = (goal.started + self.cfg.max_seconds) if (self.cfg.max_seconds and self.cfg.max_seconds > 0) else None
+            aud.append("state", state="running", session=sid)
+            deadline = (goal.started + eff_cfg.max_seconds) if (eff_cfg.max_seconds and eff_cfg.max_seconds > 0) else None
             ctx = os.path.join(gdir, "context.json")
-            ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "goal_dir": gdir, "audit": self.paths.audit,
-                                 "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "approval_timeout": self.cfg.approval_timeout,
-                                 "max_steps": self.cfg.max_steps, "deadline": deadline})
-            resident = brain.is_resident(self.cfg.brain)
+            ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "session": sid, "scope": eff_scope, "goal_dir": gdir, "audit": self.paths.audit,
+                                 "autonomy": eff_cfg.autonomy, "countdown": eff_cfg.countdown, "approval_timeout": eff_cfg.approval_timeout,
+                                 "max_steps": eff_cfg.max_steps, "deadline": deadline})
+            resident = brain.is_resident(eff_cfg.brain)
             # the MCP server runs here, outside the brain's sandbox; the brain starts only the proxy that reaches its socket. One server
             # per goal, also for a resident brain: its proxy reconnects to the stable socket of the brain at each goal
-            sock = self.paths.mcp_socket("brain" if resident else goal.id)
+            sock = self.paths.mcp_socket(sessions.mcp_socket_key(sid) if resident else goal.id)
             host = brain.McpHost(sock, brain.server_env(ctx, self.paths, self.libdir), events, self.log)
             host.start()
-            prev_sid = history.session_id(self.paths)
-            opts = brain.options(self.cfg.brain)
+            prev_sid = history.session_id(self.paths, session=sid)
+            opts = brain.options(eff_cfg.brain)
             resuming = bool(prev_sid and opts["resume"])
-            home = brain.prepare_home(self.paths.brain_home)
+            home = brain.prepare_home(sessions.brain_home(self.paths, sid))
             if resident:
-                start_error = self.ensure_runtime(prev_sid, opts, home, sock)
+                start_error = self.ensure_runtime(prev_sid, opts, home, sock, slot=sl, cfg=eff_cfg)
             else:
                 start_error = None
                 mcp = os.path.join(gdir, "mcp.json")
                 brain.write_mcp_config(mcp, ctx, self.paths, self.libdir, socket_path=sock)
                 pfile = os.path.join(gdir, "system-prompt.txt")
                 with open(pfile, "w", encoding="utf-8") as f:
-                    f.write(brain.system_prompt(goal.source, self.cfg.max_steps, self.cfg.max_seconds, self.cfg.autonomy))
+                    f.write(brain.system_prompt(goal.source, eff_cfg.max_steps, eff_cfg.max_seconds, eff_cfg.autonomy))
                 os.chmod(pfile, 0o600)
-                argv, env = brain.build(self.cfg, gdir, mcp, goal.source, pfile, session_id=prev_sid)
+                argv, env = brain.build(eff_cfg, gdir, mcp, goal.source, pfile, session_id=prev_sid)
             kw = {"popen": self.popen} if self.popen else {}
 
             def stop_check():
                 if self.stopping:
-                    self.stop_current = True
-                if self.poll_stop() or self.stop_current:
+                    sl.stop_current = True
+                polled = self.poll_stop() if sl is self._default_slot else self.poll_stop(slot=sl)
+                if polled or sl.stop_current:
                     if not os.path.exists(os.path.join(gdir, "stopped")):
                         open(os.path.join(gdir, "stopped"), "w").close()
                     return True
@@ -657,11 +838,13 @@ class Service:
 
             def on_start(pid):
                 goal.brain["pid"] = pid
-                self.refresh(goal)
+                self.refresh(goal, slot=sl)
             # Pre-seed a fresh, nonce-framed workspace snapshot + conversation history so the brain has immediate awareness
             # without spending Turn 1 calling box_state. When resuming a persistent Claude Code session, skip the lossy
             # text history block since the session already holds the full conversation and prompt cache.
             parts = []
+            if eff_scope != "all":
+                parts.append("[sysop session %s — scope: %s; focus on tabs in this scope]" % (sid, eff_scope))
             if os.environ.get("SWARMBOX_SYSOP_PRESEED", "1") != "0":
                 try:
                     ws = tabsclient.Tabs(read_timeout=5.0).box_state("workspace")
@@ -671,7 +854,7 @@ class Service:
                     pass
             if not resuming:
                 try:
-                    before = history.conversation(history.load(self.paths), goal.id, self.clock(), since=history.since(self.paths))
+                    before = history.conversation(history.load(self.paths), goal.id, self.clock(), since=history.since(self.paths, session=sid), session=sid)
                 except Exception as e:      # a damaged folder of an old goal must not stop this one
                     self.log("goal %s: no conversation so far (%r)" % (goal.id, e))
                     before = ""
@@ -680,12 +863,12 @@ class Service:
             extra = self.memory_block()
             if extra:
                 parts.append(extra)
-            note = history.stop_note(self.paths) if resuming else ""
+            note = history.stop_note(self.paths, session=sid) if resuming else ""
             if note:
                 # the session of a stopped goal may hold a call that ran as refused (docs/sysop-brain-design.md 7): the host's record wins
                 parts.append("[note from the host: the previous goal was stopped by the user. These actions DID run (or failed) whatever your "
                              "own record of that goal says; do not run them again unless the user asks:\n" + note + "\n]")
-            history.save_stop_note(self.paths, "")
+            history.save_stop_note(self.paths, "", session=sid)
             if resident:
                 # the system prompt of a resident brain is fixed for the life of its process: the source of each goal comes with it,
                 # first, so a message never starts with a slash command either
@@ -697,18 +880,18 @@ class Service:
             if resident and start_error:
                 res = brain.Result("failed", start_error)
             elif resident:
-                on_start(self.runtime.proc.pid)
-                res = self.runtime.run_goal(self.cfg, heard, gdir, stop_check, lambda: self.refresh(goal), deadline, events, opts,
-                                            clock=self.clock, log=self.log)
+                on_start(sl.runtime.proc.pid)
+                res = sl.runtime.run_goal(eff_cfg, heard, gdir, stop_check, lambda: self.refresh(goal, slot=sl), deadline, events, opts,
+                                          clock=self.clock, log=self.log)
             else:
-                res = brain.run(self.cfg, heard, goal.source, gdir, argv, env, stop_check, lambda: self.refresh(goal), deadline,
+                res = brain.run(eff_cfg, heard, goal.source, gdir, argv, env, stop_check, lambda: self.refresh(goal, slot=sl), deadline,
                                 clock=self.clock, on_start=on_start, opts=opts, home=home, events=events, sandbox=self.sandbox() != "off",
                                 log=self.log, **kw)
             if res.session_id:
-                history.save_session_id(self.paths, res.session_id)
+                history.save_session_id(self.paths, res.session_id, session=sid)
             elif resuming and res.outcome == "failed" and re.search(r"session|resume|conversation", res.error or "", re.I):
                 # Stale/missing persistent session: clear it so the next turn starts cleanly.
-                history.save_session_id(self.paths, "")
+                history.save_session_id(self.paths, "", session=sid)
         except brain.McpHostError as e:
             self.log("goal %s: %s" % (goal.id, e))
             res = brain.Result("failed", "the MCP server of the goal could not start: %s" % e)
@@ -720,7 +903,7 @@ class Service:
             if host is not None:
                 host.stop()
         goal.state, goal.ended, goal.error, goal.note = res.outcome, self.clock(), res.error, res.note
-        self.settle_steering(goal, final=True)
+        self.settle_steering(goal, final=True, slot=sl)
         goal.error_code = code if res.outcome == "failed" else ""
         if self.stopping and res.outcome == "stopped":
             goal.error, goal.error_code = "the sysop service was stopped", "service_stopped"
@@ -749,7 +932,7 @@ class Service:
             goal.error_code = goal.error_code or "disk_full"
         # the last event of the stream before the state.json that ends the goal: whoever sees the goal over (the panel, a test) reads its
         # stream whole, the final state included (written the other way round, a reader under load saw "stopped" and a stream without it)
-        events.emit("state", state=goal.state, error=goal.error or "", error_code=goal.error_code, summary=(goal.summary or "")[:8000])
+        events.emit("state", state=goal.state, session=sid, error=goal.error or "", error_code=goal.error_code, summary=(goal.summary or "")[:8000])
         events.close()
         try:
             self.refresh_final(goal)
@@ -758,38 +941,40 @@ class Service:
             self.unwritten[goal.id] = goal
         if goal.state == "stopped":
             try:
-                history.save_stop_note(self.paths, history.describe_calls(ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"))))
+                history.save_stop_note(self.paths, history.describe_calls(ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"))), session=sid)
             except Exception as e:
                 self.log("goal %s: cannot keep the stop note: %r" % (goal.id, e))
-        aud.append("brain", **res.as_dict(), note=res.note)
-        aud.append("state", state=goal.state, summary=goal.summary, error=goal.error)
+        aud.append("brain", **res.as_dict(), session=sid, note=res.note)
+        aud.append("state", state=goal.state, session=sid, summary=goal.summary, error=goal.error)
         self.log("goal %s: %s%s" % (goal.id, goal.state, (" (%s)" % goal.error) if goal.error else ""))
-        self.current, self.stop_current = None, False
+        sl.last_active = self.clock()
+        sl.current, sl.stop_current = None, False
 
     # ---- steering (docs/sysop-automations-design.md 6)
-    def settle_steering(self, goal, final):
+    def settle_steering(self, goal, final, slot=None):
         """The goals given to `goal` while it ran: one the brain took (steer.delivered.json) ends done; at the end of `goal`, one it never
         took runs as a goal of its own, first in the queue."""
+        sl = slot or self._default_slot
         got = ipc.read_json(os.path.join(self.paths.goal_dir(goal.id), "steer.delivered.json"))
         taken = set(got.get("ids") or []) if isinstance(got, dict) else set()
-        with self.cond:
-            mine = [g for g in self.steering if g.steer_into == goal.id]
+        with sl.cond:
+            mine = [g for g in sl.steering if g.steer_into == goal.id]
             done = [g for g in mine if g.id in taken]
             back = [g for g in mine if g.id not in taken] if final else []
-            self.steering = [g for g in self.steering if g not in done and g not in back]
+            sl.steering = [g for g in sl.steering if g not in done and g not in back]
             for g in reversed(back):
                 g.steer_into = None
-                self.queue.appendleft(g)
+                sl.queue.appendleft(g)
             if back:
-                self.cond.notify_all()
+                sl.cond.notify_all()
         for g in done:
             g.state, g.ended, g.started = "done", self.clock(), g.created
             g.summary = "Passed to the goal that was running."
             g.note = "steered into %s" % goal.id
             self.write_goal(g)
-            self.audit.bind(g.id, g.source).append("state", state="done", why="given to the running goal %s" % goal.id)
+            self.audit.bind(g.id, g.source).append("state", state="done", session=sl.sid, why="given to the running goal %s" % goal.id)
         for g in back:
-            self.audit.bind(g.id, g.source).append("state", state="queued", why="the running goal ended before it took it")
+            self.audit.bind(g.id, g.source).append("state", state="queued", session=sl.sid, why="the running goal ended before it took it")
         if done or back:
             self.status()
 
@@ -829,10 +1014,13 @@ class Service:
         gid = self.auto_goal.get(aid)
         if not gid:
             return False
-        with self.cond:
-            if any(g.id == gid for g in self.queue):
-                return True
-        return self.current is not None and self.current.id == gid
+        with self._slots_lock:
+            slots = list(self._slots.values())
+        for sl in slots:
+            with sl.cond:
+                if any(g.id == gid for g in sl.queue) or (sl.current is not None and sl.current.id == gid):
+                    return True
+        return False
 
     def auto_event(self, x, phase, **fields):
         from .autoname import append_system_event
@@ -843,23 +1031,34 @@ class Service:
     def enqueue_auto(self, x, reason):
         """A goal of the automation x, in the queue. False when the queue is full (the run is skipped)."""
         source = "schedule" if x.get("kind") == "schedule" else "trigger"
+        sid = sessions.DEFAULT_SESSION
+        raw_sid = x.get("session")
+        if raw_sid:
+            try:
+                cand = sessions.normalize_id(raw_sid)
+                meta = sessions.get(self.paths, cand)
+                if meta and not meta.get("archived"):
+                    sid = cand
+            except sessions.SessionError:
+                pass
+        slot = self._get_or_create_slot(sid)
         gid = self.new_id("%s-%s-%d" % (x["id"], source[0], int(self.clock())))
-        goal = Goal(gid, source, automod.frame(x, reason, self.clock()), self.clock)
+        goal = Goal(gid, source, automod.frame(x, reason, self.clock()), self.clock, session=sid)
         goal.automation = x["id"]
         pathsmod.private_dir(self.paths.goal_dir(gid))
         with self._admit:
-            with self.cond:
-                if len(self.queue) >= self.cfg.max_goals:
+            with slot.cond:
+                if len(slot.queue) >= self.cfg.max_goals:
                     return False
             # its files first, then the queue (as accept): the main loop may take it at once, and its `running` must not be overwritten
             aud = self.audit.bind(gid, source)
-            aud.append("goal", text=goal.text, automation=x["id"])
+            aud.append("goal", text=goal.text, session=sid, automation=x["id"])
             self.write_goal(goal)
-            aud.append("state", state="queued", queue=len(self.queue) + 1)
-            with self.cond:
-                self.queue.append(goal)
+            aud.append("state", state="queued", session=sid, queue=len(slot.queue) + 1)
+            with slot.cond:
+                slot.queue.append(goal)
                 self.auto_goal[x["id"]] = gid
-                self.cond.notify_all()
+                slot.cond.notify_all()
         self.status()
         return True
 
@@ -1106,9 +1305,10 @@ class Service:
             with self._watch_lock:
                 self.watch.forget(x["id"])
 
-    def ensure_runtime(self, sid, opts, home, sock):
+    def ensure_runtime(self, sid, opts, home, sock, slot=None, cfg=None):
         """The resident brain on the conversation's session (brain.Runtime.ensure). None, or why it cannot start."""
-        return self.runtime.ensure(self.cfg, opts, home, sock, self.paths, self.libdir, sid, sandbox=self.sandbox() != "off")
+        sl = slot or self._default_slot
+        return sl.runtime.ensure(cfg or self.cfg, opts, home, sock, self.paths, self.libdir, sid, sandbox=self.sandbox() != "off")
 
     def refresh_final(self, goal):
         gdir = self.paths.goal_dir(goal.id)

@@ -106,6 +106,8 @@ export default {
     sysop_not_installed: "The Sysop isn't installed: add it in Settings › Sysop.",
     answer_failed: 'The answer was not sent: the question may no longer be waiting.',
     stop_failed: 'There was nothing to stop: the Sysop may have finished already.',
+    session_create_failed: 'Could not create that Sysop session.',
+    session_update_failed: 'Could not update that Sysop session.',
     automation_failed: 'That automation could not be changed: it may have ended already.',
     note_failed: 'That note could not be removed: it may be gone already.',
 
@@ -225,6 +227,8 @@ export default {
     sysop_not_installed: 'O Sysop não está instalado: adicione em Configurações › Sysop.',
     answer_failed: 'A resposta não foi enviada: talvez a pergunta não esteja mais esperando.',
     stop_failed: 'Não havia nada para parar: talvez o Sysop já tenha terminado.',
+    session_create_failed: 'Não foi possível criar essa sessão do Sysop.',
+    session_update_failed: 'Não foi possível atualizar essa sessão do Sysop.',
     automation_failed: 'Não deu para alterar essa automação: talvez ela já tenha terminado.',
     note_failed: 'Não deu para remover essa nota: talvez ela já não exista.',
 
