@@ -240,7 +240,7 @@
       }
     }
   },
-  "lensState": "{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}",
+  "lensState": "{status, select, starting{Starting} stuck{Stuck?} working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}",
   "@lensState": {
     "description": "The agent's state, large, at the top of its Lens.",
     "placeholders": {
@@ -1313,15 +1313,21 @@
   "@newUpdatesCount": {
     "description": "Badge on the pinned Sysop card when there are unread agent summaries.",
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "shellsAndParked": "Shells ({shells}) · Parked ({parked})",
   "@shellsAndParked": {
     "description": "Collapsible secondary row on Home for plain shells and parked sessions.",
     "placeholders": {
-      "shells": { "type": "int" },
-      "parked": { "type": "int" }
+      "shells": {
+        "type": "int"
+      },
+      "parked": {
+        "type": "int"
+      }
     }
   },
   "newSessionTitle": "New session",
@@ -1376,15 +1382,21 @@
   "@newSessionStartInPlace": {
     "description": "Primary CTA of the New session sheet for an agent.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "place": { "type": "String" }
+      "kind": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
     }
   },
   "newSessionOpenShellInPlace": "Open Shell in {place}",
   "@newSessionOpenShellInPlace": {
     "description": "Primary CTA of the New session sheet for a shell.",
     "placeholders": {
-      "place": { "type": "String" }
+      "place": {
+        "type": "String"
+      }
     }
   },
   "newSessionHomeFolder": "~ (home)",
@@ -1415,21 +1427,27 @@
   "@directModeWarn": {
     "description": "Amber warning above the agent dock when DIRECT mode is selected.",
     "placeholders": {
-      "agent": { "type": "String" }
+      "agent": {
+        "type": "String"
+      }
     }
   },
   "typeIntoTerminal": "Type into {agent}'s terminal…",
   "@typeIntoTerminal": {
     "description": "Placeholder in the agent dock when DIRECT mode is selected.",
     "placeholders": {
-      "agent": { "type": "String" }
+      "agent": {
+        "type": "String"
+      }
     }
   },
   "tellSysopAbout": "Tell the sysop about {agent}…",
   "@tellSysopAbout": {
     "description": "Placeholder in the agent dock when SYSOP mode is selected.",
     "placeholders": {
-      "agent": { "type": "String" }
+      "agent": {
+        "type": "String"
+      }
     }
   },
   "todayLabel": "TODAY",
@@ -1460,9 +1478,15 @@
   "@sysopChatSub": {
     "description": "Subtitle in the Sysop multi-agent screen header.",
     "placeholders": {
-      "box": { "type": "String" },
-      "repos": { "type": "int" },
-      "agents": { "type": "int" }
+      "box": {
+        "type": "String"
+      },
+      "repos": {
+        "type": "int"
+      },
+      "agents": {
+        "type": "int"
+      }
     }
   },
   "sysopCoordinateHint": "Coordinate agents or worktrees…",
@@ -1473,23 +1497,33 @@
   "@sysopMultiAgentSummary": {
     "description": "Fallback one-line summary on the pinned Sysop card on Home.",
     "placeholders": {
-      "busy": { "type": "int" },
-      "done": { "type": "int" }
+      "busy": {
+        "type": "int"
+      },
+      "done": {
+        "type": "int"
+      }
     }
   },
   "sysopNeedsAttention": "{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}",
   "@sysopNeedsAttention": {
     "description": "One-line summary on the pinned Sysop card on Home when items are waiting.",
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "newSessionRequested": "Asked the sysop to open {kind} in {place}",
   "@newSessionRequested": {
     "description": "Feedback shown when a new session request is sent through the sysop.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "place": { "type": "String" }
+      "kind": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
     }
   },
   "shellLabel": "shell",
@@ -1500,14 +1534,18 @@
   "@timelinePill": {
     "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.",
     "placeholders": {
-      "cause": { "type": "String" }
+      "cause": {
+        "type": "String"
+      }
     }
   },
   "timelineStepPill": "{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}",
   "@timelineStepPill": {
     "description": "The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.",
     "placeholders": {
-      "state": { "type": "String" }
+      "state": {
+        "type": "String"
+      }
     }
   },
   "permissionInTerminal": "Permission dialog in terminal",
@@ -1530,15 +1568,21 @@
   "@catchUpSince": {
     "description": "The sysop's catch-up in its chat, above the list of agents with a new summary.",
     "placeholders": {
-      "count": { "type": "int" },
-      "time": { "type": "String" }
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
     }
   },
   "catchUpMeta": "{time} · catch-up",
   "@catchUpMeta": {
     "description": "Under the sysop's catch-up: the newest summary's time.",
     "placeholders": {
-      "time": { "type": "String" }
+      "time": {
+        "type": "String"
+      }
     }
   },
   "yesterdayLabel": "YESTERDAY",
@@ -1546,23 +1590,47 @@
     "description": "Day divider in an agent's timeline, for what happened yesterday."
   },
   "keyTab": "Tab",
-  "@keyTab": {"description": "The terminal key bar's Tab key."},
+  "@keyTab": {
+    "description": "The terminal key bar's Tab key."
+  },
   "keyCtrlC": "Ctrl+C",
-  "@keyCtrlC": {"description": "What the terminal key bar's ^C key is called for a screen reader: it interrupts the program."},
+  "@keyCtrlC": {
+    "description": "What the terminal key bar's ^C key is called for a screen reader: it interrupts the program."
+  },
   "keyLeft": "Left",
-  "@keyLeft": {"description": "The terminal key bar's left arrow, for a screen reader."},
+  "@keyLeft": {
+    "description": "The terminal key bar's left arrow, for a screen reader."
+  },
   "keyUp": "Up",
-  "@keyUp": {"description": "The terminal key bar's up arrow, for a screen reader."},
+  "@keyUp": {
+    "description": "The terminal key bar's up arrow, for a screen reader."
+  },
   "keyDown": "Down",
-  "@keyDown": {"description": "The terminal key bar's down arrow, for a screen reader."},
+  "@keyDown": {
+    "description": "The terminal key bar's down arrow, for a screen reader."
+  },
   "keyRight": "Right",
-  "@keyRight": {"description": "The terminal key bar's right arrow, for a screen reader."},
+  "@keyRight": {
+    "description": "The terminal key bar's right arrow, for a screen reader."
+  },
   "terminalTypeAgent": "Type to {agent}…",
-  "@terminalTypeAgent": {"description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.", "placeholders": {"agent": {"type": "String", "example": "Backoff Cap"}}},
+  "@terminalTypeAgent": {
+    "description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
+    }
+  },
   "operatorWatching": "OPERATOR · WATCHING {count}",
   "@operatorWatching": {
     "description": "Kicker above the Sysop operator deck on Home.",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "workspacesLabel": "WORKSPACES",
   "@workspacesLabel": {
@@ -1600,8 +1668,14 @@
   "@mergeConflictBody": {
     "description": "Body of the merge-conflict dialog; the conflicting files follow it, one per line.",
     "placeholders": {
-      "branch": { "type": "String", "example": "sb/backoff-cap" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "sb/backoff-cap"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "mergeConflictEscalate": "Resolve with Sysop",
@@ -1612,15 +1686,24 @@
   "@mergedInto": {
     "description": "Said briefly after a worktree was merged into its base.",
     "placeholders": {
-      "branch": { "type": "String", "example": "sb/backoff-cap" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "sb/backoff-cap"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "wokeParked": "Woke {title}",
   "@wokeParked": {
     "description": "Said briefly after a parked session was woken.",
     "placeholders": {
-      "title": { "type": "String", "example": "Backoff Cap" }
+      "title": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
     }
   },
   "voiceUndo": "Undo",
@@ -1635,7 +1718,10 @@
   "@connectForgetBox": {
     "description": "What a screen reader says for Forget on a known box's line of screen 01 (one that unpaired this phone).",
     "placeholders": {
-      "box": { "type": "String", "example": "devbox" }
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
     }
   },
   "languageSection": "LANGUAGE",
@@ -1658,7 +1744,10 @@
   "@languageSystemNamed": {
     "description": "Settings › Language's value when the in-app choice is System: the language that gives.",
     "placeholders": {
-      "language": { "type": "String", "example": "English" }
+      "language": {
+        "type": "String",
+        "example": "English"
+      }
     }
   },
   "languageEnglish": "English",
@@ -1673,35 +1762,66 @@
   "@languageNote": {
     "description": "Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.",
     "placeholders": {
-      "picker": { "type": "String" }
+      "picker": {
+        "type": "String"
+      }
     }
   },
   "linkProblem": "{kind, select, boxSaid{The box answered {detail}} signInAgain{Cloudflare Access: sign in again ({detail})} accessRequired{The box is behind Cloudflare Access: sign in} accessRefused{Cloudflare Access refused the sign-in} unexpected{Unexpected answer: {detail}} unreachable{Unreachable: {detail}} socketClosed{The connection closed} noAnswer{No answer in time: {detail}} otherApi{The box speaks /m/v{boxApi}, this app /m/v1} appTooOld{The box asks for the app {minApp} or newer; this is {thisApp}} other{{detail}}}",
   "@linkProblem": {
     "description": "Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "detail": { "type": "String", "example": "403 forbidden: device unknown" },
-      "boxApi": { "type": "String", "example": "2" },
-      "minApp": { "type": "String", "example": "9.0.0" },
-      "thisApp": { "type": "String", "example": "0.1.0" }
+      "kind": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String",
+        "example": "403 forbidden: device unknown"
+      },
+      "boxApi": {
+        "type": "String",
+        "example": "2"
+      },
+      "minApp": {
+        "type": "String",
+        "example": "9.0.0"
+      },
+      "thisApp": {
+        "type": "String",
+        "example": "0.1.0"
+      }
     }
   },
   "mergeConflictGoal": "Resolve the merge conflict of {branch} into {base}",
   "@mergeConflictGoal": {
     "description": "The goal sent to the sysop by Resolve with Sysop, after a merge with conflicts (in the app's language: the sysop answers in it).",
     "placeholders": {
-      "branch": { "type": "String", "example": "retry-jitter" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "mergeConflictGoalFiles": "Resolve the merge conflict of {branch} into {base} (conflicts: {files})",
   "@mergeConflictGoalFiles": {
     "description": "As mergeConflictGoal, with the files in conflict, comma-separated.",
     "placeholders": {
-      "branch": { "type": "String", "example": "retry-jitter" },
-      "base": { "type": "String", "example": "main" },
-      "files": { "type": "String", "example": "lib/retry.dart, test/retry_test.dart" }
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      },
+      "files": {
+        "type": "String",
+        "example": "lib/retry.dart, test/retry_test.dart"
+      }
     }
   },
   "newSessionShell": "Shell",
@@ -1827,17 +1947,29 @@
   "homeSubAgents": "{count, plural, =1{1 agent} other{{count} agents}}",
   "@homeSubAgents": {
     "description": "Home's head, under the box's name: how many agents (the part always shown).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeSubBusy": "{count} busy",
   "@homeSubBusy": {
     "description": "Home's head: how many agents are working (dropped second when the line is narrow).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeSubShells": "{count, plural, =1{1 shell} other{{count} shells}}",
   "@homeSubShells": {
     "description": "Home's head: how many plain shells (dropped first when the line is narrow).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeHeadHint": "Opens the box",
   "@homeHeadHint": {
@@ -1862,7 +1994,12 @@
   "hubUsageToday": "{amount} today",
   "@hubUsageToday": {
     "description": "Value of the Box hub's Usage row: the spend of the last 24 hours, already formatted as money.",
-    "placeholders": { "amount": { "type": "String", "example": "$3.20" } }
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$3.20"
+      }
+    }
   },
   "hubFiles": "Files",
   "@hubFiles": {
@@ -1995,101 +2132,301 @@
     }
   },
   "usageTitle": "Usage",
-  "@usageTitle": {"description": "Title of the Usage screen (what the agents spent), and its row in Settings."},
+  "@usageTitle": {
+    "description": "Title of the Usage screen (what the agents spent), and its row in Settings."
+  },
   "usageRange24h": "24 h",
-  "@usageRange24h": {"description": "Segment of Usage's period control: the last 24 hours. Short."},
+  "@usageRange24h": {
+    "description": "Segment of Usage's period control: the last 24 hours. Short."
+  },
   "usageRange7d": "7 d",
-  "@usageRange7d": {"description": "Segment of Usage's period control: the last 7 days. Short."},
+  "@usageRange7d": {
+    "description": "Segment of Usage's period control: the last 7 days. Short."
+  },
   "usageRange30d": "30 d",
-  "@usageRange30d": {"description": "Segment of Usage's period control: the last 30 days. Short."},
+  "@usageRange30d": {
+    "description": "Segment of Usage's period control: the last 30 days. Short."
+  },
   "usageRangeAll": "All",
-  "@usageRangeAll": {"description": "Segment of Usage's period control: all the history."},
+  "@usageRangeAll": {
+    "description": "Segment of Usage's period control: all the history."
+  },
   "usageRangeLong": "{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}",
-  "@usageRangeLong": {"description": "The chosen period in words, under a drill-down's title and in the chart's spoken summary.", "placeholders": {"range": {"type": "String"}}},
+  "@usageRangeLong": {
+    "description": "The chosen period in words, under a drill-down's title and in the chart's spoken summary.",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageMeasureCost": "$",
-  "@usageMeasureCost": {"description": "Segment of Usage's switch: count in US dollars."},
+  "@usageMeasureCost": {
+    "description": "Segment of Usage's switch: count in US dollars."
+  },
   "usageMeasureTokens": "Tokens",
-  "@usageMeasureTokens": {"description": "Segment of Usage's switch: count in tokens."},
+  "@usageMeasureTokens": {
+    "description": "Segment of Usage's switch: count in tokens."
+  },
   "usageChangeUp": "{pct} more than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeUp": {"description": "Under the hero number: the spend went up against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "@usageChangeUp": {
+    "description": "Under the hero number: the spend went up against the previous period of the same length.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "12%"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageChangeDown": "{pct} less than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeDown": {"description": "Under the hero number: the spend went down against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "@usageChangeDown": {
+    "description": "Under the hero number: the spend went down against the previous period of the same length.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "12%"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageChangeSame": "Same as the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeSame": {"description": "Under the hero number: no change against the previous period.", "placeholders": {"range": {"type": "String"}}},
+  "@usageChangeSame": {
+    "description": "Under the hero number: no change against the previous period.",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usagePaceMonth": "≈ {amount} / 30 days at this pace",
-  "@usagePaceMonth": {"description": "The pace of spend: what 30 days would cost at the period's rate.", "placeholders": {"amount": {"type": "String", "example": "$41"}}},
+  "@usagePaceMonth": {
+    "description": "The pace of spend: what 30 days would cost at the period's rate.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$41"
+      }
+    }
+  },
   "usagePaceDay": "≈ {amount} a day",
-  "@usagePaceDay": {"description": "The pace of spend: the period's average per day.", "placeholders": {"amount": {"type": "String", "example": "$1.37"}}},
+  "@usagePaceDay": {
+    "description": "The pace of spend: the period's average per day.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$1.37"
+      }
+    }
+  },
   "usageShareOfRange": "{pct} of the period",
-  "@usageShareOfRange": {"description": "While a finger is on a bar: that bar's share of the whole period.", "placeholders": {"pct": {"type": "String", "example": "14%"}}},
+  "@usageShareOfRange": {
+    "description": "While a finger is on a bar: that bar's share of the whole period.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "14%"
+      }
+    }
+  },
   "usageWeekOf": "Week of {date}",
-  "@usageWeekOf": {"description": "The label of a bar that covers a week.", "placeholders": {"date": {"type": "String", "example": "Nov 24"}}},
+  "@usageWeekOf": {
+    "description": "The label of a bar that covers a week.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Nov 24"
+      }
+    }
+  },
   "usageTokenCount": "{count} tokens",
-  "@usageTokenCount": {"description": "A number of tokens, already shortened (12.4M).", "placeholders": {"count": {"type": "String", "example": "12.4M"}}},
+  "@usageTokenCount": {
+    "description": "A number of tokens, already shortened (12.4M).",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "12.4M"
+      }
+    }
+  },
   "usageShowAll": "Show every agent",
-  "@usageShowAll": {"description": "What tapping the agent chip over the chart does (a screen reader's hint): drop the filter."},
+  "@usageShowAll": {
+    "description": "What tapping the agent chip over the chart does (a screen reader's hint): drop the filter."
+  },
   "usageChartSummary": "{range}, {total}. Highest {when}, {peak}.",
-  "@usageChartSummary": {"description": "What a screen reader says for the bar chart.", "placeholders": {"range": {"type": "String", "example": "Last 7 days"}, "total": {"type": "String", "example": "$12.40"}, "when": {"type": "String", "example": "Tue, Nov 24"}, "peak": {"type": "String", "example": "$3.10"}}},
+  "@usageChartSummary": {
+    "description": "What a screen reader says for the bar chart.",
+    "placeholders": {
+      "range": {
+        "type": "String",
+        "example": "Last 7 days"
+      },
+      "total": {
+        "type": "String",
+        "example": "$12.40"
+      },
+      "when": {
+        "type": "String",
+        "example": "Tue, Nov 24"
+      },
+      "peak": {
+        "type": "String",
+        "example": "$3.10"
+      }
+    }
+  },
   "usageChartHint": "Touch and drag across the bars to read each one.",
-  "@usageChartHint": {"description": "A screen reader's hint for the bar chart."},
+  "@usageChartHint": {
+    "description": "A screen reader's hint for the bar chart."
+  },
   "usageBreakdown": "WHERE IT WENT",
-  "@usageBreakdown": {"description": "Section head over the drill-downs (by agent, model, worktree, cache)."},
+  "@usageBreakdown": {
+    "description": "Section head over the drill-downs (by agent, model, worktree, cache)."
+  },
   "usageByAgent": "By agent",
-  "@usageByAgent": {"description": "Drill-down row and screen title: spend per agent."},
+  "@usageByAgent": {
+    "description": "Drill-down row and screen title: spend per agent."
+  },
   "usageByModel": "By model",
-  "@usageByModel": {"description": "Drill-down row and screen title: spend per model."},
+  "@usageByModel": {
+    "description": "Drill-down row and screen title: spend per model."
+  },
   "usageByWorktree": "By worktree",
-  "@usageByWorktree": {"description": "Drill-down row and screen title: spend per worktree (folder) and agent."},
+  "@usageByWorktree": {
+    "description": "Drill-down row and screen title: spend per worktree (folder) and agent."
+  },
   "usageCache": "Cache",
-  "@usageCache": {"description": "Drill-down row and screen title: what the prompt cache did."},
+  "@usageCache": {
+    "description": "Drill-down row and screen title: what the prompt cache did."
+  },
   "usageCacheHit": "{pct} cache hit",
-  "@usageCacheHit": {"description": "The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.", "placeholders": {"pct": {"type": "String", "example": "62%"}}},
+  "@usageCacheHit": {
+    "description": "The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "62%"
+      }
+    }
+  },
   "usageCacheHitRate": "Cache hit",
-  "@usageCacheHitRate": {"description": "Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR)."},
+  "@usageCacheHitRate": {
+    "description": "Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR)."
+  },
   "usageSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
-  "@usageSessions": {"description": "How many agent sessions.", "placeholders": {"count": {"type": "int"}}},
+  "@usageSessions": {
+    "description": "How many agent sessions.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "usageMessages": "{count, plural, =1{1 request} other{{count} requests}}",
-  "@usageMessages": {"description": "How many requests to the model.", "placeholders": {"count": {"type": "int"}}},
+  "@usageMessages": {
+    "description": "How many requests to the model.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "usageNoPrice": "no list price",
-  "@usageNoPrice": {"description": "A model the box has no price for: its tokens are in no cost."},
+  "@usageNoPrice": {
+    "description": "A model the box has no price for: its tokens are in no cost."
+  },
   "usageByAgentHint": "Tap an agent to show only it on the chart.",
-  "@usageByAgentHint": {"description": "Under the list of agents in By agent."},
+  "@usageByAgentHint": {
+    "description": "Under the list of agents in By agent."
+  },
   "usageByWorktreeNote": "A session counts for the folder it started in.",
-  "@usageByWorktreeNote": {"description": "Under the list of By worktree."},
+  "@usageByWorktreeNote": {
+    "description": "Under the list of By worktree."
+  },
   "usageCacheSaved": "Saved ≈ {amount} against the input price",
-  "@usageCacheSaved": {"description": "Under the cache hit rate: what the cache saved.", "placeholders": {"amount": {"type": "String", "example": "$8.20"}}},
+  "@usageCacheSaved": {
+    "description": "Under the cache hit rate: what the cache saved.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$8.20"
+      }
+    }
+  },
   "usageCacheReads": "Cache read",
-  "@usageCacheReads": {"description": "Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR)."},
+  "@usageCacheReads": {
+    "description": "Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR)."
+  },
   "usageCacheWrites": "Cache write",
-  "@usageCacheWrites": {"description": "Row: tokens written to the cache (the vendors' word, kept in English in pt-BR)."},
+  "@usageCacheWrites": {
+    "description": "Row: tokens written to the cache (the vendors' word, kept in English in pt-BR)."
+  },
   "usageCacheInput": "Uncached input",
-  "@usageCacheInput": {"description": "Row: input tokens that did not come from the cache."},
+  "@usageCacheInput": {
+    "description": "Row: input tokens that did not come from the cache."
+  },
   "usageCacheByModel": "CACHE HIT BY MODEL",
-  "@usageCacheByModel": {"description": "Section head of the Cache screen: the cache hit of each model."},
+  "@usageCacheByModel": {
+    "description": "Section head of the Cache screen: the cache hit of each model."
+  },
   "usageCacheDefinition": "Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.",
-  "@usageCacheDefinition": {"description": "Note at the foot of the Cache screen."},
+  "@usageCacheDefinition": {
+    "description": "Note at the foot of the Cache screen."
+  },
   "usagePricesAsOf": "An estimate at list prices of {date}, not a bill.",
-  "@usagePricesAsOf": {"description": "Foot note of Usage.", "placeholders": {"date": {"type": "String", "example": "Nov 15, 2026"}}},
+  "@usagePricesAsOf": {
+    "description": "Foot note of Usage.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Nov 15, 2026"
+      }
+    }
+  },
   "usageTruncated": "Some rows were left out; the totals count everything.",
-  "@usageTruncated": {"description": "Foot note when the box cut a list."},
+  "@usageTruncated": {
+    "description": "Foot note when the box cut a list."
+  },
   "usageEmptyTitle": "Nothing spent",
-  "@usageEmptyTitle": {"description": "Usage with no usage in the period: title."},
+  "@usageEmptyTitle": {
+    "description": "Usage with no usage in the period: title."
+  },
   "usageEmptyBody": "No agent used a model in this period. Try a longer one.",
-  "@usageEmptyBody": {"description": "Usage with no usage in the period: the line under the title."},
+  "@usageEmptyBody": {
+    "description": "Usage with no usage in the period: the line under the title."
+  },
   "usageUnsupportedTitle": "This box does not report usage",
-  "@usageUnsupportedTitle": {"description": "Usage on a box too old to serve it: title."},
+  "@usageUnsupportedTitle": {
+    "description": "Usage on a box too old to serve it: title."
+  },
   "usageUnsupportedBody": "Update SwarmBox on the box to see what the agents spend.",
-  "@usageUnsupportedBody": {"description": "Usage on a box too old to serve it: what to do."},
+  "@usageUnsupportedBody": {
+    "description": "Usage on a box too old to serve it: what to do."
+  },
   "usageUnavailableTitle": "No usage to read yet",
-  "@usageUnavailableTitle": {"description": "Usage when the box has no ledger: title."},
+  "@usageUnavailableTitle": {
+    "description": "Usage when the box has no ledger: title."
+  },
   "usageUnavailableBody": "The box has no usage report: update its image.",
-  "@usageUnavailableBody": {"description": "Usage when the box has no ledger: what to do."},
+  "@usageUnavailableBody": {
+    "description": "Usage when the box has no ledger: what to do."
+  },
   "usageFailedTitle": "Could not read the usage",
-  "@usageFailedTitle": {"description": "Usage when the read failed: title."},
+  "@usageFailedTitle": {
+    "description": "Usage when the read failed: title."
+  },
   "usageFailedBody": "Pull down to try again.",
-  "@usageFailedBody": {"description": "Usage when the read failed: what to do."},
+  "@usageFailedBody": {
+    "description": "Usage when the read failed: what to do."
+  },
   "usageRetry": "Try again",
-  "@usageRetry": {"description": "Button: read the usage again."},
+  "@usageRetry": {
+    "description": "Button: read the usage again."
+  },
   "viewerShare": "Share",
   "@viewerShare": {
     "description": "App bar button of the file viewer: shares the file itself through the system's share sheet."
@@ -2855,6 +3192,48 @@
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
   },
+  "homeStateLoading": "Loading your box",
+  "@homeStateLoading": {
+    "description": "Screen reader label of home's skeleton while the app reads its paired boxes."
+  },
+  "homeStateEmptyTitle": "No sessions yet",
+  "@homeStateEmptyTitle": {
+    "description": "Home, on a box with no agents, shells or parked sessions: the empty state's title."
+  },
+  "homeStateEmptyBody": "Start an agent in one of your repositories, or tell the sysop what you want done.",
+  "@homeStateEmptyBody": {
+    "description": "Home's empty state: under the title, what to do next."
+  },
+  "homeStateAskSysop": "Ask the sysop",
+  "@homeStateAskSysop": {
+    "description": "Home's empty state: the second button, which opens the conversation with the sysop."
+  },
+  "homeStateOfflineSince": "Offline since {time} · showing what the box last said",
+  "@homeStateOfflineSince": {
+    "description": "Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.",
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "homeStateOffline": "Offline · showing what the box last said",
+  "@homeStateOffline": {
+    "description": "Home's banner while the link is lost, when the app never saw the box live."
+  },
+  "homeStateStuck": "Still trying. Check the box is running (swarmbox on the host) or your tunnel.",
+  "@homeStateStuck": {
+    "description": "Home's banner, under the offline line, once the link has been lost for 10 seconds."
+  },
+  "homeStateRetry": "Retry",
+  "@homeStateRetry": {
+    "description": "Home's offline banner: the button that makes the link try again now."
+  },
+  "homeStateBack": "Back online",
+  "@homeStateBack": {
+    "description": "Home's banner for 2 seconds after the link to the box came back."
+  },
   "notifSection": "NOTIFICATIONS",
   "@notifSection": {
     "description": "Settings: the section for local notifications and the app icon badge."
@@ -3015,5 +3394,208 @@
   "a11yOpenSysopHint": "Opens the sysop conversation",
   "@a11yOpenSysopHint": {
     "description": "Semantics hint for the pinned sysop card on home."
+  },
+  "cardAxis": "{axis, select, starting{starting} working{working} blocked{blocked} error{error} stuck{stuck?} done{done} idle{idle} other{unknown}}",
+  "@cardAxis": {
+    "description": "What an agent is doing, in a word beside its icon on its card (the Studio's agent axis): starting (loading its environment), working, blocked on you, error, stuck (working but silent too long), done (its answer waits), idle.",
+    "placeholders": {
+      "axis": {
+        "type": "String",
+        "example": "working"
+      }
+    }
+  },
+  "cardWorkingProgress": "working {progress}%",
+  "@cardWorkingProgress": {
+    "description": "An agent's card while it works and says how far it is.",
+    "placeholders": {
+      "progress": {
+        "type": "int"
+      }
+    }
+  },
+  "cardBackground": "{n, plural, =1{1 in background} other{{n} in background}}",
+  "@cardBackground": {
+    "description": "Beside an idle agent whose last turn left jobs running (a dev server): how many.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cardWork": "{kind, select, changed{{n} uncommitted} unmerged{{n} to merge} conflict{conflict} merged{in {base}} other{}}",
+  "@cardWork": {
+    "description": "Where the work of a worktree stands, beside its icon (the Studio's work axis): files not committed, commits not merged into its base, a conflict with its base, everything already in its base.",
+    "placeholders": {
+      "kind": {
+        "type": "String",
+        "example": "changed"
+      },
+      "n": {
+        "type": "int",
+        "example": "3"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
+    }
+  },
+  "cardNext": "{step, select, answer{Answer it} readError{Read the error} readAnswer{Read the answer} resolve{Resolve the conflicts} other{Open it}}",
+  "@cardNext": {
+    "description": "The one next step under a card that needs you; a tap does it (opens the dialog, the answer, the conflict).",
+    "placeholders": {
+      "step": {
+        "type": "String",
+        "example": "answer"
+      }
+    }
+  },
+  "cardNextHint": "Next step",
+  "@cardNextHint": {
+    "description": "Screen reader hint of a card's next-step line."
+  },
+  "cardStuckTitle": "Possibly stuck",
+  "@cardStuckTitle": {
+    "description": "Title of the sheet a tap on a card's 'stuck?' chip opens."
+  },
+  "cardStuckBody": "It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.",
+  "@cardStuckBody": {
+    "description": "Body of the stuck sheet: why the card says 'stuck?'.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "cardStuckOpen": "Check on it",
+  "@cardStuckOpen": {
+    "description": "The stuck sheet's button: opens the agent."
+  },
+  "cardStuckHint": "Explains why",
+  "@cardStuckHint": {
+    "description": "Screen reader hint of the 'stuck?' chip: a tap explains it."
+  },
+  "previewsDetectedNoteManage": "Servers listening in a repository of the box. Swipe right or tap one to share it.",
+  "@previewsDetectedNoteManage": {
+    "description": "Under the Detected section when the box supports managing previews: how to share a server."
+  },
+  "previewsShareServer": "Share as a preview",
+  "@previewsShareServer": {
+    "description": "Action on a detected server: shares its port as a preview with a public address."
+  },
+  "previewsStopSharing": "Stop sharing",
+  "@previewsStopSharing": {
+    "description": "Destructive action on a shared preview: stops sharing its port."
+  },
+  "previewsStopConfirmTitle": "Stop sharing {name}?",
+  "@previewsStopConfirmTitle": {
+    "description": "Title of the confirm dialog before stopping a live shared preview.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsStopConfirmBody": ":{port} stops being reachable at its public address. Its server keeps running.",
+  "@previewsStopConfirmBody": {
+    "description": "Body of the confirm dialog before stopping a live shared preview.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsSharedDone": "Port {port} is now shared.",
+  "@previewsSharedDone": {
+    "description": "Snackbar after sharing a detected port as a preview.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsStoppedDone": "Stopped sharing :{port}",
+  "@previewsStoppedDone": {
+    "description": "Snackbar after removing a down preview (paired with Undo).",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsUndo": "Undo",
+  "@previewsUndo": {
+    "description": "Snackbar action to re-share a down preview that was just removed."
+  },
+  "previewsRemoveDownButton": "{count, plural, =1{Remove 1 down preview} other{Remove {count} down previews}}",
+  "@previewsRemoveDownButton": {
+    "description": "Footer button under Shared previews when one or more shared previews are down.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneConfirmTitle": "{count, plural, =1{Remove 1 down preview?} other{Remove {count} down previews?}}",
+  "@previewsPruneConfirmTitle": {
+    "description": "Title of the confirm dialog before pruning down previews.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneConfirmBody": "Stop sharing ports nothing listens on anymore:\n\n{list}",
+  "@previewsPruneConfirmBody": {
+    "description": "Body of the prune confirm dialog listing the down previews' names and ports.",
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsPruneConfirmAction": "Remove",
+  "@previewsPruneConfirmAction": {
+    "description": "Destructive confirm button for pruning down previews."
+  },
+  "previewsPrunedDone": "{count, plural, =1{Removed 1 down preview} other{Removed {count} down previews}}",
+  "@previewsPrunedDone": {
+    "description": "Snackbar after pruning down previews.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsUnableNoCapability": "Update the box to manage previews here",
+  "@previewsUnableNoCapability": {
+    "description": "Reason under a disabled preview write when the box lacks previews.manage."
+  },
+  "previewsUnableNotLive": "Waiting for the box connection",
+  "@previewsUnableNotLive": {
+    "description": "Reason under a disabled preview write when the link to the box is not live."
+  },
+  "previewsShareFailed": "Could not share :{port}",
+  "@previewsShareFailed": {
+    "description": "Fallback error message when sharing a port fails without a box message.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsStopFailed": "Could not stop sharing :{port}",
+  "@previewsStopFailed": {
+    "description": "Fallback error message when stopping a preview fails without a box message.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneFailed": "Could not remove down previews",
+  "@previewsPruneFailed": {
+    "description": "Fallback error message when pruning down previews fails without a box message."
   }
 }

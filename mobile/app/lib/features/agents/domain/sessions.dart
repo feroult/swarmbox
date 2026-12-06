@@ -28,6 +28,7 @@ final class WorktreeRow {
     required this.base,
     required this.ahead,
     required this.canMerge,
+    this.work,
   });
 
   final String worktreeId;
@@ -35,6 +36,9 @@ final class WorktreeRow {
   final String base;
   final int ahead;
   final bool canMerge;
+
+  /// Where its work stands.
+  final WorkAxis? work;
 }
 
 /// A repository, or a folder, and its agents (design.css `.group-h`).

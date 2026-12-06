@@ -22,6 +22,15 @@ void main() {
     expect((_t1(box).state, _t1(box).progress), (AgentState.working, 0));
   });
 
+  test('each working beat pulses what the tab does now, valid against the contract', () {
+    final box = FakeBox.design();
+    final pulses = <AgentPulseFrame>[];
+    box.pulses.listen(pulses.add);
+    DemoScript(box).beat();
+    expect((pulses.single.agentId, pulses.single.progress), ('t1', 87));
+    expect(contractErrors('frame', pulses.single.toJson()), isEmpty);
+  });
+
   test('what it makes the box say is valid against the contract', () {
     final box = FakeBox.design();
     final script = DemoScript(box);
