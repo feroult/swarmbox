@@ -211,7 +211,6 @@
   "inboxNeedsYouTitle": "Precisa de você",
   "inboxAllClear": "Tudo em dia",
   "inboxAllClearSub": "Nenhum agente esperando e nenhuma aprovação pendente.",
-  "homeSubCount": "{agents, plural, =1{1 agente} other{{agents} agentes}} · {busy, plural, =1{1 ativo} other{{busy} ativos}} · {shells, plural, =1{1 shell} other{{shells} shells}}",
   "newUpdatesCount": "{count, plural, =1{1 nova} other{{count} novas}}",
   "shellsAndParked": "Shells ({shells}) · Pausadas ({parked})",
   "newSessionTitle": "Nova sessão",
@@ -317,5 +316,16 @@
   "sysopConfigNote": "Fica guardada na box, para todos os aparelhos; o sysop segue a partir do próximo pedido. Mais autonomia pede Face ID, digital ou a sua confirmação antes.",
   "sysopConfigRaiseTitle": "Mudar o sysop para {level}?",
   "sysopConfigRaise": "Mudar",
-  "sysopConfigChange": "Autonomia: {from} → {to}"
+  "sysopConfigChange": "Autonomia: {from} → {to}",
+  "homeSubAgents": "{count, plural, =1{1 agente} other{{count} agentes}}",
+  "homeSubBusy": "{count, plural, =1{1 ativo} other{{count} ativos}}",
+  "homeSubShells": "{count, plural, =1{1 shell} other{{count} shells}}",
+  "homeHeadHint": "Abre a box",
+  "hubTitle": "Box",
+  "hubOnTheBox": "NA BOX",
+  "hubPreviews": "Previews",
+  "hubPreviewsLive": "{count, plural, =1{1 no ar} other{{count} no ar}}",
+  "hubUsage": "Uso",
+  "hubUsageToday": "{amount} hoje",
+  "hubFiles": "Arquivos"
 }

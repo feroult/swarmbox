@@ -29,4 +29,16 @@ abstract final class Routes {
 
   /// Settings › Autonomy: the sysop's levels, to change it.
   static const autonomy = '/autonomy';
+
+  /// The Box hub: the box's connection, previews, usage, files and Settings, as a grouped list (a tap on 04's head).
+  static const box = '/box';
+
+  /// The box's dev servers (M14). The hub lists the row once a screen answers this path.
+  static const previews = '/previews';
+
+  /// What the agents spent (M16). The hub lists the row once a screen answers this path.
+  static const usage = '/usage';
+
+  /// The box's folders, from the home folder (M20). The hub lists the row once a screen answers this path.
+  static const filesBrowse = '/files/browse';
 }
