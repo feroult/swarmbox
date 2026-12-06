@@ -244,7 +244,7 @@ let defaultGallery = null;
 export const PREVIEW_BIN = process.env.SWARMBOX_TEST_PREVIEW_BIN || 'swarmbox-preview';
 
 // Runs `swarmbox-preview <args> --json` and answers its JSON (with ok: true), or its message: 400 when it refused (exit 2).
-async function runPreview(res, args) {
+export async function runPreview(res, args) {
   const r = await runCommand(PREVIEW_BIN, [...args, '--json'], null, 15000);
   let out = null;
   try { out = r.ok ? JSON.parse(r.stdout) : null; } catch (_) { out = null; }
