@@ -100,6 +100,16 @@
           "devices.manage"
         ]
       }
+    },
+    "theme": {
+      "description": "A theme family of the Studio and the cockpit (1.12; herdr-web-theme): what the box's people chose to look at. Each family has a dark and a light variant on the app, which follows the phone's dark or light mode.",
+      "enum": [
+        "catppuccin",
+        "purple-glow",
+        "tokyo-night",
+        "nord",
+        "rose-pine"
+      ]
     }
   }
 }
