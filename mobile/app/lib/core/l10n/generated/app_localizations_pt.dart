@@ -4004,4 +4004,24 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get folderSwipeSysop => 'Sysop';
+
+  @override
+  String get viewerImageMenu => 'Mais';
+
+  @override
+  String get viewerImageInfo => 'Informações';
+
+  @override
+  String get viewerImageDimensions => 'Dimensões';
+
+  @override
+  String viewerImagePixels(int width, int height) {
+    return '$width × $height px';
+  }
+
+  @override
+  String get viewerImageSize => 'Tamanho';
+
+  @override
+  String get viewerImageModified => 'Modificado';
 }

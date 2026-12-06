@@ -25,6 +25,7 @@
 //   ["hold","label",nth?]       a long press (900 ms) on it
 //   ["expect","label"]          fails unless such a label is on screen
 //   ["tap",x,y]                 a tap at CSS pixels
+//   ["doubletap",x,y]           two quick finger taps there (a double tap: zoom a picture)
 //   ["swipe",x1,y1,x2,y2,"hold"?]  a finger drag from one point to the other over 400 ms; with "hold" it stays down
 //                               there (to take a gesture in progress, such as an edge-swipe back) until ["release"]
 //   ["press",x,y,ms?]           a touch held still at CSS pixels for ms (900): a long press, where `hold` (the mouse)
@@ -410,6 +411,14 @@ async function step(s, prefix) {
       return;
     case 'tap':
       return tap(a, b);
+    case 'doubletap':
+      // A finger, twice: the semantics tree takes a mouse click for a single tap action.
+      for (let i = 0; i < 2; i++) {
+        await touch('touchStart', [{ x: Number(a), y: Number(b) }]);
+        await touch('touchEnd', []);
+        await sleep(60);
+      }
+      return sleep(900);
     case 'down':
       return down(Number(a), Number(b));
     case 'move':

@@ -5725,6 +5725,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sysop'**
   String get folderSwipeSysop;
+
+  /// Read by screen readers for the image viewer's menu button (Info).
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get viewerImageMenu;
+
+  /// The image viewer's menu item that opens a sheet with the picture's dimensions, size and modified time.
+  ///
+  /// In en, this message translates to:
+  /// **'Info'**
+  String get viewerImageInfo;
+
+  /// A row label in a picture's Info sheet: its width and height in pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Dimensions'**
+  String get viewerImageDimensions;
+
+  /// A picture's width and height in pixels, in its Info sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{width} × {height} px'**
+  String viewerImagePixels(int width, int height);
+
+  /// A row label in a picture's Info sheet: the file's size (12.4 KB).
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get viewerImageSize;
+
+  /// A row label in a picture's Info sheet: when the file last changed.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified'**
+  String get viewerImageModified;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
