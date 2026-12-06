@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
 import '../../common/presentation/step_up_sheet.dart';
@@ -115,27 +116,15 @@ class _AutonomyScreenState extends ConsumerState<AutonomyScreen> {
   /// The confirm before more autonomy: an adaptive dialog (the platform's alert), with what the new level means.
   Future<bool> _confirmRaise(AutonomyLevel to) async {
     final l10n = context.l10n;
-    final sure = await showAdaptiveDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog.adaptive(
-        key: const Key('autonomy-raise-dialog'),
-        title: Text(l10n.sysopConfigRaiseTitle(l10n.autonomyName(to.name))),
-        content: Text(l10n.autonomyMeaning(to.name)),
-        actions: [
-          TextButton(
-            key: const Key('autonomy-raise-cancel'),
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            key: const Key('autonomy-raise-confirm'),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.sysopConfigRaise),
-          ),
-        ],
-      ),
+    return showConfirm(
+      context,
+      key: const Key('autonomy-raise-dialog'),
+      title: l10n.sysopConfigRaiseTitle(l10n.autonomyName(to.name)),
+      body: l10n.autonomyMeaning(to.name),
+      confirmLabel: l10n.sysopConfigRaise,
+      confirmKey: const Key('autonomy-raise-confirm'),
+      cancelKey: const Key('autonomy-raise-cancel'),
     );
-    return sure ?? false;
   }
 
   void _say(String words) => ScaffoldMessenger.of(context)

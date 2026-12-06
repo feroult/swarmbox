@@ -939,14 +939,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get inboxAllClearSub => 'Nenhum agente esperando e nenhuma aprovação pendente.';
 
   @override
-  String homeSubCount(int agents, int busy, int shells) {
-    String _temp0 = intl.Intl.pluralLogic(agents, locale: localeName, other: '$agents agentes', one: '1 agente');
-    String _temp1 = intl.Intl.pluralLogic(busy, locale: localeName, other: '$busy ativos', one: '1 ativo');
-    String _temp2 = intl.Intl.pluralLogic(shells, locale: localeName, other: '$shells shells', one: '1 shell');
-    return '$_temp0 · $_temp1 · $_temp2';
-  }
-
-  @override
   String newUpdatesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count novas', one: '1 nova');
     return '$_temp0';
@@ -1369,4 +1361,51 @@ class AppLocalizationsPt extends AppLocalizations {
   String sysopConfigChange(String from, String to) {
     return 'Autonomia: $from → $to';
   }
+
+  @override
+  String homeSubAgents(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agentes', one: '1 agente');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSubBusy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count ativos', one: '1 ativo');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSubShells(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count shells', one: '1 shell');
+    return '$_temp0';
+  }
+
+  @override
+  String get homeHeadHint => 'Abre a box';
+
+  @override
+  String get hubTitle => 'Box';
+
+  @override
+  String get hubOnTheBox => 'NA BOX';
+
+  @override
+  String get hubPreviews => 'Previews';
+
+  @override
+  String hubPreviewsLive(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count no ar', one: '1 no ar');
+    return '$_temp0';
+  }
+
+  @override
+  String get hubUsage => 'Uso';
+
+  @override
+  String hubUsageToday(String amount) {
+    return '$amount hoje';
+  }
+
+  @override
+  String get hubFiles => 'Arquivos';
 }

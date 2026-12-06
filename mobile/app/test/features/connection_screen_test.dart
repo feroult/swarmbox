@@ -88,9 +88,11 @@ void main() {
     expect(_rich('sign-in needed'), findsOneWidget);
   });
 
-  testWidgets('a tap on the head\'s line opens the connection', (tester) async {
+  testWidgets('the head opens the Box hub, whose first row is the connection', (tester) async {
     await _pump(tester, LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
     await tester.tap(find.byKey(const Key('head-link')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
     expect(find.text('Connection'), findsOneWidget);
     expect(find.byKey(const Key('connection-state')), findsOneWidget);

@@ -1358,12 +1358,6 @@ abstract class AppLocalizations {
   /// **'No agents waiting and no pending approvals.'**
   String get inboxAllClearSub;
 
-  /// Under the box's name in Home's head: active agent, busy and shell counts.
-  ///
-  /// In en, this message translates to:
-  /// **'{agents} agents · {busy} busy · {shells} shells'**
-  String homeSubCount(int agents, int busy, int shells);
-
   /// Badge on the pinned Sysop card when there are unread agent summaries.
   ///
   /// In en, this message translates to:
@@ -1999,6 +1993,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Autonomy: {from} → {to}'**
   String sysopConfigChange(String from, String to);
+
+  /// Home's head, under the box's name: how many agents (the part always shown).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 agent} other{{count} agents}}'**
+  String homeSubAgents(int count);
+
+  /// Home's head: how many agents are working (dropped second when the line is narrow).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} busy'**
+  String homeSubBusy(int count);
+
+  /// Home's head: how many plain shells (dropped first when the line is narrow).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 shell} other{{count} shells}}'**
+  String homeSubShells(int count);
+
+  /// Screen reader hint on Home's head (box name and status): a tap opens the Box hub.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the box'**
+  String get homeHeadHint;
+
+  /// The Box hub's title when the box has no name yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Box'**
+  String get hubTitle;
+
+  /// Box hub section head, over Previews, Usage and Files (uppercase like the other section heads).
+  ///
+  /// In en, this message translates to:
+  /// **'ON THE BOX'**
+  String get hubOnTheBox;
+
+  /// Box hub row: the box's dev servers.
+  ///
+  /// In en, this message translates to:
+  /// **'Previews'**
+  String get hubPreviews;
+
+  /// Badge on the Box hub's Previews row: how many dev servers answer now.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} live'**
+  String hubPreviewsLive(int count);
+
+  /// Box hub row: what the agents spent.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get hubUsage;
+
+  /// Value of the Box hub's Usage row: the spend of the last 24 hours, already formatted as money.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} today'**
+  String hubUsageToday(String amount);
+
+  /// Box hub row: browse the box's folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get hubFiles;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
