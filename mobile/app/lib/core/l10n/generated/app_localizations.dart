@@ -4147,6 +4147,540 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'In the terminal every key goes to the program, Esc and Ctrl included. Shortcuts with {command} still work there.'**
   String shortcutsTerminalNote(String command);
+
+  /// Worktree screen chip: its commits not in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} ahead'**
+  String wtAhead(int count);
+
+  /// Worktree screen chip: commits of its base it does not have.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} behind'**
+  String wtBehind(int count);
+
+  /// Worktree screen chip: files changed but not committed in it.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changed'**
+  String wtChanged(int count);
+
+  /// Worktree screen chip: a merge into its base would conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'conflict'**
+  String get wtConflictChip;
+
+  /// Worktree screen chip: its changes are already in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'already in {base}'**
+  String wtLandedChip(String base);
+
+  /// A worktree whose HEAD is detached: its name.
+  ///
+  /// In en, this message translates to:
+  /// **'detached at {head}'**
+  String wtDetached(String head);
+
+  /// Worktree screen: head of the list of its commits.
+  ///
+  /// In en, this message translates to:
+  /// **'Commits'**
+  String get wtCommits;
+
+  /// Worktree screen: under the commits when the box sent only the newest.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total} commits shown'**
+  String wtCommitsMore(int shown, int total);
+
+  /// Worktree screen: the commits list is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No commits of its own yet'**
+  String get wtNoCommits;
+
+  /// Screen reader: one commit row.
+  ///
+  /// In en, this message translates to:
+  /// **'{subject}, commit {sha} by {author}, {when}'**
+  String wtCommitSpoken(String subject, String sha, String author, String when);
+
+  /// Worktree screen: head of the changed files, with the lines added and removed in all.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files · +{added} −{deleted}'**
+  String wtFilesHead(int added, int deleted);
+
+  /// Worktree screen: under the files when the box sent only the first 100.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total} files shown'**
+  String wtFilesMore(int shown, int total);
+
+  /// Worktree screen: the changed files list is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes against {base}'**
+  String wtNoFiles(String base);
+
+  /// Worktree screen: under the files when it has uncommitted changes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file is not committed yet: a merge brings in only commits.} other{{count} files are not committed yet: a merge brings in only commits.}}'**
+  String wtUncommittedNote(int count);
+
+  /// Screen reader: one changed file row; change is how it changed.
+  ///
+  /// In en, this message translates to:
+  /// **'{path}, {change, select, added{added} modified{modified} deleted{deleted} renamed{renamed} copied{copied} typeChanged{type changed} other{changed}}, {added} lines added, {deleted} removed'**
+  String wtFileSpoken(String path, String change, int added, int deleted);
+
+  /// Worktree screen: head of the repository main checkout section (what Merge writes into and Push sends).
+  ///
+  /// In en, this message translates to:
+  /// **'Main checkout'**
+  String get wtMain;
+
+  /// Worktree screen: what the main checkout would push (its upstream is in the row title).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Up to date} =1{1 commit to push} other{{count} commits to push}}'**
+  String wtMainToPush(int count);
+
+  /// Worktree screen: the main checkout has no upstream.
+  ///
+  /// In en, this message translates to:
+  /// **'No upstream to push to yet'**
+  String get wtMainNoUpstream;
+
+  /// Worktree screen: the main checkout has uncommitted changes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file not committed} other{{count} files not committed}}'**
+  String wtMainDirty(int count);
+
+  /// Button: push the repository main checkout to its upstream.
+  ///
+  /// In en, this message translates to:
+  /// **'Push'**
+  String get wtPush;
+
+  /// A push is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushing…'**
+  String get wtPushing;
+
+  /// A push ended well.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushed'**
+  String get wtPushed;
+
+  /// A push failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Push failed'**
+  String get wtPushFailed;
+
+  /// Title of the push progress sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Push {branch} to {upstream}'**
+  String wtPushTitle(String branch, String upstream);
+
+  /// Push sheet: the step where the pre-push hook runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the {hook} hook'**
+  String wtPushStepHook(String hook);
+
+  /// Push sheet: the step where git sends the commits.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to {upstream}'**
+  String wtPushStepSend(String upstream);
+
+  /// Push sheet: the last step, once pushed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Pushed} =1{Pushed 1 commit} other{Pushed {count} commits}}'**
+  String wtPushStepDone(int count);
+
+  /// Push sheet: how long it has been running, in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String wtPushElapsed(int seconds);
+
+  /// Push sheet: head of the output tail.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get wtPushOutput;
+
+  /// Push sheet: under the steps while it runs.
+  ///
+  /// In en, this message translates to:
+  /// **'It goes on if you close this; you are told how it ends.'**
+  String get wtPushBackground;
+
+  /// Push sheet button while it runs: close the sheet, the push goes on.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get wtPushHide;
+
+  /// Push sheet button once it ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get wtPushDone;
+
+  /// Notification title: a push ended well while the app was in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushed {branch}'**
+  String wtPushNoticePushed(String branch);
+
+  /// Notification body of a push that ended well.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{{upstream} is up to date} =1{1 commit sent to {upstream}} other{{count} commits sent to {upstream}}}'**
+  String wtPushNoticePushedBody(int count, String upstream);
+
+  /// Notification title: a push failed while the app was in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Push of {branch} failed'**
+  String wtPushNoticeFailed(String branch);
+
+  /// Notification body of a failed push, when the box gave no reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the worktree to see its output'**
+  String get wtPushNoticeFailedBody;
+
+  /// Worktree screen primary button.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge into {base}'**
+  String wtMergeInto(String base);
+
+  /// Worktree screen primary button when a merge would conflict: hands the conflict to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve with the Sysop'**
+  String get wtResolveSysop;
+
+  /// Worktree screen, above the bottom: why Merge is not offered.
+  ///
+  /// In en, this message translates to:
+  /// **'{reason, select, nothingToMerge{Nothing to merge yet: no commits of its own.} landed{Its changes are already in {base}.} mainDirty{{base} has uncommitted changes: commit them first.} baseMissing{{base} no longer exists.} detachedHead{Its HEAD is detached: there is no branch to merge.} baseElsewhere{{base} is checked out in another worktree.} other{The box will not merge it now.}}'**
+  String wtNoMergeWhy(String reason, String base);
+
+  /// Worktree screen: the conflict card title.
+  ///
+  /// In en, this message translates to:
+  /// **'A merge into {base} would conflict'**
+  String wtConflictTitle(String base);
+
+  /// Worktree screen: under the conflict card title, before the files.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed. The Sysop can resolve it in the worktree.'**
+  String get wtConflictBody;
+
+  /// Title of the merge options sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge {branch} into {base}'**
+  String wtMergeSheetTitle(String branch, String base);
+
+  /// Merge sheet: what goes into the base.
+  ///
+  /// In en, this message translates to:
+  /// **'{commits, plural, =1{1 commit} other{{commits} commits}} · {files, plural, =1{1 file} other{{files} files}}'**
+  String wtMergeSummary(int commits, int files);
+
+  /// Merge sheet switch: merge as one commit.
+  ///
+  /// In en, this message translates to:
+  /// **'Squash'**
+  String get wtSquash;
+
+  /// Merge sheet: under the Squash switch.
+  ///
+  /// In en, this message translates to:
+  /// **'As one commit in {base}'**
+  String wtSquashHint(String base);
+
+  /// Merge sheet switch: delete the worktree and its branch after the merge.
+  ///
+  /// In en, this message translates to:
+  /// **'Close & remove'**
+  String get wtCloseRemove;
+
+  /// Merge sheet: under the Close & remove switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the worktree and its branch after the merge'**
+  String get wtCloseRemoveHint;
+
+  /// Merge sheet: under the Close & remove switch when the worktree has uncommitted files (the switch is off and disabled).
+  ///
+  /// In en, this message translates to:
+  /// **'Off: its uncommitted files would be lost'**
+  String get wtCloseRemoveDirty;
+
+  /// Merge sheet: the button that merges.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get wtMergeButton;
+
+  /// Confirm after the merge sheet when Close & remove is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge and remove {branch}?'**
+  String wtMergeConfirmTitle(String branch);
+
+  /// Body of the merge-and-remove confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Its commits go into {base}; then the worktree and the branch {branch} are deleted.'**
+  String wtMergeConfirmBody(String base, String branch);
+
+  /// The confirm button of the merge-and-remove confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge and remove'**
+  String get wtMergeConfirmOk;
+
+  /// Said briefly after a merge that also removed the worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {branch} into {base} and removed it'**
+  String wtMergedRemoved(String branch, String base);
+
+  /// Worktree screen: the trailing menu button (sync, push, remove).
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get wtMore;
+
+  /// Worktree screen menu: bring the base new commits in.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync with {base}'**
+  String wtSync(String base);
+
+  /// Title of the sync choices.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{{base} has nothing new} =1{Bring 1 new commit of {base} in} other{Bring {count} new commits of {base} in}}'**
+  String wtSyncTitle(int count, String base);
+
+  /// Sync choice: by a merge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge {base} in'**
+  String wtSyncMerge(String base);
+
+  /// Sync choice: by a rebase.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebase onto {base}'**
+  String wtSyncRebase(String base);
+
+  /// Said briefly after a sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced with {base}'**
+  String wtSynced(String base);
+
+  /// Dialog title when bringing the base in would conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync stopped: conflicts'**
+  String get wtSyncConflictTitle;
+
+  /// Dialog body when a sync would conflict (the files follow).
+  ///
+  /// In en, this message translates to:
+  /// **'Bringing {base} in would conflict; nothing was changed.'**
+  String wtSyncConflictBody(String base);
+
+  /// The goal sent to the sysop after a sync conflict, in the app language.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring {base} into the worktree {branch} and resolve its conflicts ({files})'**
+  String wtSyncConflictGoal(String base, String branch, String files);
+
+  /// Worktree screen menu: push the main checkout.
+  ///
+  /// In en, this message translates to:
+  /// **'Push {branch}'**
+  String wtPushMain(String branch);
+
+  /// Worktree screen: menu item and row that delete the worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove worktree'**
+  String get wtRemove;
+
+  /// Destructive confirm title.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {branch}?'**
+  String wtRemoveTitle(String branch);
+
+  /// Destructive confirm body when work is lost; what lists it.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost for good: {what}. The folder and the branch are deleted.'**
+  String wtRemoveLoses(String what);
+
+  /// Part of what Remove loses.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 commit not in {base}} other{{count} commits not in {base}}}'**
+  String wtRemoveLosesCommits(int count, String base);
+
+  /// Part of what Remove loses.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 uncommitted file} other{{count} uncommitted files}}'**
+  String wtRemoveLosesFiles(int count);
+
+  /// Joins the two parts of what Remove loses.
+  ///
+  /// In en, this message translates to:
+  /// **'{first} and {second}'**
+  String wtRemoveAnd(String first, String second);
+
+  /// Destructive confirm body when no work is lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is lost: its work is in {base}. The folder and the branch are deleted.'**
+  String wtRemoveSafe(String base);
+
+  /// Destructive confirm button.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get wtRemoveOk;
+
+  /// The reason the phone biometric prompt shows before a remove that loses work.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {branch} and lose its work'**
+  String wtRemoveStepUp(String branch);
+
+  /// Said briefly after a worktree was removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {branch}'**
+  String wtRemoved(String branch);
+
+  /// Commit sheet: copy its hash.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy SHA'**
+  String get wtCommitCopy;
+
+  /// Said briefly after the hash was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'SHA copied'**
+  String get wtCommitCopied;
+
+  /// Commit sheet: why there is no per-commit diff.
+  ///
+  /// In en, this message translates to:
+  /// **'The box shows the branch changes as a whole: see Changed files.'**
+  String get wtCommitNote;
+
+  /// Diff screen head: which file of how many.
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {count}'**
+  String wtDiffOf(int index, int count);
+
+  /// Diff screen: a binary file.
+  ///
+  /// In en, this message translates to:
+  /// **'A binary file: no lines to show.'**
+  String get wtDiffBinary;
+
+  /// Diff screen: a file whose diff has no lines.
+  ///
+  /// In en, this message translates to:
+  /// **'No line changed (only its mode or name).'**
+  String get wtDiffEmpty;
+
+  /// Diff screen: under a truncated diff.
+  ///
+  /// In en, this message translates to:
+  /// **'The box sent only the start of this diff.'**
+  String get wtDiffTruncated;
+
+  /// Diff screen: the read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this diff'**
+  String get wtDiffFailed;
+
+  /// Button: read again after a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get wtRetry;
+
+  /// Worktree screen: the box no longer has it.
+  ///
+  /// In en, this message translates to:
+  /// **'This worktree is gone'**
+  String get wtGone;
+
+  /// Worktree screen: under wtGone.
+  ///
+  /// In en, this message translates to:
+  /// **'It was merged or removed.'**
+  String get wtGoneBody;
+
+  /// Worktree screen: the read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this worktree'**
+  String get wtLoadFailed;
+
+  /// Worktree screen: the box lacks the capability.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not show worktrees in full yet: update it.'**
+  String get wtUnsupported;
+
+  /// Why a worktree command did not go through; code is the box refusal code.
+  ///
+  /// In en, this message translates to:
+  /// **'{code, select, dirty_worktree{It has uncommitted files} unmerged_commits{It has commits not merged} push_running{A push is already running} dirty_base{The main checkout has uncommitted changes} no_remote{The repository has no upstream to push to} detached_head{The checkout is on a detached HEAD} no_such_worktree{This worktree is gone} unreachable{Could not reach the box: nothing was sent} unsupported{This box does not do this yet: update it} read_only{This view of the box only reads it} other{The box said no}}'**
+  String wtFailed(String code);
+
+  /// A refusal with the box own words after it.
+  ///
+  /// In en, this message translates to:
+  /// **'{words}: {message}'**
+  String wtFailedSaid(String words, String message);
+
+  /// Screen reader hint of a home worktree row.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the worktree'**
+  String get wtOpenHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

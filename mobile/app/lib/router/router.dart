@@ -22,6 +22,8 @@ import '../features/settings/presentation/settings_screen.dart';
 import '../features/sysop/presentation/sysop_chat_screen.dart';
 import '../features/usage/presentation/usage_breakdown_screen.dart';
 import '../features/usage/presentation/usage_screen.dart';
+import '../features/worktrees/presentation/diff_screen.dart';
+import '../features/worktrees/presentation/worktree_screen.dart';
 import 'routes.dart';
 
 /// The app's routes. Every screen is a child of the sysop's, so a deep link builds the way back to it.
@@ -125,6 +127,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                   final kind = BoxSettingKind.values.asNameMap()[state.pathParameters['kind']];
                   return kind == null ? NotFoundScreen(location: state.uri.toString()) : BoxSettingScreen(kind: kind);
                 },
+              ),
+              GoRoute(
+                path: Routes.worktreePattern.substring(1),
+                builder: (context, state) => WorktreeScreen(worktreeId: state.pathParameters['worktreeId']!),
+                routes: [
+                  GoRoute(
+                    path: Routes.worktreeDiffPattern,
+                    builder: (context, state) => WorktreeDiffScreen(
+                      worktreeId: state.pathParameters['worktreeId']!,
+                      file: state.uri.queryParameters['file'] ?? '',
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
