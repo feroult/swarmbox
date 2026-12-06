@@ -28,9 +28,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsTitle => 'Configurações';
 
   @override
-  String get notFoundTitle => 'Nada aqui';
-
-  @override
   String get sysopAllowAsk => 'permitir?';
 
   @override
@@ -446,12 +443,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get connectionStudioLine => 'Lida pelo Web Studio, só leitura.';
-
-  @override
-  String get connectionTryAgain => 'Tentar de novo';
-
-  @override
-  String get connectionTryNow => 'Tentar agora';
 
   @override
   String get connectionBox => 'Box';
@@ -1324,15 +1315,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get linkOpenFailed => 'Não foi possível abrir este link';
 
   @override
-  String get closedTabEnded => 'Esta sessão terminou';
-
-  @override
-  String get closedTabParked => 'Está pausada: retome para continuar de onde parou.';
-
-  @override
-  String get closedTabGone => 'A aba foi fechada na box.';
-
-  @override
   String get closedTabWake => 'Retomar';
 
   @override
@@ -1814,6 +1796,7 @@ class AppLocalizationsPt extends AppLocalizations {
     String _temp0 = intl.Intl.selectLogic(problem, {
       'restricted': 'Chaves, logins e as configurações da própria box ficam na box.',
       'unsupported': 'Atualize a box para abrir arquivos pelo app.',
+      'notFound': 'Pode ter sido movido ou apagado.',
       'unreachable': 'Puxe para baixo para tentar de novo.',
       'other': 'Puxe para baixo para tentar de novo.',
     });
@@ -3337,6 +3320,507 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get appearanceModeLine =>
       'Sistema segue o modo claro ou escuro deste aparelho, no tema que você escolher abaixo.';
+
+  @override
+  String get notFoundLine => 'Esta página não existe no app';
+
+  @override
+  String get notFoundHint => 'O link pode ser de uma versão antiga do app, ou ter sido digitado errado.';
+
+  @override
+  String get notFoundHome => 'Voltar ao início';
+
+  @override
+  String get notFoundAsk => 'Perguntar ao sysop';
+
+  @override
+  String notFoundAskDraft(String path) {
+    return 'Abri um link que o app não conhece: $path. Para que era?';
+  }
+
+  @override
+  String get notFoundDetails => 'Detalhes';
+
+  @override
+  String closedTabParkedAt(String time) {
+    return 'Fechada às $time e pausada: retome para continuar de onde parou.';
+  }
+
+  @override
+  String closedTabGoneAt(String time) {
+    return 'Fechada às $time: a aba não existe mais na box.';
+  }
+
+  @override
+  String get closedTabParkedEarlier => 'Fechada e pausada: retome para continuar de onde parou.';
+
+  @override
+  String get closedTabGoneEarlier => 'Foi fechada na box antes que este app a visse.';
+
+  @override
+  String get closedTabState => 'fechada';
+
+  @override
+  String get closedTabLastSummary => 'ÚLTIMO RESUMO';
+
+  @override
+  String get viewerMissingOpenFolder => 'Abrir a pasta';
+
+  @override
+  String get viewerMissingAsk => 'Perguntar ao sysop onde foi parar';
+
+  @override
+  String viewerMissingAskDraft(String path) {
+    return 'Onde foi parar $path?';
+  }
+
+  @override
+  String get connectionReconnect => 'Reconectar agora';
+
+  @override
+  String get connectionPairAgain => 'Parear de novo';
+
+  @override
+  String connectionPairAgainTitle(String box) {
+    return 'Parear de novo com $box?';
+  }
+
+  @override
+  String connectionPairAgainBody(String box) {
+    return 'Este telefone ganha um novo pareamento com $box, no mesmo endereço. O antigo continua na lista da box até ser removido lá.';
+  }
+
+  @override
+  String connectionPairAgainDone(String box) {
+    return 'Pareado de novo com $box';
+  }
+
+  @override
+  String get connectionPairAgainFailed => 'Não deu para parear de novo: o pareamento antigo continua.';
+
+  @override
+  String connectionForgetStepUp(String box) {
+    return 'Esquecer $box neste telefone';
+  }
+
+  @override
+  String get connectionDetails => 'Detalhes técnicos';
+
+  @override
+  String get connectionDetailsCopied => 'Detalhes técnicos copiados';
+
+  @override
+  String get connectionDetailsFoot => 'Toque e segure para copiá-los num relato de problema.';
+
+  @override
+  String get connectionDemoConnect => 'Conectar sua própria box';
+
+  @override
+  String get adminHead => 'ADMINISTRAÇÃO';
+
+  @override
+  String get adminStacks => 'Stacks';
+
+  @override
+  String get adminPackages => 'Pacotes';
+
+  @override
+  String get adminAddons => 'Addons';
+
+  @override
+  String get adminModels => 'Modelos locais';
+
+  @override
+  String get adminRestart => 'Reiniciar a box';
+
+  @override
+  String adminStacksWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count para confiar',
+      one: '1 para confiar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminProjectsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count projetos',
+      one: '1 projeto',
+      zero: 'Nenhum projeto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminPackagesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count instalados',
+      one: '1 instalado',
+      zero: 'Nenhum',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminAddonsOn(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count ligados', one: '1 ligado');
+    return '$_temp0';
+  }
+
+  @override
+  String adminModelLoadedValue(String model) {
+    return '$model carregado';
+  }
+
+  @override
+  String get adminNoModelLoaded => 'Nenhum carregado';
+
+  @override
+  String get adminFoot => 'As mudanças aqui valem para a box toda, e cada uma pede para você confirmar que é você.';
+
+  @override
+  String get adminNotAllowedRow => 'Administração';
+
+  @override
+  String get adminNotAllowedValue => 'Não permitida';
+
+  @override
+  String get adminNotAllowedFoot =>
+      'Este celular foi pareado sem administração. Para cuidar de stacks, pacotes, addons e modelos daqui, pareie de novo e permita Administração na tela de pareamento da box.';
+
+  @override
+  String adminJobTitle(String kind, String target) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'stackTrust': 'Confiar e fazer build de $target',
+      'stackBuild': 'Build de $target',
+      'stackGc': 'Liberar espaço',
+      'packageAdd': 'Adicionar $target',
+      'packageRemove': 'Remover $target',
+      'addonEnable': 'Ligar $target',
+      'addonDisable': 'Desligar $target',
+      'modelLoad': 'Carregar $target',
+      'modelUnload': 'Descarregar $target',
+      'modelDefault': 'Tornar $target o padrão',
+      'modelRemove': 'Remover $target',
+      'modelAdd': 'Baixar $target',
+      'restart': 'Reiniciar a box',
+      'other': 'Um job na box',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String adminJobState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'running': 'Em andamento',
+      'ok': 'Concluído',
+      'failed': 'Falhou',
+      'cancelled': 'Cancelado',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminJobPhases => 'ETAPAS';
+
+  @override
+  String get adminJobLog => 'LOG';
+
+  @override
+  String get adminJobBackground => 'Ocultar';
+
+  @override
+  String get adminJobClose => 'Fechar';
+
+  @override
+  String get adminJobBackgroundNote => 'Pode fechar: o job continua na box, e a tela Box mostra o andamento.';
+
+  @override
+  String get adminJobCancel => 'Cancelar job';
+
+  @override
+  String get adminJobCancelTitle => 'Cancelar este job?';
+
+  @override
+  String get adminJobCancelBody => 'A box para o job onde ele estiver; o que já terminou fica.';
+
+  @override
+  String get adminJobKeepRunning => 'Deixar rodando';
+
+  @override
+  String adminJobDoneSnack(String title) {
+    return '$title: feito';
+  }
+
+  @override
+  String get adminNotifJobDone => 'Job da box concluído';
+
+  @override
+  String get adminNotifJobFailed => 'Job da box falhou';
+
+  @override
+  String get adminStepUpReason => 'Confirme que é você para mudar a box';
+
+  @override
+  String get adminLoadFailed => 'Não deu para ler isto da box';
+
+  @override
+  String get adminTryAgain => 'Tentar de novo';
+
+  @override
+  String get adminStoreFree => 'Livre no disco';
+
+  @override
+  String get adminStoreReclaimable => 'Sem uso por nenhuma stack';
+
+  @override
+  String get adminFreeSpace => 'Liberar espaço';
+
+  @override
+  String adminFreeSpaceTitle(String size) {
+    return 'Liberar $size?';
+  }
+
+  @override
+  String get adminFreeSpaceBody =>
+      'Apaga do store do Nix o que nenhuma stack usa. Um projeto que precisar de novo baixa de novo.';
+
+  @override
+  String get adminFreeSpaceNothing => 'Nada para liberar';
+
+  @override
+  String get adminProjectsHead => 'PROJETOS';
+
+  @override
+  String adminProjectState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'waiting': 'Aguarda confiança',
+      'ready': 'Pronta',
+      'notBuilt': 'Sem build',
+      'building': 'Fazendo build',
+      'orphan': 'Pasta sumiu',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminProjectsFoot =>
+      'Deslize um projeto para fazer o build de novo. Um projeto em que você ainda não confiou pede no Inbox.';
+
+  @override
+  String get adminBuildAgain => 'Build de novo';
+
+  @override
+  String get adminStacksUnavailable => 'Esta box não tem stacks.';
+
+  @override
+  String get adminAgentHere => 'um agente trabalha aqui';
+
+  @override
+  String adminTrustTitle(String path) {
+    return '$path quer carregar o devenv dele';
+  }
+
+  @override
+  String get adminTrustBody => 'Carregar roda o código do projeto na box.';
+
+  @override
+  String get adminTrustAction => 'Confiar e fazer build';
+
+  @override
+  String adminTrustConfirmTitle(String path) {
+    return 'Confiar em $path?';
+  }
+
+  @override
+  String get adminTrustConfirmBody =>
+      'O devenv dele roda como você na box, com seus arquivos e chaves. Confie só num projeto que você conhece.';
+
+  @override
+  String get adminPackagesSearch => 'Buscar no nixpkgs';
+
+  @override
+  String get adminPackagesInstalledHead => 'INSTALADOS NA BOX';
+
+  @override
+  String get adminResultsHead => 'RESULTADOS';
+
+  @override
+  String adminNoResults(String query) {
+    return 'Nada para “$query”';
+  }
+
+  @override
+  String get adminPackagesNone => 'Nenhum pacote instalado ainda. Busque para adicionar.';
+
+  @override
+  String get adminPackagesFoot => 'Para a box toda: todo shell e agente tem. Deslize um para remover.';
+
+  @override
+  String get adminPackageAdd => 'Adicionar à box';
+
+  @override
+  String get adminRemove => 'Remover';
+
+  @override
+  String adminRemoveTitle(String name) {
+    return 'Remover $name?';
+  }
+
+  @override
+  String get adminPackageRemoveBody =>
+      'Shells e agentes da box deixam de encontrá-lo. A stack de um projeto mantém a própria cópia.';
+
+  @override
+  String get adminPackageInstalled => 'Instalado';
+
+  @override
+  String get adminVersion => 'Versão';
+
+  @override
+  String get adminSearching => 'Buscando…';
+
+  @override
+  String get adminAddonsAgentsHead => 'AGENTES';
+
+  @override
+  String get adminAddonsServicesHead => 'SERVIÇOS';
+
+  @override
+  String get adminAddonsAgentsFoot => 'Um agente desligado sai de Nova sessão; as abas abertas continuam.';
+
+  @override
+  String adminAddonsRestartFoot(String names) {
+    return 'Ligar ou desligar $names reinicia o serviço web da box por um momento: este app reconecta sozinho.';
+  }
+
+  @override
+  String get adminModelsRunsOn => 'Roda em';
+
+  @override
+  String get adminModelsHeadroom => 'Memória livre';
+
+  @override
+  String adminModelsHeadroomValue(String free, String total) {
+    return '$free de $total';
+  }
+
+  @override
+  String get adminModelsHead => 'MODELOS';
+
+  @override
+  String adminModelState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'loaded': 'Carregado',
+      'downloaded': 'Baixado',
+      'missing': 'Não baixado',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminModelDefault => 'Padrão';
+
+  @override
+  String get adminModelsFoot => 'Toque num modelo para carregar, descarregar ou remover.';
+
+  @override
+  String get adminModelAdd => 'Adicionar um modelo';
+
+  @override
+  String get adminModelLoad => 'Carregar';
+
+  @override
+  String get adminModelUnload => 'Descarregar';
+
+  @override
+  String get adminModelMakeDefault => 'Tornar padrão';
+
+  @override
+  String adminModelRemoveBody(String size) {
+    return 'Apaga o arquivo de $size da box. Baixar de novo leva um tempo.';
+  }
+
+  @override
+  String adminModelSheetMessage(String size, String need) {
+    return '$size · precisa de $need de memória';
+  }
+
+  @override
+  String get adminModelsUnavailable => 'Os modelos locais estão desligados. Ligue o addon local-models para usar.';
+
+  @override
+  String get adminModelSearch => 'Buscar no Hugging Face';
+
+  @override
+  String get adminModelSearchHint => 'Digite o nome de um modelo: qwen3, gemma, llama.';
+
+  @override
+  String get adminModelFits => 'Cabe';
+
+  @override
+  String get adminModelTooBig => 'Grande demais';
+
+  @override
+  String get adminModelFile => 'Arquivo';
+
+  @override
+  String get adminModelSize => 'Tamanho';
+
+  @override
+  String get adminModelNeeds => 'Precisa de';
+
+  @override
+  String get adminModelFreeNow => 'Memória da box';
+
+  @override
+  String adminModelHeadroomOk(String need, String total) {
+    return 'Cabe: precisa de $need dos $total da box.';
+  }
+
+  @override
+  String adminModelHeadroomNo(String need, String total) {
+    return 'Não cabe: precisa de $need e a box tem $total. Rodaria devagar, se rodar.';
+  }
+
+  @override
+  String adminModelDownload(String size) {
+    return 'Baixar $size';
+  }
+
+  @override
+  String get adminModelDownloadAnyway => 'Baixar mesmo assim';
+
+  @override
+  String get adminRestartTitle => 'Reiniciar a box?';
+
+  @override
+  String get adminRestartBody => 'As sessões em execução terminam; as abas fixadas voltam. Este app reconecta sozinho.';
+
+  @override
+  String get adminRestartConfirm => 'Reiniciar';
+
+  @override
+  String get adminRestartGoing => 'Reiniciando a box…';
+
+  @override
+  String get adminRestartWaiting => 'Esperando a box responder de novo…';
+
+  @override
+  String get adminRestartBack => 'A box voltou';
+
+  @override
+  String get adminRestartNote => 'Isto volta sozinho: você pode sair desta tela.';
 
   @override
   String get viewerJsonCopyValue => 'Copiar valor';
