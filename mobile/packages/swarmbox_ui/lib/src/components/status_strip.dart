@@ -16,6 +16,9 @@ class SbStatusStrip extends StatelessWidget {
     this.progressColor,
     this.trailing,
     this.highlighted = false,
+    this.leading,
+    this.detail,
+    this.onTap,
   });
 
   final String label;
@@ -30,60 +33,97 @@ class SbStatusStrip extends StatelessWidget {
   /// Subtle tinted background for attention/waiting states.
   final bool highlighted;
 
+  /// An icon before the label (in place of [dot]).
+  final Widget? leading;
+
+  /// A line under the strip (an agent's live pulse), animated in and out.
+  final Widget? detail;
+
+  /// A tap on the strip (it explains a state).
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return Container(
+    final strip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: highlighted ? tone.withValues(alpha: 0.12) : null,
         border: Border(bottom: BorderSide(color: c.separator)),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (dot != null) ...[SbStateDot(dot!), const SizedBox(width: 7)],
-          Text(
-            label,
-            style: SbTheme.sans(fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w600, color: tone),
-          ),
-          if (progress != null) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: SizedBox(
-                  height: 4,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: c.surfaceHover),
-                      FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: (progress!.clamp(0, 100)) / 100,
-                        child: ColoredBox(color: progressColor ?? tone),
+          Row(
+            children: [
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: 6),
+              ] else if (dot != null) ...[
+                SbStateDot(dot!),
+                const SizedBox(width: 7),
+              ],
+              Text(
+                label,
+                style: SbTheme.sans(fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w600, color: tone),
+              ),
+              if (progress != null) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: SizedBox(
+                      height: 4,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(color: c.surfaceHover),
+                          FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: (progress!.clamp(0, 100)) / 100,
+                            child: ColoredBox(color: progressColor ?? tone),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+              ] else
+                const Spacer(),
+              if (trailing != null) ...[
+                const SizedBox(width: 10),
+                Flexible(
+                  flex: progress != null ? 0 : 1,
+                  child: Text(
+                    trailing!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topLeft,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: detail == null
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      // The caller keys its line (by its words): a new line fades in over the old one.
+                      key: detail!.key ?? const ValueKey('detail'),
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Align(alignment: Alignment.centerLeft, child: detail),
+                    ),
             ),
-          ] else
-            const Spacer(),
-          if (trailing != null) ...[
-            const SizedBox(width: 10),
-            Flexible(
-              flex: progress != null ? 0 : 1,
-              child: Text(
-                trailing!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
-              ),
-            ),
-          ],
+          ),
         ],
       ),
     );
+    return onTap == null ? strip : InkWell(onTap: onTap, child: strip);
   }
 }

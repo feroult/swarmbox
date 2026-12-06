@@ -335,7 +335,7 @@ abstract class AppLocalizations {
   /// The agent's state, large, at the top of its Lens.
   ///
   /// In en, this message translates to:
-  /// **'{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
+  /// **'{status, select, starting{Starting} stuck{Stuck?} working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
   String lensState(String status);
 
   /// After the state in the Lens: how far it is and for how long.
@@ -3272,6 +3272,60 @@ abstract class AppLocalizations {
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
 
+  /// Screen reader label of home's skeleton while the app reads its paired boxes.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your box'**
+  String get homeStateLoading;
+
+  /// Home, on a box with no agents, shells or parked sessions: the empty state's title.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions yet'**
+  String get homeStateEmptyTitle;
+
+  /// Home's empty state: under the title, what to do next.
+  ///
+  /// In en, this message translates to:
+  /// **'Start an agent in one of your repositories, or tell the sysop what you want done.'**
+  String get homeStateEmptyBody;
+
+  /// Home's empty state: the second button, which opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get homeStateAskSysop;
+
+  /// Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline since {time} · showing what the box last said'**
+  String homeStateOfflineSince(DateTime time);
+
+  /// Home's banner while the link is lost, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · showing what the box last said'**
+  String get homeStateOffline;
+
+  /// Home's banner, under the offline line, once the link has been lost for 10 seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Still trying. Check the box is running (swarmbox on the host) or your tunnel.'**
+  String get homeStateStuck;
+
+  /// Home's offline banner: the button that makes the link try again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get homeStateRetry;
+
+  /// Home's banner for 2 seconds after the link to the box came back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get homeStateBack;
+
   /// Settings: the section for local notifications and the app icon badge.
   ///
   /// In en, this message translates to:
@@ -3445,6 +3499,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Opens the sysop conversation'**
   String get a11yOpenSysopHint;
+
+  /// What an agent is doing, in a word beside its icon on its card (the Studio's agent axis): starting (loading its environment), working, blocked on you, error, stuck (working but silent too long), done (its answer waits), idle.
+  ///
+  /// In en, this message translates to:
+  /// **'{axis, select, starting{starting} working{working} blocked{blocked} error{error} stuck{stuck?} done{done} idle{idle} other{unknown}}'**
+  String cardAxis(String axis);
+
+  /// An agent's card while it works and says how far it is.
+  ///
+  /// In en, this message translates to:
+  /// **'working {progress}%'**
+  String cardWorkingProgress(int progress);
+
+  /// Beside an idle agent whose last turn left jobs running (a dev server): how many.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 in background} other{{n} in background}}'**
+  String cardBackground(int n);
+
+  /// Where the work of a worktree stands, beside its icon (the Studio's work axis): files not committed, commits not merged into its base, a conflict with its base, everything already in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, changed{{n} uncommitted} unmerged{{n} to merge} conflict{conflict} merged{in {base}} other{}}'**
+  String cardWork(String kind, int n, String base);
+
+  /// The one next step under a card that needs you; a tap does it (opens the dialog, the answer, the conflict).
+  ///
+  /// In en, this message translates to:
+  /// **'{step, select, answer{Answer it} readError{Read the error} readAnswer{Read the answer} resolve{Resolve the conflicts} other{Open it}}'**
+  String cardNext(String step);
+
+  /// Screen reader hint of a card's next-step line.
+  ///
+  /// In en, this message translates to:
+  /// **'Next step'**
+  String get cardNextHint;
+
+  /// Title of the sheet a tap on a card's 'stuck?' chip opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Possibly stuck'**
+  String get cardStuckTitle;
+
+  /// Body of the stuck sheet: why the card says 'stuck?'.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.'**
+  String cardStuckBody(int minutes);
+
+  /// The stuck sheet's button: opens the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Check on it'**
+  String get cardStuckOpen;
+
+  /// Screen reader hint of the 'stuck?' chip: a tap explains it.
+  ///
+  /// In en, this message translates to:
+  /// **'Explains why'**
+  String get cardStuckHint;
+
+  /// Under the Detected section when the box supports managing previews: how to share a server.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers listening in a repository of the box. Swipe right or tap one to share it.'**
+  String get previewsDetectedNoteManage;
+
+  /// Action on a detected server: shares its port as a preview with a public address.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as a preview'**
+  String get previewsShareServer;
+
+  /// Destructive action on a shared preview: stops sharing its port.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing'**
+  String get previewsStopSharing;
+
+  /// Title of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing {name}?'**
+  String previewsStopConfirmTitle(String name);
+
+  /// Body of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **':{port} stops being reachable at its public address. Its server keeps running.'**
+  String previewsStopConfirmBody(int port);
+
+  /// Snackbar after sharing a detected port as a preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Port {port} is now shared.'**
+  String previewsSharedDone(int port);
+
+  /// Snackbar after removing a down preview (paired with Undo).
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped sharing :{port}'**
+  String previewsStoppedDone(int port);
+
+  /// Snackbar action to re-share a down preview that was just removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get previewsUndo;
+
+  /// Footer button under Shared previews when one or more shared previews are down.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview} other{Remove {count} down previews}}'**
+  String previewsRemoveDownButton(int count);
+
+  /// Title of the confirm dialog before pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview?} other{Remove {count} down previews?}}'**
+  String previewsPruneConfirmTitle(int count);
+
+  /// Body of the prune confirm dialog listing the down previews' names and ports.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing ports nothing listens on anymore:\n\n{list}'**
+  String previewsPruneConfirmBody(String list);
+
+  /// Destructive confirm button for pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get previewsPruneConfirmAction;
+
+  /// Snackbar after pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Removed 1 down preview} other{Removed {count} down previews}}'**
+  String previewsPrunedDone(int count);
+
+  /// Reason under a disabled preview write when the box lacks previews.manage.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the box to manage previews here'**
+  String get previewsUnableNoCapability;
+
+  /// Reason under a disabled preview write when the link to the box is not live.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the box connection'**
+  String get previewsUnableNotLive;
+
+  /// Fallback error message when sharing a port fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share :{port}'**
+  String previewsShareFailed(int port);
+
+  /// Fallback error message when stopping a preview fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not stop sharing :{port}'**
+  String previewsStopFailed(int port);
+
+  /// Fallback error message when pruning down previews fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove down previews'**
+  String get previewsPruneFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

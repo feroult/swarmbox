@@ -177,6 +177,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String lensState(String status) {
     String _temp0 = intl.Intl.selectLogic(status, {
+      'starting': 'Starting',
+      'stuck': 'Stuck?',
       'working': 'Working',
       'blocked': 'Blocked',
       'done': 'Done',
@@ -2265,6 +2267,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedbackHapticsNone => 'This device has no haptics.';
 
   @override
+  String get homeStateLoading => 'Loading your box';
+
+  @override
+  String get homeStateEmptyTitle => 'No sessions yet';
+
+  @override
+  String get homeStateEmptyBody => 'Start an agent in one of your repositories, or tell the sysop what you want done.';
+
+  @override
+  String get homeStateAskSysop => 'Ask the sysop';
+
+  @override
+  String homeStateOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Offline since $timeString · showing what the box last said';
+  }
+
+  @override
+  String get homeStateOffline => 'Offline · showing what the box last said';
+
+  @override
+  String get homeStateStuck => 'Still trying. Check the box is running (swarmbox on the host) or your tunnel.';
+
+  @override
+  String get homeStateRetry => 'Retry';
+
+  @override
+  String get homeStateBack => 'Back online';
+
+  @override
   String get notifSection => 'NOTIFICATIONS';
 
   @override
@@ -2366,4 +2400,164 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get a11yOpenSysopHint => 'Opens the sysop conversation';
+
+  @override
+  String cardAxis(String axis) {
+    String _temp0 = intl.Intl.selectLogic(axis, {
+      'starting': 'starting',
+      'working': 'working',
+      'blocked': 'blocked',
+      'error': 'error',
+      'stuck': 'stuck?',
+      'done': 'done',
+      'idle': 'idle',
+      'other': 'unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardWorkingProgress(int progress) {
+    return 'working $progress%';
+  }
+
+  @override
+  String cardBackground(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n in background', one: '1 in background');
+    return '$_temp0';
+  }
+
+  @override
+  String cardWork(String kind, int n, String base) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'changed': '$n uncommitted',
+      'unmerged': '$n to merge',
+      'conflict': 'conflict',
+      'merged': 'in $base',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardNext(String step) {
+    String _temp0 = intl.Intl.selectLogic(step, {
+      'answer': 'Answer it',
+      'readError': 'Read the error',
+      'readAnswer': 'Read the answer',
+      'resolve': 'Resolve the conflicts',
+      'other': 'Open it',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get cardNextHint => 'Next step';
+
+  @override
+  String get cardStuckTitle => 'Possibly stuck';
+
+  @override
+  String cardStuckBody(int minutes) {
+    return 'It is working, but has said nothing and shown no activity for $minutes min. Nothing is done automatically: open it to see what it is doing.';
+  }
+
+  @override
+  String get cardStuckOpen => 'Check on it';
+
+  @override
+  String get cardStuckHint => 'Explains why';
+
+  @override
+  String get previewsDetectedNoteManage =>
+      'Servers listening in a repository of the box. Swipe right or tap one to share it.';
+
+  @override
+  String get previewsShareServer => 'Share as a preview';
+
+  @override
+  String get previewsStopSharing => 'Stop sharing';
+
+  @override
+  String previewsStopConfirmTitle(String name) {
+    return 'Stop sharing $name?';
+  }
+
+  @override
+  String previewsStopConfirmBody(int port) {
+    return ':$port stops being reachable at its public address. Its server keeps running.';
+  }
+
+  @override
+  String previewsSharedDone(int port) {
+    return 'Port $port is now shared.';
+  }
+
+  @override
+  String previewsStoppedDone(int port) {
+    return 'Stopped sharing :$port';
+  }
+
+  @override
+  String get previewsUndo => 'Undo';
+
+  @override
+  String previewsRemoveDownButton(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remove $count down previews',
+      one: 'Remove 1 down preview',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remove $count down previews?',
+      one: 'Remove 1 down preview?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmBody(String list) {
+    return 'Stop sharing ports nothing listens on anymore:\n\n$list';
+  }
+
+  @override
+  String get previewsPruneConfirmAction => 'Remove';
+
+  @override
+  String previewsPrunedDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Removed $count down previews',
+      one: 'Removed 1 down preview',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get previewsUnableNoCapability => 'Update the box to manage previews here';
+
+  @override
+  String get previewsUnableNotLive => 'Waiting for the box connection';
+
+  @override
+  String previewsShareFailed(int port) {
+    return 'Could not share :$port';
+  }
+
+  @override
+  String previewsStopFailed(int port) {
+    return 'Could not stop sharing :$port';
+  }
+
+  @override
+  String get previewsPruneFailed => 'Could not remove down previews';
 }

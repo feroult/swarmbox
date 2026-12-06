@@ -178,6 +178,8 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String lensState(String status) {
     String _temp0 = intl.Intl.selectLogic(status, {
+      'starting': 'Iniciando',
+      'stuck': 'Travado?',
       'working': 'Trabalhando',
       'blocked': 'Bloqueado',
       'done': 'Concluído',
@@ -1364,13 +1366,25 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String homeSubAgents(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agentes', one: '1 agente');
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count agentes',
+      one: '1 agente',
+      zero: '0 agentes',
+    );
     return '$_temp0';
   }
 
   @override
   String homeSubBusy(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count ativos', one: '1 ativo');
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ativos',
+      one: '1 ativo',
+      zero: '0 ativos',
+    );
     return '$_temp0';
   }
 
@@ -2286,6 +2300,39 @@ class AppLocalizationsPt extends AppLocalizations {
   String get feedbackHapticsNone => 'Este dispositivo não vibra.';
 
   @override
+  String get homeStateLoading => 'Carregando a sua box';
+
+  @override
+  String get homeStateEmptyTitle => 'Nenhuma sessão ainda';
+
+  @override
+  String get homeStateEmptyBody =>
+      'Inicie um agente em um dos seus repositórios, ou diga ao sysop o que você quer feito.';
+
+  @override
+  String get homeStateAskSysop => 'Pedir ao sysop';
+
+  @override
+  String homeStateOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Fora do ar desde $timeString · mostrando o que a box disse por último';
+  }
+
+  @override
+  String get homeStateOffline => 'Fora do ar · mostrando o que a box disse por último';
+
+  @override
+  String get homeStateStuck => 'Ainda tentando. Veja se a box está rodando (swarmbox no host) ou o seu túnel.';
+
+  @override
+  String get homeStateRetry => 'Tentar agora';
+
+  @override
+  String get homeStateBack => 'Conexão restabelecida';
+
+  @override
   String get notifSection => 'NOTIFICAÇÕES';
 
   @override
@@ -2390,4 +2437,169 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get a11yOpenSysopHint => 'Abre a conversa com o sysop';
+
+  @override
+  String cardAxis(String axis) {
+    String _temp0 = intl.Intl.selectLogic(axis, {
+      'starting': 'iniciando',
+      'working': 'trabalhando',
+      'blocked': 'bloqueado',
+      'error': 'erro',
+      'stuck': 'travado?',
+      'done': 'concluído',
+      'idle': 'ocioso',
+      'other': 'desconhecido',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardWorkingProgress(int progress) {
+    return 'trabalhando $progress%';
+  }
+
+  @override
+  String cardBackground(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n em segundo plano',
+      one: '1 em segundo plano',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String cardWork(String kind, int n, String base) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'changed': '$n sem commit',
+      'unmerged': '$n para merge',
+      'conflict': 'conflito',
+      'merged': 'em $base',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardNext(String step) {
+    String _temp0 = intl.Intl.selectLogic(step, {
+      'answer': 'Responda',
+      'readError': 'Leia o erro',
+      'readAnswer': 'Leia a resposta',
+      'resolve': 'Resolva os conflitos',
+      'other': 'Abrir',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get cardNextHint => 'Próximo passo';
+
+  @override
+  String get cardStuckTitle => 'Talvez travado';
+
+  @override
+  String cardStuckBody(int minutes) {
+    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: abra para ver o que está fazendo.';
+  }
+
+  @override
+  String get cardStuckOpen => 'Dar uma olhada';
+
+  @override
+  String get cardStuckHint => 'Explica o porquê';
+
+  @override
+  String get previewsDetectedNoteManage =>
+      'Servidores escutando num repositório da box. Deslize para a direita ou toque em um para compartilhar.';
+
+  @override
+  String get previewsShareServer => 'Compartilhar como preview';
+
+  @override
+  String get previewsStopSharing => 'Parar de compartilhar';
+
+  @override
+  String previewsStopConfirmTitle(String name) {
+    return 'Parar de compartilhar $name?';
+  }
+
+  @override
+  String previewsStopConfirmBody(int port) {
+    return ':$port deixa de ser acessível no endereço público. O servidor continua rodando.';
+  }
+
+  @override
+  String previewsSharedDone(int port) {
+    return 'A porta $port agora está compartilhada.';
+  }
+
+  @override
+  String previewsStoppedDone(int port) {
+    return 'Compartilhamento parado em :$port';
+  }
+
+  @override
+  String get previewsUndo => 'Desfazer';
+
+  @override
+  String previewsRemoveDownButton(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remover $count previews fora do ar',
+      one: 'Remover 1 preview fora do ar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remover $count previews fora do ar?',
+      one: 'Remover 1 preview fora do ar?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmBody(String list) {
+    return 'Parar de compartilhar portas em que nada escuta mais:\n\n$list';
+  }
+
+  @override
+  String get previewsPruneConfirmAction => 'Remover';
+
+  @override
+  String previewsPrunedDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count previews fora do ar removidas',
+      one: '1 preview fora do ar removida',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get previewsUnableNoCapability => 'Atualize a box para gerenciar previews aqui';
+
+  @override
+  String get previewsUnableNotLive => 'Aguardando a conexão com a box';
+
+  @override
+  String previewsShareFailed(int port) {
+    return 'Não foi possível compartilhar :$port';
+  }
+
+  @override
+  String previewsStopFailed(int port) {
+    return 'Não foi possível parar de compartilhar :$port';
+  }
+
+  @override
+  String get previewsPruneFailed => 'Não foi possível remover as previews fora do ar';
 }

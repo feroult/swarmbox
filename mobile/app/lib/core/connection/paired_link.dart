@@ -75,6 +75,7 @@ class PairedLink implements BoxLink {
   final _statuses = StreamController<LinkStatus>.broadcast();
   final _readSynced = StreamController<ReadSyncedFrame>.broadcast();
   final _notifications = StreamController<SysopNotification>.broadcast();
+  final _pulses = StreamController<AgentPulseFrame>.broadcast();
   late LinkStatus _status;
   BoxMeta? _meta;
   Snapshot? _latest;
@@ -206,6 +207,8 @@ class PairedLink implements BoxLink {
         }
       case SocketReadSynced(:final synced):
         _readSynced.add(synced);
+      case SocketPulse(:final pulse):
+        _pulses.add(pulse);
       case SocketReset(:final reason):
         _resetPending = true;
         if (reason == ResetReason.newEpoch) _metaStale = true; // a restarted box: its version and capabilities too
@@ -495,6 +498,9 @@ class PairedLink implements BoxLink {
   Stream<SysopNotification> get notifications => _notifications.stream;
 
   @override
+  Stream<AgentPulseFrame> get pulses => _pulses.stream;
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async {
     if (!capabilities.contains('briefing')) return null;
     return _command(() => _session.getBriefing(since: since));
@@ -629,5 +635,6 @@ class PairedLink implements BoxLink {
     await _statuses.close();
     await _readSynced.close();
     await _notifications.close();
+    await _pulses.close();
   }
 }

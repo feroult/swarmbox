@@ -89,17 +89,23 @@ class PreviewSections {
   final List<PreviewRow> shared;
   final List<PreviewRow> detected;
 
+  /// Shared previews where nothing answers anymore (eligible for prune).
+  List<PreviewRow> get downShared => [
+    for (final r in shared)
+      if (r.health == PreviewHealth.down) r,
+  ];
+
   bool get isEmpty => shared.isEmpty && detected.isEmpty;
   int get length => shared.length + detected.length;
 }
 
-/// The ports of [now] that came up since [before]: new in the list and alive, or alive again after being down. Empty
-/// on the first read ([before] null), so nothing slides in when the screen opens.
+/// The ports of [now] that came up since [before]: new in the list and alive, alive again after being down, or newly
+/// shared from Detected. Empty on the first read ([before] null), so nothing slides in when the screen opens.
 Set<int> cameUp(List<PreviewRow>? before, List<PreviewRow> now) {
   if (before == null) return const {};
-  final was = {for (final r in before) r.port: r.alive};
+  final was = {for (final r in before) r.port: r};
   return {
     for (final r in now)
-      if (r.alive && was[r.port] != true) r.port,
+      if ((r.alive && was[r.port]?.alive != true) || (r.shared && was[r.port]?.shared == false)) r.port,
   };
 }
