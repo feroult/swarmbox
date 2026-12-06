@@ -11,6 +11,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/platform/adaptive.dart';
+import '../../../core/shortcuts/app_shortcuts.dart';
 import '../../../router/routes.dart';
 import '../../admin/application/admin_provider.dart';
 import '../../agent_detail/application/lens_provider.dart';
@@ -33,6 +34,10 @@ import '../../onboarding/presentation/context_tips.dart';
 import '../../onboarding/presentation/demo_capsule.dart';
 import '../../onboarding/presentation/welcome_screen.dart';
 import '../../pairing/presentation/connect_screen.dart';
+import '../../search/application/quick_actions_controller.dart';
+import '../../search/domain/quick_action.dart';
+import '../../search/presentation/home_search_bar.dart';
+import '../../voice/application/speak_controller.dart';
 import '../../worktrees/application/worktree_provider.dart';
 import '../application/link_banner_provider.dart';
 import '../application/refresh.dart';
@@ -43,6 +48,7 @@ import '../application/unread_provider.dart';
 import '../domain/sysop_home.dart';
 import 'command_words.dart';
 import 'home_skeleton.dart';
+import 'inbox_sheet.dart';
 import 'new_session_sheet.dart';
 import 'sysop_dock.dart';
 import 'sysop_head.dart';
@@ -66,6 +72,65 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
 
   /// The demo's capsule has left the list's foot for the head (the list scrolled; a phone held upright).
   bool _capsuleInHead = false;
+
+  /// The search field's strip above the list on iOS: its field and the space around it. The list opens scrolled past
+  /// it; a pull down shows it, and pulling on refreshes.
+  static const _searchStrip = HomeSearchBar.height + 4;
+
+  /// Home's list, which opens scrolled past the search field on iOS (made on the first build, when the look is known).
+  ScrollController? _scroll;
+
+  /// ⌘K's hook, as this home registered it (cleared when home goes).
+  late final SearchShortcut _searchShortcut;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchShortcut = ref.read(searchShortcutProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchShortcut.set(_openSearch);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    // After the frame: a provider is not changed while the tree is being torn down.
+    final shortcut = _searchShortcut;
+    final hook = _openSearch;
+    scheduleMicrotask(() => shortcut.clear(hook));
+    super.dispose();
+  }
+
+  /// The search screen, pushed (on the right in two panes); its field has the keyboard.
+  void _openSearch() {
+    if (!mounted || ref.read(sysopHomeProvider) == null) return;
+    openDetail(context, Routes.search);
+  }
+
+  /// An app icon quick action (or `/?action=`), done once home shows the box.
+  void _runQuickAction(QuickActionKind kind) {
+    // A sheet or dialog left open (the app was in the background with one) closes first: the action's own sheet never
+    // stacks on another.
+    for (final root in [false, true]) {
+      Navigator.of(context, rootNavigator: root).popUntil((route) => route is! PopupRoute);
+    }
+    switch (kind) {
+      case QuickActionKind.newSession:
+        unawaited(showNewSessionSheet(context));
+      case QuickActionKind.inbox:
+        unawaited(showInboxSheet(context));
+      case QuickActionKind.speak:
+        final unable = ref.read(speakUnableProvider);
+        if (unable != null) {
+          ScaffoldMessenger.maybeOf(context)
+            ?..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(context.unableWords(unable)), duration: const Duration(seconds: 3)));
+        } else {
+          unawaited(ref.read(speakProvider.notifier).press(agentHint: ref.read(sysopHomeProvider)?.pointed?.agentId));
+        }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -101,9 +166,25 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
       };
     }
 
+    if (ref.watch(pendingQuickActionProvider) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final kind = ref.read(pendingQuickActionProvider.notifier).take();
+        if (kind != null) _runQuickAction(kind);
+      });
+    }
+
     final sessions = ref.watch(sessionsProvider);
     final unread = ref.watch(unreadAgentIdsProvider);
     final l10n = context.l10n;
+    final cupertino = isCupertino(context);
+    final scroll = _scroll ??= ScrollController(initialScrollOffset: cupertino ? _searchStrip : 0);
+    final searchBar = HomeSearchBar(
+      onTap: () {
+        ref.read(hapticsProvider).selection();
+        _openSearch();
+      },
+    );
     final shells = sessions?.shells ?? const <AgentCard>[];
     final parked = sessions?.parked ?? const <ParkedRow>[];
     final groups = sessions?.groups ?? const <SessionGroup>[];
@@ -141,6 +222,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
               Expanded(
                 child: DemoCapsuleOverlay(
                   enabled: capsuleFloats,
+                  restOffset: cupertino ? _searchStrip : 0,
                   onDocked: (inHead) => setState(() => _capsuleInHead = inHead),
                   // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
                   child: RefreshIndicator.adaptive(
@@ -155,105 +237,149 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                       key: const Key('home-stale'),
                       opacity: banner.offline ? 0.62 : 1,
                       duration: const Duration(milliseconds: 250),
-                      child: ListView(
+                      child: CustomScrollView(
                         key: const Key('home-list'),
+                        controller: scroll,
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + capsuleRoom),
-                        children: [
-                          // A phone on its side: the card folds to one line (a tap on its chevron opens it in place),
-                          // so the short screen shows the first agent too (mobile plan §2 flaw 4).
-                          if (landscape && !_sysopOpen)
-                            _SysopLine(
-                              home: home,
-                              unreadCount: unread.length,
-                              onLongPress: () => _confirmResetSysop(context),
-                              onExpand: () => setState(() => _sysopOpen = true),
+                        slivers: [
+                          // Search: on iOS a field above the list, out of sight until pulled down (as in Mail); on
+                          // Android a pill in the head, which floats back as soon as the list scrolls up.
+                          if (cupertino)
+                            SliverToBoxAdapter(
+                              child: SizedBox(
+                                height: _searchStrip,
+                                child: Padding(padding: const EdgeInsets.fromLTRB(16, 2, 16, 2), child: searchBar),
+                              ),
                             )
                           else
-                            _FoldableCard(
-                              onCollapse: landscape ? () => setState(() => _sysopOpen = false) : null,
-                              child: _SysopPinnedCard(
-                                home: home,
-                                unreadCount: unread.length,
-                                onLongPress: () => _confirmResetSysop(context),
-                              ),
+                            SliverAppBar(
+                              key: const Key('home-search-head'),
+                              floating: true,
+                              snap: true,
+                              primary: false,
+                              automaticallyImplyLeading: false,
+                              backgroundColor: SbColors.of(context).background,
+                              surfaceTintColor: Colors.transparent,
+                              elevation: 0,
+                              scrolledUnderElevation: 0,
+                              toolbarHeight: HomeSearchBar.height + 4,
+                              titleSpacing: 16,
+                              title: searchBar,
                             ),
-                          if (empty)
-                            SbEmptyState(
-                              key: const Key('home-empty'),
-                              title: l10n.homeStateEmptyTitle,
-                              body: l10n.homeStateEmptyBody,
-                              actions: [
-                                FilledButton(
-                                  key: const Key('home-empty-new'),
-                                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                                  onPressed: () => showNewSessionSheet(context),
-                                  child: Text(l10n.newSessionTitle),
-                                ),
-                                OutlinedButton(
-                                  key: const Key('home-empty-ask'),
-                                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                                  onPressed: () => openDetail(context, Routes.sysopChat),
-                                  child: Text(l10n.homeStateAskSysop),
-                                ),
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + capsuleRoom),
+                            sliver: SliverList.list(
+                              children: [
+                                // A phone on its side: the card folds to one line (a tap on its chevron opens it in place),
+                                // so the short screen shows the first agent too (mobile plan §2 flaw 4).
+                                if (landscape && !_sysopOpen)
+                                  _SysopLine(
+                                    home: home,
+                                    unreadCount: unread.length,
+                                    onLongPress: () => _confirmResetSysop(context),
+                                    onExpand: () => setState(() => _sysopOpen = true),
+                                  )
+                                else
+                                  _FoldableCard(
+                                    onCollapse: landscape ? () => setState(() => _sysopOpen = false) : null,
+                                    child: _SysopPinnedCard(
+                                      home: home,
+                                      unreadCount: unread.length,
+                                      onLongPress: () => _confirmResetSysop(context),
+                                    ),
+                                  ),
+                                if (empty)
+                                  SbEmptyState(
+                                    key: const Key('home-empty'),
+                                    title: l10n.homeStateEmptyTitle,
+                                    body: l10n.homeStateEmptyBody,
+                                    actions: [
+                                      FilledButton(
+                                        key: const Key('home-empty-new'),
+                                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                                        onPressed: () => showNewSessionSheet(context),
+                                        child: Text(l10n.newSessionTitle),
+                                      ),
+                                      OutlinedButton(
+                                        key: const Key('home-empty-ask'),
+                                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                                        onPressed: () => openDetail(context, Routes.sysopChat),
+                                        child: Text(l10n.homeStateAskSysop),
+                                      ),
+                                    ],
+                                  ),
+                                if (groups.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  _ZoneLabel(label: l10n.workspacesLabel),
+                                  // On its side the screen is too short to teach on: the tip waits for the phone upright.
+                                  if (!landscape && groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
+                                ],
+                                for (final group in groups) ...[
+                                  _RepoGroupSection(
+                                    group: group,
+                                    collapsed: _collapsedRepos.contains(group.name),
+                                    unreadIds: unread,
+                                    pointedId: home.pointed?.agentId,
+                                    onToggle: () => setState(() {
+                                      if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
+                                    }),
+                                    onOpen: () => showRepoSheet(
+                                      context,
+                                      ref,
+                                      group,
+                                      onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+                                    ),
+                                    onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
+                                    onOpenAgent: (agent) {
+                                      ref
+                                          .read(seenSummariesProvider.notifier)
+                                          .markSeen(agent.agentId, agent.summary?.at);
+                                      openLens(context, agent);
+                                    },
+                                    onMergeWorktree: (w) => _mergeWorktree(context, w),
+                                    onResolveWorktree: (w) => _resolveWorktree(context, w),
+                                  ),
+                                ],
+                                if (shells.isNotEmpty || parked.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  _SecondaryRow(
+                                    shellCount: shells.length,
+                                    parkedCount: parked.length,
+                                    expanded: _shellsExpanded,
+                                    onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
+                                    onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
+                                  ),
+                                  if (_shellsExpanded) ...[
+                                    const SizedBox(height: 8),
+                                    for (final s in shells) ...[
+                                      _ShellRow(
+                                        shell: s,
+                                        selected: paneShows(context, Routes.lens(s.agentId)),
+                                        onTap: () => openLens(context, s),
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    for (final p in parked) ...[
+                                      _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
+                                      const SizedBox(height: 8),
+                                    ],
+                                  ],
+                                ],
+                                if (landscape) const DemoCapsule(),
                               ],
                             ),
-                          if (groups.isNotEmpty) ...[
-                            const SizedBox(height: 14),
-                            _ZoneLabel(label: l10n.workspacesLabel),
-                            // On its side the screen is too short to teach on: the tip waits for the phone upright.
-                            if (!landscape && groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
-                          ],
-                          for (final group in groups) ...[
-                            _RepoGroupSection(
-                              group: group,
-                              collapsed: _collapsedRepos.contains(group.name),
-                              unreadIds: unread,
-                              pointedId: home.pointed?.agentId,
-                              onToggle: () => setState(() {
-                                if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
-                              }),
-                              onOpen: () => showRepoSheet(
-                                context,
-                                ref,
-                                group,
-                                onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
-                              ),
-                              onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
-                              onOpenAgent: (agent) {
-                                ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
-                                openLens(context, agent);
+                          ),
+                          // On iOS: room enough below a short list for it to scroll the search field out of sight.
+                          if (cupertino)
+                            SliverLayoutBuilder(
+                              builder: (context, constraints) {
+                                final short =
+                                    constraints.viewportMainAxisExtent +
+                                    _searchStrip -
+                                    constraints.precedingScrollExtent;
+                                return SliverToBoxAdapter(child: SizedBox(height: short > 0 ? short : 0));
                               },
-                              onMergeWorktree: (w) => _mergeWorktree(context, w),
-                              onResolveWorktree: (w) => _resolveWorktree(context, w),
                             ),
-                          ],
-                          if (shells.isNotEmpty || parked.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            _SecondaryRow(
-                              shellCount: shells.length,
-                              parkedCount: parked.length,
-                              expanded: _shellsExpanded,
-                              onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
-                              onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
-                            ),
-                            if (_shellsExpanded) ...[
-                              const SizedBox(height: 8),
-                              for (final s in shells) ...[
-                                _ShellRow(
-                                  shell: s,
-                                  selected: paneShows(context, Routes.lens(s.agentId)),
-                                  onTap: () => openLens(context, s),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                              for (final p in parked) ...[
-                                _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
-                                const SizedBox(height: 8),
-                              ],
-                            ],
-                          ],
-                          if (landscape) const DemoCapsule(),
                         ],
                       ),
                     ),

@@ -17,6 +17,7 @@ import 'features/agents/application/needs_you_haptics.dart';
 import 'features/notifications/application/notifications_controller.dart';
 import 'features/onboarding/application/onboarding_provider.dart';
 import 'features/onboarding/presentation/demo_story_end.dart';
+import 'features/search/application/quick_actions_controller.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'features/sysop/application/approval_haptics.dart';
@@ -64,6 +65,7 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       ..listen(needsYouHapticsProvider, (_, _) {}) // so is a tab that comes to need you (blocked, failed)
       ..listen(notificationsRuntimeProvider, (_, _) {}) // local notifications without asking permission on launch
       ..listen(appBadgeProvider, (_, _) {}) // app icon badge equals the Inbox count
+      ..listen(quickActionsRuntimeProvider, (_, _) {}) // app icon quick actions (New session, Speak, Inbox)
       // The demo's story played to its end: its end card, over whatever screen is open, offers a box of one's own.
       ..listen(demoStoryEndedProvider, (was, ended) {
         final context = ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;

@@ -4302,5 +4302,91 @@ class AppLocalizationsPt extends AppLocalizations {
   String get shortSideSysopCollapse => 'Mostrar menos';
 
   @override
+  String get searchPlaceholder => 'Agentes, repos, arquivos, ações';
+
+  @override
+  String get searchTitle => 'Buscar';
+
+  @override
+  String get searchCancel => 'Cancelar';
+
+  @override
+  String get searchClear => 'Limpar busca';
+
+  @override
+  String searchNoResults(String query) {
+    return 'Nada encontrado para \"$query\".';
+  }
+
+  @override
+  String get searchNoResultsHint =>
+      'Tente o nome de um agente, repositório ou arquivo, ou uma ação como Previews ou Uso.';
+
+  @override
+  String get searchSectionRecent => 'RECENTES';
+
+  @override
+  String get searchSectionAgents => 'AGENTES';
+
+  @override
+  String get searchSectionShells => 'SHELLS';
+
+  @override
+  String get searchSectionParked => 'PAUSADAS';
+
+  @override
+  String get searchSectionRepos => 'REPOSITÓRIOS';
+
+  @override
+  String get searchSectionFiles => 'ARQUIVOS';
+
+  @override
+  String get searchSectionActions => 'AÇÕES';
+
+  @override
+  String searchNewAgentIn(String repo) {
+    return 'Novo agente em $repo';
+  }
+
+  @override
+  String get searchActionNewSession => 'Nova sessão';
+
+  @override
+  String get searchActionNewSessionSub => 'Abrir um novo agente ou shell';
+
+  @override
+  String get searchActionPreviews => 'Previews';
+
+  @override
+  String get searchActionPreviewsSub => 'Servidores de desenvolvimento da box';
+
+  @override
+  String get searchActionUsage => 'Uso';
+
+  @override
+  String get searchActionUsageSub => 'Tokens e gasto por agente ou modelo';
+
+  @override
+  String get searchActionNewConversation => 'Nova conversa';
+
+  @override
+  String get searchActionNewConversationSub => 'Reiniciar a conversa do Sysop';
+
+  @override
+  String get searchActionStopSysop => 'Parar o Sysop';
+
+  @override
+  String get searchActionStopSysopSub => 'Encerrar o turno atual do Sysop';
+
+  @override
+  String get quickActionNewSession => 'Nova sessão';
+
+  @override
+  String get quickActionSpeak => 'Falar com o Sysop';
+
+  @override
+  String get quickActionInbox => 'Caixa de entrada';
+
+  @override
   String get edgeFadeScrollsSideways => 'Rola para os lados';
 }

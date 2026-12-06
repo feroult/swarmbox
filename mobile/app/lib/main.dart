@@ -11,6 +11,8 @@ import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
 import 'features/notifications/application/notification_prefs_provider.dart';
 import 'features/onboarding/application/onboarding_provider.dart';
+import 'features/search/application/quick_actions_controller.dart';
+import 'features/search/data/quick_actions_driver.dart';
 import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 
@@ -36,11 +38,14 @@ void main() {
   final studio = studioEvents(query, Uri.base, define: _studioDefine);
   final demo = _demoDefine || query.containsKey('demo');
   final platform = debugPlatform(query);
+  // App icon quick actions driver (iOS/Android home screen shortcuts; no-op on web/desktop).
+  final quickActionsDriver = createQuickActionsDriver();
   // `?notif=ask|denied|granted` on the web (and in debug builds): Settings › Notifications in that permission state.
   final notif = kIsWeb || kDebugMode ? notificationPreviewFromName(query['notif']) : null;
   runApp(
     ProviderScope(
       overrides: [
+        quickActionsDriverProvider.overrideWithValue(quickActionsDriver),
         if (flavor != null) initialFlavorProvider.overrideWithValue(flavor),
         if (family != null) initialFamilyProvider.overrideWithValue(family),
         if (platform != null) platformLookProvider.overrideWithValue(platform),
