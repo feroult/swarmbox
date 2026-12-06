@@ -16,6 +16,8 @@ function resolveXdg(xdgVar, fallback, sub) {
 
 const SB_RUN_DIR = process.env.SB_RUN_DIR || process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
 const SB_STATE_DIR = resolveXdg(process.env.XDG_STATE_HOME, path.join(HOME, '.local', 'state'), 'swarmbox');
+/** The sysop's state folder (notes, automations, system events). */
+export const SYSOP_STATE_DIR = path.join(SB_STATE_DIR, 'sysop');
 
 const HIDDEN_ROLES = new Set(['sysop']);
 
@@ -587,6 +589,50 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
   return out.sort((a, b) => rank[a.state] - rank[b.state] || b.ended - a.ended || a.id.localeCompare(b.id)).slice(0, 30);
 }
 
+// One line of system_events.jsonl (what the sysop did by itself: renames, repository digests, notifications, automation runs), as
+// the Studio's feed and Events tab read it, and the mobile API's GET /sysop/events (mobile-activity.mjs); null for a line without a kind
+export function systemEventRow(ev) {
+  if (!ev || typeof ev !== 'object' || !ev.kind) return null;
+  const ts = Number(ev.ts ? ev.ts : 0);
+  return {
+    id: String(ev.id || `ev-${Math.round(ts * 1000)}`),
+    kind: String(ev.kind),
+    ts: ts * 1000,
+    tab: String(ev.tab || ''),
+    agent: String(ev.agent || ''),
+    old_title: String(ev.old_title || ''),
+    new_title: String(ev.new_title || ''),
+    text: String(ev.text || ''),
+    // autocontext (the repository digest): started, then made or failed
+    phase: String(ev.phase || ''),
+    repo: String(ev.repo || ''),
+    key: String(ev.key || ''),
+    commit: String(ev.commit || ''),
+    took: Number.isFinite(Number(ev.took)) ? Number(ev.took) : null,
+    error: String(ev.error || ''),
+    retry_min: Number.isFinite(Number(ev.retry_min)) ? Number(ev.retry_min) : null,
+    reason: String(ev.reason || ''),
+    // session: an agent session started in a repository, with the orientation or without it
+    context: Boolean(ev.context),
+    base: String(ev.base || ''),
+    base_at: Number.isFinite(Number(ev.base_at)) ? Number(ev.base_at) * 1000 : 0,
+    changes: Number.isFinite(Number(ev.changes)) ? Number(ev.changes) : 0,
+    writing: Boolean(ev.writing),
+    skipped: Boolean(ev.skipped),
+    off: Boolean(ev.off),
+    failed: Boolean(ev.failed),
+    // notify (a message of the brain for the user) and automation (a schedule or a trigger fired, was skipped or ended)
+    level: String(ev.level || ''),
+    auto: String(ev.auto || ''),
+    why: String(ev.why || ''),
+  };
+}
+
+// The last `limit` system events (oldest first), as rows of systemEventRow
+export function readSystemEvents(stateSysop, limit = 200) {
+  return readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), limit).map(systemEventRow).filter(Boolean);
+}
+
 export function readSysopSnapshot(terminals) {
   const runSysop = path.join(SB_RUN_DIR, 'sysop');
   const stateSysop = path.join(SB_STATE_DIR, 'sysop');
@@ -711,46 +757,11 @@ export function readSysopSnapshot(terminals) {
   const systemEvents = [];
   const allEvents = [];
   if (up) {
-    const rawEv = readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200);
-    for (const ev of rawEv) {
-      const ts = Number(ev && ev.ts ? ev.ts : 0);
+    for (const row of readSystemEvents(stateSysop, 200)) {
+      const ts = row.ts / 1000;
       if (ts > 0 && (nowSec - ts) > maxAgeSec) continue;
-      if (ev && ev.kind) {
-        const row = {
-          id: String(ev.id || `ev-${Math.round(ts * 1000)}`),
-          kind: String(ev.kind),
-          ts: ts * 1000,
-          tab: String(ev.tab || ''),
-          agent: String(ev.agent || ''),
-          old_title: String(ev.old_title || ''),
-          new_title: String(ev.new_title || ''),
-          text: String(ev.text || ''),
-          // autocontext (the repository digest): started, then made or failed
-          phase: String(ev.phase || ''),
-          repo: String(ev.repo || ''),
-          key: String(ev.key || ''),
-          commit: String(ev.commit || ''),
-          took: Number.isFinite(Number(ev.took)) ? Number(ev.took) : null,
-          error: String(ev.error || ''),
-          retry_min: Number.isFinite(Number(ev.retry_min)) ? Number(ev.retry_min) : null,
-          reason: String(ev.reason || ''),
-          // session: an agent session started in a repository, with the orientation or without it
-          context: Boolean(ev.context),
-          base: String(ev.base || ''),
-          base_at: Number.isFinite(Number(ev.base_at)) ? Number(ev.base_at) * 1000 : 0,
-          changes: Number.isFinite(Number(ev.changes)) ? Number(ev.changes) : 0,
-          writing: Boolean(ev.writing),
-          skipped: Boolean(ev.skipped),
-          off: Boolean(ev.off),
-          failed: Boolean(ev.failed),
-          // notify (a message of the brain for the user) and automation (a schedule or a trigger fired, was skipped or ended)
-          level: String(ev.level || ''),
-          auto: String(ev.auto || ''),
-          why: String(ev.why || ''),
-        };
-        allEvents.push(row);
-        if (!(sinceSec && ts > 0 && ts < sinceSec)) systemEvents.push(row);
-      }
+      allEvents.push(row);
+      if (!(sinceSec && ts > 0 && ts < sinceSec)) systemEvents.push(row);
     }
   }
 

@@ -469,6 +469,10 @@ class DemoLink implements BoxLink {
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) async =>
       _needs(BoxCapability.reposMain, () => box.mergeAllWorktrees(repoId, squash: squash, clean: clean));
 
+  /// The sysop's activity (1.14, [BoxCapability.sysopActivity]) as the demo box acts it out: [call] on [box], its
+  /// refusals as every link reports them. The sysop activity feature's data layer is its only caller.
+  Future<T> activity<T>(T Function(FakeBox box) call) async => _needs(BoxCapability.sysopActivity, () => call(box));
+
   /// [read] when the demo box serves [capability] (a test may give it a meta without), else refused `unsupported`.
   T _needs<T>(String capability, T Function() read) {
     requireCapability(this, capability);

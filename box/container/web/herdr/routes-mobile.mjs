@@ -259,7 +259,7 @@ function readObject(req, limit) {
 
 /** What this box can do now (meta): the sysop, its summaries while it is up and they are not off, worktrees/agents/dialogs/briefing/push.relay, speech. */
 async function capabilities(snapshot, m) {
-  const out = snapshot.sysop ? ['sysop'] : [];
+  const out = snapshot.sysop ? ['sysop', 'sysop.activity'] : []; // its events, automations and notes (1.14)
   const sysop = snapshot.sysop;
   if (sysop && sysop.up === true && !(sysop.settings && sysop.settings.summaries === 'off')) out.push('summaries');
   out.push('terminal.size', 'terminal.stream');

@@ -291,6 +291,9 @@ abstract final class BoxCapability {
   static const reposMain = 'repos.main';
   static const boxSettings = 'box.settings';
 
+  /// The sysop's activity (1.14): its events, its automations (pause, resume, cancel) and its notes (delete).
+  static const sysopActivity = 'sysop.activity';
+
   /// Administration of the box (1.11): where it is served, the app's own screens replace the Studio's.
   static const boxAdmin = 'box.admin';
 }

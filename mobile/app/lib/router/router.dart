@@ -72,7 +72,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: Routes.sysopChat.substring(1),
-                builder: (context, state) => const ScreenAnchor(ScreenIds.sysopChat, child: SysopChatScreen()),
+                builder: (context, state) => ScreenAnchor(
+                  ScreenIds.sysopChat,
+                  child: SysopChatScreen(activity: state.uri.queryParameters['view'] == 'activity'),
+                ),
               ),
               GoRoute(
                 path: Routes.settings.substring(1),

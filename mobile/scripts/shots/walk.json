@@ -5,6 +5,7 @@
   ["nav", "?demo#/agents/t2"], ["screen", "lens"], ["route", "/agents/t2"], ["shot", "03-lens-blocked"],
   ["nav", "?demo#/agents/t1/terminal"], ["screen", "terminal"], ["route", "/agents/t1/terminal"], ["shot", "04-terminal"],
   ["nav", "?demo#/sysop"], ["screen", "sysop-chat"], ["route", "/sysop"], ["shot", "05-sysop-chat"],
+  ["nav", "?demo#/sysop?view=activity"], ["screen", "sysop-chat"], ["expect", "#sysop-activity"], ["shot", "05b-sysop-activity"],
   ["nav", "?demo#/"], ["click", "#home.inbox"], ["screen", "inbox-sheet"], ["shot", "06-inbox"], ["dismiss", "inbox-sheet"],
   ["nav", "?demo#/"], ["click", "#home.new-session"], ["screen", "new-session-sheet"], ["shot", "07-new-session"],
   ["dismiss", "new-session-sheet"],

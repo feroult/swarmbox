@@ -637,6 +637,12 @@ class PairedLink implements BoxLink {
   Future<T> admin<T>(Future<T> Function(BoxSession session) call) =>
       _needs(BoxCapability.boxAdmin, () => call(_session));
 
+  /// The sysop's activity (1.14, [BoxCapability.sysopActivity]): [call] on this box's session, refused `unsupported`
+  /// without the capability; failures as every command reports them. The sysop activity feature's data layer is its
+  /// only caller (`BoxActivitySource`).
+  Future<T> activity<T>(Future<T> Function(BoxSession session) call) =>
+      _needs(BoxCapability.sysopActivity, () => call(_session));
+
   /// [call] when the box serves [capability], else refused `unsupported`.
   Future<T> _needs<T>(String capability, Future<T> Function() call) async {
     requireCapability(this, capability);

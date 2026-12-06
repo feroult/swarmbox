@@ -6337,6 +6337,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Scrolls sideways'**
   String get edgeFadeScrollsSideways;
+
+  /// The conversation's segmented control: the chat with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation'**
+  String get sysopActSegConversation;
+
+  /// The conversation's segmented control: what the sysop did by itself, its automations and its notes.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get sysopActSegActivity;
+
+  /// Section head in the sysop's Activity: its schedules and triggers. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'AUTOMATIONS'**
+  String get sysopActAutomationsHead;
+
+  /// Under the Automations head when the sysop runs none.
+  ///
+  /// In en, this message translates to:
+  /// **'None. Ask the sysop to do something every day, or when an agent finishes.'**
+  String get sysopActAutomationsNone;
+
+  /// Footer of the Automations group: the swipe actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe a row to pause, resume or end it.'**
+  String get sysopActAutomationsFoot;
+
+  /// An automation's kind, first on its second line.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, trigger{Trigger} other{Schedule}}'**
+  String sysopActKind(String kind);
+
+  /// When an active automation runs next; age is short (2h, 5m).
+  ///
+  /// In en, this message translates to:
+  /// **'next in {age}'**
+  String sysopActNext(String age);
+
+  /// How many times an automation ran.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =0{not run yet} =1{ran once} other{ran {n} times}}'**
+  String sysopActRuns(int n);
+
+  /// A paused automation's state, on its second line.
+  ///
+  /// In en, this message translates to:
+  /// **'paused'**
+  String get sysopActPaused;
+
+  /// An ended automation's state, on its second line.
+  ///
+  /// In en, this message translates to:
+  /// **'ended'**
+  String get sysopActEnded;
+
+  /// Swipe action and sheet action: keep the automation, but do not run it.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get sysopActPause;
+
+  /// Swipe action and sheet action: run a paused automation again.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get sysopActResume;
+
+  /// Swipe action and sheet action: end an automation for good (destructive, confirmed).
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get sysopActEnd;
+
+  /// Confirm before ending an automation.
+  ///
+  /// In en, this message translates to:
+  /// **'End this automation?'**
+  String get sysopActEndTitle;
+
+  /// Body of the end confirm; what is the automation's description.
+  ///
+  /// In en, this message translates to:
+  /// **'“{what}” stops for good. To stop it for a while, pause it instead.'**
+  String sysopActEndBody(String what);
+
+  /// Snack bar after an automation was paused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get sysopActPausedDone;
+
+  /// Snack bar after an automation was resumed.
+  ///
+  /// In en, this message translates to:
+  /// **'Resumed'**
+  String get sysopActResumedDone;
+
+  /// Snack bar after an automation was ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get sysopActEndedDone;
+
+  /// Section head in the sysop's Activity: the notes it keeps. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'NOTES'**
+  String get sysopActNotesHead;
+
+  /// Under the Notes head when there are none.
+  ///
+  /// In en, this message translates to:
+  /// **'No notes. The sysop keeps here what it should remember across conversations.'**
+  String get sysopActNotesNone;
+
+  /// Footer of the Notes group.
+  ///
+  /// In en, this message translates to:
+  /// **'What the sysop keeps across conversations; New conversation keeps them.'**
+  String get sysopActNotesFoot;
+
+  /// Swipe action and sheet action: delete a note (destructive, confirmed).
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get sysopActDelete;
+
+  /// Confirm before deleting a note.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the note {name}?'**
+  String sysopActDeleteTitle(String name);
+
+  /// Body of the note delete confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop forgets it, in this conversation and the next ones.'**
+  String get sysopActDeleteBody;
+
+  /// Snack bar after a note was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot {name}'**
+  String sysopActDeleted(String name);
+
+  /// Section head in the sysop's Activity: what it did by itself. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'EVENTS'**
+  String get sysopActEventsHead;
+
+  /// Under the Events head when there are none.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet. When the sysop writes the context of a repository, names a tab, runs an automation or notifies you, it shows here.'**
+  String get sysopActEventsNone;
+
+  /// Under the Events head when the chosen repository has no events.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in {repo}.'**
+  String sysopActEventsNoneIn(String repo);
+
+  /// The first filter chip above the events: every repository.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get sysopActAllRepos;
+
+  /// Screen-reader label of the repository filter above the events.
+  ///
+  /// In en, this message translates to:
+  /// **'Show events of'**
+  String get sysopActFilterLabel;
+
+  /// An event: the sysop named a tab by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed a tab'**
+  String get sysopActRenamed;
+
+  /// An event: the sysop wrote (or is writing, or failed) a repository's context.
+  ///
+  /// In en, this message translates to:
+  /// **'{phase, select, started{Writing the context of {repo}…} failed{Could not write the context of {repo}} other{Wrote the context of {repo}}}'**
+  String sysopActContext(String phase, String repo);
+
+  /// Stands for a repository an event does not name.
+  ///
+  /// In en, this message translates to:
+  /// **'a repository'**
+  String get sysopActARepo;
+
+  /// An event: an automation ran, was skipped or ended.
+  ///
+  /// In en, this message translates to:
+  /// **'{phase, select, skipped{Skipped a run} ended{An automation ended} other{Ran an automation}}'**
+  String sysopActAutomation(String phase);
+
+  /// An event's second line: the sysop notified you.
+  ///
+  /// In en, this message translates to:
+  /// **'{level, select, urgent{Urgent notification} warn{Warning} other{Notification}}'**
+  String sysopActNotify(String level);
+
+  /// An event of a kind this app does not know, without words of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Something the sysop did'**
+  String get sysopActOther;
+
+  /// How long a context write took.
+  ///
+  /// In en, this message translates to:
+  /// **'in {s} s'**
+  String sysopActTook(int s);
+
+  /// Screen-reader hint of an event about an agent: a tap opens its Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the agent'**
+  String get sysopActOpenAgent;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
