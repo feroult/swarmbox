@@ -3821,4 +3821,38 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get adminRestartNote => 'Isto volta sozinho: você pode sair desta tela.';
+
+  @override
+  String get viewerJsonCopyValue => 'Copiar valor';
+
+  @override
+  String get viewerJsonCopyPath => 'Copiar caminho';
+
+  @override
+  String get viewerJsonExpandAll => 'Expandir tudo';
+
+  @override
+  String get viewerJsonCollapseAll => 'Recolher tudo';
+
+  @override
+  String viewerTableRows(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count linhas', one: '1 linha');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerTableRowsCut(int count) {
+    return 'Primeiras $count linhas';
+  }
+
+  @override
+  String viewerTableMoreColumns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'mais $count colunas',
+      one: 'mais 1 coluna',
+    );
+    return '$_temp0';
+  }
 }
