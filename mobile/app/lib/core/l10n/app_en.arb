@@ -2195,7 +2195,8 @@
     "description": "How many agent sessions.",
     "placeholders": {
       "count": {
-        "type": "int"
+        "type": "int",
+        "format": "decimalPattern"
       }
     }
   },
@@ -2204,7 +2205,8 @@
     "description": "How many requests to the model.",
     "placeholders": {
       "count": {
-        "type": "int"
+        "type": "int",
+        "format": "decimalPattern"
       }
     }
   },

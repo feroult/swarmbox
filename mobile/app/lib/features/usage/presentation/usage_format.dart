@@ -35,14 +35,9 @@ class UsageFormat {
   /// [v] in [measure], without the word (the hero's number).
   String figure(double v, UsageMeasure measure) => measure == UsageMeasure.cost ? money(v) : tokens(v);
 
-  /// A round value of the chart's axis: `$50`, `$2.50`, `20M`.
-  String axis(double v, UsageMeasure measure) => measure == UsageMeasure.tokens
-      ? tokens(v)
-      : NumberFormat.simpleCurrency(
-          locale: _locale,
-          name: 'USD',
-          decimalDigits: v == v.roundToDouble() ? 0 : 2,
-        ).format(v);
+  /// A round value of the chart's axis: `$50`, `$2.50`, `20M` (`US$ 50` in Portuguese, as every other amount).
+  String axis(double v, UsageMeasure measure) =>
+      measure == UsageMeasure.tokens ? tokens(v) : _dollars(v == v.roundToDouble() ? 0 : 2).format(v);
 
   /// A share, 0 to 1: `62%`.
   String percent(double v) => NumberFormat.percentPattern(_locale).format(v);

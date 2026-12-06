@@ -1523,13 +1523,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String usageSessions(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count sessions', one: '1 session');
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$countString sessions', one: '1 session');
     return '$_temp0';
   }
 
   @override
   String usageMessages(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count requests', one: '1 request');
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$countString requests', one: '1 request');
     return '$_temp0';
   }
 
