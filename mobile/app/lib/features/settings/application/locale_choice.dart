@@ -3,7 +3,9 @@ import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' show UiLanguage;
 
+import '../../../core/connection/box_link.dart';
 import '../../../core/storage/local_cache.dart';
 import '../data/system_settings.dart';
 
@@ -85,9 +87,15 @@ final languagePickerProvider = FutureProvider<LanguagePicker>((ref) async {
   };
 });
 
-/// The language the box asks for (its `meta.ui_language`, contract m-v1 1.9, M03), used when the phone's language is
-/// none of the app's. Null until the box says.
-final boxLanguageProvider = Provider<String?>((ref) => null);
+/// The language the box asks for (its `meta.ui_language`, contract m-v1 1.9), used when the phone's language is none
+/// of the app's. Null when the box does not say, or says `auto`.
+final boxLanguageProvider = Provider<String?>(
+  (ref) => switch (ref.watch(boxLinkProvider.select((l) => l?.meta.uiLanguage))) {
+    UiLanguage.enUs => 'en',
+    UiLanguage.ptBr => 'pt',
+    _ => null,
+  },
+);
 
 /// What `MaterialApp.locale` gets: the in-app choice where the app chooses (null: the phone's language), and always
 /// null where the system chooses (its per-app language arrives as the phone's locale).

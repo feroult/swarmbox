@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/core/connection/demo_link.dart';
 import 'package:swarmbox/core/storage/local_cache.dart';
 import 'package:swarmbox/features/settings/application/locale_choice.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
+import 'package:swarmbox_fake/swarmbox_fake.dart';
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' show BoxMeta, UiLanguage;
 
 import '../support/app_harness.dart';
 
@@ -44,6 +47,14 @@ Map<String, Set<String>> _messages(Map<String, Object?> arb, Map<String, Object?
   };
 }
 
+/// The demo box, asking for pt-BR (`meta.ui_language`).
+class _BoxInPortuguese extends DemoLink {
+  _BoxInPortuguese() : super(box: FakeBox.design(clock: () => designMoment));
+
+  @override
+  BoxMeta get meta => super.meta.copyWith(uiLanguage: UiLanguage.ptBr);
+}
+
 void main() {
   test('the Portuguese file has every key of the English one, with the same placeholders', () {
     final template = _arb('app_en.arb');
@@ -66,6 +77,11 @@ void main() {
     expect(resolveAppLocale(const [Locale('de'), Locale('pt', 'PT')], supported), const Locale('pt'));
     expect(resolveAppLocale(const [Locale('de')], supported, box: 'pt-BR'), const Locale('pt'));
     expect(resolveAppLocale(const [Locale('de')], supported, box: 'fr'), const Locale('en'));
+  });
+
+  testWidgets('a phone in a language the app lacks follows the box\'s ui_language', (tester) async {
+    await pumpDemoApp(tester, locale: const Locale('de', 'DE'), link: _BoxInPortuguese());
+    expect(_shown(tester), 'pt');
   });
 
   testWidgets('where the system has no per-app language, a pushed list: Português applies at once and is kept', (

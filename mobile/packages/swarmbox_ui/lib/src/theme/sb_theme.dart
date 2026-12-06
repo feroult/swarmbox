@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../tokens/palettes.dart';
+import '../tokens/term_palette.dart';
 import 'sb_colors.dart';
 
 /// The two flavours of the Studio's Catppuccin theme.
@@ -22,6 +23,12 @@ enum SbFlavor {
   String get label => switch (this) {
     SbFlavor.mocha => 'Mocha',
     SbFlavor.latte => 'Latte',
+  };
+
+  /// The terminal's colours in this flavour.
+  SbTermPalette get termPalette => switch (this) {
+    SbFlavor.mocha => mochaTermPalette,
+    SbFlavor.latte => latteTermPalette,
   };
 
   SbFlavor get other => switch (this) {
@@ -98,7 +105,7 @@ abstract final class SbTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: p.bg,
       dividerColor: p.border,
-      extensions: [colors],
+      extensions: [colors, flavor.termPalette],
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: p.btn,

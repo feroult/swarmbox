@@ -1289,4 +1289,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get newSessionShell => 'Shell';
+
+  @override
+  String get appearanceSystem => 'Sistema';
+
+  @override
+  String get appearanceSystemLine => 'Sistema segue o modo claro ou escuro deste aparelho.';
 }

@@ -1,0 +1,48 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_backoff-cap",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/backoff-cap",
+  "branch": "backoff-cap",
+  "base": "main",
+  "head": "c41a9e2",
+  "ahead": 1,
+  "behind": 3,
+  "uncommitted": 2,
+  "can_merge": false,
+  "merge_block": null,
+  "landed": false,
+  "conflict_files": [
+    "src/payments/retry.py"
+  ],
+  "commits": [
+    {
+      "sha": "c41a9e2",
+      "subject": "backoff: read the cap from settings",
+      "author": "Lin Example",
+      "time": "2026-11-30T08:10:44Z"
+    }
+  ],
+  "diffstat": {
+    "files": 1,
+    "insertions": 6,
+    "deletions": 2
+  },
+  "files": [
+    {
+      "path": "src/payments/retry.py",
+      "status": "modified",
+      "added": 6,
+      "deleted": 2
+    }
+  ],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}

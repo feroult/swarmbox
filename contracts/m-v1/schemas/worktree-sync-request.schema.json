@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/worktree-sync-request.schema.json",
+  "title": "POST /m/v1/worktrees/{id}/sync",
+  "description": "Bring the base's new commits into the worktree (1.9, capability worktrees.detail): a merge of base, or a rebase onto it with rebase: true. Signed (agents.manage), no step-up. The worktree must be clean; a conflict is aborted, so the worktree is left as it was. The body may be {}.",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "rebase": { "description": "Rebase onto base instead of merging it; false when absent.", "type": "boolean" }
+  },
+  "additionalProperties": false
+}

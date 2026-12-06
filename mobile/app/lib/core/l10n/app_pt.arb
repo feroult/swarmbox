@@ -292,5 +292,7 @@
   "linkProblem": "{kind, select, boxSaid{A box respondeu {detail}} signInAgain{Cloudflare Access: faça login de novo ({detail})} accessRequired{A box está atrás do Cloudflare Access: faça login} accessRefused{O Cloudflare Access recusou o login} unexpected{Resposta inesperada: {detail}} unreachable{Sem conexão: {detail}} socketClosed{A conexão fechou} noAnswer{Sem resposta a tempo: {detail}} otherApi{A box fala /m/v{boxApi}, este app /m/v1} appTooOld{A box pede o app {minApp} ou mais novo; este é o {thisApp}} other{{detail}}}",
   "mergeConflictGoal": "Resolva o conflito de merge de {branch} em {base}",
   "mergeConflictGoalFiles": "Resolva o conflito de merge de {branch} em {base} (conflitos: {files})",
-  "newSessionShell": "Shell"
+  "newSessionShell": "Shell",
+  "appearanceSystem": "Sistema",
+  "appearanceSystemLine": "Sistema segue o modo claro ou escuro deste aparelho."
 }

@@ -471,45 +471,34 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
           ),
           const SizedBox(height: 8),
         ],
-        // The terminal stays Mocha in both themes, as in the Studio (design: TYPE and colour).
-        Theme(
-          data: SbTheme.dark(),
-          child: Builder(
-            builder: (context) {
-              final c = SbColors.of(context);
-              return Container(
-                key: const Key('lens-screen-well'),
-                // As tall as what it shows, up to the room the Lens gives it: a short screen is not a tall empty well.
-                constraints: BoxConstraints(minHeight: 96, maxHeight: widget.height),
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                // Opaque: the well is a shade over Mocha's background, whatever lies under it.
-                decoration: BoxDecoration(
-                  color: Color.alphaBlend(c.sunken, c.background),
-                  borderRadius: widget.borderRadius,
+        // The terminal follows the flavour, as the full-screen terminal does.
+        Container(
+          key: const Key('lens-screen-well'),
+          // As tall as what it shows, up to the room the Lens gives it: a short screen is not a tall empty well.
+          constraints: BoxConstraints(minHeight: 96, maxHeight: widget.height),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          // Opaque: the well is a shade over the theme's background, whatever lies under it.
+          decoration: BoxDecoration(color: Color.alphaBlend(c.sunken, c.background), borderRadius: widget.borderRadius),
+          child: note != null
+              ? Align(
+                  alignment: Alignment.bottomLeft,
+                  heightFactor: 1,
+                  child: Text(
+                    note,
+                    style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textDim),
+                  ),
+                )
+              : SingleChildScrollView(
+                  reverse: true, // the newest lines in view, at the bottom, as in a terminal
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SelectableText(
+                      tidyScreen(screen.lines).join('\n'), // mono 12/17: the screen, its padding trimmed
+                      key: const Key('lens-screen-text'),
+                      style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textMuted),
+                    ),
+                  ),
                 ),
-                child: note != null
-                    ? Align(
-                        alignment: Alignment.bottomLeft,
-                        heightFactor: 1,
-                        child: Text(
-                          note,
-                          style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textDim),
-                        ),
-                      )
-                    : SingleChildScrollView(
-                        reverse: true, // the newest lines in view, at the bottom, as in a terminal
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: SelectableText(
-                            tidyScreen(screen.lines).join('\n'), // mono 12/17: the screen, its padding trimmed
-                            key: const Key('lens-screen-text'),
-                            style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textMuted),
-                          ),
-                        ),
-                      ),
-              );
-            },
-          ),
         ),
       ],
     );
