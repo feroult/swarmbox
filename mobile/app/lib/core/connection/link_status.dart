@@ -33,8 +33,8 @@ final class LinkStatus {
   /// When the box was last followed live (the age of the state on screen).
   final DateTime? lastLive;
 
-  /// What went wrong last, as the client said it (diagnostics, in English: not translated).
-  final String? problem;
+  /// What went wrong last: a typed reason the screens word, with the client's technical words as its detail.
+  final LinkProblem? problem;
 
   /// When the next try is, while degraded.
   final Duration? retryIn;
@@ -53,4 +53,65 @@ final class LinkStatus {
 
   @override
   int get hashCode => Object.hash(health, since, lastLive, problem, retryIn);
+}
+
+/// Why a link is not live, as a reason the screens put in words ([detail] is the client's or the box's own technical
+/// words, never translated).
+enum LinkProblemKind {
+  /// The box answered with an error of its own ([LinkProblem.detail]: `<status> <code>: <message>`).
+  boxSaid,
+
+  /// Cloudflare Access wants its sign-in again ([LinkProblem.detail]: why).
+  signInAgain,
+
+  /// The box is behind Cloudflare Access, and this link has no sign-in.
+  accessRequired,
+
+  /// Cloudflare Access refused the sign-in's token (refreshed at the next read).
+  accessRefused,
+
+  /// An answer that is not the box's (a login page, a body that is not JSON).
+  unexpected,
+
+  /// Nothing could be reached ([LinkProblem.detail]: the client's error).
+  unreachable,
+
+  /// The events socket closed without a reason.
+  socketClosed,
+
+  /// Sent, and no answer in time.
+  noAnswer,
+
+  /// The box speaks another major of the API ([LinkProblem.boxApi]).
+  otherApi,
+
+  /// The box asks for a newer app ([LinkProblem.minApp], [LinkProblem.thisApp]).
+  appTooOld,
+}
+
+@immutable
+final class LinkProblem {
+  const LinkProblem(this.kind, {this.detail, this.boxApi, this.minApp, this.thisApp});
+
+  final LinkProblemKind kind;
+  final String? detail;
+  final String? boxApi;
+  final String? minApp;
+  final String? thisApp;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LinkProblem &&
+      other.kind == kind &&
+      other.detail == detail &&
+      other.boxApi == boxApi &&
+      other.minApp == minApp &&
+      other.thisApp == thisApp;
+
+  @override
+  int get hashCode => Object.hash(kind, detail, boxApi, minApp, thisApp);
+
+  /// For logs and a [LinkRefusal]'s message (English, technical): never shown as is.
+  @override
+  String toString() => [kind.name, ?detail, ?boxApi, ?minApp, ?thisApp].join(': ');
 }

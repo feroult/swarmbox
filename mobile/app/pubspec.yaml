@@ -10,6 +10,7 @@ resolution: workspace
 
 # Direct dependencies are pinned to exact versions; pubspec.lock pins the rest.
 dependencies:
+  app_settings: 9.1.0 # Settings › Language: the system's per-app language (iOS app settings, Android 13+ App languages)
   flutter:
     sdk: flutter
   flutter_localizations:

@@ -181,8 +181,12 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           },
         );
         if (escalate == true && context.mounted) {
-          final filesHint = result.files.isEmpty ? '' : ' (conflicts: ${result.files.join(', ')})';
-          await _askSysop(context, 'Resolve merge conflict for ${w.branch} into ${w.base}$filesHint');
+          // A goal for the sysop, in the app's language: the sysop answers in it.
+          final l10n = context.l10n;
+          final goal = result.files.isEmpty
+              ? l10n.mergeConflictGoal(w.branch, w.base)
+              : l10n.mergeConflictGoalFiles(w.branch, w.base, result.files.join(', '));
+          await _askSysop(context, goal);
         }
         return;
       }
@@ -423,13 +427,11 @@ class _SysopPinnedCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      l10n.openConversation,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
-                    ),
+                  // The link as wide as its words; the autonomy line takes the rest (longer in Portuguese).
+                  Text(
+                    l10n.openConversation,
+                    maxLines: 1,
+                    style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
                   ),
                 ],
               ),

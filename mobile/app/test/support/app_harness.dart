@@ -30,6 +30,8 @@ Future<DemoLink> pumpDemoApp(
   DemoLink? link,
   StepUp? stepUp,
   Microphone? microphone,
+  Locale? locale,
+  LocalCacheStore? cache,
   List<Override> overrides = const [],
 }) async {
   final demo = link ?? DemoLink(box: FakeBox.design(clock: () => designMoment));
@@ -38,6 +40,8 @@ Future<DemoLink> pumpDemoApp(
     tester,
     flavor: flavor,
     textScale: textScale,
+    locale: locale,
+    cache: cache,
     overrides: [
       boxLinkProvider.overrideWithValue(demo),
       stepUpProvider.overrideWithValue(stepUp ?? FakeStepUp()),
@@ -55,6 +59,8 @@ Future<void> pumpApp(
   required List<Override> overrides,
   SbFlavor? flavor = SbFlavor.mocha,
   double textScale = 1,
+  Locale? locale,
+  LocalCacheStore? cache,
 }) async {
   tester.view
     ..physicalSize = const Size(390 * 3, 844 * 3)
@@ -62,16 +68,23 @@ Future<void> pumpApp(
   tester.platformDispatcher
     ..textScaleFactorTestValue = textScale
     ..accessibilityFeaturesTestValue = const _Still();
+  if (locale != null) {
+    tester.platformDispatcher
+      ..localeTestValue = locale
+      ..localesTestValue = [locale];
+  }
   addTearDown(() {
     tester.view.reset();
     tester.platformDispatcher
+      ..clearLocaleTestValue()
+      ..clearLocalesTestValue()
       ..clearTextScaleFactorTestValue()
       ..clearAccessibilityFeaturesTestValue();
   });
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        localCacheStoreProvider.overrideWithValue(MemoryLocalCacheStore()),
+        localCacheStoreProvider.overrideWithValue(cache ?? MemoryLocalCacheStore()),
         ...overrides,
         phoneClockProvider.overrideWithValue(() => designMoment),
         initialFlavorProvider.overrideWithValue(flavor),
