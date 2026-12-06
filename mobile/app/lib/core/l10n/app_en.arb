@@ -3111,10 +3111,6 @@
   "@notifEnableValue": {
     "description": "Settings › Notifications: trailing state on the Allow notifications row before permission is granted."
   },
-  "notifOpenSystemSettings": "Notification settings",
-  "@notifOpenSystemSettings": {
-    "description": "Settings › Notifications: row that opens the OS notification settings when permission was denied."
-  },
   "notifBlockedValue": "Off in system",
   "@notifBlockedValue": {
     "description": "Settings › Notifications: trailing value when notifications are denied at the OS or browser level."
@@ -3143,15 +3139,15 @@
   "@notifFootGranted": {
     "description": "Settings › Notifications: footnote when permission is granted."
   },
-  "notifFootAsk": "Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.",
+  "notifFootAsk": "Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.",
   "@notifFootAsk": {
     "description": "Settings › Notifications: footnote before permission is requested."
   },
-  "notifFootDeniedSystem": "Notifications are turned off in system settings. Open them to allow SwarmBox.",
+  "notifFootDeniedSystem": "Notifications are off for SwarmBox in the system's settings, so none of these is sent.",
   "@notifFootDeniedSystem": {
     "description": "Settings › Notifications: footnote on mobile when system notification permission is denied."
   },
-  "notifFootDeniedWeb": "Notifications are blocked in this browser. Allow them from the address bar.",
+  "notifFootDeniedWeb": "Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.",
   "@notifFootDeniedWeb": {
     "description": "Settings › Notifications: footnote on web when browser notification permission is denied."
   },
@@ -4348,5 +4344,15 @@
   "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
   "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
   "worktreeRowMergeOk": "Merge",
-  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."}
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "notifTurnOnIos": "Turn on in Settings",
+  "@notifTurnOnIos": {"description": "Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox."},
+  "notifTurnOnAndroid": "Turn on in Settings",
+  "@notifTurnOnAndroid": {"description": "The same row on Android, where the system app is also called Settings."},
+  "notifSendTest": "Send a test notification",
+  "@notifSendTest": {"description": "Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look."},
+  "notifTestTitle": "Test notification",
+  "@notifTestTitle": {"description": "Title of that test notification."},
+  "notifTestBody": "Notifications are on. This is how the box will reach you.",
+  "@notifTestBody": {"description": "Body of that test notification."}
 }

@@ -514,7 +514,6 @@
   "notifSection": "NOTIFICAÇÕES",
   "notifEnable": "Permitir notificações",
   "notifEnableValue": "Desativadas",
-  "notifOpenSystemSettings": "Configurações de notificação",
   "notifBlockedValue": "Desativadas no sistema",
   "notifApprovals": "Aprovações",
   "notifQuestions": "Perguntas",
@@ -522,9 +521,9 @@
   "notifFinishedGoals": "Objetivos concluídos",
   "notifSysopNotices": "Avisos do Sysop",
   "notifFootGranted": "Enviadas enquanto houver conexão. O selo no ícone do app acompanha a Caixa de entrada.",
-  "notifFootAsk": "Ative as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar.",
-  "notifFootDeniedSystem": "As notificações estão desativadas nas configurações do sistema. Abra para permitir o SwarmBox.",
-  "notifFootDeniedWeb": "As notificações estão bloqueadas neste navegador. Permita na barra de endereço.",
+  "notifFootAsk": "Permita as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar. Até lá, nenhuma destas é enviada.",
+  "notifFootDeniedSystem": "As notificações do SwarmBox estão desativadas nas configurações do sistema, então nenhuma destas é enviada.",
+  "notifFootDeniedWeb": "As notificações estão bloqueadas neste navegador, então nenhuma destas é enviada. Permita na barra de endereço.",
   "notifFootUnsupported": "Este navegador não oferece suporte a notificações.",
   "notifApprovalTitle": "Aprovação pendente",
   "notifApprovalForAgent": "Aprovação pendente · {agent}",
@@ -978,5 +977,10 @@
   "worktreeRowCommits": "{count, plural, =0{nada para merge} =1{1 commit} other{{count} commits}}",
   "worktreeRowMergeTitle": "Fazer merge de {branch} em {base}?",
   "worktreeRowMergeBody": "{count, plural, =1{O commit vai} other{Os {count} commits vão}} para {base}. A worktree continua.",
-  "worktreeRowMergeOk": "Fazer merge"
+  "worktreeRowMergeOk": "Fazer merge",
+  "notifTurnOnIos": "Ativar em Ajustes",
+  "notifTurnOnAndroid": "Ativar em Configurações",
+  "notifSendTest": "Enviar uma notificação de teste",
+  "notifTestTitle": "Notificação de teste",
+  "notifTestBody": "As notificações estão ativadas. É assim que a box vai avisar você."
 }
