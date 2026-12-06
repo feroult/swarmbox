@@ -174,6 +174,15 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
   out['a turn starts again'] = diffSnapshots(over, turn, { now });
 }
 
+// The Studio's or the cockpit's theme family changes (1.12): box.theme, never for the first look nor an unknown family.
+{
+  const studio = (theme) => ({ home: '/home/agent', terminals: [], sysop: null, theme });
+  const at = (theme) => mobileSnapshot(studio(theme), { seq: 'e1:0', now, env: {} });
+  out['the theme changes'] = diffSnapshots(at('catppuccin'), at('nord'), { now });
+  out['the same theme'] = diffSnapshots(at('nord'), at('nord'), { now });
+  out['a theme the contract does not name'] = diffSnapshots(at('nord'), at('solarized'), { now });
+}
+
 // The journal: dense seq, resume, reset.
 let state = copy();
 let fail = false;
@@ -296,6 +305,13 @@ class MobileJournalTests(unittest.TestCase):
         self.assertEqual(len(res2), 1)
         self.assertEqual(res2[0]["data"], {"approval_id": "g99:p1", "state": "cancelled", "decided_by": "d_a1b2c3d4"})
         self.assertEqual(res2[0]["origin"], {"source": "app", "device_id": "d_a1b2c3d4", "client_id": None})
+
+    def test_a_theme_change_is_box_theme_with_the_new_family(self):
+        self.assertEqual(self.out["the theme changes"],
+                         [{"type": "box.theme", "subject": {}, "data": {"theme": "nord"},
+                           "origin": {"source": "box", "device_id": None, "client_id": None}}])
+        self.assertEqual(self.out["the same theme"], [])
+        self.assertEqual(self.out["a theme the contract does not name"], [])
 
     def test_a_question(self):
         self.assertIn("question.pending", self.types("a question is asked, then answered"))
