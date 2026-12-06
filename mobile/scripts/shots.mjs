@@ -25,7 +25,12 @@
 //   ["tap",x,y]                 a tap at CSS pixels
 //   ["swipe",x1,y1,x2,y2,"hold"?]  a finger drag from one point to the other over 400 ms; with "hold" it stays down
 //                               there (to take a gesture in progress, such as an edge-swipe back) until ["release"]
-//   ["release"]                 lifts a finger held by a swipe
+//   ["press",x,y,ms?]           a touch held still at CSS pixels for ms (900): a long press, where `hold` (the mouse)
+//                               does not reach a row that screen readers can tap
+//   ["down",x,y]                a finger down at CSS pixels, and kept down (a touch, not the mouse)
+//   ["move",x,y]                that finger slides to x,y, in small steps (a scrub)
+//   ["release"]                 lifts the finger a down or a swipe with "hold" left down; a shot before it catches the
+//                               gesture in progress
 //   ["type","text"]             text into the focused field
 //   ["key","Enter"]             a key (Enter, Escape, Tab, Backspace, ArrowUp/Down/Left/Right)
 //   ["labels"]                  prints the semantics labels (to find what to click)
@@ -254,6 +259,31 @@ async function tap(x, y) {
   await sleep(1200);
 }
 
+// A finger: touch events, so the app sees a touch (its slop, its drags), not a mouse.
+let finger = null;
+const touch = (type, points) => send('Input.dispatchTouchEvent', { type, touchPoints: points });
+async function down(x, y) {
+  finger = { x, y };
+  await touch('touchStart', [{ x, y }]);
+  await sleep(150);
+}
+async function move(x, y) {
+  if (!finger) throw new StepError('move: no finger down (a down step first)');
+  const steps = 10;
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: finger.x + ((x - finger.x) * i) / steps, y: finger.y + ((y - finger.y) * i) / steps };
+    await touch('touchMove', [p]);
+    await sleep(16);
+  }
+  finger = { x, y };
+  await sleep(300);
+}
+async function release() {
+  finger = null;
+  await touch('touchEnd', []);
+  await sleep(500);
+}
+
 const keyCodes = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 
 async function labels() {
@@ -309,10 +339,20 @@ async function step(s, prefix) {
       return sleep(1200);
     }
     case 'release':
-      if (!held) throw new StepError('release: no finger is held (a swipe with "hold" first)');
+      if (finger) return release();
+      if (!held) throw new StepError('release: no finger is down (a down, or a swipe with "hold", first)');
       await mouse('mouseReleased', held[0], held[1]);
       held = null;
       return sleep(1200);
+    case 'press': {
+      // A finger (a touch, not the mouse) held still on x, y: a long press where the semantics tree takes the mouse's.
+      const [x, y, ms = 900] = s.slice(1);
+      const at = [{ x, y }];
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
+      await sleep(ms);
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return sleep(1200);
+    }
     case 'size':
       if (!(a > 0 && b > 0)) throw new StepError('size: [w, h] in CSS pixels');
       width = a;
@@ -340,6 +380,10 @@ async function step(s, prefix) {
       return;
     case 'tap':
       return tap(a, b);
+    case 'down':
+      return down(Number(a), Number(b));
+    case 'move':
+      return move(Number(a), Number(b));
     case 'type':
       await send('Input.insertText', { text: String(a) });
       return sleep(300);

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/features/common/application/link_actions.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
+import 'package:swarmbox_fake/swarmbox_fake.dart';
 
 import '../support/app_harness.dart';
 import '../support/links.dart';
@@ -29,9 +30,11 @@ class _Actions extends LinkActions {
 const _url = 'https://swarmbox.dev/docs';
 const _line = 'see $_url or ~/w/NOTES.md now';
 
-Future<(_Actions, TestLink)> _open(WidgetTester tester, String route) async {
+Future<(_Actions, TestLink)> _open(WidgetTester tester, String route, {bool files = true}) async {
   final actions = _Actions();
-  final link = TestLink()..screenAs = ([_line], null);
+  final box = FakeBox.design(clock: () => designMoment);
+  final link = TestLink(box: box, only: files ? null : box.meta.capabilities.difference({'files'}))
+    ..screenAs = ([_line], null);
   await pumpDemoApp(tester, link: link, overrides: [linkActionsProvider.overrideWithValue(actions)]);
   ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(route);
   await tester.pumpAndSettle();
@@ -70,7 +73,7 @@ void main() {
   });
 
   testWidgets('a tap on a path gives its sheet while the box serves no files: no viewer, Share', (tester) async {
-    final (actions, _) = await _open(tester, Routes.lens('t5'));
+    final (actions, _) = await _open(tester, Routes.lens('t5'), files: false);
     await tester.tapAt(_at(tester, 'NOTES.md'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('link-open')), findsNothing);
@@ -78,6 +81,14 @@ void main() {
     await tester.tap(find.byKey(const Key('link-share')));
     await tester.pumpAndSettle();
     expect(actions.done, [('share', '~/w/NOTES.md')]);
+  });
+
+  testWidgets('a tap on a path opens the file viewer when the box serves files', (tester) async {
+    await _open(tester, Routes.lens('t5'));
+    await tester.tapAt(_at(tester, 'NOTES.md'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('file-viewer')), findsOneWidget);
+    expect(find.byKey(const Key('link-sheet')), findsNothing);
   });
 
   testWidgets('Tell the sysop about a path sends it as a goal about the tab', (tester) async {

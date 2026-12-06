@@ -1371,6 +1371,443 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get previewsTitle => 'Previews';
+
+  @override
+  String get previewsShared => 'COMPARTILHADAS';
+
+  @override
+  String get previewsDetected => 'DETECTADAS, NÃO COMPARTILHADAS';
+
+  @override
+  String get previewsDetectedNote =>
+      'Servidores escutando num repositório da box. Compartilhe um pela box para abri-lo aqui.';
+
+  @override
+  String previewsState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'up': 'No ar',
+      'listening': 'Escutando',
+      'down': 'Fora do ar',
+      'other': 'Desconhecido',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String previewsLatency(int ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get previewsWorktree => 'worktree';
+
+  @override
+  String previewsRowLabel(String name, int port, String state) {
+    return '$name, porta $port, $state';
+  }
+
+  @override
+  String get previewsOpen => 'Abrir';
+
+  @override
+  String get previewsOpenInAnotherApp => 'Abrir em outro app';
+
+  @override
+  String get previewsCopyLink => 'Copiar link';
+
+  @override
+  String get previewsCopy => 'Copiar';
+
+  @override
+  String get previewsShare => 'Compartilhar';
+
+  @override
+  String get previewsCopyCommand => 'Copiar comando';
+
+  @override
+  String get previewsCopied => 'Copiado';
+
+  @override
+  String get previewsOpenFailed => 'Não foi possível abrir esta preview';
+
+  @override
+  String get previewsDownLine => 'Nada responde nesta porta agora. Inicie o servidor dela na box de novo.';
+
+  @override
+  String get previewsDetectedLine => 'Ainda não compartilhada: rode isto na box para abri-la aqui e pelo túnel.';
+
+  @override
+  String get previewsEmptyTitle => 'Nenhuma preview ainda';
+
+  @override
+  String get previewsEmptyLine =>
+      'Inicie um servidor na box em 127.0.0.1 e compartilhe com swarmbox-preview <porta>. Ele aparece aqui.';
+
+  @override
+  String get previewsEmptyCommand => 'swarmbox-preview <porta>';
+
+  @override
+  String get previewsFailed => 'A box não respondeu: a lista tenta de novo em alguns segundos.';
+
+  @override
+  String get previewsUnsupported => 'Esta box não mostra as previews dela no app. Atualize a box para vê-las aqui.';
+
+  @override
+  String get previewsSettingsRow => 'Previews';
+
+  @override
+  String previewsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count no ar',
+      one: '1 no ar',
+      zero: 'nenhuma no ar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get usageTitle => 'Uso';
+
+  @override
+  String get usageRange24h => '24 h';
+
+  @override
+  String get usageRange7d => '7 d';
+
+  @override
+  String get usageRange30d => '30 d';
+
+  @override
+  String get usageRangeAll => 'Tudo';
+
+  @override
+  String usageRangeLong(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {
+      'day': 'Últimas 24 horas',
+      'week': 'Últimos 7 dias',
+      'month': 'Últimos 30 dias',
+      'other': 'Todo o histórico',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get usageMeasureCost => '\$';
+
+  @override
+  String get usageMeasureTokens => 'Tokens';
+
+  @override
+  String usageChangeUp(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {
+      'day': 'nas 24 horas anteriores',
+      'week': 'nos 7 dias anteriores',
+      'other': 'nos 30 dias anteriores',
+    });
+    return '$pct a mais que $_temp0';
+  }
+
+  @override
+  String usageChangeDown(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {
+      'day': 'nas 24 horas anteriores',
+      'week': 'nos 7 dias anteriores',
+      'other': 'nos 30 dias anteriores',
+    });
+    return '$pct a menos que $_temp0';
+  }
+
+  @override
+  String usageChangeSame(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {
+      'day': 'nas 24 horas anteriores',
+      'week': 'nos 7 dias anteriores',
+      'other': 'nos 30 dias anteriores',
+    });
+    return 'O mesmo que $_temp0';
+  }
+
+  @override
+  String usagePaceMonth(String amount) {
+    return '≈ $amount em 30 dias neste ritmo';
+  }
+
+  @override
+  String usagePaceDay(String amount) {
+    return '≈ $amount por dia';
+  }
+
+  @override
+  String usageShareOfRange(String pct) {
+    return '$pct do período';
+  }
+
+  @override
+  String usageWeekOf(String date) {
+    return 'Semana de $date';
+  }
+
+  @override
+  String usageTokenCount(String count) {
+    return '$count tokens';
+  }
+
+  @override
+  String get usageShowAll => 'Mostrar todos os agentes';
+
+  @override
+  String usageChartSummary(String range, String total, String when, String peak) {
+    return '$range, $total. O maior: $when, $peak.';
+  }
+
+  @override
+  String get usageChartHint => 'Toque e arraste pelas barras para ler cada uma.';
+
+  @override
+  String get usageBreakdown => 'PARA ONDE FOI';
+
+  @override
+  String get usageByAgent => 'Por agente';
+
+  @override
+  String get usageByModel => 'Por modelo';
+
+  @override
+  String get usageByWorktree => 'Por worktree';
+
+  @override
+  String get usageCache => 'Cache';
+
+  @override
+  String usageCacheHit(String pct) {
+    return '$pct de cache hit';
+  }
+
+  @override
+  String get usageCacheHitRate => 'Cache hit';
+
+  @override
+  String usageSessions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count sessões', one: '1 sessão');
+    return '$_temp0';
+  }
+
+  @override
+  String usageMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count requisições', one: '1 requisição');
+    return '$_temp0';
+  }
+
+  @override
+  String get usageNoPrice => 'sem preço de tabela';
+
+  @override
+  String get usageByAgentHint => 'Toque num agente para mostrar só ele no gráfico.';
+
+  @override
+  String get usageByWorktreeNote => 'Uma sessão conta para a pasta onde começou.';
+
+  @override
+  String usageCacheSaved(String amount) {
+    return 'Economizou ≈ $amount em relação ao preço do input';
+  }
+
+  @override
+  String get usageCacheReads => 'Cache read';
+
+  @override
+  String get usageCacheWrites => 'Cache write';
+
+  @override
+  String get usageCacheInput => 'Input sem cache';
+
+  @override
+  String get usageCacheByModel => 'CACHE HIT POR MODELO';
+
+  @override
+  String get usageCacheDefinition =>
+      'Cache hit = cache read ÷ input. Cai com uma sessão nova, uma pausa longa ou uma mudança no início do prompt.';
+
+  @override
+  String usagePricesAsOf(String date) {
+    return 'Uma estimativa a preços de tabela de $date, não uma fatura.';
+  }
+
+  @override
+  String get usageTruncated => 'Algumas linhas ficaram de fora; os totais contam tudo.';
+
+  @override
+  String get usageEmptyTitle => 'Nenhum gasto';
+
+  @override
+  String get usageEmptyBody => 'Nenhum agente usou um modelo neste período. Tente um mais longo.';
+
+  @override
+  String get usageUnsupportedTitle => 'Esta box não informa o uso';
+
+  @override
+  String get usageUnsupportedBody => 'Atualize o SwarmBox na box para ver o que os agentes gastam.';
+
+  @override
+  String get usageUnavailableTitle => 'Ainda não há uso para ler';
+
+  @override
+  String get usageUnavailableBody => 'A box não tem o relatório de uso: atualize a imagem dela.';
+
+  @override
+  String get usageFailedTitle => 'Não deu para ler o uso';
+
+  @override
+  String get usageFailedBody => 'Puxe para baixo para tentar de novo.';
+
+  @override
+  String get usageRetry => 'Tentar de novo';
+
+  @override
+  String get viewerShare => 'Compartilhar';
+
+  @override
+  String get viewerShowSource => 'Mostrar código-fonte';
+
+  @override
+  String get viewerShowFormatted => 'Mostrar formatado';
+
+  @override
+  String get viewerWrapLines => 'Quebrar linhas';
+
+  @override
+  String get viewerFullPath => 'Caminho completo';
+
+  @override
+  String get viewerCopyPath => 'Copiar caminho';
+
+  @override
+  String get viewerCopied => 'Copiado';
+
+  @override
+  String get viewerCopyCode => 'Copiar código';
+
+  @override
+  String get viewerDiagram => 'Diagrama Mermaid';
+
+  @override
+  String viewerTruncated(String shown, String size) {
+    return 'Mostrando os primeiros $shown de $size';
+  }
+
+  @override
+  String get viewerLoadMore => 'Carregar mais';
+
+  @override
+  String viewerRowsCut(int count) {
+    return 'As primeiras $count linhas';
+  }
+
+  @override
+  String viewerRowTitle(int number) {
+    return 'Linha $number';
+  }
+
+  @override
+  String viewerJsonKeys(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count chaves', one: '1 chave');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerJsonItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count itens', one: '1 item');
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerNotJson => 'Não foi possível ler este JSON: o código-fonte é mostrado';
+
+  @override
+  String viewerImageCount(int index, int count) {
+    return '$index de $count';
+  }
+
+  @override
+  String get viewerOpenIn => 'Abrir em…';
+
+  @override
+  String get viewerOtherHint => 'Outro app do aparelho abre este arquivo.';
+
+  @override
+  String viewerKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'pdf': 'Documento PDF',
+      'video': 'Vídeo',
+      'audio': 'Áudio',
+      'html': 'Página web',
+      'other': 'Arquivo',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'Este arquivo não existe mais',
+      'outsideRoot': 'Este arquivo está fora das pastas que a box compartilha',
+      'restricted': 'A box nunca mostra este arquivo',
+      'tooLarge': 'Este arquivo é grande demais para o celular',
+      'folder': 'Isto é uma pasta',
+      'notText': 'Este arquivo não é texto',
+      'unsupported': 'Esta box ainda não mostra arquivos',
+      'unreachable': 'Não foi possível alcançar a box',
+      'other': 'Não foi possível ler o arquivo',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblemHint(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'restricted': 'Chaves, logins e as configurações da própria box ficam na box.',
+      'unsupported': 'Atualize a box para abrir arquivos pelo app.',
+      'unreachable': 'Puxe para baixo para tentar de novo.',
+      'other': 'Puxe para baixo para tentar de novo.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerRetry => 'Tentar de novo';
+
+  @override
+  String get viewerShareFailed => 'Não foi possível compartilhar este arquivo';
+
+  @override
+  String get viewerImageFailed => 'Não foi possível mostrar esta imagem';
+
+  @override
+  String get viewerChecked => 'feito';
+
+  @override
+  String get viewerUnchecked => 'a fazer';
+
+  @override
+  String viewerAlert(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'note': 'Nota',
+      'tip': 'Dica',
+      'important': 'Importante',
+      'warning': 'Atenção',
+      'caution': 'Cuidado',
+      'other': 'Nota',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerLoading => 'Carregando o arquivo';
+
+  @override
   String get agentActionRename => 'Renomear';
 
   @override

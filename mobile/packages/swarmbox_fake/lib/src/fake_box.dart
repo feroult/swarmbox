@@ -583,7 +583,7 @@ class FakeBox {
       '> ${a.title.toLowerCase()}',
       '',
       if (a.message != null) '● ${a.message}',
-      '  ⎿ ~/NOTES.md · https://swarmbox.dev/docs', // a path and a URL, to show the links
+      '  ⎿ ~/shop-api/README.md · https://swarmbox.dev/docs', // a path of the demo tree and a URL, to show the links
       '',
       '> ',
     ],
@@ -889,9 +889,13 @@ class FakeBox {
     return (bytes: bytes, mime: _typeOf(resolved, FileKind.file).$2);
   }
 
-  /// The dev servers (`GET /previews`): one shared and up, one shared and down, one only detected.
+  /// Whether [previews] lists its three dev servers, or none (an empty list: `?demo=empty`, the tests of it).
+  bool hasPreviews = true;
+
+  /// The dev servers (`GET /previews`): one shared and up, one shared and down, one only detected; none without
+  /// [hasPreviews].
   PreviewList previews() {
-    final json = example('preview-list/shared-and-detected.json');
+    final json = example(hasPreviews ? 'preview-list/shared-and-detected.json' : 'preview-list/none.json');
     final shift = _clock().difference(DateTime.parse(json['server_time']! as String));
     return PreviewList.fromJson(_shifted(json, shift)! as Map<String, Object?>)
         .copyWith(serverTime: _clock(), seq: _snapshot.headSeq);
