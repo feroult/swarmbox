@@ -1326,39 +1326,7 @@
   "@newShellTitle": {
     "description": "Title of the + bottom sheet when opening a new shell."
   },
-  "newSessionKind": "Kind",
-  "@newSessionKind": {
-    "description": "Label above the agent/shell picker in the New session sheet."
-  },
-  "newSessionPlace": "Repository / Folder",
-  "@newSessionPlace": {
-    "description": "Label above the repo/folder picker in the New session sheet."
-  },
-  "newSessionStartIn": "Start in (subfolder & stack)",
-  "@newSessionStartIn": {
-    "description": "Label above the subfolder picker in the New session sheet."
-  },
-  "newSessionOther": "Other…",
-  "@newSessionOther": {
-    "description": "Chip that opens a custom subfolder path input."
-  },
-  "newSessionOtherHint": "~/repo/subfolder",
-  "@newSessionOtherHint": {
-    "description": "Placeholder for the custom subfolder path input."
-  },
-  "newSessionWorkspace": "Workspace",
-  "@newSessionWorkspace": {
-    "description": "Label above New worktree / Same folder in the New session sheet."
-  },
-  "newSessionNewWorktree": "New worktree",
-  "@newSessionNewWorktree": {
-    "description": "Choice to isolate a new agent in its own git worktree."
-  },
-  "newSessionSameFolder": "Same folder",
-  "@newSessionSameFolder": {
-    "description": "Choice to open a new agent in the repository's main folder."
-  },
-  "newSessionFirstTask": "First task (optional)",
+  "newSessionFirstTask": "First task",
   "@newSessionFirstTask": {
     "description": "Label above the optional first prompt input in the New session sheet."
   },
@@ -1378,7 +1346,7 @@
       }
     }
   },
-  "newSessionOpenShellInPlace": "Open Shell in {place}",
+  "newSessionOpenShellInPlace": "Open a shell in {place}",
   "@newSessionOpenShellInPlace": {
     "description": "Primary CTA of the New session sheet for a shell.",
     "placeholders": {
@@ -1386,10 +1354,6 @@
         "type": "String"
       }
     }
-  },
-  "newSessionHomeFolder": "~ (home)",
-  "@newSessionHomeFolder": {
-    "description": "Option to start a session in the box user's home directory."
   },
   "agentTerminalLabel": "AGENT TERMINAL · live",
   "@agentTerminalLabel": {
@@ -1464,18 +1428,6 @@
     "placeholders": {
       "count": {
         "type": "int"
-      }
-    }
-  },
-  "newSessionRequested": "Asked the sysop to open {kind} in {place}",
-  "@newSessionRequested": {
-    "description": "Feedback shown when a new session request is sent through the sysop.",
-    "placeholders": {
-      "kind": {
-        "type": "String"
-      },
-      "place": {
-        "type": "String"
       }
     }
   },
@@ -4277,6 +4229,54 @@
   "@lensDialogSayAnother": {"description": "Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead."},
   "lensDialogKeysTitle": "Keys for {agent}",
   "@lensDialogKeysTitle": {"description": "Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.", "placeholders": {"agent": {"type": "String"}}},
+  "newSessionAgent": "Agent",
+  "@newSessionAgent": {"description": "Row of the New session form that pushes the list of agents."},
+  "newSessionWhere": "Where",
+  "@newSessionWhere": {"description": "Row of the New session form that pushes the list of places (recent, repositories, another folder)."},
+  "newSessionWorktreeSwitch": "Work in a new worktree",
+  "@newSessionWorktreeSwitch": {"description": "Switch of the New session form: the agent gets its own git worktree."},
+  "newSessionWorktreeFootOn": "Its own branch and folder beside the main checkout: nothing it does touches the checkout until you merge it.",
+  "@newSessionWorktreeFootOn": {"description": "Footer under the worktree switch when it is on."},
+  "newSessionWorktreeFootOff": "It works in the folder itself, on its current branch.",
+  "@newSessionWorktreeFootOff": {"description": "Footer under the worktree switch when it is off."},
+  "newSessionWorktreeFootAsk": "It works in the folder itself; if an agent already works there, the box asks first.",
+  "@newSessionWorktreeFootAsk": {"description": "Footer under the worktree switch when it is off and the box is set to ask."},
+  "newSessionDefault": "Default",
+  "@newSessionDefault": {"description": "Mark beside the box's default agent in the New session Agent list."},
+  "newSessionRecent": "Recent",
+  "@newSessionRecent": {"description": "Section of the New session Where list: the last places used from this device."},
+  "newSessionRepositories": "Repositories",
+  "@newSessionRepositories": {"description": "Section of the New session Where list: the box's repositories and folders."},
+  "newSessionFolders": "Other places",
+  "@newSessionFolders": {"description": "Section of the New session Where list: the home folder and Another folder…"},
+  "newSessionHome": "Home folder",
+  "@newSessionHome": {"description": "Row of the New session Where list: the box user's home folder."},
+  "newSessionAnotherFolder": "Another folder…",
+  "@newSessionAnotherFolder": {"description": "Row of the New session Where list: browse the box's folders to pick one."},
+  "newSessionWhole": "All of {repo}",
+  "@newSessionWhole": {"description": "First row of a repository's parts: start at the repository's root.", "placeholders": {"repo": {"type": "String"}}},
+  "newSessionParts": "Parts",
+  "@newSessionParts": {"description": "Section of a repository's parts list in the New session sheet: its folders."},
+  "newSessionPartsOf": "Parts of {repo}",
+  "@newSessionPartsOf": {"description": "Screen reader label of the button that pushes a repository's parts; also that list's title.", "placeholders": {"repo": {"type": "String"}}},
+  "newSessionPartsFoot": "Start in one part of the repository, with its own folder and stack.",
+  "@newSessionPartsFoot": {"description": "Footer under a repository's parts in the New session sheet."},
+  "newSessionNoFolders": "No folders inside",
+  "@newSessionNoFolders": {"description": "A folder of the New session pick list that holds no folders."},
+  "newSessionUseFolder": "Use this folder",
+  "@newSessionUseFolder": {"description": "Bottom button of the New session folder pick list: start the session in the folder shown."},
+  "newSessionPickTitle": "Choose a folder",
+  "@newSessionPickTitle": {"description": "Title of the folder pick list of the New session sheet, at the home folder."},
+  "newSessionRefused": "The box did not start it",
+  "@newSessionRefused": {"description": "Title above the box's own words when it refused to start a session."},
+  "newSessionOpenExisting": "Open the existing one",
+  "@newSessionOpenExisting": {"description": "Action when the box says an agent already works there: open that agent."},
+  "newSessionUseWorktree": "Start in a new worktree",
+  "@newSessionUseWorktree": {"description": "Action when the box says an agent already works there: start this one in a new worktree."},
+  "newSessionStarted": "Started {kind} in {place}",
+  "@newSessionStarted": {"description": "Shown after a New session started.", "placeholders": {"kind": {"type": "String"}, "place": {"type": "String"}}},
+  "newSessionAgentLine": "{kind, select, claude{Anthropic's coding agent} codex{OpenAI's coding agent} agy{Google's Antigravity agent} opencode{Open source, any model} shell{A terminal, no agent} other{An agent of this box}}",
+  "@newSessionAgentLine": {"description": "One line under each agent of the New session Agent list.", "placeholders": {"kind": {"type": "String"}}},
   "folderSortSize": "Size",
   "@folderSortSize": {"description": "A folder's entries ordered by size, largest first (in the folder browser's menu)."},
   "folderViewOptions": "View options",
@@ -4310,5 +4310,17 @@
   "viewerImageSize": "Size",
   "@viewerImageSize": {"description": "A row label in a picture's Info sheet: the file's size (12.4 KB)."},
   "viewerImageModified": "Modified",
-  "@viewerImageModified": {"description": "A row label in a picture's Info sheet: when the file last changed."}
+  "@viewerImageModified": {"description": "A row label in a picture's Info sheet: when the file last changed."},
+  "worktreeRowMerge": "Merge",
+  "@worktreeRowMerge": {"description": "Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base."},
+  "worktreeRowResolve": "Resolve",
+  "@worktreeRowResolve": {"description": "Button on a worktree's row on home when merging it would conflict, and its swipe action: hands the conflict to the Sysop."},
+  "worktreeRowCommits": "{count, plural, =0{nothing to merge} =1{1 commit} other{{count} commits}}",
+  "@worktreeRowCommits": {"description": "Under a worktree's branch on home, when the box does not say where its work stands: its commits not in the base.", "placeholders": {"count": {"type": "int"}}},
+  "worktreeRowMergeTitle": "Merge {branch} into {base}?",
+  "@worktreeRowMergeTitle": {"description": "Title of the confirm before home's Merge, where the box does not serve the worktree's own screen and its merge sheet.", "placeholders": {"branch": {"type": "String"}, "base": {"type": "String"}}},
+  "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
+  "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
+  "worktreeRowMergeOk": "Merge",
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."}
 }

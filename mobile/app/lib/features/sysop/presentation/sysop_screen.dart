@@ -22,6 +22,7 @@ import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
 import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
+import '../../agents/presentation/worktree_row.dart';
 import '../../common/presentation/stale_banner.dart';
 import '../../common/presentation/two_pane.dart';
 import '../../onboarding/application/onboarding_provider.dart';
@@ -185,6 +186,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                               openLens(context, agent);
                             },
                             onMergeWorktree: (w) => _mergeWorktree(context, w),
+                            onResolveWorktree: (w) => _resolveWorktree(context, w),
                           ),
                         ],
                         if (shells.isNotEmpty || parked.isNotEmpty) ...[
@@ -235,7 +237,24 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     );
   }
 
+  /// Home's Merge: the worktree's screen with its merge sheet open (M18's options), where the box serves it; else a
+  /// confirm, then the merge.
   Future<void> _mergeWorktree(BuildContext context, WorktreeRow w) async {
+    ref.read(hapticsProvider).light();
+    if (ref.read(worktreeScreenAvailableProvider)) {
+      unawaited(context.push(Routes.worktree(w.worktreeId, merge: true)));
+      return;
+    }
+    final l10n = context.l10n;
+    final sure = await showConfirm(
+      context,
+      key: const Key('wt-row-merge-confirm'),
+      title: l10n.worktreeRowMergeTitle(w.branch, w.base),
+      body: l10n.worktreeRowMergeBody(w.ahead, w.base),
+      confirmLabel: l10n.worktreeRowMergeOk,
+      confirmKey: const Key('wt-row-merge-ok'),
+    );
+    if (!sure || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       final result = await ref.read(sysopCommandsProvider).mergeWorktree(w.worktreeId);
@@ -272,6 +291,12 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(context.failureWords(f.kind)), duration: const Duration(seconds: 3)));
     }
+  }
+
+  /// Home's Resolve: the conflict, handed to the sysop, whose conversation shows its answer.
+  Future<void> _resolveWorktree(BuildContext context, WorktreeRow w) async {
+    ref.read(hapticsProvider).light();
+    await _askSysop(context, context.l10n.mergeConflictGoal(w.branch, w.base));
   }
 
   Future<void> _wakeParked(BuildContext context, ParkedRow p) async {
@@ -555,6 +580,7 @@ class _RepoGroupSection extends ConsumerWidget {
     required this.onAdd,
     required this.onOpenAgent,
     required this.onMergeWorktree,
+    required this.onResolveWorktree,
   });
 
   final SessionGroup group;
@@ -566,6 +592,7 @@ class _RepoGroupSection extends ConsumerWidget {
   final VoidCallback onAdd;
   final ValueChanged<AgentCard> onOpenAgent;
   final ValueChanged<WorktreeRow> onMergeWorktree;
+  final ValueChanged<WorktreeRow> onResolveWorktree;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -687,58 +714,13 @@ class _RepoGroupSection extends ConsumerWidget {
           ],
           for (final w in group.worktrees) ...[
             RepaintBoundary(
-              child: _WorktreeRowTap(
+              child: WorktreeHomeRow(
                 worktree: w,
-                child: Container(
-                  // No vertical padding: Merge's 48 px tap target fills the line, as tall as before.
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: c.separatorStrong),
-                  ),
-                  child: Row(
-                    children: [
-                      SbIcon('branch-sm', size: 12, color: c.textDim),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          w.work == null
-                              ? l10n.worktreeWaits(w.branch, w.base, w.ahead)
-                              : l10n.branchToBase(w.branch, w.base),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: SbTheme.mono(fontSize: 11, color: c.textMuted),
-                        ),
-                      ),
-                      // Where its work stands, with an icon and a word (the work axis).
-                      if (w.work case final work?) ...[
-                        const SizedBox(width: 8),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
-                          child: CardStateChip(
-                            key: Key('work-${w.worktreeId}'),
-                            state: work.stateIcon,
-                            text: work.text(context),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(width: 8),
-                      TextButton(
-                        key: Key('merge-${w.worktreeId}'),
-                        onPressed: () => onMergeWorktree(w),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: c.accentBg,
-                          foregroundColor: c.accent,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                        child: Text(l10n.merge, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
-                      ),
-                    ],
-                  ),
-                ),
+                onOpen: ref.watch(worktreeScreenAvailableProvider)
+                    ? () => unawaited(context.push(Routes.worktree(w.worktreeId)))
+                    : null,
+                onMerge: () => onMergeWorktree(w),
+                onResolve: () => onResolveWorktree(w),
               ),
             ),
             const SizedBox(height: 8),
@@ -1347,33 +1329,6 @@ class _Reaching extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A worktree row's tap: its screen (M18), where the box serves a worktree in full; nothing elsewhere (its Merge still
-/// works).
-class _WorktreeRowTap extends ConsumerWidget {
-  const _WorktreeRowTap({required this.worktree, required this.child});
-
-  final WorktreeRow worktree;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(worktreeScreenAvailableProvider)) return child;
-    return Semantics(
-      button: true,
-      hint: context.l10n.wtOpenHint,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: Key('worktree-${worktree.worktreeId}'),
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => unawaited(context.push(Routes.worktree(worktree.worktreeId))),
-          child: child,
         ),
       ),
     );
