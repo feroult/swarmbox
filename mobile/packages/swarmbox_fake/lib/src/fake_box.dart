@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import 'examples.g.dart';
+
+part 'demo_reads.dart';
 
 /// What the fake box refuses, as the real one would answer (04 §4.1): [error] is the body's `error`.
 final class FakeBoxRefusal implements Exception {
@@ -38,8 +41,11 @@ class FakeBox {
     final meta = BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>);
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
-      // The demo box sums up its tabs (sysop-first-design) and serves briefings, so it says it can.
-      meta: meta.copyWith(capabilities: {...meta.capabilities, 'summaries', 'briefing'}),
+      // The demo box sums up its tabs (sysop-first-design), serves briefings and the reads of 1.9, so it says it can.
+      meta: meta.copyWith(
+        apiVersion: '1.9',
+        capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19},
+      ),
       clock: now,
     );
   }
@@ -50,7 +56,17 @@ class FakeBox {
     final since = a.stateSince;
     if (since == null) return a;
     final summary = a.summary;
-    if (summary != null) return a.copyWith(summary: summary.copyWith(at: since.add(const Duration(seconds: 20))));
+    if (summary != null) {
+      final at = since.add(const Duration(seconds: 20));
+      // The example's blocked tab asks to run `rm -rf dist` while its summary speaks of another tab's apt-get (the
+      // shell's held approval): the demo says what its dialog says.
+      if (a.state == AgentState.blocked && a.message != null) {
+        return a.copyWith(
+          summary: summary.copyWith(at: at, text: _blockedText(a.message!)),
+        );
+      }
+      return a.copyWith(summary: summary.copyWith(at: at));
+    }
     if (a.agentId != 't1') return a;
     return a.copyWith(
       summary: AgentSummary(
@@ -64,6 +80,13 @@ class FakeBox {
     );
   }
 
+  /// What the sysop says of a tab held by its own dialog asking for [action].
+  static String _blockedText(String action) {
+    final command = RegExp(r'^\w+\((.+)\)$').firstMatch(action)?.group(1) ?? action;
+    return 'Wants to run $command to clear the old build before rebuilding. Waiting for you to allow it or say another '
+        'way.';
+  }
+
   static final _time = RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$');
 
   /// [json] with every time in it moved by [shift].
@@ -74,6 +97,9 @@ class FakeBox {
     final List<Object?> l => [for (final v in l) _shifted(v, shift)],
     _ => json,
   };
+
+  /// The capabilities of the reads and worktree commands of 1.9 (04 §4.7).
+  static const readsOf19 = {'files', 'previews', 'usage', 'worktrees.detail', 'worktrees.push'};
 
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {
@@ -600,8 +626,28 @@ class FakeBox {
     return agent;
   }
 
-  /// Closes a tab (`POST /agents/{id}/close`).
-  BoxEvent closeAgent(String agentId, {bool? dropPin}) => closeTab(agentId);
+  /// Closes a tab (`POST /agents/{id}/close`): a pinned agent is parked, to wake later, unless [dropPin].
+  BoxEvent closeAgent(String agentId, {bool? dropPin}) {
+    final a = agent(agentId);
+    final closed = closeTab(agentId);
+    final pinId = a.pinId;
+    if (pinId == null || dropPin == true || a.kind == AgentKind.shell) return closed;
+    return emit(
+      EventData.parkedUpdated(
+        Parked(
+          pinId: pinId,
+          title: a.title,
+          kind: a.kind,
+          cwd: a.cwd,
+          folderId: a.folderId,
+          resume: ResumeMode.withConversation,
+          missingCwd: false,
+          worktree: a.worktree,
+        ),
+      ),
+      origin: const EventOrigin(source: OriginSource.app),
+    );
+  }
 
   /// Renames a tab (`POST /agents/{id}/rename`): 1 to 60 characters.
   BoxEvent renameAgent(String agentId, String title) {
@@ -728,6 +774,443 @@ class FakeBox {
         riskyHint: riskyHint,
         state: transcript.trim().isEmpty ? VoiceTranscribeState.nothingHeard : VoiceTranscribeState.transcribed,
       );
+
+  // ---- The reads of 1.9 (04 §4.7): files, previews, usage, worktree detail; and push, sync, remove ----
+
+  /// The pushes of each repository's main checkout, by folder id.
+  final Map<String, _DemoPush> _pushes = {};
+
+  /// The worktrees' behind after a sync, by worktree id.
+  final Map<String, int> _synced = {};
+  final Map<String, int> _mergeCommits = {};
+  final Set<String> _removedWorktrees = {};
+
+  /// What a path points at (`GET /files/stat`): `~/…` or `/tmp/…`, a relative one against [cwd] (an agent's folder),
+  /// and a `:12`, `:12:3` or `#L12-L30` suffix read as its line when the path itself is not there.
+  FileStat fileStat(String path, {String? cwd}) {
+    final String resolved;
+    int? line, endLine, col;
+    try {
+      resolved = _resolve(path, cwd: cwd);
+      _kindOf(resolved);
+    } on FakeBoxRefusal catch (r) {
+      final m = _lineSuffix.firstMatch(path);
+      if (r.error.code != 'not_found' || m == null) rethrow;
+      line = int.parse(m.group(2) ?? m.group(4)!);
+      col = m.group(3) == null ? null : int.parse(m.group(3)!);
+      endLine = m.group(5) == null ? null : int.parse(m.group(5)!);
+      final s = fileStat(m.group(1)!, cwd: cwd);
+      return s.copyWith(line: line, endLine: endLine, col: col);
+    }
+    final kind = _kindOf(resolved);
+    final name = resolved.split('/').last;
+    final (category, mime) = _typeOf(resolved, kind);
+    return FileStat(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      path: resolved,
+      name: name,
+      dir: kind == FileKind.dir ? resolved : resolved.substring(0, resolved.lastIndexOf('/')),
+      kind: kind,
+      category: category,
+      mime: mime,
+      size: kind == FileKind.dir ? 0 : _fileAt(resolved)!.bytes.length,
+      mtime: _mtimeOf(resolved),
+    );
+  }
+
+  /// A folder's entries (`GET /files/list`): folders first, then by name.
+  FileList fileList(String path) {
+    final resolved = _resolve(path);
+    if (_kindOf(resolved) != FileKind.dir) throw FakeBoxRefusal('not_a_directory', '$resolved is not a folder');
+    final entries =
+        [
+          for (final name in _childrenOf(resolved))
+            () {
+              final p = resolved == '/' ? '/$name' : '$resolved/$name';
+              final kind = _kindOf(p);
+              final (category, _) = _typeOf(p, kind);
+              return FileEntry(
+                name: name,
+                path: p,
+                kind: kind,
+                category: category,
+                size: kind == FileKind.dir ? 0 : _fileAt(p)!.bytes.length,
+                mtime: _mtimeOf(p),
+              );
+            }(),
+        ]..sort((a, b) {
+          final dirs = (a.kind == FileKind.dir ? 0 : 1).compareTo(b.kind == FileKind.dir ? 0 : 1);
+          return dirs != 0 ? dirs : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+    return FileList(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      path: resolved,
+      entries: entries,
+      truncated: false,
+      omitted: 0,
+      omittedAtLeast: false,
+    );
+  }
+
+  /// A text file's first [max] bytes (`GET /files/read`): 256 KiB when absent, 2 MiB at most.
+  FileText fileRead(String path, {int? max}) {
+    final resolved = _resolve(path);
+    final file = _kindOf(resolved) == FileKind.file
+        ? _fileAt(resolved)!
+        : throw FakeBoxRefusal('not_a_file', '$resolved is a folder');
+    if (file.text == null) throw FakeBoxRefusal('not_text', '$resolved is not text');
+    final bytes = file.bytes;
+    final cap = (max ?? 256 * 1024).clamp(1, 2 * 1024 * 1024);
+    final cut = bytes.length > cap;
+    final (category, mime) = _typeOf(resolved, FileKind.file);
+    return FileText(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      path: resolved,
+      name: resolved.split('/').last,
+      category: category,
+      mime: mime,
+      size: bytes.length,
+      mtime: _mtimeOf(resolved),
+      text: utf8.decode(cut ? bytes.sublist(0, cap) : bytes, allowMalformed: true),
+      truncated: cut,
+      encoding: TextEncoding.utf8,
+    );
+  }
+
+  /// A file's bytes and MIME type (`GET /files/raw`); over 20 MiB is `too_large`.
+  ({Uint8List bytes, String mime}) fileRaw(String path) {
+    final resolved = _resolve(path);
+    if (_kindOf(resolved) != FileKind.file) throw FakeBoxRefusal('not_a_file', '$resolved is a folder');
+    final bytes = _fileAt(resolved)!.bytes;
+    if (bytes.length > 20 * 1024 * 1024) throw FakeBoxRefusal('too_large', '$resolved is over 20 MiB');
+    return (bytes: bytes, mime: _typeOf(resolved, FileKind.file).$2);
+  }
+
+  /// The dev servers (`GET /previews`): one shared and up, one shared and down, one only detected.
+  PreviewList previews() {
+    final json = example('preview-list/shared-and-detected.json');
+    final shift = _clock().difference(DateTime.parse(json['server_time']! as String));
+    return PreviewList.fromJson(_shifted(json, shift)! as Map<String, Object?>)
+        .copyWith(serverTime: _clock(), seq: _snapshot.headSeq);
+  }
+
+  /// What the agents spent in [period] (`GET /usage`), from a ledger of 40 days that is the same at each reload.
+  UsageReport usage({UsagePeriod period = UsagePeriod.week}) {
+    if (period == UsagePeriod.unknown) throw FakeBoxRefusal('bad_request', 'period is 24h, 7d, 30d or all');
+    return _usageReport(_clock(), _snapshot.headSeq, period);
+  }
+
+  /// A worktree in full (`GET /worktrees/{id}`): one of the snapshot's, or one a tab works in (`wt_<branch>`).
+  WorktreeDetail worktreeDetail(String worktreeId) {
+    final w = _worktree(worktreeId);
+    _settlePush(w.folder.folderId);
+    final folder = _snapshot.folders.firstWhere((f) => f.folderId == w.folder.folderId);
+    final story = w.story;
+    final files = [
+      for (final f in story.files)
+        ChangedFile(
+          path: f.$1,
+          status: f.$2,
+          added: '\n${f.$3}'.split('\n+').length - 1,
+          deleted: '\n${f.$3}'.split('\n-').length - 1,
+        ),
+    ];
+    final now = _clock();
+    return WorktreeDetail(
+      serverTime: now,
+      seq: _snapshot.headSeq,
+      worktreeId: w.id,
+      folderId: folder.folderId,
+      path: '${folder.path}/.worktrees/${w.branch}',
+      branch: w.branch,
+      base: w.base,
+      head: story.commits.isEmpty ? '0c1d2e3' : story.commits.first.$1,
+      ahead: w.ahead,
+      behind: w.behind,
+      uncommitted: w.uncommitted,
+      canMerge: w.canMerge,
+      landed: w.ahead == 0,
+      conflictFiles: w.canMerge ? const [] : story.conflictFiles,
+      commits: [
+        for (final c in story.commits)
+          WorktreeCommit(sha: c.$1, subject: c.$2, author: 'Ada Example', time: now.subtract(c.$3)),
+      ],
+      diffstat: DiffStat(
+        files: files.length,
+        insertions: files.fold(0, (s, f) => s + f.added),
+        deletions: files.fold(0, (s, f) => s + f.deleted),
+      ),
+      files: files,
+      main: MainCheckout(
+        branch: folder.branch,
+        uncommitted: folder.uncommitted ?? 0,
+        upstream: folder.upstream,
+        ahead: folder.ahead ?? 0,
+        behind: folder.behind ?? 0,
+        push: _pushJob(folder.folderId),
+      ),
+    );
+  }
+
+  /// A worktree's unified diff against its base (`GET /worktrees/{id}/diff`), of [file] or of all.
+  WorktreeDiff worktreeDiff(String worktreeId, {String? file}) {
+    final w = _worktree(worktreeId);
+    final files = [
+      for (final f in w.story.files)
+        if (file == null || f.$1 == file) f,
+    ];
+    if (file != null && files.isEmpty) throw FakeBoxRefusal('not_found', '$file did not change');
+    final text = StringBuffer();
+    for (final (path, status, hunks) in files) {
+      final added = status == FileChange.added;
+      text.writeln('diff --git a/$path b/$path');
+      if (added) text.writeln('new file mode 100644');
+      text.writeln('index ${added ? '0000000' : '1a2b3c4'}..5d6e7f8${added ? '' : ' 100644'}');
+      if (hunks.isEmpty) {
+        text.writeln('Binary files ${added ? '/dev/null' : 'a/$path'} and b/$path differ');
+        continue;
+      }
+      text
+        ..writeln(added ? '--- /dev/null' : '--- a/$path')
+        ..writeln('+++ b/$path')
+        ..write(hunks);
+    }
+    return WorktreeDiff(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      worktreeId: w.id,
+      base: w.base,
+      branch: w.branch,
+      file: file,
+      text: text.toString(),
+      truncated: false,
+    );
+  }
+
+  /// Pushes the main checkout of the worktree's repository (`POST /worktrees/{id}/push`): the hook runs, then the send;
+  /// the detail's `main.push` follows it, and the repository's ahead is 0 once it is pushed.
+  PushStarted pushWorktree(String worktreeId) {
+    final w = _worktree(worktreeId);
+    final folder = w.folder;
+    final running = _pushes[folder.folderId];
+    if (running != null && _clock().difference(running.at) < _pushTime) {
+      throw FakeBoxRefusal('push_running', 'a push of ${folder.name} is running');
+    }
+    if ((folder.uncommitted ?? 0) > 0) {
+      throw FakeBoxRefusal('dirty_base', '${folder.name} has ${folder.uncommitted} uncommitted changes');
+    }
+    final branch = folder.branch ?? (throw FakeBoxRefusal('detached_head', '${folder.name} is on a detached HEAD'));
+    final upstream = folder.upstream ?? (throw FakeBoxRefusal('no_remote', '${folder.name} has no upstream'));
+    _pushes[folder.folderId] = _DemoPush(
+      jobId: 'push_${folder.name}_${_clock().millisecondsSinceEpoch ~/ 1000}',
+      branch: branch,
+      upstream: upstream,
+      at: _clock(),
+      commits: folder.ahead ?? 0,
+    );
+    return PushStarted(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, job: _pushJob(folder.folderId)!);
+  }
+
+  /// Brings the base's new commits into a worktree (`POST /worktrees/{id}/sync`), by a merge or a [rebase]; a conflict
+  /// is aborted and answered with its files.
+  SyncWorktreeResult syncWorktree(String worktreeId, {bool rebase = false}) {
+    final w = _worktree(worktreeId);
+    if (w.uncommitted > 0) throw FakeBoxRefusal('dirty_worktree', '${w.branch} has uncommitted changes');
+    final mode = rebase ? SyncMode.rebase : SyncMode.merge;
+    if (w.story.conflictFiles.isNotEmpty && w.behind > 0) {
+      return SyncWorktreeResult(
+        serverTime: _clock(),
+        seq: _snapshot.headSeq,
+        ok: false,
+        synced: false,
+        conflict: true,
+        mode: mode,
+        files: w.story.conflictFiles,
+        ahead: w.ahead,
+        behind: w.behind,
+        message: 'sync (${mode.name}) conflict with ${w.base} in: ${w.story.conflictFiles.join(', ')}',
+      );
+    }
+    // A merge of new commits adds its merge commit; a worktree of the snapshot carries it in its record.
+    final merged = w.behind > 0 && !rebase;
+    _synced[w.id] = 0;
+    final live = w.live;
+    if (live != null) {
+      emit(
+        EventData.worktreeUpdated(live.copyWith(ahead: live.ahead + (merged ? 1 : 0))),
+        origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+      );
+    } else if (merged) {
+      _mergeCommits[w.id] = (_mergeCommits[w.id] ?? 0) + 1;
+    }
+    final after = _worktree(w.id);
+    return SyncWorktreeResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      ok: true,
+      synced: true,
+      conflict: false,
+      mode: mode,
+      ahead: after.ahead,
+      behind: 0,
+    );
+  }
+
+  /// Deletes a worktree and its branch (`POST /worktrees/{id}/remove`); without [force], one with uncommitted changes
+  /// or unmerged commits is refused. A tab working in it closes.
+  void removeWorktree(String worktreeId, {bool force = false}) {
+    final w = _worktree(worktreeId);
+    if (!force && w.uncommitted > 0) {
+      throw FakeBoxRefusal('dirty_worktree', '${w.branch} has ${w.uncommitted} uncommitted changes');
+    }
+    if (!force && w.ahead > 0) throw FakeBoxRefusal('unmerged_commits', '${w.branch} has ${w.ahead} unmerged commits');
+    _removedWorktrees.add(w.id);
+    for (final a in [..._snapshot.agents.where((a) => a.folderId == w.folder.folderId)]) {
+      if (a.worktree?.branch == w.branch) closeTab(a.agentId);
+    }
+    if (w.live != null) {
+      emit(
+        EventData.worktreeRemoved(WorktreeRef(worktreeId: w.id)),
+        origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+      );
+    }
+  }
+
+  static final _lineSuffix = RegExp(r'^(.+?)(?::(\d+)(?::(\d+))?|#L(\d+)(?:-L(\d+))?)$');
+  static final _worktreePath = RegExp(r'^(~/[^/]+)/\.worktrees/([^/]+)(/.*)?$');
+
+  /// [path] made whole (relative to [cwd], `.` and `..` read), or refused as the box's `allowedRoots` would.
+  String _resolve(String path, {String? cwd}) {
+    if (path.trim().isEmpty) throw FakeBoxRefusal('missing_path', 'a path');
+    final whole = path.startsWith('~') || path.startsWith('/') ? path : '${cwd ?? '~'}/$path';
+    final absolute = whole.startsWith('/');
+    final parts = <String>[];
+    for (final seg in whole.split('/')) {
+      if (seg.isEmpty || seg == '.') continue;
+      if (seg == '..') {
+        if (parts.length <= (absolute ? 0 : 1)) throw FakeBoxRefusal('outside_root', '$path is outside the box');
+        parts.removeLast();
+        continue;
+      }
+      parts.add(seg);
+    }
+    final out = absolute ? '/${parts.join('/')}' : parts.join('/');
+    final inRoot = out == '~' || out.startsWith('~/') || out == '/tmp' || out.startsWith('/tmp/');
+    if (!inRoot) throw FakeBoxRefusal('outside_root', '$out is outside the home and /tmp');
+    if (_restricted.any((r) => out == r || out.startsWith('$r/'))) {
+      throw FakeBoxRefusal('restricted_path', '$out is never served');
+    }
+    return out;
+  }
+
+  /// The worktree roots of the demo's repositories: `~/shop-api/.worktrees/retry-jitter` → `~/shop-api`.
+  Map<String, String> get _worktreeRoots => {
+    for (final w in _worktrees()) '${w.folder.path}/.worktrees/${w.branch}': w.folder.path,
+  };
+
+  /// Where [path]'s content is in the tree: a worktree shows its repository's files.
+  String _contentOf(String path) {
+    final m = _worktreePath.firstMatch(path);
+    if (m == null || !_worktreeRoots.containsKey('${m.group(1)}/.worktrees/${m.group(2)}')) return path;
+    return '${m.group(1)}${m.group(3) ?? ''}';
+  }
+
+  _DemoFile? _fileAt(String path) => _demoTree[_contentOf(path)];
+
+  List<String> _childrenOf(String dir) {
+    final key = _contentOf(dir);
+    final names = <String>{
+      for (final p in _demoTree.keys)
+        if (p.startsWith('$key/')) p.substring(key.length + 1).split('/').first,
+      for (final root in _worktreeRoots.keys)
+        if (root.startsWith('$dir/')) root.substring(dir.length + 1).split('/').first,
+    };
+    return names.toList();
+  }
+
+  FileKind _kindOf(String path) {
+    if (_fileAt(path) != null) return FileKind.file;
+    if (path == '~' || path == '/tmp' || _childrenOf(path).isNotEmpty) return FileKind.dir;
+    throw FakeBoxRefusal('not_found', 'no $path');
+  }
+
+  DateTime _mtimeOf(String path) {
+    final key = _contentOf(path);
+    final ages = [
+      for (final e in _demoTree.entries)
+        if (e.key == key || e.key.startsWith('$key/')) e.value.age,
+    ];
+    final age = ages.isEmpty ? const Duration(days: 1) : ages.reduce((a, b) => a < b ? a : b);
+    return _clock().subtract(age);
+  }
+
+  static (FileCategory, String) _typeOf(String path, FileKind kind) {
+    if (kind == FileKind.dir) return (FileCategory.dir, 'inode/directory');
+    final name = path.split('/').last;
+    final dot = name.lastIndexOf('.');
+    final ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    return _types[ext] ?? (FileCategory.binary, 'application/octet-stream');
+  }
+
+  /// Every worktree the box knows: the snapshot's, and those its tabs work in, less the removed.
+  List<_DemoWorktree> _worktrees() {
+    Folder? folderOf(String id) => _snapshot.folders.where((f) => f.folderId == id).firstOrNull;
+    final out = <String, _DemoWorktree>{};
+    for (final w in _snapshot.worktrees) {
+      final f = folderOf(w.folderId);
+      if (f != null) out[w.worktreeId] = _DemoWorktree(this, w.worktreeId, f, w.branch, w.base, live: w);
+    }
+    for (final a in _snapshot.agents) {
+      final t = a.worktree;
+      final f = folderOf(a.folderId);
+      if (t == null || f == null) continue;
+      final id = 'wt_${t.branch}';
+      if (!out.containsKey(id) && !_removedWorktrees.contains(id)) {
+        out[id] = _DemoWorktree(this, id, f, t.branch, t.base);
+      }
+    }
+    return out.values.toList();
+  }
+
+  _DemoWorktree _worktree(String worktreeId) => _worktrees().firstWhere(
+    (w) => w.id == worktreeId,
+    orElse: () => throw FakeBoxRefusal('no_such_worktree', 'no worktree $worktreeId'),
+  );
+
+  /// The push of [folderId]'s main checkout as it is now, by the clock: the hook, the send, then pushed.
+  PushJob? _pushJob(String folderId) {
+    final p = _pushes[folderId];
+    if (p == null) return null;
+    final elapsed = _clock().difference(p.at);
+    final done = elapsed >= _pushTime;
+    final hookOutput = 'pre-push: pytest -q\n142 passed in 4.1s\n';
+    final sendOutput = 'To github.com:example/shop-api.git\n   1a2b3c4..9f2c4e1  ${p.branch} -> ${p.branch}\n';
+    return PushJob(
+      jobId: p.jobId,
+      state: done ? PushState.pushed : PushState.pushing,
+      phase: elapsed < _hookTime ? PushPhase.hook : PushPhase.send,
+      hook: 'pre-push',
+      branch: p.branch,
+      upstream: p.upstream,
+      startedAt: p.at,
+      finishedAt: done ? p.at.add(_pushTime) : null,
+      elapsedMs: (done ? _pushTime : elapsed).inMilliseconds,
+      output: elapsed < _hookTime ? 'pre-push: pytest -q\n' : hookOutput + (done ? sendOutput : ''),
+      commits: done ? p.commits : null,
+    );
+  }
+
+  /// A push that finished leaves its repository with nothing ahead: the folder's update, once.
+  void _settlePush(String folderId) {
+    final p = _pushes[folderId];
+    if (p == null || p.settled || _clock().difference(p.at) < _pushTime) return;
+    p.settled = true;
+    final folder = _snapshot.folders.firstWhere((f) => f.folderId == folderId);
+    emit(EventData.folderUpdated(folder.copyWith(ahead: 0)), origin: const EventOrigin(source: OriginSource.box));
+  }
 
   /// Ends the live events: each listener gets its done event. It does not wait for them, so a listener that is
   /// never cancelled (a provider still alive) cannot hold it.
