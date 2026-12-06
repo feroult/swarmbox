@@ -13,6 +13,7 @@ import '../../../router/routes.dart';
 import '../../common/application/link_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../common/presentation/link_sheet.dart';
+import '../../common/presentation/screen_frame.dart';
 import '../application/file_viewer.dart';
 import '../application/folder_browser.dart';
 import '../domain/csv_table.dart';
@@ -153,7 +154,11 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
             unawaited(tellSysopAbout(context, _wanted, draft: context.l10n.viewerMissingAskDraft(_bare(_wanted)))),
       );
     } else if (loaded == null) {
-      body = const FileSkeleton();
+      body = LoadingSlot(
+        label: context.l10n.viewerLoading,
+        onRetry: () => unawaited(_refresh()),
+        child: const FileSkeleton(),
+      );
     } else {
       body = _renderer(loaded);
     }

@@ -28,8 +28,11 @@ class ConnectionScreen extends ConsumerWidget {
     final info = ref.watch(connectionInfoProvider);
     return ScreenFrame(
       title: l10n.connectionTitle,
+      // Before the app knows its box (the paired boxes still being read): waiting, said so, with Retry (M67).
       child: info == null
-          ? const SizedBox.shrink()
+          ? ref.watch(connectionSettledProvider)
+                ? const SizedBox.shrink()
+                : LoadingSlot(showDetails: false, onRetry: ref.read(pairedBoxesRetryProvider), child: const _Skeleton())
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
@@ -40,6 +43,27 @@ class ConnectionScreen extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// Before the app knows its box: the state's shape (its mark and two lines), quiet.
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.fromLTRB(24, 24, 24, 0),
+    child: Column(
+      children: [
+        SbSkeleton.circle(size: 72),
+        SizedBox(height: 16),
+        SbSkeleton(width: 150, height: 24),
+        SizedBox(height: 12),
+        SbSkeleton(width: 250, height: 13),
+        SizedBox(height: 8),
+        SbSkeleton(width: 180, height: 13),
+      ],
+    ),
+  );
 }
 
 /// The state, large: a round mark in its colour, the word, and the sentence that says what it means.

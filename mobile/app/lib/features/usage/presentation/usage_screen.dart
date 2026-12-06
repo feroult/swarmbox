@@ -62,27 +62,31 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                   : null,
             ),
             Expanded(
-              child: RefreshIndicator.adaptive(
-                onRefresh: _refresh,
-                color: c.accent,
-                child: _Capped(
-                  child: ListView(
-                    key: const Key('usage-list'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(top: 8, bottom: 32),
-                    children: switch ((summary, report.error)) {
-                      (final UsageSummary s, _) when !report.hasError || report.isLoading => _body(context, s),
-                      (_, final Object e) => [_problemOf(context, e)],
-                      _ => [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 96),
-                          child: Center(child: CircularProgressIndicator.adaptive()),
+              // The first read, still on its way: the loading slot says when it is slow (M67).
+              child: summary == null && !report.hasError
+                  ? LoadingSlot(
+                      onRetry: () => unawaited(_refresh()),
+                      child: const Padding(
+                        padding: EdgeInsets.only(top: 104),
+                        child: Align(alignment: Alignment.topCenter, child: CircularProgressIndicator.adaptive()),
+                      ),
+                    )
+                  : RefreshIndicator.adaptive(
+                      onRefresh: _refresh,
+                      color: c.accent,
+                      child: _Capped(
+                        child: ListView(
+                          key: const Key('usage-list'),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(top: 8, bottom: 32),
+                          children: switch ((summary, report.error)) {
+                            (final UsageSummary s, _) when !report.hasError || report.isLoading => _body(context, s),
+                            (_, final Object e) => [_problemOf(context, e)],
+                            _ => const [],
+                          },
                         ),
-                      ],
-                    },
-                  ),
-                ),
-              ),
+                      ),
+                    ),
             ),
           ],
         ),
