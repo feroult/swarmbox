@@ -23,6 +23,7 @@ import {
 import { SECURITY_HEADERS } from './http-utils.mjs';
 import { AuthError } from './mobile-auth.mjs';
 import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
+import { handleMobileWorktree } from './mobile-worktrees.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
 import {
   closeTabSession,
@@ -660,6 +661,12 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
       }
       throw new AuthError(409, (err && err.code) || 'merge_failed', (err && err.message) || 'merge failed');
     }
+  }
+
+  // The worktree screen (1.9): detail, diff, push, sync, remove (mobile-worktrees.mjs), signed and audited like merge.
+  if (pathname.startsWith('/worktrees/')) {
+    const helpers = { signed, auditOrFail, ack, jsonObject, only };
+    if (await handleMobileWorktree(req, url, method, pathname, { m, ctx, send, envelope, helpers })) return true;
   }
 
   const sized = /^\/agents\/([^/]+)\/size$/.exec(pathname);
