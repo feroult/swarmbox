@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
@@ -47,35 +48,17 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
   }
 
   Future<void> _confirmReset(BuildContext context) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialog) {
-        final c = SbColors.of(dialog);
-        return AlertDialog(
-          key: const Key('sysop-reset-dialog'),
-          backgroundColor: c.surfaceRaised,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text(
-            dialog.l10n.sysopResetTitle,
-            style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
-          ),
-          content: Text(dialog.l10n.sysopResetBody, style: SbTheme.sans(fontSize: 14, color: c.textMuted)),
-          actions: [
-            TextButton(
-              key: const Key('sysop-reset-cancel'),
-              onPressed: () => Navigator.of(dialog).pop(false),
-              child: Text(dialog.l10n.cancel),
-            ),
-            FilledButton(
-              key: const Key('sysop-reset-confirm'),
-              onPressed: () => Navigator.of(dialog).pop(true),
-              child: Text(dialog.l10n.sysopResetConfirm),
-            ),
-          ],
-        );
-      },
+    final sure = await showConfirm(
+      context,
+      key: const Key('sysop-reset-dialog'),
+      title: context.l10n.sysopResetTitle,
+      body: context.l10n.sysopResetBody,
+      confirmLabel: context.l10n.sysopResetConfirm,
+      destructive: true,
+      confirmKey: const Key('sysop-reset-confirm'),
+      cancelKey: const Key('sysop-reset-cancel'),
     );
-    if (sure != true || !context.mounted) return;
+    if (!sure || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(sysopCommandsProvider).resetSysop();
