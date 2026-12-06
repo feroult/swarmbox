@@ -1832,5 +1832,103 @@
         "example": "Full auto"
       }
     }
+  },
+  "agentActionRename": "Rename",
+  "@agentActionRename": {
+    "description": "An action on an agent's tab: rename it (context sheet, rename sheet's button)."
+  },
+  "agentActionInterrupt": "Interrupt",
+  "@agentActionInterrupt": {
+    "description": "An action on an agent's tab: interrupt what it is doing (swipe button, context sheet)."
+  },
+  "agentActionCopyBranch": "Copy branch",
+  "@agentActionCopyBranch": {
+    "description": "An action on an agent: copy the name of its git branch."
+  },
+  "agentActionClose": "Close",
+  "@agentActionClose": {
+    "description": "An action on an agent's tab: close it (swipe button, context sheet, the confirm's button)."
+  },
+  "agentActionMenu": "Agent actions",
+  "@agentActionMenu": {
+    "description": "The Lens header's button that opens the agent's actions (screen readers)."
+  },
+  "agentSwipePoint": "Point",
+  "@agentSwipePoint": {
+    "description": "The short word on the swipe button that points the sysop at this agent."
+  },
+  "agentSwipeUnpoint": "Unpoint",
+  "@agentSwipeUnpoint": {
+    "description": "The short word on the swipe button that stops pointing the sysop at this agent."
+  },
+  "agentInterrupted": "Interrupted {name}",
+  "@agentInterrupted": {
+    "description": "Said after an interrupt was sent to an agent.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "fix-tests"
+      }
+    }
+  },
+  "agentCloseTitle": "Close {name}?",
+  "@agentCloseTitle": {
+    "description": "The destructive confirm's title before closing an agent's tab.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "fix-tests"
+      }
+    }
+  },
+  "agentCloseWorking": "It is working: closing stops what it is doing.",
+  "@agentCloseWorking": {
+    "description": "In the close confirm, when the agent is working or blocked."
+  },
+  "agentCloseParked": "Its session is parked, to wake later with its conversation.",
+  "@agentCloseParked": {
+    "description": "In the close confirm: what happens to a pinned session."
+  },
+  "agentCloseParkedWorktree": "Its session is parked with its worktree {branch} and the commits in it, to wake later.",
+  "@agentCloseParkedWorktree": {
+    "description": "In the close confirm: a pinned session in a worktree.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      }
+    }
+  },
+  "agentClosePending": "Its worktree {branch} and the commits in it are kept as pending, to merge or remove.",
+  "@agentClosePending": {
+    "description": "In the close confirm: an unpinned session in a worktree; the worktree waits on home.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      }
+    }
+  },
+  "agentCloseEnds": "The tab closes, and nothing is kept to wake.",
+  "@agentCloseEnds": {
+    "description": "In the close confirm: neither a pin nor a worktree."
+  },
+  "agentClosed": "Closed {name}",
+  "@agentClosed": {
+    "description": "Said after an agent's tab was closed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "fix-tests"
+      }
+    }
+  },
+  "agentRenameTitle": "Rename the tab",
+  "@agentRenameTitle": {
+    "description": "The rename sheet's title."
+  },
+  "agentRenameHint": "Tab name",
+  "@agentRenameHint": {
+    "description": "The rename field's hint when empty."
   }
 }
