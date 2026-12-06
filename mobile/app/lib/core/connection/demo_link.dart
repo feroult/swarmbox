@@ -117,8 +117,10 @@ class DemoLink implements BoxLink {
   }
 
   @override
-  Future<void> closeAgent(String agentId, {bool? dropPin}) async =>
-      _refusals(() => box.closeAgent(agentId, dropPin: dropPin));
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async {
+    if (park != null) requireCapability(this, BoxCapability.agentsPark);
+    _refusals(() => box.closeAgent(agentId, dropPin: dropPin, park: park));
+  }
 
   @override
   Future<void> renameAgent(String agentId, String title) async => _refusals(() => box.renameAgent(agentId, title));
@@ -233,6 +235,55 @@ class DemoLink implements BoxLink {
   @override
   Future<void> removeWorktree(String worktreeId, {bool force = false}) async =>
       _needs(BoxCapability.worktreesDetail, () => box.removeWorktree(worktreeId, force: force));
+
+  // ---- 1.10 (04 §4.8) ----
+
+  @override
+  Future<PreviewShareResult> sharePreview(int port) async =>
+      _needs(BoxCapability.previewsManage, () => box.sharePreview(port));
+
+  @override
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false}) async =>
+      _needs(BoxCapability.previewsManage, () => box.removePreview(port, confirm: confirm));
+
+  @override
+  Future<PreviewRemoveResult> prunePreviews() async => _needs(BoxCapability.previewsManage, box.prunePreviews);
+
+  @override
+  Future<void> renameParked(String pinId, String title) async =>
+      _needs(BoxCapability.agentsPark, () => box.renameParked(pinId, title));
+
+  @override
+  Future<void> forgetParked(String pinId) async => _needs(BoxCapability.agentsPark, () => box.forgetParked(pinId));
+
+  @override
+  Future<WorktreeAgentResult> commitWorktree(
+    String worktreeId, {
+    bool thenMerge = false,
+    bool? squash,
+    bool? clean,
+  }) async => _needs(
+    BoxCapability.worktreesCommit,
+    () => box.commitWorktree(worktreeId, thenMerge: thenMerge, squash: squash, clean: clean),
+  );
+
+  @override
+  Future<WorktreeAgentResult> resolveWorktree(String worktreeId) async =>
+      _needs(BoxCapability.worktreesCommit, () => box.resolveWorktree(worktreeId));
+
+  @override
+  Future<WorktreeAgentResult> cancelQueuedMerge(String worktreeId) async =>
+      _needs(BoxCapability.worktreesCommit, () => box.cancelQueuedMerge(worktreeId));
+
+  @override
+  Future<PushJob?> repoMainAction(String repoId, RepoMainAction action) async => _needs(
+    BoxCapability.reposMain,
+    () => box.repoMainAction(repoId, action, confirm: action.destructive ? true : null)?.job,
+  );
+
+  @override
+  Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) async =>
+      _needs(BoxCapability.reposMain, () => box.mergeAllWorktrees(repoId, squash: squash, clean: clean));
 
   /// [read] when the demo box serves [capability] (a test may give it a meta without), else refused `unsupported`.
   T _needs<T>(String capability, T Function() read) {
