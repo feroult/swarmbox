@@ -201,3 +201,34 @@ enum UiLanguage {
   ptBr,
   unknown,
 }
+
+/// An action on a repository's main checkout (repo-main-request.schema.json `action`, 1.10).
+enum RepoMainAction {
+  commit,
+  verify,
+  @JsonValue('verify_and_push')
+  verifyAndPush,
+  push,
+  @JsonValue('fix_push')
+  fixPush,
+  @JsonValue('undo_merge')
+  undoMerge,
+  unknown;
+
+  /// Loses work (main's merge commit), so the person confirms it and the box refuses it without `confirm: true`.
+  bool get destructive => this == undoMerge;
+}
+
+/// Why Merge all queued or refused a worktree (merge-all-result.schema.json `reason`, 1.10).
+enum MergeAllReason {
+  @JsonValue('waits_for_commit')
+  waitsForCommit,
+  uncommitted,
+  @JsonValue('nothing_to_merge')
+  nothingToMerge,
+  blocked,
+  conflict,
+  @JsonValue('not_tried')
+  notTried,
+  unknown,
+}

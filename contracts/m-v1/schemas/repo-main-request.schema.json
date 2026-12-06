@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/repo-main-request.schema.json",
+  "title": "POST /m/v1/repos/{repo}/main",
+  "description": "An action on a repository's main checkout (1.10, capability repos.main), as the Studio's main actions (POST /api/worktrees/main/action). {repo} is the repository's folder_id (snapshot.folders, a worktree's folder_id). commit: the agent on main commits (the Studio's commit prompt); verify: the box runs the repository's checks, then the sysop hands off what failed; verify_and_push: the same, and pushes when they pass; push: push now, answered by a push-job (push-job.schema.json) that GET /worktrees/{id} follows as main.push; fix_push: the agent on main finds why the last push was refused, fixes it and pushes again; undo_merge: reset main to before the last merge the box made, which loses that merge's commit on main (the worktree's branch keeps them), so it needs confirm: true (400 confirm_required otherwise). Signed (agents.manage), no step-up. Every other action answers an ack (ack.schema.json) with goal_id null. Refused: 400 bad_body (an action not named here); 404 no_such_repo; 409 no_main_agent (commit, fix_push: no live agent tab on main), push_running, dirty_base, detached_head, no_remote (push), no_failed_push (fix_push), nothing_to_undo (undo_merge), operation_in_progress.",
+  "type": "object",
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["commit", "verify", "verify_and_push", "push", "fix_push", "undo_merge"] },
+    "confirm": { "description": "The person agreed to a destructive action (undo_merge).", "const": true }
+  },
+  "if": { "properties": { "action": { "const": "undo_merge" } } },
+  "then": { "required": ["action", "confirm"] },
+  "additionalProperties": false
+}

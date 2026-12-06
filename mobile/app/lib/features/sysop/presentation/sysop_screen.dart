@@ -541,13 +541,17 @@ class _RepoGroupSection extends ConsumerWidget {
         ),
         if (!collapsed) ...[
           for (final row in group.rows) ...[
-            _AgentHomeRow(
-              row: row,
-              unread: unreadIds.contains(row.card.agentId),
-              pointed: pointedId == row.card.agentId,
-              onTap: () => onOpenAgent(row.card),
-              onPoint: () => togglePoint(ref, row.card, pointedId: pointedId),
-              onLongPress: () => showAgentActions(context, ref, row.card, pointedId: pointedId),
+            AgentSwipeActions(
+              agent: row.card,
+              pointedId: pointedId,
+              child: _AgentHomeRow(
+                row: row,
+                unread: unreadIds.contains(row.card.agentId),
+                pointed: pointedId == row.card.agentId,
+                onTap: () => onOpenAgent(row.card),
+                onPoint: () => togglePoint(ref, row.card, pointedId: pointedId),
+                onLongPress: () => showAgentActions(context, ref, row.card, pointedId: pointedId),
+              ),
             ),
             const SizedBox(height: 8),
           ],

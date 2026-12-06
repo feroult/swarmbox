@@ -88,7 +88,7 @@ Future<void> showLinkSheet(BuildContext context, TerminalLink link, {String? cwd
             _Action('link-share', l10n.linkSharePath, share),
             _Action('link-tell-sysop', l10n.linkTellSysop, (_) {
               close();
-              unawaited(_tellSysop(context, target, agentId: agentId));
+              unawaited(tellSysopAbout(context, target, agentId: agentId));
             }),
           ],
         ];
@@ -137,7 +137,7 @@ Future<void> showLinkSheet(BuildContext context, TerminalLink link, {String? cwd
 
 /// Tell the sysop about a path: a compose sheet over the keyboard, the path already written, sent as a goal about the
 /// tab it came from.
-Future<void> _tellSysop(BuildContext context, String path, {String? agentId}) async {
+Future<void> tellSysopAbout(BuildContext context, String path, {String? agentId}) async {
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final failed = await showSbSheet<CommandFailure?>(
