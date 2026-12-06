@@ -20,7 +20,7 @@ import { handleMobileReads } from './mobile-reads.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 import { readLanguagePrefs } from './agent-language.mjs';
 
-export const API_VERSION = '1.10';
+export const API_VERSION = '1.12';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
@@ -267,6 +267,7 @@ async function capabilities(snapshot, m) {
   out.push('briefing');
   out.push('push.relay');
   out.push('files', 'previews', 'usage', 'previews.manage', 'agents.park');
+  out.push('box.settings');
   try {
     if (await m.voiceUp()) {
       out.push('voice.box_stt');

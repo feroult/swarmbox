@@ -86,7 +86,7 @@ try {
   // meta: 1.9, the reads' capabilities, the Studio's language choice.
   let r = await call('GET', '/meta');
   out('meta', r.data);
-  assert.equal(r.data.api_version, '1.10');
+  assert.equal(r.data.api_version, '1.12');
   for (const c of ['files', 'previews', 'usage']) assert.ok(r.data.capabilities.includes(c), c);
   assert.equal(r.data.ui_language, 'pt-BR');
 
