@@ -2842,4 +2842,407 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appearanceModeLine => 'System follows this device\'s dark or light mode, in the theme you choose below.';
+
+  @override
+  String get adminHead => 'ADMINISTRATION';
+
+  @override
+  String get adminStacks => 'Stacks';
+
+  @override
+  String get adminPackages => 'Packages';
+
+  @override
+  String get adminAddons => 'Addons';
+
+  @override
+  String get adminModels => 'Local models';
+
+  @override
+  String get adminRestart => 'Restart the box';
+
+  @override
+  String adminStacksWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count to trust', one: '1 to trust');
+    return '$_temp0';
+  }
+
+  @override
+  String adminProjectsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count projects',
+      one: '1 project',
+      zero: 'No projects',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminPackagesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count installed',
+      one: '1 installed',
+      zero: 'None',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminAddonsOn(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count on', one: '1 on');
+    return '$_temp0';
+  }
+
+  @override
+  String adminModelLoadedValue(String model) {
+    return '$model loaded';
+  }
+
+  @override
+  String get adminNoModelLoaded => 'None loaded';
+
+  @override
+  String get adminFoot => 'Changes here apply to the whole box, and each asks you to confirm it is you.';
+
+  @override
+  String get adminNotAllowedRow => 'Administration';
+
+  @override
+  String get adminNotAllowedValue => 'Not allowed';
+
+  @override
+  String get adminNotAllowedFoot =>
+      'This phone was paired without administration. To manage stacks, packages, addons and models from here, pair it again and allow Administration on the box\'s pairing screen.';
+
+  @override
+  String adminJobTitle(String kind, String target) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'stackTrust': 'Trust and build $target',
+      'stackBuild': 'Build $target',
+      'stackGc': 'Free space',
+      'packageAdd': 'Add $target',
+      'packageRemove': 'Remove $target',
+      'addonEnable': 'Turn on $target',
+      'addonDisable': 'Turn off $target',
+      'modelLoad': 'Load $target',
+      'modelUnload': 'Unload $target',
+      'modelDefault': 'Make $target the default',
+      'modelRemove': 'Remove $target',
+      'modelAdd': 'Download $target',
+      'restart': 'Restart the box',
+      'other': 'A job on the box',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String adminJobState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'running': 'Running',
+      'ok': 'Done',
+      'failed': 'Failed',
+      'cancelled': 'Cancelled',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminJobPhases => 'STEPS';
+
+  @override
+  String get adminJobLog => 'LOG';
+
+  @override
+  String get adminJobBackground => 'Hide';
+
+  @override
+  String get adminJobClose => 'Close';
+
+  @override
+  String get adminJobBackgroundNote =>
+      'You can close this: the job keeps running on the box, and the Box screen shows it.';
+
+  @override
+  String get adminJobCancel => 'Cancel job';
+
+  @override
+  String get adminJobCancelTitle => 'Cancel this job?';
+
+  @override
+  String get adminJobCancelBody => 'The box stops it where it is; what it finished stays.';
+
+  @override
+  String get adminJobKeepRunning => 'Keep running';
+
+  @override
+  String adminJobDoneSnack(String title) {
+    return '$title: done';
+  }
+
+  @override
+  String get adminNotifJobDone => 'Box job finished';
+
+  @override
+  String get adminNotifJobFailed => 'Box job failed';
+
+  @override
+  String get adminStepUpReason => 'Confirm it is you to change the box';
+
+  @override
+  String get adminLoadFailed => 'Could not read this from the box';
+
+  @override
+  String get adminTryAgain => 'Try again';
+
+  @override
+  String get adminStoreFree => 'Free on disk';
+
+  @override
+  String get adminStoreReclaimable => 'Unused by any stack';
+
+  @override
+  String get adminFreeSpace => 'Free space';
+
+  @override
+  String adminFreeSpaceTitle(String size) {
+    return 'Free $size?';
+  }
+
+  @override
+  String get adminFreeSpaceBody =>
+      'Deletes from the Nix store what no stack uses. A project that needs it again downloads it again.';
+
+  @override
+  String get adminFreeSpaceNothing => 'Nothing to free';
+
+  @override
+  String get adminProjectsHead => 'PROJECTS';
+
+  @override
+  String adminProjectState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'waiting': 'Waits for trust',
+      'ready': 'Ready',
+      'notBuilt': 'Not built',
+      'building': 'Building',
+      'orphan': 'Folder gone',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminProjectsFoot =>
+      'Swipe a project to build it again. A project you have not trusted yet asks in the Inbox.';
+
+  @override
+  String get adminBuildAgain => 'Build again';
+
+  @override
+  String get adminStacksUnavailable => 'This box has no stacks.';
+
+  @override
+  String get adminAgentHere => 'an agent works here';
+
+  @override
+  String adminTrustTitle(String path) {
+    return '$path wants to load its devenv';
+  }
+
+  @override
+  String get adminTrustBody => 'Loading it runs the project\'s code on the box.';
+
+  @override
+  String get adminTrustAction => 'Trust and build';
+
+  @override
+  String adminTrustConfirmTitle(String path) {
+    return 'Trust $path?';
+  }
+
+  @override
+  String get adminTrustConfirmBody =>
+      'Its devenv runs as you on the box, with your files and keys. Trust only a project you know.';
+
+  @override
+  String get adminPackagesSearch => 'Search nixpkgs';
+
+  @override
+  String get adminPackagesInstalledHead => 'INSTALLED ON THE BOX';
+
+  @override
+  String get adminResultsHead => 'RESULTS';
+
+  @override
+  String adminNoResults(String query) {
+    return 'Nothing matches “$query”';
+  }
+
+  @override
+  String get adminPackagesNone => 'No packages installed yet. Search to add one.';
+
+  @override
+  String get adminPackagesFoot => 'For the whole box: every shell and agent has them. Swipe one to remove it.';
+
+  @override
+  String get adminPackageAdd => 'Add to the box';
+
+  @override
+  String get adminRemove => 'Remove';
+
+  @override
+  String adminRemoveTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get adminPackageRemoveBody =>
+      'Shells and agents on the box stop finding it. A project\'s own stack keeps its copy.';
+
+  @override
+  String get adminPackageInstalled => 'Installed';
+
+  @override
+  String get adminVersion => 'Version';
+
+  @override
+  String get adminSearching => 'Searching…';
+
+  @override
+  String get adminAddonsAgentsHead => 'AGENTS';
+
+  @override
+  String get adminAddonsServicesHead => 'SERVICES';
+
+  @override
+  String get adminAddonsAgentsFoot => 'An agent turned off leaves New session; its open tabs keep running.';
+
+  @override
+  String adminAddonsRestartFoot(String names) {
+    return 'Turning $names on or off restarts the box\'s web service for a moment: this app reconnects by itself.';
+  }
+
+  @override
+  String get adminModelsRunsOn => 'Runs on';
+
+  @override
+  String get adminModelsHeadroom => 'Free memory';
+
+  @override
+  String adminModelsHeadroomValue(String free, String total) {
+    return '$free of $total';
+  }
+
+  @override
+  String get adminModelsHead => 'MODELS';
+
+  @override
+  String adminModelState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'loaded': 'Loaded',
+      'downloaded': 'Downloaded',
+      'missing': 'Not downloaded',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminModelDefault => 'Default';
+
+  @override
+  String get adminModelsFoot => 'Tap a model to load, unload or remove it.';
+
+  @override
+  String get adminModelAdd => 'Add a model';
+
+  @override
+  String get adminModelLoad => 'Load';
+
+  @override
+  String get adminModelUnload => 'Unload';
+
+  @override
+  String get adminModelMakeDefault => 'Make default';
+
+  @override
+  String adminModelRemoveBody(String size) {
+    return 'Deletes its $size file from the box. Downloading it again takes a while.';
+  }
+
+  @override
+  String adminModelSheetMessage(String size, String need) {
+    return '$size · needs $need of memory';
+  }
+
+  @override
+  String get adminModelsUnavailable => 'Local models are off. Turn on the local-models addon to use them.';
+
+  @override
+  String get adminModelSearch => 'Search Hugging Face';
+
+  @override
+  String get adminModelSearchHint => 'Type a model\'s name: qwen3, gemma, llama.';
+
+  @override
+  String get adminModelFits => 'Fits';
+
+  @override
+  String get adminModelTooBig => 'Too big';
+
+  @override
+  String get adminModelFile => 'File';
+
+  @override
+  String get adminModelSize => 'Size';
+
+  @override
+  String get adminModelNeeds => 'Needs';
+
+  @override
+  String get adminModelFreeNow => 'Box memory';
+
+  @override
+  String adminModelHeadroomOk(String need, String total) {
+    return 'It fits: it needs $need of the box\'s $total.';
+  }
+
+  @override
+  String adminModelHeadroomNo(String need, String total) {
+    return 'It does not fit: it needs $need and the box has $total. It would run slowly, if at all.';
+  }
+
+  @override
+  String adminModelDownload(String size) {
+    return 'Download $size';
+  }
+
+  @override
+  String get adminModelDownloadAnyway => 'Download anyway';
+
+  @override
+  String get adminRestartTitle => 'Restart the box?';
+
+  @override
+  String get adminRestartBody => 'Running sessions end; the pinned tabs come back. This app reconnects by itself.';
+
+  @override
+  String get adminRestartConfirm => 'Restart';
+
+  @override
+  String get adminRestartGoing => 'Restarting the box…';
+
+  @override
+  String get adminRestartWaiting => 'Waiting for the box to answer again…';
+
+  @override
+  String get adminRestartBack => 'The box is back';
+
+  @override
+  String get adminRestartNote => 'This comes back by itself: you can leave this screen.';
 }

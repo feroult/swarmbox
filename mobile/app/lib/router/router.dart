@@ -2,6 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/admin/presentation/addons_screen.dart';
+import '../features/admin/presentation/model_search_screen.dart';
+import '../features/admin/presentation/models_screen.dart';
+import '../features/admin/presentation/packages_screen.dart';
+import '../features/admin/presentation/restart_screen.dart';
+import '../features/admin/presentation/stacks_screen.dart';
 import '../features/agent_detail/presentation/lens_screen.dart';
 import '../features/agent_detail/presentation/terminal_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
@@ -128,6 +134,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 },
               ),
               GoRoute(path: Routes.settingsTheme.substring(1), builder: (context, state) => const ThemeFamilyScreen()),
+              GoRoute(path: Routes.adminStacks.substring(1), builder: (context, state) => const StacksScreen()),
+              GoRoute(path: Routes.adminPackages.substring(1), builder: (context, state) => const PackagesScreen()),
+              GoRoute(path: Routes.adminAddons.substring(1), builder: (context, state) => const AddonsScreen()),
+              GoRoute(path: Routes.adminModels.substring(1), builder: (context, state) => const ModelsScreen()),
+              GoRoute(path: Routes.adminModelAdd.substring(1), builder: (context, state) => const ModelSearchScreen()),
+              GoRoute(path: Routes.adminRestart.substring(1), builder: (context, state) => const RestartScreen()),
             ],
           ),
         ],
