@@ -50,9 +50,11 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
-      // One theme, the flavour's: it scales to the box's other palettes and to following the box's theme. MaterialApp
-      // animates the change.
-      theme: SbTheme.of(ref.watch(themeFlavorProvider)),
+      // Latte is the light theme and Mocha the dark one; the choice in Settings says which, or the system does.
+      // MaterialApp animates the change.
+      theme: SbTheme.light(),
+      darkTheme: SbTheme.dark(),
+      themeMode: ref.watch(themeChoiceProvider).mode,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: ref.watch(routerProvider),

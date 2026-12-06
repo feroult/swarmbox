@@ -120,6 +120,21 @@ void main() {
     expect(button.fontFamily, 'packages/swarmbox_ui/Inter');
   });
 
+  test('Latte\'s terminal colours read on its well: 4.5:1, bright black (dim text) 3:1', () {
+    double contrast(Color a, Color b) {
+      final (x, y) = (a.computeLuminance(), b.computeLuminance());
+      return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
+    }
+
+    final well = lattePalette.well;
+    expect(contrast(latteTermPalette.fg, well), greaterThanOrEqualTo(4.5));
+    for (var i = 0; i < 16; i++) {
+      expect(contrast(latteTermPalette.ansi16[i], well), greaterThanOrEqualTo(i == 8 ? 3 : 4.5), reason: 'colour $i');
+    }
+    expect(SbTheme.light().extension<SbTermPalette>(), latteTermPalette);
+    expect(SbTheme.dark().extension<SbTermPalette>(), mochaTermPalette);
+  });
+
   test('the repository groups\' accents are the Studio\'s, in its order', () {
     final js = File('../../../box/container/web/herdr/public/app/icons.js').readAsStringSync();
     final list = RegExp(r'REPO_GROUP_ACCENTS\s*=\s*\[([^\]]*)\]').firstMatch(js)!.group(1)!;

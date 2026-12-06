@@ -10,10 +10,10 @@ import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
 import '../../connection/domain/connection_info.dart';
 import '../application/settings_provider.dart';
-import '../application/theme_flavor.dart';
+import 'appearance_section.dart';
 
 /// 10 · Settings (design.css `.set-h`, `.set`, `.set-row`): this box (its name, where it is, the connection's
-/// diagnostics), the appearance (Mocha or Latte), the sysop's autonomy (shown, with what it means; it is changed on
+/// diagnostics), the appearance (System, Mocha or Latte), the sysop's autonomy (shown, with what it means; it is changed on
 /// the box), this device (its name, Forget this box) and the versions.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -22,7 +22,6 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    final flavor = ref.watch(themeFlavorProvider);
     final info = ref.watch(settingsProvider);
     final box = info.boxName;
     return ScreenFrame(
@@ -50,16 +49,7 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ],
-          SetHead(l10n.settingsAppearance, first: box == null),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SbSegmented<SbFlavor>(
-              key: const Key('theme'),
-              options: [for (final f in SbFlavor.values) (f, f.label)],
-              selected: flavor,
-              onChanged: (f) => ref.read(themeFlavorProvider.notifier).set(f),
-            ),
-          ),
+          AppearanceSection(first: box == null),
           if (box != null) ...[
             SetHead(l10n.settingsSysopSection),
             SetGroup(

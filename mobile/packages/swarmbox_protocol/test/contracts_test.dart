@@ -24,6 +24,7 @@ const _definitionsOnly = {
   'question',
   'summary',
   'dialog',
+  'file',
 };
 
 Object? _json(File f) => jsonDecode(f.readAsStringSync());

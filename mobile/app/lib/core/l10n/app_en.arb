@@ -1647,6 +1647,14 @@
       "box": { "type": "String", "example": "devbox" }
     }
   },
+  "appearanceSystem": "System",
+  "@appearanceSystem": {
+    "description": "Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema."
+  },
+  "appearanceSystemLine": "System follows this device's dark or light mode.",
+  "@appearanceSystemLine": {
+    "description": "The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho."
+  },
   "closedTabEnded": "This session has ended",
   "@closedTabEnded": {
     "description": "The Lens of a tab the box no longer has: under its last known name."

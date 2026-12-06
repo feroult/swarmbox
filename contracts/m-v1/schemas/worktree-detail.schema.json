@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/worktree-detail.schema.json",
+  "title": "GET /m/v1/worktrees/{id}",
+  "description": "One worktree in full, for its screen (1.9, capability worktrees.detail, scope read): what the Studio's worktree popover shows (swarmbox-worktree status). {id} is a worktree_id of the snapshot's worktrees, or of a worktree a live tab or a parked session uses; 404 no_such_worktree otherwise. The facts of the repository's main checkout, and its push job, ride along: polling this read is how the app follows a push.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["worktree_id", "folder_id", "path", "branch", "base", "head", "ahead", "behind", "uncommitted", "can_merge", "merge_block", "landed", "conflict_files", "commits", "diffstat", "files", "main"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "worktree_id": { "$ref": "common.schema.json#/$defs/id" },
+    "folder_id": { "description": "The repository it belongs to.", "$ref": "folder.schema.json#/$defs/folder_id" },
+    "path": { "description": "With the box user's home as ~.", "type": "string", "minLength": 1 },
+    "branch": { "description": "null on a detached HEAD.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+    "base": { "description": "The branch it merges into.", "type": "string", "minLength": 1 },
+    "head": { "description": "Its HEAD, abbreviated.", "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+    "ahead": { "description": "Its commits not on base (0 once they landed there).", "type": "integer", "minimum": 0 },
+    "behind": { "description": "Commits of base it does not have: what Sync brings.", "type": "integer", "minimum": 0 },
+    "uncommitted": { "description": "Changed files not committed in it.", "type": "integer", "minimum": 0 },
+    "can_merge": { "description": "A dry-run merge into base succeeds and nothing blocks it.", "type": "boolean" },
+    "merge_block": {
+      "description": "Why Merge is not offered, besides conflicts: base_missing (the base branch is gone), detached_head, base_checked_out_elsewhere (another worktree has the base checked out); null when nothing blocks it.",
+      "anyOf": [{ "enum": ["base_missing", "detached_head", "base_checked_out_elsewhere"] }, { "type": "null" }]
+    },
+    "landed": { "description": "Its changes are already in base (squash-merged or cherry-picked): nothing is left to merge.", "type": "boolean" },
+    "conflict_files": { "description": "Files the dry-run merge would conflict in, at most 100.", "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1 } },
+    "commits": {
+      "description": "Its commits not on base, newest first, at most 50 (ahead says how many there are).",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["sha", "subject", "author", "time"],
+        "properties": {
+          "sha": { "description": "Abbreviated.", "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+          "subject": { "description": "The first line of its message.", "type": "string" },
+          "author": { "description": "The author's name as git has it.", "type": "string" },
+          "time": { "description": "The commit time.", "$ref": "common.schema.json#/$defs/timestamp" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "diffstat": {
+      "description": "Its changes against base (git diff base...branch), all files counted.",
+      "type": "object",
+      "required": ["files", "insertions", "deletions"],
+      "properties": {
+        "files": { "type": "integer", "minimum": 0 },
+        "insertions": { "type": "integer", "minimum": 0 },
+        "deletions": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "files": {
+      "description": "The changed files, in git's order, at most 100 (diffstat.files says how many there are).",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["path", "status", "added", "deleted"],
+        "properties": {
+          "path": { "description": "Relative to the worktree's root (the new name of a rename).", "type": "string", "minLength": 1 },
+          "status": { "enum": ["added", "modified", "deleted", "renamed", "copied", "type_changed"] },
+          "added": { "description": "Lines added; 0 for a binary file.", "type": "integer", "minimum": 0 },
+          "deleted": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "main": {
+      "description": "The repository's main checkout, which Merge writes into and Push sends.",
+      "type": "object",
+      "required": ["branch", "uncommitted", "upstream", "ahead", "behind", "push"],
+      "properties": {
+        "branch": { "description": "null on a detached HEAD.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "uncommitted": { "type": "integer", "minimum": 0 },
+        "upstream": { "description": "Its upstream (origin/main), or null when it has none yet.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "ahead": { "description": "Commits not on the upstream: what Push sends.", "type": "integer", "minimum": 0 },
+        "behind": { "type": "integer", "minimum": 0 },
+        "push": {
+          "description": "The repository's last push started from the app or the Studio while it is worth showing (running; refused while HEAD is still what was refused; done while nothing new is to push), else null.",
+          "anyOf": [{ "$ref": "push-job.schema.json#/$defs/job" }, { "type": "null" }]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
