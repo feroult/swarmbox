@@ -27,6 +27,7 @@ Future<bool> showConfirm(
   Key? key,
   Key? confirmKey,
   Key? cancelKey,
+  String? confirmIdentifier,
 }) async {
   final sure = await showAdaptiveDialog<bool>(
     context: context,
@@ -40,6 +41,7 @@ Future<bool> showConfirm(
       destructive: destructive,
       confirmKey: confirmKey,
       cancelKey: cancelKey,
+      confirmIdentifier: confirmIdentifier,
     ),
   );
   return sure ?? false;
@@ -55,6 +57,7 @@ class _Confirm extends StatelessWidget {
     required this.destructive,
     required this.confirmKey,
     required this.cancelKey,
+    required this.confirmIdentifier,
   });
 
   final String title;
@@ -65,10 +68,15 @@ class _Confirm extends StatelessWidget {
   final Key? confirmKey;
   final Key? cancelKey;
 
+  /// The confirm action's semantics identifier (UI automation and the screenshot walks; never read aloud).
+  final String? confirmIdentifier;
+
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     void answer(bool sure) => Navigator.of(context).pop(sure);
+    Widget tagged(Widget action) =>
+        confirmIdentifier == null ? action : Semantics(container: true, identifier: confirmIdentifier, child: action);
     if (isCupertino(context)) {
       // The iOS alert: title sans 17 · 600, the message sans 13, the actions sans 17 across its foot.
       return CupertinoAlertDialog(
@@ -85,13 +93,15 @@ class _Confirm extends StatelessWidget {
             textStyle: SbTheme.sans(fontSize: 17, color: c.accent),
             child: Text(cancelLabel),
           ),
-          CupertinoDialogAction(
-            key: confirmKey,
-            isDefaultAction: !destructive,
-            isDestructiveAction: destructive,
-            onPressed: () => answer(true),
-            textStyle: SbTheme.sans(fontSize: 17, color: destructive ? c.danger : c.accent),
-            child: Text(confirmLabel),
+          tagged(
+            CupertinoDialogAction(
+              key: confirmKey,
+              isDefaultAction: !destructive,
+              isDestructiveAction: destructive,
+              onPressed: () => answer(true),
+              textStyle: SbTheme.sans(fontSize: 17, color: destructive ? c.danger : c.accent),
+              child: Text(confirmLabel),
+            ),
           ),
         ],
       );
@@ -116,13 +126,15 @@ class _Confirm extends StatelessWidget {
           style: TextButton.styleFrom(foregroundColor: c.accent, minimumSize: const Size(64, 48)),
           child: Text(cancelLabel),
         ),
-        FilledButton(
-          key: confirmKey,
-          onPressed: () => answer(true),
-          style: destructive
-              ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.background, elevation: 0)
-              : null,
-          child: Text(confirmLabel),
+        tagged(
+          FilledButton(
+            key: confirmKey,
+            onPressed: () => answer(true),
+            style: destructive
+                ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: c.background, elevation: 0)
+                : null,
+            child: Text(confirmLabel),
+          ),
         ),
       ],
     );
@@ -416,3 +428,178 @@ Widget adaptiveSwitch({Key? key, required bool value, required ValueChanged<bool
     return Switch(value: value, onChanged: onChanged, activeTrackColor: c.accent, activeThumbColor: c.background);
   },
 );
+
+/// One item of [AdaptiveMenuButton] or [AdaptiveMenuAnchor]: what it says, its `SbIcon` name, what it does, and whether
+/// it destroys something. [checked] (not null) makes it one of a set of choices, with a checkmark when true (the
+/// platform's way to show a menu's current sort or view); [groupStart] begins a new group, under a separator.
+class SbMenuItem {
+  const SbMenuItem({
+    required this.label,
+    required this.onSelected,
+    this.icon,
+    this.destructive = false,
+    this.key,
+    this.checked,
+    this.groupStart = false,
+  });
+
+  final String label;
+  final VoidCallback onSelected;
+  final String? icon;
+  final bool destructive;
+  final Key? key;
+  final bool? checked;
+  final bool groupStart;
+}
+
+/// The screen's menu of less frequent actions, in the platform's idiom: on iOS the pull-down menu of an ellipsis
+/// button (`CupertinoMenuAnchor`, opened by a tap or a press and drag); on Android the app bar's overflow menu (⋮).
+/// A 48 px target either way; [label] is what screen readers say for the button.
+class AdaptiveMenuButton extends StatelessWidget {
+  const AdaptiveMenuButton({super.key, required this.label, required this.items, this.buttonKey, this.identifier});
+
+  final String label;
+  final List<SbMenuItem> items;
+  final Key? buttonKey;
+
+  /// Its semantics identifier, for UI automation and the screenshot walks (never read aloud).
+  final String? identifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    if (isCupertino(context)) {
+      return AdaptiveMenuAnchor(
+        items: items,
+        // Its own node, labelled, whatever its row merges (a header that answers a long press merged it into the
+        // title, and left an unlabelled button: M83).
+        builder: (context, open) => Semantics(
+          container: true,
+          button: true,
+          label: label,
+          identifier: identifier,
+          onTap: open,
+          excludeSemantics: true,
+          child: CupertinoButton(
+            key: buttonKey,
+            minimumSize: const Size(48, 48),
+            padding: EdgeInsets.zero,
+            onPressed: open,
+            child: SbIcon('more', size: 22, color: c.accent),
+          ),
+        ),
+      );
+    }
+    // The overflow's ⋮ (the app's own dots, upright: no icon font to load) as one labelled button node: a label on the
+    // icon inside a popup button left Android with two nodes, ":More" and "button:More" (M93).
+    return AdaptiveMenuAnchor(
+      items: items,
+      builder: (context, open) => Semantics(
+        container: true,
+        button: true,
+        label: label,
+        identifier: identifier,
+        enabled: true,
+        focusable: true,
+        onTap: open,
+        excludeSemantics: true,
+        child: IconButton(
+          key: buttonKey,
+          onPressed: open,
+          icon: RotatedBox(quarterTurns: 1, child: SbIcon('more', size: 22, color: c.textMuted)),
+        ),
+      ),
+    );
+  }
+}
+
+/// A menu hung from any widget ([builder]'s, given the function that opens it): iOS's pull-down menu
+/// (`CupertinoMenuAnchor`, as a navigation title's menu or Back's history), Android's popup menu at the widget.
+class AdaptiveMenuAnchor extends StatelessWidget {
+  const AdaptiveMenuAnchor({super.key, required this.items, required this.builder});
+
+  final List<SbMenuItem> items;
+  final Widget Function(BuildContext context, VoidCallback open) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    if (isCupertino(context)) {
+      final checks = items.any((i) => i.checked != null);
+      return CupertinoMenuAnchor(
+        menuChildren: [
+          for (final (index, i) in items.indexed) ...[
+            if (i.groupStart && index > 0) const CupertinoMenuDivider(),
+            CupertinoMenuItem(
+              key: i.key,
+              isDestructiveAction: i.destructive,
+              onPressed: i.onSelected,
+              leading: !checks
+                  ? null
+                  : (i.checked ?? false)
+                  ? Icon(Icons.check_rounded, size: 18, color: c.text)
+                  : const SizedBox.shrink(),
+              trailing: i.icon == null ? null : SbIcon(i.icon!, size: 17, color: i.destructive ? c.danger : c.text),
+              child: Text(i.label),
+            ),
+          ],
+        ],
+        builder: (context, controller, _) =>
+            builder(context, () => controller.isOpen ? controller.close() : controller.open()),
+      );
+    }
+    return Builder(
+      builder: (anchor) => builder(anchor, () async {
+        final box = anchor.findRenderObject() as RenderBox?;
+        final overlay = Overlay.of(anchor).context.findRenderObject() as RenderBox?;
+        if (box == null || overlay == null) return;
+        final at = box.localToGlobal(Offset(0, box.size.height), ancestor: overlay);
+        final index = await showMenu<int>(
+          context: anchor,
+          color: c.surfaceRaised,
+          position: RelativeRect.fromRect(at & Size(box.size.width, 0), Offset.zero & overlay.size),
+          items: _materialMenuEntries(anchor, items),
+        );
+        if (index != null) items[index].onSelected();
+      }),
+    );
+  }
+}
+
+/// [items] as Material 3 popup menu rows: 48 px high, a checkmark before a chosen one, a divider before a group.
+List<PopupMenuEntry<int>> _materialMenuEntries(BuildContext context, List<SbMenuItem> items) {
+  final c = SbColors.of(context);
+  final checks = items.any((i) => i.checked != null);
+  return [
+    for (final (index, i) in items.indexed) ...[
+      if (i.groupStart && index > 0) const PopupMenuDivider(),
+      PopupMenuItem<int>(
+        key: i.key,
+        value: index,
+        height: 48,
+        child: Row(
+          children: [
+            if (checks) ...[
+              SizedBox(
+                width: 20,
+                child: (i.checked ?? false) ? Icon(Icons.check_rounded, size: 20, color: c.accent) : null,
+              ),
+              const SizedBox(width: 12),
+            ],
+            if (i.icon != null) ...[
+              SbIcon(i.icon!, size: 17, color: i.destructive ? c.danger : c.textMuted),
+              const SizedBox(width: 14),
+            ],
+            Flexible(
+              child: Text(
+                i.label,
+                overflow: TextOverflow.ellipsis,
+                style: SbTheme.sans(fontSize: 15, color: i.destructive ? c.danger : c.text),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  ];
+}

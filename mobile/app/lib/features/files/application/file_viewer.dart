@@ -43,7 +43,7 @@ final fileDocProvider = FutureProvider.autoDispose.family<FileDoc, FileRequest>(
         return _with(base, bytes: raw.bytes);
       case FileViewKind.other:
         return base;
-      case FileViewKind.markdown || FileViewKind.code || FileViewKind.table || FileViewKind.json:
+      case FileViewKind.markdown || FileViewKind.code || FileViewKind.table || FileViewKind.json || FileViewKind.html:
         final text = await link.fileRead(stat.path, max: req.max);
         return _with(base, text: text.text, truncated: text.truncated);
     }
@@ -116,7 +116,8 @@ FileViewKind _viewKind(FileStat s) => switch (s.category) {
   // An SVG is text the phone cannot draw as a picture: its source, highlighted.
   FileCategory.image => _isSvg(s.name) ? FileViewKind.code : FileViewKind.image,
   FileCategory.code => isTableName(s.name, s.mime) ? FileViewKind.table : FileViewKind.code,
-  FileCategory.html || FileCategory.pdf || FileCategory.video || FileCategory.audio => FileViewKind.other,
+  FileCategory.html => FileViewKind.html,
+  FileCategory.pdf || FileCategory.video || FileCategory.audio => FileViewKind.other,
   // Text the box has no category for (`.txt`, `.log`, `.env.example`) is still text.
   FileCategory.binary ||
   FileCategory.unknown ||
@@ -147,3 +148,18 @@ FileDoc _with(FileDoc d, {String? text, bool truncated = false, Uint8List? bytes
   truncated: truncated,
   bytes: bytes,
 );
+
+/// What a picture's Info says of its file: its size in bytes and when it last changed.
+typedef FileFacts = ({int size, DateTime mtime});
+
+/// [path]'s [FileFacts] (its `/files/stat`), null when the box cannot say.
+final fileFactsProvider = FutureProvider.autoDispose.family<FileFacts?, String>((ref, path) async {
+  final link = ref.watch(boxLinkProvider);
+  if (link == null) return null;
+  try {
+    final stat = await link.fileStat(path);
+    return (size: stat.size, mtime: stat.mtime);
+  } on Object {
+    return null;
+  }
+}, retry: _noRetry);

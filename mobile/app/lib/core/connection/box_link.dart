@@ -8,6 +8,8 @@ import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import '../storage/local_cache.dart';
+import 'demo_mode.dart';
+import 'known.dart';
 import 'known_boxes.dart';
 import 'link_status.dart';
 import 'paired_link.dart';
@@ -60,6 +62,10 @@ abstract interface class BoxLink {
   LinkKind get kind;
 
   BoxMeta get meta;
+
+  /// Whether [meta] is the box's own answer: false until the box first answers (a paired link's [meta] is a stand-in
+  /// until then, and its [capabilities] are empty, which says nothing of what the box serves).
+  bool get metaKnown;
 
   /// The state now; null until the first one arrives.
   Snapshot? get snapshot;
@@ -114,6 +120,10 @@ abstract interface class BoxLink {
   /// The size given back to the Studio, at once.
   Future<void> releaseSize(String agentId);
 
+  /// The tab's terminal, live (1.13, `terminal.stream`): the bytes of the stream [holdSize] holds, a replay first at
+  /// each hold; listening opens the socket, cancelling closes it. Null when the box cannot (the polled [screen] then).
+  Stream<TerminalSignal>? terminal(String agentId);
+
   /// The tab's redacted screen, its last [lines]; null when it did not change since [since] (the last one's `sig`).
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since});
 
@@ -154,6 +164,10 @@ abstract interface class BoxLink {
   /// Updates the sysop's autonomy configuration.
   Future<void> updateSysopConfig(Autonomy autonomy);
 
+  /// Changes any of the sysop's settings of 1.14 (brain, model, countdown, autoname, autocontext, summaries), as
+  /// [request] carries them; `meta.sysop` says them once the box has taken them.
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request);
+
   /// Preview-only voice transcription (returns text + confidence + riskyHint without publishing a goal).
   /// Generates a fresh signed request on every call/retry.
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint});
@@ -169,6 +183,9 @@ abstract interface class BoxLink {
 
   /// Live `sysop.notify` events routed by the attention engine (1.6).
   Stream<SysopNotification> get notifications;
+
+  /// The box's theme family as `box.theme` events change it (1.12); its value now is `meta.theme`.
+  Stream<BoxTheme> get boxThemes;
 
   /// Live activity pulses of working tabs (`agent.pulse`, 1.6): what a tab does this second, never journalled.
   Stream<AgentPulseFrame> get pulses;
@@ -254,10 +271,26 @@ abstract interface class BoxLink {
   /// [BoxCapability.reposMain].
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean});
 
+  // The box settings of m-v1 1.12 (04 §4.9), with [BoxCapability.boxSettings].
+
+  /// The box's languages, default agent, worktree mode and read-only facts.
+  Future<BoxSettings> boxSettings();
+
+  /// Changes what [request] carries; the settings after it.
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request);
+
+  // A repository's context of m-v1 1.14 (04 §4.11), with [BoxCapability.reposContext].
+
+  /// The sysop's orientation of the repository [repoId] (a folder id): its text, state and age.
+  Future<RepoContextDetail> repoContext(String repoId);
+
+  /// Asks the sysop to write [repoId]'s context again; it is `writing` on the folder until it ends.
+  Future<void> rewriteRepoContext(String repoId);
+
   Future<void> close();
 }
 
-/// The capabilities of m-v1 1.9 and 1.10 in `meta.capabilities` (04 §4.7, §4.8).
+/// The capabilities of m-v1 1.9, 1.10 and 1.12 in `meta.capabilities` (04 §4.7, §4.8, §4.9).
 abstract final class BoxCapability {
   static const files = 'files';
   static const previews = 'previews';
@@ -268,6 +301,16 @@ abstract final class BoxCapability {
   static const agentsPark = 'agents.park';
   static const worktreesCommit = 'worktrees.commit';
   static const reposMain = 'repos.main';
+  static const boxSettings = 'box.settings';
+
+  /// The sysop's activity (1.14): its events, its automations (pause, resume, cancel) and its notes (delete).
+  static const sysopActivity = 'sysop.activity';
+
+  /// A repository's context, read and written again (1.14).
+  static const reposContext = 'repos.context';
+
+  /// Administration of the box (1.11): where it is served, the app's own screens replace the Studio's.
+  static const boxAdmin = 'box.admin';
 }
 
 /// Refused `unsupported` unless [link]'s box serves [capability]: how every link gates the 1.9 and 1.10 calls.
@@ -292,9 +335,14 @@ extension BoxLinkPush on BoxLink {
   }
 }
 
-/// The box the app is linked to: the current paired box, or null before one is paired (the demo and the Studio bridge
-/// override it at start: main.dart).
+/// The box the app is linked to: the demo box while the demo mode is on, else the current paired box, or null before one
+/// is paired (the Studio bridge overrides it at start: main.dart).
 final boxLinkProvider = Provider<BoxLink?>((ref) {
+  if (ref.watch(demoModeProvider)) {
+    final demo = ref.read(demoLinkFactoryProvider)();
+    ref.onDispose(demo.close);
+    return demo;
+  }
   // The link follows who the box is, not what rotates (its Access refresh token is kept apart: known_boxes.dart).
   final current = ref.watch(knownBoxesProvider.select((k) => k.value?.current));
   if (current == null) return null;
@@ -436,4 +484,25 @@ final boxSnapshotProvider = StreamProvider<Snapshot?>((ref) {
   }
 
   return controller.stream;
+});
+
+/// The linked box's state as the app knows it (mobile plan M70): unknown while the paired boxes load or before the
+/// first snapshot (live or the offline copy) arrives, absent without a box, else the snapshot.
+final knownSnapshotProvider = Provider<Known<Snapshot>>((ref) {
+  if (!ref.watch(boxLinkSettledProvider)) return const Known.unknown();
+  if (ref.watch(boxLinkProvider) == null) return const Known.absent();
+  final snapshot = ref.watch(boxSnapshotProvider).value;
+  return snapshot == null ? const Known.unknown() : Known.present(snapshot);
+});
+
+/// Whether the linked box serves [capability] (`meta.capabilities`), as the app knows it: unknown while the paired
+/// boxes load or before the box's meta arrives, absent without a box or when the box's meta lacks it, else present.
+/// A screen shows its skeleton while unknown, and says "not reported" only when absent.
+final boxCapabilityProvider = Provider.family<Known<String>, String>((ref, capability) {
+  if (!ref.watch(boxLinkSettledProvider)) return const Known.unknown();
+  ref.watch(boxLinkStatusProvider); // the meta arrives with the link's first answer, and again after a drop
+  final link = ref.watch(boxLinkProvider);
+  if (link == null) return const Known.absent();
+  if (!link.metaKnown) return const Known.unknown();
+  return link.capabilities.contains(capability) ? Known.present(capability) : const Known.absent();
 });

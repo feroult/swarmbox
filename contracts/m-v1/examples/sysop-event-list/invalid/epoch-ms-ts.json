@@ -1,0 +1,20 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "events": [
+    {
+      "id": "ev-1",
+      "kind": "notify",
+      "ts": 1765000003000,
+      "text": "x",
+      "agent_id": null,
+      "repo": null,
+      "phase": null,
+      "level": "ok",
+      "automation_id": null,
+      "error": null,
+      "took_ms": null
+    }
+  ],
+  "truncated": false
+}

@@ -1,0 +1,20 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "automations": [
+    {
+      "id": "a1",
+      "kind": "schedule",
+      "state": "cancelled",
+      "description": "x",
+      "prompt": "y",
+      "runs": 0,
+      "next_at": null,
+      "last_at": null,
+      "expires_at": null,
+      "ended_at": null,
+      "agent_id": null,
+      "why": null
+    }
+  ]
+}

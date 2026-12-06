@@ -6,10 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../common/application/link_actions.dart';
+import '../../common/presentation/screen_anchor.dart';
+import '../../common/presentation/two_pane.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/domain/sysop_home.dart';
 import '../../sysop/presentation/command_words.dart';
@@ -18,22 +21,27 @@ import '../domain/agent_card.dart';
 import 'rename_sheet.dart';
 import 'swipe_actions.dart';
 
-/// Opens an agent's Lens: what a tap on it does, on the rail, in Sessions and in the conversation (ux §4).
-void openLens(BuildContext context, AgentCard agent) => context.push(Routes.lens(agent.agentId));
+/// Opens an agent's Lens: what a tap on it does, on the rail, in Sessions and in the conversation (ux §4). From home's
+/// list on a tablet it opens on the right ([openDetail]).
+void openLens(BuildContext context, AgentCard agent) => openDetail(context, Routes.lens(agent.agentId));
 
 /// Points the sysop at [agent], or clears it when it is the one pointed at ([pointedId]).
 void togglePoint(WidgetRef ref, AgentCard agent, {String? pointedId}) =>
     ref.read(pointedAgentProvider.notifier).toggle(agent.agentId, current: pointedId);
 
 /// What can be done to an agent, in the order its context sheet offers them (Close, destructive, last).
-enum AgentAction { point, open, rename, interrupt, files, copyPath, copyBranch, sharePath, close }
+enum AgentAction { point, open, rename, interrupt, files, copyPath, copyBranch, sharePath, park, close }
 
 void _say(ScaffoldMessengerState? messenger, String text) => messenger
   ?..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
 
 /// One entry of the context sheet: what it says, and why it cannot be used now (null when it can).
-typedef _Entry = ({AgentAction action, String label, IconData icon, String? unable});
+typedef _Entry = ({AgentAction action, String label, IconData icon, String? unable, String? line});
+
+/// An entry with no line beneath it but its reason, when it cannot be used.
+_Entry _entry(AgentAction action, String label, IconData icon, {String? unable}) =>
+    (action: action, label: label, icon: icon, unable: unable, line: null);
 
 /// The entries for [agent]: [unable] says why what needs the box cannot be used now; [facts], where it runs.
 List<_Entry> _entries(
@@ -44,39 +52,36 @@ List<_Entry> _entries(
   String? pointedId,
   required bool inLens,
   bool files = false,
+  bool park = false,
 }) {
   final l10n = context.l10n;
   final why = unable == null ? null : context.unableWords(unable);
   final ios = isCupertino(context);
   return [
-    (
-      action: AgentAction.point,
-      label: pointedId == agent.agentId ? l10n.quickUnpoint : l10n.quickPoint,
-      icon: Icons.my_location_rounded,
-      unable: null,
+    _entry(
+      AgentAction.point,
+      pointedId == agent.agentId ? l10n.quickUnpoint : l10n.quickPoint,
+      Icons.my_location_rounded,
     ),
-    if (!inLens) (action: AgentAction.open, label: l10n.quickOpen, icon: Icons.open_in_full_rounded, unable: null),
-    (action: AgentAction.rename, label: l10n.agentActionRename, icon: Icons.edit_rounded, unable: why),
-    (action: AgentAction.interrupt, label: l10n.agentActionInterrupt, icon: Icons.pan_tool_rounded, unable: why),
+    if (!inLens) _entry(AgentAction.open, l10n.quickOpen, Icons.open_in_full_rounded),
+    _entry(AgentAction.rename, l10n.agentActionRename, Icons.edit_rounded, unable: why),
+    _entry(AgentAction.interrupt, l10n.agentActionInterrupt, Icons.pan_tool_rounded, unable: why),
     if (facts != null) ...[
       // Its folder in the folder browser (M20), when the box serves its files.
-      if (files) (action: AgentAction.files, label: l10n.lensFiles, icon: Icons.folder_open_rounded, unable: null),
-      (action: AgentAction.copyPath, label: l10n.linkCopyPath, icon: Icons.content_copy_rounded, unable: null),
-      if (facts.branch != null)
-        (
-          action: AgentAction.copyBranch,
-          label: l10n.agentActionCopyBranch,
-          icon: Icons.alt_route_rounded,
-          unable: null,
-        ),
-      (
-        action: AgentAction.sharePath,
-        label: l10n.linkSharePath,
-        icon: ios ? Icons.ios_share_rounded : Icons.share_rounded,
-        unable: null,
-      ),
+      if (files) _entry(AgentAction.files, l10n.lensFiles, Icons.folder_open_rounded),
+      _entry(AgentAction.copyPath, l10n.linkCopyPath, Icons.content_copy_rounded),
+      if (facts.branch != null) _entry(AgentAction.copyBranch, l10n.agentActionCopyBranch, Icons.alt_route_rounded),
+      _entry(AgentAction.sharePath, l10n.linkSharePath, ios ? Icons.ios_share_rounded : Icons.share_rounded),
     ],
-    (action: AgentAction.close, label: l10n.agentActionClose, icon: Icons.close_rounded, unable: why),
+    if (park && !agent.isShell)
+      (
+        action: AgentAction.park,
+        label: l10n.parkAction,
+        icon: Icons.local_parking_rounded,
+        unable: why,
+        line: l10n.parkActionLine,
+      ),
+    _entry(AgentAction.close, l10n.agentActionClose, Icons.close_rounded, unable: why),
   ];
 }
 
@@ -100,16 +105,20 @@ Future<void> showAgentActions(
     chosen = await showSbSheet<AgentAction>(
       context,
       builder: (sheet, _) => Consumer(
-        builder: (sheet, ref, _) => _ActionsSheet(
-          agent: agent,
-          entries: _entries(
-            sheet,
-            agent,
-            unable: ref.watch(unableProvider),
-            facts: ref.watch(agentFactsProvider(agent.agentId)),
-            pointedId: pointedId,
-            inLens: inLens,
-            files: ref.watch(canViewFilesProvider),
+        builder: (sheet, ref, _) => ScreenAnchor(
+          ScreenIds.agentActionsSheet,
+          child: _ActionsSheet(
+            agent: agent,
+            entries: _entries(
+              sheet,
+              agent,
+              unable: ref.watch(unableProvider),
+              facts: ref.watch(agentFactsProvider(agent.agentId)),
+              pointedId: pointedId,
+              inLens: inLens,
+              files: ref.watch(canViewFilesProvider),
+              park: ref.watch(canParkProvider),
+            ),
           ),
         ),
       ),
@@ -137,6 +146,7 @@ Future<AgentAction?> _showMenu(
     pointedId: pointedId,
     inLens: inLens,
     files: ref.read(canViewFilesProvider),
+    park: ref.read(canParkProvider),
   );
   return showMenu<AgentAction>(
     context: context,
@@ -190,6 +200,8 @@ Future<void> runAgentAction(
     case AgentAction.sharePath:
       if (facts == null) return;
       await ref.read(linkActionsProvider).share(facts.cwd, origin: origin);
+    case AgentAction.park:
+      await parkAgent(context, ref, agent);
     case AgentAction.close:
       await closeAgent(context, ref, agent);
   }
@@ -245,8 +257,60 @@ Future<void> closeAgent(BuildContext context, WidgetRef ref, AgentCard agent) as
   }
 }
 
-/// An agent's row with its swipe actions (as in Mail): from the start edge, Point the sysop; from the end, Interrupt
-/// and Close, a full swipe being Close (with its confirm). Screen readers get the three as custom actions.
+/// Parks [agent]: its terminal closes and its conversation is kept, to wake later. A working agent asks first (it stops
+/// mid-task); an idle one parks at once, with an Undo that wakes it again. A haptic marks it done.
+Future<void> parkAgent(BuildContext context, WidgetRef ref, AgentCard agent) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final l10n = context.l10n;
+  final words = context.failureWords;
+  final working = ref.read(agentFactsProvider(agent.agentId))?.working ?? agent.isBusy;
+  if (working) {
+    final sure = await showConfirm(
+      context,
+      key: const Key('agent-park-confirm'),
+      confirmKey: const Key('agent-park-yes'),
+      title: l10n.parkConfirmTitle(agent.title),
+      body: l10n.parkConfirmBody,
+      confirmLabel: l10n.parkAction,
+    );
+    if (!sure) return;
+  }
+  final commands = ref.read(sysopCommandsProvider);
+  final haptics = ref.read(hapticsProvider);
+  try {
+    final pinId = await commands.parkAgent(agent.agentId);
+    haptics.medium();
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const Key('agent-parked'),
+          content: Text(l10n.parkDone(agent.title)),
+          duration: const Duration(seconds: 5),
+          action: working || pinId == null
+              ? null
+              : SnackBarAction(
+                  key: const Key('agent-park-undo'),
+                  label: l10n.parkUndo,
+                  onPressed: () async {
+                    try {
+                      await commands.wakeParked(pinId);
+                      haptics.light();
+                    } on CommandFailure catch (f) {
+                      _say(messenger, words(f.kind));
+                    }
+                  },
+                ),
+        ),
+      );
+  } on CommandFailure catch (f) {
+    _say(messenger, words(f.kind));
+  }
+}
+
+/// An agent's row with its swipe actions (as in Mail): from the start edge, Point the sysop; from the end, Interrupt,
+/// Park (when the box parks on request) and Close, a full swipe being Close (with its confirm). Screen readers get them
+/// as custom actions.
 class AgentSwipeActions extends ConsumerWidget {
   const AgentSwipeActions({super.key, required this.agent, required this.child, this.pointedId});
 
@@ -259,6 +323,7 @@ class AgentSwipeActions extends ConsumerWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final live = ref.watch(unableProvider) == null;
+    final canPark = ref.watch(canParkProvider) && !agent.isShell;
     final pointed = pointedId == agent.agentId;
     return SwipeActions(
       key: Key('swipe-${agent.agentId}'),
@@ -282,6 +347,14 @@ class AgentSwipeActions extends ConsumerWidget {
             color: c.warning,
             onPressed: () => unawaited(interruptAgent(context, ref, agent)),
           ),
+          if (canPark)
+            SwipeAction(
+              key: Key('swipe-park-${agent.agentId}'),
+              label: l10n.parkAction,
+              icon: Icons.local_parking_rounded,
+              color: c.accentStrong,
+              onPressed: () => unawaited(parkAgent(context, ref, agent)),
+            ),
           SwipeAction(
             key: Key('swipe-close-${agent.agentId}'),
             label: l10n.agentActionClose,
@@ -392,36 +465,41 @@ class _EntryRow extends StatelessWidget {
     final c = SbColors.of(context);
     final enabled = entry.unable == null;
     final destructive = entry.action == AgentAction.close;
+    final line = entry.unable ?? entry.line;
     final tone = !enabled
         ? c.textDim
         : destructive
         ? c.danger
         : c.text;
-    return Row(
-      children: [
-        SizedBox(
-          width: 22,
-          child: Icon(entry.icon, size: 20, color: enabled ? (destructive ? c.danger : c.accent) : c.textDim),
-        ),
-        SizedBox(width: dense ? 12 : 14),
-        Flexible(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                entry.label,
-                style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: tone),
-              ),
-              if (entry.unable != null)
-                Text(
-                  entry.unable!,
-                  style: SbTheme.sans(fontSize: 12, height: 16 / 12, color: c.textDim),
-                ),
-            ],
+    // `agent-action.copyPath`: the same anchor in the sheet and in a tablet's menu, for the walk and UI automation.
+    return Semantics(
+      identifier: 'agent-action.${entry.action.name}',
+      child: Row(
+        children: [
+          SizedBox(
+            width: 22,
+            child: Icon(entry.icon, size: 20, color: enabled ? (destructive ? c.danger : c.accent) : c.textDim),
           ),
-        ),
-      ],
+          SizedBox(width: dense ? 12 : 14),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.label,
+                  style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: tone),
+                ),
+                if (line != null)
+                  Text(
+                    line,
+                    style: SbTheme.sans(fontSize: 12, height: 16 / 12, color: c.textDim),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

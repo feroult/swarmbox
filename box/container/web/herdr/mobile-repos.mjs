@@ -15,7 +15,7 @@ const keyOf = (p) => String(p || '').replace(/\/+$/, '') || String(p || '');
 const count = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
 
 /** Resolve a repository's `folder_id` (snapshot.folders / worktree.folder_id) to its repo root path, or null. */
-async function resolveRepoRoot(repoId, ctx) {
+export async function resolveRepoRoot(repoId, ctx) {
   const seen = new Set();
   const check = (p) => {
     if (typeof p !== 'string' || !p) return null;

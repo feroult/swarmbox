@@ -1,0 +1,1 @@
+- Added: the app reads a repository's context, the orientation the sysop writes for the agents that start there, and has the sysop write it again (Mobile API 1.14, capability `repos.context`: `GET /m/v1/repos/{repo}/context` and `POST /m/v1/repos/{repo}/context/rewrite`). It is the same digest and the same Rewrite as the Studio's; a rewrite from the phone is audited.

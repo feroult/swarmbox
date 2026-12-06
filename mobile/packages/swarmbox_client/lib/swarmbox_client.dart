@@ -13,3 +13,4 @@ export 'src/errors.dart';
 export 'src/event_socket.dart';
 export 'src/studio/studio_feed.dart';
 export 'src/studio/studio_snapshot.dart';
+export 'src/terminal_socket.dart';

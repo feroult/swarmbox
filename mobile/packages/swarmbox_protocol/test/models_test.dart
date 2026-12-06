@@ -19,6 +19,7 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'snapshot': (j) => Snapshot.fromJson(j).toJson(),
   'event': (j) => BoxEvent.fromJson(j).toJson(),
   'frame': (j) => ControlFrame.fromJson(j).toJson(),
+  'terminal-frame': (j) => TerminalFrame.fromJson(j).toJson(),
   'pair-offer': (j) => PairOffer.fromJson(j).toJson(),
   'pair-request': (j) => PairRequest.fromJson(j).toJson(),
   'pair-response': (j) => PairResponse.fromJson(j).toJson(),
@@ -56,6 +57,33 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'repo-main-request': (j) => RepoMainRequest.fromJson(j).toJson(),
   'merge-all-request': (j) => MergeAllRequest.fromJson(j).toJson(),
   'merge-all-result': (j) => MergeAllResult.fromJson(j).toJson(),
+  'box-settings': (j) => BoxSettings.fromJson(j).toJson(),
+  'box-settings-request': (j) => UpdateBoxSettingsRequest.fromJson(j).toJson(),
+  'sysop-config-request': (j) => UpdateSysopConfigRequest.fromJson(j).toJson(),
+  'sysop-event-list': (j) => SysopEventList.fromJson(j).toJson(),
+  'automation-list': (j) => AutomationList.fromJson(j).toJson(),
+  'automation-action-request': (j) => AutomationActionRequest.fromJson(j).toJson(),
+  'sysop-note-list': (j) => SysopNoteList.fromJson(j).toJson(),
+  'sysop-note-delete-request': (j) => DeleteSysopNoteRequest.fromJson(j).toJson(),
+  'repo-context': (j) => RepoContextDetail.fromJson(j).toJson(),
+  'upload-result': (j) => UploadResult.fromJson(j).toJson(),
+  'job': (j) => JobResponse.fromJson(j).toJson(),
+  'job-list': (j) => JobList.fromJson(j).toJson(),
+  'job-cancel-request': (j) => CancelJobRequest.fromJson(j).toJson(),
+  'box-restart-request': (j) => RestartBoxRequest.fromJson(j).toJson(),
+  'stack-list': (j) => StackList.fromJson(j).toJson(),
+  'stack-project-request': (j) => StackProjectRequest.fromJson(j).toJson(),
+  'stack-gc-request': (j) => StackGcRequest.fromJson(j).toJson(),
+  'package-list': (j) => PackageList.fromJson(j).toJson(),
+  'package-search-result': (j) => PackageSearchResult.fromJson(j).toJson(),
+  'package-action-request': (j) => PackageActionRequest.fromJson(j).toJson(),
+  'addon-list': (j) => AddonList.fromJson(j).toJson(),
+  'addon-action-request': (j) => AddonActionRequest.fromJson(j).toJson(),
+  'model-list': (j) => ModelList.fromJson(j).toJson(),
+  'model-action-request': (j) => ModelActionRequest.fromJson(j).toJson(),
+  'model-search-result': (j) => ModelSearchResult.fromJson(j).toJson(),
+  'model-add-request': (j) => ModelAddRequest.fromJson(j).toJson(),
+  'model-engine-request': (j) => ModelEngineRequest.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.
@@ -114,8 +142,19 @@ void main() {
       expect(_plain(event.toJson()), _plain(json));
     });
 
+    test('the box\'s theme reads as its family, one it does not know as unknown (1.12)', () {
+      final event = BoxEvent.fromJson(_example('event/28-box.theme.json'));
+      expect(event.data, const EventData.boxTheme(BoxThemeChanged(theme: BoxTheme.rosePine)));
+      expect(BoxMeta.fromJson(_example('meta/box-1.12-with-theme.json')).theme, BoxTheme.nord);
+      expect(
+        BoxMeta.fromJson({..._example('meta/box-1.12-with-theme.json'), 'theme': 'solarized'}).theme,
+        BoxTheme.unknown,
+      );
+    });
+
     test('a frame type it does not know reads as unknown', () {
       expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
+      expect(TerminalFrame.fromJson({'type': 'telepathy', 'level': 9}), const TerminalFrame.unknown());
     });
 
     test('a file category, a push state or a box language it does not know reads as unknown (1.9)', () {
@@ -245,6 +284,36 @@ void main() {
       ],
     });
     expect(result.refused.single.reason, MergeAllReason.unknown);
+  });
+
+  test('the writes of 1.14 send confirm only where the box requires it', () {
+    expect(const DeleteSysopNoteRequest().toJson(), {'confirm': true});
+    expect(const CancelJobRequest().toJson(), {'confirm': true});
+    expect(const RestartBoxRequest().toJson(), {'confirm': true});
+    expect(const StackGcRequest().toJson(), {'confirm': true});
+    expect(AutomationActionRequest.of(AutomationAction.pause).toJson(), {'action': 'pause'});
+    expect(AutomationActionRequest.of(AutomationAction.cancel).toJson(), {'action': 'cancel', 'confirm': true});
+    expect(PackageActionRequest.of(PackageAction.add).toJson(), {'action': 'add'});
+    expect(PackageActionRequest.of(PackageAction.remove).toJson(), {'action': 'remove', 'confirm': true});
+    expect(ModelActionRequest.of(ModelAction.makeDefault).toJson(), {'action': 'default'});
+    expect(ModelActionRequest.of(ModelAction.remove).toJson(), {'action': 'remove', 'confirm': true});
+    expect(ModelEngineRequest.of(ModelEngineAction.update).toJson(), {'action': 'update'});
+    expect(ModelEngineRequest.of(ModelEngineAction.reset, backend: ModelEngineBackend.llamacpp).toJson(), {
+      'action': 'reset',
+      'backend': 'llamacpp',
+      'confirm': true,
+    });
+  });
+
+  test('1.14 enums it does not know read as unknown', () {
+    final jobJson = _example('job/running.json');
+    final job = jobJson['job']! as Map<String, Object?>;
+    expect(AdminJob.fromJson({...job, 'state': 'paused'}).state, JobState.unknown);
+    final stackJson = _example('stack-list/ready-with-untrusted.json');
+    expect(StackList.fromJson({...stackJson, 'state': 'migrating'}).state, StackState.unknown);
+    final metaJson = _example('meta/box-1.14-with-admin.json');
+    final sysop = metaJson['sysop']! as Map<String, Object?>;
+    expect(MetaSysop.fromJson({...sysop, 'summaries': 'digest'}).summaries, SummariesMode.unknown);
   });
 
   test('the app speaks the v1 major of the path', () {

@@ -13,7 +13,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get appTitle => 'SwarmBox';
 
   @override
-  String get demoBadge => 'DEMO';
+  String get demoBadge => 'Demo';
 
   @override
   String get back => 'Voltar';
@@ -26,9 +26,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsTitle => 'Configurações';
-
-  @override
-  String get notFoundTitle => 'Nada aqui';
 
   @override
   String get sysopAllowAsk => 'permitir?';
@@ -165,7 +162,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get feedNoSysop => 'Esta box não tem sysop: instale-o na box com swarmbox-addon install sysop.';
 
   @override
-  String get readOnlyBadge => 'SÓ LEITURA';
+  String get readOnlyBadge => 'Só leitura';
 
   @override
   String get failureReadOnly => 'Esta tela só lê a box: decida no Studio';
@@ -389,7 +386,7 @@ class AppLocalizationsPt extends AppLocalizations {
     final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
     final String timeString = timeDateFormat.format(time);
 
-    return 'fora do ar desde $timeString';
+    return 'Fora do ar desde $timeString';
   }
 
   @override
@@ -446,12 +443,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get connectionStudioLine => 'Lida pelo Web Studio, só leitura.';
-
-  @override
-  String get connectionTryAgain => 'Tentar de novo';
-
-  @override
-  String get connectionTryNow => 'Tentar agora';
 
   @override
   String get connectionBox => 'Box';
@@ -689,14 +680,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String voiceOutcome(String state) {
     String _temp0 = intl.Intl.selectLogic(state, {
       'sent': 'Enviado ao sysop',
+      'sentToAgent': 'Digitado no terminal do agente',
       'nothingHeard': 'Nada foi ouvido: nada foi enviado',
       'noListener': 'Ninguém está ouvindo: o sysop não está rodando',
       'busy': 'O sysop está ocupado: tente de novo daqui a pouco',
       'busDown': 'O barramento da box caiu: nada foi enviado',
       'unavailable': 'Esta box não tem serviço de voz',
-      'tooShort': 'A gravação foi curta demais',
+      'noDirect': 'Esta box não consegue transcrever a fala para um agente: fale pelo sysop',
+      'tooShort': 'Curto demais: diga algumas palavras e envie',
       'discarded': 'Descartado',
-      'denied': 'O SwarmBox não pode usar o microfone',
+      'denied': 'O acesso ao microfone está desligado para o SwarmBox',
+      'noMicrophone': 'Este aparelho não tem microfone',
       'micError': 'O microfone não conseguiu iniciar',
       'failed': 'Não deu para enviar a gravação',
       'other': 'Pronto',
@@ -958,31 +952,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get newShellTitle => 'Novo shell';
 
   @override
-  String get newSessionKind => 'Tipo';
-
-  @override
-  String get newSessionPlace => 'Repositório / Pasta';
-
-  @override
-  String get newSessionStartIn => 'Começar em (subpasta e stack)';
-
-  @override
-  String get newSessionOther => 'Outra…';
-
-  @override
-  String get newSessionOtherHint => '~/repo/subpasta';
-
-  @override
-  String get newSessionWorkspace => 'Workspace';
-
-  @override
-  String get newSessionNewWorktree => 'Nova worktree';
-
-  @override
-  String get newSessionSameFolder => 'Mesma pasta';
-
-  @override
-  String get newSessionFirstTask => 'Primeira tarefa (opcional)';
+  String get newSessionFirstTask => 'Primeira tarefa';
 
   @override
   String get newSessionFirstTaskHint => 'ex.: escrever testes de retry do webhook…';
@@ -998,37 +968,10 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get newSessionHomeFolder => '~ (pasta pessoal)';
-
-  @override
   String get agentTerminalLabel => 'TERMINAL DO AGENTE · ao vivo';
 
   @override
-  String get openTerminal => 'Abrir terminal →';
-
-  @override
   String get basicShellPrompt => 'Rodar no shell (ex.: git status, ls)…';
-
-  @override
-  String get modeSysop => 'SYSOP';
-
-  @override
-  String get modeDirect => 'DIRETO';
-
-  @override
-  String directModeWarn(String agent) {
-    return 'VAI DIRETO PARA O TERMINAL DE $agent, COMO DIGITADO';
-  }
-
-  @override
-  String typeIntoTerminal(String agent) {
-    return 'Digite no terminal de $agent…';
-  }
-
-  @override
-  String tellSysopAbout(String agent) {
-    return 'Sobre $agent…';
-  }
 
   @override
   String get todayLabel => 'HOJE';
@@ -1077,23 +1020,18 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String newSessionRequested(String kind, String place) {
-    return 'Pedido ao sysop: abrir $kind em $place';
-  }
-
-  @override
   String get shellLabel => 'shell';
 
   @override
   String timelinePill(String cause) {
     String _temp0 = intl.Intl.selectLogic(cause, {
-      'turn': 'TURNO ENCERRADO',
-      'done': 'CONCLUÍDO',
-      'blocked': 'BLOQUEADO',
-      'cwd': 'PASTA NOVA',
-      'asked': 'VOCÊ PEDIU',
-      'catchup': 'ENQUANTO FORA',
-      'other': 'ATUALIZAÇÃO',
+      'turn': 'Turno encerrado',
+      'done': 'Concluído',
+      'blocked': 'Bloqueado',
+      'cwd': 'Pasta nova',
+      'asked': 'Você pediu',
+      'catchup': 'Enquanto fora',
+      'other': 'Atualização',
     });
     return '$_temp0';
   }
@@ -1101,9 +1039,9 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String timelineStepPill(String state) {
     String _temp0 = intl.Intl.selectLogic(state, {
-      'running': 'SYSOP · RODANDO',
-      'failed': 'SYSOP · FALHOU',
-      'other': 'SYSOP',
+      'running': 'Sysop · rodando',
+      'failed': 'Sysop · falhou',
+      'other': 'Sysop',
     });
     return '$_temp0';
   }
@@ -1116,9 +1054,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get moreKeys => 'Mais teclas';
-
-  @override
-  String get fewerKeys => 'Menos teclas';
 
   @override
   String catchUpSince(int count, String time) {
@@ -1164,14 +1099,17 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String operatorWatching(int count) {
-    return 'OPERADOR · OBSERVANDO $count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Observando $count agentes',
+      one: 'Observando 1 agente',
+    );
+    return '$_temp0';
   }
 
   @override
   String get workspacesLabel => 'WORKSPACES';
-
-  @override
-  String get openConversation => 'Abrir conversa →';
 
   @override
   String get newConversationTooltip => 'Nova conversa';
@@ -1250,7 +1188,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'android': 'Escolhido em Idiomas do app, no Android, como em qualquer app.',
       'other': 'Só neste aparelho.',
     });
-    return '$_temp0 O idioma da box é escolhido no Studio.';
+    return '$_temp0 Os idiomas da box são configurações da box, não deste aparelho.';
   }
 
   @override
@@ -1288,9 +1226,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get appearanceSystem => 'Sistema';
 
   @override
-  String get appearanceSystemLine => 'Sistema segue o modo claro ou escuro deste aparelho.';
-
-  @override
   String get linkOpen => 'Abrir';
 
   @override
@@ -1325,15 +1260,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get linkOpenFailed => 'Não foi possível abrir este link';
-
-  @override
-  String get closedTabEnded => 'Esta sessão terminou';
-
-  @override
-  String get closedTabParked => 'Está pausada: retome para continuar de onde parou.';
-
-  @override
-  String get closedTabGone => 'A aba foi fechada na box.';
 
   @override
   String get closedTabWake => 'Retomar';
@@ -1540,9 +1466,6 @@ class AppLocalizationsPt extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get usageMeasureCost => '\$';
 
   @override
   String get usageMeasureTokens => 'Tokens';
@@ -1817,6 +1740,7 @@ class AppLocalizationsPt extends AppLocalizations {
     String _temp0 = intl.Intl.selectLogic(problem, {
       'restricted': 'Chaves, logins e as configurações da própria box ficam na box.',
       'unsupported': 'Atualize a box para abrir arquivos pelo app.',
+      'notFound': 'Pode ter sido movido ou apagado.',
       'unreachable': 'Puxe para baixo para tentar de novo.',
       'other': 'Puxe para baixo para tentar de novo.',
     });
@@ -2101,22 +2025,10 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get folderShowGrid => 'Mostrar em grade';
-
-  @override
-  String get folderShowList => 'Mostrar em lista';
-
-  @override
-  String get folderSortBy => 'Ordenar por';
-
-  @override
   String get folderSortName => 'Nome';
 
   @override
   String get folderSortDate => 'Data';
-
-  @override
-  String get folderHidden => 'Arquivos ocultos';
 
   @override
   String get folderShowHidden => 'Mostrar arquivos ocultos';
@@ -2342,9 +2254,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get notifEnableValue => 'Desativadas';
 
   @override
-  String get notifOpenSystemSettings => 'Configurações de notificação';
-
-  @override
   String get notifBlockedValue => 'Desativadas no sistema';
 
   @override
@@ -2368,14 +2277,15 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get notifFootAsk =>
-      'Ative as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar.';
+      'Permita as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar. Até lá, nenhuma destas é enviada.';
 
   @override
   String get notifFootDeniedSystem =>
-      'As notificações estão desativadas nas configurações do sistema. Abra para permitir o SwarmBox.';
+      'As notificações do SwarmBox estão desativadas nas configurações do sistema, então nenhuma destas é enviada.';
 
   @override
-  String get notifFootDeniedWeb => 'As notificações estão bloqueadas neste navegador. Permita na barra de endereço.';
+  String get notifFootDeniedWeb =>
+      'As notificações estão bloqueadas neste navegador, então nenhuma destas é enviada. Permita na barra de endereço.';
 
   @override
   String get notifFootUnsupported => 'Este navegador não oferece suporte a notificações.';
@@ -2501,14 +2411,8 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String cardStuckBody(int minutes) {
-    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: abra para ver o que está fazendo.';
+    return 'Está trabalhando, mas não diz nada nem mostra atividade há $minutes min. Nada é feito automaticamente: escolha abaixo o que fazer.';
   }
-
-  @override
-  String get cardStuckOpen => 'Dar uma olhada';
-
-  @override
-  String get cardStuckHint => 'Explica o porquê';
 
   @override
   String get previewsDetectedNoteManage =>
@@ -2602,4 +2506,2266 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get previewsPruneFailed => 'Não foi possível remover as previews fora do ar';
+
+  @override
+  String get parkAction => 'Pausar';
+
+  @override
+  String get parkActionLine => 'Fecha o terminal e guarda a conversa para retomar depois.';
+
+  @override
+  String parkConfirmTitle(String title) {
+    return 'Pausar $title?';
+  }
+
+  @override
+  String get parkConfirmBody =>
+      'Está trabalhando: pausar interrompe o que estiver fazendo. A conversa fica guardada, para retomar depois.';
+
+  @override
+  String parkDone(String title) {
+    return '$title pausada';
+  }
+
+  @override
+  String get parkUndo => 'Desfazer';
+
+  @override
+  String get parkWake => 'Retomar';
+
+  @override
+  String get parkRename => 'Renomear';
+
+  @override
+  String get parkRenameTitle => 'Renomear a sessão pausada';
+
+  @override
+  String get parkForget => 'Esquecer';
+
+  @override
+  String parkForgetTitle(String title) {
+    return 'Esquecer $title?';
+  }
+
+  @override
+  String get parkForgetBody => 'A conversa não poderá ser retomada.';
+
+  @override
+  String parkForgot(String title) {
+    return '$title esquecida';
+  }
+
+  @override
+  String get parkUnsupported => 'Esta box não altera sessões pausadas.';
+
+  @override
+  String get onboardingTryDemo => 'Experimentar a box de demonstração';
+
+  @override
+  String get onboardingDemoCapsule => 'Demonstração · Conecte sua box';
+
+  @override
+  String get onboardingDemoCapsuleHint => 'Abre Conectar, para parear este telefone com a sua box';
+
+  @override
+  String get onboardingSkip => 'Pular';
+
+  @override
+  String get onboardingContinue => 'Continuar';
+
+  @override
+  String get onboardingStart => 'Começar';
+
+  @override
+  String onboardingPage(int page, int count) {
+    return 'Página $page de $count';
+  }
+
+  @override
+  String get onboardingHomeTitle => 'O sysop é o seu ponto de partida';
+
+  @override
+  String get onboardingHomeBody =>
+      'Um agente cuida da box por você. Diga o que quer: ele inicia os agentes, acompanha cada um e conta o que mudou.';
+
+  @override
+  String get onboardingApprovalsTitle => 'Aprovações na sua mão';
+
+  @override
+  String get onboardingApprovalsBody =>
+      'Quando um agente quer rodar algo arriscado, ele espera por você. Segure para permitir; um toque nunca permite.';
+
+  @override
+  String get onboardingSpeakTitle => 'Fale com a sua box';
+
+  @override
+  String get onboardingSpeakBody => 'Segure Falar e diga o que quer. O sysop ouve e começa a trabalhar.';
+
+  @override
+  String get onboardingTipHoldToPoint => 'Segure um agente para apontar o sysop para ele';
+
+  @override
+  String get onboardingTipHoldToAllow => 'Pressione e segure para permitir';
+
+  @override
+  String get onboardingTipDismiss => 'Dispensar dica';
+
+  @override
+  String get onboardingHelpSection => 'Ajuda';
+
+  @override
+  String get onboardingShowWelcome => 'Ver as boas-vindas de novo';
+
+  @override
+  String get onboardingResetTips => 'Mostrar as dicas de novo';
+
+  @override
+  String get onboardingTipsReset => 'As dicas vão aparecer de novo, uma vez cada';
+
+  @override
+  String get onboardingLeaveDemo => 'Sair da demonstração';
+
+  @override
+  String get onboardingHelpLine => 'Cada dica aparece uma vez, onde ajuda.';
+
+  @override
+  String onboardingCounter(int count, int max) {
+    return '$count de $max caracteres';
+  }
+
+  @override
+  String get twoPaneEmptyTitle => 'Nada aberto';
+
+  @override
+  String get twoPaneEmptyBody => 'Toque num agente, no sysop ou na box à esquerda para abrir aqui.';
+
+  @override
+  String get boxSettingsHead => 'CONFIGURAÇÕES DA BOX';
+
+  @override
+  String get boxSettingsAgentLanguage => 'Idioma dos agentes';
+
+  @override
+  String get boxSettingsUiLanguage => 'Idioma da interface';
+
+  @override
+  String get boxSettingsDefaultAgent => 'Agente padrão';
+
+  @override
+  String get boxSettingsNewSessions => 'Novas sessões em';
+
+  @override
+  String get boxSettingsAgentAuto => 'Igual ao da interface';
+
+  @override
+  String get boxSettingsUiAuto => 'O de cada aparelho';
+
+  @override
+  String get boxSettingsAsk => 'Perguntar sempre';
+
+  @override
+  String get boxSettingsWorktree => 'Uma worktree nova';
+
+  @override
+  String get boxSettingsSameFolder => 'A mesma pasta';
+
+  @override
+  String get boxSettingsAskDetail => 'Você escolhe ao abrir';
+
+  @override
+  String get boxSettingsWorktreeDetail => 'Branch e pasta próprias; a main fica limpa';
+
+  @override
+  String get boxSettingsSameFolderDetail => 'Trabalha na pasta do repositório';
+
+  @override
+  String get boxSettingsAgentLanguageFoot =>
+      'O idioma em que a SwarmBox escreve para os agentes: os prompts dela e as falas do sysop. Código, commits e docs seguem o idioma do projeto.';
+
+  @override
+  String get boxSettingsUiLanguageFoot =>
+      'As palavras do Web Studio em todo computador que o abrir. Este app mantém o próprio idioma.';
+
+  @override
+  String get boxSettingsDefaultAgentFoot => 'O agente com que uma sessão nova começa: aqui, no Studio e para o sysop.';
+
+  @override
+  String get boxSettingsNewSessionsFoot => 'Onde trabalha um agente aberto num repositório.';
+
+  @override
+  String get boxSettingsNoAgents => 'Nenhum agente instalado';
+
+  @override
+  String get boxSettingsFoot => 'As mudanças valem para a box toda, em todos os aparelhos.';
+
+  @override
+  String get boxSettingsLoadFailed => 'Não deu para ler as configurações da box';
+
+  @override
+  String get boxSettingsTryAgain => 'Tentar de novo';
+
+  @override
+  String get boxSettingsFactsHead => 'SOBRE ESTA BOX';
+
+  @override
+  String get boxSettingsVersion => 'Versão';
+
+  @override
+  String get boxSettingsImage => 'Imagem';
+
+  @override
+  String get boxSettingsCommit => 'Commit';
+
+  @override
+  String get boxSettingsVoiceModel => 'Modelo de voz';
+
+  @override
+  String get boxSettingsPackages => 'Pacotes';
+
+  @override
+  String get boxSettingsLocalModels => 'Modelos locais';
+
+  @override
+  String get boxSettingsAddons => 'Addons';
+
+  @override
+  String get boxSettingsFactsFoot => 'Toque e segure a versão, a imagem ou o commit para copiar.';
+
+  @override
+  String get boxSettingsCopied => 'Copiado';
+
+  @override
+  String get boxSettingsMoreInStudio => 'Mais no Web Studio';
+
+  @override
+  String get boxSettingsMoreFoot => 'Jobs, stacks, pacotes, addons e modelos locais abrem no Studio, dentro do app.';
+
+  @override
+  String get boxSettingsOpenFailed => 'Não deu para abrir o Web Studio';
+
+  @override
+  String get shortcutsRow => 'Atalhos de teclado';
+
+  @override
+  String get shortcutsTitle => 'Atalhos de teclado';
+
+  @override
+  String get shortcutsSearch => 'Buscar';
+
+  @override
+  String get shortcutsNewSession => 'Nova sessão';
+
+  @override
+  String get shortcutsAgent => 'Abrir o agente 1 a 9';
+
+  @override
+  String get shortcutsSettings => 'Configurações';
+
+  @override
+  String get shortcutsBack => 'Voltar, ou fechar a folha';
+
+  @override
+  String get shortcutsMove => 'Andar pela lista';
+
+  @override
+  String get shortcutsOpen => 'Abrir o selecionado';
+
+  @override
+  String get shortcutsHelp => 'Mostrar estes atalhos';
+
+  @override
+  String get shortcutsCtrl => 'Ctrl';
+
+  @override
+  String get shortcutsMeta => 'Meta';
+
+  @override
+  String shortcutsTerminalNote(String command) {
+    return 'No terminal, toda tecla vai para o programa, inclusive Esc e Ctrl. Os atalhos com $command continuam valendo lá.';
+  }
+
+  @override
+  String wtAhead(int count) {
+    return '$count à frente';
+  }
+
+  @override
+  String wtBehind(int count) {
+    return '$count atrás';
+  }
+
+  @override
+  String wtChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count alterados', one: '1 alterado');
+    return '$_temp0';
+  }
+
+  @override
+  String get wtConflictChip => 'conflito';
+
+  @override
+  String wtLandedChip(String base) {
+    return 'já em $base';
+  }
+
+  @override
+  String wtDetached(String head) {
+    return 'desanexada em $head';
+  }
+
+  @override
+  String get wtCommits => 'Commits';
+
+  @override
+  String wtCommitsMore(int shown, int total) {
+    return '$shown de $total commits mostrados';
+  }
+
+  @override
+  String get wtNoCommits => 'Ainda sem commits próprios';
+
+  @override
+  String wtCommitSpoken(String subject, String sha, String author, String when) {
+    return '$subject, commit $sha de $author, $when';
+  }
+
+  @override
+  String wtFilesHead(int added, int deleted) {
+    return 'Arquivos alterados · +$added −$deleted';
+  }
+
+  @override
+  String wtFilesMore(int shown, int total) {
+    return '$shown de $total arquivos mostrados';
+  }
+
+  @override
+  String wtNoFiles(String base) {
+    return 'Nenhuma mudança em relação a $base';
+  }
+
+  @override
+  String wtUncommittedNote(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count arquivos ainda sem commit: o merge traz só os commits.',
+      one: '1 arquivo ainda sem commit: o merge traz só os commits.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtFileSpoken(String path, String change, int added, int deleted) {
+    String _temp0 = intl.Intl.selectLogic(change, {
+      'added': 'adicionado',
+      'modified': 'modificado',
+      'deleted': 'apagado',
+      'renamed': 'renomeado',
+      'copied': 'copiado',
+      'typeChanged': 'tipo alterado',
+      'other': 'alterado',
+    });
+    return '$path, $_temp0, $added linhas adicionadas, $deleted removidas';
+  }
+
+  @override
+  String get wtMain => 'Checkout principal';
+
+  @override
+  String wtMainToPush(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits para enviar',
+      one: '1 commit para enviar',
+      zero: 'Em dia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get wtMainNoUpstream => 'Ainda sem upstream para o push';
+
+  @override
+  String wtMainDirty(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count arquivos sem commit',
+      one: '1 arquivo sem commit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get wtPush => 'Push';
+
+  @override
+  String get wtPushing => 'Fazendo push…';
+
+  @override
+  String get wtPushed => 'Push feito';
+
+  @override
+  String get wtPushFailed => 'O push falhou';
+
+  @override
+  String wtPushTitle(String branch, String upstream) {
+    return 'Push de $branch para $upstream';
+  }
+
+  @override
+  String wtPushStepHook(String hook) {
+    return 'Rodar o hook $hook';
+  }
+
+  @override
+  String wtPushStepSend(String upstream) {
+    return 'Enviar para $upstream';
+  }
+
+  @override
+  String wtPushStepDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Push de $count commits feito',
+      one: 'Push de 1 commit feito',
+      zero: 'Push feito',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtPushElapsed(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get wtPushOutput => 'Saída';
+
+  @override
+  String get wtPushBackground => 'Continua se você fechar isto; você fica sabendo como terminou.';
+
+  @override
+  String get wtPushHide => 'Ocultar';
+
+  @override
+  String get wtPushDone => 'Concluído';
+
+  @override
+  String wtPushNoticePushed(String branch) {
+    return 'Push de $branch feito';
+  }
+
+  @override
+  String wtPushNoticePushedBody(int count, String upstream) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits enviados para $upstream',
+      one: '1 commit enviado para $upstream',
+      zero: '$upstream está em dia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtPushNoticeFailed(String branch) {
+    return 'O push de $branch falhou';
+  }
+
+  @override
+  String get wtPushNoticeFailedBody => 'Abra a worktree para ver a saída';
+
+  @override
+  String wtMergeInto(String base) {
+    return 'Fazer merge em $base';
+  }
+
+  @override
+  String get wtResolveSysop => 'Resolver com o Sysop';
+
+  @override
+  String wtNoMergeWhy(String reason, String base) {
+    String _temp0 = intl.Intl.selectLogic(reason, {
+      'nothingToMerge': 'Nada para fazer merge ainda: sem commits próprios.',
+      'landed': 'As mudanças já estão em $base.',
+      'mainDirty': '$base tem mudanças sem commit: faça o commit antes.',
+      'baseMissing': '$base não existe mais.',
+      'detachedHead': 'O HEAD está desanexado: não há branch para o merge.',
+      'baseElsewhere': '$base está em checkout em outra worktree.',
+      'other': 'A box não vai fazer o merge agora.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String wtConflictTitle(String base) {
+    return 'Um merge em $base teria conflitos';
+  }
+
+  @override
+  String get wtConflictBody => 'Nada foi alterado. O Sysop pode resolver isso na worktree.';
+
+  @override
+  String wtMergeSheetTitle(String branch, String base) {
+    return 'Merge de $branch em $base';
+  }
+
+  @override
+  String wtMergeSummary(int commits, int files) {
+    String _temp0 = intl.Intl.pluralLogic(commits, locale: localeName, other: '$commits commits', one: '1 commit');
+    String _temp1 = intl.Intl.pluralLogic(files, locale: localeName, other: '$files arquivos', one: '1 arquivo');
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String get wtSquash => 'Squash';
+
+  @override
+  String wtSquashHint(String base) {
+    return 'Como um único commit em $base';
+  }
+
+  @override
+  String get wtCloseRemove => 'Fechar e remover';
+
+  @override
+  String get wtCloseRemoveHint => 'Apagar a worktree e a branch depois do merge';
+
+  @override
+  String get wtCloseRemoveDirty => 'Desligado: os arquivos sem commit se perderiam';
+
+  @override
+  String get wtMergeButton => 'Fazer merge';
+
+  @override
+  String wtMergeConfirmTitle(String branch) {
+    return 'Fazer merge e remover $branch?';
+  }
+
+  @override
+  String wtMergeConfirmBody(String base, String branch) {
+    return 'Os commits vão para $base; depois a worktree e a branch $branch são apagadas.';
+  }
+
+  @override
+  String get wtMergeConfirmOk => 'Fazer merge e remover';
+
+  @override
+  String wtMergedRemoved(String branch, String base) {
+    return 'Merge de $branch em $base feito; worktree removida';
+  }
+
+  @override
+  String get wtMore => 'Mais';
+
+  @override
+  String wtSync(String base) {
+    return 'Sincronizar com $base';
+  }
+
+  @override
+  String wtSyncTitle(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Trazer $count commits novos de $base',
+      one: 'Trazer 1 commit novo de $base',
+      zero: '$base não tem nada novo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtSyncMerge(String base) {
+    return 'Fazer merge de $base';
+  }
+
+  @override
+  String wtSyncRebase(String base) {
+    return 'Fazer rebase sobre $base';
+  }
+
+  @override
+  String wtSynced(String base) {
+    return 'Sincronizada com $base';
+  }
+
+  @override
+  String get wtSyncConflictTitle => 'Sincronização parada: conflitos';
+
+  @override
+  String wtSyncConflictBody(String base) {
+    return 'Trazer $base geraria conflitos; nada foi alterado.';
+  }
+
+  @override
+  String wtSyncConflictGoal(String base, String branch, String files) {
+    return 'Traga $base para a worktree $branch e resolva os conflitos ($files)';
+  }
+
+  @override
+  String wtPushMain(String branch) {
+    return 'Push de $branch';
+  }
+
+  @override
+  String get wtRemove => 'Remover worktree';
+
+  @override
+  String wtRemoveTitle(String branch) {
+    return 'Remover $branch?';
+  }
+
+  @override
+  String wtRemoveLoses(String what) {
+    return 'Perde-se de vez: $what. A pasta e a branch são apagadas.';
+  }
+
+  @override
+  String wtRemoveLosesCommits(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits fora de $base',
+      one: '1 commit fora de $base',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtRemoveLosesFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count arquivos sem commit',
+      one: '1 arquivo sem commit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtRemoveAnd(String first, String second) {
+    return '$first e $second';
+  }
+
+  @override
+  String wtRemoveSafe(String base) {
+    return 'Nada se perde: o trabalho está em $base. A pasta e a branch são apagadas.';
+  }
+
+  @override
+  String get wtRemoveOk => 'Remover';
+
+  @override
+  String wtRemoveStepUp(String branch) {
+    return 'Remover $branch e perder o trabalho';
+  }
+
+  @override
+  String wtRemoved(String branch) {
+    return '$branch removida';
+  }
+
+  @override
+  String get wtCommitCopy => 'Copiar SHA';
+
+  @override
+  String get wtCommitCopied => 'SHA copiado';
+
+  @override
+  String get wtCommitNote => 'A box mostra as mudanças da branch como um todo: veja Arquivos alterados.';
+
+  @override
+  String wtDiffOf(int index, int count) {
+    return '$index de $count';
+  }
+
+  @override
+  String get wtDiffBinary => 'Arquivo binário: não há linhas para mostrar.';
+
+  @override
+  String get wtDiffEmpty => 'Nenhuma linha mudou (só o modo ou o nome).';
+
+  @override
+  String get wtDiffTruncated => 'A box mandou só o começo deste diff.';
+
+  @override
+  String get wtDiffFailed => 'Não foi possível ler este diff';
+
+  @override
+  String get wtRetry => 'Tentar de novo';
+
+  @override
+  String get wtGone => 'Esta worktree não existe mais';
+
+  @override
+  String get wtGoneBody => 'Ela foi mesclada ou removida.';
+
+  @override
+  String get wtLoadFailed => 'Não foi possível ler esta worktree';
+
+  @override
+  String get wtUnsupported => 'Esta box ainda não mostra worktrees por completo: atualize-a.';
+
+  @override
+  String wtFailed(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'dirty_worktree': 'Ela tem arquivos sem commit',
+      'unmerged_commits': 'Ela tem commits sem merge',
+      'push_running': 'Já há um push em andamento',
+      'dirty_base': 'O checkout principal tem mudanças sem commit',
+      'no_remote': 'O repositório não tem upstream para o push',
+      'detached_head': 'O checkout está com o HEAD desanexado',
+      'no_such_worktree': 'Esta worktree não existe mais',
+      'unreachable': 'Não foi possível alcançar a box: nada foi enviado',
+      'unsupported': 'Esta box ainda não faz isso: atualize-a',
+      'read_only': 'Esta visão da box só lê',
+      'other': 'A box recusou',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String wtFailedSaid(String words, String message) {
+    return '$words: $message';
+  }
+
+  @override
+  String get wtOpenHint => 'Abre a worktree';
+
+  @override
+  String get appearanceMode => 'Modo';
+
+  @override
+  String get appearanceLight => 'Claro';
+
+  @override
+  String get appearanceDark => 'Escuro';
+
+  @override
+  String get appearanceTheme => 'Tema';
+
+  @override
+  String get appearanceThemeBox => 'Igual à box';
+
+  @override
+  String appearanceThemeBoxNow(String family) {
+    return '$family no Studio agora';
+  }
+
+  @override
+  String appearanceThemeBoxSilent(String family) {
+    return '$family: esta box não informa seu tema';
+  }
+
+  @override
+  String get appearanceThemeFamiliesHead => 'ESTE APARELHO';
+
+  @override
+  String get appearanceThemeFoot =>
+      'Todo tema tem uma variante clara e uma escura: o Modo diz qual aparece. Um tema escolhido aqui fica só neste aparelho; a box e o Studio mantêm o deles.';
+
+  @override
+  String get appearanceModeLine =>
+      'Sistema segue o modo claro ou escuro deste aparelho, no tema que você escolher abaixo.';
+
+  @override
+  String get notFoundLine => 'Esta página não existe no app';
+
+  @override
+  String get notFoundHint => 'O link pode ser de uma versão antiga do app, ou ter sido digitado errado.';
+
+  @override
+  String get notFoundHome => 'Voltar ao início';
+
+  @override
+  String get notFoundAsk => 'Perguntar ao sysop';
+
+  @override
+  String notFoundAskDraft(String path) {
+    return 'Abri um link que o app não conhece: $path. Para que era?';
+  }
+
+  @override
+  String get notFoundDetails => 'Detalhes';
+
+  @override
+  String closedTabParkedAt(String time) {
+    return 'Fechada às $time e pausada: retome para continuar de onde parou.';
+  }
+
+  @override
+  String closedTabGoneAt(String time) {
+    return 'Fechada às $time: a aba não existe mais na box.';
+  }
+
+  @override
+  String get closedTabParkedEarlier => 'Fechada e pausada: retome para continuar de onde parou.';
+
+  @override
+  String get closedTabGoneEarlier => 'Foi fechada na box antes que este app a visse.';
+
+  @override
+  String get closedTabState => 'fechada';
+
+  @override
+  String get closedTabLastSummary => 'ÚLTIMO RESUMO';
+
+  @override
+  String get viewerMissingOpenFolder => 'Abrir a pasta';
+
+  @override
+  String get viewerMissingAsk => 'Perguntar ao sysop onde foi parar';
+
+  @override
+  String viewerMissingAskDraft(String path) {
+    return 'Onde foi parar $path?';
+  }
+
+  @override
+  String get connectionReconnect => 'Reconectar agora';
+
+  @override
+  String get connectionPairAgain => 'Parear de novo';
+
+  @override
+  String connectionPairAgainTitle(String box) {
+    return 'Parear de novo com $box?';
+  }
+
+  @override
+  String connectionPairAgainBody(String box) {
+    return 'Este telefone ganha um novo pareamento com $box, no mesmo endereço. O antigo continua na lista da box até ser removido lá.';
+  }
+
+  @override
+  String connectionPairAgainDone(String box) {
+    return 'Pareado de novo com $box';
+  }
+
+  @override
+  String get connectionPairAgainFailed => 'Não deu para parear de novo: o pareamento antigo continua.';
+
+  @override
+  String connectionForgetStepUp(String box) {
+    return 'Esquecer $box neste telefone';
+  }
+
+  @override
+  String get connectionDetails => 'Detalhes técnicos';
+
+  @override
+  String get connectionDetailsCopied => 'Detalhes técnicos copiados';
+
+  @override
+  String get connectionDetailsFoot => 'Toque e segure para copiá-los num relato de problema.';
+
+  @override
+  String get connectionDemoConnect => 'Conectar sua própria box';
+
+  @override
+  String get adminHead => 'ADMINISTRAÇÃO';
+
+  @override
+  String get adminStacks => 'Stacks';
+
+  @override
+  String get adminPackages => 'Pacotes';
+
+  @override
+  String get adminAddons => 'Addons';
+
+  @override
+  String get adminModels => 'Modelos locais';
+
+  @override
+  String get adminRestart => 'Reiniciar a box';
+
+  @override
+  String adminStacksWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count para confiar',
+      one: '1 para confiar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminProjectsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count projetos',
+      one: '1 projeto',
+      zero: 'Nenhum projeto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminPackagesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count instalados',
+      one: '1 instalado',
+      zero: 'Nenhum',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String adminAddonsOn(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count ligados', one: '1 ligado');
+    return '$_temp0';
+  }
+
+  @override
+  String adminModelLoadedValue(String model) {
+    return '$model carregado';
+  }
+
+  @override
+  String get adminNoModelLoaded => 'Nenhum carregado';
+
+  @override
+  String get adminFoot => 'As mudanças aqui valem para a box toda, e cada uma pede para você confirmar que é você.';
+
+  @override
+  String get adminNotAllowedRow => 'Administração';
+
+  @override
+  String get adminNotAllowedValue => 'Não permitida';
+
+  @override
+  String get adminNotAllowedFoot =>
+      'Este celular foi pareado sem administração. Para cuidar de stacks, pacotes, addons e modelos daqui, pareie de novo e permita Administração na tela de pareamento da box.';
+
+  @override
+  String adminJobTitle(String kind, String target) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'stackTrust': 'Confiar e fazer build de $target',
+      'stackBuild': 'Build de $target',
+      'stackGc': 'Liberar espaço',
+      'packageAdd': 'Adicionar $target',
+      'packageRemove': 'Remover $target',
+      'addonEnable': 'Ligar $target',
+      'addonDisable': 'Desligar $target',
+      'modelLoad': 'Carregar $target',
+      'modelUnload': 'Descarregar $target',
+      'modelDefault': 'Tornar $target o padrão',
+      'modelRemove': 'Remover $target',
+      'modelAdd': 'Baixar $target',
+      'restart': 'Reiniciar a box',
+      'other': 'Um job na box',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String adminJobState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'running': 'Em andamento',
+      'ok': 'Concluído',
+      'failed': 'Falhou',
+      'cancelled': 'Cancelado',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminJobPhases => 'ETAPAS';
+
+  @override
+  String get adminJobLog => 'LOG';
+
+  @override
+  String get adminJobBackground => 'Ocultar';
+
+  @override
+  String get adminJobClose => 'Fechar';
+
+  @override
+  String get adminJobBackgroundNote => 'Pode fechar: o job continua na box, e a tela Box mostra o andamento.';
+
+  @override
+  String get adminJobCancel => 'Cancelar job';
+
+  @override
+  String get adminJobCancelTitle => 'Cancelar este job?';
+
+  @override
+  String get adminJobCancelBody => 'A box para o job onde ele estiver; o que já terminou fica.';
+
+  @override
+  String get adminJobKeepRunning => 'Deixar rodando';
+
+  @override
+  String adminJobDoneSnack(String title) {
+    return '$title: feito';
+  }
+
+  @override
+  String get adminNotifJobDone => 'Job da box concluído';
+
+  @override
+  String get adminNotifJobFailed => 'Job da box falhou';
+
+  @override
+  String get adminStepUpReason => 'Confirme que é você para mudar a box';
+
+  @override
+  String get adminLoadFailed => 'Não deu para ler isto da box';
+
+  @override
+  String get adminTryAgain => 'Tentar de novo';
+
+  @override
+  String get adminStoreFree => 'Livre no disco';
+
+  @override
+  String get adminStoreReclaimable => 'Sem uso por nenhuma stack';
+
+  @override
+  String get adminFreeSpace => 'Liberar espaço';
+
+  @override
+  String adminFreeSpaceTitle(String size) {
+    return 'Liberar $size?';
+  }
+
+  @override
+  String get adminFreeSpaceBody =>
+      'Apaga do store do Nix o que nenhuma stack usa. Um projeto que precisar de novo baixa de novo.';
+
+  @override
+  String get adminFreeSpaceNothing => 'Nada para liberar';
+
+  @override
+  String get adminProjectsHead => 'PROJETOS';
+
+  @override
+  String adminProjectState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'waiting': 'Aguarda confiança',
+      'ready': 'Pronta',
+      'notBuilt': 'Sem build',
+      'building': 'Fazendo build',
+      'orphan': 'Pasta sumiu',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminProjectsFoot =>
+      'Deslize um projeto para fazer o build de novo. Um projeto em que você ainda não confiou pede no Inbox.';
+
+  @override
+  String get adminBuildAgain => 'Build de novo';
+
+  @override
+  String get adminStacksUnavailable => 'Esta box não tem stacks.';
+
+  @override
+  String get adminAgentHere => 'um agente trabalha aqui';
+
+  @override
+  String adminTrustTitle(String path) {
+    return '$path quer carregar o devenv dele';
+  }
+
+  @override
+  String get adminTrustBody => 'Carregar roda o código do projeto na box.';
+
+  @override
+  String get adminTrustAction => 'Confiar e fazer build';
+
+  @override
+  String adminTrustConfirmTitle(String path) {
+    return 'Confiar em $path?';
+  }
+
+  @override
+  String get adminTrustConfirmBody =>
+      'O devenv dele roda como você na box, com seus arquivos e chaves. Confie só num projeto que você conhece.';
+
+  @override
+  String get adminPackagesSearch => 'Buscar no nixpkgs';
+
+  @override
+  String get adminPackagesInstalledHead => 'INSTALADOS NA BOX';
+
+  @override
+  String get adminResultsHead => 'RESULTADOS';
+
+  @override
+  String adminNoResults(String query) {
+    return 'Nada para “$query”';
+  }
+
+  @override
+  String get adminPackagesNone => 'Nenhum pacote instalado ainda. Busque para adicionar.';
+
+  @override
+  String get adminPackagesFoot => 'Para a box toda: todo shell e agente tem. Deslize um para remover.';
+
+  @override
+  String get adminPackageAdd => 'Adicionar à box';
+
+  @override
+  String get adminRemove => 'Remover';
+
+  @override
+  String adminRemoveTitle(String name) {
+    return 'Remover $name?';
+  }
+
+  @override
+  String get adminPackageRemoveBody =>
+      'Shells e agentes da box deixam de encontrá-lo. A stack de um projeto mantém a própria cópia.';
+
+  @override
+  String get adminPackageInstalled => 'Instalado';
+
+  @override
+  String get adminVersion => 'Versão';
+
+  @override
+  String get adminSearching => 'Buscando…';
+
+  @override
+  String get adminAddonsAgentsHead => 'AGENTES';
+
+  @override
+  String get adminAddonsServicesHead => 'SERVIÇOS';
+
+  @override
+  String get adminAddonsAgentsFoot => 'Um agente desligado sai de Nova sessão; as abas abertas continuam.';
+
+  @override
+  String adminAddonsRestartFoot(String names) {
+    return 'Ligar ou desligar $names reinicia o serviço web da box por um momento: este app reconecta sozinho.';
+  }
+
+  @override
+  String get adminModelsRunsOn => 'Roda em';
+
+  @override
+  String get adminModelsHeadroom => 'Memória livre';
+
+  @override
+  String adminModelsHeadroomValue(String free, String total) {
+    return '$free de $total';
+  }
+
+  @override
+  String get adminModelsHead => 'MODELOS';
+
+  @override
+  String adminModelState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'loaded': 'Carregado',
+      'downloaded': 'Baixado',
+      'missing': 'Não baixado',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get adminModelDefault => 'Padrão';
+
+  @override
+  String get adminModelsFoot => 'Toque num modelo para carregar, descarregar ou remover.';
+
+  @override
+  String get adminModelAdd => 'Adicionar um modelo';
+
+  @override
+  String get adminModelLoad => 'Carregar';
+
+  @override
+  String get adminModelUnload => 'Descarregar';
+
+  @override
+  String get adminModelMakeDefault => 'Tornar padrão';
+
+  @override
+  String adminModelRemoveBody(String size) {
+    return 'Apaga o arquivo de $size da box. Baixar de novo leva um tempo.';
+  }
+
+  @override
+  String adminModelSheetMessage(String size, String need) {
+    return '$size · precisa de $need de memória';
+  }
+
+  @override
+  String get adminModelsUnavailable => 'Os modelos locais estão desligados. Ligue o addon local-models para usar.';
+
+  @override
+  String get adminModelSearch => 'Buscar no Hugging Face';
+
+  @override
+  String get adminModelSearchHint => 'Digite o nome de um modelo: qwen3, gemma, llama.';
+
+  @override
+  String get adminModelFits => 'Cabe';
+
+  @override
+  String get adminModelTooBig => 'Grande demais';
+
+  @override
+  String get adminModelFile => 'Arquivo';
+
+  @override
+  String get adminModelSize => 'Tamanho';
+
+  @override
+  String get adminModelNeeds => 'Precisa de';
+
+  @override
+  String get adminModelFreeNow => 'Memória da box';
+
+  @override
+  String adminModelHeadroomOk(String need, String total) {
+    return 'Cabe: precisa de $need dos $total da box.';
+  }
+
+  @override
+  String adminModelHeadroomNo(String need, String total) {
+    return 'Não cabe: precisa de $need e a box tem $total. Rodaria devagar, se rodar.';
+  }
+
+  @override
+  String adminModelDownload(String size) {
+    return 'Baixar $size';
+  }
+
+  @override
+  String get adminModelDownloadAnyway => 'Baixar mesmo assim';
+
+  @override
+  String get adminRestartTitle => 'Reiniciar a box?';
+
+  @override
+  String get adminRestartBody => 'As sessões em execução terminam; as abas fixadas voltam. Este app reconecta sozinho.';
+
+  @override
+  String get adminRestartConfirm => 'Reiniciar';
+
+  @override
+  String get adminRestartGoing => 'Reiniciando a box…';
+
+  @override
+  String get adminRestartWaiting => 'Esperando a box responder de novo…';
+
+  @override
+  String get adminRestartBack => 'A box voltou';
+
+  @override
+  String get adminRestartNote => 'Isto volta sozinho: você pode sair desta tela.';
+
+  @override
+  String get inboxSysopAsks => 'O Sysop pede';
+
+  @override
+  String get inboxAgentsAsk => 'Agentes pedem';
+
+  @override
+  String get inboxProjectsAsk => 'Projetos pedem';
+
+  @override
+  String get inboxOpenLens => 'Abre a Lens dele, para responder lá';
+
+  @override
+  String get sysopChatMenu => 'Mais';
+
+  @override
+  String get usageNeverTitle => 'Nenhum uso ainda';
+
+  @override
+  String get usageNeverBody =>
+      'Cada pedido que um agente faz a um modelo conta aqui, em tokens e em dólares a preço de tabela.';
+
+  @override
+  String usageSoFar(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {
+      'hour': 'Nesta hora, até agora',
+      'week': 'Nesta semana, até agora',
+      'other': 'Hoje, até agora',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String usageTickNow(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {'hour': 'Agora', 'week': 'Esta semana', 'other': 'Hoje'});
+    return '$_temp0';
+  }
+
+  @override
+  String usageChartScale(String value) {
+    return 'Linha do topo, $value';
+  }
+
+  @override
+  String get hubWorktrees => 'Worktrees';
+
+  @override
+  String get hubWorktreesPick => 'Abrir uma worktree';
+
+  @override
+  String hubWorktreeAction(String repo, String branch, String base) {
+    return '$repo · $branch → $base';
+  }
+
+  @override
+  String get hubConnectionHead => 'CONEXÃO';
+
+  @override
+  String hubHeaderVersion(String version) {
+    return 'SwarmBox $version';
+  }
+
+  @override
+  String get settingsHubRowDetail => 'Conexão, previews, uso e configurações da box';
+
+  @override
+  String get settingsAboutAppSection => 'SOBRE O APP';
+
+  @override
+  String get staleLost => 'A box saiu do ar. Mostrando o que ela disse por último.';
+
+  @override
+  String get staleShowing => 'Mostrando o que a box disse por último';
+
+  @override
+  String get staleDetails => 'Detalhes';
+
+  @override
+  String get staleDockOffline => 'Fora do ar: não dá para enviar';
+
+  @override
+  String staleLastSeen(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'TERMINAL · visto às $timeString';
+  }
+
+  @override
+  String get staleLastSeenUnknown => 'TERMINAL · visto antes';
+
+  @override
+  String stalePreviewsCount(int count, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count no ar às $timeString',
+      one: '1 no ar às $timeString',
+      zero: 'nenhuma no ar às $timeString',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerJsonCopyValue => 'Copiar valor';
+
+  @override
+  String get viewerJsonCopyPath => 'Copiar caminho';
+
+  @override
+  String get viewerJsonExpandAll => 'Expandir tudo';
+
+  @override
+  String get viewerJsonCollapseAll => 'Recolher tudo';
+
+  @override
+  String viewerTableRows(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count linhas', one: '1 linha');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerTableRowsCut(int count) {
+    return 'Primeiras $count linhas';
+  }
+
+  @override
+  String viewerTableMoreColumns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'mais $count colunas',
+      one: 'mais 1 coluna',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cardStuckWhy => 'Por que pode estar travado';
+
+  @override
+  String get loadingLabel => 'Carregando';
+
+  @override
+  String get loadingSlow => 'Está demorando mais que o normal';
+
+  @override
+  String get loadingDetails => 'Detalhes da conexão';
+
+  @override
+  String get loadingRetry => 'Tentar de novo';
+
+  @override
+  String get lensModeLabel => 'Para onde vão suas palavras';
+
+  @override
+  String get lensModeSysop => 'Pelo sysop';
+
+  @override
+  String get lensModeDirect => 'Direto ao agente';
+
+  @override
+  String get lensComposerSysop => 'Diga ao sysop…';
+
+  @override
+  String get lensComposerDirect => 'Digite para o agente…';
+
+  @override
+  String get lensDialogAllowSession => 'Permitir nesta sessão';
+
+  @override
+  String get lensDialogHoldSession => 'Segure para permitir nesta sessão';
+
+  @override
+  String get lensDialogSayAnother => 'Dizer de outro jeito…';
+
+  @override
+  String lensDialogKeysTitle(String agent) {
+    return 'Teclas de $agent';
+  }
+
+  @override
+  String get lensLastSeenWorking => 'Visto trabalhando por último';
+
+  @override
+  String lensLastSeenWorkingAt(int progress) {
+    return 'Visto trabalhando por último · $progress%';
+  }
+
+  @override
+  String lensLastSeenTime(String what, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return '$what às $timeString';
+  }
+
+  @override
+  String get stuckOpen => 'Abrir terminal';
+
+  @override
+  String get stuckOpenLine => 'Veja o que a tela mostra agora';
+
+  @override
+  String get stuckNudge => 'Cutucar';
+
+  @override
+  String get stuckNudgeLine => 'Envia Enter, caso esteja esperando um';
+
+  @override
+  String get stuckAsk => 'Pedir ao Sysop que olhe';
+
+  @override
+  String get stuckAskLine => 'Ele lê a tela e conta o que vê';
+
+  @override
+  String stuckAskGoal(String name) {
+    return '$name pode estar travado: está em silêncio há um tempo. Olhe a tela e me diga o que está fazendo.';
+  }
+
+  @override
+  String stuckAsked(String name) {
+    return 'Pedido ao Sysop que olhe $name';
+  }
+
+  @override
+  String stuckNudged(String name) {
+    return 'Enter enviado a $name';
+  }
+
+  @override
+  String get stuckInterruptLine => 'Para o que está fazendo agora; a sessão continua aberta';
+
+  @override
+  String stuckInterruptTitle(String name) {
+    return 'Interromper $name?';
+  }
+
+  @override
+  String get stuckInterruptBody =>
+      'Para o que está fazendo agora, como o Escape faria. A sessão continua aberta e você pode dizer o que fazer em seguida.';
+
+  @override
+  String get newSessionAgent => 'Agente';
+
+  @override
+  String get newSessionWhere => 'Onde';
+
+  @override
+  String get newSessionWorktreeSwitch => 'Trabalhar em uma nova worktree';
+
+  @override
+  String get newSessionWorktreeFootOn =>
+      'Uma branch e uma pasta só dela, ao lado do checkout principal: nada do que fizer toca o checkout até você fazer merge.';
+
+  @override
+  String get newSessionWorktreeFootOff => 'Trabalha na própria pasta, na branch atual.';
+
+  @override
+  String get newSessionWorktreeFootAsk =>
+      'Trabalha na própria pasta; se um agente já trabalha ali, a box pergunta antes.';
+
+  @override
+  String get newSessionDefault => 'Padrão';
+
+  @override
+  String get newSessionRecent => 'Recentes';
+
+  @override
+  String get newSessionRepositories => 'Repositórios';
+
+  @override
+  String get newSessionFolders => 'Outros lugares';
+
+  @override
+  String get newSessionHome => 'Pasta pessoal';
+
+  @override
+  String get newSessionAnotherFolder => 'Outra pasta…';
+
+  @override
+  String newSessionWhole(String repo) {
+    return 'Todo o $repo';
+  }
+
+  @override
+  String get newSessionParts => 'Partes';
+
+  @override
+  String newSessionPartsOf(String repo) {
+    return 'Partes de $repo';
+  }
+
+  @override
+  String get newSessionPartsFoot => 'Comece em uma parte do repositório, com a pasta e a stack dela.';
+
+  @override
+  String get newSessionNoFolders => 'Nenhuma pasta dentro';
+
+  @override
+  String get newSessionUseFolder => 'Usar esta pasta';
+
+  @override
+  String get newSessionPickTitle => 'Escolha uma pasta';
+
+  @override
+  String get newSessionRefused => 'A box não iniciou';
+
+  @override
+  String get newSessionOpenExisting => 'Abrir o que já existe';
+
+  @override
+  String get newSessionUseWorktree => 'Iniciar em uma nova worktree';
+
+  @override
+  String newSessionStarted(String kind, String place) {
+    return '$kind iniciado em $place';
+  }
+
+  @override
+  String newSessionAgentLine(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'claude': 'O agente de código da Anthropic',
+      'codex': 'O agente de código da OpenAI',
+      'agy': 'O agente Antigravity do Google',
+      'opencode': 'Código aberto, qualquer modelo',
+      'shell': 'Um terminal, sem agente',
+      'other': 'Um agente desta box',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get folderSortSize => 'Tamanho';
+
+  @override
+  String get folderViewOptions => 'Opções de exibição';
+
+  @override
+  String get folderViewList => 'Lista';
+
+  @override
+  String get folderViewGrid => 'Ícones';
+
+  @override
+  String get folderSearch => 'Buscar nesta pasta';
+
+  @override
+  String get folderSearchClose => 'Fechar a busca';
+
+  @override
+  String folderNoMatch(String query) {
+    return 'Nenhum resultado para “$query”';
+  }
+
+  @override
+  String get folderNoMatchHint => 'A busca olha só os nomes desta pasta.';
+
+  @override
+  String get folderPathHint => 'Mostrar o caminho';
+
+  @override
+  String get folderSwipeCopy => 'Copiar';
+
+  @override
+  String get folderSwipeSysop => 'Sysop';
+
+  @override
+  String get viewerImageMenu => 'Mais';
+
+  @override
+  String get viewerImageInfo => 'Informações';
+
+  @override
+  String get viewerImageDimensions => 'Dimensões';
+
+  @override
+  String viewerImagePixels(int width, int height) {
+    return '$width × $height px';
+  }
+
+  @override
+  String get viewerImageSize => 'Tamanho';
+
+  @override
+  String get viewerImageModified => 'Modificado';
+
+  @override
+  String get worktreeRowMerge => 'Merge';
+
+  @override
+  String get worktreeRowResolve => 'Resolver';
+
+  @override
+  String worktreeRowCommits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits',
+      one: '1 commit',
+      zero: 'nada para merge',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String worktreeRowMergeTitle(String branch, String base) {
+    return 'Fazer merge de $branch em $base?';
+  }
+
+  @override
+  String worktreeRowMergeBody(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Os $count commits vão',
+      one: 'O commit vai',
+    );
+    return '$_temp0 para $base. A worktree continua.';
+  }
+
+  @override
+  String get worktreeRowMergeOk => 'Fazer merge';
+
+  @override
+  String get voiceSpeakTo => 'FALAR COM';
+
+  @override
+  String get voiceHintTap => 'Deslize para descartar';
+
+  @override
+  String get voiceHintHeld => 'Deslize para descartar, solte para enviar';
+
+  @override
+  String get voiceHintLetGo => 'Solte para descartar';
+
+  @override
+  String get voiceSend => 'Enviar';
+
+  @override
+  String voiceLanguage(String language) {
+    return 'Fala em $language';
+  }
+
+  @override
+  String get voiceMicSettings => 'Ajustes';
+
+  @override
+  String get voiceDeniedWeb => 'Permita nas configurações do site no navegador e toque no microfone de novo.';
+
+  @override
+  String voiceSpeakDirectHint(String agent) {
+    return 'Segure para falar direto com $agent';
+  }
+
+  @override
+  String get notifTurnOnIos => 'Ativar em Ajustes';
+
+  @override
+  String get notifTurnOnAndroid => 'Ativar em Configurações';
+
+  @override
+  String get notifSendTest => 'Enviar uma notificação de teste';
+
+  @override
+  String get notifTestTitle => 'Notificação de teste';
+
+  @override
+  String get notifTestBody => 'As notificações estão ativadas. É assim que a box vai avisar você.';
+
+  @override
+  String refreshUpdated(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Atualizado às $timeString';
+  }
+
+  @override
+  String get usageUnitDollars => '\$';
+
+  @override
+  String get usageUnitLabel => 'Unidade';
+
+  @override
+  String get viewerDiagramShow => 'Mostrar diagrama';
+
+  @override
+  String get viewerDiagramFullScreen => 'Tela cheia';
+
+  @override
+  String get viewerDiagramShare => 'Compartilhar como imagem';
+
+  @override
+  String get viewerDiagramDrawing => 'Desenhando o diagrama…';
+
+  @override
+  String viewerDiagramFailed(String error) {
+    return 'Não foi possível desenhar este diagrama: $error';
+  }
+
+  @override
+  String get viewerDiagramFileName => 'diagrama';
+
+  @override
+  String viewerHtmlPage(String name) {
+    return 'Página web $name';
+  }
+
+  @override
+  String get viewerHtmlShowPage => 'Mostrar página';
+
+  @override
+  String get demoStoryEndTitle => 'Você comandou uma box pelo telefone';
+
+  @override
+  String get demoStoryEndBody =>
+      'Você deu um objetivo, permitiu um comando arriscado segurando o botão e fez o merge do trabalho. A sua box funciona do mesmo jeito.';
+
+  @override
+  String get demoStoryEndConnect => 'Conectar a sua box';
+
+  @override
+  String get demoStoryEndStay => 'Continuar explorando';
+
+  @override
+  String get terminalLiveJump => 'Voltar ao vivo';
+
+  @override
+  String get lensStuckAction => 'O que fazer';
+
+  @override
+  String get lensStuckHint => 'Mostra por que pode estar travado e as saídas';
+
+  @override
+  String get lensOpenTerminal => 'Abrir terminal';
+
+  @override
+  String get summaryNoneStuck => 'Nenhum resumo ainda. Abra o terminal para ver onde ele parou.';
+
+  @override
+  String get homeSysopCardHint => 'Abre a conversa';
+
+  @override
+  String get shortSideJumpToLive => 'Voltar ao vivo';
+
+  @override
+  String get shortSideSysopExpand => 'Mostrar o cartão inteiro';
+
+  @override
+  String get shortSideSysopCollapse => 'Mostrar menos';
+
+  @override
+  String get searchPlaceholder => 'Agentes, repos, arquivos, ações';
+
+  @override
+  String get searchTitle => 'Buscar';
+
+  @override
+  String get searchCancel => 'Cancelar';
+
+  @override
+  String get searchClear => 'Limpar busca';
+
+  @override
+  String searchNoResults(String query) {
+    return 'Nada encontrado para \"$query\".';
+  }
+
+  @override
+  String get searchNoResultsHint =>
+      'Tente o nome de um agente, repositório ou arquivo, ou uma ação como Previews ou Uso.';
+
+  @override
+  String get searchSectionRecent => 'RECENTES';
+
+  @override
+  String get searchSectionAgents => 'AGENTES';
+
+  @override
+  String get searchSectionShells => 'SHELLS';
+
+  @override
+  String get searchSectionParked => 'PAUSADAS';
+
+  @override
+  String get searchSectionRepos => 'REPOSITÓRIOS';
+
+  @override
+  String get searchSectionFiles => 'ARQUIVOS';
+
+  @override
+  String get searchSectionActions => 'AÇÕES';
+
+  @override
+  String searchNewAgentIn(String repo) {
+    return 'Novo agente em $repo';
+  }
+
+  @override
+  String get searchActionNewSession => 'Nova sessão';
+
+  @override
+  String get searchActionNewSessionSub => 'Abrir um novo agente ou shell';
+
+  @override
+  String get searchActionPreviews => 'Previews';
+
+  @override
+  String get searchActionPreviewsSub => 'Servidores de desenvolvimento da box';
+
+  @override
+  String get searchActionUsage => 'Uso';
+
+  @override
+  String get searchActionUsageSub => 'Tokens e gasto por agente ou modelo';
+
+  @override
+  String get searchActionNewConversation => 'Nova conversa';
+
+  @override
+  String get searchActionNewConversationSub => 'Reiniciar a conversa do Sysop';
+
+  @override
+  String get searchActionStopSysop => 'Parar o Sysop';
+
+  @override
+  String get searchActionStopSysopSub => 'Encerrar o turno atual do Sysop';
+
+  @override
+  String get quickActionNewSession => 'Nova sessão';
+
+  @override
+  String get quickActionSpeak => 'Falar com o Sysop';
+
+  @override
+  String get quickActionInbox => 'Caixa de entrada';
+
+  @override
+  String get edgeFadeScrollsSideways => 'Rola para os lados';
+
+  @override
+  String get sysopActSegConversation => 'Conversa';
+
+  @override
+  String get sysopActSegActivity => 'Atividade';
+
+  @override
+  String get sysopActAutomationsHead => 'AUTOMAÇÕES';
+
+  @override
+  String get sysopActAutomationsNone =>
+      'Nenhuma. Peça ao Sysop para fazer algo todo dia, ou quando um agente terminar.';
+
+  @override
+  String get sysopActAutomationsFoot => 'Deslize uma linha para pausar, retomar ou encerrar.';
+
+  @override
+  String sysopActKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {'trigger': 'Gatilho', 'other': 'Agendamento'});
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActNext(String age) {
+    return 'próxima em $age';
+  }
+
+  @override
+  String sysopActRuns(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'executou $n vezes',
+      one: 'executou uma vez',
+      zero: 'ainda não executou',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActPaused => 'pausada';
+
+  @override
+  String get sysopActEnded => 'encerrada';
+
+  @override
+  String get sysopActPause => 'Pausar';
+
+  @override
+  String get sysopActResume => 'Retomar';
+
+  @override
+  String get sysopActEnd => 'Encerrar';
+
+  @override
+  String get sysopActEndTitle => 'Encerrar esta automação?';
+
+  @override
+  String sysopActEndBody(String what) {
+    return '“$what” para de vez. Para parar só por um tempo, use Pausar.';
+  }
+
+  @override
+  String get sysopActPausedDone => 'Pausada';
+
+  @override
+  String get sysopActResumedDone => 'Retomada';
+
+  @override
+  String get sysopActEndedDone => 'Encerrada';
+
+  @override
+  String get sysopActNotesHead => 'NOTAS';
+
+  @override
+  String get sysopActNotesNone => 'Nenhuma nota. O Sysop guarda aqui o que deve lembrar entre conversas.';
+
+  @override
+  String get sysopActNotesFoot => 'O que o Sysop guarda entre conversas; Nova conversa as mantém.';
+
+  @override
+  String get sysopActDelete => 'Apagar';
+
+  @override
+  String sysopActDeleteTitle(String name) {
+    return 'Apagar a nota $name?';
+  }
+
+  @override
+  String get sysopActDeleteBody => 'O Sysop esquece esta nota, nesta conversa e nas próximas.';
+
+  @override
+  String sysopActDeleted(String name) {
+    return '$name esquecida';
+  }
+
+  @override
+  String get sysopActEventsHead => 'EVENTOS';
+
+  @override
+  String get sysopActEventsNone =>
+      'Nada ainda. Quando o Sysop escrever o contexto de um repositório, der nome a uma aba, executar uma automação ou notificar você, aparece aqui.';
+
+  @override
+  String sysopActEventsNoneIn(String repo) {
+    return 'Nada em $repo.';
+  }
+
+  @override
+  String get sysopActAllRepos => 'Tudo';
+
+  @override
+  String get sysopActFilterLabel => 'Mostrar eventos de';
+
+  @override
+  String get sysopActRenamed => 'Renomeou uma aba';
+
+  @override
+  String sysopActContext(String phase, String repo) {
+    String _temp0 = intl.Intl.selectLogic(phase, {
+      'started': 'Escrevendo o contexto de $repo…',
+      'failed': 'Não foi possível escrever o contexto de $repo',
+      'other': 'Escreveu o contexto de $repo',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActARepo => 'um repositório';
+
+  @override
+  String sysopActAutomation(String phase) {
+    String _temp0 = intl.Intl.selectLogic(phase, {
+      'skipped': 'Pulou uma execução',
+      'ended': 'Uma automação terminou',
+      'other': 'Executou uma automação',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActNotify(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'urgent': 'Notificação urgente',
+      'warn': 'Aviso',
+      'other': 'Notificação',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActOther => 'Algo que o Sysop fez';
+
+  @override
+  String sysopActTook(int s) {
+    return 'em $s s';
+  }
+
+  @override
+  String get sysopActOpenAgent => 'Abre o agente';
+
+  @override
+  String get settingsSysopHead => 'SYSOP';
+
+  @override
+  String get sysopBrain => 'Cérebro';
+
+  @override
+  String get sysopModel => 'Modelo';
+
+  @override
+  String get sysopCountdown => 'Contagem antes de agir';
+
+  @override
+  String get sysopSummaries => 'Resumos';
+
+  @override
+  String get sysopAutomatic => 'Automático';
+
+  @override
+  String get sysopBrainCustom => 'Comando próprio';
+
+  @override
+  String get sysopBrainLocal => 'Modelo local';
+
+  @override
+  String get sysopBrainAutoDetail => 'A box escolhe um agente instalado';
+
+  @override
+  String get sysopBrainCustomDetail => 'Definido na box como comando; escolha outro para trocar';
+
+  @override
+  String get sysopBrainFoot =>
+      'O agente com que o sysop pensa. Fica na box, para todos os aparelhos; vale a partir do próximo objetivo do sysop.';
+
+  @override
+  String get sysopModelFoot =>
+      'O modelo que o cérebro usa; Automático deixa o cérebro escolher. Vale a partir do próximo objetivo do sysop.';
+
+  @override
+  String get sysopCountdownFoot =>
+      'Antes de uma ação que faz sozinho, o sysop conta, e você pode impedir. As ações que ele pergunta esperam por você.';
+
+  @override
+  String get sysopSummariesFoot => 'A linha curta sob cada agente na Home, escrita pelo sysop.';
+
+  @override
+  String get sysopCountdownNone => 'Na hora';
+
+  @override
+  String sysopCountdownSeconds(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get sysopCountdown0 => 'Age assim que decide, sem tempo para impedir';
+
+  @override
+  String get sysopCountdown2 => 'Uma olhada, para pegar um deslize';
+
+  @override
+  String get sysopCountdown4 => 'Tempo para ler o que vai fazer';
+
+  @override
+  String get sysopCountdown8 => 'Tempo para ler e impedir';
+
+  @override
+  String get sysopCountdown15 => 'Tempo para pensar';
+
+  @override
+  String get sysopCountdownOnBox => 'Definido na box';
+
+  @override
+  String get sysopSummariesAlways => 'Sempre';
+
+  @override
+  String get sysopSummariesNever => 'Nunca';
+
+  @override
+  String get sysopSummariesAutoDetail => 'Enquanto um aparelho acompanha a box';
+
+  @override
+  String get sysopSummariesAlwaysDetail => 'Mesmo sem ninguém acompanhando; usa mais o cérebro';
+
+  @override
+  String get sysopSummariesNeverDetail => 'Os cartões mostram o título do próprio agente';
+
+  @override
+  String get sysopAutoname => 'Nomear sessões automaticamente';
+
+  @override
+  String get sysopAutonameFoot => 'O sysop dá a cada sessão nova um nome curto a partir do que ela faz.';
+
+  @override
+  String get sysopAutocontext => 'Escrever o contexto dos repos';
+
+  @override
+  String get sysopAutocontextFoot =>
+      'O sysop mantém o contexto de cada repositório em dia enquanto os agentes trabalham nele.';
+
+  @override
+  String get sysopSettingsFoot => 'Ficam na box, para todos os aparelhos.';
+
+  @override
+  String get sysopSettingsWhere => 'Mudam na box; este aparelho só mostra.';
+
+  @override
+  String get sysopSettingsNone => 'A box não oferece opções.';
+
+  @override
+  String get repoContextTitle => 'Contexto';
+
+  @override
+  String repoContextWritten(String age) {
+    return 'Escrito há $age';
+  }
+
+  @override
+  String get repoContextWrittenNow => 'Escrito agora mesmo';
+
+  @override
+  String repoContextFrom(String commit) {
+    return 'a partir de $commit';
+  }
+
+  @override
+  String get repoContextAbout => 'Os novos agentes daqui começam com esta orientação, escrita pelo Sysop.';
+
+  @override
+  String get repoContextCut => 'Só os primeiros 256 KB aparecem.';
+
+  @override
+  String get repoContextNoneTitle => 'Ainda sem contexto';
+
+  @override
+  String get repoContextNoneBody =>
+      'O Sysop escreve um quando um agente começa aqui. Escreva agora e todo agente que começar depois o lê primeiro.';
+
+  @override
+  String get repoContextFirstWriting => 'O Sysop está escrevendo o primeiro; ele aparece aqui quando ficar pronto.';
+
+  @override
+  String get repoContextFailedTitle => 'A última escrita falhou';
+
+  @override
+  String get repoContextLoadFailed => 'Não foi possível ler o contexto';
+
+  @override
+  String get repoContextUnsupported => 'Esta box ainda não mostra o contexto do repositório: atualize-a.';
+
+  @override
+  String get repoContextRetry => 'Tentar de novo';
+
+  @override
+  String get repoContextRewrite => 'Reescrever';
+
+  @override
+  String get repoContextWrite => 'Escrever o contexto';
+
+  @override
+  String repoContextConfirmTitle(String name) {
+    return 'Reescrever o contexto de $name?';
+  }
+
+  @override
+  String get repoContextConfirmBody =>
+      'O Sysop lê o repositório de novo e escreve uma nova orientação. Leva um ou dois minutos; os agentes que começarem depois leem a nova, os que já rodam ficam com a sua.';
+
+  @override
+  String get repoContextConfirm => 'Reescrever';
+
+  @override
+  String repoContextWriting(String elapsed) {
+    return 'O Sysop está escrevendo… $elapsed';
+  }
+
+  @override
+  String get repoContextWritingSpoken => 'O Sysop está escrevendo o contexto';
+
+  @override
+  String get repoContextDone => 'Contexto reescrito';
+
+  @override
+  String get repoContextFailed => 'O Sysop não conseguiu escrevê-lo';
+
+  @override
+  String get repoContextSlow => 'Ainda escrevendo: puxe para baixo mais tarde para ver o novo';
+
+  @override
+  String get repoContextNone => 'nenhum';
 }

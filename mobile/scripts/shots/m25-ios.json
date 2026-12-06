@@ -1,0 +1,12 @@
+[
+  ["nav", "?fresh"], ["clear"], ["theme", "mocha"], ["platform", "ios"], ["nav", "?fresh"], ["wait", 800],
+  ["expect", "The sysop is home"], ["shot", "ios-welcome-1"],
+  ["click", "=Continue"], ["wait", 600], ["expect", "Approvals in your hand"], ["shot", "ios-welcome-2"],
+  ["click", "=Continue"], ["wait", 600], ["expect", "Speak to your box"], ["shot", "ios-welcome-3"],
+  ["click", "Get started"], ["wait", 600], ["expect", "Try the demo box"], ["shot", "ios-connect"],
+  ["click", "Try the demo box"], ["wait", 1200], ["expect", "Hold an agent"], ["shot", "ios-demo-home-tip-capsule"],
+  ["click", "Demo · Connect your box"], ["wait", 800], ["shot", "ios-connect-from-demo"],
+  ["click", "Connect to a box"], ["wait", 600], ["shot", "ios-connect-form-counter"],
+  ["back"], ["wait", 800],
+  ["click", "Open conversation"], ["wait", 1200], ["expect", "Press and hold to allow"], ["shot", "ios-held-tip"]
+]

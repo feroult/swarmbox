@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/terminal-frame.schema.json",
+  "title": "Text frames of WS /m/v1/agents/{id}/terminal/ws",
+  "description": "The tab's terminal, live (1.13, capability terminal.stream; 07-terminal §7.2). The token as on the events socket (Authorization, or on the web the subprotocols `swarmbox.v1, bearer.<token>`), scope terminal.read. The bytes are the ones this device's own stream of the tab gets (the one PUT /agents/{id}/size opens and holds): open the socket after the first PUT; while the device holds no stream of the tab the socket stays quiet, and each new hold starts again with a replay. A binary frame (box to app) is the terminal's output, as its PTY paints it (VT sequences, UTF-8; a sequence may be cut between two frames): raw, like the Studio's terminal, not through the secrets filter of GET /screen, so the app keeps it in memory only. Nothing typed goes on this socket: keys and lines stay POST /agents/{id}/send (signed). Closes: 4401 the token ended, 4403 the device was unpaired, 4404 the tab closed, 4408 the phone fell silent or reads too slowly (open it again: a new replay).",
+  "oneOf": [
+    {
+      "title": "hello (box to app, the first frame)",
+      "type": "object",
+      "required": ["type", "agent_id", "heartbeat_s"],
+      "properties": {
+        "type": { "const": "hello" },
+        "agent_id": { "$ref": "common.schema.json#/$defs/agent_id" },
+        "heartbeat_s": { "type": "integer", "minimum": 5, "maximum": 60 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "replay (box to app): a fresh terminal of this size; the binary frames that follow repaint its history and screen, then go on live",
+      "type": "object",
+      "required": ["type", "cols", "rows"],
+      "properties": {
+        "type": { "const": "replay" },
+        "cols": { "$ref": "#/$defs/cols" },
+        "rows": { "$ref": "#/$defs/rows" },
+        "alt_screen": {
+          "description": "A full-screen program (an editor, a TUI) is on: the replay ends on its screen.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "size (box to app): the PTY took another size (this device's hold, or a Studio window someone typed in); what follows is laid out for it",
+      "type": "object",
+      "required": ["type", "cols", "rows"],
+      "properties": {
+        "type": { "const": "size" },
+        "cols": { "$ref": "#/$defs/cols" },
+        "rows": { "$ref": "#/$defs/rows" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "ping and pong (both ways, every heartbeat_s)",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["ping", "pong"] } },
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "cols": { "type": "integer", "minimum": 20, "maximum": 400 },
+    "rows": { "type": "integer", "minimum": 6, "maximum": 200 }
+  }
+}

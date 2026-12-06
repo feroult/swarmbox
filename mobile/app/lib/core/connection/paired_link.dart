@@ -75,6 +75,7 @@ class PairedLink implements BoxLink {
   final _statuses = StreamController<LinkStatus>.broadcast();
   final _readSynced = StreamController<ReadSyncedFrame>.broadcast();
   final _notifications = StreamController<SysopNotification>.broadcast();
+  final _boxThemes = StreamController<BoxTheme>.broadcast();
   final _pulses = StreamController<AgentPulseFrame>.broadcast();
   late LinkStatus _status;
   BoxMeta? _meta;
@@ -109,6 +110,9 @@ class PairedLink implements BoxLink {
 
   /// Whether the events socket is open now (the box is followed live).
   bool get live => _socket?.isOpen ?? false;
+
+  @override
+  bool get metaKnown => _meta != null;
 
   @override
   BoxMeta get meta {
@@ -196,6 +200,10 @@ class PairedLink implements BoxLink {
       case SocketEvent(:final event):
         if (event.data case SysopNotifyEvent(:final notify)) {
           _notifications.add(SysopNotification(notify: notify, at: event.ts, seq: event.seq));
+        }
+        if (event.data case BoxThemeEvent(:final changed)) {
+          _meta = _meta?.copyWith(theme: changed.theme); // meta says the family the box shows now
+          _boxThemes.add(changed.theme);
         }
         final now = _latest;
         if (now == null) return;
@@ -419,6 +427,27 @@ class PairedLink implements BoxLink {
   }
 
   @override
+  Stream<TerminalSignal>? terminal(String agentId) {
+    if (!capabilities.contains('terminal.stream')) return null;
+    TerminalSocket? socket;
+    StreamSubscription<TerminalSignal>? signals;
+    late final StreamController<TerminalSignal> out;
+    out = StreamController<TerminalSignal>(
+      onListen: () {
+        final s = socket = TerminalSocket(_pairing.base, agentId, headers: _headers);
+        signals = s.signals.listen(out.add);
+        s.start();
+      },
+      onCancel: () async {
+        await signals?.cancel();
+        await socket?.close();
+        await out.close();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
       _command(() => _session.screen(agentId, lines: lines, since: since));
 
@@ -467,6 +496,25 @@ class PairedLink implements BoxLink {
   @override
   Future<void> updateSysopConfig(Autonomy autonomy) => _command(() => _session.updateSysopConfig(autonomy));
 
+  /// Once the box takes them, the meta this link keeps says the new settings (the box sends no event for them).
+  @override
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request) async {
+    await _command(() => _session.updateSysopSettings(request));
+    final s = _meta?.sysop;
+    if (s == null) return;
+    _meta = _meta!.copyWith(
+      sysop: s.copyWith(
+        autonomy: request.autonomy ?? s.autonomy,
+        brain: request.brain ?? s.brain,
+        model: request.model ?? s.model,
+        countdown: request.countdown ?? s.countdown,
+        autoname: request.autoname ?? s.autoname,
+        autocontext: request.autocontext ?? s.autocontext,
+        summaries: request.summaries ?? s.summaries,
+      ),
+    );
+  }
+
   @override
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) =>
       _command(() => _session.transcribeVoice(wav, agentHint: agentHint));
@@ -496,6 +544,9 @@ class PairedLink implements BoxLink {
 
   @override
   Stream<SysopNotification> get notifications => _notifications.stream;
+
+  @override
+  Stream<BoxTheme> get boxThemes => _boxThemes.stream;
 
   @override
   Stream<AgentPulseFrame> get pulses => _pulses.stream;
@@ -560,6 +611,13 @@ class PairedLink implements BoxLink {
       _needs(BoxCapability.previewsManage, () => _session.removePreview(port, confirm: confirm));
 
   @override
+  Future<BoxSettings> boxSettings() => _needs(BoxCapability.boxSettings, _session.boxSettings);
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) =>
+      _needs(BoxCapability.boxSettings, () => _session.updateBoxSettings(request));
+
+  @override
   Future<PreviewRemoveResult> prunePreviews() => _needs(BoxCapability.previewsManage, _session.prunePreviews);
 
   @override
@@ -591,6 +649,26 @@ class PairedLink implements BoxLink {
   @override
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) =>
       _needs(BoxCapability.reposMain, () => _session.mergeAllWorktrees(repoId, squash: squash, clean: clean));
+
+  @override
+  Future<RepoContextDetail> repoContext(String repoId) =>
+      _needs(BoxCapability.reposContext, () => _session.repoContext(repoId));
+
+  @override
+  Future<void> rewriteRepoContext(String repoId) =>
+      _needs(BoxCapability.reposContext, () => _session.rewriteRepoContext(repoId));
+
+  /// The box's administration (1.14, [BoxCapability.boxAdmin]): [call] on this box's session, refused `unsupported`
+  /// without the capability; the box's refusals and a lost link as every command reports them. The admin feature's
+  /// data layer is its only caller (`BoxAdminSource`).
+  Future<T> admin<T>(Future<T> Function(BoxSession session) call) =>
+      _needs(BoxCapability.boxAdmin, () => call(_session));
+
+  /// The sysop's activity (1.14, [BoxCapability.sysopActivity]): [call] on this box's session, refused `unsupported`
+  /// without the capability; failures as every command reports them. The sysop activity feature's data layer is its
+  /// only caller (`BoxActivitySource`).
+  Future<T> activity<T>(Future<T> Function(BoxSession session) call) =>
+      _needs(BoxCapability.sysopActivity, () => call(_session));
 
   /// [call] when the box serves [capability], else refused `unsupported`.
   Future<T> _needs<T>(String capability, Future<T> Function() call) async {
@@ -635,6 +713,7 @@ class PairedLink implements BoxLink {
     await _statuses.close();
     await _readSynced.close();
     await _notifications.close();
+    await _boxThemes.close();
     await _pulses.close();
   }
 }

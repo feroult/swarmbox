@@ -3,12 +3,12 @@
 #
 #   the lockfile is respected, the generated code (strings, models) is up to date, the code is formatted, the dependency rules of
 #   02-project-structure.md hold (scripts/check_imports.dart), and every member of the workspace analyzes clean (infos
-#   too) and passes its tests.
+#   too) and passes its tests. With SB_SHOTS=1 it also plays the screenshot walks (run it before a merge).
 set -eu
 
 mobile=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$mobile"
-members="app packages/swarmbox_client packages/swarmbox_fake packages/swarmbox_protocol packages/swarmbox_testing packages/swarmbox_ui"
+members="app packages/swarmbox_client packages/swarmbox_fake packages/swarmbox_protocol packages/swarmbox_terminal packages/swarmbox_testing packages/swarmbox_ui"
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "check: $*" >&2; exit 1; }
@@ -28,6 +28,10 @@ sh scripts/gen.sh
 
 step "format (page width 120, analysis_options.yaml)"
 dart format --output=none --set-exit-if-changed app/lib app/test packages scripts
+
+step "screenshot step files (scripts/shots.mjs --lint)"
+command -v node >/dev/null 2>&1 || fail "no node here to lint the screenshot steps"
+node scripts/shots.mjs --lint scripts/shots/*.json
 
 step "dependency rules"
 dart scripts/check_imports.dart
@@ -59,5 +63,8 @@ member_tests() {
 
 step "tests (in UTC: goldens show times, and CI runs in UTC)"
 for m in $members; do [ -d "$m/test" ] || continue; (cd "$m" && member_tests) || fail "the tests of $m failed"; done
+
+# SB_SHOTS=1: also both screenshot walks, `walk` and states.json, on a fresh web build (scripts/shots/README.md).
+if [ "${SB_SHOTS:-}" = 1 ]; then step "screenshot walks (SB_SHOTS=1)"; { sh scripts/shots.sh --build walk && sh scripts/shots.sh scripts/shots/states.json; } || fail "a screenshot walk failed"; fi
 
 printf '\ncheck: all good\n'
