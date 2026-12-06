@@ -11,7 +11,9 @@ A tab is **possibly stuck** when all of these hold:
 - the newest of these two times is at least the threshold old:
   - `status_ms`: when herdr-core last saw the tab's status change (state, progress or message);
   - the modification time of the agent's transcript: the file named by `transcript_path` in `<SB_RUN_DIR>/tabs/<tab>.session.json`,
-    the session binding the statusline writes (Claude Code; agents without it go by `status_ms` alone);
+    the session binding the statusline writes (Claude Code and Antigravity; agents without it go by `status_ms` alone). agy 1.5.25
+    reports its transcript under `~/.gemini/antigravity/brain/` while it writes it under `~/.gemini/antigravity-cli/brain/`: the
+    statusline binds the second when the first is not there;
 - neither time is unknown for both: a tab with no time to go by is never stuck.
 
 The threshold is `SWARMBOX_STUCK_MINUTES` (default 10; a decimal such as `2.5` works; `0` or less turns the detector off). Pass it into
