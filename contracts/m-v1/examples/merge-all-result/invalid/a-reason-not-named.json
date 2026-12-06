@@ -1,0 +1,15 @@
+{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11214",
+  "ok": true,
+  "merged": [],
+  "queued": [],
+  "refused": [
+    {
+      "worktree_id": "wt_wt-0340",
+      "branch": "wt-0340",
+      "reason": "dirty",
+      "message": null
+    }
+  ]
+}

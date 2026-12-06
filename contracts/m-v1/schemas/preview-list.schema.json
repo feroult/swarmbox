@@ -28,15 +28,7 @@
         "latency_ms": { "description": "How long the probe took, while up or listening; null when down.", "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
         "http_status": { "description": "The probe's HTTP status, while up; else null.", "anyOf": [{ "type": "integer", "minimum": 100, "maximum": 599 }, { "type": "null" }] },
         "title": { "description": "The page's <title>, when it answered HTML with one; else null.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }] },
-        "urls": {
-          "type": "object",
-          "required": ["public", "local"],
-          "properties": {
-            "public": { "description": "The addresses through the box's domains (the tunnel): what the app opens. Empty when not shared or the box has no domain.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^https?://" } },
-            "local": { "description": "The addresses on the box itself (http://127.0.0.1:<port>/): for a person at the box, shown and copied, never opened by the app.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^https?://" } }
-          },
-          "additionalProperties": false
-        },
+        "urls": { "$ref": "#/$defs/urls" },
         "repo": {
           "description": "The repository of the program that listens, when the box knows it; else null.",
           "anyOf": [
@@ -56,6 +48,15 @@
         },
         "command": { "description": "The program that listens (its name, such as vite or python3), when the box can read it; else null. Never its arguments.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 64 }, { "type": "null" }] },
         "added_at": { "description": "When it was shared; null for a detected port.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    "urls": {
+      "type": "object",
+      "required": ["public", "local"],
+      "properties": {
+        "public": { "description": "The addresses through the box's domains (the tunnel): what the app opens. Empty when not shared or the box has no domain.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^https?://" } },
+        "local": { "description": "The addresses on the box itself (http://127.0.0.1:<port>/): for a person at the box, shown and copied, never opened by the app.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^https?://" } }
       },
       "additionalProperties": false
     }

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/merge-all-request.schema.json",
+  "title": "POST /m/v1/repos/{repo}/merge-all",
+  "description": "Merge every worktree of a repository that can be merged (1.10, capability repos.main), as the Studio's Merge all (POST /api/worktrees/merge-all): the clean ones with commits that a dry run merges, one after the other, stopping at the first that fails. {repo} is the repository's folder_id. Many branches land on main at once, so confirm must be true (400 confirm_required otherwise). squash and clean are each merge's (merge-request). Signed (agents.manage), no step-up. Refused: 404 no_such_repo; 409 operation_in_progress, dirty_base. The answer is a merge-all-result.",
+  "type": "object",
+  "required": ["confirm"],
+  "properties": {
+    "confirm": { "const": true },
+    "squash": { "description": "One commit on main per worktree; false when absent.", "type": "boolean" },
+    "clean": { "description": "Remove each merged worktree and its branch; false when absent.", "type": "boolean" }
+  },
+  "additionalProperties": false
+}
