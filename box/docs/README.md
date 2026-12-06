@@ -54,6 +54,7 @@ as their status line says.
 - [sysop-automations-design.md](sysop-automations-design.md): the sysop's time, triggers, memory and channel to you.
 - [sysop-first-design.md](sysop-first-design.md): the app talks to the sysop, and the sysop sums up each tab.
 - [sysop-framework-and-event-design.md](sysop-framework-and-event-design.md): a proposed framework and event model for the sysop (in Portuguese).
+- [sysop-sessions-design.md](sysop-sessions-design.md): a proposal for multiple parallel sysop sessions with optional project scope (in Portuguese).
 - [warden-design.md](warden-design.md): restart and rebuild from inside the box, through the warden.
 - [ci-security-design.md](ci-security-design.md): a proposal for security in CI and around releases.
 - [positioning.md](positioning.md): SwarmBox among similar projects, a dated snapshot.
