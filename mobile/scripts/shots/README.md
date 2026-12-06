@@ -43,14 +43,38 @@ The identifiers in use:
 - Sheets: `inbox-sheet`, `new-session-sheet`, `agent-actions-sheet`, `demo-story-end-sheet` (its button
   `demo-story.connect`). On a tablet the agent actions are a menu: check an item instead (`#agent-action.<action>`),
   which both show.
-- Controls: `home.inbox`, `home.new-session`, `home.sysop-card`, `search.field` (home's search; on iOS above the
-  list, pulled down into view), `worktree-row.<worktreeId>`, `lens.actions`,
+- Controls: `home.inbox`, `home.new-session`, `home.sysop-card`, `home.sysop-card.expand` (the chevron of the card
+  folded to one line on a phone on its side), `search.field` (home's search; on iOS above the list, pulled down into
+  view), `worktree-row.<worktreeId>`, `lens.actions`,
   `lens.stuck-strip`, `agent-action.<action>`, `sysop-chat.more`, `worktree.merge` (or `worktree.resolve`),
   `merge-sheet.merge`, `worktree.merge-confirm`, `step-up.confirm`, `welcome.skip`, `connect.try-demo`,
   `connect.with-code`, `connect.pair`.
 
 An identifier is also what UI automation finds on a device (an accessibility identifier on iOS, a resource id on
 Android). It is never read aloud.
+
+## The lint: no coordinates without a reason
+
+A tap at coordinates hits whatever is drawn there today. `m84.json` once tapped `[741,77]` for the folded sysop card's
+chevron, hit the head and shot the Box hub as "home-card-open", and nothing failed. So before anything plays,
+`shots.sh` (and `scripts/check.sh`, over every file here) runs `node scripts/shots.mjs --lint <files>`, which refuses:
+
+- a `tap`, `doubletap`, `press` or `down` at coordinates that does not say why as its last item:
+  `["tap",195,100,"scrim: closes the copy sheet"]`, `["down",40,350,"scrub: the chart has no node per day"]`;
+- a step it does not know, and a `series` that is not `["series","name",n,ms]` with n of 2 or more.
+
+Use an anchor when the target has one, and add one (`Semantics(identifier: …)`) when it is a control:
+`["click","#home.sysop-card.expand"]`. A coordinate is for what has no node: a scrim, a drag or a scrub, a span inside
+text, a finger on a picture. Say which in the reason. "(M21's layout)" in a reason marks a tap an old task aimed at a
+control by position; replace it with an anchor when you next use that file.
+
+After a tap, check where it led, so a miss fails instead of shooting the wrong screen: `["expect","#home.sysop-card"]`
+(the card opened in place), `["screen","home"]` and `["route","/"]` (nothing was pushed).
+
+## Series: what one still cannot prove
+
+`["series","working-card",6,2400]` shoots the screen six times over 12 s. Open each frame: a line that must not fade
+back and forth (`m94.json`, the working card's pulse) shows the same kind of line in every frame, never half faded.
 
 ## The steps
 
@@ -67,16 +91,18 @@ When the first step is not a `nav`, the page opens at `?demo` first.
 | `["platform","ios"]` | `ios`, `android` or `null` from now on, so dialogs, sheets and transitions take that look. Reloads. |
 | `["size",390,844]` | The viewport in CSS pixels (at 2×; `["size",440,956,3]` at 3×). |
 | `["shot","name"]` | Writes `<outDir>/<name>.png`. |
+| `["series","name",6,2400]` | Six shots 2.4 s apart, `<name>-01.png` to `<name>-06.png`, on a clock from the first. For what one still cannot prove: an animation, a pulse, a line that must not flicker. |
 | `["screen","lens"]` | Fails unless `ScreenAnchor('lens')` is on screen within 4 s. |
 | `["dismiss","inbox-sheet"]` | Closes the sheet with a tap on its scrim, again until its anchor is gone. Fails after three tries. |
 | `["route","/sysop"]` | Fails unless the router's location is `/sysop` within 4 s. |
 | `["expect","label"]` | Fails unless the label (or `#identifier`) is on screen within 4 s. |
 | `["click","label",nth?]` | Taps the element whose label contains `label` (case ignored, shortest match first, `nth` for another). `=label` matches the whole label, `#id` an identifier. |
 | `["hold","label",nth?]` | A 900 ms long press on it. |
-| `["tap",x,y]` | A tap at CSS pixels. |
-| `["press",x,y,ms?]` | A finger held still (a touch long press). |
+| `["tap",x,y,"why"]` | A tap at CSS pixels. The reason is required: see "The lint". |
+| `["doubletap",x,y,"why"]` | Two quick finger taps (zoom a picture). |
+| `["press",x,y,ms?,"why"]` | A finger held still (a touch long press). |
 | `["swipe",x1,y1,x2,y2,"hold"?]` | A drag over 400 ms. With `"hold"`, the finger stays down until `["release"]`. |
-| `["down",x,y]`, `["move",x,y]`, `["release"]` | A finger down, sliding, and lifted. |
+| `["down",x,y,"why"]`, `["move",x,y]`, `["release"]` | A finger down, sliding, and lifted. |
 | `["type","text"]` | Types into the focused field. |
 | `["key","Escape"]` | A key or a chord (`Meta+n`, `Shift+Tab`): a hardware keyboard, so the app shows its focus highlight from then on. Close a sheet with `dismiss` instead. |
 | `["labels"]` | Prints the semantics labels, to find what to click. |

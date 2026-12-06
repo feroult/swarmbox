@@ -1,0 +1,26 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "9c8b7a6d-5e4f-4321-8abc-def012345678",
+    "key": "models",
+    "action": "engine_update",
+    "target": "llamacpp",
+    "state": "cancelled",
+    "cancellable": false,
+    "phase": "downloading",
+    "phases": [
+      {
+        "name": "downloading",
+        "state": "failed"
+      }
+    ],
+    "progress": "cancelled",
+    "log_tail": "swarmbox-models: cancelled: nothing was changed\n",
+    "message": "cancelled: nothing was changed",
+    "error": "Job Cancelled!",
+    "started_at": "2026-12-06T00:40:00Z",
+    "ended_at": "2026-12-06T00:40:22Z"
+  }
+}

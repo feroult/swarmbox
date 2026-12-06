@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/job-list.schema.json",
+  "title": "GET /m/v1/jobs",
+  "description": "Running and recent box administration jobs (1.14, capability box.admin, scope box.admin, step-up always; jobs.mjs listJobs). Running jobs first, then newest finished, capped at 50.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["jobs"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "jobs": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "job.schema.json#/$defs/job" }
+    }
+  },
+  "additionalProperties": false
+}
