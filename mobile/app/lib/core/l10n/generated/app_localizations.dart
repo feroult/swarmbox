@@ -2665,6 +2665,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Loading the file'**
   String get viewerLoading;
+
+  /// The home folder's name in the folder browser's title and breadcrumbs.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get folderHome;
+
+  /// Beside a folder's name: how many entries it shows.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{empty} =1{1 item} other{{count} items}}'**
+  String folderItems(int count);
+
+  /// The folder browser's layout button, while it shows rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show as grid'**
+  String get folderShowGrid;
+
+  /// The folder browser's layout button, while it shows tiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Show as list'**
+  String get folderShowList;
+
+  /// Read by screen readers for the folder browser's order control.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get folderSortBy;
+
+  /// A folder's entries ordered by name.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get folderSortName;
+
+  /// A folder's entries ordered by date changed, newest first.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get folderSortDate;
+
+  /// The toggle that shows or hides dot files (.env, .github) in the folder browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden files'**
+  String get folderHidden;
+
+  /// The button of a folder that holds only hidden files.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden files'**
+  String get folderShowHidden;
+
+  /// In place of the entries of an empty folder.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder is empty'**
+  String get folderEmpty;
+
+  /// In place of the entries of a folder whose entries are all hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Only hidden files here'**
+  String get folderOnlyHidden;
+
+  /// Read by screen readers: what a long press on a folder entry does.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get folderActions;
+
+  /// Under a folder's entries when the box listed only the first ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {count}'**
+  String folderTruncated(int count);
+
+  /// After folderTruncated: how many entries were left out.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more not listed'**
+  String folderOmitted(int count);
+
+  /// After folderTruncated, when the box stopped counting.
+  ///
+  /// In en, this message translates to:
+  /// **'more than {count} not listed'**
+  String folderOmittedAtLeast(int count);
+
+  /// In place of a folder's entries when they could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, notFound{This folder is not there anymore} outsideRoot{This folder is outside the folders the box shares} restricted{The box never shows this folder} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The folder could not be read}}'**
+  String folderProblem(String problem);
+
+  /// Read by screen readers while the folder's placeholder shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the folder'**
+  String get folderLoading;
+
+  /// The Lens button that opens the agent's folder in the folder browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get lensFiles;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
