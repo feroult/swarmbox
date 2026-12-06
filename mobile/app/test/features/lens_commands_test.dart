@@ -65,19 +65,22 @@ void main() {
       );
     });
 
-    testWidgets('Refresh asks for one now, and it comes', (tester) async {
+    testWidgets('pulled down, the Lens asks for one now, and it comes', (tester) async {
       final link = await _openLens(tester, 't3');
       expect(find.text('No summary yet.'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('lens-refresh')));
+      await tester.fling(find.byKey(const Key('lens-body')), const Offset(0, 400), 1000);
       await tester.pumpAndSettle();
       expect(link.box.agent('t3').summary!.trigger, SummaryTrigger.asked);
       expect(find.text('No summary yet.'), findsNothing);
       expect(find.text('Asked: the summary comes in a moment'), findsOneWidget);
     });
 
-    testWidgets('a box without summaries has no Refresh', (tester) async {
-      await _openLens(tester, 't3', link: TestLink(only: {'sysop'}));
-      expect(find.byKey(const Key('lens-refresh')), findsNothing);
+    testWidgets('a box without summaries is not asked for one', (tester) async {
+      final link = await _openLens(tester, 't3', link: TestLink(only: {'sysop'}));
+      await tester.fling(find.byKey(const Key('lens-body')), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+      expect(link.box.agent('t3').summary, isNull);
+      expect(find.byKey(const Key('lens-summary-asked')), findsNothing);
     });
   });
 
