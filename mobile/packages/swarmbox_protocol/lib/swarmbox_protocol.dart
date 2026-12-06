@@ -26,6 +26,7 @@ export 'src/models/sysop.dart';
 export 'src/models/usage.dart';
 export 'src/models/worktree.dart';
 export 'src/models/worktree_detail.dart';
+export 'src/models/writes.dart';
 export 'src/version.dart';
 export 'src/wire/converters.dart';
 export 'src/wire/seq.dart';

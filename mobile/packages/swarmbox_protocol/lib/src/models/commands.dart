@@ -156,10 +156,15 @@ abstract class CreateAgentResult with _$CreateAgentResult {
   factory CreateAgentResult.fromJson(Map<String, Object?> json) => _$CreateAgentResultFromJson(json);
 }
 
-/// `POST /m/v1/agents/{id}/close` (1.7).
+/// `POST /m/v1/agents/{id}/close` (1.7; agent-close-request.schema.json): [dropPin] forgets the session record,
+/// [park] (1.10, capability `agents.park`) keeps it as a parked session; never both.
 @freezed
 abstract class CloseAgentRequest with _$CloseAgentRequest {
-  const factory CloseAgentRequest({@JsonKey(includeIfNull: false) bool? dropPin}) = _CloseAgentRequest;
+  @Assert('dropPin == null || park == null', 'park and drop_pin say opposite things')
+  const factory CloseAgentRequest({
+    @JsonKey(includeIfNull: false) bool? dropPin,
+    @JsonKey(includeIfNull: false) bool? park,
+  }) = _CloseAgentRequest;
 
   factory CloseAgentRequest.fromJson(Map<String, Object?> json) => _$CloseAgentRequestFromJson(json);
 }
