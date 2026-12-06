@@ -8,6 +8,8 @@ import { execFile } from 'node:child_process';
 import { AuthError } from './mobile-auth.mjs';
 import { folderId, isoTime } from './mobile-dto.mjs';
 import { normRealPath } from './repo-discovery.mjs';
+import { mergeWorktreeByPath } from './routes-worktrees.mjs';
+import { gitOperationInProgress } from './worktree-ops.mjs';
 
 export const DETAIL_COMMITS = 50;
 export const DETAIL_FILES = 100;
@@ -16,7 +18,7 @@ const PUSH_OUTPUT = 4096;
 const SHA = /^[0-9a-f]{7,40}$/;
 const FILE_STATUS = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed', C: 'copied', T: 'type_changed' };
 const MERGE_BLOCKS = new Set(['base_missing', 'detached_head', 'base_checked_out_elsewhere']);
-const ROUTE = /^\/worktrees\/([^/]+)(?:\/(diff|push|sync|remove))?$/;
+const ROUTE = /^\/worktrees\/([^/]+)(?:\/(diff|push|sync|remove|commit|resolve|queued-merge))?$/;
 
 const str = (v) => (typeof v === 'string' ? v : '');
 const count = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
@@ -30,7 +32,7 @@ function homeRelative(p, home = process.env.HOME || '') {
 }
 
 /** An error answer with the contract's details (AuthError carries none): what the app words a refusal with. */
-class Refusal extends AuthError {
+export class Refusal extends AuthError {
   constructor(status, code, message, details) {
     super(status, code, message);
     this.details = details;
@@ -128,8 +130,25 @@ function hasOrigin(repoRoot) {
   });
 }
 
+/** Shared push preconditions and start for POST /worktrees/{id}/push and POST /repos/{repo}/main (action: push). */
+export async function startRepoPush(key, { hub, repoName = '', now = Date.now() }) {
+  let rs = null;
+  if (!hub.isPushing(key)) rs = await hub.refreshRepoStatus(key).catch(() => null);
+  if (hub.isPushing(key)) throw new AuthError(409, 'push_running', 'a push of this repository is already running');
+  if (rs && count(rs.uncommitted_count) > 0) {
+    throw new AuthError(409, 'dirty_base', `the main checkout has ${rs.uncommitted_count} uncommitted change(s); commit or stash first`);
+  }
+  if (rs && !rs.branch) throw new AuthError(409, 'detached_head', 'the main checkout is on a detached HEAD');
+  if (rs && !rs.upstream && !(await hasOrigin(key))) {
+    throw new AuthError(409, 'no_remote', 'no upstream branch or origin remote configured');
+  }
+  const job = hub.startPush(key);
+  return pushJobView(job, rs, { repoName: repoName || (rs && rs.repo_name) || '', now });
+}
+
 /**
- * GET /worktrees/{id}, GET /worktrees/{id}/diff, POST /worktrees/{id}/push|sync|remove; false for any other route.
+ * GET /worktrees/{id}, GET /worktrees/{id}/diff, POST /worktrees/{id}/push|sync|remove|commit|resolve,
+ * DELETE /worktrees/{id}/queued-merge; false for any other route.
  * `helpers` are mobile-commands.mjs's: signed, auditOrFail, ack, jsonObject, only.
  */
 export async function handleMobileWorktree(req, url, method, pathname, { m, ctx, send, envelope, helpers }) {
@@ -137,7 +156,8 @@ export async function handleMobileWorktree(req, url, method, pathname, { m, ctx,
   if (!match) return false;
   const action = match[2] || 'detail';
   const reads = action === 'detail' || action === 'diff';
-  if (reads ? method !== 'GET' : method !== 'POST') return false;
+  const expectedMethod = reads ? 'GET' : action === 'queued-merge' ? 'DELETE' : 'POST';
+  if (method !== expectedMethod) return false;
   const { signed, auditOrFail, ack, jsonObject, only } = helpers;
   try {
     let who = null;
@@ -220,19 +240,93 @@ export async function handleMobileWorktree(req, url, method, pathname, { m, ctx,
       const key = keyOf(wt.repo_root);
       if (!key) throw new AuthError(404, 'no_such_worktree', `no repository for worktree ${id}`);
       auditOrFail('mobile.worktree.push', { device_id: who.deviceId, worktree_id: id, repo: key });
-      // as the Studio's Push: the status before it (its HEAD tells a later refusal from one a new commit fixed), one at a time
-      let rs = null;
-      if (!hub.isPushing(key)) rs = await hub.refreshRepoStatus(key).catch(() => null);
-      if (hub.isPushing(key)) throw new AuthError(409, 'push_running', 'a push of this repository is already running');
-      if (rs && count(rs.uncommitted_count) > 0) {
-        throw new AuthError(409, 'dirty_base', `the main checkout has ${rs.uncommitted_count} uncommitted change(s); commit or stash first`);
+      const job = await startRepoPush(key, { hub, repoName: wt.repo_name, now: m.now() });
+      return send(200, { ...envelope(), ok: true, job });
+    }
+
+    if (action === 'commit') {
+      if (!only(body, ['then_merge'])) throw new AuthError(400, 'bad_body', 'commit takes {} or {then_merge: {squash?, clean?}}');
+      let thenMerge = null;
+      if (body.then_merge !== undefined) {
+        if (!body.then_merge || typeof body.then_merge !== 'object' || Array.isArray(body.then_merge)
+          || !only(body.then_merge, ['squash', 'clean'])
+          || (body.then_merge.squash !== undefined && typeof body.then_merge.squash !== 'boolean')
+          || (body.then_merge.clean !== undefined && typeof body.then_merge.clean !== 'boolean')) {
+          throw new AuthError(400, 'bad_body', 'then_merge takes {squash?: boolean, clean?: boolean}');
+        }
+        thenMerge = body.then_merge;
       }
-      if (rs && !rs.branch) throw new AuthError(409, 'detached_head', 'the main checkout is on a detached HEAD');
-      if (rs && !rs.upstream && !(await hasOrigin(key))) {
-        throw new AuthError(409, 'no_remote', 'no upstream branch or origin remote configured');
+      const term = hub.findWorktreeAgentTerminal(wtPath, ctx.hc.listSnapshot());
+      if (!term) throw new AuthError(409, 'no_worktree_agent', 'no live agent tab in this worktree; open one first');
+      const op = await gitOperationInProgress(wtPath);
+      if (op) throw new Refusal(409, 'operation_in_progress', `a ${op} is in progress in the worktree; finish or abort it first`, { operation: op });
+      let st;
+      try {
+        st = await runWt(['status', wtPath]);
+      } catch (_) {
+        throw new AuthError(404, 'no_such_worktree', `no worktree ${id}`);
       }
-      const job = hub.startPush(key);
-      return send(200, { ...envelope(), ok: true, job: pushJobView(job, rs, { repoName: wt.repo_name, now: m.now() }) });
+      if (!st.dirty && count(st.uncommitted_count) === 0) {
+        throw new AuthError(409, 'nothing_to_commit', 'no uncommitted changes to commit in this worktree');
+      }
+      auditOrFail('mobile.worktree.commit', {
+        device_id: who.deviceId,
+        worktree_id: id,
+        agent_id: term.address,
+        path: wtPath,
+        then_merge: Boolean(thenMerge),
+        squash: Boolean(thenMerge && thenMerge.squash),
+        clean: Boolean(thenMerge && thenMerge.clean),
+      });
+      const runMerge = thenMerge
+        ? () => mergeWorktreeByPath(
+            wtPath,
+            { squash: Boolean(thenMerge.squash), clean: Boolean(thenMerge.clean), tid: term.address, terminal: term },
+            ctx,
+          )
+        : null;
+      const { queued } = await hub.askWorktreeCommit(term.address, { wtPath, thenMerge: Boolean(thenMerge), runMerge });
+      return send(200, { ...envelope(), ok: true, agent_id: term.address, queued, goal_id: null });
+    }
+
+    if (action === 'resolve') {
+      if (!only(body, [])) throw new AuthError(400, 'bad_body', 'resolve takes {}');
+      const term = hub.findWorktreeAgentTerminal(wtPath, ctx.hc.listSnapshot());
+      if (!term) throw new AuthError(409, 'no_worktree_agent', 'no live agent tab in this worktree; open one first');
+      const op = await gitOperationInProgress(wtPath);
+      if (op) throw new Refusal(409, 'operation_in_progress', `a ${op} is in progress in the worktree; finish or abort it first`, { operation: op });
+      let st;
+      try {
+        st = await runWt(['status', wtPath]);
+      } catch (_) {
+        throw new AuthError(404, 'no_such_worktree', `no worktree ${id}`);
+      }
+      if (st.dirty || count(st.uncommitted_count) > 0) {
+        throw new Refusal(409, 'dirty_worktree', 'worktree has uncommitted changes; commit or stash them first', {
+          uncommitted_count: count(st.uncommitted_count),
+        });
+      }
+      const conflicts = Array.isArray(st.conflict_files) ? st.conflict_files.filter(Boolean) : [];
+      if (st.can_merge !== false || conflicts.length === 0) {
+        throw new AuthError(409, 'nothing_to_resolve', 'this worktree has no conflict with its base');
+      }
+      const base = str(st.base) || str(wt.base) || 'main';
+      auditOrFail('mobile.worktree.resolve', {
+        device_id: who.deviceId,
+        worktree_id: id,
+        agent_id: term.address,
+        path: wtPath,
+        base,
+      });
+      const { queued } = await hub.askWorktreeResolve(term.address, base);
+      return send(200, { ...envelope(), ok: true, agent_id: term.address, queued, goal_id: null });
+    }
+
+    if (action === 'queued-merge') {
+      if (!only(body, [])) throw new AuthError(400, 'bad_body', 'queued-merge takes no body');
+      auditOrFail('mobile.worktree.cancel_queued_merge', { device_id: who.deviceId, worktree_id: id, path: wtPath });
+      hub.cancelQueuedMergeForWorktree(wtPath, ctx.hc.listSnapshot());
+      return send(200, { ...envelope(), ok: true, agent_id: null, queued: false, goal_id: null });
     }
 
     if (action === 'sync') {
