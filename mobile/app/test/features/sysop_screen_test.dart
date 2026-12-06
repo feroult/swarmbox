@@ -33,7 +33,7 @@ void main() {
     await pumpDemoApp(tester);
     expect(find.byKey(const Key('sysop-pinned-card')), findsOneWidget);
     for (final id in ['t1', 't2', 't3', 't4']) {
-      expect(find.byKey(Key('home-agent-$id')), findsOneWidget);
+      expect(find.byKey(Key('home-agent-$id'), skipOffstage: false), findsOneWidget);
     }
     // Plain shell t5 starts folded under Shells · Parked
     expect(find.byKey(const Key('home-shell-t5')), findsNothing);

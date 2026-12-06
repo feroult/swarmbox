@@ -2529,4 +2529,79 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get previewsPruneFailed => 'Não foi possível remover as previews fora do ar';
+
+  @override
+  String get onboardingTryDemo => 'Experimentar a box de demonstração';
+
+  @override
+  String get onboardingDemoCapsule => 'Demonstração · Conecte sua box';
+
+  @override
+  String get onboardingDemoCapsuleHint => 'Abre Conectar, para parear este telefone com a sua box';
+
+  @override
+  String get onboardingSkip => 'Pular';
+
+  @override
+  String get onboardingContinue => 'Continuar';
+
+  @override
+  String get onboardingStart => 'Começar';
+
+  @override
+  String onboardingPage(int page, int count) {
+    return 'Página $page de $count';
+  }
+
+  @override
+  String get onboardingHomeTitle => 'O sysop é o seu ponto de partida';
+
+  @override
+  String get onboardingHomeBody =>
+      'Um agente cuida da box por você. Diga o que quer: ele inicia os agentes, acompanha cada um e conta o que mudou.';
+
+  @override
+  String get onboardingApprovalsTitle => 'Aprovações na sua mão';
+
+  @override
+  String get onboardingApprovalsBody =>
+      'Quando um agente quer rodar algo arriscado, ele espera por você. Segure para permitir; um toque nunca permite.';
+
+  @override
+  String get onboardingSpeakTitle => 'Fale com a sua box';
+
+  @override
+  String get onboardingSpeakBody => 'Segure Falar e diga o que quer. O sysop ouve e começa a trabalhar.';
+
+  @override
+  String get onboardingTipHoldToPoint => 'Segure um agente para apontar o sysop para ele';
+
+  @override
+  String get onboardingTipHoldToAllow => 'Pressione e segure para permitir';
+
+  @override
+  String get onboardingTipDismiss => 'Dispensar dica';
+
+  @override
+  String get onboardingHelpSection => 'Ajuda';
+
+  @override
+  String get onboardingShowWelcome => 'Ver as boas-vindas de novo';
+
+  @override
+  String get onboardingResetTips => 'Mostrar as dicas de novo';
+
+  @override
+  String get onboardingTipsReset => 'As dicas vão aparecer de novo, uma vez cada';
+
+  @override
+  String get onboardingLeaveDemo => 'Sair da demonstração';
+
+  @override
+  String get onboardingHelpLine => 'Cada dica aparece uma vez, onde ajuda.';
+
+  @override
+  String onboardingCounter(int count, int max) {
+    return '$count de $max caracteres';
+  }
 }

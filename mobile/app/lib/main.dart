@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/connection/box_link.dart';
 import 'core/connection/demo_link.dart';
+import 'core/connection/demo_mode.dart';
 import 'core/connection/studio_link.dart';
 import 'core/platform/platform_look.dart';
 import 'features/settings/application/locale_choice.dart';
@@ -44,14 +45,15 @@ void main() {
             ref.onDispose(link.close);
             return link;
           })
-        else if (demo)
-          boxLinkProvider.overrideWith((ref) {
+        else if (demo) ...[
+          initialDemoProvider.overrideWithValue(true),
+          demoLinkFactoryProvider.overrideWithValue(() {
             final link = DemoLink(beat: const Duration(seconds: 2));
             if (query['demo'] == 'empty') link.box.hasPreviews = false; // `?demo=empty`: the empty states
             if (query['demo'] == 'states') link.box.addStateGallery(); // `?demo=states`: a card in every state
-            ref.onDispose(link.close);
             return link;
           }),
+        ],
       ],
       child: withTextScale(debugTextScale(query), const SwarmBoxApp()),
     ),

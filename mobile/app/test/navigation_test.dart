@@ -5,12 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/app.dart';
 import 'package:swarmbox/core/connection/known_boxes.dart';
+import 'package:swarmbox/features/onboarding/application/onboarding_provider.dart';
+import 'package:swarmbox/features/onboarding/domain/onboarding.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 
-/// The app without a box (home is Connect), with its router at hand.
+/// The app without a box (home is Connect, the welcome seen), with its router at hand.
 Future<ProviderContainer> _pumpApp(WidgetTester tester) async {
-  final container = ProviderContainer(overrides: [pairingStoreProvider.overrideWithValue(MemoryPairingStore())]);
+  final container = ProviderContainer(
+    overrides: [
+      pairingStoreProvider.overrideWithValue(MemoryPairingStore()),
+      initialOnboardingProvider.overrideWithValue(OnboardingState.done),
+    ],
+  );
   addTearDown(container.dispose);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const SwarmBoxApp()));
   return container;

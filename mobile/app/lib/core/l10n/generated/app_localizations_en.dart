@@ -2500,4 +2500,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewsPruneFailed => 'Could not remove down previews';
+
+  @override
+  String get onboardingTryDemo => 'Try the demo box';
+
+  @override
+  String get onboardingDemoCapsule => 'Demo · Connect your box';
+
+  @override
+  String get onboardingDemoCapsuleHint => 'Opens Connect, to pair this phone with your own box';
+
+  @override
+  String get onboardingSkip => 'Skip';
+
+  @override
+  String get onboardingContinue => 'Continue';
+
+  @override
+  String get onboardingStart => 'Get started';
+
+  @override
+  String onboardingPage(int page, int count) {
+    return 'Page $page of $count';
+  }
+
+  @override
+  String get onboardingHomeTitle => 'The sysop is home';
+
+  @override
+  String get onboardingHomeBody =>
+      'One agent looks after the box for you. Tell it what you want: it starts the agents, follows them and tells you what changed.';
+
+  @override
+  String get onboardingApprovalsTitle => 'Approvals in your hand';
+
+  @override
+  String get onboardingApprovalsBody =>
+      'When an agent wants to run something risky, it waits for you. Press and hold to allow; a tap never does.';
+
+  @override
+  String get onboardingSpeakTitle => 'Speak to your box';
+
+  @override
+  String get onboardingSpeakBody => 'Hold Speak and say what you want. The sysop hears you and gets to work.';
+
+  @override
+  String get onboardingTipHoldToPoint => 'Hold an agent to point the sysop at it';
+
+  @override
+  String get onboardingTipHoldToAllow => 'Press and hold to allow';
+
+  @override
+  String get onboardingTipDismiss => 'Dismiss tip';
+
+  @override
+  String get onboardingHelpSection => 'Help';
+
+  @override
+  String get onboardingShowWelcome => 'Show the welcome again';
+
+  @override
+  String get onboardingResetTips => 'Reset tips';
+
+  @override
+  String get onboardingTipsReset => 'The tips will show again, once each';
+
+  @override
+  String get onboardingLeaveDemo => 'Leave the demo';
+
+  @override
+  String get onboardingHelpLine => 'Each tip shows once, where it helps.';
+
+  @override
+  String onboardingCounter(int count, int max) {
+    return '$count of $max characters';
+  }
 }

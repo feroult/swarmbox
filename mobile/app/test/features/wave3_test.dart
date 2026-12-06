@@ -195,6 +195,8 @@ void main() {
 
       final wtId = link.box.snapshot.worktrees.first.worktreeId;
       await tester.scrollUntilVisible(find.byKey(Key('merge-$wtId')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(Key('merge-$wtId'))); // clear of the dock and the demo capsule
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('merge-$wtId')));
       await tester.pumpAndSettle();
 
@@ -222,6 +224,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.byKey(Key('merge-${wt.worktreeId}'))); // clear of the dock and the demo capsule
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('merge-${wt.worktreeId}')));
       await tester.pumpAndSettle();
 

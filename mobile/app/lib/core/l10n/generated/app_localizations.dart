@@ -3577,6 +3577,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not remove down previews'**
   String get previewsPruneFailed;
+
+  /// Connect's secondary button: opens the demo box that lives in the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Try the demo box'**
+  String get onboardingTryDemo;
+
+  /// The capsule above home's dock while the demo box is shown; a tap opens Connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo · Connect your box'**
+  String get onboardingDemoCapsule;
+
+  /// Screen-reader hint of the demo capsule.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens Connect, to pair this phone with your own box'**
+  String get onboardingDemoCapsuleHint;
+
+  /// The welcome pager's button that ends it at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get onboardingSkip;
+
+  /// The welcome pager's button to the next page.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onboardingContinue;
+
+  /// The welcome pager's button on its last page.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get onboardingStart;
+
+  /// Screen-reader label of the welcome pager's dots.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {count}'**
+  String onboardingPage(int page, int count);
+
+  /// Welcome page 1 title.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop is home'**
+  String get onboardingHomeTitle;
+
+  /// Welcome page 1 body.
+  ///
+  /// In en, this message translates to:
+  /// **'One agent looks after the box for you. Tell it what you want: it starts the agents, follows them and tells you what changed.'**
+  String get onboardingHomeBody;
+
+  /// Welcome page 2 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals in your hand'**
+  String get onboardingApprovalsTitle;
+
+  /// Welcome page 2 body.
+  ///
+  /// In en, this message translates to:
+  /// **'When an agent wants to run something risky, it waits for you. Press and hold to allow; a tap never does.'**
+  String get onboardingApprovalsBody;
+
+  /// Welcome page 3 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak to your box'**
+  String get onboardingSpeakTitle;
+
+  /// Welcome page 3 body.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold Speak and say what you want. The sysop hears you and gets to work.'**
+  String get onboardingSpeakBody;
+
+  /// One-time tip on home, the first time it shows an agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold an agent to point the sysop at it'**
+  String get onboardingTipHoldToPoint;
+
+  /// One-time tip above the first held approval.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold to allow'**
+  String get onboardingTipHoldToAllow;
+
+  /// The close button of a tip, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss tip'**
+  String get onboardingTipDismiss;
+
+  /// Settings section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get onboardingHelpSection;
+
+  /// Settings › Help row: opens the welcome pager.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the welcome again'**
+  String get onboardingShowWelcome;
+
+  /// Settings › Help row: every tip shows again.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset tips'**
+  String get onboardingResetTips;
+
+  /// Shown after Reset tips.
+  ///
+  /// In en, this message translates to:
+  /// **'The tips will show again, once each'**
+  String get onboardingTipsReset;
+
+  /// Settings › Help row, in the demo: back to Connect or the paired box.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the demo'**
+  String get onboardingLeaveDemo;
+
+  /// Settings › Help footer.
+  ///
+  /// In en, this message translates to:
+  /// **'Each tip shows once, where it helps.'**
+  String get onboardingHelpLine;
+
+  /// Screen-reader label of a text field's counter, matching the visible count/max.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {max} characters'**
+  String onboardingCounter(int count, int max);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

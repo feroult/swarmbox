@@ -10,6 +10,7 @@ import '../features/files/domain/file_doc.dart';
 import '../features/files/presentation/file_viewer_screen.dart';
 import '../features/files/presentation/folder_screen.dart';
 import '../features/hub/presentation/box_hub_screen.dart';
+import '../features/onboarding/presentation/welcome_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/previews/presentation/previews_screen.dart';
 import '../features/settings/presentation/autonomy_screen.dart';
@@ -91,6 +92,15 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => FolderScreen(
               path: state.uri.queryParameters['path'] ?? '~',
               agentId: state.uri.queryParameters['agent'],
+            ),
+          ),
+          GoRoute(
+            path: Routes.welcome.substring(1),
+            // A full-screen page that rises over Settings (iOS) and closes as it came.
+            pageBuilder: (context, state) => MaterialPage<void>(
+              key: state.pageKey,
+              fullscreenDialog: true,
+              child: const WelcomeScreen(pushed: true),
             ),
           ),
         ],

@@ -8,6 +8,7 @@ import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
 import '../storage/local_cache.dart';
+import 'demo_mode.dart';
 import 'known_boxes.dart';
 import 'link_status.dart';
 import 'paired_link.dart';
@@ -292,9 +293,14 @@ extension BoxLinkPush on BoxLink {
   }
 }
 
-/// The box the app is linked to: the current paired box, or null before one is paired (the demo and the Studio bridge
-/// override it at start: main.dart).
+/// The box the app is linked to: the demo box while the demo mode is on, else the current paired box, or null before one
+/// is paired (the Studio bridge overrides it at start: main.dart).
 final boxLinkProvider = Provider<BoxLink?>((ref) {
+  if (ref.watch(demoModeProvider)) {
+    final demo = ref.read(demoLinkFactoryProvider)();
+    ref.onDispose(demo.close);
+    return demo;
+  }
   // The link follows who the box is, not what rotates (its Access refresh token is kept apart: known_boxes.dart).
   final current = ref.watch(knownBoxesProvider.select((k) => k.value?.current));
   if (current == null) return null;

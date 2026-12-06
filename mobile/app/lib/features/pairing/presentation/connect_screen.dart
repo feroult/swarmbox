@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../onboarding/application/onboarding_provider.dart';
 import '../application/connect_controller.dart';
 import '../domain/pairing.dart';
 
@@ -29,11 +31,19 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     if (!widget.home && mounted) context.go(Routes.sysop);
   }
 
+  /// The demo box, in the app: home shows it at once (a pushed Connect goes home to it).
+  void _tryDemo() {
+    ref.read(hapticsProvider).selection();
+    ref.read(demoActionsProvider).enter();
+    if (!widget.home && mounted) context.go(Routes.sysop);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final boxes = ref.watch(boxEntriesProvider);
+    final inDemo = ref.watch(inDemoProvider);
     final fine = SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim);
     return Scaffold(
       body: SafeArea(
@@ -99,6 +109,21 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                             onPressed: () => setState(() => _form = true),
                             child: Text(l10n.connectWithCode),
                           ),
+                        // The second way in: the demo box, for a first look or a store review (no box needed).
+                        if (!_form && !inDemo) ...[
+                          const SizedBox(height: 8),
+                          TextButton(
+                            key: const Key('connect-try-demo'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              foregroundColor: c.accent,
+                              textStyle: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            onPressed: _tryDemo,
+                            child: Text(l10n.onboardingTryDemo),
+                          ),
+                        ],
                         if (boxes.isNotEmpty) ...[
                           const SizedBox(height: 24),
                           _KnownBoxes(boxes: boxes, onLinked: _linked),
@@ -280,6 +305,14 @@ class _Field extends StatelessWidget {
       keyboardType: keyboard,
       maxLength: maxLength,
       inputFormatters: formatters,
+      // The counter shows "7/64"; a screen reader hears the same count ("7 of 64 characters"), not what is left.
+      buildCounter: maxLength == null
+          ? null
+          : (context, {required currentLength, required isFocused, required maxLength}) => Text(
+              '$currentLength/$maxLength',
+              semanticsLabel: context.l10n.onboardingCounter(currentLength, maxLength ?? 0),
+              style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: SbColors.of(context).textDim),
+            ),
       autocorrect: false,
       enableSuggestions: false,
       style: style,
