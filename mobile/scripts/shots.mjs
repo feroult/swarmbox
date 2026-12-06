@@ -12,7 +12,9 @@
 //                               `nav` starts it fresh
 //   ["theme","latte"]           Latte (or "mocha") from now on: reloads the page with ?theme=
 //   ["textScale",2]             text at 2× from now on: reloads the page with ?textScale= (1 for the platform's)
-//                               Both reload the page's URL, and a screen opened by a tap is often not in it (the
+//   ["platform","ios"]          iOS (or "android", or null for the browser's) from now on: reloads with ?platform=, so
+//                               the app's adaptive pieces (dialogs, sheets, page transitions, scroll) take that look
+//                               Each of these reloads the page's URL, and a screen opened by a tap is often not in it (the
 //                               router's push): set them first, or `nav` to a deep link after them.
 //   ["size",w,h]                the viewport in CSS pixels (a 2× phone screen)
 //   ["shot","name"]             <outDir>/<name>.png
@@ -21,9 +23,12 @@
 //   ["hold","label",nth?]       a long press (900 ms) on it
 //   ["expect","label"]          fails unless such a label is on screen
 //   ["tap",x,y]                 a tap at CSS pixels
+//   ["swipe",x1,y1,x2,y2,"hold"?]  a finger drag from one point to the other over 400 ms; with "hold" it stays down
+//                               there (to take a gesture in progress, such as an edge-swipe back) until ["release"]
 //   ["press",x,y]               a finger down at CSS pixels, and kept down (a touch, not the mouse)
-//   ["move",x,y]                that finger slides to x,y, in small steps (a scrub, a swipe)
-//   ["release"]                 that finger lifts; a shot between press and release catches the gesture in progress
+//   ["move",x,y]                that finger slides to x,y, in small steps (a scrub)
+//   ["release"]                 lifts the finger a press or a swipe with "hold" left down; a shot before it catches the
+//                               gesture in progress
 //   ["type","text"]             text into the focused field
 //   ["key","Enter"]             a key (Enter, Escape, Tab, Backspace, ArrowUp/Down/Left/Right)
 //   ["labels"]                  prints the semantics labels (to find what to click)
@@ -163,7 +168,7 @@ async function evaluate(expression) {
 // ---- The page.
 let width = 390;
 let height = 844;
-const params = {}; // theme, textScale: added to every URL opened
+const params = {}; // theme, textScale, platform: added to every URL opened
 const metrics = () =>
   send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: width < 900 });
 
@@ -272,7 +277,6 @@ async function move(x, y) {
   await sleep(300);
 }
 async function release() {
-  if (!finger) throw new StepError('release: no finger down (press first)');
   finger = null;
   await touch('touchEnd', []);
   await sleep(500);
@@ -290,6 +294,7 @@ async function labels() {
 }
 
 let shots = 0;
+let held = null; // where a swipe with "hold" left the finger
 async function step(s, prefix) {
   const [op, a, b] = s;
   switch (op) {
@@ -308,6 +313,35 @@ async function step(s, prefix) {
       if (!(Number(a) > 0)) throw new StepError(`textScale: a positive number, not ${JSON.stringify(a)}`);
       params.textScale = Number(a) === 1 ? null : Number(a);
       return reloadWithParams();
+    case 'platform':
+      if (a !== 'ios' && a !== 'android' && a !== null) throw new StepError(`platform: "ios", "android" or null, not ${JSON.stringify(a)}`);
+      params.platform = a;
+      return reloadWithParams();
+    case 'swipe': {
+      const [x1, y1, x2, y2, hold] = s.slice(1);
+      if (![x1, y1, x2, y2].every((v) => typeof v === 'number')) throw new StepError('swipe: [x1, y1, x2, y2, "hold"?]');
+      // The pointer first goes there unpressed: without it, a press just after a semantics tap sometimes never reaches
+      // the app (the drag does not start).
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 });
+      await sleep(150);
+      await mouse('mousePressed', x1, y1);
+      await sleep(50);
+      for (let i = 1; i <= 20; i++) {
+        held = [x1 + ((x2 - x1) * i) / 20, y1 + ((y2 - y1) * i) / 20];
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: held[0], y: held[1], button: 'left', buttons: 1 });
+        await sleep(20);
+      }
+      if (hold === 'hold') return sleep(300);
+      await mouse('mouseReleased', x2, y2);
+      held = null;
+      return sleep(1200);
+    }
+    case 'release':
+      if (finger) return release();
+      if (!held) throw new StepError('release: no finger is down (a press, or a swipe with "hold", first)');
+      await mouse('mouseReleased', held[0], held[1]);
+      held = null;
+      return sleep(1200);
     case 'size':
       if (!(a > 0 && b > 0)) throw new StepError('size: [w, h] in CSS pixels');
       width = a;
@@ -339,8 +373,6 @@ async function step(s, prefix) {
       return press(Number(a), Number(b));
     case 'move':
       return move(Number(a), Number(b));
-    case 'release':
-      return release();
     case 'type':
       await send('Input.insertText', { text: String(a) });
       return sleep(300);

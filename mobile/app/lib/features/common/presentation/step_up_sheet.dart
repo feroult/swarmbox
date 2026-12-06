@@ -2,19 +2,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 
 /// The step-up where there is no biometric (the web, a desktop; sysop-first-design §11): a sheet with the exact action
 /// and an explicit Confirm. True only when the person confirmed; dismissing it is Cancel.
 Future<bool> confirmExactly(BuildContext context, {required String question, required String action}) async {
-  final confirmed = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    builder: (sheet) {
+  final confirmed = await showSbSheet<bool>(
+    context,
+    builder: (sheet, _) {
       final c = SbColors.of(sheet);
       final l10n = sheet.l10n;
       return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           child: Column(
             key: const Key('step-up-sheet'),
             mainAxisSize: MainAxisSize.min,

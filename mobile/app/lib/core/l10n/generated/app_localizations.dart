@@ -1970,6 +1970,36 @@ abstract class AppLocalizations {
   /// **'A closed session'**
   String get closedTabUnknown;
 
+  /// Title of Settings › Autonomy: the list of the sysop's autonomy levels.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop autonomy'**
+  String get sysopConfigTitle;
+
+  /// Footer under the list of autonomy levels: where the choice lives, when it applies, and that raising it is checked.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept on the box, for every device; the sysop follows it from its next goal. More autonomy asks for Face ID, a fingerprint or your confirmation first.'**
+  String get sysopConfigNote;
+
+  /// The confirm (and the biometric prompt's reason) before giving the sysop more autonomy.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the sysop to {level}?'**
+  String sysopConfigRaiseTitle(String level);
+
+  /// The button that confirms more autonomy for the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get sysopConfigRaise;
+
+  /// The exact change, in the step-up sheet before more autonomy.
+  ///
+  /// In en, this message translates to:
+  /// **'Autonomy: {from} → {to}'**
+  String sysopConfigChange(String from, String to);
+
   /// Title of the Usage screen (what the agents spent), and its row in Settings.
   ///
   /// In en, this message translates to:

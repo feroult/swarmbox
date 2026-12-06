@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agent_detail/application/lens_provider.dart';
 import '../../agents/application/sessions_provider.dart';
@@ -148,39 +149,17 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
       final result = await ref.read(sysopCommandsProvider).mergeWorktree(w.worktreeId);
       if (!context.mounted) return;
       if (result.conflict) {
-        final escalate = await showDialog<bool>(
-          context: context,
-          builder: (dialog) {
-            final c = SbColors.of(dialog);
-            final fileList = result.files.isEmpty ? '' : '\n\n${result.files.join('\n')}';
-            return AlertDialog(
-              key: const Key('merge-conflict-dialog'),
-              backgroundColor: c.surfaceRaised,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              title: Text(
-                dialog.l10n.mergeConflictTitle,
-                style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
-              ),
-              content: Text(
-                '${dialog.l10n.mergeConflictBody(w.branch, w.base)}$fileList',
-                style: SbTheme.sans(fontSize: 14, color: c.textMuted),
-              ),
-              actions: [
-                TextButton(
-                  key: const Key('merge-conflict-cancel'),
-                  onPressed: () => Navigator.of(dialog).pop(false),
-                  child: Text(dialog.l10n.cancel),
-                ),
-                FilledButton(
-                  key: const Key('merge-conflict-escalate'),
-                  onPressed: () => Navigator.of(dialog).pop(true),
-                  child: Text(dialog.l10n.mergeConflictEscalate),
-                ),
-              ],
-            );
-          },
+        final fileList = result.files.isEmpty ? '' : '\n\n${result.files.join('\n')}';
+        final escalate = await showConfirm(
+          context,
+          key: const Key('merge-conflict-dialog'),
+          title: context.l10n.mergeConflictTitle,
+          body: '${context.l10n.mergeConflictBody(w.branch, w.base)}$fileList',
+          confirmLabel: context.l10n.mergeConflictEscalate,
+          confirmKey: const Key('merge-conflict-escalate'),
+          cancelKey: const Key('merge-conflict-cancel'),
         );
-        if (escalate == true && context.mounted) {
+        if (escalate && context.mounted) {
           // A goal for the sysop, in the app's language: the sysop answers in it.
           final l10n = context.l10n;
           final goal = result.files.isEmpty
@@ -220,35 +199,17 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
   }
 
   Future<void> _confirmResetSysop(BuildContext context) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialog) {
-        final c = SbColors.of(dialog);
-        return AlertDialog(
-          key: const Key('sysop-reset-dialog'),
-          backgroundColor: c.surfaceRaised,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text(
-            dialog.l10n.sysopResetTitle,
-            style: SbTheme.sans(fontSize: 17, fontWeight: FontWeight.w600, color: c.text),
-          ),
-          content: Text(dialog.l10n.sysopResetBody, style: SbTheme.sans(fontSize: 14, color: c.textMuted)),
-          actions: [
-            TextButton(
-              key: const Key('sysop-reset-cancel'),
-              onPressed: () => Navigator.of(dialog).pop(false),
-              child: Text(dialog.l10n.cancel),
-            ),
-            FilledButton(
-              key: const Key('sysop-reset-confirm'),
-              onPressed: () => Navigator.of(dialog).pop(true),
-              child: Text(dialog.l10n.sysopResetConfirm),
-            ),
-          ],
-        );
-      },
+    final sure = await showConfirm(
+      context,
+      key: const Key('sysop-reset-dialog'),
+      title: context.l10n.sysopResetTitle,
+      body: context.l10n.sysopResetBody,
+      confirmLabel: context.l10n.sysopResetConfirm,
+      destructive: true,
+      confirmKey: const Key('sysop-reset-confirm'),
+      cancelKey: const Key('sysop-reset-cancel'),
     );
-    if (sure != true || !context.mounted) return;
+    if (!sure || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(sysopCommandsProvider).resetSysop();
