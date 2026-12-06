@@ -873,5 +873,12 @@
   "adminRestartGoing": "Reiniciando a box…",
   "adminRestartWaiting": "Esperando a box responder de novo…",
   "adminRestartBack": "A box voltou",
-  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela."
+  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela.",
+  "hubWorktrees": "Worktrees",
+  "hubWorktreesPick": "Abrir uma worktree",
+  "hubWorktreeAction": "{repo} · {branch} → {base}",
+  "hubConnectionHead": "CONEXÃO",
+  "hubHeaderVersion": "SwarmBox {version}",
+  "settingsHubRowDetail": "Conexão, previews, uso e configurações da box",
+  "settingsAboutAppSection": "SOBRE O APP"
 }

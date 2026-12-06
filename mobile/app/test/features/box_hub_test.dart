@@ -8,6 +8,7 @@ import 'package:swarmbox/features/hub/presentation/box_hub_screen.dart';
 import 'package:swarmbox/features/settings/presentation/settings_screen.dart';
 import 'package:swarmbox/features/sysop/presentation/sysop_head.dart';
 import 'package:swarmbox/features/sysop/presentation/sysop_screen.dart';
+import 'package:swarmbox/features/worktrees/presentation/worktree_screen.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
@@ -53,6 +54,30 @@ String _headSub(WidgetTester tester) => tester
     .widget<RichText>(find.descendant(of: find.byKey(const Key('head-sub')), matching: find.byType(RichText)))
     .text
     .toPlainText();
+
+/// Scrolls the screen's list until [key] is on screen, then taps it.
+Future<void> _tapRow(WidgetTester tester, String key) async {
+  final target = find.byKey(Key(key));
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 200, scrollable: find.byType(Scrollable).first);
+  }
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+/// Every row key built while the screen's list is scrolled from top to bottom.
+Future<Set<String>> _rowsSeen(WidgetTester tester, Iterable<String> keys) async {
+  final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+  final seen = <String>{};
+  while (true) {
+    seen.addAll(keys.where((k) => find.byKey(Key(k)).evaluate().isNotEmpty));
+    if (position.pixels >= position.maxScrollExtent) return seen;
+    position.jumpTo((position.pixels + 300).clamp(0, position.maxScrollExtent));
+    await tester.pumpAndSettle();
+  }
+}
 
 void main() {
   group('the head', () {
@@ -119,8 +144,7 @@ void main() {
       await tester.tap(find.byKey(const Key('head-link')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('box-hub')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('hub-settings')));
-      await tester.pumpAndSettle();
+      await _tapRow(tester, 'hub-settings');
       expect(find.byKey(const Key('settings')), findsOneWidget);
       await tester.tap(find.byKey(const Key('back')));
       await tester.pumpAndSettle();
@@ -142,9 +166,13 @@ void main() {
       await pumpDemoApp(tester);
       ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.box);
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('hub-connection')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.descendant(of: find.byKey(const Key('hub-connection')), matching: find.text('Live')), findsOne);
-      await tester.tap(find.byKey(const Key('hub-connection')));
-      await tester.pumpAndSettle();
+      await _tapRow(tester, 'hub-connection');
       expect(find.byKey(const Key('connection-state')), findsOneWidget);
     });
 
@@ -190,10 +218,54 @@ void main() {
         link: _demoWithout(const {'previews', 'files'}),
         overrides: [routerProvider.overrideWithValue(_routerAtHub())],
       );
-      expect(find.byKey(const Key('hub-previews')), findsNothing);
-      expect(find.byKey(const Key('hub-files')), findsNothing);
-      expect(find.byKey(const Key('hub-usage')), findsOneWidget);
-      expect(find.byKey(const Key('hub-settings')), findsOneWidget);
+      final seen = await _rowsSeen(tester, const ['hub-previews', 'hub-files', 'hub-usage', 'hub-settings']);
+      expect(seen, {'hub-usage', 'hub-settings'});
+    });
+
+    testWidgets('the header says the box, its state in words and its release', (tester) async {
+      await pumpDemoApp(tester, overrides: [routerProvider.overrideWithValue(_routerAtHub())]);
+      final header = find.byKey(const Key('hub-header'));
+      expect(find.descendant(of: header, matching: find.text('devbox')), findsOne);
+      expect(find.descendant(of: header, matching: find.textContaining('Live')), findsOne);
+      expect(find.descendant(of: header, matching: find.textContaining('SwarmBox ')), findsOne);
+    });
+
+    testWidgets('every row of the box is reachable by scrolling: on the box, admin, settings, facts, connection', (
+      tester,
+    ) async {
+      await pumpDemoApp(tester);
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.box);
+      await tester.pumpAndSettle();
+      const rows = [
+        'hub-previews',
+        'hub-usage',
+        'hub-files',
+        'hub-worktrees',
+        'hub-admin',
+        'box-settings',
+        'box-facts',
+        'hub-connection',
+        'hub-address',
+        'hub-api',
+        'hub-settings',
+      ];
+      expect(await _rowsSeen(tester, rows), rows.toSet());
+    });
+
+    testWidgets('Worktrees offers the box\'s worktrees in a sheet, and the one chosen opens its screen', (
+      tester,
+    ) async {
+      await pumpDemoApp(tester);
+      ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.box);
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'hub-worktrees');
+      final choice = find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('hub-worktree-'),
+      );
+      expect(choice, findsWidgets);
+      await tester.tap(choice.first);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorktreeScreen), findsOneWidget);
     });
   });
 }

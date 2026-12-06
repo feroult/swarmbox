@@ -4219,5 +4219,19 @@
   "adminRestartBack": "The box is back",
   "@adminRestartBack": {"description": "Restart screen: it answers again."},
   "adminRestartNote": "This comes back by itself: you can leave this screen.",
-  "@adminRestartNote": {"description": "Restart screen: under the state."}
+  "@adminRestartNote": {"description": "Restart screen: under the state."},
+  "hubWorktrees": "Worktrees",
+  "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
+  "hubWorktreesPick": "Open a worktree",
+  "@hubWorktreesPick": {"description": "Box hub: the title of the sheet that lists the worktrees to open."},
+  "hubWorktreeAction": "{repo} · {branch} → {base}",
+  "@hubWorktreeAction": {"description": "Box hub's worktree sheet: one worktree (its repository, its branch and the branch it merges into).", "placeholders": {"repo": {"type": "String"}, "branch": {"type": "String"}, "base": {"type": "String"}}},
+  "hubConnectionHead": "CONNECTION",
+  "@hubConnectionHead": {"description": "Box hub: the section with the link to the box, its address and API."},
+  "hubHeaderVersion": "SwarmBox {version}",
+  "@hubHeaderVersion": {"description": "Box hub's header: the box's release.", "placeholders": {"version": {"type": "String"}}},
+  "settingsHubRowDetail": "Its connection, previews, usage and settings",
+  "@settingsHubRowDetail": {"description": "Settings: under the box's name in the top row that opens the Box hub."},
+  "settingsAboutAppSection": "ABOUT THE APP",
+  "@settingsAboutAppSection": {"description": "Settings: the section with this app's version."}
 }
