@@ -2251,9 +2251,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get notifEnableValue => 'Desativadas';
 
   @override
-  String get notifOpenSystemSettings => 'Configurações de notificação';
-
-  @override
   String get notifBlockedValue => 'Desativadas no sistema';
 
   @override
@@ -2277,14 +2274,15 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get notifFootAsk =>
-      'Ative as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar.';
+      'Permita as notificações para saber quando um agente travar, um objetivo terminar ou o Sysop perguntar. Até lá, nenhuma destas é enviada.';
 
   @override
   String get notifFootDeniedSystem =>
-      'As notificações estão desativadas nas configurações do sistema. Abra para permitir o SwarmBox.';
+      'As notificações do SwarmBox estão desativadas nas configurações do sistema, então nenhuma destas é enviada.';
 
   @override
-  String get notifFootDeniedWeb => 'As notificações estão bloqueadas neste navegador. Permita na barra de endereço.';
+  String get notifFootDeniedWeb =>
+      'As notificações estão bloqueadas neste navegador, então nenhuma destas é enviada. Permita na barra de endereço.';
 
   @override
   String get notifFootUnsupported => 'Este navegador não oferece suporte a notificações.';
@@ -4177,6 +4175,21 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Fazer merge';
+
+  @override
+  String get notifTurnOnIos => 'Ativar em Ajustes';
+
+  @override
+  String get notifTurnOnAndroid => 'Ativar em Configurações';
+
+  @override
+  String get notifSendTest => 'Enviar uma notificação de teste';
+
+  @override
+  String get notifTestTitle => 'Notificação de teste';
+
+  @override
+  String get notifTestBody => 'As notificações estão ativadas. É assim que a box vai avisar você.';
 
   @override
   String refreshUpdated(DateTime time) {

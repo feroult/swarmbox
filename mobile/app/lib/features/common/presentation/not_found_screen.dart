@@ -9,6 +9,7 @@ import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import 'back_to_sysop.dart';
 import 'link_sheet.dart';
+import 'screen_anchor.dart';
 
 /// A path the app does not know (an old or mistyped deep link): an illustration and one sentence, Back to home under
 /// the thumb, and, when the link came from outside the app (nothing to go back to: a notification, a shared link), Ask
@@ -30,82 +31,90 @@ class _NotFoundScreenState extends State<NotFoundScreen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final fromOutside = !context.canPop();
-    return AdaptiveScaffold(
-      body: Column(
-        key: const Key('not-found'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(4, 4, 16, 4),
-            child: Align(alignment: AlignmentDirectional.centerStart, child: BackToSysop()),
-          ),
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ExcludeSemantics(
-                      child: Container(
-                        width: 88,
-                        height: 88,
-                        decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(26)),
-                        child: Icon(Icons.wrong_location_outlined, size: 40, color: c.accent),
+    return ScreenAnchor(
+      ScreenIds.notFound,
+      child: AdaptiveScaffold(
+        body: Column(
+          key: const Key('not-found'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 4, 16, 4),
+              child: Align(alignment: AlignmentDirectional.centerStart, child: BackToSysop()),
+            ),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(26)),
+                          child: Icon(Icons.wrong_location_outlined, size: 40, color: c.accent),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.notFoundLine,
+                      const SizedBox(height: 24),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          l10n.notFoundLine,
+                          textAlign: TextAlign.center,
+                          style: SbTheme.sans(
+                            fontSize: 22,
+                            height: 28 / 22,
+                            fontWeight: FontWeight.w700,
+                            color: c.text,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.notFoundHint,
                         textAlign: TextAlign.center,
-                        style: SbTheme.sans(fontSize: 22, height: 28 / 22, fontWeight: FontWeight.w700, color: c.text),
+                        style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.notFoundHint,
-                      textAlign: TextAlign.center,
-                      style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
-                    ),
-                    const SizedBox(height: 16),
-                    _Details(
-                      open: _details,
-                      location: widget.location,
-                      onToggle: () => setState(() => _details = !_details),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      _Details(
+                        open: _details,
+                        location: widget.location,
+                        onToggle: () => setState(() => _details = !_details),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton(
-                  key: const Key('not-found-home'),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                  onPressed: () => context.go(Routes.sysop),
-                  child: Text(l10n.notFoundHome),
-                ),
-                if (fromOutside) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    key: const Key('not-found-ask'),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                    onPressed: () => unawaited(
-                      tellSysopAbout(context, widget.location, draft: l10n.notFoundAskDraft(widget.location)),
-                    ),
-                    child: Text(l10n.notFoundAsk),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton(
+                    key: const Key('not-found-home'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                    onPressed: () => context.go(Routes.sysop),
+                    child: Text(l10n.notFoundHome),
                   ),
+                  if (fromOutside) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      key: const Key('not-found-ask'),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      onPressed: () => unawaited(
+                        tellSysopAbout(context, widget.location, draft: l10n.notFoundAskDraft(widget.location)),
+                      ),
+                      child: Text(l10n.notFoundAsk),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -3176,12 +3176,6 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get notifEnableValue;
 
-  /// Settings › Notifications: row that opens the OS notification settings when permission was denied.
-  ///
-  /// In en, this message translates to:
-  /// **'Notification settings'**
-  String get notifOpenSystemSettings;
-
   /// Settings › Notifications: trailing value when notifications are denied at the OS or browser level.
   ///
   /// In en, this message translates to:
@@ -3227,19 +3221,19 @@ abstract class AppLocalizations {
   /// Settings › Notifications: footnote before permission is requested.
   ///
   /// In en, this message translates to:
-  /// **'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.'**
+  /// **'Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.'**
   String get notifFootAsk;
 
   /// Settings › Notifications: footnote on mobile when system notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are turned off in system settings. Open them to allow SwarmBox.'**
+  /// **'Notifications are off for SwarmBox in the system\'s settings, so none of these is sent.'**
   String get notifFootDeniedSystem;
 
   /// Settings › Notifications: footnote on web when browser notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are blocked in this browser. Allow them from the address bar.'**
+  /// **'Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.'**
   String get notifFootDeniedWeb;
 
   /// Settings › Notifications: footnote when the platform has no notification API.
@@ -5965,6 +5959,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Merge'**
   String get worktreeRowMergeOk;
+
+  /// Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnIos;
+
+  /// The same row on Android, where the system app is also called Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnAndroid;
+
+  /// Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a test notification'**
+  String get notifSendTest;
+
+  /// Title of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Test notification'**
+  String get notifTestTitle;
+
+  /// Body of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are on. This is how the box will reach you.'**
+  String get notifTestBody;
 
   /// The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).
   ///

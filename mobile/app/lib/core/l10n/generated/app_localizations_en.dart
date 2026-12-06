@@ -2217,9 +2217,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifEnableValue => 'Off';
 
   @override
-  String get notifOpenSystemSettings => 'Notification settings';
-
-  @override
   String get notifBlockedValue => 'Off in system';
 
   @override
@@ -2241,13 +2238,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifFootGranted => 'Sent while connected. The app icon badge matches the Inbox count.';
 
   @override
-  String get notifFootAsk => 'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.';
+  String get notifFootAsk =>
+      'Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.';
 
   @override
-  String get notifFootDeniedSystem => 'Notifications are turned off in system settings. Open them to allow SwarmBox.';
+  String get notifFootDeniedSystem =>
+      'Notifications are off for SwarmBox in the system\'s settings, so none of these is sent.';
 
   @override
-  String get notifFootDeniedWeb => 'Notifications are blocked in this browser. Allow them from the address bar.';
+  String get notifFootDeniedWeb =>
+      'Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.';
 
   @override
   String get notifFootUnsupported => 'This browser does not support notifications.';
@@ -4130,6 +4130,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Merge';
+
+  @override
+  String get notifTurnOnIos => 'Turn on in Settings';
+
+  @override
+  String get notifTurnOnAndroid => 'Turn on in Settings';
+
+  @override
+  String get notifSendTest => 'Send a test notification';
+
+  @override
+  String get notifTestTitle => 'Test notification';
+
+  @override
+  String get notifTestBody => 'Notifications are on. This is how the box will reach you.';
 
   @override
   String refreshUpdated(DateTime time) {

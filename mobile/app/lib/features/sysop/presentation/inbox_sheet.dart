@@ -10,6 +10,7 @@ import '../../admin/presentation/trust_request_block.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
+import '../../common/presentation/screen_anchor.dart';
 import 'held_action.dart';
 import 'question_block.dart';
 
@@ -20,7 +21,7 @@ Future<void> showInboxSheet(BuildContext context) => showSbSheet<void>(
   context,
   detents: const [0.55, 1.0],
   header: const _InboxHeader(),
-  builder: (_, scroll) => _InboxSheet(scroll: scroll),
+  builder: (_, scroll) => ScreenAnchor(ScreenIds.inboxSheet, child: _InboxSheet(scroll: scroll)),
 );
 
 /// The Inbox's title bar, under the sheet's handle: the title and a close button, over a separator.
