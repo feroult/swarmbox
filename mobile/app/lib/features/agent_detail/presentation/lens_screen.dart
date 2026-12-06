@@ -15,9 +15,10 @@ import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
-import '../../agents/presentation/card_status.dart';
+import '../../agents/presentation/stuck_sheet.dart';
 import '../../common/application/stale_provider.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/stale_banner.dart';
 import '../../sysop/application/refresh.dart';
 import '../../sysop/application/sysop_home_provider.dart';
@@ -26,6 +27,7 @@ import '../../sysop/presentation/sysop_dock.dart';
 import '../application/closed_tab.dart';
 import '../application/lens_presence.dart';
 import '../application/lens_provider.dart';
+import '../application/screen_poller.dart';
 import '../application/summary_ask.dart';
 import '../domain/lens.dart';
 import 'closed_tab_view.dart';
@@ -105,10 +107,14 @@ class _LensScreenState extends ConsumerState<LensScreen> {
   @override
   Widget build(BuildContext context) {
     _presence = ref.watch(lensPresenceProvider);
-    final lens = ref.watch(lensProvider(widget.agentId));
     final c = SbColors.of(context);
     final l10n = context.l10n;
 
+    // Unknown is not absent (M70): until the box's state arrives the Lens shows its shape, and only a tab the box is
+    // known not to have is "closed".
+    final known = ref.watch(knownLensProvider(widget.agentId));
+    if (known.isUnknown) return const _LensSkeleton();
+    final lens = known.valueOrNull;
     if (lens == null) return ClosedTabView(agentId: widget.agentId);
 
     // A shell is its terminal: it opens straight into it, full screen.
@@ -161,6 +167,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
                     const SizedBox(height: 14),
                     _AgentTerminalPreview(
                       agentId: widget.agentId,
+                      progress: card.shownProgress,
                       onOpen: () => unawaited(context.push(Routes.terminal(widget.agentId))),
                     ),
                   ],
@@ -184,6 +191,93 @@ class _LensScreenState extends ConsumerState<LensScreen> {
                   ? (text) => ref.read(sysopCommandsProvider).send(widget.agentId, input: false, text: text)
                   : null,
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The Lens before the box's state arrives (M70): the header's shape (its sprite and title still to come), then the
+/// timeline, the terminal card and the composer in quiet blocks; slow, it says so and offers Retry (M67's slot).
+class _LensSkeleton extends StatelessWidget {
+  const _LensSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    Widget line(double? width, {double height = 10}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SbSkeleton(width: width, height: height),
+      ),
+    );
+    return Scaffold(
+      key: const Key('lens-skeleton'),
+      body: AdaptiveSafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: c.separator)),
+                ),
+                child: const Row(
+                  children: [
+                    BackToSysop(),
+                    SbSkeleton(width: 32, height: 32, radius: 10),
+                    SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SbSkeleton(width: 140, height: 13),
+                        SizedBox(height: 6),
+                        SbSkeleton(width: 90, height: 9),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: LoadingSlot(
+                child: ListView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                  children: [
+                    line(220, height: 12),
+                    line(null),
+                    line(260),
+                    const SizedBox(height: 8),
+                    for (final w in const [180.0, 150.0, 200.0]) line(w, height: 9),
+                    const SizedBox(height: 14),
+                    Container(
+                      height: 168,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.surfaceRaised,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.separator),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          line(120, height: 9),
+                          line(null, height: 8),
+                          line(240, height: 8),
+                          line(200, height: 8),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 16), child: SbSkeleton(height: 44, radius: 22)),
           ],
         ),
       ),
@@ -299,6 +393,9 @@ class _AgentHeader extends StatelessWidget {
   }
 }
 
+/// The Lens's one line of state under its header (M72): the only place its progress is shown. Offline, a working
+/// agent's strip says when it was last seen so, dimmed and still (no live line under it); stuck, a tap opens the stuck
+/// sheet with the ways out.
 class _AgentStatusStrip extends ConsumerWidget {
   const _AgentStatusStrip({required this.lens});
 
@@ -316,6 +413,18 @@ class _AgentStatusStrip extends ConsumerWidget {
     final tone = SbStateIcon.toneOf(c, card.stateIcon);
     final label = l10n.lensState(axis.name);
     final pulse = card.pulse;
+    final stale = ref.watch(staleProvider);
+
+    if (stale != null && (axis == AgentAxis.working || axis == AgentAxis.starting)) {
+      final progress = card.shownProgress;
+      final what = progress == null ? l10n.lensLastSeenWorking : l10n.lensLastSeenWorkingAt(progress);
+      return SbStatusStrip(
+        key: const Key('lens-state-stale'),
+        label: stale.lastLive == null ? what : l10n.lensLastSeenTime(what, stale.lastLive!),
+        leading: Opacity(opacity: 0.55, child: icon),
+        tone: c.textDim,
+      );
+    }
 
     return switch (axis) {
       AgentAxis.working || AgentAxis.starting => SbStatusStrip(
@@ -326,12 +435,14 @@ class _AgentStatusStrip extends ConsumerWidget {
         progress: card.shownProgress,
         progressColor: SbSpriteWell.accentOf(card.sprite),
         trailing: card.shownProgress != null ? '${card.shownProgress}%' : dur,
-        // What it does this second slides in under the strip, and goes when it stops.
+        // What it does this second slides in under the strip, and goes when it stops; its ticks change it in place.
         detail: pulse == null
             ? null
             : Text(
                 pulse.label,
-                key: ValueKey('lens-pulse-${pulse.label}'),
+                key: const ValueKey(
+                  'lens-pulse',
+                ), // one key: a tick changes the words in place, no cross-fade of digits
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.accentBright),
@@ -344,9 +455,8 @@ class _AgentStatusStrip extends ConsumerWidget {
         tone: tone,
         highlighted: true,
         trailing: dur,
-        // A tap explains why it may be stuck; its button opens the terminal, to see what it does.
-        onTap: () =>
-            showStuckSheet(context, card, onOpen: () => unawaited(context.push(Routes.terminal(card.agentId)))),
+        // A tap explains why it may be stuck, with the ways out (the same sheet as the home card's).
+        onTap: () => showStuckSheet(context, card),
       ),
       AgentAxis.blocked => SbStatusStrip(
         key: const Key('lens-state'),
@@ -376,15 +486,36 @@ class _AgentStatusStrip extends ConsumerWidget {
 }
 
 /// Clickable compact live preview of the agent's terminal inside the Agent screen; offline, its header says when it was
-/// last seen instead of "live" (M59).
-class _AgentTerminalPreview extends ConsumerWidget {
-  const _AgentTerminalPreview({required this.agentId, required this.onOpen});
+/// last seen instead of "live" (M59). It is the screen, never a count of its own: the strip above has the progress, and
+/// when that moves the screen is read again at once, so the two never tell different numbers (M72).
+class _AgentTerminalPreview extends ConsumerStatefulWidget {
+  const _AgentTerminalPreview({required this.agentId, required this.progress, required this.onOpen});
 
   final String agentId;
+
+  /// The strip's progress (its pulse's, else its status's).
+  final int? progress;
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AgentTerminalPreview> createState() => _AgentTerminalPreviewState();
+}
+
+class _AgentTerminalPreviewState extends ConsumerState<_AgentTerminalPreview> {
+  @override
+  void didUpdateWidget(covariant _AgentTerminalPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress != widget.progress &&
+        oldWidget.agentId == widget.agentId &&
+        ref.read(staleProvider) == null) {
+      ref.read(screenProvider(widget.agentId).notifier).poke();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final agentId = widget.agentId;
+    final onOpen = widget.onOpen;
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final stale = ref.watch(staleProvider);

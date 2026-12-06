@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart' show PreviewState, UsagePeriod, Worktree;
 
 import '../../../core/connection/box_link.dart';
+import '../../../core/connection/known.dart';
 import '../../connection/application/connection_provider.dart';
 import '../../connection/domain/connection_info.dart';
 
-/// What the Box hub lists: the box, its link, and which of its rows the box serves (a row it lacks is not shown).
+/// What the Box hub lists: the box, its link, and which of its rows the box serves (a row it lacks is not shown; a row
+/// whose capability is not known yet shows, with a placeholder for its value: M70).
 @immutable
 final class BoxHub {
   const BoxHub({
@@ -18,9 +20,9 @@ final class BoxHub {
     this.address,
     this.apiVersion,
     this.boxVersion,
-    this.previews = false,
-    this.usage = false,
-    this.files = false,
+    this.previews = const Known.unknown(),
+    this.usage = const Known.unknown(),
+    this.files = const Known.unknown(),
   });
 
   final String? boxName;
@@ -34,16 +36,15 @@ final class BoxHub {
   final String? apiVersion;
   final String? boxVersion;
 
-  /// The box serves its dev servers, what its agents spent, its files (m-v1 1.9 capabilities).
-  final bool previews;
-  final bool usage;
-  final bool files;
+  /// The box serves its dev servers, what its agents spent, its files (m-v1 1.9 capabilities): unknown until its
+  /// meta arrives.
+  final Known<String> previews;
+  final Known<String> usage;
+  final Known<String> files;
 }
 
 final boxHubProvider = Provider<BoxHub>((ref) {
   final info = ref.watch(connectionInfoProvider);
-  ref.watch(boxLinkStatusProvider); // the capabilities arrive with the box's meta, after the link
-  final caps = ref.watch(boxLinkProvider)?.capabilities ?? const <String>{};
   return BoxHub(
     boxName: info?.boxName,
     health: info?.health,
@@ -51,9 +52,9 @@ final boxHubProvider = Provider<BoxHub>((ref) {
     address: info?.address,
     apiVersion: info?.apiVersion,
     boxVersion: info?.boxVersion,
-    previews: caps.contains(BoxCapability.previews),
-    usage: caps.contains(BoxCapability.usage),
-    files: caps.contains(BoxCapability.files),
+    previews: ref.watch(boxCapabilityProvider(BoxCapability.previews)),
+    usage: ref.watch(boxCapabilityProvider(BoxCapability.usage)),
+    files: ref.watch(boxCapabilityProvider(BoxCapability.files)),
   );
 });
 
@@ -64,7 +65,7 @@ const livePreviewsEvery = Duration(seconds: 10);
 /// screen. Nothing on a box without previews; a failed read keeps the last count.
 final livePreviewCountProvider = StreamProvider.autoDispose<int>((ref) {
   final link = ref.watch(boxLinkProvider);
-  if (link == null || !ref.watch(boxHubProvider.select((h) => h.previews))) return const Stream.empty();
+  if (link == null || !ref.watch(boxHubProvider.select((h) => h.previews.isPresent))) return const Stream.empty();
   final out = StreamController<int>();
   Future<void> read() async {
     try {
@@ -87,7 +88,7 @@ final livePreviewCountProvider = StreamProvider.autoDispose<int>((ref) {
 /// What the agents spent in the last 24 hours, in US dollars; null on a box without usage.
 final todaySpendProvider = FutureProvider.autoDispose<double?>((ref) async {
   final link = ref.watch(boxLinkProvider);
-  if (link == null || !ref.watch(boxHubProvider.select((h) => h.usage))) return null;
+  if (link == null || !ref.watch(boxHubProvider.select((h) => h.usage.isPresent))) return null;
   final report = await link.usage(period: UsagePeriod.day);
   return report.total.cost;
 });
