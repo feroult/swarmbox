@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/parked-rename-request.schema.json",
+  "title": "PATCH /m/v1/parked/{pin_id}",
+  "description": "Rename a parked session (1.10, capability agents.park), as the Studio's PATCH /api/pins/<id>: the title is cleaned as a tab's rename is (control characters dropped, spaces collapsed) and a title that cleans to nothing is refused (400 bad_body). Signed (agents.manage), no step-up, no confirm: a rename is undone by renaming it back. Refused: 404 no_such_pin. The answer is an ack (ack.schema.json) with goal_id null; parked.updated follows in the journal.",
+  "type": "object",
+  "required": ["title"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 60 }
+  },
+  "additionalProperties": false
+}

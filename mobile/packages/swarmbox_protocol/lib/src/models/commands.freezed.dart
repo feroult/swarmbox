@@ -4099,6 +4099,8 @@ class __$CreateAgentResultCopyWithImpl<$Res> implements _$CreateAgentResultCopyW
 mixin _$CloseAgentRequest {
   @JsonKey(includeIfNull: false)
   bool? get dropPin;
+  @JsonKey(includeIfNull: false)
+  bool? get park;
 
   /// Create a copy of CloseAgentRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -4116,20 +4118,21 @@ mixin _$CloseAgentRequest {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is CloseAgentRequest &&
-            (identical(other.dropPin, _this.dropPin) || other.dropPin == _this.dropPin));
+            (identical(other.dropPin, _this.dropPin) || other.dropPin == _this.dropPin) &&
+            (identical(other.park, _this.park) || other.park == _this.park));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as CloseAgentRequest;
-    return Object.hash(runtimeType, _this.dropPin);
+    return Object.hash(runtimeType, _this.dropPin, _this.park);
   }
 
   @override
   String toString() {
     final _this = this as CloseAgentRequest;
-    return 'CloseAgentRequest(dropPin: ${_this.dropPin})';
+    return 'CloseAgentRequest(dropPin: ${_this.dropPin}, park: ${_this.park})';
   }
 }
 
@@ -4138,7 +4141,7 @@ abstract mixin class $CloseAgentRequestCopyWith<$Res> {
   factory $CloseAgentRequestCopyWith(CloseAgentRequest value, $Res Function(CloseAgentRequest) _then) =
       _$CloseAgentRequestCopyWithImpl;
   @useResult
-  $Res call({@JsonKey(includeIfNull: false) bool? dropPin});
+  $Res call({@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park});
 }
 
 /// @nodoc
@@ -4152,12 +4155,16 @@ class _$CloseAgentRequestCopyWithImpl<$Res> implements $CloseAgentRequestCopyWit
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? dropPin = freezed}) {
+  $Res call({Object? dropPin = freezed, Object? park = freezed}) {
     return _then(
       CloseAgentRequest(
         dropPin: freezed == dropPin
             ? _self.dropPin
             : dropPin // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        park: freezed == park
+            ? _self.park
+            : park // ignore: cast_nullable_to_non_nullable
                   as bool?,
       ),
     );
@@ -4253,13 +4260,14 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(@JsonKey(includeIfNull: false) bool? dropPin)? $default, {
+    TResult Function(@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park)?
+    $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _CloseAgentRequest() when $default != null:
-        return $default(_that.dropPin);
+        return $default(_that.dropPin, _that.park);
       case _:
         return orElse();
     }
@@ -4279,11 +4287,13 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
   /// ```
 
   @optionalTypeArgs
-  TResult when<TResult extends Object?>(TResult Function(@JsonKey(includeIfNull: false) bool? dropPin) $default) {
+  TResult when<TResult extends Object?>(
+    TResult Function(@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park) $default,
+  ) {
     final _that = this;
     switch (_that) {
       case _CloseAgentRequest():
-        return $default(_that.dropPin);
+        return $default(_that.dropPin, _that.park);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -4303,12 +4313,13 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(@JsonKey(includeIfNull: false) bool? dropPin)? $default,
+    TResult? Function(@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park)?
+    $default,
   ) {
     final _that = this;
     switch (_that) {
       case _CloseAgentRequest() when $default != null:
-        return $default(_that.dropPin);
+        return $default(_that.dropPin, _that.park);
       case _:
         return null;
     }
@@ -4318,12 +4329,16 @@ extension CloseAgentRequestPatterns on CloseAgentRequest {
 /// @nodoc
 @JsonSerializable()
 class _CloseAgentRequest implements CloseAgentRequest {
-  const _CloseAgentRequest({@JsonKey(includeIfNull: false) this.dropPin});
+  const _CloseAgentRequest({@JsonKey(includeIfNull: false) this.dropPin, @JsonKey(includeIfNull: false) this.park})
+    : assert(dropPin == null || park == null, 'park and drop_pin say opposite things');
   factory _CloseAgentRequest.fromJson(Map<String, dynamic> json) => _$CloseAgentRequestFromJson(json);
 
   @override
   @JsonKey(includeIfNull: false)
   final bool? dropPin;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? park;
 
   /// Create a copy of CloseAgentRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -4343,18 +4358,19 @@ class _CloseAgentRequest implements CloseAgentRequest {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is _CloseAgentRequest &&
-            (identical(other.dropPin, dropPin) || other.dropPin == dropPin));
+            (identical(other.dropPin, dropPin) || other.dropPin == dropPin) &&
+            (identical(other.park, park) || other.park == park));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, dropPin);
+    return Object.hash(runtimeType, dropPin, park);
   }
 
   @override
   String toString() {
-    return 'CloseAgentRequest(dropPin: $dropPin)';
+    return 'CloseAgentRequest(dropPin: $dropPin, park: $park)';
   }
 }
 
@@ -4364,7 +4380,7 @@ abstract mixin class _$CloseAgentRequestCopyWith<$Res> implements $CloseAgentReq
       __$CloseAgentRequestCopyWithImpl;
   @override
   @useResult
-  $Res call({@JsonKey(includeIfNull: false) bool? dropPin});
+  $Res call({@JsonKey(includeIfNull: false) bool? dropPin, @JsonKey(includeIfNull: false) bool? park});
 }
 
 /// @nodoc
@@ -4378,12 +4394,16 @@ class __$CloseAgentRequestCopyWithImpl<$Res> implements _$CloseAgentRequestCopyW
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? dropPin = freezed}) {
+  $Res call({Object? dropPin = freezed, Object? park = freezed}) {
     return _then(
       _CloseAgentRequest(
         dropPin: freezed == dropPin
             ? _self.dropPin
             : dropPin // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        park: freezed == park
+            ? _self.park
+            : park // ignore: cast_nullable_to_non_nullable
                   as bool?,
       ),
     );

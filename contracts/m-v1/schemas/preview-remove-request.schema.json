@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/preview-remove-request.schema.json",
+  "title": "DELETE /m/v1/previews/{port}",
+  "description": "Stop sharing a port (1.10, capability previews.manage), through swarmbox-preview as the Studio's DELETE /api/previews/<port>; its public addresses stop answering, the server itself keeps running. Signed (agents.manage), no step-up. A port that still answers (up or listening) needs confirm: true, else 400 confirm_required (details.state), so the app asks first; a down one is removed with {} and can be shared again (an Undo). Refused: 400 bad_port; 404 not_shared. The answer is a preview-remove-result.",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "confirm": { "description": "The person agreed to stop sharing a live preview.", "const": true }
+  },
+  "additionalProperties": false
+}
