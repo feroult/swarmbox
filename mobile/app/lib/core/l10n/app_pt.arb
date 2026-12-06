@@ -153,7 +153,7 @@
   "voiceListening": "OUVINDO",
   "voiceDiscarding": "SOLTE PARA DESCARTAR",
   "voiceHint": "Toque em Enviar ao terminar",
-  "voiceOutcome": "{state, select, sent{Enviado ao sysop} nothingHeard{Nada foi ouvido: nada foi enviado} noListener{Ninguém está ouvindo: o sysop não está rodando} busy{O sysop está ocupado: tente de novo daqui a pouco} busDown{O barramento da box caiu: nada foi enviado} unavailable{Esta box não tem serviço de voz} tooShort{A gravação foi curta demais} discarded{Descartado} denied{O SwarmBox não pode usar o microfone} micError{O microfone não conseguiu iniciar} failed{Não deu para enviar a gravação} other{Pronto}}",
+  "voiceOutcome": "{state, select, sent{Enviado ao sysop} sentToAgent{Digitado no terminal do agente} nothingHeard{Nada foi ouvido: nada foi enviado} noListener{Ninguém está ouvindo: o sysop não está rodando} busy{O sysop está ocupado: tente de novo daqui a pouco} busDown{O barramento da box caiu: nada foi enviado} unavailable{Esta box não tem serviço de voz} noDirect{Esta box não consegue transcrever a fala para um agente: fale pelo sysop} tooShort{Curto demais: diga algumas palavras e envie} discarded{Descartado} denied{O acesso ao microfone está desligado para o SwarmBox} noMicrophone{Este aparelho não tem microfone} micError{O microfone não conseguiu iniciar} failed{Não deu para enviar a gravação} other{Pronto}}",
   "voiceDeniedHow": "Permita em Ajustes do telefone → SwarmBox → Microfone, ou nas configurações do site no navegador, e segure Falar de novo.",
   "voiceTime": "{m}:{s}",
   "connectTagline": "Seu sysop e os agentes dele, no seu bolso.",
@@ -958,5 +958,14 @@
   "worktreeRowCommits": "{count, plural, =0{nada para merge} =1{1 commit} other{{count} commits}}",
   "worktreeRowMergeTitle": "Fazer merge de {branch} em {base}?",
   "worktreeRowMergeBody": "{count, plural, =1{O commit vai} other{Os {count} commits vão}} para {base}. A worktree continua.",
-  "worktreeRowMergeOk": "Fazer merge"
+  "worktreeRowMergeOk": "Fazer merge",
+  "voiceSpeakTo": "FALAR COM",
+  "voiceHintTap": "Deslize para descartar",
+  "voiceHintHeld": "Deslize para descartar, solte para enviar",
+  "voiceHintLetGo": "Solte para descartar",
+  "voiceSend": "Enviar",
+  "voiceLanguage": "Fala em {language}",
+  "voiceMicSettings": "Ajustes",
+  "voiceDeniedWeb": "Permita nas configurações do site no navegador e toque no microfone de novo.",
+  "voiceSpeakDirectHint": "Segure para falar direto com {agent}"
 }

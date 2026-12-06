@@ -1013,7 +1013,7 @@ abstract class AppLocalizations {
   /// What happened to a recording, in a line above the dock.
   ///
   /// In en, this message translates to:
-  /// **'{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
+  /// **'{state, select, sent{Sent to the sysop} sentToAgent{Typed into the agent\'s terminal} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} noDirect{This box can\'t write speech down for an agent: speak through the sysop} tooShort{Too short: say a few words, then send} discarded{Discarded} denied{Microphone access is off for SwarmBox} noMicrophone{No microphone on this device} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
   String voiceOutcome(String state);
 
   /// After the microphone was refused: how to allow it.
@@ -5845,6 +5845,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Merge'**
   String get worktreeRowMergeOk;
+
+  /// Recording straight to an agent (the Lens's long press on its mic): followed by the agent's name. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SPEAK TO'**
+  String get voiceSpeakTo;
+
+  /// While a tapped recording runs, beside Discard and Send: the bar can be swiped away.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe left to discard'**
+  String get voiceHintTap;
+
+  /// While Speak is held (long press): what the finger does next.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide left to discard, lift to send'**
+  String get voiceHintHeld;
+
+  /// The finger slid past the discard line.
+  ///
+  /// In en, this message translates to:
+  /// **'Let go to discard'**
+  String get voiceHintLetGo;
+
+  /// Ends a tapped recording and sends it.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get voiceSend;
+
+  /// Screen reader label of the small language tag on the recording bar: the box's agents' language.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech in {language}'**
+  String voiceLanguage(String language);
+
+  /// Button after the microphone was refused: opens the phone's settings for this app.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get voiceMicSettings;
+
+  /// On the web, after the microphone was refused: how to allow it.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow it in the browser\'s site settings, then tap the mic again.'**
+  String get voiceDeniedWeb;
+
+  /// Screen reader hint of the Lens's mic: a long press records straight to the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to speak straight to {agent}'**
+  String voiceSpeakDirectHint(String agent);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
