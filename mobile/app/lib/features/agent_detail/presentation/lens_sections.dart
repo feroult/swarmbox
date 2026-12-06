@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/link_sheet.dart';
@@ -13,6 +15,7 @@ import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/command_words.dart';
 import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
+import '../application/summary_ask.dart';
 import '../application/summary_log.dart';
 import '../domain/lens.dart';
 import '../domain/terminal_links.dart';
@@ -63,33 +66,19 @@ class LensTimeline extends ConsumerStatefulWidget {
 }
 
 class _LensTimelineState extends ConsumerState<LensTimeline> {
-  String? _line;
-  bool _alarm = false;
-
-  Future<void> _refresh() async {
-    setState(() => _line = null);
-    try {
-      await ref.read(sysopCommandsProvider).requestSummary(widget.lens.card.agentId);
-      if (mounted) {
-        setState(() {
-          _line = context.l10n.summaryAsked;
-          _alarm = false;
-        });
-      }
-    } on CommandFailure catch (f) {
-      if (mounted) {
-        setState(() {
-          _line = context.failureWords(f.kind);
-          _alarm = true;
-        });
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
+    // A summary is asked for by pulling the Lens down (§0.5: pull to refresh, not a Refresh button); what came of it
+    // is said under the summary.
+    final ask = ref.watch(summaryAskProvider(widget.lens.card.agentId));
+    final line = switch (ask) {
+      null => null,
+      SummaryAsk(failure: final f?) => context.failureWords(f),
+      _ => l10n.summaryAsked,
+    };
+    final alarm = ask?.failure != null;
     final summaries = ref.watch(tabSummariesProvider(widget.lens.card.agentId));
     final unable = ref.watch(unableProvider);
     final canAsk = ref.watch(canSummarizeProvider) && unable == null;
@@ -198,51 +187,30 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
       );
     }
 
-    return Column(
+    final column = Column(
       key: const Key('lens-summary'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ...children,
-        if (canAsk || _line != null)
+        if (line != null)
           Padding(
             padding: const EdgeInsets.only(left: 28, top: 8),
-            child: Row(
-              children: [
-                if (canAsk)
-                  InkWell(
-                    key: const Key('lens-refresh'),
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: _refresh,
-                    child: Container(
-                      height: 32,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: c.surfaceRaised,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: c.separator),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SbIcon('refresh-sm', color: c.accentBright),
-                          const SizedBox(width: 6),
-                          Text(l10n.summaryRefresh, style: SbTheme.mono(fontSize: 11, color: c.accentBright)),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (canAsk && _line != null) const SizedBox(width: 12),
-                if (_line != null)
-                  Expanded(
-                    child: Text(
-                      _line!,
-                      style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: _alarm ? c.danger : c.textDim),
-                    ),
-                  ),
-              ],
+            child: Text(
+              line,
+              key: const Key('lens-summary-asked'),
+              style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: alarm ? c.danger : c.textDim),
             ),
           ),
       ],
+    );
+    if (!canAsk) return column;
+    // A screen reader cannot pull: the same ask is an action on the summary.
+    return Semantics(
+      customSemanticsActions: {
+        CustomSemanticsAction(label: l10n.summaryRefresh): () =>
+            unawaited(ref.read(summaryAskProvider(widget.lens.card.agentId).notifier).ask()),
+      },
+      child: column,
     );
   }
 }
@@ -866,7 +834,13 @@ class _LensDialogState extends ConsumerState<LensDialog> {
         ..showSnackBar(SnackBar(content: Text(l10n.holdToAllow), duration: const Duration(seconds: 2))),
       onPrimary: can ? () => unawaited(_send('1')) : null,
       secondaryLabel: l10n.deny,
-      onSecondary: can ? () => unawaited(_send('{Esc}')) : null,
+      onSecondary: can
+          ? () {
+              ref.read(hapticsProvider).light();
+              unawaited(_send('{Esc}'));
+            }
+          : null,
+      onHaptic: ref.read(hapticsProvider).play,
       after: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

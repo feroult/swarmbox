@@ -6,7 +6,8 @@
 //   swarmbox_protocol, swarmbox_ui ──► (no package of the workspace)
 //   swarmbox_protocol, swarmbox_client, swarmbox_fake: pure Dart (no Flutter, no dart:ui)
 //   app/lib/features/*/presentation ──► its feature's or another's application/ and domain/, presentation/ widgets,
-//       core/l10n, core/platform (the adaptive dialogs and sheets), router/routes.dart (the paths) and swarmbox_ui; never
+//       core/l10n, core/platform (the adaptive dialogs and sheets), core/feedback (haptics), router/routes.dart (the
+//       paths) and swarmbox_ui; never
 //       data/, the rest of core/, swarmbox_client, swarmbox_fake, swarmbox_protocol or dart:io
 //   app/lib: dialogs and bottom sheets only through core/platform/adaptive.dart (no raw AlertDialog, showDialog,
 //       showModalBottomSheet, showCupertinoDialog or showCupertinoModalPopup elsewhere), so each takes the platform's
@@ -116,8 +117,9 @@ Iterable<String> _checkPresentation(String root) sync* {
       if (!inFeature &&
           !target.startsWith('core/l10n/') &&
           !target.startsWith('core/platform/') &&
+          !target.startsWith('core/feedback/') &&
           target != 'router/routes.dart') {
-        yield '$where: a screen may import only application/, domain/, presentation/, core/l10n, core/platform and router/routes.dart, not $target';
+        yield '$where: a screen may import only application/, domain/, presentation/, core/l10n, core/platform, core/feedback and router/routes.dart, not $target';
       }
     }
   }
