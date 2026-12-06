@@ -20,7 +20,7 @@ import 'usage_chart.dart';
 import 'usage_format.dart';
 
 /// Usage, phone-first: a large title with the period under it, one hero number (the spend of the period, its change
-/// against the period before and its pace) whose unit is the $/tokens switch (a tap counts in the other), a bar per
+/// against the period before and its pace) whose unit is the "$ · Tokens" toggle beside it, a bar per
 /// day that a finger scrubs (the hero shows the touched day while it is down; today's bar, still counting, is hatched
 /// and reads "today so far"), and a grouped list of drill-downs that push: By agent, By model, By worktree, Cache.
 /// Pull to refresh reads it again.
@@ -342,7 +342,7 @@ class _LargeTitle extends StatelessWidget {
 }
 
 /// The one number: the period's total (or an agent's), its change and its pace; the touched bar while a finger is down.
-/// Its unit is the $/tokens switch: a tap counts in the other, with a selection haptic.
+/// Its unit is the "$ · Tokens" toggle beside it: a tap on the other segment counts in it, with a selection haptic.
 class _Hero extends ConsumerWidget {
   const _Hero({
     required this.summary,
@@ -366,7 +366,6 @@ class _Hero extends ConsumerWidget {
     final l10n = context.l10n;
     final fmt = UsageFormat(context);
     final s = summary;
-    final other = measure == UsageMeasure.cost ? UsageMeasure.tokens : UsageMeasure.cost;
     final String number;
     final String? first;
     IconData? icon;
@@ -410,50 +409,26 @@ class _Hero extends ConsumerWidget {
           key: const Key('usage-hero'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Semantics(
-              container: true,
-              button: true,
-              hint: l10n.usageMeasureHint(other.name),
-              child: InkWell(
-                key: const Key('usage-measure'),
-                borderRadius: BorderRadius.circular(12),
-                onTap: () {
-                  ref.read(hapticsProvider).play(SbHaptic.selection);
-                  ref.read(usageMeasureProvider.notifier).set(other);
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        number, // the hero figure: sans 48 · 700, proportional figures
-                        key: const Key('usage-hero-number'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: SbTheme.sans(fontSize: 48, height: 56 / 48, fontWeight: FontWeight.w700, color: c.text),
-                      ),
-                    ),
-                    if (measure == UsageMeasure.tokens) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n.usageMeasureTokens.toLowerCase(),
-                        style: SbTheme.sans(
-                          fontSize: 20,
-                          height: 28 / 20,
-                          fontWeight: FontWeight.w600,
-                          color: c.textMuted,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 6),
-                    // The unit switches: the swap mark says so, beside the number.
-                    Icon(Icons.swap_vert_rounded, size: 22, color: c.textDim),
-                    const SizedBox(width: 4),
-                  ],
+            // The number and, beside it, the unit toggle ("$ · Tokens", a small labelled segmented control, not a bare
+            // swap glyph; mobile plan §2 flaw 52). Its chosen segment names a token count's unit on screen; a screen
+            // reader hears it with the number.
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    number, // the hero figure: sans 48 · 700, proportional figures
+                    key: const Key('usage-hero-number'),
+                    semanticsLabel: measure == UsageMeasure.tokens
+                        ? '$number ${l10n.usageMeasureTokens.toLowerCase()}'
+                        : null,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SbTheme.sans(fontSize: 48, height: 56 / 48, fontWeight: FontWeight.w700, color: c.text),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                _UnitToggle(measure: measure),
+              ],
             ),
             const SizedBox(height: 2),
             Row(
@@ -477,6 +452,34 @@ class _Hero extends ConsumerWidget {
               style: SbTheme.mono(fontSize: 12, height: 16 / 12, color: c.textDim),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The hero's unit: "$ · Tokens", two segments on a quiet track, the chosen one raised. Each segment is a 48 px target
+/// and a selected button for a screen reader, inside a group named "Unit"; a change ticks as a selection haptic.
+class _UnitToggle extends ConsumerWidget {
+  const _UnitToggle({required this.measure});
+
+  final UsageMeasure measure;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return Semantics(
+      key: const Key('usage-measure'),
+      container: true,
+      explicitChildNodes: true,
+      label: l10n.usageUnitLabel,
+      child: SizedBox(
+        width: 160,
+        child: SbSegmented<UsageMeasure>(
+          options: [(UsageMeasure.cost, l10n.usageUnitDollars), (UsageMeasure.tokens, l10n.usageMeasureTokens)],
+          selected: measure,
+          onHaptic: ref.read(hapticsProvider).play,
+          onChanged: (m) => ref.read(usageMeasureProvider.notifier).set(m),
         ),
       ),
     );
@@ -598,7 +601,7 @@ class _EmptyChart extends StatelessWidget {
     final c = SbColors.of(context);
     return ExcludeSemantics(
       child: SizedBox(
-        width: 136,
+        width: 160,
         height: 72,
         child: CustomPaint(
           painter: _EmptyChartPainter(bar: c.separatorStrong, baseline: c.textDim),

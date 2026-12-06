@@ -1,7 +1,7 @@
 {
   "@@locale": "pt",
   "appTitle": "SwarmBox",
-  "demoBadge": "DEMO",
+  "demoBadge": "Demo",
   "back": "Voltar",
   "sessionsTitle": "Sessões",
   "activityTitle": "Atividade",
@@ -36,7 +36,7 @@
   "open": "Abrir",
   "feedEmpty": "Nada ainda. Diga ao sysop o que você quer que seja feito.",
   "feedNoSysop": "Esta box não tem sysop: instale-o na box com swarmbox-addon install sysop.",
-  "readOnlyBadge": "SÓ LEITURA",
+  "readOnlyBadge": "Só leitura",
   "failureReadOnly": "Esta tela só lê a box: decida no Studio",
   "lensKind": "{kind} · aba {index}",
   "lensState": "{status, select, starting{Iniciando} stuck{Travado?} working{Trabalhando} blocked{Bloqueado} done{Concluído} idle{Ocioso} error{Erro} other{Desconhecido}}",
@@ -245,7 +245,7 @@
   "keyDown": "Baixo",
   "keyRight": "Direita",
   "terminalTypeAgent": "Digite para {agent}…",
-  "operatorWatching": "OPERADOR · OBSERVANDO {count}",
+  "operatorWatching": "{count, plural, =1{Observando 1 agente} other{Observando {count} agentes}}",
   "workspacesLabel": "WORKSPACES",
   "openConversation": "Abrir conversa →",
   "newConversationTooltip": "Nova conversa",
@@ -880,7 +880,6 @@
   "usageSoFar": "{size, select, hour{Nesta hora, até agora} week{Nesta semana, até agora} other{Hoje, até agora}}",
   "usageTickNow": "{size, select, hour{Agora} week{Esta semana} other{Hoje}}",
   "usageChartScale": "Linha do topo, {value}",
-  "usageMeasureHint": "{measure, select, tokens{Contar em tokens} other{Contar em dólares}}",
   "hubWorktrees": "Worktrees",
   "hubWorktreesPick": "Abrir uma worktree",
   "hubWorktreeAction": "{repo} · {branch} → {base}",
@@ -982,5 +981,7 @@
   "notifTurnOnAndroid": "Ativar em Configurações",
   "notifSendTest": "Enviar uma notificação de teste",
   "notifTestTitle": "Notificação de teste",
-  "notifTestBody": "As notificações estão ativadas. É assim que a box vai avisar você."
+  "notifTestBody": "As notificações estão ativadas. É assim que a box vai avisar você.",
+  "usageUnitDollars": "$",
+  "usageUnitLabel": "Unidade"
 }
