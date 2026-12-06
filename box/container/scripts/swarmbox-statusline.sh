@@ -76,15 +76,25 @@ IFS=$'\037' read -r dir vbranch vdirty model ctx limits twidth sid tpath product
 ) || exit 0
 [ -n "$dir" ] || dir=$PWD
 
-# L1 session binding: record <SB_RUN_DIR>/tabs/<tab>.session.json only when session_id changes (best effort, never fails the line)
+# The Antigravity CLI (1.5.25) reports its transcript under ~/.gemini/antigravity/brain/ but writes it under ~/.gemini/antigravity-cli/brain/: when the
+# path it gives is not there and that one is, the binding names that one (the stuck detector and the sysop read the transcript's time)
+if [ -n "${tpath:-}" ] && [ ! -e "$tpath" ] && [[ $tpath == */.gemini/antigravity/brain/* ]]; then
+    _sb_alt="${tpath/\/.gemini\/antigravity\/brain\//\/.gemini\/antigravity-cli\/brain\/}"
+    [ -e "$_sb_alt" ] && tpath=$_sb_alt
+fi
+
+# L1 session binding: record <SB_RUN_DIR>/tabs/<tab>.session.json when the session or its transcript path changes (best effort, never
+# fails the line)
 if [ -n "${HC_TERMINAL_ID:-}" ] && [ -n "${sid:-}" ] && [[ $HC_TERMINAL_ID =~ ^[A-Za-z0-9_.:@-]{1,64}$ ]]; then
     _sb_tabs_dir="${SB_RUN_DIR:-/tmp/swarmbox}/tabs"
     _sb_sess_file="${_sb_tabs_dir}/${HC_TERMINAL_ID}.session.json"
     _sb_prev_sid=""
+    _sb_prev_tp=""
     if [ -r "$_sb_sess_file" ]; then
-        _sb_prev_sid=$(jq -r '.session_id // ""' "$_sb_sess_file" 2> /dev/null || true)
+        IFS=$'\037' read -r _sb_prev_sid _sb_prev_tp < <(jq -r '[(.session_id // ""), (.transcript_path // "")] | map(tostring) | join("\u001f")' \
+            "$_sb_sess_file" 2> /dev/null) || true
     fi
-    if [ "$_sb_prev_sid" != "$sid" ]; then
+    if [ "$_sb_prev_sid" != "$sid" ] || [ "$_sb_prev_tp" != "$tpath" ]; then
         (
             umask 077
             mkdir -p "$_sb_tabs_dir" 2> /dev/null || exit 0

@@ -131,6 +131,39 @@ class Statusline(unittest.TestCase):
         self.assertTrue(plain(self.run_line({"model": {"display_name": "X"}})).endswith("  X"), "no directory: the current one")
         self.assertNotIn("main", plain(self.run_line(self.claude(cwd=os.path.join(self.tmp, "gone", "x")))))
 
+    def bind(self, doc):
+        """the session binding the line writes for tab t1 in a run folder of the test's own: <run>/tabs/t1.session.json"""
+        run = getattr(self, "_run", None) or tempfile.mkdtemp(prefix="statusline-run-")
+        if not getattr(self, "_run", None):
+            self._run = run
+            self.addCleanup(shutil.rmtree, run, ignore_errors=True)
+        self.run_line(doc, HC_TERMINAL_ID="t1", SB_RUN_DIR=run)
+        with open(os.path.join(run, "tabs", "t1.session.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def agy_transcript(self, sid, cli=True):
+        """agy's transcript file of session `sid`: under antigravity-cli/brain/ (where agy 1.5.25 writes it) or antigravity/brain/"""
+        p = os.path.join(self.home, ".gemini", "antigravity-cli" if cli else "antigravity", "brain", sid, ".system_generated", "logs",
+                         "transcript.jsonl")
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "a").close()
+        self.addCleanup(shutil.rmtree, os.path.join(self.home, ".gemini"), ignore_errors=True)
+        return p
+
+    def test_agy_reported_transcript_that_is_not_there_binds_the_one_under_antigravity_cli(self):
+        sid = "b30bc4e5"
+        real = self.agy_transcript(sid)
+        said = os.path.join(self.home, ".gemini", "antigravity", "brain", sid, ".system_generated", "logs", "transcript.jsonl")
+        d = dict(self.agy(), session_id=sid, transcript_path=said)
+        self.assertEqual(self.bind(d)["transcript_path"], real)
+        self.agy_transcript(sid, cli=False)                         # once the path agy gives exists, it is the one
+        self.assertEqual(self.bind(d)["transcript_path"], said)
+
+    def test_the_binding_is_written_again_when_only_the_transcript_path_changes(self):
+        d = dict(self.claude(), session_id="s1", transcript_path="/nowhere/a.jsonl")
+        self.assertEqual(self.bind(d)["transcript_path"], "/nowhere/a.jsonl")
+        self.assertEqual(self.bind(dict(d, transcript_path="/nowhere/b.jsonl"))["transcript_path"], "/nowhere/b.jsonl")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
