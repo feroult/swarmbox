@@ -21,6 +21,9 @@
 //   ["hold","label",nth?]       a long press (900 ms) on it
 //   ["expect","label"]          fails unless such a label is on screen
 //   ["tap",x,y]                 a tap at CSS pixels
+//   ["press",x,y]               a finger down at CSS pixels, and kept down (a touch, not the mouse)
+//   ["move",x,y]                that finger slides to x,y, in small steps (a scrub, a swipe)
+//   ["release"]                 that finger lifts; a shot between press and release catches the gesture in progress
 //   ["type","text"]             text into the focused field
 //   ["key","Enter"]             a key (Enter, Escape, Tab, Backspace, ArrowUp/Down/Left/Right)
 //   ["labels"]                  prints the semantics labels (to find what to click)
@@ -249,6 +252,32 @@ async function tap(x, y) {
   await sleep(1200);
 }
 
+// A finger: touch events, so the app sees a touch (its slop, its drags), not a mouse.
+let finger = null;
+const touch = (type, points) => send('Input.dispatchTouchEvent', { type, touchPoints: points });
+async function press(x, y) {
+  finger = { x, y };
+  await touch('touchStart', [{ x, y }]);
+  await sleep(150);
+}
+async function move(x, y) {
+  if (!finger) throw new StepError('move: no finger down (press first)');
+  const steps = 10;
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: finger.x + ((x - finger.x) * i) / steps, y: finger.y + ((y - finger.y) * i) / steps };
+    await touch('touchMove', [p]);
+    await sleep(16);
+  }
+  finger = { x, y };
+  await sleep(300);
+}
+async function release() {
+  if (!finger) throw new StepError('release: no finger down (press first)');
+  finger = null;
+  await touch('touchEnd', []);
+  await sleep(500);
+}
+
 const keyCodes = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 
 async function labels() {
@@ -306,6 +335,12 @@ async function step(s, prefix) {
       return;
     case 'tap':
       return tap(a, b);
+    case 'press':
+      return press(Number(a), Number(b));
+    case 'move':
+      return move(Number(a), Number(b));
+    case 'release':
+      return release();
     case 'type':
       await send('Input.insertText', { text: String(a) });
       return sleep(300);
