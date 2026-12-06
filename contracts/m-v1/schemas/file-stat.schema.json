@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/file-stat.schema.json",
+  "title": "GET /m/v1/files/stat?path=&cwd=",
+  "description": "What a path a person tapped points at (1.9, capability files, scope files.read). path is absolute, ~ or ~/..., or relative to cwd (an agent's cwd, as the snapshot gives it); it may end in :line, :line:col, #L12 or #L12-L30, which the box strips and answers as line, end_line and col. Refused: 400 missing_path; 403 outside_root (not under the home or /tmp), restricted_path (a login or a key), permission_denied; 404 not_found.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["path", "name", "dir", "kind", "category", "mime", "size", "mtime", "line", "end_line", "col"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "path": { "$ref": "file.schema.json#/$defs/path" },
+    "name": { "description": "The last part of path.", "type": "string", "minLength": 1 },
+    "dir": { "description": "path for a folder, else the folder it is in: where the viewer's siblings come from.", "$ref": "file.schema.json#/$defs/path" },
+    "kind": { "$ref": "file.schema.json#/$defs/kind" },
+    "category": { "$ref": "file.schema.json#/$defs/category" },
+    "mime": { "$ref": "file.schema.json#/$defs/mime" },
+    "size": { "$ref": "file.schema.json#/$defs/size" },
+    "mtime": { "description": "Last modified, to the millisecond at most.", "$ref": "common.schema.json#/$defs/timestamp" },
+    "line": { "description": "The line the path pointed at, from 1, else null.", "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+    "end_line": { "description": "The last line of a #L12-L30 range, else null.", "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+    "col": { "description": "The column of :line:col, from 1, else null.", "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

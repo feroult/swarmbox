@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/file-list.schema.json",
+  "title": "GET /m/v1/files/list?path=",
+  "description": "A folder's entries (1.9, capability files, scope files.read): folders first, then by name (numeric, case ignored), at most 500. The box reads at most 20000 names, sorts them, then cuts, so the first 500 are the first 500 in that order; logins and keys are left out. path is absolute, ~ or ~/.... Refused as stat refuses, and 400 not_a_directory.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["path", "entries", "truncated", "omitted", "omitted_at_least"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "path": { "description": "The folder, resolved.", "$ref": "file.schema.json#/$defs/path" },
+    "entries": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["name", "path", "kind", "category", "size", "mtime"],
+        "properties": {
+          "name": { "description": "The entry's own name in the folder (a link keeps its name).", "type": "string", "minLength": 1 },
+          "path": { "description": "Where it resolves to.", "$ref": "file.schema.json#/$defs/path" },
+          "kind": { "$ref": "file.schema.json#/$defs/kind" },
+          "category": { "$ref": "file.schema.json#/$defs/category" },
+          "size": { "$ref": "file.schema.json#/$defs/size" },
+          "mtime": { "$ref": "common.schema.json#/$defs/timestamp" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "truncated": { "description": "The folder holds more than entries lists.", "type": "boolean" },
+    "omitted": { "description": "Names read but not listed.", "type": "integer", "minimum": 0 },
+    "omitted_at_least": { "description": "The box stopped reading names: the folder holds more than entries plus omitted.", "type": "boolean" }
+  },
+  "additionalProperties": false
+}

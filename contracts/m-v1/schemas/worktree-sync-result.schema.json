@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/worktree-sync-result.schema.json",
+  "title": "POST /m/v1/worktrees/{id}/sync's answer",
+  "description": "Synced, or a conflict the box aborted (1.9), shaped like merge's answer: a conflict is a 200 with ok false and its files, for the person to hand to the sysop. Refused: 404 no_such_worktree; 409 dirty_worktree (details.uncommitted_count), operation_in_progress (details.operation: rebase, merge, cherry-pick, revert, bisect), base_missing.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "synced", "conflict", "mode", "files", "ahead", "behind", "message"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "type": "boolean" },
+    "synced": { "type": "boolean" },
+    "conflict": { "type": "boolean" },
+    "mode": { "enum": ["merge", "rebase"] },
+    "files": { "description": "The files that conflicted; empty when synced.", "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1 } },
+    "ahead": { "description": "After the sync.", "type": "integer", "minimum": 0 },
+    "behind": { "description": "After the sync: 0 when synced.", "type": "integer", "minimum": 0 },
+    "message": { "description": "The box's words on a conflict; null when synced.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}
