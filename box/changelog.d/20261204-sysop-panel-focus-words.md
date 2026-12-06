@@ -1,2 +1,0 @@
-- Fixed: the Sysop panel keeps your place while a goal runs (the control you are on keeps the focus as the clock ticks, through the queue's and the Events filters' redraws), reads replies and questions to screen readers, and names every action in Portuguese and English.
-- Fixed: the Sysop's instructions name every action it has today (`read_agent_activity`, the 1200-character limit of `done`), and a wide Sysop panel no longer squeezes the terminal below its minimum width.

@@ -1,1 +1,0 @@
-- Changed: with many agents at work, the Web Studio stays light: the server sends the page one snapshot per burst of terminal events (at least every quarter second, none when nothing changed), and a status tick or a tab switch updates the sidebar's rows in place instead of drawing them again, so keyboard focus on a row survives it.

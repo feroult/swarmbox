@@ -1,2 +1,0 @@
-- Fixed: Settings no longer takes the cursor away while a rebuild or a package install runs, and Rebuild from an image asks before it ends the sessions.
-- Fixed: the result of a box action or a package job is read out by screen readers, a confirm button keeps the focus for its second press, an agent card drops a work status whose worktree is gone, and the worktree popover names the mode in the page's language.

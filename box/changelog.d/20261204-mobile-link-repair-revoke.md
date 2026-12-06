@@ -1,1 +1,0 @@
-- Fixed: re-pairing a phone no longer adds a device each time, and a revoked phone is cut off within a second (its events socket closes with 4403 instead of at the next 25 s heartbeat).

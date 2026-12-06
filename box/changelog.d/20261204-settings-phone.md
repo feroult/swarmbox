@@ -1,1 +1,0 @@
-- Changed: Settings on a phone shows every theme card in a two-column grid instead of a row that ran off the screen, brings the active section's chip into view whenever a section opens (also from the Sysop panel), fades the chip row's edges only where more chips lie, and makes the chips and the close button at least 40 px tall.

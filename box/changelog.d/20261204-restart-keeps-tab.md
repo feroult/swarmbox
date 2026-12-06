@@ -1,1 +1,0 @@
-- Fixed: when the Web Studio's server restarts, the page now stays on the tab you had open. Before, each background tab the page reconnected could claim to be the active one, so the page jumped to another tab and what you typed next went to that agent.

@@ -1,3 +1,0 @@
-- Fixed: `swarmbox-sysop --help` no longer shows a stray `==SUPPRESS==` line, and every command and `goal`'s options have a help line.
-- Fixed: `swarmbox-sysop goal --timeout` refuses 0 and negative values, and a goal that could not be sent is said in words instead of a code such as `bus_down`.
-- Fixed: `docs/sysop.md` gives the sysop's real defaults and every file it keeps.

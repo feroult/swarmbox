@@ -1,1 +1,0 @@
-- Fixed: in the Web Studio's Settings, the local models section has one name in the menu and on its page: "Local models" ("Modelos locais" in Portuguese), where the menu said "Models".
