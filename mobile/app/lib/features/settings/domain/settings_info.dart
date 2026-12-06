@@ -11,6 +11,7 @@ final class SettingsInfo {
     this.address,
     this.hasSysop = false,
     this.autonomy = AutonomyLevel.unknown,
+    this.canEditAutonomy = false,
     this.deviceName,
     this.deviceId,
     this.pairedAt,
@@ -25,6 +26,9 @@ final class SettingsInfo {
   final String? address;
   final bool hasSysop;
   final AutonomyLevel autonomy;
+
+  /// Whether this phone can change [autonomy] (else it is changed on the box).
+  final bool canEditAutonomy;
 
   /// What this device is called for the box, and its id there.
   final String? deviceName;

@@ -26,4 +26,7 @@ abstract final class Routes {
 
   /// Settings › Language's list, where the system has no per-app language (the web, Android before 13).
   static const language = '/language';
+
+  /// Settings › Autonomy: the sysop's levels, to change it.
+  static const autonomy = '/autonomy';
 }
