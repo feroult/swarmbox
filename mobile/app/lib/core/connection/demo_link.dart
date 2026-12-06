@@ -180,6 +180,9 @@ class DemoLink implements BoxLink {
   Stream<ReadSyncedFrame> get readSynced => const Stream.empty();
 
   @override
+  Stream<AgentPulseFrame> get pulses => box.pulses;
+
+  @override
   Stream<SysopNotification> get notifications => box.events.expand((e) sync* {
     if (e.data case SysopNotifyEvent(:final notify)) {
       yield SysopNotification(notify: notify, at: e.ts, seq: e.seq);

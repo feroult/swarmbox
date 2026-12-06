@@ -79,6 +79,9 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    // Clear of the dock at the bottom: the cards above it are taller with their next steps.
+    await tester.ensureVisible(find.byKey(const Key('group-swarmbox')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('group-swarmbox')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('repo-sheet-swarmbox')), findsOneWidget);

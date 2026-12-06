@@ -12,6 +12,7 @@ export 'src/components/inline_voice_bar.dart';
 export 'src/components/segmented.dart';
 export 'src/components/sprite_well.dart';
 export 'src/components/state_dot.dart';
+export 'src/components/state_icon.dart';
 export 'src/components/status_strip.dart';
 export 'src/icons/icon.dart';
 export 'src/sprites/sprite.dart';
