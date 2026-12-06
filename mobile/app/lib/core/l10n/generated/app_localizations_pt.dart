@@ -4177,4 +4177,12 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Fazer merge';
+
+  @override
+  String refreshUpdated(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Atualizado às $timeString';
+  }
 }

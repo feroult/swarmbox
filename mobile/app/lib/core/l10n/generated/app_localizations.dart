@@ -5965,6 +5965,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Merge'**
   String get worktreeRowMergeOk;
+
+  /// The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String refreshUpdated(DateTime time);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

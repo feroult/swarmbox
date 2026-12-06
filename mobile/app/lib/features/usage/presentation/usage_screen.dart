@@ -35,7 +35,6 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
   int? _scrub;
 
   Future<void> _refresh() async {
-    unawaited(HapticFeedback.mediumImpact());
     try {
       ref.invalidate(usageProvider);
       await ref.read(usageProvider.future);
@@ -75,22 +74,24 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                       onRetry: served.isUnknown ? null : () => unawaited(_refresh()),
                       child: const _Capped(child: _UsageSkeleton()),
                     )
-                  : RefreshIndicator.adaptive(
+                  : RefreshSlot(
                       onRefresh: _refresh,
-                      color: c.accent,
                       child: _Capped(
                         child: ListView(
                           key: const Key('usage-list'),
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.only(top: 8, bottom: 32),
-                          children: switch ((summary, report.error)) {
-                            _ when served.isAbsent => [
-                              _problemOf(context, const UsageProblem(UsageProblemKind.unsupported)),
-                            ],
-                            (final UsageSummary s, _) when !report.hasError || report.isLoading => _body(context, s),
-                            (_, final Object e) => [_problemOf(context, e)],
-                            _ => const [],
-                          },
+                          children: [
+                            ...switch ((summary, report.error)) {
+                              _ when served.isAbsent => [
+                                _problemOf(context, const UsageProblem(UsageProblemKind.unsupported)),
+                              ],
+                              (final UsageSummary s, _) when !report.hasError || report.isLoading => _body(context, s),
+                              (_, final Object e) => [_problemOf(context, e)],
+                              _ => const <Widget>[],
+                            },
+                            const RefreshStamp(),
+                          ],
                         ),
                       ),
                     ),
