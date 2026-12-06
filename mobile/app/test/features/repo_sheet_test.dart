@@ -37,12 +37,22 @@ void main() {
     expect(find.byKey(const Key('repo-sheet-shop-api')), findsOneWidget);
     expect(find.byKey(const Key('repo-sheet-main')), findsOneWidget);
     expect(find.byKey(const Key('repo-sheet-context')), findsOneWidget);
-    // No file browser in this app yet (M20): no row that leads nowhere.
-    expect(find.byKey(const Key('repo-sheet-browse')), findsNothing);
     await tester.tap(find.byKey(const Key('repo-sheet-new-agent')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('repo-sheet-shop-api')), findsNothing);
     expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
+  });
+
+  testWidgets('Browse files opens the folder browser at the repository', (tester) async {
+    await pumpDemoApp(tester);
+    await tester.tap(find.byKey(const Key('group-shop-api')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('repo-sheet-browse')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('repo-sheet-shop-api')), findsNothing);
+    expect(find.byKey(const Key('folder-screen')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('folder-title')).last).data, 'shop-api');
+    expect(find.text('README.md'), findsOneWidget);
   });
 
   testWidgets('Merge all asks first, then gives the sysop a goal naming the worktrees and shows its conversation', (
