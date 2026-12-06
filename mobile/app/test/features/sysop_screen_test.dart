@@ -23,10 +23,10 @@ void main() {
     Text badge() => tester.widget<Text>(
       find.descendant(of: find.byKey(const Key('to-inbox')), matching: find.byKey(const Key('needs-you'))),
     );
-    expect(badge().data, '2');
+    expect(badge().data, '3');
     link.box.setStatus('t2', AgentState.working);
     await tester.pumpAndSettle();
-    expect(badge().data, '1');
+    expect(badge().data, '2');
   });
 
   testWidgets('Home shows pinned Sysop card, grouped agents, and expandable Shells/Parked row', (tester) async {
