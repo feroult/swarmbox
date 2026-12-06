@@ -140,6 +140,7 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `worktree.updated`, `worktree.removed` | Worktree DTO / `{worktree_id}` | worktree hub (1.1) |
 | `folder.updated`, `folder.removed` | Folder DTO / `{folder_id}` | the repositories' status and context (1.1) |
 | `parked.updated`, `parked.removed` | Parked DTO / `{pin_id}` | the pins (1.1) |
+| `box.theme` | `{theme}` | the Studio's or the cockpit's theme family changed (`herdr-web-theme`, 1.12) |
 | `box.health` | `{bus, sysop, herdr, voice, disk_low}` | `health` file and supervisors |
 | `device.revoked` | `{device_id}` | the device registry |
 
@@ -316,7 +317,7 @@ same code there; each part has its capability in `/meta`. All are signed command
 
 The settings of the Studio's Settings that matter on a phone, as one read and one write (capability `box.settings`).
 Administration (jobs, stacks, packages, addons, local models) is 1.11's, not this. 1.12 also carries the box's theme
-(`meta.theme`, a `box.theme` event), added by its own task.
+(`meta.theme`, a `box.theme` event).
 
 | Endpoint | Schema | What it does |
 |---|---|---|
@@ -328,3 +329,7 @@ Administration (jobs, stacks, packages, addons, local models) is 1.11's, not thi
 - **The default agent** is the box's own choice (`default_agent` in `session-prefs.json`): it wins over the host's
   `AGENT` until changed again, and needs no restart. It must be installed: else `400 unknown_agent`.
 - **Errors:** `400 bad_body` (empty, an unknown field or value), `400 unknown_agent`.
+- **The box's theme** (`meta.theme`, `box.theme`): the family the Studio and the cockpit show (`herdr-web-theme`:
+  `catppuccin`, `purple-glow`, `tokyo-night`, `nord`, `rose-pine`), absent before 1.12. It is read-only on the app: the
+  family is the box's people's choice, and the app's "Same as the box" shows it in the phone's own dark or light mode
+  (each family has both on the app; the Studio's are dark). A change journals one `box.theme` with the new family.

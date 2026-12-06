@@ -104,6 +104,10 @@
         "pt-BR"
       ]
     },
+    "theme": {
+      "description": "The theme family the box's people chose for the Studio and the cockpit (1.12): the app's \"Same as the box\" choice shows it; a box.theme event tells a change. Absent before 1.12.",
+      "$ref": "common.schema.json#/$defs/theme"
+    },
     "deprecations": {
       "description": "Fields on their way out: a field is never repurposed, and a removal is announced here first (04 §4.5).",
       "type": "array",
