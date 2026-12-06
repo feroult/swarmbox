@@ -107,6 +107,11 @@ void main() {
     expect(states, [(PreviewState.up, true), (PreviewState.down, true), (PreviewState.listening, false)]);
   });
 
+  test('without its previews (the empty demo), the box lists none', () {
+    box.hasPreviews = false;
+    expect(box.previews().previews, isEmpty);
+  });
+
   test('a usage report sums its series, compares with the span before, and is the same at each reload', () {
     final week = box.usage();
     expect(week.bucket, UsageBucket.day);
