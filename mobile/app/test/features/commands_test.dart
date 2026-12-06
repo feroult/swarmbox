@@ -84,10 +84,12 @@ void main() {
       expect(find.byKey(const Key('dock-stop')), findsNothing);
     });
 
-    testWidgets('offline: the controls are disabled, and the line says why', (tester) async {
+    testWidgets('offline: the controls are disabled, and the field itself says why', (tester) async {
       await pumpDemoApp(tester, link: TestLink(health: LinkHealth.degraded));
-      expect(_lineText(tester), 'Offline: nothing can be sent until the box is back');
-      expect(tester.widget<TextField>(find.byKey(const Key('dock-field'))).enabled, isFalse);
+      expect(find.byKey(const Key('dock-line')), findsNothing);
+      final field = tester.widget<TextField>(find.byKey(const Key('dock-field')));
+      expect(field.enabled, isFalse);
+      expect(field.decoration?.hintText, "Offline: can't send");
       await _openSysopChat(tester);
       expect(
         find.descendant(of: find.byKey(const Key('held-ap_9')), matching: find.byKey(const Key('decision-footer'))),

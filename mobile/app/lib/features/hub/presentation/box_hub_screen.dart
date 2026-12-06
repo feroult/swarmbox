@@ -13,6 +13,7 @@ import '../../admin/application/admin_provider.dart';
 import '../../admin/presentation/admin_hub_group.dart';
 import '../../common/presentation/large_title_frame.dart';
 import '../../common/presentation/set_list.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../../connection/domain/connection_info.dart';
 import '../../connection/presentation/health_words.dart';
 import '../../settings/application/box_settings.dart';
@@ -59,6 +60,7 @@ class BoxHubScreen extends ConsumerWidget {
         if (usage) await ref.read(todaySpendProvider.future).catchError((Object _) => null);
       },
       children: [
+        const StaleBanner(top: 0), // lost: these values are the box's last word (M59)
         const HubHeader(),
         if (previews || usage || files || worktrees.isNotEmpty) ...[
           SetHead(l10n.hubOnTheBox, first: true),

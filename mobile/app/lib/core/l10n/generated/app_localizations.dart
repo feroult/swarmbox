@@ -128,12 +128,6 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get settingsTitle;
 
-  /// The title of the screen for a link the app does not know.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing here'**
-  String get notFoundTitle;
-
   /// Next to the box's name in the head of screen 04 when an action waits for Allow.
   ///
   /// In en, this message translates to:
@@ -611,7 +605,7 @@ abstract class AppLocalizations {
   /// Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.
   ///
   /// In en, this message translates to:
-  /// **'offline since {time}'**
+  /// **'Offline since {time}'**
   String linkOfflineSince(DateTime time);
 
   /// Screen 04's head when something in front of the box (Cloudflare Access) asks for a login.
@@ -703,18 +697,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read through the Web Studio, read-only.'**
   String get connectionStudioLine;
-
-  /// The button that tries to reach the box again.
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get connectionTryAgain;
-
-  /// The button that tries to reach the box now, without waiting.
-  ///
-  /// In en, this message translates to:
-  /// **'Try now'**
-  String get connectionTryNow;
 
   /// A diagnostics row: the box's name.
   ///
@@ -1922,24 +1904,6 @@ abstract class AppLocalizations {
   /// **'Could not open this link'**
   String get linkOpenFailed;
 
-  /// The Lens of a tab the box no longer has: under its last known name.
-  ///
-  /// In en, this message translates to:
-  /// **'This session has ended'**
-  String get closedTabEnded;
-
-  /// Under 'This session has ended' when the box keeps the session parked, to wake.
-  ///
-  /// In en, this message translates to:
-  /// **'It is parked: wake it to pick up where it left off.'**
-  String get closedTabParked;
-
-  /// Under 'This session has ended' when there is nothing to wake.
-  ///
-  /// In en, this message translates to:
-  /// **'Its tab closed on the box.'**
-  String get closedTabGone;
-
   /// Button: wakes the parked session of a closed tab and opens it.
   ///
   /// In en, this message translates to:
@@ -2615,7 +2579,7 @@ abstract class AppLocalizations {
   /// Under the viewer's error title: what the person can do.
   ///
   /// In en, this message translates to:
-  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
+  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} notFound{It may have moved or been deleted.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
   String viewerProblemHint(String problem);
 
   /// Button of the viewer's error state.
@@ -4736,6 +4700,162 @@ abstract class AppLocalizations {
   /// **'System follows this device\'s dark or light mode, in the theme you choose below.'**
   String get appearanceModeLine;
 
+  /// The not-found screen's sentence, under its illustration: a path the app does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'This page isn\'t in the app'**
+  String get notFoundLine;
+
+  /// Under 'This page isn't in the app': why it can happen.
+  ///
+  /// In en, this message translates to:
+  /// **'The link may come from an older version of the app, or be mistyped.'**
+  String get notFoundHint;
+
+  /// Not-found screen's primary button: goes to the home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to home'**
+  String get notFoundHome;
+
+  /// Not-found screen's secondary button, when opened from a link outside the app: writes to the sysop about the link.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get notFoundAsk;
+
+  /// The message to the sysop, already written, about an unknown link (path: the link's path).
+  ///
+  /// In en, this message translates to:
+  /// **'I opened a link the app doesn\'t know: {path}. What was it for?'**
+  String notFoundAskDraft(String path);
+
+  /// The disclosure under the not-found screen that shows the raw path.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get notFoundDetails;
+
+  /// A closed tab's Lens, one sentence: when it closed (time: 04:14), and that it can be woken.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed at {time} and parked: wake it to pick up where it left off.'**
+  String closedTabParkedAt(String time);
+
+  /// A closed tab's Lens, one sentence: when it closed (time: 04:14), with nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed at {time}: its tab is gone from the box.'**
+  String closedTabGoneAt(String time);
+
+  /// A closed tab's Lens when the app did not see it close: parked, to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed and parked: wake it to pick up where it left off.'**
+  String get closedTabParkedEarlier;
+
+  /// A closed tab's Lens when the app did not see it close, and nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'It closed on the box before this app saw it.'**
+  String get closedTabGoneEarlier;
+
+  /// After a closed tab's name in its app bar: its state (lower case, mono).
+  ///
+  /// In en, this message translates to:
+  /// **'closed'**
+  String get closedTabState;
+
+  /// Label over a closed tab's last summary from the sysop. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LAST SUMMARY'**
+  String get closedTabLastSummary;
+
+  /// Button on a file that is not there anymore: opens the nearest folder of its path that still exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Open its folder'**
+  String get viewerMissingOpenFolder;
+
+  /// Button on a file that is not there anymore: writes to the sysop about it.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop where it went'**
+  String get viewerMissingAsk;
+
+  /// The message to the sysop, already written, about a missing file (path: the file's path).
+  ///
+  /// In en, this message translates to:
+  /// **'Where did {path} go?'**
+  String viewerMissingAskDraft(String path);
+
+  /// Connection screen row: tries the link to the box again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect now'**
+  String get connectionReconnect;
+
+  /// Connection screen row: makes a new pairing with the same box.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again'**
+  String get connectionPairAgain;
+
+  /// Confirm title before pairing again (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again with {box}?'**
+  String connectionPairAgainTitle(String box);
+
+  /// Confirm body before pairing again (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'This phone gets a new pairing with {box}, at the same address. The old one stays listed on the box until it is removed there.'**
+  String connectionPairAgainBody(String box);
+
+  /// Said briefly after a new pairing (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'Paired again with {box}'**
+  String connectionPairAgainDone(String box);
+
+  /// Said briefly when pairing again failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not pair again: the old pairing stays.'**
+  String get connectionPairAgainFailed;
+
+  /// The step-up's reason and exact action before forgetting a box (box: its name).
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {box} on this phone'**
+  String connectionForgetStepUp(String box);
+
+  /// Connection screen: the disclosure over the API, journal and versions.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get connectionDetails;
+
+  /// Said briefly after a long press copied the technical details.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details copied'**
+  String get connectionDetailsCopied;
+
+  /// Under the technical details.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold to copy them for a bug report.'**
+  String get connectionDetailsFoot;
+
+  /// Connection screen row in the demo: opens Connect to pair a real box.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your own box'**
+  String get connectionDemoConnect;
+
   /// Box hub: the head over the administration rows. Upper case, mono.
   ///
   /// In en, this message translates to:
@@ -5377,6 +5497,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'ABOUT THE APP'**
   String get settingsAboutAppSection;
+
+  /// Said once by a screen reader when the link to the box is lost (mobile plan M59).
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the box. Showing what it last said.'**
+  String get staleLost;
+
+  /// Home's offline banner, whose head already says since when the box is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing what the box last said'**
+  String get staleShowing;
+
+  /// Offline banner: the button that opens Connection, what the link is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get staleDetails;
+
+  /// The dock's field, disabled while the box is offline: its placeholder says why. Short: it sits beside a switch or an agent's chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline: can\'t send'**
+  String get staleDockOffline;
+
+  /// The Lens's terminal card, offline: its header instead of 'live'. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen {time}'**
+  String staleLastSeen(DateTime time);
+
+  /// The Lens's terminal card, offline, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen earlier'**
+  String get staleLastSeenUnknown;
+
+  /// Previews' head, offline: how many shared previews answered when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}'**
+  String stalePreviewsCount(int count, DateTime time);
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy value'**
+  String get viewerJsonCopyValue;
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get viewerJsonCopyPath;
+
+  /// App bar button of the JSON tree: opens every object and array.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get viewerJsonExpandAll;
+
+  /// App bar button of the JSON tree when everything is open: back to the first level.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get viewerJsonCollapseAll;
+
+  /// The table viewer's subtitle, before the file's folder: how many rows the CSV has.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 row} other{{count} rows}}'**
+  String viewerTableRows(int count);
+
+  /// The table viewer's subtitle when the CSV has more rows than the viewer reads.
+  ///
+  /// In en, this message translates to:
+  /// **'First {count} rows'**
+  String viewerTableRowsCut(int count);
+
+  /// At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
+  String viewerTableMoreColumns(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

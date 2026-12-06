@@ -95,26 +95,27 @@ void main() {
       tester,
     ) async {
       await pumpDemoApp(tester);
-      expect(_headSub(tester), '4 agents · 2 busy · 2 shells · DEMO');
+      expect(_headSub(tester), '4 agents · 2 busy · 2 shells');
+      expect(find.byKey(const Key('head-mark')), findsOneWidget, reason: 'DEMO is a chip beside the name');
       final seen = <String>[];
       for (var width = 420.0; width >= 280; width -= 5) {
         tester.view.physicalSize = Size(width * 3, 700 * 3);
         await tester.pumpAndSettle();
         if (seen.isEmpty || seen.last != _headSub(tester)) seen.add(_headSub(tester));
       }
-      expect(seen, ['4 agents · 2 busy · 2 shells · DEMO', '4 agents · 2 busy · DEMO', '4 agents · DEMO']);
+      expect(seen, ['4 agents · 2 busy · 2 shells', '4 agents · 2 busy', '4 agents']);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('at 200 % text the last part left wraps instead of being cut', (tester) async {
+    testWidgets('at 200 % text the last part left stays on one line', (tester) async {
       await pumpDemoApp(tester, textScale: 2);
       tester.view.physicalSize = const Size(320 * 3, 700 * 3);
       await tester.pumpAndSettle();
-      expect(_headSub(tester), '4 agents · DEMO');
+      expect(_headSub(tester), '4 agents');
       final paragraph = tester.renderObject<RenderParagraph>(
         find.descendant(of: find.byKey(const Key('head-sub')), matching: find.byType(RichText)),
       );
-      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(paragraph.maxLines, 1);
       expect(tester.takeException(), isNull);
     });
 
