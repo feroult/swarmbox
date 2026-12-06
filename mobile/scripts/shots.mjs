@@ -26,6 +26,8 @@
 //   ["swipe",x1,y1,x2,y2,"hold"?]  a finger drag from one point to the other over 400 ms; with "hold" it stays down
 //                               there (to take a gesture in progress, such as an edge-swipe back) until ["release"]
 //   ["release"]                 lifts a finger held by a swipe
+//   ["press",x,y,ms?]           a touch held still at CSS pixels for ms (900): a long press, where `hold` (the mouse)
+//                               does not reach a row that screen readers can tap
 //   ["type","text"]             text into the focused field
 //   ["key","Enter"]             a key (Enter, Escape, Tab, Backspace, ArrowUp/Down/Left/Right)
 //   ["labels"]                  prints the semantics labels (to find what to click)
@@ -313,6 +315,15 @@ async function step(s, prefix) {
       await mouse('mouseReleased', held[0], held[1]);
       held = null;
       return sleep(1200);
+    case 'press': {
+      // A finger (a touch, not the mouse) held still on x, y: a long press where the semantics tree takes the mouse's.
+      const [x, y, ms = 900] = s.slice(1);
+      const at = [{ x, y }];
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
+      await sleep(ms);
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return sleep(1200);
+    }
     case 'size':
       if (!(a > 0 && b > 0)) throw new StepError('size: [w, h] in CSS pixels');
       width = a;

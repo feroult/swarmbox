@@ -2036,12 +2036,6 @@ abstract class AppLocalizations {
   /// **'Previews'**
   String get hubPreviews;
 
-  /// Badge on the Box hub's Previews row: how many dev servers answer now.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} live'**
-  String hubPreviewsLive(int count);
-
   /// Box hub row: what the agents spent.
   ///
   /// In en, this message translates to:
@@ -2059,6 +2053,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Files'**
   String get hubFiles;
+
+  /// Title of the Previews screen: the box's dev servers (web pages a program serves on a port).
+  ///
+  /// In en, this message translates to:
+  /// **'Previews'**
+  String get previewsTitle;
+
+  /// Section of the Previews list: the dev servers shared with swarmbox-preview, which the phone can open.
+  ///
+  /// In en, this message translates to:
+  /// **'SHARED'**
+  String get previewsShared;
+
+  /// Section of the Previews list: servers listening in a repository of the box, not shared yet.
+  ///
+  /// In en, this message translates to:
+  /// **'DETECTED, NOT SHARED'**
+  String get previewsDetected;
+
+  /// Under the Detected section: what these rows are and how to reach one.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers listening in a repository of the box. Share one from the box to open it here.'**
+  String get previewsDetectedNote;
+
+  /// A dev server's state, one word beside its icon: up answers HTTP, listening has no HTTP answer, down has nothing listening.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, up{Up} listening{Listening} down{Down} other{Unknown}}'**
+  String previewsState(String state);
+
+  /// How long the dev server took to answer, in milliseconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{ms} ms'**
+  String previewsLatency(int ms);
+
+  /// Beside a repository's name: the server runs in a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'worktree'**
+  String get previewsWorktree;
+
+  /// What a screen reader says for a preview row.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, port {port}, {state}'**
+  String previewsRowLabel(String name, int port, String state);
+
+  /// Action: opens the preview in the browser view inside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get previewsOpen;
+
+  /// Action: opens the preview in the phone's browser, outside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in another app'**
+  String get previewsOpenInAnotherApp;
+
+  /// Action: copies the preview's address.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get previewsCopyLink;
+
+  /// Swipe action on a preview row: copies its address.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get previewsCopy;
+
+  /// Action: shares the preview's address through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get previewsShare;
+
+  /// Action: copies the command that shares a dev server from the box (swarmbox-preview <port>).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy command'**
+  String get previewsCopyCommand;
+
+  /// Said briefly after something was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get previewsCopied;
+
+  /// Said briefly when the phone could not open a preview's address.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this preview'**
+  String get previewsOpenFailed;
+
+  /// In a down preview's sheet: why it does not open.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing answers on this port now. Start its server in the box again.'**
+  String get previewsDownLine;
+
+  /// In a detected server's sheet, above the command that shares it.
+  ///
+  /// In en, this message translates to:
+  /// **'Not shared yet: run this in the box to open it here and through the tunnel.'**
+  String get previewsDetectedLine;
+
+  /// Title of the empty Previews screen.
+  ///
+  /// In en, this message translates to:
+  /// **'No previews yet'**
+  String get previewsEmptyTitle;
+
+  /// The empty Previews screen: how a dev server gets here. Keep swarmbox-preview; translate <port>.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a dev server in the box on 127.0.0.1, then share it with swarmbox-preview <port>. It shows up here.'**
+  String get previewsEmptyLine;
+
+  /// The command shown and copied on the empty Previews screen; translate only <port>.
+  ///
+  /// In en, this message translates to:
+  /// **'swarmbox-preview <port>'**
+  String get previewsEmptyCommand;
+
+  /// A line over the Previews list when the last read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The box did not answer: the list tries again in a few seconds.'**
+  String get previewsFailed;
+
+  /// The Previews screen when the box is too old to list them.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not serve its previews to the app. Update the box to see them here.'**
+  String get previewsUnsupported;
+
+  /// Settings › This box: the row that opens the Previews screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Previews'**
+  String get previewsSettingsRow;
+
+  /// Beside the Previews row: how many shared previews answer now.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{none up} =1{1 up} other{{count} up}}'**
+  String previewsCount(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

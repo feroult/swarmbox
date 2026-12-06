@@ -65,9 +65,9 @@ class BoxHubScreen extends ConsumerWidget {
                     SetRow(
                       key: const Key('hub-previews'),
                       label: l10n.hubPreviews,
-                      semanticsLabel: live == null ? null : '${l10n.hubPreviews}, ${l10n.hubPreviewsLive(live)}',
+                      semanticsLabel: live == null ? null : '${l10n.hubPreviews}, ${l10n.previewsCount(live)}',
                       leading: _Tile(Icons.web_rounded, c.accent),
-                      trailing: live == null || live == 0 ? null : _Badge(l10n.hubPreviewsLive(live)),
+                      trailing: live == null || live == 0 ? null : _Badge(l10n.previewsCount(live)),
                       onTap: () => context.push(Routes.previews),
                     ),
                   if (usage)

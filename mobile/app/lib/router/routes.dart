@@ -33,7 +33,7 @@ abstract final class Routes {
   /// The Box hub: the box's connection, previews, usage, files and Settings, as a grouped list (a tap on 04's head).
   static const box = '/box';
 
-  /// The box's dev servers (M14). The hub lists the row once a screen answers this path.
+  /// The box's dev servers (shared and detected), opened in the browser view inside the app.
   static const previews = '/previews';
 
   /// What the agents spent (M16). The hub lists the row once a screen answers this path.
